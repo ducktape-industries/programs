@@ -1,5 +1,5 @@
 //! The crosspond request: a reserved service no one registers, asked only as
-//! `Request::Crosspond`, elected among the member nodes that serve it, and described by the
+//! `Request::Crosspond`, elected among the keys that serve it, and described by the
 //! network it relays to.
 use super::*;
 

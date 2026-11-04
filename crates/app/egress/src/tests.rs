@@ -12,6 +12,7 @@ use crate::*;
 
 mod batches;
 mod crosspond;
+mod election;
 mod failover;
 mod keyed;
 mod order;
@@ -284,13 +285,14 @@ fn stream(chain: &MockChain, request: Request, wait: Option<u64>) {
 }
 
 fn serving(chain: &MockChain, service: &str) -> Vec<Vec<u8>> {
-    let asked = Query::Serving {
+    let asked = Query::ServingPage {
         service: service.into(),
+        page: PageRequest::every(),
     };
-    let Reply::Serving(keys) = chain.query(PROGRAM, &asked).unwrap() else {
+    let Reply::ServingPage(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
     };
-    keys
+    page.items
 }
 
 #[test]
@@ -334,7 +336,7 @@ fn the_election_takes_turns_and_only_the_elected_node_answers() {
 }
 
 #[test]
-fn a_registered_service_is_served_only_by_the_nodes_its_owner_assigns() {
+fn a_registered_service_takes_any_key_until_its_owner_assigns_some() {
     let chain = chain();
     let register = Op::Register {
         service: SERVICE.into(),
@@ -357,14 +359,15 @@ fn a_registered_service_is_served_only_by_the_nodes_its_owner_assigns() {
 
     serve(&chain, ADA, &[SERVICE]).unwrap();
     serve(&chain, BO, &[SERVICE]).unwrap();
-    assert!(
-        serving(&chain, SERVICE).is_empty(),
-        "nobody is assigned yet"
+    let mut both = vec![ADA.to_vec(), BO.to_vec()];
+    both.sort();
+    assert_eq!(
+        serving(&chain, SERVICE),
+        both,
+        "nobody is assigned yet, so any key serves"
     );
-    ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     ask(&chain, http_request("nope", "/v1/messages", Vec::new()));
-    let [unassigned, unregistered] = answers(&chain).try_into().unwrap();
-    assert_eq!(unassigned.unwrap_err().code, code::NOT_FOUND);
+    let [unregistered] = answers(&chain).try_into().unwrap();
     assert_eq!(unregistered.unwrap_err().code, code::NOT_FOUND);
 
     let assign = Op::Assign {
@@ -409,15 +412,14 @@ fn a_registered_service_is_served_only_by_the_nodes_its_owner_assigns() {
 }
 
 #[test]
-fn only_a_member_node_serves_and_only_a_program_calling_requests() {
+fn any_key_serves_and_only_a_program_calling_requests() {
     let chain = chain();
-    assert_eq!(
-        serve(&chain, STRANGER, &[RELAY]).unwrap_err().code,
-        code::UNAUTHORIZED
-    );
     ask(&chain, relay(b""));
     let [unserved] = answers(&chain).try_into().unwrap();
     assert_eq!(unserved.unwrap_err().code, code::NOT_FOUND);
+    serve(&chain, STRANGER, &[RELAY]).unwrap();
+    assert_eq!(serving(&chain, RELAY), [STRANGER.to_vec()]);
+    serve(&chain, STRANGER, &[]).unwrap();
     serve(&chain, ADA, &[RELAY]).unwrap();
     let direct = Op::Request {
         request: relay(b""),
@@ -444,7 +446,7 @@ fn only_a_member_node_serves_and_only_a_program_calling_requests() {
 }
 
 #[test]
-fn an_assigned_key_serves_a_registered_service_without_being_a_member() {
+fn an_assign_list_admits_only_the_keys_it_names() {
     let chain = chain();
     let register = Op::Register {
         service: SERVICE.into(),
@@ -483,11 +485,62 @@ fn an_assigned_key_serves_a_registered_service_without_being_a_member() {
         "keys nobody assigned add no work to an election"
     );
     for own in RESERVED.iter().copied() {
-        let refused = serve(&chain, STRANGER, &[SERVICE, own]).unwrap_err();
-        assert_eq!(refused.code, code::UNAUTHORIZED, "{own}");
-        assert!(serving(&chain, own).is_empty(), "{own}");
+        serve(&chain, STRANGER, &[SERVICE, own]).unwrap();
+        assert_eq!(serving(&chain, own), [STRANGER.to_vec()], "{own}");
     }
     assert_eq!(serving(&chain, SERVICE), [STRANGER.to_vec()]);
+}
+
+#[test]
+fn an_unassigned_service_takes_any_key_whose_offer_covers_its_endpoint() {
+    use crate::{Capability, Endpoint};
+    let chain = chain();
+    let register = Op::Register {
+        service: SERVICE.into(),
+    };
+    submit(&chain, OWNER, &register).unwrap();
+    serve(&chain, STRANGER, &[SERVICE]).unwrap();
+    serve(&chain, ADA, &[SERVICE]).unwrap();
+    let mut both = vec![ADA.to_vec(), STRANGER.to_vec()];
+    both.sort();
+    assert_eq!(serving(&chain, SERVICE), both);
+    let wasm = b"\0asm".to_vec();
+    let wasm_id = blob_id(HashKind::Sha256, "program", &wasm).unwrap();
+    let endpoint = Op::Endpoint {
+        service: SERVICE.into(),
+        endpoint: Some(Endpoint {
+            code: wasm_id,
+            needs: vec![Capability::Process, Capability::Http],
+        }),
+    };
+    assert_eq!(
+        submit(&chain, OWNER, &endpoint).unwrap_err().code,
+        code::NOT_FOUND
+    );
+    chain.host(PROGRAM).borrow_mut().blobs.insert(
+        wasm_id,
+        Blob {
+            kind: "program".into(),
+            body: wasm,
+        },
+    );
+    submit(&chain, OWNER, &endpoint).unwrap();
+    assert!(serving(&chain, SERVICE).is_empty());
+    let offer = Op::Offer {
+        capabilities: vec![Capability::Http, Capability::Process, Capability::Http],
+    };
+    submit(&chain, &STRANGER, &offer).unwrap();
+    assert_eq!(serving(&chain, SERVICE), [STRANGER.to_vec()]);
+    let forward = Op::Endpoint {
+        service: SERVICE.into(),
+        endpoint: None,
+    };
+    assert_eq!(
+        submit(&chain, &STRANGER, &forward).unwrap_err().code,
+        code::UNAUTHORIZED
+    );
+    submit(&chain, OWNER, &forward).unwrap();
+    assert_eq!(serving(&chain, SERVICE), both);
 }
 
 #[test]

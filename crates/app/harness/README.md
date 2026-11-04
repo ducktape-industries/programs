@@ -507,7 +507,7 @@ fails takes back what calls still forming showed; calls already whole keep their
 results, recorded after the part of the turn that was whole. A refused write,
 provisional or final, is the call's failed result. A reply the service sends whole (a
 refusal such as a 429) is read whole. Only the program bound to the egress role may send
-`Streamed`, and only for a thread waiting on its model. While no member node serves any
+`Streamed`, and only for a thread waiting on its model. While no key serves any
 service the call may go to, a thread tells itself so and does not ask the model. Each
 tool call other than native `files_write` and the reads books harness's own `RunCall`
 with the scheduler for the block after the one it starts in (a call of a reply read

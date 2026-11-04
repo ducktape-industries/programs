@@ -135,6 +135,94 @@
       }
     ],
     [
+      "Capability",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Http",
+              "Capability__Http"
+            ],
+            [
+              1,
+              "Stream",
+              "Capability__Stream"
+            ],
+            [
+              2,
+              "Files",
+              "Capability__Files"
+            ],
+            [
+              3,
+              "Chain",
+              "Capability__Chain"
+            ],
+            [
+              4,
+              "Submit",
+              "Capability__Submit"
+            ],
+            [
+              5,
+              "Process",
+              "Capability__Process"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Capability__Chain",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Files",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Http",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Process",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Stream",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Submit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Delivery",
       {
         "enum": {
@@ -194,6 +282,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Endpoint",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "needs",
+                "Vec<Capability>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -447,6 +554,16 @@
               10,
               "Route",
               "Op__Route"
+            ],
+            [
+              11,
+              "Offer",
+              "Op__Offer"
+            ],
+            [
+              12,
+              "Endpoint",
+              "Op__Endpoint"
             ]
           ]
         }
@@ -514,6 +631,25 @@
       }
     ],
     [
+      "Op__Endpoint",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "endpoint",
+                "Option<Endpoint>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Events",
       {
         "struct": {
@@ -557,6 +693,21 @@
               [
                 "last",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Offer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "capabilities",
+                "Vec<Capability>"
               ]
             ]
           }
@@ -665,6 +816,26 @@
               1,
               "Some",
               "(u64, u32)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Endpoint>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Endpoint"
             ]
           ]
         }
@@ -856,6 +1027,29 @@
       }
     ],
     [
+      "PageResponse<Vec<u8>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -1001,6 +1195,21 @@
               9,
               "Placed",
               "Query__Placed"
+            ],
+            [
+              10,
+              "Endpoint",
+              "Query__Endpoint"
+            ],
+            [
+              11,
+              "Capabilities",
+              "Query__Capabilities"
+            ],
+            [
+              12,
+              "ServingPage",
+              "Query__ServingPage"
             ]
           ]
         }
@@ -1015,6 +1224,36 @@
               [
                 "key",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Capabilities",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Endpoint",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
               ]
             ]
           }
@@ -1157,6 +1396,25 @@
       }
     ],
     [
+      "Query__ServingPage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "RegisteredService",
       {
         "struct": {
@@ -1238,8 +1496,47 @@
               9,
               "Placed",
               "Reply__Placed"
+            ],
+            [
+              10,
+              "Endpoint",
+              "Reply__Endpoint"
+            ],
+            [
+              11,
+              "Capabilities",
+              "Reply__Capabilities"
+            ],
+            [
+              12,
+              "ServingPage",
+              "Reply__ServingPage"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Capabilities",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Capability>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Endpoint",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Endpoint>"
+            ]
+          }
         }
       }
     ],
@@ -1358,6 +1655,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ServingPage",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Vec<u8>>"
             ]
           }
         }
@@ -1668,6 +1977,19 @@
       {
         "sequence": {
           "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Capability>",
+      {
+        "sequence": {
+          "elements": "Capability",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -21,7 +21,7 @@ fn assign(nodes: Vec<Vec<u8>>) -> Op {
 }
 
 #[test]
-fn unregister_requires_its_owner_and_an_empty_assignment() {
+fn unregister_requires_its_owner_and_takes_its_assignment_with_it() {
     let chain = chain();
     submit(&chain, OWNER, &register()).unwrap();
     assert_eq!(
@@ -29,11 +29,6 @@ fn unregister_requires_its_owner_and_an_empty_assignment() {
         code::UNAUTHORIZED
     );
     submit(&chain, OWNER, &assign(vec![ADA.to_vec()])).unwrap();
-    assert_eq!(
-        submit(&chain, OWNER, &unregister()).unwrap_err().code,
-        code::WRONG_STATE
-    );
-    submit(&chain, OWNER, &assign(Vec::new())).unwrap();
     submit(&chain, OWNER, &unregister()).unwrap();
     let Reply::Service(row) = chain
         .query(

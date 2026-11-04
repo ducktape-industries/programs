@@ -2,7 +2,10 @@
 //! so a marker carries the ops' words and a working value of each; `Query` derives its own.
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Answer, Delivery, Event, Op, PageRequest, Query, Request, Route, StreamEnd, http};
+use crate::{
+    Answer, BlobId, Capability, Delivery, Endpoint, Event, Op, PageRequest, Query, Request, Route,
+    StreamEnd, http,
+};
 
 pub(crate) struct Ops;
 
@@ -48,14 +51,14 @@ impl Described for Ops {
             ),
             op(
                 "Register",
-                "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http and relay are egress's own and never registered, nor is box-<key> (64 lowercase hex), which the key it names serves; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
+                "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http, relay and crosspond are egress's own and never registered, nor is box-<key> (64 lowercase hex), which the key it names serves; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
                 Op::Register {
                     service: "pods".into(),
                 },
             ),
             op(
                 "Assign",
-                "Set the keys that may serve a registered service, replacing its list: a registered service is served only by the keys it names, member nodes or not. Its owner, or whom the service's policy admits.",
+                "Set the keys admitted to serve a service, replacing its list: a non-empty list admits only the keys it names, and an empty one admits any key. A registered service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond.",
                 Op::Assign {
                     service: "pods".into(),
                     nodes: vec![key()],
@@ -63,9 +66,27 @@ impl Described for Ops {
             ),
             op(
                 "Serve",
-                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. http, relay and crosspond are served by member nodes only, a registered service by the keys its Assign names, and box-<key> by that key alone, with nothing registered or assigned.",
+                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. Any key serves any service; a registered service with a non-empty Assign is elected only to the keys it names, and box-<key> only to that key, with nothing registered or assigned.",
                 Op::Serve {
                     services: vec!["pods".into()],
+                },
+            ),
+            op(
+                "Offer",
+                "Signed by the serving key: the capabilities its host grants the services it runs (http, stream, files, chain, submit, process), replacing its list; an empty list offers none. A service whose endpoint needs a capability is elected only to keys that offer it.",
+                Op::Offer {
+                    capabilities: vec![Capability::Http, Capability::Stream],
+                },
+            ),
+            op(
+                "Endpoint",
+                "Name the wasm a serving host runs for a registered service (its code id, a blob already put) and the capabilities it needs, or endpoint null for a host that forwards to the base its operator gives it. The service's owner, or whom the service's policy admits.",
+                Op::Endpoint {
+                    service: "pods".into(),
+                    endpoint: Some(Endpoint {
+                        code: BlobId::Sha256([7; 32]),
+                        needs: vec![Capability::Http],
+                    }),
                 },
             ),
             op(
@@ -121,7 +142,7 @@ impl Described for Ops {
             ),
             op(
                 "Unregister",
-                "Take a registered service off egress by name: its owner, or whom the service's policy admits. Refused while nodes are assigned: assign it no nodes first. The name stays reserved to its last owner. Open requests do not block it and remain answerable by their elected node until they expire; new requests are refused.",
+                "Take a registered service off egress by name: its owner, or whom the service's policy admits. Its Assign list goes with it. The name stays reserved to its last owner. Open requests do not block it and remain answerable by their elected node until they expire; new requests are refused.",
                 Op::Unregister {
                     service: "pods".into(),
                 },
@@ -150,6 +171,13 @@ pub(crate) fn node() -> Query {
 pub(crate) fn serving() -> Query {
     Query::Serving {
         service: "pods".into(),
+    }
+}
+
+pub(crate) fn serving_page() -> Query {
+    Query::ServingPage {
+        service: "pods".into(),
+        page: page(),
     }
 }
 
@@ -183,4 +211,14 @@ pub(crate) fn route() -> Query {
 
 pub(crate) fn placed() -> Query {
     Query::Placed { id: 7 }
+}
+
+pub(crate) fn endpoint() -> Query {
+    Query::Endpoint {
+        service: "pods".into(),
+    }
+}
+
+pub(crate) fn capabilities() -> Query {
+    Query::Capabilities { key: key() }
 }

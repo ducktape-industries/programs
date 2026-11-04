@@ -56,18 +56,18 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "1ba3488e543549771b59d6537bb8ddda77932641" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the host the founding suite runs the boot set on and
 # the key schemes it signs with, and the probe fixture it seats
 # (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
+host = { git = "duck://duckpond-725bcad1/forge/core", rev = "1ba3488e543549771b59d6537bb8ddda77932641" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "1ba3488e543549771b59d6537bb8ddda77932641" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "1ba3488e543549771b59d6537bb8ddda77932641" }
+fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "1ba3488e543549771b59d6537bb8ddda77932641" }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "1ba3488e543549771b59d6537bb8ddda77932641" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "1ba3488e543549771b59d6537bb8ddda77932641" }
 consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
 
 # ---- external

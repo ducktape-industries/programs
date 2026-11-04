@@ -3,8 +3,9 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    answer, assign, assigned, end_stream, events, expire, migrate, node, nodes, register, request,
-    request_row, sender, serve, service, services, serving, unregister,
+    answer, assign, assigned, capabilities, end_stream, endpoint, events, expire, migrate, node,
+    nodes, offer, register, request, request_row, sender, serve, service, services, serving,
+    set_endpoint, unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -44,10 +45,18 @@ impl Program for Egress {
             Query::Nodes { page } => Ok(Reply::Nodes(nodes(ctx, &page)?)),
             Query::Service { name } => Ok(Reply::Service(service(ctx, &name)?)),
             Query::Services { page } => Ok(Reply::Services(services(ctx, &page)?)),
-            Query::Serving { service: name } => Ok(Reply::Serving(serving(ctx, &name)?)),
+            Query::Serving { service: name } => Ok(Reply::Serving(
+                serving(ctx, &name, &crate::PageRequest::default())?.items,
+            )),
+            Query::ServingPage {
+                service: name,
+                page,
+            } => Ok(Reply::ServingPage(serving(ctx, &name, &page)?)),
             Query::Sender { id } => Ok(Reply::Sender(sender(ctx, id)?)),
             Query::Route { service: name } => Ok(Reply::Route(crate::routes::of(ctx, &name)?)),
             Query::Placed { id } => Ok(Reply::Placed(crate::routes::placed(ctx, id)?)),
+            Query::Endpoint { service: name } => Ok(Reply::Endpoint(endpoint(ctx, &name)?)),
+            Query::Capabilities { key } => Ok(Reply::Capabilities(capabilities(ctx, &key)?)),
         }
     }
 }
@@ -80,6 +89,13 @@ impl Awaiting for Egress {
                 service: name,
                 route,
             } => crate::routes::set(&ctx, name, route),
+            Op::Offer {
+                capabilities: offered,
+            } => offer(&ctx, offered),
+            Op::Endpoint {
+                service: name,
+                endpoint: set,
+            } => set_endpoint(&ctx, name, set),
         }
     }
 }

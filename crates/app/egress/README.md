@@ -1,10 +1,11 @@
 # egress
 
-Outbound HTTP for programs. A service registered here is served by the
-keys its owner assigns to it, member nodes or not, and a program's call is answered by one of
-them, whole, as individual events or as ordered event batches. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
+Outbound HTTP for programs. A service registered here is served by any
+key that serves it, member node or not, or only by the keys its owner assigns when it
+assigns any, and a program's call is answered by one of them, whole, as individual events or as ordered event batches. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 Three services are egress's own and never registered: `http`, `relay` and
-`crosspond`. Any member node that serves one may be elected for it, and
+`crosspond`. Any key that serves one may be elected for it unless the validators'
+vote `Assign`s it keys, and
 each is asked only as its own `Request` variant (`Http`, `Relay`,
 `Crosspond`).
 
@@ -46,13 +47,15 @@ While a picked request is open, `Placed { id }` answers its placement (request, 
 | Op | Who may call it |
 |---|---|
 | `Register { service }` | any account for a new name; it owns the service from then on. Who owns it is ownership's record of its row (`service/<name>`), so an ownership `Transfer` hands it on: `Service`/`Services` report that owner as a party (`RegisteredService.owner`), and `Assign`, `Route` and `Unregister` are its; a row ownership never recorded (no ownership program runs, or the vote registered it) is its registrant's. For a service owned by a group or the vote, access names no owner for `services/<name>` (the lists set there decide), and `Unregister` is refused `wrong_state`, since an unregistered name stays reserved to one account: transfer it to an account first. An unregistered name stays reserved to its last owner: that owner or the validators’ vote may register it again, retaining that owner. `box-<key>` (`box-` and 64 lowercase hex) is never registered: it is the box with that key |
-| `Assign { service, nodes }` | the service's owner, or whom the access list on `services/<name>` names |
-| `Serve { services }` | any key, signed by its own key. Serving `http`, `relay` or `crosspond` takes a member key (the validators role's `Members`); a registered service is served by the keys its `Assign` names, member or not, so a list of registered names alone needs no membership. `box-<key>` is served by the key it names and refused to any other, with nothing registered or assigned: a box on someone's computer is reached by its own key, so two boxes never share a name. A key with no node of its own serves through a validator's node (core's `ducktape egress serve`). An empty list stops its serving |
+| `Assign { service, nodes }` | the service's owner, or whom the access list on `services/<name>` names; for `http`, `relay` and `crosspond`, the validators' vote. A non-empty list admits only the keys it names to serve the service; an empty one admits any key |
+| `Serve { services }` | any key, signed by its own key, for any service, member or not: egress is permissionless. A registered service with a non-empty `Assign` is elected only to the keys it names. `box-<key>` is served by the key it names and refused to any other, with nothing registered or assigned: a box on someone's computer is reached by its own key, so two boxes never share a name. A key with no node of its own serves through a member's node (core's halo node). An empty list stops its serving |
+| `Offer { capabilities }` | any key, signed by its own key: the capabilities its host grants (`http`, `stream`, `files`, `chain`, `submit`, `process`), the network's capability table (`Capabilities { key }`). An empty list offers none |
+| `Endpoint { service, endpoint }` | the same service-key write as `Assign`: its owner, or whom its policy admits. `Some(Endpoint { code, needs })` names the wasm a serving host runs for the service (a blob on the network) and the capabilities it needs; a request to it is elected only to a key whose `Offer` covers `needs`. `None` leaves the service to hosts that forward to the base their operator gives it. `Unregister` drops it with the service |
 | `Request { request, delivery, wait }` | programs only: a call from another program (`Cause::Call`), which awaits the answer. An account's own frame is refused, so an account off the chain reaches a service only through a program (agents through harness). It needs a scheduler role on the network |
 | `Answer`, `Events`, `EndStream` | the key the request was elected to, signed by it, in a later block than the request |
 | `Expire { id }` | egress's own scheduled run for that request |
 | `Migrate { height, first, last }` | anyone: rewrites each open request's `requester` by the programs role's `Renames(height)` (a height already reached), over the requests `first..=last` by id. Its renames come from the role, never from the sender, so a second run changes nothing |
-| `Unregister { service }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Refused while nodes are assigned: assign it no nodes first. Removes it from `Service`/`Services`, keeping its last owner under `retired/<name>`. Open requests do not block it and remain answerable by their elected node until they expire; new requests are refused |
+| `Unregister { service }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Its `Assign` list goes with it. Removes it from `Service`/`Services`, keeping its last owner under `retired/<name>`. Open requests do not block it and remain answerable by their elected node until they expire; new requests are refused |
 | `Route { service, route }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Routes a registered service through a resources kind (`route: Some`), or stops routing it (`None`). `Unregister` drops the route with the service, and a routed request to a name no longer registered is refused like any other. See Routed services |
 
 Every query is answered for anyone. `Sender { id }` answers the account an open
@@ -70,13 +73,15 @@ service: `Relay` carries a note and is answered with nothing, a later block's ca
 `Http` names a service, an `http::Head` (a method, a target, headers) and the body as
 blob parts. For the reserved `http` service the target is a full `http://` or `https://`
 URL on the public internet; any other service is registered (`Register`) by an account,
-which owns the name and assigns the node keys that may serve it (`Assign`), and its
-target is a path under the base the serving node's operator gives it. A member node's
-key says which services it serves (`Serve`). A program calls egress with a request and
+which owns the name and may list the keys that alone serve it (`Assign`), and its
+target is a path under the base the serving host's operator gives it. A key says which
+services it serves (`Serve`). A program calls egress with a request and
 awaits it; egress checks the head (the framing headers and every `ducktape-` header are
-the node's to set) and that its parts are on the network, then elects in turn among the
-member nodes serving that service, and for a registered service only those its owner
-assigned; that node alone answers (`Answer`), in a later block than the request, and its
+the node's to set) and that its parts are on the network, then elects the next key after the one it elected last among the
+keys serving that service, reading one row after it (for a service with an endpoint, one
+for each capability set covering its needs, from `eligible/`, which `Serve` and `Offer`
+keep by what each key offers), wrapping round, only those its owner assigned when it assigned any, and for a
+service with an endpoint only those whose `Offer` covers its needs; that key alone answers (`Answer`), in a later block than the request, and its
 answer, or its reported failure as a refusal, resolves the program's call. An `Http`
 request's call answers an encoded `http::Response`. One that asks for its reply as
 events (`Delivery::Events { deliver }`) hears each event of a `text/event-stream` reply

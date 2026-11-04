@@ -1,35 +1,23 @@
 //! What each op checks and writes: a service its owner registers and assigns (the access list on
-//! `services/<name>`), a node serving (a member, a key a registered service's owner assigned, or the key a `box-<key>` name names), a program's call and the elected node's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
+//! `services/<name>`), a key serving (any key, narrowed by a non-empty Assign and by its endpoint's needs, or the key a `box-<key>` name names), a program's call and the elected key's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
 //! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, Need, Origin, Ownership, Party, QueryCtx, Renames, Reply,
-    Resource, code, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
+    Resource, code, invalid, not_found, unauthorized, wrong_state,
 };
-use abi::role::validators;
-use store::{PageRequest, PageResponse};
+use store::{Listing, PageRequest, PageResponse};
 
 use crate::state::{
-    ASSIGNED, COUNT, EARLY, EXPIRIES, Ending, HANDED, NODES, REQUESTS, RETIRED, SENDERS, SERVED,
-    SERVICES, SERVING, STREAMS, Stored, Stream, TURNS,
+    ASSIGNED, CAPABILITIES, COUNT, EARLY, ELECTED, ELIGIBLE, ENDPOINTS, EXPIRIES, Ending, HANDED,
+    NODES, REQUESTS, RESERVED_NODES, RETIRED, SENDERS, SERVED, SERVICES, SERVING, STREAMS, Stored,
+    Stream,
 };
 use crate::{
-    AccountNumber, Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Event, HTTP, NodeRow, Op, PROGRAM,
-    RELAY, RESERVED, RegisteredService, Request, RequestRow, ServiceRow, StreamEnd, box_key,
-    box_service, http, names_a_key,
+    AccountNumber, Answer, CROSSPOND, Capability, DEFAULT_WAIT, Delivery, Endpoint, Event, HTTP,
+    NodeRow, Op, PROGRAM, RELAY, RESERVED, RegisteredService, Request, RequestRow, ServiceRow,
+    StreamEnd, box_key, box_service, http, names_a_key,
 };
-
-fn members(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
-    let validators = &ctx.env().role(abi::role::VALIDATORS)?.clone();
-    match ctx
-        .query::<validators::Query, validators::Reply>(validators, &validators::Query::Members)?
-    {
-        validators::Reply::Members(members) => {
-            Ok(members.into_iter().map(|member| member.key).collect())
-        }
-        other => Err(unexpected_reply(validators, "Members", &other)),
-    }
-}
 
 fn service_name(service: &str) -> Result<(), Error> {
     let named = !service.is_empty()
@@ -90,11 +78,6 @@ pub(crate) fn register(ctx: &ExecCtx, name: String) -> Result<(), Error> {
 
 pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     let row = registered(ctx, &name)?;
-    if !row.nodes.is_empty() {
-        return Err(wrong_state(format!(
-            "service {name} has nodes assigned: assign it no nodes first"
-        )));
-    }
     let owner = owner_of(ctx, &row)?;
     let Some(reserved_to) = ownership::acting_account(ctx, &owner)? else {
         return Err(wrong_state(format!(
@@ -105,6 +88,8 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     SERVICES.remove(ctx, &name);
     crate::state::ROUTES.remove(ctx, &name);
     crate::state::UNLABELLED.remove(ctx, &name);
+    ENDPOINTS.remove(ctx, &name);
+    ELECTED.remove(ctx, &name);
     Ok(())
 }
 
@@ -153,11 +138,14 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         registered(ctx, service)?;
     }
     Ok(match op {
-        Op::Assign { service, .. } | Op::Unregister { service } | Op::Route { service, .. } => {
-            vec![Need::write(service_key(service))]
-        }
+        Op::Assign { service, .. } if RESERVED.contains(&service.as_str()) => Vec::new(),
+        Op::Assign { service, .. }
+        | Op::Unregister { service }
+        | Op::Route { service, .. }
+        | Op::Endpoint { service, .. } => vec![Need::write(service_key(service))],
         Op::Register { .. }
         | Op::Serve { .. }
+        | Op::Offer { .. }
         | Op::Request { .. }
         | Op::Answer { .. }
         | Op::Events(_)
@@ -206,9 +194,21 @@ fn answered(ctx: &QueryCtx, row: ServiceRow) -> Result<RegisteredService, Error>
 }
 
 pub(crate) fn assign(ctx: &ExecCtx, name: String, mut nodes: Vec<Vec<u8>>) -> Result<(), Error> {
-    let mut row = registered(ctx, &name)?;
     nodes.sort();
     nodes.dedup();
+    if RESERVED.contains(&name.as_str()) {
+        if ctx.env().authority().is_err() {
+            return Err(unauthorized(format!(
+                "{name} is egress's own service: only the validators' vote assigns its keys"
+            )));
+        }
+        match nodes.is_empty() {
+            true => RESERVED_NODES.remove(ctx, &name),
+            false => RESERVED_NODES.put(ctx, &name, &nodes),
+        }
+        return Ok(());
+    }
+    let mut row = registered(ctx, &name)?;
     row.nodes = nodes;
     SERVICES.put(ctx, &name, &row);
     Ok(())
@@ -229,19 +229,11 @@ pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Erro
         }
     }
     let stopping = services.is_empty();
-    let own = services
-        .iter()
-        .any(|service| RESERVED.contains(&service.as_str()));
-    let unadmitted = own && !members(ctx)?.contains(&key);
-    if unadmitted {
-        return Err(unauthorized(format!(
-            "only a member node of this network serves egress's own services ({}): enroll the serving node in this network, or serve only registered services, which their owners assign",
-            RESERVED.join(", ")
-        )));
-    }
+    let offered = offered_mask(ctx, &key)?;
     let since = match NODES.get(ctx, &key)? {
         Some(previous) => {
             for service in previous.services {
+                ELIGIBLE.remove(ctx, &(service.clone(), offered, key.clone()));
                 SERVING.remove(ctx, &(service, key.clone()));
             }
             previous.since
@@ -255,6 +247,7 @@ pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Erro
     }
     for service in &services {
         SERVING.insert(ctx, &(service.clone(), key.clone()));
+        ELIGIBLE.insert(ctx, &(service.clone(), offered, key.clone()));
     }
     SERVED.put(ctx, &key, &ctx.env().height);
     NODES.put(
@@ -304,59 +297,277 @@ fn check(ctx: &QueryCtx, request: &Request) -> Result<(), Error> {
     check_parts(ctx, body)
 }
 
-pub(crate) fn serving(ctx: &QueryCtx, service: &str) -> Result<Vec<Vec<u8>>, Error> {
-    let own = RESERVED.contains(&service);
-    if own {
-        let members = members(ctx)?;
-        return Ok(SERVING
-            .scan(ctx, SERVING.prefix_of(&service.to_owned()))?
-            .into_iter()
-            .map(|(_, key)| key)
-            .filter(|key| members.contains(key))
-            .collect());
+pub(crate) fn offer(ctx: &ExecCtx, mut capabilities: Vec<Capability>) -> Result<(), Error> {
+    let key = ctx.env().signer()?;
+    capabilities.sort();
+    capabilities.dedup();
+    let was = offered_mask(ctx, &key)?;
+    let now = mask(&capabilities);
+    if was != now
+        && let Some(node) = NODES.get(ctx, &key)?
+    {
+        for service in node.services {
+            ELIGIBLE.remove(ctx, &(service.clone(), was, key.clone()));
+            ELIGIBLE.insert(ctx, &(service, now, key.clone()));
+        }
     }
-    if let Some(key) = box_key(service) {
-        let its_key_serves = SERVING.has(ctx, &(service.to_owned(), key.clone()));
-        return Ok(match its_key_serves {
-            true => vec![key],
-            false => Vec::new(),
-        });
+    if capabilities.is_empty() {
+        CAPABILITIES.remove(ctx, &key);
+    } else {
+        CAPABILITIES.put(ctx, &key, &capabilities);
     }
-    let assigned = SERVICES
-        .get(ctx, &service.to_owned())?
-        .map(|row| row.nodes)
-        .unwrap_or_default();
-    Ok(assigned
-        .into_iter()
-        .filter(|key| SERVING.has(ctx, &(service.to_owned(), key.clone())))
-        .collect())
+    Ok(())
+}
+
+pub(crate) fn set_endpoint(
+    ctx: &ExecCtx,
+    name: String,
+    endpoint: Option<Endpoint>,
+) -> Result<(), Error> {
+    registered(ctx, &name)?;
+    let Some(mut endpoint) = endpoint else {
+        ENDPOINTS.remove(ctx, &name);
+        return Ok(());
+    };
+    check_parts(ctx, &[endpoint.code])?;
+    endpoint.needs.sort();
+    endpoint.needs.dedup();
+    ENDPOINTS.put(ctx, &name, &endpoint);
+    Ok(())
+}
+
+pub(crate) fn endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, Error> {
+    ENDPOINTS.get(ctx, &name.to_owned())
+}
+
+pub(crate) fn capabilities(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Vec<Capability>, Error> {
+    Ok(CAPABILITIES.get(ctx, key)?.unwrap_or_default())
+}
+
+fn covers(ctx: &QueryCtx, key: &Vec<u8>, needs: &[Capability]) -> Result<bool, Error> {
+    if needs.is_empty() {
+        return Ok(true);
+    }
+    let offered = capabilities(ctx, key)?;
+    Ok(needs.iter().all(|need| offered.contains(need)))
+}
+
+pub(crate) fn bit(capability: &Capability) -> u32 {
+    match capability {
+        Capability::Http => 1,
+        Capability::Stream => 1 << 1,
+        Capability::Files => 1 << 2,
+        Capability::Chain => 1 << 3,
+        Capability::Submit => 1 << 4,
+        Capability::Process => 1 << 5,
+    }
+}
+
+fn mask(capabilities: &[Capability]) -> u32 {
+    capabilities
+        .iter()
+        .fold(0, |mask, capability| mask | bit(capability))
+}
+
+fn covering(needs: &[Capability]) -> Vec<u32> {
+    let need = mask(needs);
+    let free = mask(&Capability::ALL) & !need;
+    let mut covering = vec![need];
+    let mut more = free;
+    while more != 0 {
+        covering.push(need | more);
+        more = (more - 1) & free;
+    }
+    covering.sort_unstable();
+    covering
+}
+
+fn offered_mask(ctx: &QueryCtx, key: &[u8]) -> Result<u32, Error> {
+    Ok(mask(&capabilities(ctx, &key.to_vec())?))
+}
+
+struct Eligible {
+    service: String,
+    boxed: Option<Vec<u8>>,
+    admitted: Vec<Vec<u8>>,
+    needs: Vec<Capability>,
+}
+
+impl Eligible {
+    fn of(ctx: &QueryCtx, service: &str) -> Result<Eligible, Error> {
+        let service = service.to_owned();
+        let admitted = match RESERVED.contains(&service.as_str()) {
+            true => RESERVED_NODES.get(ctx, &service)?.unwrap_or_default(),
+            false => SERVICES
+                .get(ctx, &service)?
+                .map(|row| row.nodes)
+                .unwrap_or_default(),
+        };
+        let needs = endpoint(ctx, &service)?
+            .map(|endpoint| endpoint.needs)
+            .unwrap_or_default();
+        Ok(Eligible {
+            boxed: box_key(&service),
+            service,
+            admitted,
+            needs,
+        })
+    }
+
+    fn serves(&self, ctx: &QueryCtx, key: &[u8]) -> bool {
+        SERVING.has(ctx, &(self.service.clone(), key.to_vec()))
+    }
+
+    fn admits(&self, ctx: &QueryCtx, key: &Vec<u8>) -> Result<bool, Error> {
+        if let Some(boxed) = &self.boxed {
+            return Ok(boxed == key);
+        }
+        let listed = self.admitted.is_empty() || self.admitted.contains(key);
+        Ok(listed && covers(ctx, key, &self.needs)?)
+    }
+
+    fn listed_page(
+        &self,
+        ctx: &QueryCtx,
+        listing: &Listing,
+    ) -> Result<PageResponse<Vec<u8>>, Error> {
+        let mut rows: Vec<(Vec<u8>, &Vec<u8>)> = self
+            .admitted
+            .iter()
+            .map(|key| (SERVING.key(&(self.service.clone(), key.clone())), key))
+            .filter(|(raw, _)| listing.after().is_none_or(|after| raw.as_slice() > after))
+            .collect();
+        rows.sort();
+        let more = rows.len() as u64 > listing.limit();
+        rows.truncate(listing.limit() as usize);
+        let resume = rows.last().filter(|_| more).map(|(raw, _)| raw.clone());
+        let mut items = Vec::new();
+        for (_, key) in rows {
+            if self.serves(ctx, key) && covers(ctx, key, &self.needs)? {
+                items.push(key.clone());
+            }
+        }
+        Ok(listing.page(items, resume))
+    }
+
+    fn next_listed(
+        &self,
+        ctx: &QueryCtx,
+        last: Option<&Vec<u8>>,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let start = last.map_or(0, |last| self.admitted.partition_point(|key| key <= last));
+        let (before, after) = self.admitted.split_at(start);
+        for key in after.iter().chain(before) {
+            if self.serves(ctx, key) && covers(ctx, key, &self.needs)? {
+                return Ok(Some(key.clone()));
+            }
+        }
+        Ok(None)
+    }
+
+    fn next_open(&self, ctx: &QueryCtx, last: Option<&Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
+        if self.needs.is_empty() {
+            let all = SERVING.prefix_of(&self.service);
+            if let Some(last) = last {
+                let key = SERVING.key(&(self.service.clone(), last.clone()));
+                if let Some((_, next)) = SERVING.scan(ctx, all.clone().after(key).limit(1))?.pop() {
+                    return Ok(Some(next));
+                }
+            }
+            return Ok(SERVING.scan(ctx, all.limit(1))?.pop().map(|(_, key)| key));
+        }
+        let covering = covering(&self.needs);
+        if let Some(last) = last {
+            let at = offered_mask(ctx, last)?;
+            for &offered in covering.iter().filter(|offered| **offered >= at) {
+                let after = (offered == at).then_some(last);
+                if let Some(next) = self.first_offering(ctx, offered, after)? {
+                    return Ok(Some(next));
+                }
+            }
+        }
+        for &offered in &covering {
+            if let Some(next) = self.first_offering(ctx, offered, None)? {
+                return Ok(Some(next));
+            }
+        }
+        Ok(None)
+    }
+
+    fn first_offering(
+        &self,
+        ctx: &QueryCtx,
+        offered: u32,
+        after: Option<&Vec<u8>>,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let offering = ELIGIBLE.prefix_of(&(self.service.clone(), offered));
+        let from = match after {
+            Some(key) => {
+                offering.after(ELIGIBLE.key(&(self.service.clone(), offered, key.clone())))
+            }
+            None => offering,
+        };
+        Ok(ELIGIBLE
+            .scan(ctx, from.limit(1))?
+            .pop()
+            .map(|(_, _, key)| key))
+    }
+}
+
+pub(crate) fn serving(
+    ctx: &QueryCtx,
+    service: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<Vec<u8>>, Error> {
+    let eligible = Eligible::of(ctx, service)?;
+    let listing = page.listing(ctx, SERVING.key(&eligible.service))?;
+    if eligible.boxed.is_none() && !eligible.admitted.is_empty() {
+        return eligible.listed_page(ctx, &listing);
+    }
+    let page = SERVING.page_of(ctx, &eligible.service, &listing)?;
+    let mut items = Vec::new();
+    for (_, key) in page.items {
+        if eligible.admits(ctx, &key)? {
+            items.push(key);
+        }
+    }
+    Ok(PageResponse {
+        height: page.height,
+        items,
+        next: page.next,
+    })
 }
 
 fn elect(ctx: &ExecCtx, service: &str) -> Result<Vec<u8>, Error> {
     elected(ctx, service)?.ok_or_else(|| {
-        let who = match (RESERVED.contains(&service), names_a_key(service)) {
-            (true, _) => "member node".to_owned(),
-            (false, true) => format!("box with the key {service} names"),
-            (false, false) => "node its owner assigned".to_owned(),
+        let who = match names_a_key(service) {
+            true => format!("box with the key {service} names"),
+            false => "key admitted with the capabilities its endpoint needs".to_owned(),
         };
         not_found(format!("no {who} serves {service}"))
     })
 }
 
 fn elected(ctx: &ExecCtx, service: &str) -> Result<Option<Vec<u8>>, Error> {
-    let eligible = serving(ctx, service)?;
-    if eligible.is_empty() {
-        return Ok(None);
+    let eligible = Eligible::of(ctx, service)?;
+    if let Some(boxed) = &eligible.boxed {
+        return Ok(eligible.serves(ctx, boxed).then(|| boxed.clone()));
     }
-    let turn = TURNS.get(ctx, &service.to_owned())?.unwrap_or(0);
-    TURNS.put(ctx, &service.to_owned(), &(turn + 1));
-    Ok(Some(
-        eligible[(turn % eligible.len() as u64) as usize].clone(),
-    ))
+    let last = ELECTED.get(ctx, &eligible.service)?;
+    let picked = match eligible.admitted.is_empty() {
+        true => eligible.next_open(ctx, last.as_ref())?,
+        false => eligible.next_listed(ctx, last.as_ref())?,
+    };
+    if let Some(key) = &picked {
+        ELECTED.put(ctx, &eligible.service, key);
+    }
+    Ok(picked)
 }
 
 fn evict(ctx: &ExecCtx, node: &[u8], service: &str) -> Result<(), Error> {
     SERVING.remove(ctx, &(service.to_owned(), node.to_vec()));
+    let offered = offered_mask(ctx, node)?;
+    ELIGIBLE.remove(ctx, &(service.to_owned(), offered, node.to_vec()));
     let Some(mut row) = NODES.get(ctx, &node.to_vec())? else {
         return Ok(());
     };

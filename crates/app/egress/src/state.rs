@@ -1,4 +1,4 @@
-//! Everything egress keeps: each registered service with its owner and assigned nodes, each unregistered name's last owner, which node serves which service and when it last signed `Serve`, each service's next turn in the election, every open request with
+//! Everything egress keeps: each registered service with its owner, admitted keys and endpoint, each unregistered name's last owner, which key serves which service, what its host offers and when it last signed `Serve`, each service's next turn in the election, every open request with
 //! its ticket, wait, expiry, node, the account it was sent as and the height a hand-off gave it
 //! its node, and an events request's stream.
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -6,7 +6,9 @@ use store::{Item, Kind, Map, Owned, Set};
 
 use ::program::Ticket;
 
-use crate::{AccountNumber, NodeRow, RequestRow, Route, ServiceRow, StreamEnd};
+use crate::{
+    AccountNumber, Capability, Endpoint, NodeRow, RequestRow, Route, ServiceRow, StreamEnd,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Stored {
@@ -47,7 +49,7 @@ pub const SERVICES: Map<String, Owned<ServiceRow, Service>> = Map::new("service/
 pub const RETIRED: Map<String, AccountNumber> = Map::new("retired/");
 pub const NODES: Map<Vec<u8>, NodeRow> = Map::new("node/");
 pub const SERVING: Set<(String, Vec<u8>)> = Set::new("serving/");
-pub const TURNS: Map<String, u64> = Map::new("turn/");
+pub const ELECTED: Map<String, Vec<u8>> = Map::new("elected/");
 pub const REQUESTS: Map<u64, Stored> = Map::new("request/");
 pub const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("assigned/");
 pub const SENDERS: Map<u64, AccountNumber> = Map::new("sender/");
@@ -57,6 +59,10 @@ pub const UNLABELLED: Map<String, Unlabelled> = Map::new("route/");
 pub const PICKED: Map<u64, (u64, u32)> = Map::new("picked/");
 pub const HANDED: Map<u64, u64> = Map::new("handed/");
 pub const SERVED: Map<Vec<u8>, u64> = Map::new("served/");
+pub const ENDPOINTS: Map<String, Endpoint> = Map::new("endpoint/");
+pub const CAPABILITIES: Map<Vec<u8>, Vec<Capability>> = Map::new("capabilities/");
+pub const RESERVED_NODES: Map<String, Vec<Vec<u8>>> = Map::new("reserved-nodes/");
+pub const ELIGIBLE: Set<(String, u32, Vec<u8>)> = Set::new("eligible/");
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Stream {
