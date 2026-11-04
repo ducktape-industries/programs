@@ -332,9 +332,6 @@ pub enum Query {
         paths: Vec<Vec<String>>,
         page: store::PageRequest,
     },
-    #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
-    #[tool_query(description = "A preview of the link to path (its decoded components) at the head: an .html or .htm file as a page, another text file as its first lines (at most lines of them, read from its first chunk), a folder as its entry count; null where nothing is.", example = examples::link_preview)]
-    LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::Matched { snapshot: Option<BlobId>, files: PageResponse<Matched> })]
     #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
     #[tool_query(description = "Each file under prefix holding any of patterns, matched as GrepAny matches, once and in path order: without count hits is null and a file is read no further than its first hit; with count hits is how many it holds. A page ends at its limit of files or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be, so a file a page ends inside is counted on each page that reads part of it.", example = examples::grep_files)]
@@ -346,6 +343,9 @@ pub enum Query {
         count: bool,
         page: PageRequest,
     },
+    #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
+    #[tool_query(description = "A preview of the link to path (its decoded components) at the head: an .html or .htm file as a page, another text file as its first lines (at most lines of them, read from its first chunk), a folder as its entry count; null where nothing is.", example = examples::link_preview)]
+    LinkPreview { path: Vec<String>, lines: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -376,11 +376,11 @@ pub enum Reply {
         hits: PageResponse<PatternHit>,
     },
     LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
-    LinkPreview(Option<::program::preview::Preview>),
     Matched {
         snapshot: Option<BlobId>,
         files: PageResponse<Matched>,
     },
+    LinkPreview(Option<::program::preview::Preview>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
