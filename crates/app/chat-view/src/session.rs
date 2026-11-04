@@ -60,7 +60,7 @@ impl Chat {
             }
         }
         if self.session.connected && (reader_replaced || !prev.connected) {
-            self.publish_device(cx);
+            self.read_device(cx);
         }
         if reader_replaced {
             self.typing = Default::default();

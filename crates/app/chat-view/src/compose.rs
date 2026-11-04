@@ -299,7 +299,10 @@ impl Chat {
             Target::Post { channel, .. } if sealer.is_none() => self.direct_peer(channel),
             _ => None,
         };
-        let chain = self.session.chain_id.clone();
+        if direct.is_some() {
+            self.publish_at_press(cx);
+        }
+        let unsigned = self.seals.publication == crate::sealing::Publication::Unsupported;
         cx.spawn(async move |this, cx| {
             let host = cx.host();
             let filed = message.clone();
@@ -325,7 +328,7 @@ impl Chat {
             if let Some(row) = held.clone() {
                 let _ = this.update(cx, |chat, cx| chat.hold(&target, row, cx));
             }
-            let mut held_for_peer = false;
+            let mut waits = false;
             // why the message did not land, in every view's words; none
             // when it did
             let failed = async {
@@ -352,19 +355,17 @@ impl Chat {
                         Err(refusal) => return design::failure(&Err(refusal)),
                     };
                     let sealed = match person {
-                        true => {
-                            crate::sealing::sealed_for_post(&host, channel, *me, *peer, &chain)
-                                .await
-                        }
+                        true if unsigned => return Some(words::CANT_SEAL_YET.to_owned()),
+                        true => crate::sealing::sealed_for_post(&host, channel, *me, *peer).await,
                         false => {
                             return design::failure(&host.ask::<Submit<::chat::Chat>>(op).await);
                         }
                     };
                     return match sealed {
                         Ok(seal) => crate::sealing::post(&host, seal, *me, *peer, op).await,
-                        Err(crate::sealing::Unsealed::PeerHasNoDevice) => {
-                            held_for_peer = true;
-                            Some(words::PEER_CANT_SEAL.to_owned())
+                        Err(crate::sealing::Unsealed::Held(said)) => {
+                            waits = true;
+                            Some(said.to_owned())
                         }
                         Err(crate::sealing::Unsealed::Said(said)) => Some(said),
                     };
@@ -377,7 +378,7 @@ impl Chat {
                 // kept since the send, in flight; were it gone, a refused
                 // send still needs a draft to wait in
                 if let Some((channel, ..)) = &direct {
-                    if held_for_peer {
+                    if waits {
                         let draft = chat.drafts.entry(key.clone()).or_default();
                         draft.waits_for_seal = Some(target.clone());
                     }

@@ -263,18 +263,30 @@ fn a_post_refused_rekey_first_rekeys_the_holders_and_goes_again_under_the_new_ke
 }
 
 #[test]
-fn the_app_publishes_this_devices_key_as_the_session_opens() {
+fn the_app_publishes_this_devices_key_at_the_first_click_that_opens_a_room_not_a_mouse_down() {
     let mut cx = TestAppContext::new();
     device_host(&mut cx, room(false, vec![live(10, &theirs())]));
     let _view = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();
-    let published = submitted(&cx).into_iter().find_map(|op| match op {
-        Op::PublishDeviceKey { key, .. } => Some(key),
-        _ => None,
-    });
-    assert_eq!(published, Some(mine().public));
+    assert!(cx.host().requests::<KeySign>().is_empty());
+    cx.simulate_mouse_down("chat-sidebar-channel-general", MouseDownEvent::default());
+    cx.run_until_parked();
+    assert!(cx.host().requests::<KeySign>().is_empty());
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    let published: Vec<[u8; 32]> = submitted(&cx)
+        .into_iter()
+        .filter_map(|op| match op {
+            Op::PublishDeviceKey { key, .. } => Some(key),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(published, vec![mine().public]);
     let signed = cx.host().requests::<KeySign>();
+    assert_eq!(signed.len(), 1);
     assert_eq!(signed[0].purpose, chat::DEVICE_PURPOSE);
     assert_eq!(
         signed[0].message,
@@ -405,6 +417,78 @@ fn a_post_to_a_person_with_no_live_device_key_is_held_and_goes_sealed_once_the_r
         .rfind(|op| matches!(op, Op::PostSealed { .. }))
         .expect("the held post went once the room sealed");
     assert!(opened_as(KEY, 0, post).contains("secret words"));
+}
+
+#[test]
+fn a_post_before_this_devices_key_is_live_waits_and_goes_sealed_once_the_room_seals() {
+    let shape = room(false, vec![live(10, &theirs())]);
+    let (mut cx, view) = dm(shape.clone(), ROOM);
+    post(&mut cx, "secret words");
+    let posted = submitted(&cx);
+    assert!(
+        !posted.iter().any(|op| matches!(
+            op,
+            Op::PostMessage { .. } | Op::PostSealed { .. } | Op::Seal { .. }
+        )),
+        "{posted:?}"
+    );
+    assert!(
+        cx.texts()
+            .iter()
+            .any(|text| text.contains(words::DEVICE_NOT_LIVE)),
+        "{:?}",
+        cx.texts()
+    );
+    shape.sealed.set(true);
+    cx.update(&view, |chat, _, cx| chat.read_seal(ROOM.into(), cx));
+    cx.run_until_parked();
+    let post = submitted(&cx)
+        .into_iter()
+        .rfind(|op| matches!(op, Op::PostSealed { .. }))
+        .expect("the held post went once the room sealed");
+    assert!(opened_as(KEY, 0, &post).contains("secret words"));
+}
+
+#[test]
+fn a_post_to_a_person_on_an_app_that_cant_sign_says_to_update_and_is_not_held() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    answer(&cx, room(false, vec![live(10, &theirs())]));
+    cx.host().handle::<StoreSecretGet>(|_| {
+        Err(view::host::Error::new(
+            view::methods::refusal::UNKNOWN_REQUEST,
+            "no secret store",
+        ))
+    });
+    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.update(&view, |chat, _, cx| chat.choose(ROOM.into(), cx));
+    cx.run_until_parked();
+    post(&mut cx, "secret words");
+    let posted = submitted(&cx);
+    assert!(
+        !posted.iter().any(|op| matches!(
+            op,
+            Op::PostMessage { .. } | Op::PostSealed { .. } | Op::Seal { .. }
+        )),
+        "{posted:?}"
+    );
+    assert!(
+        cx.texts()
+            .iter()
+            .any(|text| text.contains(words::CANT_SEAL_YET)),
+        "{:?}",
+        cx.texts()
+    );
+    let target = crate::composer::Target::Post {
+        channel: ROOM.into(),
+        thread: None,
+    };
+    view.read(|chat| {
+        let draft = chat.drafts.get(&target.key());
+        assert!(draft.is_none_or(|draft| draft.waits_for_seal.is_none()));
+    });
 }
 
 #[test]

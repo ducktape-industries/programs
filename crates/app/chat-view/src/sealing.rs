@@ -53,6 +53,18 @@ pub(crate) type Shared = Rc<RefCell<RoomSeal>>;
 pub(crate) struct Seals {
     pub(crate) rooms: BTreeMap<String, Shared>,
     pub(crate) tried: BTreeSet<String>,
+    pub(crate) publication: Publication,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Publication {
+    #[default]
+    Reading,
+    Unread,
+    Missing(Device),
+    Asking(Device),
+    Live,
+    Unsupported,
 }
 
 pub(crate) enum Read {
@@ -61,7 +73,7 @@ pub(crate) enum Read {
 }
 
 pub(crate) enum Unsealed {
-    PeerHasNoDevice,
+    Held(&'static str),
     Said(String),
 }
 
@@ -309,11 +321,12 @@ async fn device(host: &Host) -> Result<Device, Error> {
     Ok(Device::of(secret))
 }
 
-async fn publish(host: &Host, device: &Device, me: u64, chain: &str) -> Result<(), Error> {
+async fn is_live(host: &Host, device: &Device, me: u64) -> Result<bool, Error> {
     let mine = host.query(ask::DeviceKeys { accounts: vec![me] }).await?;
-    if mine.iter().any(|row| row.key == device.public) {
-        return Ok(());
-    }
+    Ok(mine.iter().any(|row| row.key == device.public))
+}
+
+async fn publish(host: &Host, device: &Device, me: u64, chain: &str) -> Result<(), Error> {
     let signing = Signing {
         purpose: chat::DEVICE_PURPOSE.into(),
         message: chat::device_message(chain.as_bytes(), me, &device.public),
@@ -334,13 +347,9 @@ async fn read_room(
     channel: &str,
     me: u64,
     peer: u64,
-    chain: &str,
     person: bool,
 ) -> Result<Read, Error> {
     let device = device(host).await?;
-    if person {
-        let _ = publish(host, &device, me, chain).await;
-    }
     let sealing = host
         .query(ask::Sealing {
             channel_ids: vec![channel.to_owned()],
@@ -398,15 +407,8 @@ async fn read_room(
     }))
 }
 
-async fn seal_room(
-    host: &Host,
-    channel: &str,
-    me: u64,
-    peer: u64,
-    chain: &str,
-) -> Result<(), Error> {
+async fn seal_room(host: &Host, channel: &str, me: u64, peer: u64) -> Result<(), Error> {
     let device = device(host).await?;
-    publish(host, &device, me, chain).await?;
     let live = host
         .query(ask::DeviceKeys {
             accounts: vec![me, peer],
@@ -414,6 +416,9 @@ async fn seal_room(
         .await?;
     if !live.iter().any(|key| key.account == peer) {
         return Err(Error::new("wrong_state", words::PEER_CANT_SEAL));
+    }
+    if !live.iter().any(|key| key.key == device.public) {
+        return Err(Error::new("wrong_state", words::DEVICE_NOT_LIVE));
     }
     let devices: Vec<[u8; 32]> = live.iter().map(|key| key.key).collect();
     let drawn = random(host, 32 * (devices.len() + 1)).await?;
@@ -519,18 +524,20 @@ pub(crate) async fn sealed_for_post(
     channel: &str,
     me: u64,
     peer: u64,
-    chain: &str,
 ) -> Result<Shared, Unsealed> {
     let said = |refusal: Error| Unsealed::Said(said(refusal).unwrap_or_default());
-    let sealed = match read_room(host, channel, me, peer, chain, true).await {
+    let sealed = match read_room(host, channel, me, peer, true).await {
         Ok(Read::Sealed(seal)) => return Ok(Rc::new(RefCell::new(seal))),
         Ok(Read::Open {
             peer_live: false, ..
-        }) => return Err(Unsealed::PeerHasNoDevice),
-        Ok(Read::Open { .. }) => seal_room(host, channel, me, peer, chain).await,
+        }) => return Err(Unsealed::Held(words::PEER_CANT_SEAL)),
+        Ok(Read::Open {
+            sealable: false, ..
+        }) => return Err(Unsealed::Held(words::DEVICE_NOT_LIVE)),
+        Ok(Read::Open { .. }) => seal_room(host, channel, me, peer).await,
         Err(refusal) => return Err(said(refusal)),
     };
-    match read_room(host, channel, me, peer, chain, true).await {
+    match read_room(host, channel, me, peer, true).await {
         Ok(Read::Sealed(seal)) => Ok(Rc::new(RefCell::new(seal))),
         Ok(Read::Open { .. }) => Err(match sealed {
             Err(refusal) if refusal.code == view::methods::refusal::UNKNOWN_REQUEST => {
@@ -701,27 +708,69 @@ impl Chat {
         }
     }
 
-    pub(crate) fn publish_device(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_device(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.my_account() else {
+            return;
+        };
+        self.seals.publication = Publication::Reading;
+        cx.spawn(async move |this, cx| {
+            let host = cx.host();
+            let (device, live) = match device(&host).await {
+                Ok(device) => (Some(device), is_live(&host, &device, me).await),
+                Err(refusal) => (None, Err(refusal)),
+            };
+            let _ = this.update(cx, |chat, cx| chat.device_read(me, device, live, cx));
+        })
+        .detach();
+    }
+
+    pub(crate) fn publish_at_press(&mut self, cx: &mut Context<Self>) {
+        let device = match self.seals.publication {
+            Publication::Missing(device) => device,
+            Publication::Unread => return self.read_device(cx),
+            _ => return,
+        };
         let Some(me) = self.my_account() else {
             return;
         };
         let chain = self.session.chain_id.clone();
+        self.seals.publication = Publication::Asking(device);
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let published = match device(&host).await {
-                Ok(device) => publish(&host, &device, me, &chain).await,
-                Err(refusal) => Err(refusal),
-            };
-            let _ = this.update(cx, |chat, cx| {
-                if let Err(refusal) = &published
-                    && refusal.code != view::methods::refusal::UNKNOWN_REQUEST
-                {
-                    cx.log_refused("device key", refusal);
-                }
-                chat.read_waiting_seals(cx);
-            });
+            let live = publish(&host, &device, me, &chain).await.map(|()| true);
+            let _ = this.update(cx, |chat, cx| chat.device_read(me, Some(device), live, cx));
         })
         .detach();
+    }
+
+    fn device_read(
+        &mut self,
+        me: u64,
+        device: Option<Device>,
+        live: Result<bool, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.my_account() != Some(me) {
+            return;
+        }
+        self.seals.publication = match (device, live) {
+            (_, Err(refusal)) if refusal.code == view::methods::refusal::UNKNOWN_REQUEST => {
+                Publication::Unsupported
+            }
+            (Some(_), Ok(true)) => {
+                self.seals.tried.clear();
+                Publication::Live
+            }
+            (Some(device), Ok(false)) => Publication::Missing(device),
+            (None, Ok(_)) => Publication::Unread,
+            (device, Err(refusal)) => {
+                if refusal.code != view::methods::refusal::NEEDS_GESTURE {
+                    cx.log_refused("device key", &refusal);
+                }
+                device.map_or(Publication::Unread, Publication::Missing)
+            }
+        };
+        self.read_waiting_seals(cx);
     }
 
     pub(crate) fn read_seal(&mut self, id: String, cx: &mut Context<Self>) {
@@ -739,10 +788,9 @@ impl Chat {
         let Some(peer) = crate::names::dm_peer_of(me, &id) else {
             return;
         };
-        let chain = self.session.chain_id.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let read = read_room(&host, &id, me, peer, &chain, person).await;
+            let read = read_room(&host, &id, me, peer, person).await;
             let _ = this.update(cx, |chat, cx| chat.seal_read(id, read, cx));
         })
         .detach();
@@ -791,10 +839,9 @@ impl Chat {
         let Some(peer) = crate::names::dm_peer_of(me, &id) else {
             return;
         };
-        let chain = self.session.chain_id.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let sealed = seal_room(&host, &id, me, peer, &chain).await;
+            let sealed = seal_room(&host, &id, me, peer).await;
             let failed = match sealed {
                 Ok(()) => None,
                 Err(_) if is_sealed(&host, &id).await.unwrap_or(false) => None,
