@@ -127,10 +127,6 @@ impl Notifier for TelegramNotices {
     }
 }
 
-fn tag(chat: Peer, id: i32) -> String {
-    format!("{}/{id}", chat.key())
-}
-
 fn input_scope(scope: Scope) -> tl::enums::InputNotifyPeer {
     match scope {
         Scope::Users => tl::enums::InputNotifyPeer::InputNotifyUsers,
@@ -914,6 +910,8 @@ impl TelegramNotices {
             .map(|(chain, _)| chain.as_str())
             .unwrap_or_default();
         let chat_key = notice.chat.key();
+        let message_id = notice.id.to_string();
+        let link = ducklink::mint(chain, PROGRAM, &[chat_key.as_str(), message_id.as_str()]);
         let someone_in_a_group = notice.sender != notice.chat;
         let body = match someone_in_a_group {
             true => format!(
@@ -926,8 +924,8 @@ impl TelegramNotices {
         cx.host().notify::<NotifyPost>(Notification {
             title: chats::name_of(&self.peers, notice.chat),
             body,
-            tag: tag(notice.chat, notice.id),
-            link: ducklink::mint(chain, PROGRAM, &[chat_key.as_str()]).unwrap_or_default(),
+            tag: chat_key,
+            link: link.unwrap_or_default(),
             ..Notification::default()
         });
         self.posted
@@ -945,10 +943,14 @@ impl TelegramNotices {
         let Some(posted) = self.posted.get_mut(&chat) else {
             return;
         };
-        let read: Vec<i32> = posted.range(..=max_id).copied().collect();
-        for id in read {
-            posted.remove(&id);
-            cx.host().notify::<NotifySeen>(tag(chat, id));
+        let read_now: Vec<i32> = posted.range(..=max_id).copied().collect();
+        for id in &read_now {
+            posted.remove(id);
+        }
+        let the_chats_last_standing_notice_was_read = !read_now.is_empty() && posted.is_empty();
+        if the_chats_last_standing_notice_was_read {
+            self.posted.remove(&chat);
+            cx.host().notify::<NotifySeen>(chat.key());
         }
     }
 }

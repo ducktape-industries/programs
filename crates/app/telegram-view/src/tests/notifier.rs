@@ -200,9 +200,9 @@ fn a_message_from_someone_else_is_one_notice_until_it_is_read() {
             notices[0].body.as_str(),
             notices[0].tag.as_str()
         ),
-        ("Bob", "Lunch?", "u8/11")
+        ("Bob", "Lunch?", "u8")
     );
-    assert_eq!(notices[0].link, "duck://test-0102030a/telegram/u8");
+    assert_eq!(notices[0].link, "duck://test-0102030a/telegram/u8/11");
     deliver(&mut server, &mut cx, new_message(11, 11, false, "Lunch?"));
     deliver(&mut server, &mut cx, new_message(12, 12, true, "Sure"));
     assert_eq!(posted(&cx), ["Lunch?"]);
@@ -212,10 +212,35 @@ fn a_message_from_someone_else_is_one_notice_until_it_is_read() {
             .is_none()
     );
     deliver(&mut server, &mut cx, short(bob_read_up_to(11, 13)));
-    assert_eq!(cx.host().requests::<NotifySeen>(), ["u8/11"]);
+    assert_eq!(cx.host().requests::<NotifySeen>(), ["u8"]);
     assert_eq!(cx.host().kept::<Position>(CHECKPOINT).unwrap().pts, 13);
     assert!(cx.host().kept::<Position>("updates").is_none());
     assert!(cx.host().kept::<Account>("account").is_some());
+}
+
+#[test]
+fn a_chats_notices_share_its_tag_and_go_down_once_every_one_is_read() {
+    let (mut cx, mut server) = signed_in();
+    deliver(&mut server, &mut cx, new_message(11, 11, false, "Lunch?"));
+    let (id, _) = server.take::<tl::functions::account::GetNotifySettings>();
+    server.reply(&mut cx, id, settings(None));
+    deliver(&mut server, &mut cx, new_message(12, 12, false, "Noon?"));
+    let notices = cx.host().requests::<NotifyPost>();
+    let tags_and_links: Vec<(&str, &str)> = notices
+        .iter()
+        .map(|notice| (notice.tag.as_str(), notice.link.as_str()))
+        .collect();
+    assert_eq!(
+        tags_and_links,
+        [
+            ("u8", "duck://test-0102030a/telegram/u8/11"),
+            ("u8", "duck://test-0102030a/telegram/u8/12")
+        ]
+    );
+    deliver(&mut server, &mut cx, short(bob_read_up_to(11, 13)));
+    assert!(cx.host().requests::<NotifySeen>().is_empty());
+    deliver(&mut server, &mut cx, short(bob_read_up_to(12, 14)));
+    assert_eq!(cx.host().requests::<NotifySeen>(), ["u8"]);
 }
 
 #[test]
@@ -399,7 +424,7 @@ fn signing_out_in_the_view_closes_the_notifiers_session() {
 #[test]
 fn a_notice_link_opens_its_chat() {
     let (mut cx, mut server) = listed();
-    cx.host().stream::<HostRoute>().send("u8".to_owned());
+    cx.host().stream::<HostRoute>().send("u8/11".to_owned());
     server.pump(&mut cx);
     let (_, request) = server.take::<tl::functions::messages::GetHistory>();
     assert_eq!(

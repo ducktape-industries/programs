@@ -212,7 +212,9 @@ impl View for Telegram {
         })
         .detach();
         cx.follow::<HostRoute>((), |view, route, cx| {
-            let peer = route.ok().and_then(|route| chats::Peer::from_key(&route));
+            let peer = route
+                .ok()
+                .and_then(|route| chats::Peer::from_key(route.split('/').next()?));
             if let Some(peer) = peer {
                 view.open_route(peer, cx);
             }

@@ -57,8 +57,12 @@ the view's `account`, `peers` and `keys` and never writes them, opens a
 session of its own on the home DC's auth key, and keeps its own checkpoint
 under `worker/updates`, which it drops when no account is signed in. A new
 message someone else sends in a chat that is not muted is one
-notice tagged `<chat>/<id>`, its link `duck://<network>/telegram/<chat>`, which
-opens that chat (`host.route`); a read update takes it down (`notify.seen`).
+notice tagged `<chat>`, so a chat's notices stack as one group on a phone
+(iOS's thread, Android's group) and fold into one row of the notification
+centre. Its link `duck://<network>/telegram/<chat>/<id>` keeps each message its
+own notification in that group and opens the chat (`host.route`); a read
+update that covers every notice of the chat takes them down together
+(`notify.seen` of the tag).
 A chat with no mute setting of its own follows its kind's (private chats,
 groups, channels), each read with `account.getNotifySettings` and kept fresh
 by `updateNotifySettings`. A gap is caught up with `updates.getDifference`, or
