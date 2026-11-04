@@ -400,14 +400,16 @@ fn a_cancelled_message_wait_stops_watching_and_an_unknown_channel_is_refused() {
 
 #[test]
 fn an_agent_moves_no_forge_watcher() {
-    let world = schemed();
+    let mut world = schemed();
+    world.chain.seat::<forge::Forge>(forge::PROGRAM);
+    let bounds = super::forge_commit::bounds(10_000);
+    world.chain.init(forge::PROGRAM, &bounds).unwrap();
     let chain = &world.chain;
     let thread = world.opened("m1", "move forge's watcher", Some(WINDOW));
     let watch = json!({ "program": "forge", "op": { "watch": { "deliver": "" } } });
     turn(&world, 3, &[("f1", "network_call", watch)]);
     let text = refused(chain, thread, "f1");
-    let refusal = text.starts_with(code::UNAUTHORIZED) && text.contains("does not send");
-    assert!(refusal, "{text}");
+    assert!(text.starts_with(code::UNAUTHORIZED), "{text}");
 }
 
 #[test]

@@ -16,7 +16,9 @@ program that fills each role, as the programs role answers), the `Env` origin ch
 bound to the validators role), `export!`, `Awaiting` and `export_awaiting!` (an `async
 fn execute(ctx: Ctx, op)` whose `ctx.call(target, &op).await` waits, parked between
 blocks when it must, for the target's answer; `Call::ticket` starts that same call and
-returns its ticket so its caller can release a ticket-scoped reply line), `ctx.schedule(height, target, &op)` and
+returns its ticket so its caller can release a ticket-scoped reply line;
+`ctx.carry_raw_as(account, target, payload)` carries an op of an account the program runs,
+whose target sees that account as its sender and no program as its origin), `ctx.schedule(height, target, &op)` and
 `ctx.cancel(entry)` (a run of `target` at a later height, through the scheduler role,
 and its cancel), `defer` and `resolve` (how a called program answers later), `Error` and
 its constructors and `decoded` and `MockHost`, the native host the same contexts run

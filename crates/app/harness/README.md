@@ -7,6 +7,8 @@ A candidate with no stamp, live provenance that can't be read, or lineage Forge 
 This applies to ScheduleOver and ScheduleOverIn through network_call and schedule_run, including a fresh check when a booked call executes.
 The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
 
+An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). An egress request for a whole answer goes as harness's own call for the agent, since harness hands the answer back as the call's result.
+
 `network_activity` explicitly sends the normal tool page size when `limit` is
 omitted; a node activity query treats an absent limit as all retained rows.
 Caller-selected `limit` and the returned `next` cursor are preserved for paging.

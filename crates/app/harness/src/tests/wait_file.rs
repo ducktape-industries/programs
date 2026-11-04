@@ -178,6 +178,5 @@ fn an_agent_moves_no_files_watcher() {
     let watch = json!({ "program": "files", "op": { "watch": { "deliver": "" } } });
     turn(&world, 3, &[("f1", "network_call", watch)]);
     let text = refused(chain, thread, "f1");
-    let refusal = text.starts_with(code::UNAUTHORIZED) && text.contains("does not send");
-    assert!(refusal, "{text}");
+    assert!(text.starts_with(code::UNAUTHORIZED), "{text}");
 }

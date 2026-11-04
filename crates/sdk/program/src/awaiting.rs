@@ -39,20 +39,20 @@ impl Deref for Ctx {
 }
 
 impl Ctx {
-    fn unsent(&self, target: ProgramId, payload: Vec<u8>, acting: Option<AccountNumber>) -> Call {
+    fn unsent(&self, op: HostOp) -> Call {
         Call {
             frame: self.exec.frame().clone(),
             answers: self.answers.clone(),
-            state: State::Unsent {
-                target,
-                payload,
-                acting,
-            },
+            state: State::Unsent(Some(op)),
         }
     }
 
     pub fn call_raw(&self, target: impl Into<ProgramId>, payload: impl Into<Vec<u8>>) -> Call {
-        self.unsent(target.into(), payload.into(), None)
+        self.unsent(HostOp::Await {
+            target: target.into(),
+            payload: payload.into(),
+            acting: None,
+        })
     }
 
     pub fn call_raw_as(
@@ -61,7 +61,24 @@ impl Ctx {
         target: impl Into<ProgramId>,
         payload: impl Into<Vec<u8>>,
     ) -> Call {
-        self.unsent(target.into(), payload.into(), Some(account))
+        self.unsent(HostOp::Await {
+            target: target.into(),
+            payload: payload.into(),
+            acting: Some(account),
+        })
+    }
+
+    pub fn carry_raw_as(
+        &self,
+        account: AccountNumber,
+        target: impl Into<ProgramId>,
+        payload: impl Into<Vec<u8>>,
+    ) -> Call {
+        self.unsent(HostOp::Carry {
+            target: target.into(),
+            payload: payload.into(),
+            account,
+        })
     }
 
     pub async fn call<O: BorshSerialize, R: BorshDeserialize>(
@@ -139,32 +156,17 @@ pub struct Call {
 }
 
 enum State {
-    Unsent {
-        target: ProgramId,
-        payload: Vec<u8>,
-        acting: Option<AccountNumber>,
-    },
+    Unsent(Option<HostOp>),
     Waiting(Ticket),
 }
 
 impl Call {
     pub fn ticket(&mut self) -> Result<Ticket, Error> {
-        let State::Unsent {
-            target,
-            payload,
-            acting,
-        } = &mut self.state
-        else {
-            let State::Waiting(ticket) = self.state else {
-                unreachable!("a call is unsent or waiting")
-            };
-            return Ok(ticket);
+        let unsent = match &mut self.state {
+            State::Waiting(ticket) => return Ok(*ticket),
+            State::Unsent(op) => op.take(),
         };
-        let op = HostOp::Await {
-            target: std::mem::take(target),
-            payload: std::mem::take(payload),
-            acting: *acting,
-        };
+        let op = unsent.ok_or_else(|| crate::wrong_state("a refused call is not sent again"))?;
         let ticket = match self.frame.host(op) {
             HostReply::Ticket(ticket) => ticket,
             HostReply::Refused(refusal) => return Err(crate::kernel::error_from(refusal)),

@@ -128,7 +128,7 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     let sent = match relayable(ctx, &booking.target, &booking.payload, false) {
         Ok(()) => {
             let (target, payload) = (booking.target.clone(), booking.payload.clone());
-            ctx.call_raw_as(booking.agent, target, payload).await
+            crate::calls::sent_for(ctx, booking.agent, target, payload).await
         }
         Err(refused) => Err(refused),
     };

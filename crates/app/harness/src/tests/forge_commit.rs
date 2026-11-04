@@ -211,7 +211,7 @@ fn an_agent_commits_to_a_repository_it_creates_and_then_on_top_of_its_commit() {
 }
 
 #[test]
-fn a_repository_someone_else_owns_takes_the_agents_commit_while_its_list_lets_anyone_or_allows_harness()
+fn a_repository_someone_else_owns_takes_the_agents_commit_while_its_list_lets_anyone_and_naming_harness_lets_no_agent()
  {
     let world = forged(10_000);
     let chain = &world.chain;
@@ -246,14 +246,14 @@ fn a_repository_someone_else_owns_takes_the_agents_commit_while_its_list_lets_an
 
     let harness = Ownership::Listed(vec![Party::Program(PROGRAM.into())]);
     set_list(chain, ADA, forge::PROGRAM, forge::repo_key("ada"), harness);
-    turn(chain, 7, &[("c3", commit("now"))]);
+    turn(chain, 7, &[("c3", commit("as harness"))]);
     let (text, failed) = result_of(chain, thread, "c3");
-    assert!(!failed, "{text}");
+    assert!(failed && text.starts_with(code::UNAUTHORIZED), "{text}");
     let messages: Vec<Vec<u8>> = log(chain, "ada")
         .into_iter()
         .map(|commit| commit.message)
         .collect();
-    assert_eq!(messages, [b"now\n".to_vec(), b"open\n".to_vec()]);
+    assert_eq!(messages, [b"open\n".to_vec()]);
 }
 
 #[test]

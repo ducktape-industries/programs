@@ -167,6 +167,7 @@ pub struct Called {
     pub target: ProgramId,
     pub payload: Vec<u8>,
     pub acting: Option<AccountNumber>,
+    pub carried: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -577,6 +578,23 @@ impl MockHost {
                     target,
                     payload,
                     acting,
+                    carried: false,
+                });
+                HostReply::Ticket(ticket)
+            }
+            HostOp::Carry {
+                target,
+                payload,
+                account,
+            } => {
+                let ticket = mock.next_ticket;
+                mock.next_ticket += 1;
+                mock.calls.push(Called {
+                    ticket,
+                    target,
+                    payload,
+                    acting: Some(account),
+                    carried: true,
                 });
                 HostReply::Ticket(ticket)
             }

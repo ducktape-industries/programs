@@ -346,8 +346,7 @@ fn a_raw_schedule_or_cancel_sent_through_harness_is_refused_and_books_nothing() 
     turn(&world, 5, &calls);
     for call in ["r_schedule", "r_cancel"] {
         let text = refused(chain, thread, call);
-        let pointed = text.starts_with(code::UNAUTHORIZED) && text.contains("schedule_run");
-        assert!(pointed, "{text}");
+        assert!(text.starts_with(code::UNAUTHORIZED), "{text}");
     }
     assert!(due(chain, 40).is_empty(), "no entry runs as harness");
     assert_eq!(due(chain, 30), [kept], "the booked run stays");
@@ -425,8 +424,7 @@ fn refused_to_an_agent_in(
     let input = input(&world, thread);
     turn(&world, 3, &[("f1", tool, input)]);
     let text = refused(&world.chain, thread, "f1");
-    let refusal = text.starts_with(code::UNAUTHORIZED) && text.contains("does not send");
-    assert!(refusal, "{text}");
+    assert!(text.starts_with(code::UNAUTHORIZED), "{text}");
     (world, thread)
 }
 
@@ -526,12 +524,18 @@ fn an_agent_sends_awaits_nothing_as_harness() {
 }
 
 #[test]
-fn a_run_booked_for_a_refused_program_is_never_booked() {
-    let (world, _) = refused_to_an_agent("schedule_run", |_, _| {
-        let cancel = json!({ "cancel": { "entry": 0 } });
-        json!({ "height": 50, "program": "scheduler", "op": cancel })
-    });
-    assert!(due(&world.chain, 50).is_empty(), "no run is booked");
+fn a_run_booked_for_the_scheduler_is_refused_by_the_scheduler_when_it_runs() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "book a cancel", Some(WINDOW));
+    let cancel = json!({ "cancel": { "entry": 0 } });
+    let booked = json!({ "height": 50, "program": "scheduler", "op": cancel });
+    turn(&world, 3, &[("b1", "schedule_run", booked)]);
+    let entry = entry_of(chain, thread, "b1");
+    chain.at(51, 0);
+    let ran = booking(chain, entry).unwrap().ran.expect("the run ran");
+    let refused_by_the_scheduler = ran.failed && ran.text.starts_with(code::UNAUTHORIZED);
+    assert!(refused_by_the_scheduler, "{}", ran.text);
 }
 
 fn entries(listed: &Value) -> Vec<u64> {

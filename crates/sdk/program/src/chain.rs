@@ -1098,6 +1098,7 @@ impl MockChain {
             target,
             payload,
             acting,
+            carried,
         } in calls
         {
             if target == reads::PROGRAM {
@@ -1110,8 +1111,11 @@ impl MockChain {
             let ran = match self.sender(&env.program, acting, &caller) {
                 Err(refusal) => Run::finished(Err(refusal)),
                 Ok(sender) => {
-                    let env =
+                    let mut env =
                         self.nested(env, &target, &env.program, sender, Cause::Call { ticket });
+                    if carried {
+                        env.origin = crate::Origin::Signed(Vec::new());
+                    }
                     let waiter = Waiter::Call { ticket };
                     self.run_frame(env, Call::Execute(&payload), waiter, depth + 1)
                 }

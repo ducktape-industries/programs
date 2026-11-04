@@ -626,8 +626,14 @@ asks the identity role `Runs { program, account }` and runs the message as
 whose script calls this program (identity's `SetScript`). Any other answer refuses
 the message, which `reply` then handles like any refusal. A call acts as an
 account the same way (`ctx.call_as`, `call_raw_as`, below), and the refusal
-is the call's answer. harness writes as the agents it runs with
-`call_raw_as`, so chat and files judge the agent's account, not harness's.
+is the call's answer. A call or message acting as an account still comes
+from this program: its target sees this program as its origin, so a watcher,
+scheduled entry or namespace it grants is this program's.
+`ctx.carry_raw_as(account, target, payload)` carries an op of `account`
+instead: the same `Runs` check, and the target sees `account` as its sender
+and no program as its origin, as if the account had sent the op itself.
+harness carries the ops of the agents it runs, so every program judges the
+agent's account alone, never harness's.
 
 `ctx.emit_foreign(foreign, target, &op, reply)` (and `emit_raw_foreign`)
 sends the message as a user of a linked network, `Principal::Foreign`. The

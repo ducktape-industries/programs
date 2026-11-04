@@ -181,7 +181,7 @@ async fn written(
         relayable(ctx, &write.target, &write.payload, write.rollback)?;
         let request = crate::usage::egress::request(ctx, &write.target, &write.payload);
         let started = ctx.env().time;
-        let answer = ctx.call_raw_as(agent, write.target, write.payload).await;
+        let answer = sent_for(ctx, agent, write.target, write.payload).await;
         if let Some(request) = request {
             crate::usage::egress::called(ctx, thread, call, &request, started, &answer)?;
         }
@@ -190,8 +190,34 @@ async fn written(
     Ok(output)
 }
 
-// each program here takes the program an op came from as who sent it, and an agent's write
-// reaches it from harness, so the agent would act as harness there
+pub(crate) async fn sent_for(
+    ctx: &Ctx,
+    agent: u64,
+    target: String,
+    payload: Vec<u8>,
+) -> Result<Vec<u8>, Error> {
+    match asks_egress_whole(ctx, &target, &payload) {
+        true => ctx.call_raw_as(agent, target, payload).await,
+        false => ctx.carry_raw_as(agent, target, payload).await,
+    }
+}
+
+fn asks_egress_whole(ctx: &QueryCtx, target: &str, payload: &[u8]) -> bool {
+    let egress_bound = ctx
+        .env()
+        .roles
+        .get(abi::role::EGRESS)
+        .is_some_and(|program| program == target);
+    let whole = matches!(
+        abi::decode::<egress::Op>(payload),
+        Ok(egress::Op::Request {
+            delivery: egress::Delivery::Whole,
+            ..
+        })
+    );
+    egress_bound && whole
+}
+
 pub(crate) fn relayable(
     ctx: &QueryCtx,
     target: &str,
@@ -203,66 +229,7 @@ pub(crate) fn relayable(
         crate::citations::validate(ctx, payload)?;
         crate::pasted_code::validate(payload)?;
     }
-    let env = ctx.env();
-    let bound = |role: &str| env.roles.get(role).is_some_and(|program| program == target);
-    let an_op_of_harness_itself = target == env.program && harness_own(payload);
-    let why = if bound(abi::role::SCHEDULER) {
-        "the scheduler would run what it schedules as harness: book a run with schedule_run, list runs with schedule_list and cancel one with schedule_cancel"
-    } else if bound(abi::role::AWAITS) {
-        "awaits would take it as harness answering a call"
-    } else if target == attribution::PROGRAM {
-        "attribution would take it as harness's own registration or attribution"
-    } else if an_op_of_harness_itself {
-        "harness takes this op only from attribution, egress or the scheduler"
-    } else if target == forge::PROGRAM && watches(payload) {
-        "forge would take it as harness's own watcher: wait for a ref or a change with wait_for"
-    } else if target == files::PROGRAM && files_watches(payload) {
-        "files would take it as harness's own watcher: wait for a path with wait_for"
-    } else if bound(abi::role::EGRESS) && streams(payload) {
-        "egress would hand each event of the answer to harness: ask for the answer whole"
-    } else {
-        return Ok(());
-    };
-    Err(unauthorized(format!(
-        "harness does not send an agent's op to {target}: {why}"
-    )))
-}
-
-fn harness_own(payload: &[u8]) -> bool {
-    matches!(
-        abi::decode::<Op>(payload),
-        Ok(Op::Attributed(_)
-            | Op::Streamed { .. }
-            | Op::StreamedBatch { .. }
-            | Op::RunBooked
-            | Op::RunCall { .. }
-            | Op::Watch { .. }
-            | Op::Heard { .. })
-    )
-}
-
-fn watches(payload: &[u8]) -> bool {
-    matches!(
-        abi::decode::<forge::Op>(payload),
-        Ok(forge::Op::Watch { .. })
-    )
-}
-
-fn files_watches(payload: &[u8]) -> bool {
-    matches!(
-        abi::decode::<files::Op>(payload),
-        Ok(files::Op::Watch { .. })
-    )
-}
-
-fn streams(payload: &[u8]) -> bool {
-    matches!(
-        abi::decode::<egress::Op>(payload),
-        Ok(egress::Op::Request {
-            delivery: egress::Delivery::Events { .. } | egress::Delivery::Batches { .. },
-            ..
-        })
-    )
+    Ok(())
 }
 
 enum TakenBack {
