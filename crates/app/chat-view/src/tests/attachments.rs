@@ -2225,24 +2225,25 @@ fn a_mobile_gallery_preserves_original_chunks_after_thumbnail_failure() {
     assert!(requests[0].files.iter().all(|file| file.blobs == [CHUNK]));
 }
 
-#[test]
-fn a_video_plays_in_its_message_until_it_ends_or_the_host_cannot_play_it() {
-    const PLAY: &str = "chat-message-m3-block-0/play";
-    const VIDEO: &str = "chat-message-m3-block-0/video";
+fn videos_posted(names: &[&str]) -> (TestAppContext, Entity<Chat>) {
     let (mut cx, view) = opened();
     files_host(&mut cx);
-    let clip = chat::Block::Attachment(chat::message::Attachment {
-        path: "/chat/general/m3/IMG_1369.mov".into(),
-        snapshot: SNAPSHOT,
-        name: "IMG_1369.mov".into(),
-        size: 3,
-        content_type: "application/octet-stream".into(),
-    });
+    let clips: Vec<_> = (names.iter())
+        .map(|name| {
+            chat::Block::Attachment(chat::message::Attachment {
+                path: format!("/chat/general/m3/{name}"),
+                snapshot: SNAPSHOT,
+                name: (*name).into(),
+                size: 3,
+                content_type: "application/octet-stream".into(),
+            })
+        })
+        .collect();
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
                 Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![clip.clone()],
+                    blocks: clips.clone(),
                     ..row(3, 8, "")
                 }])),
                 query => chat_reply(query),
@@ -2252,8 +2253,37 @@ fn a_video_plays_in_its_message_until_it_ends_or_the_host_cannot_play_it() {
         .stream::<Changes<::chat::Chat>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
+    (cx, view)
+}
+
+fn told(status: ::view::MediaStatus) -> ::view::MediaState {
+    ::view::MediaState {
+        status,
+        ..Default::default()
+    }
+}
+
+fn clip_key(name: &str) -> crate::attach::FileKey {
+    (format!("/chat/general/m3/{name}"), SNAPSHOT)
+}
+
+#[test]
+fn a_video_plays_in_its_message_until_it_ends_or_the_host_cannot_play_it() {
+    const PLAY: &str = "chat-message-m3-block-0/play";
+    const POSTER: &str = "chat-message-m3-block-0/poster";
+    const VIDEO: &str = "chat-message-m3-block-0/video";
+    const SCREEN: &str = "chat-message-m3-block-0/screen";
+    let (mut cx, view) = videos_posted(&["IMG_1369.mov"]);
+    assert!(
+        cx.find(POSTER).is_some() && cx.find(VIDEO).is_none(),
+        "before Play the video shows its first picture, paused"
+    );
     cx.simulate_click(PLAY);
     cx.run_until_parked();
+    assert!(
+        cx.find(VIDEO).is_some() && cx.find(POSTER).is_none(),
+        "played, it is a piece of its own, so a stop or its end lets the player go"
+    );
     let video = SaveFile {
         name: "IMG_1369.mov".into(),
         blobs: vec![CHUNK],
@@ -2263,7 +2293,7 @@ fn a_video_plays_in_its_message_until_it_ends_or_the_host_cannot_play_it() {
         assert_eq!(watching.file, video);
         assert!(!watching.paused, "it plays at once");
     });
-    cx.simulate_click("chat-message-m3-block-0/screen");
+    cx.simulate_click(SCREEN);
     cx.run_until_parked();
     view.read(|chat| {
         let paused = chat
@@ -2272,12 +2302,21 @@ fn a_video_plays_in_its_message_until_it_ends_or_the_host_cannot_play_it() {
             .is_some_and(|watching| watching.paused);
         assert!(paused, "a press on the picture pauses it");
     });
-    let told = |status| ::view::MediaState {
-        status,
-        ..Default::default()
-    };
     cx.simulate_media_state(VIDEO, told(::view::MediaStatus::Gone));
     view.read(|chat| assert!(chat.watching.is_none(), "a video played to its end closes"));
+    cx.run_until_parked();
+    assert!(
+        cx.find(POSTER).is_some(),
+        "and shows its first picture again"
+    );
+    cx.simulate_click(SCREEN);
+    cx.run_until_parked();
+    view.read(|chat| {
+        let playing = (chat.watching.as_ref()).is_some_and(|watching| !watching.paused);
+        assert!(playing, "a press on its first picture plays it");
+    });
+    cx.simulate_click(PLAY);
+    cx.run_until_parked();
     cx.simulate_click(PLAY);
     cx.run_until_parked();
     cx.simulate_media_state(VIDEO, told(::view::MediaStatus::Unsupported));
@@ -2286,7 +2325,59 @@ fn a_video_plays_in_its_message_until_it_ends_or_the_host_cannot_play_it() {
             chat.watching.is_none(),
             "a host that plays no video closes it"
         );
-        let (_, said) = chat.watch_refused.as_ref().expect("and says so");
-        assert_eq!(said, crate::words::VIDEO_UNSUPPORTED);
+        let said = chat.watch_refused.get(&clip_key("IMG_1369.mov"));
+        assert_eq!(
+            said.map(String::as_str),
+            Some(crate::words::VIDEO_UNSUPPORTED)
+        );
+    });
+}
+
+#[test]
+fn each_video_a_host_cannot_play_keeps_its_own_refusal() {
+    const FIRST_POSTER: &str = "chat-message-m3-block-0/poster";
+    const SECOND_POSTER: &str = "chat-message-m3-block-1/poster";
+    let (mut cx, view) = videos_posted(&["a.mov", "b.mov"]);
+    cx.simulate_media_state(FIRST_POSTER, told(::view::MediaStatus::Unsupported));
+    cx.simulate_media_state(SECOND_POSTER, told(::view::MediaStatus::Unsupported));
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(chat.watching.is_none(), "a poster's refusal plays nothing");
+        for name in ["a.mov", "b.mov"] {
+            let said = chat.watch_refused.get(&clip_key(name));
+            assert_eq!(
+                said.map(String::as_str),
+                Some(crate::words::VIDEO_UNSUPPORTED)
+            );
+        }
+    });
+    assert!(
+        cx.find(FIRST_POSTER).is_none() && cx.find(SECOND_POSTER).is_none(),
+        "neither refused poster is drawn"
+    );
+    cx.simulate_click("chat-message-m3-block-0/play");
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(!chat.watch_refused.contains_key(&clip_key("a.mov")));
+        assert!(
+            chat.watch_refused.contains_key(&clip_key("b.mov")),
+            "the other video keeps its refusal"
+        );
+    });
+    assert!(cx.find(SECOND_POSTER).is_none());
+    cx.simulate_media_state(
+        "chat-message-m3-block-0/video",
+        told(::view::MediaStatus::Unsupported),
+    );
+    view.read(|chat| {
+        assert!(
+            chat.watching.is_none(),
+            "the first, played, hears the host again"
+        );
+        let said = chat.watch_refused.get(&clip_key("a.mov"));
+        assert_eq!(
+            said.map(String::as_str),
+            Some(crate::words::VIDEO_UNSUPPORTED)
+        );
     });
 }

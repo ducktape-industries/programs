@@ -777,22 +777,29 @@ impl Chat {
         cx.notify();
     }
 
-    pub(crate) fn watch_video(&mut self, file: &Attachment, cx: &mut Context<Self>) {
+    pub(crate) fn unwatched(&self, file: &Attachment) -> Option<Watching> {
         let key = (file.path.clone(), file.snapshot);
-        let shown = self.shown_files.get(&key);
-        let Some(blobs) = shown.and_then(|shown| shown.chunks.clone()) else {
-            return;
-        };
-        let video = SaveFile {
+        let blobs = self.shown_files.get(&key)?.chunks.clone()?;
+        let file = SaveFile {
             name: file.name.clone(),
             blobs,
         };
-        self.playing = None;
-        self.watch_refused = None;
-        self.watching = Some(Watching {
+        Some(Watching {
             key,
-            file: video,
+            file,
+            paused: true,
+        })
+    }
+
+    pub(crate) fn watch_video(&mut self, file: &Attachment, cx: &mut Context<Self>) {
+        let Some(unwatched) = self.unwatched(file) else {
+            return;
+        };
+        self.playing = None;
+        self.watch_refused.remove(&unwatched.key);
+        self.watching = Some(Watching {
             paused: false,
+            ..unwatched
         });
         cx.notify();
     }
@@ -819,9 +826,6 @@ impl Chat {
             .watching
             .as_ref()
             .is_some_and(|watching| watching.key == *key);
-        if !watched_here {
-            return;
-        }
         let refused = match &state.status {
             MediaStatus::Starting | MediaStatus::Live => return,
             MediaStatus::Gone => None,
@@ -834,8 +838,18 @@ impl Chat {
                 false => state.detail.clone(),
             }),
         };
-        self.watching = None;
-        self.watch_refused = refused.map(|sentence| (key.clone(), sentence));
+        match refused {
+            Some(sentence) => {
+                self.watch_refused.insert(key.clone(), sentence);
+            }
+            None if watched_here => {
+                self.watch_refused.remove(key);
+            }
+            None => return,
+        }
+        if watched_here {
+            self.watching = None;
+        }
         cx.notify();
     }
 

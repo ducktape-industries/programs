@@ -1,6 +1,6 @@
 //! A file a message carries, as both designs draw it: the picture itself (a click opens it whole
 //! over the room, a phone's tap in the system's viewer), else a row with its name, Save
-//! (`file.save`) and its size once read, else whether its read is out, failed or found nothing.
+//! (`file.save`) and its size once read, under a video's paused first picture where the host plays it.
 pub(crate) mod gallery;
 
 use chat::message::Attachment;
@@ -131,11 +131,11 @@ pub(crate) fn view(
         .as_ref()
         .is_some_and(|playing| playing.key == key)
         || watching.is_some();
-    let refused = [chat.sound_refused.as_ref(), chat.watch_refused.as_ref()]
-        .into_iter()
-        .flatten()
-        .find(|(refused, _)| *refused == key)
-        .map(|(_, sentence)| sentence.clone());
+    let refused = (chat.sound_refused.as_ref())
+        .filter(|(refused, _)| *refused == key)
+        .map(|(_, sentence)| sentence)
+        .or_else(|| chat.watch_refused.get(&key))
+        .cloned();
     let (said, tone) = match (shown, unread, refused) {
         (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted),
         (Some(_), _, Some(sentence)) => (sentence, theme.danger),
@@ -156,7 +156,14 @@ pub(crate) fn view(
             .text_color(theme.muted)
             .into_any_element(),
     };
-    let screen = watching.map(|watching| video_screen(&id, watching, cx, theme));
+    let poster = (video && watching.is_none() && !chat.watch_refused.contains_key(&key))
+        .then(|| chat.unwatched(file))
+        .flatten();
+    let screen = match (watching, poster.as_ref()) {
+        (Some(watching), _) => Some(video_screen(&id, file, watching, true, cx, theme)),
+        (None, Some(poster)) => Some(video_screen(&id, file, poster, false, cx, theme)),
+        (None, None) => None,
+    };
     let named = div()
         .flex_1()
         .min_w(px(0.))
@@ -234,21 +241,39 @@ fn video_button(
 
 fn video_screen(
     id: &str,
+    file: &Attachment,
     watching: &Watching,
+    watched: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> AnyElement {
     let key = watching.key.clone();
-    let heard = cx.listener(move |chat: &mut Chat, state: &MediaState, _, cx| {
-        chat.video_state(&key, state, cx)
-    });
-    let press = cx.listener(|chat, _: &ClickEvent, _, cx| chat.pause_or_resume_video(cx));
+    let piece = match watched {
+        true => "video",
+        false => "poster",
+    };
+    let heard = {
+        let key = key.clone();
+        cx.listener(move |chat: &mut Chat, state: &MediaState, _, cx| {
+            chat.video_state(&key, state, cx)
+        })
+    };
+    let press = {
+        let file = file.clone();
+        cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            let watched = (chat.watching.as_ref()).is_some_and(|watching| watching.key == key);
+            match watched {
+                true => chat.pause_or_resume_video(cx),
+                false => chat.watch_video(&file, cx),
+            }
+        })
+    };
     let said = match watching.paused {
         true => words::PLAY,
         false => words::PAUSE,
     };
     let video = view::video(
-        ElementId::Name(format!("{id}/video").into()),
+        ElementId::Name(format!("{id}/{piece}").into()),
         watching.file.clone(),
     )
     .paused(watching.paused)

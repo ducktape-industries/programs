@@ -251,7 +251,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) watching: Option<crate::attach::Watching>,
     #[serde(skip)]
-    pub(crate) watch_refused: Option<(crate::attach::FileKey, String)>,
+    pub(crate) watch_refused: BTreeMap<crate::attach::FileKey, String>,
     // the rooms opened this session and left, by id
     #[serde(skip)]
     pub(crate) visited: BTreeMap<String, Visited>,

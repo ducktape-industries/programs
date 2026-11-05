@@ -112,11 +112,7 @@ impl Seen {
                         .as_ref()
                         .filter(|watching| watching.key == key)
                         .map(|watching| watching.paused);
-                    let watch_refused = chat
-                        .watch_refused
-                        .as_ref()
-                        .filter(|(refused, _)| *refused == key)
-                        .map(|(_, sentence)| sentence.clone());
+                    let watch_refused = chat.watch_refused.get(&key).cloned();
                     FileSeen {
                         shown,
                         unread,
