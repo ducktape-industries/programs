@@ -1,11 +1,12 @@
 //! What joining shows where a room is written: the strip over a channel's composer while the
-//! reader reads a channel they have not joined, and the ask before a send that mentions an
-//! account the room has not seated.
+//! reader reads a channel they have not joined, the ask before a send that mentions an account
+//! the room has not seated, and the muted line chat writes in a timeline where someone joined.
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Chat;
 use crate::composer::Target;
+use crate::message::ChatMessage;
 use crate::words;
 use view::design::Ladder;
 
@@ -103,4 +104,15 @@ fn invite(
             send,
         ))
         .into_any_element()
+}
+
+pub(crate) fn line(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Option<AnyElement> {
+    chat::joined_by(&message.id, &message.blocks)?;
+    let line = div()
+        .id(format!("chat-message-{}-joined", message.id))
+        .cursor_text()
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child(message.body.clone());
+    Some(line.into_any_element())
 }

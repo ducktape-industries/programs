@@ -755,6 +755,9 @@ fn blocks(
     if let Some(card) = crate::ui::keys::card(chat, message, cx, theme, &design::POINTER) {
         return vec![(false, card)];
     }
+    if let Some(line) = crate::ui::join::line(message, theme, &design::POINTER) {
+        return vec![(false, line)];
+    }
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))

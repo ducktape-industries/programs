@@ -73,7 +73,11 @@ members-only room seats only whom its owner, or whom the owner lists, seats with
 and leaving is always the sender's own, taking off their listening and notices there. A room
 open to every poster is read before joining it. There anyone may seat another account too
 (`SetMembership` with `member: true`, an invite), while unseating someone else stays the
-owner's. Posting there seats the poster (a notice does not). `CreateChannel` seats its creator,
+owner's. Posting there seats the poster (a notice does not). A `Join`, or a `SetMembership` that
+seats someone new, writes chat's own notice of kind `joined` in the room's timeline, by the one who
+joined and with a paragraph naming who added them when someone else did (`joined_by` reads it
+back). It is placed without the hearing a post takes, so it tells no one and wakes no agent;
+posting, listening, opening a room and the walks below seat without one. `CreateChannel` seats its creator,
 and `CreateChannelInviting` also each of `invited`. `Query::MemberCounts { channel_ids }` answers
 how many sit in each, in the order asked. `JoinEveryone { limit }` is the one-time move to this
 rule: it seats every user account that holds a key (identity's users; agents join where they

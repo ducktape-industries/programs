@@ -604,3 +604,10 @@ pub(crate) fn key_sent(label: &str) -> String {
 pub(crate) fn key_withdrawn(label: &str) -> String {
     format!("Withdrew the request for {label}")
 }
+
+pub(crate) fn joined(by: Option<&str>) -> String {
+    match by {
+        Some(by) => format!("joined the channel, added by {by}"),
+        None => "joined the channel".to_owned(),
+    }
+}
