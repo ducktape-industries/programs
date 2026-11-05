@@ -1,9 +1,7 @@
 // voice on a MockChain with egress, the scheduler, awaits and access roles, the test playing the
 // node that serves the voice service: a session opened, refused or kept from strangers, a ring
 // answered, declined or run out, and the setup the service is sent.
-use ::program::{
-    AccountNumber, Error, MockChain, MockHost, Origin, Ownership, Party, Scheme, code,
-};
+use ::program::{AccountNumber, Error, MockChain, MockHost, Origin, Scheme, code};
 use abi::role::egress::{Answer as Answered, Op as Egress, Request, RequestRow, http};
 use serde_json::{Value, json};
 use valset::{Genesis as Founding, Member, Valset};
@@ -240,16 +238,6 @@ impl World {
         let rows = rows.items;
         rows.into_iter().map(|listed| listed.id).collect()
     }
-
-    fn list(&self, key: &str, list: Ownership) {
-        let set = access::Op::Set {
-            program: PROGRAM.into(),
-            key: key.into(),
-            list: Some(list),
-        };
-        let eddy = Origin::Signed(EDDY.to_vec());
-        self.chain.submit(eddy, "access", &set).unwrap();
-    }
 }
 
 fn opened() -> Value {
@@ -311,20 +299,6 @@ fn a_service_refusal_is_kept_with_its_status_and_words() {
             reason: "the service answered 401: Incorrect API key".into()
         }
     );
-}
-
-#[test]
-fn only_the_owner_or_whom_the_sessions_list_names_opens_a_session() {
-    let world = world();
-    let refused = world.open(CHIEF, "theirs", None).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-    assert!(world.in_flight().is_empty());
-    world.list(
-        SESSIONS_KEY,
-        Ownership::Listed(vec![Party::Account(world.chief)]),
-    );
-    world.open(CHIEF, "theirs", None).unwrap();
-    assert_eq!(world.session("theirs").unwrap().by, world.chief);
 }
 
 #[test]
@@ -575,4 +549,25 @@ fn the_app_hears_every_server_event_voice_view_reads() {
     for event in read_by_the_view {
         assert!(SERVER_EVENTS.contains(&event), "{event} is not allowed");
     }
+}
+
+#[test]
+fn once_the_owner_names_openers_only_they_and_the_owner_open_a_session() {
+    let world = world();
+    world.open(CHIEF, "before", None).unwrap();
+    let openers = |accounts| Op::SetOpeners { accounts };
+    let stranger = world.send(CHIEF, &openers(vec![world.chief])).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    world.send(EDDY, &openers(Vec::new())).unwrap();
+    let asked = world.in_flight().len();
+    let refused = world.open(CHIEF, "after", None).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert_eq!(world.in_flight().len(), asked);
+    world.open(EDDY, "owner", None).unwrap();
+    world.send(EDDY, &openers(vec![world.chief])).unwrap();
+    world.open(CHIEF, "listed", None).unwrap();
+    let Reply::Openers(kept) = world.chain.query(PROGRAM, &Query::Openers).unwrap() else {
+        panic!("Openers answers Openers");
+    };
+    assert_eq!(kept, Some(vec![world.chief]));
 }

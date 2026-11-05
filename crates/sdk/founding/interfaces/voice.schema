@@ -151,6 +151,11 @@
               7,
               "SetBudget",
               "Op__SetBudget"
+            ],
+            [
+              8,
+              "SetOpeners",
+              "Op__SetOpeners"
             ]
           ]
         }
@@ -294,6 +299,21 @@
       }
     ],
     [
+      "Op__SetOpeners",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetSetup",
       {
         "struct": {
@@ -383,6 +403,26 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u64>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u64>"
             ]
           ]
         }
@@ -500,8 +540,21 @@
               4,
               "Spending",
               "Query__Spending"
+            ],
+            [
+              5,
+              "Openers",
+              "Query__Openers"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Openers",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -600,8 +653,25 @@
               4,
               "Spending",
               "Reply__Spending"
+            ],
+            [
+              5,
+              "Openers",
+              "Reply__Openers"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Openers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u64>>"
+            ]
+          }
         }
       }
     ],
@@ -873,6 +943,19 @@
       {
         "sequence": {
           "elements": "Listed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

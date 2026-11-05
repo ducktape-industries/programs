@@ -38,6 +38,12 @@ pub(crate) fn registered(ctx: &QueryCtx, name: &str) -> Result<ServiceRow, Error
         .ok_or_else(|| not_found(format!("no service named {name} is registered")))
 }
 
+pub(crate) fn steered(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
+    let row = registered(ctx, name)?;
+    SERVICES.put(ctx, &name.to_owned(), &row);
+    Ok(())
+}
+
 pub(crate) fn register(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     let retired = RETIRED.get(ctx, &name)?;
     let voted = ctx.env().authority().is_ok();
@@ -397,7 +403,7 @@ pub(crate) fn set_endpoint(
     name: String,
     endpoint: Option<Endpoint>,
 ) -> Result<(), Error> {
-    registered(ctx, &name)?;
+    steered(ctx, &name)?;
     let Some(mut endpoint) = endpoint else {
         ENDPOINTS.remove(ctx, &name);
         return Ok(());
