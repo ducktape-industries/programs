@@ -109,7 +109,7 @@ pub(crate) fn header(header: &Header) -> String {
     let mut system: Vec<Value> = header
         .system
         .iter()
-        .map(|text| json!({ "type": "text", "text": text }))
+        .filter_map(|text| text_block(text))
         .collect();
     if let Some(Value::Object(last)) = system.last_mut() {
         last.insert("cache_control".into(), cached());
@@ -158,7 +158,7 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
     match body {
         #[allow(deprecated)]
         Body::Post { text, .. } | Body::Light { text, .. } => {
-            let mut blocks = vec![json!({ "type": "text", "text": text })];
+            let mut blocks: Vec<Value> = text_block(text).into_iter().collect();
             blocks.extend(looks.iter().flat_map(seen));
             blocks
         }
@@ -225,11 +225,11 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
 
 fn seen(look: &Look) -> Vec<Value> {
     match look {
-        Look::Image { label, media, part } => vec![
-            json!({ "type": "text", "text": label }),
-            json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": crate::reading::placeholder(part) } }),
-        ],
-        Look::Words(text) => vec![json!({ "type": "text", "text": text })],
+        Look::Image { label, media, part } => {
+            let picture = json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": crate::reading::placeholder(part) } });
+            text_block(label).into_iter().chain([picture]).collect()
+        }
+        Look::Words(text) => text_block(text).into_iter().collect(),
     }
 }
 
@@ -237,15 +237,18 @@ fn result_content(text: &str, looks: &[Look]) -> Value {
     if looks.is_empty() {
         return json!(text);
     }
-    let mut content = vec![json!({ "type": "text", "text": text })];
+    let mut content: Vec<Value> = text_block(text).into_iter().collect();
     content.extend(looks.iter().flat_map(seen));
     Value::Array(content)
 }
 
+fn text_block(text: &str) -> Option<Value> {
+    (!text.is_empty()).then(|| json!({ "type": "text", "text": text }))
+}
+
 fn said_block(said: &Said) -> Option<Value> {
     match said {
-        Said::Text(text) if text.is_empty() => None,
-        Said::Text(text) => Some(json!({ "type": "text", "text": text })),
+        Said::Text(text) => text_block(text),
         Said::Thinking { text, signature } => Some(json!({
             "type": "thinking",
             "thinking": text,
@@ -262,11 +265,13 @@ fn said_block(said: &Said) -> Option<Value> {
         }
         Said::ServerToolResult(block) => serde_json::from_str(block).ok(),
         Said::Cited { text, citations } => {
+            let mut block = text_block(text)?;
             let citations: Vec<Value> = citations
                 .iter()
                 .filter_map(|citation| serde_json::from_str(citation).ok())
                 .collect();
-            Some(json!({ "type": "text", "text": text, "citations": citations }))
+            block["citations"] = json!(citations);
+            Some(block)
         }
     }
 }
@@ -283,7 +288,7 @@ pub(crate) fn plain_block(said: &Said) -> Option<Value> {
         | Said::RedactedThinking(_)
         | Said::ToolUse { .. } => return said_block(said),
     };
-    (!text.is_empty()).then(|| json!({ "type": "text", "text": text }))
+    text_block(&text)
 }
 
 pub(crate) fn answers(block: &str) -> Option<String> {
