@@ -141,6 +141,7 @@ pub fn details(
             .children(crate::policies::room_row(chat, cx, ladder, theme))
             .children(crate::ui::channel_meta::sections(chat, cx, theme, ladder))
             .child(notices)
+            .children(seal_section(chat, cx, theme, ladder))
             .child(design::section(theme).children(name_section(
                 &details.name_draft,
                 info.channel.archived,
@@ -156,6 +157,46 @@ pub fn details(
                     .children(leave(chat, cx, theme, ladder)),
             ),
     }
+}
+
+fn seal_section(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let id = chat.room_id();
+    let caption = |said: &'static str| {
+        div()
+            .text_size(design::text::CAPTION)
+            .text_color(theme.faint)
+            .child(said)
+    };
+    if chat.sealed(&id) {
+        let sealed = design::section(theme)
+            .child(section(words::SEALING, theme))
+            .child(caption(words::SEALED_GROUP));
+        return Some(sealed.into_any_element());
+    }
+    if !chat.sealable_group(&id) {
+        return None;
+    }
+    let seal = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        cx.notify();
+        chat.seal_group(cx)
+    });
+    let button = button(
+        "chat-details-seal",
+        words::SEAL_CHANNEL,
+        ladder,
+        theme,
+        seal,
+    );
+    let offer = design::section(theme)
+        .child(section(words::SEALING, theme))
+        .child(caption(words::SEAL_CHANNEL_CAPTION))
+        .child(div().pt_2().child(button));
+    Some(offer.into_any_element())
 }
 
 fn leave(

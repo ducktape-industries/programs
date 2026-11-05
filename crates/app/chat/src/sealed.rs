@@ -1,6 +1,6 @@
-//! Sealed rooms (J-377, J-389): the device keys chat keeps, a direct room between two people sealed
-//! under an epoch key wrapped to each live device, and the ops a sealed room takes. chat checks the
-//! bookkeeping and keeps opaque bytes; each device does the crypto (the `seal` crate).
+//! Sealed rooms: the device keys chat keeps, a direct room or a members-only room of people sealed
+//! under an epoch key wrapped to each reader's live devices, and the ops a sealed room takes. chat
+//! checks the bookkeeping and keeps opaque bytes; each device does the crypto (the `seal` crate).
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
@@ -10,12 +10,12 @@ use ::program::{
 use abi::role::identity as role;
 
 use crate::state::{
-    ACCOUNT_DEVICES, Body, DEVICE_COUNTS, DEVICES, Device, MESSAGE_IDS, ROOM_EPOCHS, SEALED_BODIES,
-    WRAPS, WRAPS_BY_EPOCH, Wrapping, channel, message,
+    ACCOUNT_DEVICES, Body, DEVICE_COUNTS, DEVICES, Device, MEMBERS, MESSAGE_IDS, ROOM_DEVICES,
+    ROOM_EPOCHS, SEALED_BODIES, SEALED_READERS, WRAPS, WRAPS_BY_EPOCH, Wrapping, channel, message,
 };
 use crate::{
-    AccountNumber, Block, DeviceKey, DeviceWrap, EpochWrap, Kind, Notice, Op, Principal, SealedRow,
-    WrapRow, dm_peers, rules,
+    AccountNumber, Block, ChannelRow, DeviceKey, DeviceWrap, EpochWrap, Kind, Notice, Op,
+    Principal, SealedRow, WrapRow, dm_peers, rules,
 };
 
 pub type DeviceId = [u8; 32];
@@ -26,9 +26,12 @@ pub const DEVICE_WRAP_BYTES: usize = 32 + 4 + WRAPPED;
 
 pub const KEYS_PER_ACCOUNT: u64 = (abi::BLOCK_BYTES / (2 * DEVICE_WRAP_BYTES) - 1) as u64;
 
+pub const DEVICES_PER_ROOM: u64 = 2 * KEYS_PER_ACCOUNT;
+
 enum Takes<'a> {
     Any,
     Emoji(&'a str),
+    PublicRoomMetadata,
     Never,
 }
 
@@ -57,15 +60,15 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         Op::AddReaction {
             channel_id, emoji, ..
         } => (channel_id, Takes::Emoji(emoji)),
+        Op::SetChannelMeta { channel_id, .. }
+        | Op::RemoveChannelMeta { channel_id, .. }
+        | Op::RenameChannel { channel_id, .. } => (channel_id, Takes::PublicRoomMetadata),
         Op::PostMessage { channel_id, .. }
         | Op::Post { channel_id, .. }
         | Op::PostAlsoInChannel { channel_id, .. }
         | Op::EditMessage { channel_id, .. }
         | Op::Notify { channel_id, .. }
         | Op::NotifyWith { channel_id, .. }
-        | Op::SetChannelMeta { channel_id, .. }
-        | Op::RemoveChannelMeta { channel_id, .. }
-        | Op::RenameChannel { channel_id, .. }
         | Op::SetPostPolicy { channel_id, .. }
         | Op::Link { channel_id, .. }
         | Op::FromPeer { channel_id, .. }
@@ -112,8 +115,9 @@ pub(crate) fn admitted(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
                 "a reaction in a sealed room is one fully-qualified emoji",
             )),
         },
-        Takes::Never => Err(wrong_state(format!(
-            "{channel_id} is sealed: it takes sealed posts and ops that carry no text"
+        Takes::PublicRoomMetadata if !crate::is_direct(channel_id) => Ok(()),
+        Takes::PublicRoomMetadata | Takes::Never => Err(wrong_state(format!(
+            "{channel_id} is sealed: it takes sealed posts, ops that carry no text, and a group's public name and meta"
         ))),
     }
 }
@@ -242,6 +246,12 @@ pub(crate) fn publish(ctx: &ExecCtx, key: DeviceId, sig: Vec<u8>) -> Result<(), 
             "account {account} holds {count} device keys, the most whose wraps fit one frame beside the other member's: retire one first"
         )));
     }
+    let mut grown = Vec::new();
+    for room in rooms_read(ctx, account)? {
+        let devices = ROOM_DEVICES.get(ctx, &room)?.unwrap_or(0) + 1;
+        within_frame(&room, devices)?;
+        grown.push((room, devices));
+    }
     let device = Device {
         account,
         signer,
@@ -254,6 +264,9 @@ pub(crate) fn publish(ctx: &ExecCtx, key: DeviceId, sig: Vec<u8>) -> Result<(), 
     DEVICES.put(ctx, &key, &device);
     ACCOUNT_DEVICES.insert(ctx, &(account, key));
     DEVICE_COUNTS.put(ctx, &account, &(count + 1));
+    for (room, devices) in grown {
+        ROOM_DEVICES.put(ctx, &room, &devices);
+    }
     Ok(())
 }
 
@@ -279,7 +292,25 @@ pub(crate) fn retire(ctx: &ExecCtx, key: DeviceId) -> Result<(), Error> {
         0 => DEVICE_COUNTS.remove(ctx, &account),
         left => DEVICE_COUNTS.put(ctx, &account, &left),
     }
+    for room in rooms_read(ctx, account)? {
+        let held = ROOM_DEVICES.get(ctx, &room)?.unwrap_or(0);
+        ROOM_DEVICES.put(ctx, &room, &held.saturating_sub(1));
+    }
     Ok(())
+}
+
+fn rooms_read(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<String>, Error> {
+    let read = SEALED_READERS.scan(ctx, SEALED_READERS.prefix_of(&account))?;
+    Ok(read.into_iter().map(|(_, room)| room).collect())
+}
+
+fn within_frame(channel_id: &str, devices: u64) -> Result<(), Error> {
+    if devices <= DEVICES_PER_ROOM {
+        return Ok(());
+    }
+    Err(wrong_state(format!(
+        "{channel_id}'s readers would hold {devices} device keys, past the {DEVICES_PER_ROOM} whose wraps fit one frame: one of them retires a key first"
+    )))
 }
 
 fn whole(device: &DeviceId, wrapped: &[u8]) -> Result<(), Error> {
@@ -337,13 +368,91 @@ fn put_wrap(
     WRAPS_BY_EPOCH.put(ctx, &(channel_id.to_owned(), epoch, device), &account);
 }
 
-fn members(channel_id: &str) -> Result<[AccountNumber; 2], Error> {
-    match dm_peers(channel_id) {
-        Some((a, b)) => Ok([a, b]),
-        None => Err(invalid(format!(
-            "{channel_id} is no direct room: only a direct room between two people is sealed"
+fn readers(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<Principal>, Error> {
+    if let Some((a, b)) = dm_peers(&room.id) {
+        return Ok(vec![Principal::Account(a), Principal::Account(b)]);
+    }
+    if !room.members_only() {
+        return Err(invalid(format!(
+            "{} is open to every poster, so its readers are anyone: only a direct room or a members-only room is sealed",
+            room.id
+        )));
+    }
+    let mut readers = vec![room.owner.clone()];
+    for (_, seat) in MEMBERS.scan(ctx, MEMBERS.prefix_of(&room.id))? {
+        if !readers.contains(&seat.principal) {
+            readers.push(seat.principal);
+        }
+    }
+    Ok(readers)
+}
+
+fn reader_account(ctx: &QueryCtx, principal: &Principal) -> Result<AccountNumber, Error> {
+    match principal {
+        Principal::Account(account) => Ok(*account),
+        other => Err(unauthorized(format!(
+            "{} is no person: a sealed room's readers are people",
+            rules::handle(ctx, other)
         ))),
     }
+}
+
+fn reads(ctx: &QueryCtx, channel_id: &str, account: AccountNumber) -> bool {
+    match dm_peers(channel_id) {
+        Some((a, b)) => account == a || account == b,
+        None => SEALED_READERS.has(ctx, &(account, channel_id.to_owned())),
+    }
+}
+
+fn reader_accounts(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<AccountNumber>, Error> {
+    let readers = readers(ctx, room)?;
+    Ok(readers
+        .iter()
+        .filter_map(|principal| match principal {
+            Principal::Account(account) => Some(*account),
+            _ => None,
+        })
+        .collect())
+}
+
+pub(crate) fn seated(ctx: &ExecCtx, channel_id: &str, principal: &Principal) -> Result<(), Error> {
+    let is_sealed_group = is_sealed(ctx, channel_id) && dm_peers(channel_id).is_none();
+    if !is_sealed_group {
+        return Ok(());
+    }
+    let account = reader_account(ctx, principal)?;
+    person(ctx, account)?;
+    let key = (account, channel_id.to_owned());
+    if SEALED_READERS.has(ctx, &key) {
+        return Ok(());
+    }
+    let held = ROOM_DEVICES.get(ctx, &channel_id.to_owned())?.unwrap_or(0);
+    let devices = held + DEVICE_COUNTS.get(ctx, &account)?.unwrap_or(0);
+    within_frame(channel_id, devices)?;
+    SEALED_READERS.insert(ctx, &key);
+    ROOM_DEVICES.put(ctx, &channel_id.to_owned(), &devices);
+    Ok(())
+}
+
+pub(crate) fn unseated(
+    ctx: &ExecCtx,
+    room: &ChannelRow,
+    principal: &Principal,
+) -> Result<(), Error> {
+    let Principal::Account(account) = principal else {
+        return Ok(());
+    };
+    let key = (*account, room.id.clone());
+    let still_owns = room.owner == *principal;
+    let stops_reading = SEALED_READERS.has(ctx, &key) && !still_owns;
+    if !stops_reading {
+        return Ok(());
+    }
+    SEALED_READERS.remove(ctx, &key);
+    let held = ROOM_DEVICES.get(ctx, &room.id)?.unwrap_or(0);
+    let gone = DEVICE_COUNTS.get(ctx, account)?.unwrap_or(0);
+    ROOM_DEVICES.put(ctx, &room.id, &held.saturating_sub(gone));
+    Ok(())
 }
 
 pub(crate) fn seal(
@@ -353,27 +462,45 @@ pub(crate) fn seal(
     wraps: Vec<DeviceWrap>,
 ) -> Result<(), Error> {
     let room = channel(ctx, channel_id)?;
-    let members = members(&room.id)?;
+    let readers = readers(ctx, &room)?;
     rules::writable(ctx, &room, sender)?;
     if is_sealed(ctx, &room.id) {
         return Err(wrong_state(format!("{} is sealed already", room.id)));
     }
+    let direct = dm_peers(&room.id).is_some();
     let mut want = BTreeMap::new();
-    for account in members {
+    let mut accounts = Vec::new();
+    for principal in &readers {
+        let account = reader_account(ctx, principal)?;
         person(ctx, account)?;
         let devices = live_devices(ctx, account)?;
-        if devices.is_empty() {
+        let peer_has_no_device = direct && devices.is_empty();
+        if peer_has_no_device {
             return Err(wrong_state(format!(
                 "account {account} has no live device key yet: sealing waits until they open chat on a device"
             )));
         }
         want.extend(devices.into_iter().map(|(device, _)| (device, account)));
+        accounts.push(account);
+    }
+    let sealer = ctx.sender_account()?;
+    if !want.values().any(|account| *account == sealer) {
+        return Err(wrong_state(format!(
+            "account {sealer} has no live device key: seal from a device, which then holds the room's key"
+        )));
     }
     for wrap in &wraps {
         whole(&wrap.device, &wrap.wrapped)?;
     }
     let given = named_once(wraps.iter().map(|wrap| wrap.device))?;
     covers(&given, &want.keys().copied().collect())?;
+    let mut devices = 0;
+    for account in &accounts {
+        devices += DEVICE_COUNTS.get(ctx, account)?.unwrap_or(0);
+    }
+    if !direct {
+        within_frame(&room.id, devices)?;
+    }
     for wrap in wraps {
         put_wrap(
             ctx,
@@ -385,6 +512,12 @@ pub(crate) fn seal(
         );
     }
     ROOM_EPOCHS.put(ctx, &room.id, &0);
+    if !direct {
+        for account in accounts {
+            SEALED_READERS.insert(ctx, &(account, room.id.clone()));
+        }
+        ROOM_DEVICES.put(ctx, &room.id, &devices);
+    }
     crate::live::refresh(ctx, &room.id)
 }
 
@@ -392,7 +525,10 @@ fn stale(ctx: &QueryCtx, channel_id: &str, epoch: u64) -> Result<Vec<DeviceId>, 
     let at = WRAPS_BY_EPOCH.prefix_of(&(channel_id.to_owned(), epoch));
     let mut stale = Vec::new();
     for ((_, _, device), account) in WRAPS_BY_EPOCH.scan(ctx, at)? {
-        if live(ctx, &device)? != Some(account) {
+        let gone = live(ctx, &device)? != Some(account);
+        let left_the_room = !reads(ctx, channel_id, account);
+        let stale_wrap = gone || left_the_room;
+        if stale_wrap {
             stale.push(device);
         }
     }
@@ -407,7 +543,9 @@ fn holders(
     let at = WRAPS_BY_EPOCH.prefix_of(&(channel_id.to_owned(), epoch));
     let mut holders = BTreeMap::new();
     for ((_, _, device), account) in WRAPS_BY_EPOCH.scan(ctx, at)? {
-        if live(ctx, &device)? == Some(account) {
+        let held = live(ctx, &device)? == Some(account);
+        let holds = held && reads(ctx, channel_id, account);
+        if holds {
             holders.insert(device, account);
         }
     }
@@ -434,7 +572,7 @@ pub(crate) fn post_sealed(
     let stale = stale(ctx, &channel_id, current)?;
     if let Some(device) = stale.first() {
         return Err(wrong_state(format!(
-            "rekey first: device {} holds epoch {current} and is no longer live",
+            "rekey first: device {} holds epoch {current} and is no longer a reader's live device",
             hex(device)
         )));
     }
@@ -516,7 +654,6 @@ pub(crate) fn wrap(
     wraps: Vec<EpochWrap>,
 ) -> Result<(), Error> {
     let room = channel(ctx, channel_id)?;
-    let members = members(&room.id)?;
     rules::writable(ctx, &room, sender)?;
     let current = current(ctx, &room.id)?;
     let me = ctx.sender_account()?;
@@ -543,9 +680,9 @@ pub(crate) fn wrap(
                 hex(&wrap.device)
             )));
         };
-        if !members.contains(&account) {
+        if !reads(ctx, &room.id, account) {
             return Err(unauthorized(format!(
-                "device {} is not a member's",
+                "device {} is not a reader's",
                 hex(&wrap.device)
             )));
         }
@@ -576,8 +713,12 @@ pub(crate) fn wrap(
             account,
         );
     }
+    if first.is_empty() {
+        return Ok(());
+    }
+    let concerns = reader_accounts(ctx, &room)?;
     for (device, account) in first {
-        added(ctx, sender, &room.id, account, &device, members)?;
+        added(ctx, sender, &room.id, account, &device, &concerns)?;
     }
     Ok(())
 }
@@ -588,7 +729,7 @@ fn added(
     channel_id: &str,
     account: AccountNumber,
     device: &DeviceId,
-    members: [AccountNumber; 2],
+    concerns: &[AccountNumber],
 ) -> Result<(), Error> {
     let id = crate::namespace::id(
         crate::PROGRAM,
@@ -601,7 +742,7 @@ fn added(
         link: None,
         status: crate::message::Status::Note,
         detail: String::new(),
-        concerns: members.to_vec(),
+        concerns: concerns.to_vec(),
     };
     let said = crate::parse_message(&format!(
         "<@{account}> added a device; it can read this conversation's history"

@@ -3,7 +3,7 @@
 use ::program::{Error, Origin, Roster, Scheme, Sibling, Verifier, identity_role};
 
 use super::*;
-use crate::sealed::{DEVICE_WRAP_BYTES, KEYS_PER_ACCOUNT, WRAPPED};
+use crate::sealed::{DEVICE_WRAP_BYTES, DEVICES_PER_ROOM, KEYS_PER_ACCOUNT, WRAPPED};
 use crate::{
     Block, DeviceKey, DeviceWrap, EpochWrap, Kind, MsgRow, Notice, PeerMessage, PeerWrite, SEALED,
     Standing,
@@ -395,7 +395,7 @@ fn a_dm_seals_only_when_the_wraps_cover_exactly_both_peoples_live_devices() {
 }
 
 #[test]
-fn only_a_direct_room_between_two_people_is_sealed() {
+fn only_a_direct_room_or_a_members_only_room_of_people_is_sealed() {
     let mut chat = dm();
     let agent = Principal::Account(AGENT);
     let with_agent = Op::CreateDmChannel {
@@ -415,16 +415,28 @@ fn only_a_direct_room_between_two_people_is_sealed() {
         wraps: vec![wrapped(A1), wrapped(B1)],
     };
     assert_eq!(code_of(chat.tried(&ADA, to_agent)), code::UNAUTHORIZED);
-    chat.ok(&ADA, create("general", PostPolicy::MembersOnly));
-    let room = Op::Seal {
-        channel_id: "general".into(),
-        wraps: vec![wrapped(A1)],
-    };
-    assert_eq!(code_of(chat.tried(&ADA, room)), code::INVALID_INPUT);
+    chat.ok(&ADA, create("general", PostPolicy::Open));
+    let open = chat.tried(&ADA, seal_in("general", &[A1]));
+    assert_eq!(
+        code_of(open),
+        code::INVALID_INPUT,
+        "anyone reads an open room"
+    );
+    chat.ok(&ADA, create(TEAM, PostPolicy::MembersOnly));
+    chat.ok(&ADA, seat_in(TEAM, &agent, true));
+    let with_an_agent = chat.tried(&ADA, seal_in(TEAM, &[A1]));
+    assert_eq!(code_of(with_an_agent), code::UNAUTHORIZED);
     let asked = Query::Sealing {
-        channel_ids: vec![crate::dm_channel_id(1, AGENT), "general".into()],
+        channel_ids: vec![
+            crate::dm_channel_id(1, AGENT),
+            "general".into(),
+            TEAM.into(),
+        ],
     };
     assert_eq!(chat.ask(asked), Reply::Sealing(Vec::new()));
+    chat.ok(&ADA, seat_in(TEAM, &agent, false));
+    chat.ok(&ADA, seal_in(TEAM, &[A1]));
+    assert_eq!(group_epoch(&chat), Some(0));
 }
 
 #[test]
@@ -1036,4 +1048,206 @@ fn a_renamed_chat_takes_a_device_sig_framed_under_its_own_id_and_answers_that_id
     let rows = device_rows(&chat, vec![1]);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].framed_under, "acct/chat");
+}
+
+const TEAM: &str = "team";
+
+fn seal_in(channel: &str, devices: &[[u8; 32]]) -> Op {
+    Op::Seal {
+        channel_id: channel.into(),
+        wraps: devices.iter().copied().map(wrapped).collect(),
+    }
+}
+
+fn seat_in(channel: &str, who: &Principal, member: bool) -> Op {
+    Op::SetMembership {
+        channel_id: channel.into(),
+        principal: who.clone(),
+        member,
+    }
+}
+
+fn group_epoch(chat: &Chat) -> Option<u64> {
+    let asked = Query::Sealing {
+        channel_ids: vec![TEAM.into()],
+    };
+    let Reply::Sealing(rooms) = chat.ask(asked) else {
+        panic!("Sealing answers Sealing");
+    };
+    rooms.first().map(|(_, epoch)| *epoch)
+}
+
+fn group_post(id: &str, epoch: u64) -> Op {
+    Op::PostSealed {
+        channel_id: TEAM.into(),
+        message_id: id.into(),
+        thread: None,
+        epoch,
+        nonce: [5; 24],
+        ct: b"opaque".to_vec(),
+    }
+}
+
+fn group_wraps(chat: &Chat, devices: &[[u8; 32]]) -> Vec<(u64, [u8; 32])> {
+    let asked = Query::Wraps {
+        channel_id: TEAM.into(),
+        devices: devices.to_vec(),
+    };
+    let Reply::Wraps(rows) = chat.ask(asked) else {
+        panic!("Wraps answers Wraps");
+    };
+    rows.into_iter()
+        .map(|row| (row.epoch, row.device))
+        .collect()
+}
+
+fn room_devices(chat: &mut Chat) -> u64 {
+    let ctx = chat.next(&ADA);
+    let held = crate::state::ROOM_DEVICES.get(&ctx, &TEAM.to_owned());
+    held.unwrap().unwrap_or(0)
+}
+
+fn team() -> Chat {
+    let mut chat = dm();
+    chat.ok(&ADA, create(TEAM, PostPolicy::MembersOnly));
+    chat.ok(&ADA, seat_in(TEAM, &BO, true));
+    chat.ok(&ADA, seat_in(TEAM, &CY, true));
+    chat.publish(&ADA, laptop(1), A1);
+    chat.publish(&BO, laptop(2), B1);
+    chat
+}
+
+#[test]
+fn a_group_seals_to_its_readers_live_devices_and_a_reader_without_one_is_wrapped_later() {
+    let mut chat = team();
+    let short = chat.tried(&ADA, seal_in(TEAM, &[A1]));
+    assert_eq!(code_of(short), code::WRONG_STATE, "Bo's laptop left out");
+    chat.publish(&CY, laptop(3), C1);
+    chat.signed(&CY, laptop(3), Op::RetireDeviceKey { key: C1 })
+        .unwrap();
+    let deviceless = chat.tried(&CY, seal_in(TEAM, &[A1, B1]));
+    assert_eq!(
+        code_of(deviceless),
+        code::WRONG_STATE,
+        "a sealer holds the key on a device"
+    );
+    chat.ok(&BO, seal_in(TEAM, &[A1, B1]));
+    assert_eq!(group_epoch(&chat), Some(0));
+    let agent = Principal::Account(AGENT);
+    let seat_agent = chat.tried(&ADA, seat_in(TEAM, &agent, true));
+    assert_eq!(
+        code_of(seat_agent),
+        code::UNAUTHORIZED,
+        "an agent reads no sealed room"
+    );
+    let cy_phone = C1.map(|byte| byte ^ 1);
+    chat.publish(&CY, phone(3), cy_phone);
+    let give = Op::Wrap {
+        channel_id: TEAM.into(),
+        wraps: vec![EpochWrap {
+            epoch: 0,
+            device: cy_phone,
+            wrapped: vec![9; WRAPPED],
+        }],
+    };
+    chat.ok(&BO, give);
+    assert_eq!(group_wraps(&chat, &[cy_phone]), vec![(0, cy_phone)]);
+    chat.ok(&CY, group_post("from-cy", 0));
+}
+
+#[test]
+fn a_removed_reader_holds_no_key_past_the_rekey() {
+    let mut chat = team();
+    chat.publish(&CY, laptop(3), C1);
+    chat.ok(&ADA, seal_in(TEAM, &[A1, B1, C1]));
+    chat.ok(&CY, group_post("before", 0));
+    chat.ok(&ADA, seat_in(TEAM, &CY, false));
+    let refusal = chat.tried(&ADA, group_post("after", 0)).unwrap_err();
+    assert!(refusal.message.contains("rekey first"), "{refusal}");
+    let rekey_to = |devices: &[[u8; 32]]| Op::Rekey {
+        channel_id: TEAM.into(),
+        epoch: 1,
+        wraps: devices.iter().copied().map(wrapped).collect(),
+    };
+    let to_cy = chat.tried(&BO, rekey_to(&[A1, B1, C1]));
+    assert_eq!(code_of(to_cy), code::WRONG_STATE, "Cy left the room");
+    chat.ok(&BO, rekey_to(&[A1, B1]));
+    assert_eq!(group_epoch(&chat), Some(1));
+    chat.ok(&ADA, group_post("after", 1));
+    let give_cy = Op::Wrap {
+        channel_id: TEAM.into(),
+        wraps: vec![EpochWrap {
+            epoch: 1,
+            device: C1,
+            wrapped: vec![9; WRAPPED],
+        }],
+    };
+    let by_ada = chat.tried(&ADA, give_cy.clone());
+    assert_eq!(code_of(by_ada), code::UNAUTHORIZED, "Cy reads no more");
+    let by_cy = chat.tried(&CY, give_cy);
+    assert_eq!(code_of(by_cy), code::UNAUTHORIZED, "Cy has no seat");
+    let posted = chat.tried(&CY, group_post("late", 1));
+    assert_eq!(code_of(posted), code::UNAUTHORIZED);
+    assert_eq!(group_wraps(&chat, &[C1]), vec![(0, C1)]);
+}
+
+#[test]
+fn a_groups_readers_devices_fit_one_frame() {
+    let frame = abi::BLOCK_BYTES as u64;
+    assert!(DEVICES_PER_ROOM * DEVICE_WRAP_BYTES as u64 <= frame);
+    let mut chat = team();
+    chat.publish(&CY, laptop(3), C1);
+    chat.ok(&ADA, seat_in(TEAM, &CY, false));
+    chat.ok(&ADA, seal_in(TEAM, &[A1, B1]));
+    assert_eq!(room_devices(&mut chat), 2);
+    let ctx = chat.next(&ADA);
+    crate::state::ROOM_DEVICES.put(&ctx, &TEAM.to_owned(), &DEVICES_PER_ROOM);
+    let full = chat.offer(&BO, phone(2), B2);
+    assert_eq!(code_of(full), code::WRONG_STATE);
+    let seat_cy = chat.tried(&ADA, seat_in(TEAM, &CY, true));
+    assert_eq!(code_of(seat_cy), code::WRONG_STATE);
+    let ctx = chat.next(&ADA);
+    crate::state::ROOM_DEVICES.put(&ctx, &TEAM.to_owned(), &(DEVICES_PER_ROOM - 2));
+    chat.publish(&BO, phone(2), B2);
+    assert_eq!(room_devices(&mut chat), DEVICES_PER_ROOM - 1);
+    chat.ok(&ADA, seat_in(TEAM, &CY, true));
+    assert_eq!(room_devices(&mut chat), DEVICES_PER_ROOM);
+    chat.signed(&BO, phone(2), Op::RetireDeviceKey { key: B2 })
+        .unwrap();
+    assert_eq!(room_devices(&mut chat), DEVICES_PER_ROOM - 1);
+    chat.ok(&ADA, seat_in(TEAM, &CY, false));
+    assert_eq!(room_devices(&mut chat), DEVICES_PER_ROOM - 2);
+}
+
+#[test]
+fn a_sealed_groups_name_and_meta_stay_public_and_its_post_policy_stays() {
+    let mut chat = team();
+    chat.ok(&ADA, seal_in(TEAM, &[A1, B1]));
+    chat.ok(
+        &ADA,
+        Op::RenameChannel {
+            channel_id: TEAM.into(),
+            name: "renamed".into(),
+        },
+    );
+    chat.ok(
+        &ADA,
+        Op::SetChannelMeta {
+            channel_id: TEAM.into(),
+            key: "description".into(),
+            value: "public".into(),
+        },
+    );
+    chat.ok(
+        &ADA,
+        Op::RemoveChannelMeta {
+            channel_id: TEAM.into(),
+            key: "description".into(),
+        },
+    );
+    let opened = Op::SetPostPolicy {
+        channel_id: TEAM.into(),
+        post_policy: PostPolicy::Open,
+    };
+    assert_eq!(code_of(chat.tried(&ADA, opened)), code::WRONG_STATE);
 }

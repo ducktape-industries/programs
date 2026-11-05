@@ -77,6 +77,21 @@ fn my_devices_are_always_owed_a_wrap_and_the_other_members_only_while_none_of_th
 }
 
 #[test]
+fn in_a_group_each_reader_without_a_good_wrap_is_owed_one_and_each_with_one_is_not() {
+    let (a1, b1, c1, c2) = (device(1), device(2), device(3), device(4));
+    let key = [9u8; 32];
+    let live_keys = vec![live(1, &a1), live(2, &b1), live(3, &c1), live(3, &c2)];
+    let keys = BTreeMap::from([(0, key)]);
+    let wraps = wrapped("team", 0, &key, &[&a1, &b1]);
+    assert_eq!(
+        wants(1, &live_keys, &wraps, &keys, 0),
+        vec![(0, c1.public), (0, c2.public)]
+    );
+    let wraps = wrapped("team", 0, &key, &[&a1, &b1, &c1]);
+    assert!(wants(1, &live_keys, &wraps, &keys, 0).is_empty());
+}
+
+#[test]
 fn owed_wraps_open_on_the_device_they_name_at_the_epoch_they_name() {
     let (a1, a2) = (device(1), device(2));
     let keys = BTreeMap::from([(0, [7u8; 32]), (1, [8u8; 32])]);

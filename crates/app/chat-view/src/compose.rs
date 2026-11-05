@@ -346,8 +346,8 @@ impl Chat {
                 if sealed_edit {
                     return Some(words::SEALED_NO_EDIT.to_owned());
                 }
-                if let Some((seal, me, peer)) = sealer {
-                    return crate::sealing::post(&host, seal, me, peer, op).await;
+                if let Some((seal, me)) = sealer {
+                    return crate::sealing::post(&host, seal, me, op).await;
                 }
                 if let Some((channel, me, peer, known)) = &direct {
                     let person = match crate::sealing::person(&host, *peer, *known).await {
@@ -356,13 +356,13 @@ impl Chat {
                     };
                     let sealed = match person {
                         true if unsigned => return Some(words::CANT_SEAL_YET.to_owned()),
-                        true => crate::sealing::sealed_for_post(&host, channel, *me, *peer).await,
+                        true => crate::sealing::sealed_for_post(&host, channel, *me).await,
                         false => {
                             return design::failure(&host.ask::<Submit<::chat::Chat>>(op).await);
                         }
                     };
                     return match sealed {
-                        Ok(seal) => crate::sealing::post(&host, seal, *me, *peer, op).await,
+                        Ok(seal) => crate::sealing::post(&host, seal, *me, op).await,
                         Err(crate::sealing::Unsealed::Held(said)) => {
                             waits = true;
                             Some(said.to_owned())

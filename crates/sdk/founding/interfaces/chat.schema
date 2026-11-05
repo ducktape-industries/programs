@@ -6870,6 +6870,10 @@
                 "Body"
               ],
               [
+                "room-devices/",
+                "u64"
+              ],
+              [
                 "emoji/",
                 "Emoji"
               ],

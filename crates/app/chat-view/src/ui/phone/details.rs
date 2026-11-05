@@ -95,6 +95,11 @@ pub(super) fn screen(
                 .flatten(),
         )
         .children(owner_actions(chat, info, cx, theme, ladder))
+        .children(
+            (!dm)
+                .then(|| seal_row(chat, &room.id, cx, theme, ladder))
+                .flatten(),
+        )
         .children(leave_row(chat, cx, theme, ladder));
     let caption = match dm {
         true => chat.room_name(&room.id),
@@ -364,6 +369,40 @@ fn owner_actions(
             )
             .into_any_element(),
     ]
+}
+
+fn seal_row(
+    chat: &Chat,
+    id: &str,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if chat.sealed(id) {
+        let sealed = action_row("chat-details-sealed", "lock", theme, ladder)
+            .min_h(ladder.row_tall)
+            .child(
+                design::row_words(design::row_title(words::SEALING, ladder, theme))
+                    .child(design::row_caption(words::SEALED_GROUP, ladder, theme)),
+            );
+        return Some(sealed.into_any_element());
+    }
+    if !chat.sealable_group(id) {
+        return None;
+    }
+    let seal = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        cx.notify();
+        chat.seal_group(cx)
+    });
+    let row = action_row("chat-details-seal", "lock", theme, ladder)
+        .min_h(ladder.row_tall)
+        .on_click(seal)
+        .child(
+            design::row_words(design::row_title(words::SEAL_CHANNEL, ladder, theme)).child(
+                design::row_caption(words::SEAL_CHANNEL_CAPTION, ladder, theme),
+            ),
+        );
+    Some(row.into_any_element())
 }
 
 fn leave_row(

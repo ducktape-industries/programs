@@ -103,6 +103,8 @@ pub const WRAPS: Map<(ChannelId, [u8; 32], u64), Wrapping> = Map::new("wrap/");
 pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
     Map::new("wrap-by-epoch/");
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
+pub const SEALED_READERS: Set<(AccountNumber, ChannelId)> = Set::new("sealed-reader/");
+pub const ROOM_DEVICES: Map<ChannelId, u64> = Map::new("room-devices/");
 pub const KEYS: Map<(ChannelId, Seq), crate::KeyRow> = Map::new("key-delivery/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
@@ -150,6 +152,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WRAPS.table(),
     WRAPS_BY_EPOCH.table(),
     SEALED_BODIES.table(),
+    ROOM_DEVICES.table(),
     EMOJIS.table(),
     ATTACHED.table(),
     ROOM_NAMES.table(),

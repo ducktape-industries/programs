@@ -565,6 +565,10 @@ pub(crate) fn not_sealed(agent: &str) -> String {
 }
 pub(crate) const SEALED_NO_EDIT: &str = "Sealed messages can't be edited";
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
+pub(crate) const SEALING: &str = "Sealing";
+pub(crate) const SEAL_CHANNEL: &str = "Seal this channel";
+pub(crate) const SEAL_CHANNEL_CAPTION: &str = "From then on only members' devices read its messages, and someone removed reads nothing new. It can't be undone, and sealed messages can't be edited or carry files.";
+pub(crate) const SEALED_GROUP: &str = "🔒 Messages are sealed: only members' devices read them. The channel's name, description and rules stay public.";
 
 pub(crate) const ASK_SECRET: &str = "Ask for a secret";
 pub(crate) const KEY_ASK: &str = "Ask";

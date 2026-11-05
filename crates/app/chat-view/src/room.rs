@@ -582,12 +582,17 @@ impl Chat {
             (room.messages.failed().is_some(), thread)
         });
         self.refresh_room(change, cx);
+        let members_only = self
+            .room_info()
+            .is_some_and(|info| info.channel.members_only());
         let resealed = self.room.as_ref().map(|room| room.id.clone()).filter(|id| {
-            chat::dm_peers(id).is_some()
-                && change.is_none_or(|change| crate::sealing::seal_moved(change, id))
+            let seals = chat::dm_peers(id).is_some() || members_only;
+            let readers = self.known_readers(id);
+            seals && change.is_none_or(|change| crate::sealing::seal_moved(change, id, &readers))
         });
         if let Some(id) = resealed {
-            if change.is_none_or(|change| crate::sealing::devices_moved(change, &id)) {
+            let readers = self.known_readers(&id);
+            if change.is_none_or(|change| crate::sealing::devices_moved(change, &readers)) {
                 self.seals.tried.remove(&id);
             }
             self.read_seal(id, cx);
@@ -747,6 +752,13 @@ impl Chat {
         let members_again = touched(&members) && !members_answered;
         if members_again {
             self.read_members(cx);
+        }
+        let members_only = self
+            .room_info()
+            .is_some_and(|info| info.channel.members_only());
+        let group_seats_moved = members_again && members_only && !chat::is_direct(&id);
+        if group_seats_moved {
+            self.read_seal(id.clone(), cx);
         }
         let saved = (self.my_account()).map(|me| chat::tables::SAVED_AT.key(&(me, id.clone())));
         let saved_again = saved.is_some_and(|saved| {

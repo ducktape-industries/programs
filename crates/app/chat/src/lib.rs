@@ -200,7 +200,7 @@ pub enum Op {
         seq: u64,
         emoji: String,
     },
-    #[tool_op(description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. Never a direct room.", example = examples::seat)]
+    #[tool_op(description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. In a sealed room only a person is seated, while its readers' device keys fit one frame, and an unseated reader's wraps go stale until a Rekey. Never a direct room.", example = examples::seat)]
     SetMembership {
         channel_id: String,
         principal: Principal,
@@ -306,7 +306,7 @@ pub enum Op {
     PublishDeviceKey { key: [u8; 32], sig: Vec<u8> },
     #[tool_op(description = "Retire one of your device keys: it takes no more wraps, and a sealed room it holds the key of rekeys before its next post.", example = examples::retire_device_key)]
     RetireDeviceKey { key: [u8; 32] },
-    #[tool_op(description = "Seal a direct room between two people for good: wraps hold the room's first key sealed to exactly the members' live device keys (DeviceKeys), each once. From then on it takes PostSealed and the ops that carry no text.", example = examples::seal)]
+    #[tool_op(description = "Seal a room for good: a direct room between two people, or a members-only room whose readers (its owner and every seated account) are all people. wraps hold the room's first key sealed to exactly the readers' live device keys (DeviceKeys), each once, one of them the sender's. From then on it takes PostSealed and the ops that carry no text.", example = examples::seal)]
     Seal {
         channel_id: String,
         wraps: Vec<DeviceWrap>,
@@ -320,13 +320,13 @@ pub enum Op {
         nonce: [u8; 24],
         ct: Vec<u8>,
     },
-    #[tool_op(description = "Install a sealed room's next epoch (current + 1), wrapped to exactly the live devices that hold the current one.", example = examples::rekey)]
+    #[tool_op(description = "Install a sealed room's next epoch (current + 1), wrapped to exactly the readers' live devices that hold the current one.", example = examples::rekey)]
     Rekey {
         channel_id: String,
         epoch: u64,
         wraps: Vec<DeviceWrap>,
     },
-    #[tool_op(description = "Give live member devices the key of epochs the room has reached: your own devices, or the other member's once none of theirs holds a good key. A later wrap replaces an earlier one; a device's first wrap posts a notice that it can read the room's history.", example = examples::wrap)]
+    #[tool_op(description = "Give readers' live devices the key of epochs the room has reached: your own devices, or another reader's once none of theirs holds a good key. A later wrap replaces an earlier one; a device's first wrap posts a notice that it can read the room's history.", example = examples::wrap)]
     Wrap {
         channel_id: String,
         wraps: Vec<EpochWrap>,

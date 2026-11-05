@@ -257,6 +257,7 @@ pub(crate) fn seat(ctx: &ExecCtx, id: &str, principal: Principal) -> Result<(), 
     if MEMBERS.has(ctx, &key) {
         return Ok(());
     }
+    crate::sealed::seated(ctx, id, &principal)?;
     crate::linked::heard(ctx, &principal);
     let row = MemberRow {
         principal: principal.clone(),
@@ -288,6 +289,7 @@ pub(crate) fn unseat(
         MEMBERS.remove(ctx, &key);
         count_seats(ctx, &key.0, |seats| seats - 1)?;
     }
+    crate::sealed::unseated(ctx, channel, &principal)?;
     if let Principal::Account(account) = &principal {
         crate::listen::forget(ctx, *account, &channel.id);
     }
