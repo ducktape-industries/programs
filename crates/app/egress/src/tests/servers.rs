@@ -207,3 +207,15 @@ fn a_policy_open_to_anyone_serves_each_key_that_has_an_account() {
     assert_eq!(assigned(&chain, BO).len(), 2);
     assert!(refusals(&chain).is_empty());
 }
+
+#[test]
+fn a_service_from_before_servers_keeps_its_empty_list_open() {
+    let chain = policed_chain();
+    let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    crate::state::SERVERS.remove(&ctx, &SERVICE.to_owned());
+    assert_eq!(chosen(&chain), Some(Servers::Anyone));
+    serve(&chain, ADA, &[SERVICE]).unwrap();
+    assert_eq!(serving(&chain, SERVICE), [ADA.to_vec()]);
+    asked(&chain);
+    assert_eq!(assigned(&chain, ADA).len(), 1);
+}

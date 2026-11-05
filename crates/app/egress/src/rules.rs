@@ -279,11 +279,7 @@ fn servers_of(
     if let Some(servers) = SERVERS.get(ctx, &service.to_owned())? {
         return Ok(Some(servers));
     }
-    Ok(match (admitted.is_empty(), RESERVED.contains(&service)) {
-        (false, _) => None,
-        (true, true) => Some(Servers::Anyone),
-        (true, false) => Some(Servers::Nobody),
-    })
+    Ok(admitted.is_empty().then_some(Servers::Anyone))
 }
 
 pub(crate) fn servers(ctx: &QueryCtx, name: &str) -> Result<Option<Servers>, Error> {
