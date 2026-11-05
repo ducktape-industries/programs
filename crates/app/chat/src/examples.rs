@@ -819,36 +819,3 @@ pub(crate) fn link_preview() -> Query {
         lines: 3,
     }
 }
-
-pub(crate) fn request_key() -> Op {
-    Op::RequestKey {
-        channel_id: "dm-1-10".into(),
-        message_id: "key-1".into(),
-        label: "OPENAI_API_KEY".into(),
-        recipient: [7; 32],
-    }
-}
-
-pub(crate) fn answer_key() -> Op {
-    Op::AnswerKey {
-        channel_id: "dm-1-10".into(),
-        request: 4,
-        message_id: "key-1-answer".into(),
-        sealed: b"age-encryption.org/v1\n".to_vec(),
-    }
-}
-
-pub(crate) fn withdraw_key_request() -> Op {
-    Op::WithdrawKeyRequest {
-        channel_id: "dm-1-10".into(),
-        request: 4,
-        message_id: "key-1-withdrawn".into(),
-    }
-}
-
-pub(crate) fn keys() -> Query {
-    Query::Keys {
-        channel_id: "dm-1-10".into(),
-        seqs: vec![4, 5],
-    }
-}

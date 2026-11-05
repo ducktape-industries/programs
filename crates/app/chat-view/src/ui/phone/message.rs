@@ -364,14 +364,11 @@ fn body(
                 .into_any_element(),
         ],
         (Some(post), false) => vec![program_line(chat, message, post, cx, theme)],
-        (None, false) => match crate::ui::keys::card(chat, message, cx, theme, ladder) {
-            Some(card) => vec![card],
-            None => {
-                let pieces = rich::blocks(chat, message, pane, cx, theme, ladder);
-                let column = || div().flex().flex_col().gap(design::space::XXS);
-                vec![crate::folds::body(chat, pane, message, pieces, column, cx)]
-            }
-        },
+        (None, false) => {
+            let pieces = rich::blocks(chat, message, pane, cx, theme, ladder);
+            let column = || div().flex().flex_col().gap(design::space::XXS);
+            vec![crate::folds::body(chat, pane, message, pieces, column, cx)]
+        }
     };
     let fold = crate::folds::toggle(chat, pane, message).map(|said| {
         let control = Control::Fold(message.id.clone());

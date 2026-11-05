@@ -74,17 +74,6 @@
       }
     ],
     [
-      "(u64, KeyRow)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "KeyRow"
-          ]
-        }
-      }
-    ],
-    [
       "(u64, Option<String>)",
       {
         "tuple": {
@@ -932,132 +921,6 @@
       }
     ],
     [
-      "KeyRequestState",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Open",
-              "KeyRequestState__Open"
-            ],
-            [
-              1,
-              "Answered",
-              "KeyRequestState__Answered"
-            ],
-            [
-              2,
-              "Withdrawn",
-              "KeyRequestState__Withdrawn"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "KeyRequestState__Answered",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "by",
-                "u64"
-              ],
-              [
-                "sealed",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "KeyRequestState__Open",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "KeyRequestState__Withdrawn",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "KeyRow",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Request",
-              "KeyRow__Request"
-            ],
-            [
-              1,
-              "Answer",
-              "KeyRow__Answer"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "KeyRow__Answer",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "request",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "KeyRow__Request",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "requester",
-                "u64"
-              ],
-              [
-                "label",
-                "String"
-              ],
-              [
-                "recipient",
-                "[u8; 32]"
-              ],
-              [
-                "state",
-                "KeyRequestState"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Kind",
       {
         "enum": {
@@ -1721,21 +1584,6 @@
               61,
               "UnjoinRevoked",
               "Op__UnjoinRevoked"
-            ],
-            [
-              62,
-              "RequestKey",
-              "Op__RequestKey"
-            ],
-            [
-              63,
-              "AnswerKey",
-              "Op__AnswerKey"
-            ],
-            [
-              64,
-              "WithdrawKeyRequest",
-              "Op__WithdrawKeyRequest"
             ]
           ]
         }
@@ -1800,33 +1648,6 @@
               [
                 "limit",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__AnswerKey",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "request",
-                "u64"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "sealed",
-                "Vec<u8>"
               ]
             ]
           }
@@ -2619,33 +2440,6 @@
       }
     ],
     [
-      "Op__RequestKey",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "label",
-                "String"
-              ],
-              [
-                "recipient",
-                "[u8; 32]"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__RetireDeviceKey",
       {
         "struct": {
@@ -2936,29 +2730,6 @@
               [
                 "deliver",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__WithdrawKeyRequest",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "request",
-                "u64"
-              ],
-              [
-                "message_id",
-                "String"
               ]
             ]
           }
@@ -4337,11 +4108,6 @@
               51,
               "LinkPreview",
               "Query__LinkPreview"
-            ],
-            [
-              52,
-              "Keys",
-              "Query__Keys"
             ]
           ]
         }
@@ -4695,25 +4461,6 @@
     ],
     [
       "Query__InTimeline",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seqs",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Keys",
       {
         "struct": {
           "fields": {
@@ -5646,11 +5393,6 @@
               50,
               "LinkPreview",
               "Reply__LinkPreview"
-            ],
-            [
-              51,
-              "Keys",
-              "Reply__Keys"
             ]
           ]
         }
@@ -5886,18 +5628,6 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Keys",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<(u64, KeyRow)>"
             ]
           }
         }
@@ -6892,10 +6622,6 @@
               [
                 "answers/",
                 "Answered"
-              ],
-              [
-                "key-delivery/",
-                "KeyRow"
               ]
             ]
           }
@@ -7065,19 +6791,6 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<String>)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(u64, KeyRow)>",
-      {
-        "sequence": {
-          "elements": "(u64, KeyRow)",
           "length_range": {
             "end": 4294967295,
             "start": 0

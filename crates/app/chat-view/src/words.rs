@@ -569,38 +569,3 @@ pub(crate) const SEALING: &str = "Sealing";
 pub(crate) const SEAL_CHANNEL: &str = "Seal this channel";
 pub(crate) const SEAL_CHANNEL_CAPTION: &str = "From then on only members' devices read its messages, and someone removed reads nothing new. It can't be undone, and sealed messages can't be edited or carry files.";
 pub(crate) const SEALED_GROUP: &str = "🔒 Messages are sealed: only members' devices read them. The channel's name, description and rules stay public.";
-
-pub(crate) const ASK_SECRET: &str = "Ask for a secret";
-pub(crate) const KEY_ASK: &str = "Ask";
-pub(crate) const KEY_LABEL: &str = "What it is";
-pub(crate) const KEY_LABEL_HINT: &str = "OPENAI_API_KEY";
-pub(crate) const KEY_ASK_HOW: &str =
-    "Whoever answers pastes it into a secure box. It is sealed so only this device opens it.";
-pub(crate) const KEY_VALUE: &str = "Secret";
-pub(crate) const KEY_PASTE: &str = "Paste the secret";
-pub(crate) const KEY_SEND: &str = "Send sealed";
-pub(crate) const KEY_READING: &str = "Reading the request…";
-pub(crate) const KEY_UNREAD: &str = "Couldn’t read this request.";
-pub(crate) const KEY_RETRY: &str = "Try again";
-pub(crate) const KEY_WAITING: &str = "Waiting for an answer.";
-pub(crate) const KEY_WITHDRAW: &str = "Withdraw";
-pub(crate) const KEY_ANSWERED: &str = "Answered.";
-pub(crate) const KEY_WITHDRAWN: &str = "Withdrawn.";
-pub(crate) const KEY_ARRIVED: &str = "It arrived, sealed to this device.";
-pub(crate) const KEY_OPEN: &str = "Open";
-pub(crate) const KEY_COPY: &str = "Copy";
-pub(crate) const KEY_COPIED: &str = "the secret";
-pub(crate) const KEY_ELSEWHERE: &str = "This device doesn’t hold the key it was sealed to: it was asked from another device, or opened here already.";
-pub(crate) const KEY_UNOPENABLE: &str = "The answer doesn’t open with this device’s key.";
-
-pub(crate) fn key_asked(label: &str) -> String {
-    format!("Asks for a secret: {label}")
-}
-
-pub(crate) fn key_sent(label: &str) -> String {
-    format!("Sent {label}, sealed to the asker’s device")
-}
-
-pub(crate) fn key_withdrawn(label: &str) -> String {
-    format!("Withdrew the request for {label}")
-}

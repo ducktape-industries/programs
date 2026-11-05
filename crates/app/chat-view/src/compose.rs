@@ -162,7 +162,6 @@ impl Chat {
                 }
             }
             "attach" => self.pick_files(target, cx),
-            "secret" => self.begin_key_ask(target.channel().to_owned()),
             "paste" => self.paste(target, cx),
             tag => {
                 let removed = tag.strip_prefix("remove:").and_then(|id| id.parse().ok());
