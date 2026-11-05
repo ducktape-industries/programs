@@ -53,6 +53,15 @@ pub const LOCAL_SERVICE: &str = "harness-extension-local";
 
 pub const MAX_TOKENS: u32 = 32000;
 
+pub const FOUNDERS: &str = "founders";
+
+pub fn listens(name: &str) -> Vec<String> {
+    match name {
+        "chief" => vec![FOUNDERS.to_owned()],
+        _ => Vec::new(),
+    }
+}
+
 pub fn path(name: &str) -> String {
     format!("/shared/agents/{name}/agent.md")
 }
@@ -61,14 +70,14 @@ pub fn tool_path(name: &str, tool: &str) -> String {
     format!("/home/{name}/tools/{tool}.toml")
 }
 
-pub fn configuration(prompt: &str, provider: &str, model: &str) -> String {
+pub fn configuration(name: &str, prompt: &str, provider: &str, model: &str) -> String {
     let config = Config {
         model: model.to_owned(),
         max_tokens: MAX_TOKENS,
         wait: None,
         thinking: None,
         server_tools: Vec::new(),
-        listen: Vec::new(),
+        listen: listens(name),
         compact_at: None,
         system: prompt.trim().to_owned(),
         single_conversation: false,
@@ -87,14 +96,17 @@ mod tests {
     #[test]
     fn each_member_s_configuration_reads_back_as_its_prompt_model_and_provider() {
         for (name, prompt) in MEMBERS {
-            let written = configuration(prompt, "anthropic", "claude-opus-5");
+            let written = configuration(name, prompt, "anthropic", "claude-opus-5");
             let (config, pin) = Config::parse_pinned(written.as_bytes())
                 .unwrap_or_else(|malformed| panic!("{name}: {malformed}"));
             assert_eq!(config.model, "claude-opus-5", "{name}");
             assert_eq!(config.max_tokens, MAX_TOKENS, "{name}");
             assert_eq!(config.system, prompt.trim(), "{name}");
             assert_eq!(pin.provider.as_deref(), Some("anthropic"), "{name}");
+            assert_eq!(config.listen, listens(name), "{name}");
         }
+        assert_eq!(listens("chief"), [FOUNDERS]);
+        assert!(listens("tech").is_empty() && listens("reviewer").is_empty());
         assert_eq!(path("chief"), "/shared/agents/chief/agent.md");
         assert_eq!(tool_path("tech", "bash"), "/home/tech/tools/bash.toml");
     }
