@@ -4,10 +4,61 @@ use harness::{Activity, ActivityState, CallState, PageRequest, Place};
 use view::design::Ladder;
 use view::prelude::*;
 
-fn slot(
-    chat: &mut Chat,
-    pane: Pane,
-) -> &mut view::Live<harness::PageResponse<harness::PostedWork>> {
+#[derive(Clone, Debug)]
+pub(crate) struct Work(pub(crate) harness::PageResponse<harness::PostedWork>);
+
+impl std::ops::Deref for Work {
+    type Target = harness::PageResponse<harness::PostedWork>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl PartialEq for Work {
+    fn eq(&self, other: &Self) -> bool {
+        same_page(&self.0, &other.0, |one, two| {
+            let harness::PostedWork { activity, message } = one;
+            *message == two.message && same_activity(activity, &two.activity)
+        })
+    }
+}
+
+fn same_activity(one: &Activity, two: &Activity) -> bool {
+    let Activity {
+        conversation,
+        agent,
+        place,
+        state,
+        text,
+        tools,
+    } = one;
+    *conversation == two.conversation
+        && *agent == two.agent
+        && *place == two.place
+        && *state == two.state
+        && *text == two.text
+        && same_page(tools, &two.tools, PartialEq::eq)
+}
+
+pub(crate) fn same_page<T>(
+    one: &harness::PageResponse<T>,
+    two: &harness::PageResponse<T>,
+    same: impl Fn(&T, &T) -> bool,
+) -> bool {
+    let harness::PageResponse {
+        height: _,
+        items,
+        next,
+    } = one;
+    *next == two.next
+        && items.len() == two.items.len()
+        && items
+            .iter()
+            .zip(&two.items)
+            .all(|(one, two)| same(one, two))
+}
+
+fn slot(chat: &mut Chat, pane: Pane) -> &mut view::Live<Work> {
     let room = crate::room::room_of(chat);
     match pane {
         Pane::Timeline => &mut room.activity,
@@ -15,10 +66,7 @@ fn slot(
     }
 }
 
-fn ready(
-    chat: &Chat,
-    pane: Pane,
-) -> Option<&view::Live<harness::PageResponse<harness::PostedWork>>> {
+fn ready(chat: &Chat, pane: Pane) -> Option<&view::Live<Work>> {
     let room = chat.room.as_ref()?;
     Some(match pane {
         Pane::Timeline => &room.activity,
@@ -59,7 +107,7 @@ impl Chat {
                 self,
                 move |chat| slot(chat, pane),
                 question,
-                Some,
+                |page| Some(Work(page)),
                 move |chat, cx| chat.read_activity_pane(pane, cx),
             );
         }
@@ -78,7 +126,10 @@ impl Chat {
         cx.reread(
             self,
             move |chat| &mut *slot(chat, pane),
-            move |_, cx| cx.host().query(question),
+            move |_, cx| {
+                let read = cx.host().query(question);
+                async move { read.await.map(Work) }
+            },
             move |chat, cx| chat.read_activity_pane(pane, cx),
         );
     }

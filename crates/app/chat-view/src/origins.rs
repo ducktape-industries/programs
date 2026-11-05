@@ -13,7 +13,23 @@ const INBOX: &str = "inbox";
 
 #[derive(Default)]
 pub(crate) struct Origins {
-    pub facts: view::Live<harness::PageResponse<harness::PostFacts>>,
+    pub facts: view::Live<Facts>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Facts(pub(crate) harness::PageResponse<harness::PostFacts>);
+
+impl std::ops::Deref for Facts {
+    type Target = harness::PageResponse<harness::PostFacts>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl PartialEq for Facts {
+    fn eq(&self, other: &Self) -> bool {
+        crate::activity::same_page(&self.0, &other.0, PartialEq::eq)
+    }
 }
 
 impl Chat {
@@ -46,7 +62,7 @@ impl Chat {
             self,
             |chat| &mut chat.origins.facts,
             ask,
-            Some,
+            |page| Some(Facts(page)),
             Self::read_post_facts,
         );
     }
@@ -58,7 +74,10 @@ impl Chat {
         cx.reread(
             self,
             |chat| &mut *chat.origins.facts,
-            move |_, cx| cx.host().query(ask),
+            move |_, cx| {
+                let read = cx.host().query(ask);
+                async move { read.await.map(Facts) }
+            },
             Self::read_post_facts,
         );
     }
