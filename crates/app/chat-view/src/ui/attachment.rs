@@ -10,7 +10,7 @@ use view::prelude::*;
 
 use super::button;
 use super::dialogs::INSET;
-use crate::attach::{Enlarged, Picture, Unread};
+use crate::attach::{Enlarged, Picture, Unread, Watching};
 use crate::copy_picture::Holder;
 use crate::{Chat, words};
 
@@ -121,14 +121,20 @@ pub(crate) fn view(
         false => "file",
     };
     let unread = chat.unread_files.get(&key).map(|(_, unread)| *unread);
+    let video = chat.host_plays_videos && crate::attach::is_video(file);
+    let watching = chat
+        .watching
+        .as_ref()
+        .filter(|watching| watching.key == key);
     let playing = chat
         .playing
         .as_ref()
-        .is_some_and(|playing| playing.key == key);
-    let refused = chat
-        .sound_refused
-        .as_ref()
-        .filter(|(refused, _)| *refused == key)
+        .is_some_and(|playing| playing.key == key)
+        || watching.is_some();
+    let refused = [chat.sound_refused.as_ref(), chat.watch_refused.as_ref()]
+        .into_iter()
+        .flatten()
+        .find(|(refused, _)| *refused == key)
         .map(|(_, sentence)| sentence.clone());
     let (said, tone) = match (shown, unread, refused) {
         (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted),
@@ -142,12 +148,15 @@ pub(crate) fn view(
             (words::FILE_READING.to_owned(), theme.muted)
         }
     };
-    let lead = match file.content_type.starts_with("audio/") {
-        true => sound_button(&id, file, playing, saves, cx, theme, ladder),
-        false => design::icon(glyph, ladder.icon)
+    let sound = file.content_type.starts_with("audio/");
+    let lead = match (video, sound) {
+        (true, _) => video_button(&id, file, playing, saves, cx, theme, ladder),
+        (false, true) => sound_button(&id, file, playing, saves, cx, theme, ladder),
+        (false, false) => design::icon(glyph, ladder.icon)
             .text_color(theme.muted)
             .into_any_element(),
     };
+    let screen = watching.map(|watching| video_screen(&id, watching, cx, theme));
     let named = div()
         .flex_1()
         .min_w(px(0.))
@@ -166,8 +175,7 @@ pub(crate) fn view(
                 .text_color(tone)
                 .child(said),
         );
-    div()
-        .id(id)
+    let row = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
@@ -178,7 +186,85 @@ pub(crate) fn view(
         .bg(theme.surface)
         .child(lead)
         .child(named)
-        .child(save)
+        .child(save);
+    match screen {
+        Some(screen) => div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .max_w(FILE_W)
+            .child(screen)
+            .child(row)
+            .into_any_element(),
+        None => row.id(id).into_any_element(),
+    }
+}
+
+fn video_button(
+    id: &str,
+    file: &Attachment,
+    playing: bool,
+    readable: bool,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (glyph, name) = match playing {
+        true => ("circle-stop", words::STOP),
+        false => ("circle-play", words::PLAY),
+    };
+    let press = {
+        let file = file.clone();
+        cx.listener(move |chat, _: &ClickEvent, _, cx| match playing {
+            true => chat.stop_video(cx),
+            false => chat.watch_video(&file, cx),
+        })
+    };
+    design::icon_button(
+        ElementId::Name(format!("{id}/play").into()),
+        design::icon(glyph, ladder.icon),
+        name,
+        ladder,
+        theme,
+        press,
+    )
+    .enabled(readable)
+    .into_any_element()
+}
+
+fn video_screen(
+    id: &str,
+    watching: &Watching,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+) -> AnyElement {
+    let key = watching.key.clone();
+    let heard = cx.listener(move |chat: &mut Chat, state: &MediaState, _, cx| {
+        chat.video_state(&key, state, cx)
+    });
+    let press = cx.listener(|chat, _: &ClickEvent, _, cx| chat.pause_or_resume_video(cx));
+    let said = match watching.paused {
+        true => words::PLAY,
+        false => words::PAUSE,
+    };
+    let video = view::video(
+        ElementId::Name(format!("{id}/video").into()),
+        watching.file.clone(),
+    )
+    .paused(watching.paused)
+    .on_state(heard)
+    .size_full();
+    div()
+        .id(ElementId::Name(format!("{id}/screen").into()))
+        .w(FILE_W)
+        .max_w_full()
+        .h(PICTURE_H)
+        .bg(theme.surface)
+        .role(Role::Button)
+        .aria_label(said)
+        .focusable()
+        .on_click(press)
+        .child(video)
         .into_any_element()
 }
 

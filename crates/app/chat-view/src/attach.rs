@@ -92,6 +92,20 @@ pub(crate) struct Playing {
     _asked: view::Task<()>,
 }
 
+pub(crate) struct Watching {
+    pub(crate) key: FileKey,
+    pub(crate) file: SaveFile,
+    pub(crate) paused: bool,
+}
+
+pub(crate) const VIDEO_WIRE_LEVEL: u32 = 32;
+
+pub(crate) fn is_video(file: &Attachment) -> bool {
+    let typed_as_video = file.content_type.starts_with("video/");
+    let named_as_video = attachments::content_type(&file.name).starts_with("video/");
+    typed_as_video || named_as_video
+}
+
 #[derive(Clone)]
 pub(crate) enum Enlarged {
     File(Attachment),
@@ -758,7 +772,70 @@ impl Chat {
             });
         });
         self.sound_refused = None;
+        self.watching = None;
         self.playing = Some(Playing { key, _asked: asked });
+        cx.notify();
+    }
+
+    pub(crate) fn watch_video(&mut self, file: &Attachment, cx: &mut Context<Self>) {
+        let key = (file.path.clone(), file.snapshot);
+        let shown = self.shown_files.get(&key);
+        let Some(blobs) = shown.and_then(|shown| shown.chunks.clone()) else {
+            return;
+        };
+        let video = SaveFile {
+            name: file.name.clone(),
+            blobs,
+        };
+        self.playing = None;
+        self.watch_refused = None;
+        self.watching = Some(Watching {
+            key,
+            file: video,
+            paused: false,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn pause_or_resume_video(&mut self, cx: &mut Context<Self>) {
+        if let Some(watching) = self.watching.as_mut() {
+            watching.paused = !watching.paused;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn stop_video(&mut self, cx: &mut Context<Self>) {
+        self.watching = None;
+        cx.notify();
+    }
+
+    pub(crate) fn video_state(
+        &mut self,
+        key: &FileKey,
+        state: &MediaState,
+        cx: &mut Context<Self>,
+    ) {
+        let watched_here = self
+            .watching
+            .as_ref()
+            .is_some_and(|watching| watching.key == *key);
+        if !watched_here {
+            return;
+        }
+        let refused = match &state.status {
+            MediaStatus::Starting | MediaStatus::Live => return,
+            MediaStatus::Gone => None,
+            MediaStatus::Unsupported => Some(words::VIDEO_UNSUPPORTED.to_owned()),
+            MediaStatus::Failed
+            | MediaStatus::Denied
+            | MediaStatus::Busy
+            | MediaStatus::NoDevice => Some(match state.detail.is_empty() {
+                true => words::VIDEO_FAILED.to_owned(),
+                false => state.detail.clone(),
+            }),
+        };
+        self.watching = None;
+        self.watch_refused = refused.map(|sentence| (key.clone(), sentence));
         cx.notify();
     }
 

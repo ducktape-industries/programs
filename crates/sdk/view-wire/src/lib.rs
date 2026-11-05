@@ -66,8 +66,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 24: the manifest's `opens` line. Level 25: `Event::Theme`'s
 // `colours` and `strong`, the reader's look. Level 26: `Event::WebSocket`'s
 // `at_micros`, on the same clock. Level 28: `chain.catalog` and `op.catalog_put`.
-// Level 29: `Node::Field`'s `conceal`. Level 31: `link.press`.
-pub const WIRE_LEVEL: u32 = 31;
+// Level 29: `Node::Field`'s `conceal`. Level 31: `link.press`. Level 32: `Node::Video`.
+pub const WIRE_LEVEL: u32 = 32;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -125,7 +125,7 @@ pub use widget::{WidgetCommand, WidgetTarget};
 pub mod web;
 pub use web::{Found, SocketEvent, WebCommand, WebState};
 pub mod media;
-pub use media::{MediaState, MediaStatus, MicCommand, Playback, TrackState};
+pub use media::{MediaState, MediaStatus, MicCommand, Playback, TrackState, VideoFile};
 
 mod styled_nodes;
 pub use styled_nodes::{ContainerNode, TextNode, TextTransform};

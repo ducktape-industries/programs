@@ -1299,6 +1299,13 @@ Node enum
     on_state: Option(U32)
     publish: Option(TypeName("LiveTrack"))
     audio: Option(TypeName("LiveTrack"))
+  22 Video struct
+    id: TypeName("WireRepr")
+    style: U32
+    file: TypeName("VideoFile")
+    object_fit: TypeName("ImageObjectFit")
+    paused: Bool
+    on_state: Option(U32)
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit
@@ -1701,6 +1708,9 @@ UniformListScrollStrategy enum
 UniformListSizing enum
   0 Infer: Unit
   1 Auto: Unit
+VideoFile struct
+  name: Str
+  blobs: Seq(Bytes)
 VirtualKeyboard enum
   0 Text: Unit
   1 Numeric: Unit

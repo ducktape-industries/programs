@@ -2224,3 +2224,69 @@ fn a_mobile_gallery_preserves_original_chunks_after_thumbnail_failure() {
     assert_eq!(requests[0].selected, 1);
     assert!(requests[0].files.iter().all(|file| file.blobs == [CHUNK]));
 }
+
+#[test]
+fn a_video_plays_in_its_message_until_it_ends_or_the_host_cannot_play_it() {
+    const PLAY: &str = "chat-message-m3-block-0/play";
+    const VIDEO: &str = "chat-message-m3-block-0/video";
+    let (mut cx, view) = opened();
+    files_host(&mut cx);
+    let clip = chat::Block::Attachment(chat::message::Attachment {
+        path: "/chat/general/m3/IMG_1369.mov".into(),
+        snapshot: SNAPSHOT,
+        name: "IMG_1369.mov".into(),
+        size: 3,
+        content_type: "application/octet-stream".into(),
+    });
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
+                    blocks: vec![clip.clone()],
+                    ..row(3, 8, "")
+                }])),
+                query => chat_reply(query),
+            })
+        }));
+    cx.host()
+        .stream::<Changes<::chat::Chat>>()
+        .send(block(4, posted("general")));
+    cx.run_until_parked();
+    cx.simulate_click(PLAY);
+    cx.run_until_parked();
+    let video = SaveFile {
+        name: "IMG_1369.mov".into(),
+        blobs: vec![CHUNK],
+    };
+    view.read(|chat| {
+        let watching = chat.watching.as_ref().expect("Play places the video");
+        assert_eq!(watching.file, video);
+        assert!(!watching.paused, "it plays at once");
+    });
+    cx.simulate_click("chat-message-m3-block-0/screen");
+    cx.run_until_parked();
+    view.read(|chat| {
+        let paused = chat
+            .watching
+            .as_ref()
+            .is_some_and(|watching| watching.paused);
+        assert!(paused, "a press on the picture pauses it");
+    });
+    let told = |status| ::view::MediaState {
+        status,
+        ..Default::default()
+    };
+    cx.simulate_media_state(VIDEO, told(::view::MediaStatus::Gone));
+    view.read(|chat| assert!(chat.watching.is_none(), "a video played to its end closes"));
+    cx.simulate_click(PLAY);
+    cx.run_until_parked();
+    cx.simulate_media_state(VIDEO, told(::view::MediaStatus::Unsupported));
+    view.read(|chat| {
+        assert!(
+            chat.watching.is_none(),
+            "a host that plays no video closes it"
+        );
+        let (_, said) = chat.watch_refused.as_ref().expect("and says so");
+        assert_eq!(said, crate::words::VIDEO_UNSUPPORTED);
+    });
+}

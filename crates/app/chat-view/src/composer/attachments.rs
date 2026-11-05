@@ -257,6 +257,8 @@ pub fn content_type(name: &str) -> &'static str {
         Some("mp3") => "audio/mpeg",
         Some("ogg" | "oga") => "audio/ogg",
         Some("flac") => "audio/flac",
+        Some("mov") => "video/quicktime",
+        Some("mp4" | "m4v") => "video/mp4",
         Some("pdf") => "application/pdf",
         Some("txt" | "log") => "text/plain",
         Some("rs") => "text/x-rust",

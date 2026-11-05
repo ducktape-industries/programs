@@ -31,6 +31,9 @@ impl Chat {
                 let has = |kind| hosted.as_ref().is_some_and(|hosted| hosted.has(kind));
                 chat.host_copies_pictures = has(<ClipboardImage as Method>::KIND);
                 chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
+                chat.host_plays_videos = hosted
+                    .as_ref()
+                    .is_some_and(|hosted| hosted.level >= crate::attach::VIDEO_WIRE_LEVEL);
                 cx.notify();
             });
         })

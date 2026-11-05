@@ -105,3 +105,30 @@ impl<T: Bin, E: Serialize + for<'de> Deserialize<'de>> Bin for Result<T, E> {
         Ok(Result::<Inner<T>, E>::deserialize(deserializer)?.map(|inner| inner.0))
     }
 }
+
+struct BlobIdOut<'a>(&'a [u8; 32]);
+
+impl Serialize for BlobIdOut<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(self.0)
+    }
+}
+
+struct BlobIdIn([u8; 32]);
+
+impl<'de> Deserialize<'de> for BlobIdIn {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let bytes = bounded(deserializer, 32, "a blob id is 32 bytes")?;
+        fixed::<32, D::Error>(bytes).map(BlobIdIn)
+    }
+}
+
+impl Bin for Vec<[u8; 32]> {
+    fn write<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter().map(BlobIdOut))
+    }
+    fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let ids = Vec::<BlobIdIn>::deserialize(deserializer)?;
+        Ok(ids.into_iter().map(|id| id.0).collect())
+    }
+}

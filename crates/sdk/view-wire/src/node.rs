@@ -472,6 +472,15 @@ pub enum Node {
         #[serde(default)]
         audio: Option<crate::methods::LiveTrack>,
     },
+    /// A video file the host fetches and plays in the node's box, with its sound, while placed; held still while `paused`.
+    Video {
+        id: ElementIdWire,
+        style: StyleId,
+        file: crate::VideoFile,
+        object_fit: ImageObjectFit,
+        paused: bool,
+        on_state: Option<u32>,
+    },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). A host draws nothing for it and logs `what`;

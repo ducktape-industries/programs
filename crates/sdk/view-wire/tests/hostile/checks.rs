@@ -95,6 +95,7 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
         | Node::Microphone { style, .. }
         | Node::Remote { style, .. }
         | Node::Screen { style, .. }
+        | Node::Video { style, .. }
         | Node::Artifact { style, .. } => {
             check_native_style(&styles[*style]);
             for track in node.live_tracks() {

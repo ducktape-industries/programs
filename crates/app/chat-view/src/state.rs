@@ -187,6 +187,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) host_reads_links: bool,
     #[serde(skip)]
+    pub(crate) host_plays_videos: bool,
+    #[serde(skip)]
     pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
     #[serde(skip)]
     pub(crate) menu_picture: Option<crate::attach::FileKey>,
@@ -246,6 +248,10 @@ pub struct Chat {
     pub(crate) playing: Option<crate::attach::Playing>,
     #[serde(skip)]
     pub(crate) sound_refused: Option<(crate::attach::FileKey, String)>,
+    #[serde(skip)]
+    pub(crate) watching: Option<crate::attach::Watching>,
+    #[serde(skip)]
+    pub(crate) watch_refused: Option<(crate::attach::FileKey, String)>,
     // the rooms opened this session and left, by id
     #[serde(skip)]
     pub(crate) visited: BTreeMap<String, Visited>,

@@ -132,3 +132,11 @@ pub enum TrackState {
     /// it waits for a row as any ask does.
     Ended { code: String },
 }
+
+/// The file a [`crate::Node::Video`] plays: its name and its blobs, in order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VideoFile {
+    pub name: String,
+    #[serde(with = "crate::codec::bin")]
+    pub blobs: Vec<[u8; 32]>,
+}

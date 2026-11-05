@@ -174,6 +174,7 @@ pub(crate) fn pieces(root: &Node) -> Vec<(Vec<crate::wire::ElementIdWire>, &Node
                 | Node::Microphone { .. }
                 | Node::Remote { .. }
                 | Node::Screen { .. }
+                | Node::Video { .. }
         ) {
             out.push((authored_path(chain), node));
         }

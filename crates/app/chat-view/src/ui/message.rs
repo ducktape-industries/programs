@@ -65,6 +65,9 @@ struct FileSeen {
     opening: bool,
     playing: bool,
     sound_refused: Option<String>,
+    watching_paused: Option<bool>,
+    watch_refused: Option<String>,
+    host_plays_videos: bool,
 }
 
 impl Seen {
@@ -104,12 +107,25 @@ impl Seen {
                         .as_ref()
                         .filter(|(refused, _)| *refused == key)
                         .map(|(_, sentence)| sentence.clone());
+                    let watching_paused = chat
+                        .watching
+                        .as_ref()
+                        .filter(|watching| watching.key == key)
+                        .map(|watching| watching.paused);
+                    let watch_refused = chat
+                        .watch_refused
+                        .as_ref()
+                        .filter(|(refused, _)| *refused == key)
+                        .map(|(_, sentence)| sentence.clone());
                     FileSeen {
                         shown,
                         unread,
                         opening,
                         playing,
                         sound_refused,
+                        watching_paused,
+                        watch_refused,
+                        host_plays_videos: chat.host_plays_videos,
                     }
                 })
                 .collect(),

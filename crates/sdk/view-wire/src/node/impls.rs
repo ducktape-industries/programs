@@ -31,6 +31,7 @@ impl Node {
             | Self::Screen { id, .. }
             | Self::Microphone { id, .. }
             | Self::Remote { id, .. }
+            | Self::Video { id, .. }
             | Self::Artifact { id, .. } => Some(id),
             Self::Space
             | Self::Unknown { .. }
@@ -88,6 +89,7 @@ impl Node {
             | Self::Microphone { style, .. }
             | Self::Remote { style, .. }
             | Self::Screen { style, .. }
+            | Self::Video { style, .. }
             | Self::Artifact { style, .. } => Some(*style),
             Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {
                 None
@@ -118,6 +120,7 @@ impl Node {
             | Self::Microphone { style, .. }
             | Self::Remote { style, .. }
             | Self::Screen { style, .. }
+            | Self::Video { style, .. }
             | Self::Artifact { style, .. } => visit(style),
             Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {}
         }
@@ -199,6 +202,7 @@ impl Node {
                 ..
             } => &[Capability::Screen],
             Self::Screen { .. } => &[Capability::Screen, Capability::Live],
+            Self::Video { .. } => &[Capability::Sound],
             Self::RichText { .. }
             | Self::Anchored { .. }
             | Self::UniformList { .. }
@@ -251,6 +255,7 @@ impl Node {
             | Self::Microphone { .. }
             | Self::Remote { .. }
             | Self::Screen { .. }
+            | Self::Video { .. }
             | Self::Artifact { .. } => &[],
         }
     }
@@ -290,6 +295,7 @@ impl Node {
             | Self::Microphone { .. }
             | Self::Remote { .. }
             | Self::Screen { .. }
+            | Self::Video { .. }
             | Self::Artifact { .. } => &mut [],
         }
     }
@@ -324,6 +330,7 @@ impl Node {
             | Self::Microphone { .. }
             | Self::Remote { .. }
             | Self::Screen { .. }
+            | Self::Video { .. }
             | Self::Artifact { .. } => None,
         }
     }

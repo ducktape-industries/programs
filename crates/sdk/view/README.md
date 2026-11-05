@@ -168,7 +168,7 @@ Ours, defined in this crate:
 - `div`, `uniform_list`, `list`, `Input`, `Textarea`, `img`/`Img`, `svg`/`Svg`,
   `canvas`/`Canvas`, `InteractiveText`/`StyledText`, `sensor`,
   `resize_handle`, `modal_overlay`, `web`, `artifact`, `camera`, `microphone`,
-  `remote_video`, `remote_audio` (`src/element.rs`, `src/list.rs`,
+  `remote_video`, `remote_audio`, `video` (`src/element.rs`, `src/list.rs`,
   `src/primitives/`, `src/rich_text.rs`, `src/behavior.rs`, `src/web.rs`,
   `src/media.rs`):
   each lowers to a `view_wire::Node`, with handlers kept view-side and
@@ -510,6 +510,14 @@ piece has no device, and needs `live` alone. A piece's `MediaState::track`
 says where its track stands (`Waiting`, `Up { subscribers }`,
 `Ended { code }`), and a view answers its `Waiting` as it answers a
 `live.publish`'s: with the op that writes the row.
+
+`video(id, file)` plays a video file the same way: the host fetches the
+file's blobs from the network, plays it in the element's box with its sound
+while the piece is placed, and holds its picture still while `.paused(true)`.
+It needs `Capability::Sound`. Its `MediaState` is `Starting` until a picture
+is drawn, `Live` after, `Gone` once it has played to its end, and
+`Unsupported` on a host that plays no video (`Failed` says why one did not
+play).
 
 ## When a view renders, and who decides
 

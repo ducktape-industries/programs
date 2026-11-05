@@ -441,6 +441,84 @@ impl Styled for Screen {
 
 impl gpui::prelude::FluentBuilder for Screen {}
 
+/// A video file, fetched and played by the host in the element's box with its sound, held still while paused.
+pub struct Video {
+    id: ElementId,
+    file: crate::methods::SaveFile,
+    object_fit: ObjectFit,
+    paused: bool,
+    on_state: Option<EventListener<MediaState>>,
+    style: Box<StyleRefinement>,
+}
+
+pub fn video(id: impl Into<ElementId>, file: crate::methods::SaveFile) -> Video {
+    Video {
+        id: id.into(),
+        file,
+        object_fit: ObjectFit::Contain,
+        paused: false,
+        on_state: None,
+        style: Box::default(),
+    }
+}
+
+impl Video {
+    pub fn object_fit(mut self, object_fit: ObjectFit) -> Self {
+        self.object_fit = object_fit;
+        self
+    }
+
+    pub fn paused(mut self, paused: bool) -> Self {
+        self.paused = paused;
+        self
+    }
+
+    pub fn on_state(
+        mut self,
+        listener: impl Fn(&MediaState, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_state = Some(Box::new(listener));
+        self
+    }
+}
+
+impl Element for Video {
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+        wire::Node::Video {
+            id: wire_id(self.id),
+            style: lowering.style(&self.style),
+            file: wire::VideoFile {
+                name: self.file.name,
+                blobs: self.file.blobs,
+            },
+            object_fit: self.object_fit.into(),
+            paused: self.paused,
+            on_state: self
+                .on_state
+                .map(|listener| lowering.route(crate::slots::Kind::MediaState, listener)),
+        }
+    }
+}
+
+impl IntoElement for Video {
+    type Element = Self;
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Styled for Video {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl gpui::prelude::FluentBuilder for Video {}
+
 impl Element for Camera {
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
@@ -616,10 +694,13 @@ impl crate::testing::TestAppContext {
                     } | wire::Node::Screen {
                         on_state: Some(_),
                         ..
+                    } | wire::Node::Video {
+                        on_state: Some(_),
+                        ..
                     }
                 )
             ),
-            "{id:?} is no camera, microphone, screen or remote piece with a state route"
+            "{id:?} is no camera, microphone, screen, video or remote piece with a state route"
         );
         let path = crate::testing::authored_path(&chain);
         self.host().media(&path, |held| {

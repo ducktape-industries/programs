@@ -412,6 +412,17 @@ fn first_nodes() -> Vec<Node> {
             publish: Some(live_track("screen/3")),
             audio: Some(live_track("sound/3")),
         },
+        Node::Video {
+            id: id("video"),
+            style: style(),
+            file: view_wire::VideoFile {
+                name: "IMG_1369.mov".into(),
+                blobs: vec![[7; 32], [8; 32]],
+            },
+            object_fit: ImageObjectFit::Contain,
+            paused: true,
+            on_state: Some(23),
+        },
         text("plain"),
         Node::Text(TextNode {
             id: Some(id("capitals")),
@@ -1039,6 +1050,7 @@ pub fn node_variant(node: &Node) -> &'static str {
         Node::Remote { .. } => "Remote",
         Node::Artifact { .. } => "Artifact",
         Node::Screen { .. } => "Screen",
+        Node::Video { .. } => "Video",
         Node::Unknown { .. } => unreachable!("a node this build cannot read never crosses"),
     }
 }

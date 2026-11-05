@@ -150,6 +150,7 @@ fn sanitize_fields(
         | Node::Microphone { style, .. }
         | Node::Remote { style, .. }
         | Node::Screen { style, .. }
+        | Node::Video { style, .. }
         | Node::Artifact { style, .. } => walk.style(*style)?,
         Node::Anchored {
             fit,

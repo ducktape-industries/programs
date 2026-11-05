@@ -359,6 +359,10 @@ pub(crate) fn snippet_cut(count: usize, bytes: u64) -> String {
 pub(crate) const PLAY: &str = "Play";
 pub(crate) const STOP: &str = "Stop";
 pub(crate) const PLAYING: &str = "Playing…";
+pub(crate) const PAUSE: &str = "Pause";
+pub(crate) const VIDEO_UNSUPPORTED: &str =
+    "This device doesn't play videos here yet: Save it to watch it.";
+pub(crate) const VIDEO_FAILED: &str = "The video didn't play.";
 pub(crate) const OPEN_IN_FILES: &str = "Open in Files";
 pub(crate) const UPLOADING: &str = "Uploading…";
 pub(crate) const PUT_CLOSED: &str = "The upload stopped before the network held the file";
