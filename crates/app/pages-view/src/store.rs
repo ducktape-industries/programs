@@ -1,97 +1,136 @@
-//! The reads and writes of pages in duckfs: the tree of pages under each place, a page whole at
-//! one snapshot, who reads and every account's name, and a page's commit over the snapshot it was
-//! read at.
+//! The reads and writes of pages in the pages program: the pages in each place, a page's blocks
+//! and what landed on it since, an edit's op and its frame, pictures from duckfs, and names.
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use files::{BlobId, Change, Content, PageRequest};
-use view::methods::{BlobBody, NewBlob, PutBlobs, Submit, Submitted};
+use files::BlobId;
+use pages::{BlockEdit, Listed, PageId, Place};
+use view::methods::{ChainTx, Submit, Submitted, TxAsk, TxRef};
 use view::prelude::*;
 
-use crate::doc::Opened;
 use crate::inline::Names;
+use crate::sync::{Sync, Tree};
 
-pub(crate) const SHARED: &str = "/shared/pages";
-
-/// One page or folder of pages found under a place.
+/// One page in a place's tree, in reading order: how deep it sits and its title.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Found {
-    pub(crate) path: String,
-    pub(crate) folder: bool,
+    pub(crate) page: PageId,
+    pub(crate) depth: usize,
+    pub(crate) title: String,
 }
 
-pub(crate) fn home(name: &str) -> String {
-    format!("/home/{name}/pages")
-}
-
-pub(crate) fn is_page(path: &str) -> bool {
-    path.to_ascii_lowercase().ends_with(".md")
-}
-
-pub(crate) async fn tree(host: Host, place: String) -> Result<Vec<Found>, Error> {
-    let mut found = Vec::new();
-    let mut after = None;
-    let prefix = format!("{place}/");
-    loop {
-        let (_, page) = host
-            .query(files::ask::Find {
-                prefix: prefix.clone(),
-                at: None,
-                page: PageRequest {
-                    after,
-                    ..PageRequest::every()
-                },
-            })
-            .await?;
-        found.extend(page.items.into_iter().filter_map(|entry| {
-            let folder = matches!(entry.node, files::Node::Dir { .. });
-            (folder | is_page(&entry.path)).then_some(Found {
-                path: entry.path,
-                folder,
-            })
-        }));
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok(found),
-        }
-    }
-}
-
-pub(crate) async fn read(host: Host, path: String) -> Result<Option<Opened>, Error> {
-    let (snapshot, entry) = host
-        .query(files::ask::Stat {
-            path: path.clone(),
-            at: None,
+pub(crate) async fn tree(host: Host, place: Place) -> Result<Vec<Found>, Error> {
+    let listed: Vec<Listed> = host
+        .query_all(|after| pages::ask::Placed {
+            place: place.clone(),
+            list: pages::PageRequest {
+                after,
+                ..pages::PageRequest::every()
+            },
         })
         .await?;
-    let Some(entry) = entry else {
+    Ok(in_reading_order(listed))
+}
+
+pub(crate) fn in_reading_order(listed: Vec<Listed>) -> Vec<Found> {
+    let mut under: BTreeMap<Option<PageId>, Vec<Listed>> = BTreeMap::new();
+    let known: BTreeSet<PageId> = listed.iter().map(|listed| listed.page.id).collect();
+    for listed in listed {
+        let parent = listed.page.parent.filter(|parent| known.contains(parent));
+        under.entry(parent).or_default().push(listed);
+    }
+    let mut found = Vec::new();
+    let mut stack: Vec<(Listed, usize)> = under
+        .remove(&None)
+        .unwrap_or_default()
+        .into_iter()
+        .rev()
+        .map(|listed| (listed, 0))
+        .collect();
+    while let Some((listed, depth)) = stack.pop() {
+        let children = under.remove(&Some(listed.page.id)).unwrap_or_default();
+        stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
+        found.push(Found {
+            page: listed.page.id,
+            depth,
+            title: listed.title,
+        });
+    }
+    found
+}
+
+pub(crate) async fn open(host: Host, page: PageId) -> Result<Option<(pages::Page, Sync)>, Error> {
+    let Some(row) = host.query(pages::ask::Page { page }).await? else {
         return Ok(None);
     };
-    let files::Node::File { size, exec, file } = entry.node else {
-        return Ok(None);
+    let blocks = host
+        .query_all(|after| pages::ask::Blocks {
+            page,
+            list: pages::PageRequest {
+                after,
+                ..pages::PageRequest::every()
+            },
+        })
+        .await?;
+    let seq = row.seq;
+    Ok(Some((row, Sync::of(page, seq, Tree::of(blocks)))))
+}
+
+pub(crate) async fn since(host: Host, page: PageId, after: u64) -> Result<pages::Since, Error> {
+    host.query(pages::ask::Since {
+        page,
+        after,
+        limit: None,
+    })
+    .await
+}
+
+pub(crate) async fn make(
+    host: Host,
+    page: PageId,
+    place: Place,
+    parent: Option<PageId>,
+    title: String,
+) -> Result<Submitted, Error> {
+    let op = pages::Op::CreatePage {
+        page,
+        place,
+        parent,
+        title,
     };
-    let bytes = whole(&host, &path, snapshot, size).await?;
-    let text =
-        String::from_utf8(bytes).map_err(|_| Error::new("not_text", crate::words::NOT_TEXT))?;
-    Ok(Some(Opened {
-        path,
-        snapshot,
-        file: Some(file),
-        text,
-        exec,
-        meta: entry.meta,
+    host.ask::<Submit<pages::Pages>>(op).await
+}
+
+pub(crate) async fn edit(
+    host: Host,
+    page: PageId,
+    tag: u64,
+    edits: Vec<BlockEdit>,
+) -> Result<Submitted, Error> {
+    let op = pages::Op::Edit { page, tag, edits };
+    host.ask::<Submit<pages::Pages>>(op).await
+}
+
+pub(crate) async fn landed(host: Host, frame: [u8; 32]) -> Result<Option<bool>, Error> {
+    let located = host
+        .ask::<ChainTx>(TxAsk {
+            tx: TxRef::Hash(frame),
+            most: 1,
+        })
+        .await?;
+    Ok(located.map(|located| {
+        let outcome = located.tx.receipt.map(|receipt| receipt.outcome);
+        matches!(outcome, Some(view::methods::Outcome::Applied { .. }))
     }))
 }
 
-pub(crate) async fn file_at(
-    host: Host,
-    path: String,
-) -> Result<(Option<BlobId>, Option<BlobId>), Error> {
-    let (snapshot, entry) = host.query(files::ask::Stat { path, at: None }).await?;
-    let file = match entry.map(|entry| entry.node) {
-        Some(files::Node::File { file, .. }) => Some(file),
-        _ => None,
-    };
-    Ok((snapshot, file))
+pub(crate) async fn random(host: Host) -> Result<u64, Error> {
+    let bytes = host.ask::<view::methods::HostRandom>(8).await?;
+    let mut word = [0u8; 8];
+    for (at, byte) in bytes.into_iter().take(8).enumerate() {
+        word[at] = byte;
+    }
+    Ok(u64::from_le_bytes(word))
 }
 
 async fn whole(host: &Host, path: &str, at: Option<BlobId>, size: u64) -> Result<Vec<u8>, Error> {
@@ -149,108 +188,4 @@ pub(crate) async fn names(host: Host) -> Result<Names, Error> {
         .into_iter()
         .map(|account| (account.number, account.card.name))
         .collect())
-}
-
-/// Why a save did not land: the file is to be read again (it moved on, or the answer was lost).
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Refused {
-    Moved,
-    Other(Error),
-}
-
-pub(crate) async fn save(
-    host: Host,
-    opened: Opened,
-    text: String,
-    message: String,
-) -> Result<(), Refused> {
-    let size = text.len() as u64;
-    let blobs: Vec<NewBlob> = text
-        .as_bytes()
-        .chunks(files::CHUNK_SIZE as usize)
-        .map(|chunk| NewBlob {
-            kind: files::CHUNK.into(),
-            body: BlobBody::Bytes(chunk.to_vec()),
-        })
-        .collect();
-    let chunks = match blobs.is_empty() {
-        true => Vec::new(),
-        false => host
-            .put(PutBlobs { blobs })
-            .await
-            .map_err(Refused::Other)?
-            .into_iter()
-            .map(BlobId::Sha256)
-            .collect(),
-    };
-    let op = files::Op::Commit {
-        base: opened.snapshot,
-        message,
-        changes: vec![Change::Put {
-            path: opened.path,
-            exec: opened.exec,
-            meta: opened.meta,
-            content: Content::Chunks { size, chunks },
-        }],
-    };
-    let answer: Result<Submitted, Error> = host.ask::<Submit<files::Files>>(op).await;
-    match answer {
-        Ok(Submitted::Applied { .. }) => Ok(()),
-        Ok(Submitted::InDoubt { .. }) => Err(Refused::Moved),
-        Ok(Submitted::Refused { refusal, .. }) => Err(refused(refusal)),
-        Err(refusal) => Err(refused(refusal)),
-    }
-}
-
-fn refused(refusal: Error) -> Refused {
-    match refusal.code == files::code::STALE {
-        true => Refused::Moved,
-        false => Refused::Other(refusal),
-    }
-}
-
-pub(crate) async fn save_merging(
-    host: Host,
-    mut opened: Opened,
-    mut text: String,
-    message: String,
-    names: Names,
-) -> Result<(usize, String), Error> {
-    let mut conflicts = 0;
-    loop {
-        match save(host.clone(), opened.clone(), text.clone(), message.clone()).await {
-            Ok(()) => return Ok((conflicts, text)),
-            Err(Refused::Other(refusal)) => return Err(refusal),
-            Err(Refused::Moved) => {
-                let path = opened.path.clone();
-                let now = read(host.clone(), path.clone()).await?.unwrap_or(Opened {
-                    path,
-                    ..Opened::default()
-                });
-                if now.text == text {
-                    return Ok((conflicts, text));
-                }
-                let (merged, both) = crate::doc::merge_text(&opened.text, &text, &now.text, &names);
-                conflicts += both;
-                text = merged;
-                opened = now;
-            }
-        }
-    }
-}
-
-pub(crate) fn new_page(folder: &str, taken: &[String]) -> String {
-    let free = |name: &str| !taken.iter().any(|path| path == name);
-    let first = format!("{folder}/untitled.md");
-    if free(&first) {
-        return first;
-    }
-    (2..)
-        .map(|number| format!("{folder}/untitled-{number}.md"))
-        .find(|path| free(path))
-        .unwrap_or(first)
-}
-
-pub(crate) fn sub_folder(page: &str) -> String {
-    page.strip_suffix(".md").unwrap_or(page).to_owned()
 }

@@ -65,72 +65,55 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
 
 fn empty(view: &Pages, k: &Kit) -> AnyElement {
     let title = match &view.reading {
-        Some(path) => words::page_name(path),
+        Some(page) => view
+            .title_of(*page)
+            .unwrap_or_else(|| words::UNTITLED.to_owned()),
         None => words::PICK.to_owned(),
     };
     design::empty_state("pages-empty", "file-text", title, "", &k.ladder, &k.theme)
         .into_any_element()
 }
 
-pub(crate) fn tree_rows(
-    view: &Pages,
-    found: &[Found],
-    place: &str,
-    cx: Cx,
-    k: &Kit,
-) -> Vec<AnyElement> {
+pub(crate) fn tree_rows(view: &Pages, found: &[Found], cx: Cx, k: &Kit) -> Vec<AnyElement> {
     let theme = k.theme;
     let query = view.search.text().to_lowercase();
-    let open = view.doc.as_ref().map(|doc| doc.opened.path.clone());
-    let mut found: Vec<&Found> = found.iter().collect();
-    found.sort_by(|a, b| a.path.cmp(&b.path));
+    let open = view.doc.as_ref().map(|doc| doc.page.id);
     let searching = !query.trim().is_empty();
     found
-        .into_iter()
+        .iter()
         .filter(|found| match searching {
-            true => {
-                !found.folder
-                    & words::page_name(&found.path)
-                        .to_lowercase()
-                        .contains(query.trim())
-            }
+            true => found.title.to_lowercase().contains(query.trim()),
             false => true,
         })
         .map(|found| {
-            let inside = found.path.strip_prefix(place).unwrap_or(&found.path);
-            let depth = inside.matches('/').count().saturating_sub(1);
-            let path = found.path.clone();
-            let here = open.as_deref() == Some(path.as_str());
-            let (glyph, label) = match found.folder {
-                true => ("folder", words::file_name(&path).to_owned()),
-                false => ("file-text", words::page_name(&path)),
+            let page = found.page;
+            let here = open == Some(page);
+            let depth = match searching {
+                true => 0.,
+                false => found.depth as f64,
             };
-            let row = div()
-                .id(ElementId::Name(format!("pages-tree-{path}").into()))
+            let label = match found.title.is_empty() {
+                true => words::UNTITLED.to_owned(),
+                false => found.title.clone(),
+            };
+            let opens =
+                cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open(page, cx));
+            div()
+                .id(ElementId::Name(format!("pages-tree-{page}").into()))
                 .min_h(k.ladder.row)
                 .flex()
                 .items_center()
                 .gap(space::MD)
-                .pl(design::rem(
-                    16. + 16. * if searching { 0. } else { depth as f64 },
-                ))
+                .pl(design::rem(16. + 16. * depth))
                 .pr(space::BLOCK)
                 .when(here, |row| row.bg(theme.accent_soft))
-                .child(design::icon(glyph, k.ladder.icon_row).text_color(theme.muted))
-                .child(div().flex_1().min_w_0().truncate().child(label));
-            match found.folder {
-                true => row.text_color(theme.muted).into_any_element(),
-                false => {
-                    let opens = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-                        view.open(path.clone(), cx)
-                    });
-                    row.cursor_pointer()
-                        .hover(move |style| style.bg(theme.surface))
-                        .aria_selected(here)
-                        .on_click(opens)
-                        .into_any_element()
-                }
-            }
+                .child(design::icon("file-text", k.ladder.icon_row).text_color(theme.muted))
+                .child(div().flex_1().min_w_0().truncate().child(label))
+                .cursor_pointer()
+                .hover(move |style| style.bg(theme.surface))
+                .aria_selected(here)
+                .on_click(opens)
+                .into_any_element()
         })
         .collect()
 }
@@ -139,11 +122,11 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let place = |id: &'static str,
                  label: &'static str,
-                 folder: Option<String>,
+                 folder: Option<pages::Place>,
                  found: &Loadable<Vec<Found>>,
                  cx: Cx| {
         let rows = match (&folder, found.ready()) {
-            (Some(folder), Some(found)) => tree_rows(view, found, folder, cx, k),
+            (Some(_), Some(found)) => tree_rows(view, found, cx, k),
             _ => Vec::new(),
         };
         let empty = rows.is_empty();
@@ -200,7 +183,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                 .child(place(
                     "pages-shared",
                     words::SHARED,
-                    Some(crate::store::SHARED.to_owned()),
+                    Some(pages::Place::Shared),
                     &view.shared,
                     cx,
                 ))
@@ -217,9 +200,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                 .p(space::MD)
                 .border_t_1()
                 .border_color(theme.border)
-                .child(
-                    design::mono(words::place_line(crate::store::SHARED)).text_color(theme.muted),
-                ),
+                .child(design::mono(words::place_line(pages::PROGRAM)).text_color(theme.muted)),
         )
 }
 
@@ -229,15 +210,11 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         return design::page_header("pages-head", words::PAGES, &k.ladder, &theme)
             .into_any_element();
     };
-    let title = doc
-        .title()
-        .unwrap_or_else(|| words::page_name(&doc.opened.path));
+    let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
     let state = match &view.saving {
         Saving::Saved => words::SAVED.to_owned(),
         Saving::Edited => words::EDITED.to_owned(),
         Saving::Sending => words::SAVING.to_owned(),
-        Saving::Merged(0) => words::MERGED.to_owned(),
-        Saving::Merged(_) => words::CONFLICT.to_owned(),
         Saving::Refused(why) => why.clone(),
     };
     let comments =
@@ -353,7 +330,7 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         Side::Markdown => Some(
             aside
                 .child(div().px(space::BLOCK).py(space::MD).child(design::eyebrow(
-                    words::file_name(&doc.opened.path).to_owned(),
+                    words::MARKDOWN.to_owned(),
                     &k.ladder,
                     &theme,
                 )))

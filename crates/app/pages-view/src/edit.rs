@@ -1,330 +1,17 @@
-//! What Pages does: follows the session, links and duckfs; reads the trees, names and pages; opens
-//! a page and saves it on the events that end an edit; and runs what a block's keys and menus ask.
+//! What a page's blocks do as they are edited: each change the host tells, the keys and menus a
+//! block runs, the blocks selected, and the page's comments, pictures and links.
 use view::methods::{ClipboardRead, ClipboardWrite, HostId, Submit};
 use view::prelude::*;
 use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
 use crate::comments;
-use crate::doc::{Caret, Doc, Merged, Opened, field_id};
+use crate::doc::{Caret, field_id};
 use crate::inline::Inline;
 use crate::md::Kind;
-use crate::store::{self, Found};
-use crate::{Draft, Menu, MenuKind, Pages, Saving, Side, words};
+use crate::store;
+use crate::{Draft, Menu, MenuKind, Pages, Side, words};
 
 impl Pages {
-    pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
-        cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => view.session_changed(session, cx),
-            Err(refusal) => cx.log_refused("the session", &refusal),
-        })
-        .detach();
-        cx.follow::<HostRoute>((), |view, route, cx| match route {
-            Ok(route) => view.open_link(&route, cx),
-            Err(refusal) => cx.log_refused("the route", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
-            Ok(_) => view.files_moved(cx),
-            Err(refusal) => cx.log_refused("files' live heads", &refusal),
-        })
-        .detach();
-    }
-
-    fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
-        self.chain = session.chain_id;
-        if session.account == self.me {
-            return cx.notify();
-        }
-        self.me = session.account;
-        self.my_name = None;
-        if let Some(me) = self.me {
-            let read = store::name(cx.host(), me);
-            cx.land(read, |view, name, cx| {
-                view.my_name = name.ok().flatten();
-                view.read_tree(cx);
-                cx.notify();
-            })
-            .detach();
-        }
-        self.read_notes(cx);
-        cx.notify();
-    }
-
-    pub(crate) fn home(&self) -> Option<String> {
-        self.my_name.as_deref().map(store::home)
-    }
-
-    pub(crate) fn read_tree(&mut self, cx: &mut Context<Self>) {
-        let read = store::tree(cx.host(), store::SHARED.to_owned());
-        cx.load(self, read, |view| &mut view.shared);
-        if let Some(home) = self.home() {
-            let read = store::tree(cx.host(), home);
-            cx.load(self, read, |view| &mut view.mine);
-        }
-    }
-
-    pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
-        let read = store::names(cx.host());
-        cx.land(read, |view, names, cx| {
-            if let Ok(names) = names {
-                view.names = names;
-                cx.notify();
-            }
-        })
-        .detach();
-    }
-
-    pub(crate) fn found(&self) -> Vec<Found> {
-        let listed = |tree: &Loadable<Vec<Found>>| tree.ready().cloned().unwrap_or_default();
-        let mut found = listed(&self.shared);
-        found.extend(listed(&self.mine));
-        found
-    }
-
-    fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
-        let path = format!("/{}", route.trim_start_matches('/'));
-        if store::is_page(&path) {
-            self.open(path, cx);
-        }
-    }
-
-    pub(crate) fn open(&mut self, path: String, cx: &mut Context<Self>) {
-        let same = self.doc.as_ref().is_some_and(|doc| doc.opened.path == path);
-        if same {
-            return;
-        }
-        self.save(cx);
-        self.reading = Some(path.clone());
-        self.menu = None;
-        self.selected.clear();
-        self.talk = Default::default();
-        let read = store::read(cx.host(), path.clone());
-        cx.land(read, move |view, read, cx| {
-            if view.reading.as_deref() != Some(path.as_str()) {
-                return;
-            }
-            view.reading = None;
-            match read {
-                Ok(Some(opened)) => view.show(opened, cx),
-                Ok(None) => {
-                    let opened = Opened {
-                        path,
-                        ..Opened::default()
-                    };
-                    view.show(opened, cx);
-                }
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
-            }
-            cx.notify();
-        })
-        .detach();
-        cx.notify();
-    }
-
-    pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
-        self.save(cx);
-        self.doc = None;
-        self.kept = None;
-        self.focus = None;
-        self.menu = None;
-        self.side = Side::None;
-        self.talk = Default::default();
-        cx.notify();
-    }
-
-    fn show(&mut self, opened: Opened, cx: &mut Context<Self>) {
-        self.kept = Some(opened.path.clone());
-        let doc = Doc::open(opened, &self.names);
-        self.focus = doc.rows.first().map(|row| row.id);
-        self.doc = Some(doc);
-        self.saving = Saving::Saved;
-        self.read_notes(cx);
-    }
-
-    pub(crate) fn new_page(&mut self, folder: String, cx: &mut Context<Self>) {
-        let taken: Vec<String> = self.found().into_iter().map(|found| found.path).collect();
-        let path = store::new_page(&folder, &taken);
-        self.save(cx);
-        let opened = Opened {
-            path,
-            text: format!("# {}\n", words::UNTITLED),
-            ..Opened::default()
-        };
-        self.kept = Some(opened.path.clone());
-        let mut doc = Doc::open(opened, &self.names);
-        doc.opened.text = String::new();
-        self.focus = doc.rows.first().map(|row| row.id);
-        self.doc = Some(doc);
-        self.talk = Default::default();
-        self.saving = Saving::Edited;
-        self.save(cx);
-        cx.notify();
-    }
-
-    pub(crate) fn sub_page(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let page = doc.opened.path.clone();
-        let Some(last) = self.focus.or_else(|| doc.rows.last().map(|row| row.id)) else {
-            return;
-        };
-        self.sub_page_from(last, &page, cx);
-    }
-
-    fn sub_page_from(&mut self, after: u64, page: &str, cx: &mut Context<Self>) {
-        let folder = store::sub_folder(page);
-        let taken: Vec<String> = self.found().into_iter().map(|found| found.path).collect();
-        let path = store::new_page(&folder, &taken);
-        let Some(doc) = &mut self.doc else { return };
-        let Some(row) = doc.add_after(after, Kind::Paragraph) else {
-            return;
-        };
-        let name = words::page_name(&path);
-        let mut link = Inline::plain(name.clone());
-        link.marks.push(TextMark {
-            range: TextRange::from(0..name.len()),
-            mark: Mark::Link(relative(page, &path)),
-        });
-        if let Some(row) = doc.row_mut(row) {
-            row.block.inline = link.clone();
-            let mut field = view::TextField::default();
-            field.reset_with(link.text, link.tokens, link.marks);
-            row.field = field;
-        }
-        self.saving = Saving::Edited;
-        self.save(cx);
-        self.new_page(folder, cx);
-    }
-
-    fn files_moved(&mut self, cx: &mut Context<Self>) {
-        self.read_tree(cx);
-        let Some(doc) = &self.doc else { return };
-        let path = doc.opened.path.clone();
-        let stat = store::file_at(cx.host(), path.clone());
-        cx.land(stat, move |view, stat, cx| {
-            let Ok((snapshot, file)) = stat else { return };
-            let Some(doc) = &mut view.doc else { return };
-            if doc.opened.path != path {
-                return;
-            }
-            match file == doc.opened.file {
-                true => doc.opened.snapshot = snapshot,
-                false => view.read_theirs(path, cx),
-            }
-        })
-        .detach();
-    }
-
-    fn read_theirs(&mut self, path: String, cx: &mut Context<Self>) {
-        let read = store::read(cx.host(), path.clone());
-        cx.land(read, move |view, read, cx| {
-            let Ok(Some(now)) = read else { return };
-            let Some(doc) = &mut view.doc else { return };
-            if doc.opened.path != path {
-                return;
-            }
-            let Some(merged) = doc.read_back(now, &view.names) else {
-                return;
-            };
-            view.merged(merged);
-            view.saving = match doc_edited(view) {
-                true => Saving::Edited,
-                false => Saving::Saved,
-            };
-            cx.notify();
-        })
-        .detach();
-    }
-
-    fn merged(&mut self, merged: Merged) {
-        if merged.conflicts > 0 {
-            self.note = Some(words::CONFLICT.into());
-        }
-        let focus_gone = self
-            .focus
-            .is_some_and(|focus| self.doc.as_ref().and_then(|doc| doc.row(focus)).is_none());
-        if focus_gone {
-            self.focus = None;
-        }
-    }
-
-    pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        if self.saving == Saving::Sending {
-            self.save_again = true;
-            return;
-        }
-        if !doc.edited() {
-            self.saving = Saving::Saved;
-            return;
-        }
-        let text = doc.markdown();
-        let opened = doc.opened.clone();
-        let path = opened.path.clone();
-        let message = format!("Pages: {}", words::page_name(&path));
-        self.saving = Saving::Sending;
-        let submitted = text.clone();
-        if let Some(doc) = &mut self.doc {
-            doc.sending = Some(text.clone());
-        }
-        let work = store::save_merging(cx.host(), opened, text, message, self.names.clone());
-        cx.land(work, move |view, answer, cx| {
-            let here = view.doc.as_ref().is_some_and(|doc| doc.opened.path == path);
-            if let Some(doc) = view.doc.as_mut().filter(|_| here) {
-                doc.sending = None;
-            }
-            if let (Ok((_, sent)), true) = (&answer, here) {
-                let names = view.names.clone();
-                let landed = view
-                    .doc
-                    .as_mut()
-                    .map(|doc| doc.landed(&submitted, sent.clone(), &names));
-                if let Some(merged) = landed {
-                    view.merged(merged);
-                }
-            }
-            view.saving = edited_or(view);
-            match (answer, here) {
-                (Ok((conflicts, sent)), true) => view.saved(sent, conflicts, cx),
-                (Err(refusal), true) => view.saving = Saving::Refused(design::sentence(&refusal)),
-                (Err(refusal), false) => view.note = Some(design::sentence(&refusal)),
-                (Ok(_), false) => {}
-            }
-            if std::mem::take(&mut view.save_again) {
-                view.save(cx);
-            }
-            cx.notify();
-        })
-        .detach();
-        cx.notify();
-    }
-
-    fn saved(&mut self, sent: String, conflicts: usize, cx: &mut Context<Self>) {
-        let Some(doc) = &mut self.doc else { return };
-        let path = doc.opened.path.clone();
-        let read = store::read(cx.host(), path.clone());
-        cx.land(read, move |view, read, cx| {
-            let Ok(Some(now)) = read else { return };
-            let Some(doc) = &mut view.doc else { return };
-            if doc.opened.path != path {
-                return;
-            }
-            let merged = match doc.opened.text == sent {
-                true => doc.read_back(now, &view.names),
-                false => None,
-            };
-            if let Some(merged) = merged {
-                view.merged(merged);
-            }
-            view.saving = match (conflicts, doc_edited(view)) {
-                (0, true) => Saving::Edited,
-                (0, false) => Saving::Saved,
-                (both, _) => Saving::Merged(both),
-            };
-            cx.notify();
-        })
-        .detach();
-    }
-
     pub(crate) fn changed(
         &mut self,
         id: u64,
@@ -332,16 +19,13 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let left = self.focus.is_some_and(|focus| focus != id);
         self.focus = Some(id);
         self.selected.clear();
         let Some(doc) = &mut self.doc else { return };
-        let moved = doc.changed(id, change);
+        let (moved, ask) = doc.changed(id, change);
+        self.pending.extend(ask);
         if moved {
-            self.saving = Saving::Edited;
-        }
-        if left {
-            self.save(cx);
+            self.edited(cx);
         }
         if let Some((caret, commands)) = self.doc.as_mut().and_then(|doc| doc.shortcut(id, change))
         {
@@ -362,17 +46,13 @@ impl Pages {
         column: usize,
         cx: &mut Context<Self>,
     ) {
-        let left = self.focus.is_some_and(|focus| focus != id);
         self.focus = Some(id);
         let moved = self
             .doc
             .as_mut()
             .is_some_and(|doc| doc.cell_changed(id, line, column));
         if moved {
-            self.saving = Saving::Edited;
-        }
-        if left {
-            self.save(cx);
+            self.edited(cx);
         }
         cx.notify();
     }
@@ -544,7 +224,7 @@ impl Pages {
             }
         };
         if let Some((caret, commands)) = landed {
-            self.saving = edited_or(self);
+            self.edited(cx);
             self.land(caret, commands, window);
         }
         self.menu = None;
@@ -561,7 +241,7 @@ impl Pages {
         let names = self.names.clone();
         let Some(doc) = &mut self.doc else { return };
         if let Some((caret, commands)) = doc.paste(id, range, &text, &names) {
-            self.saving = Saving::Edited;
+            self.edited(cx);
             self.focus = Some(caret.row);
             self.pending.extend(commands);
             self.pending_focus = Some(caret.row);
@@ -604,9 +284,8 @@ impl Pages {
             MenuKind::Pages => self
                 .found()
                 .into_iter()
-                .filter(|found| !found.folder)
-                .filter(|found| hit(&words::page_name(&found.path)))
-                .map(|found| Choice::Page(found.path))
+                .filter(|found| hit(&found.title))
+                .map(|found| Choice::Page(found.page, found.title))
                 .collect(),
             MenuKind::People => self
                 .names
@@ -623,11 +302,7 @@ impl Pages {
         let Some(choice) = choice else {
             return cx.notify();
         };
-        let page = self
-            .doc
-            .as_ref()
-            .map(|doc| doc.opened.path.clone())
-            .unwrap_or_default();
+        let chain = self.chain.clone();
         let Some(doc) = &mut self.doc else { return };
         let Some(row) = doc.row(menu.row) else { return };
         let caret = row.field.selection().start.max(menu.from);
@@ -648,7 +323,7 @@ impl Pages {
                     .field
                     .replace(field_id(menu.row), typed.clone(), "", None, at);
                 self.land(Caret { row: menu.row, at }, vec![command], window);
-                return self.sub_page_from(menu.row, &page, cx);
+                return self.sub_page_from(menu.row, cx);
             }
             Choice::Block(_, _, kind) => {
                 joined.append(&tail);
@@ -673,14 +348,16 @@ impl Pages {
                     }
                 }
             }
-            Choice::Page(path) => {
-                let name = words::page_name(&path);
+            Choice::Page(page, name) => {
+                let Some(url) = ducklink::mint(&chain, pages::PROGRAM, &[&page.to_string()]) else {
+                    return;
+                };
                 let start = joined.text.len();
                 joined.append(&Inline::plain(name));
                 let end = joined.text.len();
                 joined.marks.push(TextMark {
                     range: TextRange::from(start..end),
-                    mark: Mark::Link(relative(&page, &path)),
+                    mark: Mark::Link(url),
                 });
                 joined.append(&Inline::plain(" "));
                 let at = joined.text.len();
@@ -705,7 +382,7 @@ impl Pages {
                 self.reseed(menu.row, joined, at, window);
             }
         }
-        self.saving = Saving::Edited;
+        self.edited(cx);
         cx.notify();
     }
 
@@ -720,13 +397,14 @@ impl Pages {
         field.reset_with(inline.text.clone(), inline.tokens.clone(), marks);
         let command = field.replace(field_id(id), at..at, "", None, at);
         row.field = field;
+        row.asked = None;
         self.land(Caret { row: id, at }, vec![command], window);
     }
 
     pub(crate) fn turn(&mut self, id: u64, kind: Kind, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
         doc.turn_into(id, kind);
-        self.saving = Saving::Edited;
+        self.edited(cx);
         self.menu = None;
         cx.notify();
     }
@@ -760,7 +438,7 @@ impl Pages {
         for id in std::mem::take(&mut self.selected) {
             landing = doc.remove_row(id);
         }
-        self.saving = edited_or(self);
+        self.edited(cx);
         if let Some(row) = landing {
             self.land(Caret { row, at: 0 }, Vec::new(), window);
         }
@@ -786,6 +464,7 @@ impl Pages {
         if let Some(doc) = &mut self.doc {
             doc.toggle_open(id);
         }
+        self.edited(cx);
         cx.notify();
     }
 
@@ -793,8 +472,7 @@ impl Pages {
         if let Some(doc) = &mut self.doc {
             doc.check(id);
         }
-        self.saving = Saving::Edited;
-        self.save(cx);
+        self.edited(cx);
         cx.notify();
     }
 
@@ -853,7 +531,7 @@ impl Pages {
             self.talk.standing = None;
             return;
         };
-        let path = doc.opened.path.clone();
+        let path = doc.room();
         let me = self.me;
         let held = self
             .talk
@@ -889,7 +567,7 @@ impl Pages {
 
     pub(crate) fn read_notes(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let read = comments::notes(cx.host(), doc.opened.path.clone(), self.me);
+        let read = comments::notes(cx.host(), doc.room(), self.me);
         cx.load(self, read, |view| &mut view.talk.notes);
         if let Some(open) = self.talk.open {
             self.read_thread(open, cx);
@@ -898,7 +576,7 @@ impl Pages {
 
     fn read_thread(&mut self, root: u64, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let read = comments::thread(cx.host(), doc.opened.path.clone(), root);
+        let read = comments::thread(cx.host(), doc.room(), root);
         cx.load(self, read, |view| &mut view.talk.said);
     }
 
@@ -996,7 +674,7 @@ impl Pages {
         if text.is_empty() | self.talk.sending {
             return;
         }
-        let path = doc.opened.path.clone();
+        let path = doc.room();
         let quote = draft.quote.clone();
         self.talk.sending = true;
         let host = cx.host();
@@ -1033,7 +711,7 @@ impl Pages {
         if text.is_empty() | self.talk.sending {
             return;
         }
-        let path = doc.opened.path.clone();
+        let path = doc.room();
         self.talk.sending = true;
         let host = cx.host();
         let work = async move {
@@ -1056,7 +734,7 @@ impl Pages {
 
     pub(crate) fn resolve(&mut self, seq: u64, resolved: bool, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let op = comments::resolve(&doc.opened.path, seq, resolved);
+        let op = comments::resolve(&doc.room(), seq, resolved);
         let ask = cx.host().ask::<Submit<chat::Chat>>(op);
         cx.land(ask, |view, answer, cx| {
             if let Err(refusal) = answer {
@@ -1070,12 +748,11 @@ impl Pages {
 
     pub(crate) fn settle_pictures(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let page = doc.opened.path.clone();
         let wanted: Vec<String> = doc
             .order()
             .into_iter()
             .filter_map(|id| match &doc.row(id)?.block.kind {
-                Kind::Image { url } => link_target(&page, url),
+                Kind::Image { url } => picture_path(url),
                 _ => None,
             })
             .filter(|path| !self.pictures.contains_key(path))
@@ -1092,20 +769,15 @@ impl Pages {
     }
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
-        let page = self
-            .doc
-            .as_ref()
-            .map(|doc| doc.opened.path.clone())
-            .unwrap_or_default();
-        match link_target(&page, &url).filter(|path| store::is_page(path)) {
-            Some(path) => self.open(path, cx),
+        match link_target(&url) {
+            Some(page) => self.open(page, cx),
             None => cx.host().open_link(&url),
         }
     }
 
     pub(crate) fn room_link(&self) -> Option<String> {
         let doc = self.doc.as_ref()?;
-        ducklink::mint(&self.chain, "chat", &[&comments::room_id(&doc.opened.path)])
+        ducklink::mint(&self.chain, "chat", &[&comments::room_id(&doc.room())])
     }
 
     pub(crate) fn open_in_chat(&self, cx: &mut Context<Self>) {
@@ -1120,7 +792,7 @@ impl Pages {
 pub(crate) enum Choice {
     Block(&'static str, &'static str, Kind),
     SubPage,
-    Page(String),
+    Page(pages::PageId, String),
     Person(u64, String),
 }
 
@@ -1141,60 +813,19 @@ fn link_under(change: &TextChange) -> Option<String> {
         })
 }
 
-fn doc_edited(view: &Pages) -> bool {
-    view.doc.as_ref().is_some_and(Doc::edited)
-}
-
-fn edited_or(view: &Pages) -> Saving {
-    match doc_edited(view) {
-        true => Saving::Edited,
-        false => Saving::Saved,
+pub(crate) fn link_target(url: &str) -> Option<pages::PageId> {
+    let link = ducklink::Link::parse(url).ok()?;
+    if link.program != pages::PROGRAM {
+        return None;
+    }
+    match link.tail.as_slice() {
+        [page] => ducklink::number(page),
+        _ => None,
     }
 }
 
-pub(crate) fn relative(from: &str, to: &str) -> String {
-    let from_dir: Vec<&str> = from.split('/').filter(|part| !part.is_empty()).collect();
-    let from_dir = &from_dir[..from_dir.len().saturating_sub(1)];
-    let target: Vec<&str> = to.split('/').filter(|part| !part.is_empty()).collect();
-    let common = from_dir
-        .iter()
-        .zip(&target)
-        .take_while(|(a, b)| a == b)
-        .count();
-    let mut parts: Vec<String> = vec!["..".into(); from_dir.len() - common];
-    parts.extend(target[common..].iter().map(|part| (*part).to_owned()));
-    let joined = parts.join("/");
-    match joined.contains(' ') {
-        true => format!("<{joined}>"),
-        false => joined,
-    }
-}
-
-pub(crate) fn resolve_link(from: &str, link: &str) -> String {
-    let link = link.trim_start_matches('<').trim_end_matches('>');
-    if link.starts_with('/') {
-        return link.to_owned();
-    }
-    let mut parts: Vec<&str> = from.split('/').filter(|part| !part.is_empty()).collect();
-    parts.pop();
-    for part in link.split('/') {
-        match part {
-            ".." => {
-                parts.pop();
-            }
-            "." | "" => {}
-            part => parts.push(part),
-        }
-    }
-    format!("/{}", parts.join("/"))
-}
-
-pub(crate) fn link_target(page: &str, url: &str) -> Option<String> {
-    let web = url.contains("://");
-    match web {
-        true => None,
-        false => Some(resolve_link(page, url)),
-    }
+pub(crate) fn picture_path(url: &str) -> Option<String> {
+    url.starts_with('/').then(|| url.to_owned())
 }
 
 #[cfg(test)]
@@ -1202,18 +833,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_page_links_its_neighbours_relatively_and_reads_them_back() {
-        let from = "/shared/pages/design/a.md";
-        assert_eq!(relative(from, "/shared/pages/design/b.md"), "b.md");
-        assert_eq!(relative(from, "/shared/pages/c.md"), "../c.md");
-        assert_eq!(relative(from, "/shared/pages/design/a/d.md"), "a/d.md");
-        for to in [
-            "/shared/pages/design/b.md",
-            "/shared/pages/c.md",
-            "/shared/pages/design/a/d.md",
-        ] {
-            assert_eq!(resolve_link(from, &relative(from, to)), to);
-        }
-        assert_eq!(link_target(from, "https://x.y"), None);
+    fn a_page_link_names_its_page_and_any_other_link_opens_outside() {
+        let link = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42"]).expect("a link");
+        assert_eq!(link_target(&link), Some(42));
+        assert_eq!(link_target("https://x.y"), None);
+        let picture = picture_path("/shared/pages/a.png");
+        assert_eq!(picture.as_deref(), Some("/shared/pages/a.png"));
+        assert_eq!(picture_path("a.png"), None);
     }
 }

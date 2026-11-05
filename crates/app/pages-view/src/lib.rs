@@ -1,14 +1,16 @@
-//! Pages: the network's markdown files as pages, edited block by block as Notion does, saved to
-//! duckfs when the writer leaves a block, switches page or presses ⌘S, and commented on in the
-//! page's chat room. Model `doc.rs`, markdown `md.rs`/`inline.rs`, reads and writes `store.rs`.
+//! Pages: the pages program's pages, edited block by block as Notion does, each edit sent as it is
+//! made and others' heard as they land, and commented on in the page's chat room. Model `doc.rs`,
+//! sync `sync.rs`/`blocks.rs`, the program `page.rs`/`store.rs`, markdown `md.rs`/`inline.rs`.
+mod blocks;
 mod comments;
 mod doc;
 mod edit;
 mod inline;
 mod keys;
 mod md;
-mod merge;
+mod page;
 mod store;
+mod sync;
 mod ui;
 mod words;
 
@@ -32,14 +34,13 @@ pub(crate) struct Kit {
     pub(crate) ladder: Ladder,
 }
 
-/// How the open page stands against its file.
+/// How the open page stands against the program: all landed, edited, an edit in flight, refused.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum Saving {
     #[default]
     Saved,
     Edited,
     Sending,
-    Merged(usize),
     Refused(String),
 }
 
@@ -89,7 +90,7 @@ pub(crate) struct Talk {
 
 #[derive(Serialize, Deserialize)]
 pub struct Pages {
-    pub(crate) kept: Option<String>,
+    pub(crate) kept: Option<pages::PageId>,
     #[serde(skip)]
     pub(crate) chain: String,
     #[serde(skip)]
@@ -107,11 +108,11 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) doc: Option<Doc>,
     #[serde(skip)]
-    pub(crate) reading: Option<String>,
+    pub(crate) reading: Option<pages::PageId>,
     #[serde(skip)]
     pub(crate) saving: Saving,
     #[serde(skip)]
-    pub(crate) save_again: bool,
+    pub(crate) stale: bool,
     #[serde(skip)]
     pub(crate) focus: Option<u64>,
     #[serde(skip)]
@@ -154,7 +155,7 @@ impl Default for Pages {
             doc: None,
             reading: None,
             saving: Saving::Saved,
-            save_again: false,
+            stale: false,
             focus: None,
             selected: Vec::new(),
             menu: None,
@@ -175,7 +176,7 @@ impl Default for Pages {
 impl View for Pages {
     const NAME: &'static str = words::NAME;
     const DESCRIPTION: &'static str =
-        "The network's markdown pages, edited as blocks and commented on in chat.";
+        "The network's pages, edited together block by block and commented on in chat.";
     const ICON: &'static str = "icons/file-text.svg";
     const TINT: Tint = Tint::Amber;
     const CAPABILITIES: &'static [Capability] = &[
@@ -190,8 +191,8 @@ impl View for Pages {
         self.watch(cx);
         self.read_tree(cx);
         self.read_names(cx);
-        if let Some(path) = self.kept.clone() {
-            self.open(path, cx);
+        if let Some(page) = self.kept {
+            self.open(page, cx);
         }
     }
 }

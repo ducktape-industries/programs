@@ -53,17 +53,15 @@ fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let shared = view
         .shared
         .ready()
-        .map(|found| super::tree_rows(view, found, crate::store::SHARED, cx, k))
+        .map(|found| super::tree_rows(view, found, cx, k))
         .unwrap_or_default();
     let mine = match (view.home(), view.mine.ready()) {
-        (Some(home), Some(found)) => super::tree_rows(view, found, &home, cx, k),
+        (Some(_), Some(found)) => super::tree_rows(view, found, cx, k),
         _ => Vec::new(),
     };
     let new = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        let folder = view
-            .home()
-            .unwrap_or_else(|| crate::store::SHARED.to_owned());
-        view.new_page(folder, cx)
+        let place = view.home().unwrap_or(pages::Place::Shared);
+        view.new_page(place, cx)
     });
     design::page(
         "pages-places",
@@ -109,9 +107,7 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let Some(doc) = &view.doc else {
         return div().into_any_element();
     };
-    let title = doc
-        .title()
-        .unwrap_or_else(|| words::page_name(&doc.opened.path));
+    let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close(cx));
     let comments =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Comments, cx));

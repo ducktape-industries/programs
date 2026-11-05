@@ -40,6 +40,7 @@ harness = { path = "../../app/harness" }
 identity = { path = "../../system/identity" }
 model-routing = { path = "../../app/model-routing" }
 ownership = { path = "../../system/ownership" }
+pages = { path = "../../app/pages" }
 programs = { path = "../../system/programs" }
 resources = { path = "../../app/resources" }
 secrets = { path = "../../app/secrets" }

@@ -1,4 +1,4 @@
-//! A page's comments: one chat room per page, `pages/<path>`, each comment a thread whose root
+//! A page's comments: one chat room per page, `pages/<page id>`, each comment a thread whose root
 //! quotes the words it is about. Resolving reacts ✅ on the root; reopening takes it back. The
 //! quote is found again in the page's blocks each time it is drawn, or the note says it changed.
 use chat::{Block, MsgRow, Op, PageRequest, PostPolicy, Principal, Span, ask};

@@ -13,7 +13,9 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 serde.workspace = true
-# the pages are markdown files in duckfs: read, listed, followed and committed
+# each page's blocks, the edits sent and what landed on it
+pages = { path = "../pages" }
+# a picture block's image, read from duckfs
 files = { path = "../files" }
 # each page's comments are threads in its chat room
 chat = { path = "../chat" }
@@ -28,3 +30,4 @@ serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true
+rides = "pages"

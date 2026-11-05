@@ -10,11 +10,7 @@ use crate::{Cx, Kit, Pages, Side, words};
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
-    let path = view
-        .doc
-        .as_ref()
-        .map(|doc| doc.opened.path.clone())
-        .unwrap_or_default();
+    let path = view.doc.as_ref().map(|doc| doc.room()).unwrap_or_default();
     let close =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Comments, cx));
     let head = div()

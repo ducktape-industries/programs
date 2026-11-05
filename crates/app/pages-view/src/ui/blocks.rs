@@ -151,11 +151,9 @@ fn block(
     }
     let link = view.link_under.as_ref().filter(|(row, _)| *row == id);
     if let Some((_, url)) = link.filter(|_| focused & !has_words & view.menu.is_none()) {
-        let shown = view
-            .doc
-            .as_ref()
-            .and_then(|doc| crate::edit::link_target(&doc.opened.path, url))
-            .map_or_else(|| url.clone(), |path| words::page_name(&path));
+        let shown = crate::edit::link_target(url)
+            .and_then(|page| view.title_of(page))
+            .unwrap_or_else(|| url.clone());
         let url = url.clone();
         let follow = cx
             .listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(url.clone(), cx));
@@ -404,10 +402,7 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
 }
 
 fn picture(view: &Pages, row: &Row, url: &str, k: &Kit) -> AnyElement {
-    let shown = view
-        .doc
-        .as_ref()
-        .and_then(|doc| crate::edit::link_target(&doc.opened.path, url));
+    let shown = crate::edit::picture_path(url);
     let image: Option<Arc<Image>> = shown
         .and_then(|path| {
             view.pictures
@@ -543,7 +538,7 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         let (glyph, label) = match choice {
             Choice::Block(label, glyph, _) => (*glyph, (*label).to_owned()),
             Choice::SubPage => ("file-plus", words::SUB_PAGE.to_owned()),
-            Choice::Page(path) => ("file-text", words::page_name(path)),
+            Choice::Page(_, title) => ("file-text", title.clone()),
             Choice::Person(_, name) => ("at-sign", name.clone()),
         };
         let pick = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {

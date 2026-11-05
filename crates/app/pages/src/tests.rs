@@ -1,0 +1,413 @@
+//! pages natively over `program::MockHost`: two people typing in one block both land, positions
+//! keep their order, and the log and feed keep only what an anchor window can still name.
+use ::program::{Env, Error, MockHost, Program, QueryCtx, code};
+
+use crate::text::{apply, transform};
+use crate::*;
+
+const ADA: u64 = 1;
+const BO: u64 = 2;
+const PAGE: PageId = 7;
+
+fn env(account: u64, height: u64) -> Env {
+    Env {
+        height,
+        ..MockHost::env(PROGRAM).signed([account as u8; 32], Some(account))
+    }
+}
+
+fn run(host: &MockHost, account: u64, height: u64, op: Op) -> Result<Vec<u64>, Error> {
+    Pages::execute(&host.exec(env(account, height)), op)?;
+    Ok(abi::decode(&host.take_output()).unwrap_or_default())
+}
+
+fn ask(host: &MockHost, query: Query) -> Reply {
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    Pages::query(&ctx, query).unwrap()
+}
+
+fn splice(at: u32, delete: u32, insert: &str) -> Splice {
+    Splice {
+        at,
+        delete,
+        insert: insert.into(),
+    }
+}
+
+fn paragraph(block: BlockId, after: Option<BlockId>, text: &str) -> BlockEdit {
+    BlockEdit::Insert {
+        block,
+        parent: None,
+        after,
+        kind: Kind::Paragraph,
+        text: text.into(),
+        marks: Vec::new(),
+    }
+}
+
+fn typed(block: BlockId, rev: u64, edits: Vec<Splice>) -> BlockEdit {
+    BlockEdit::EditText { block, rev, edits }
+}
+
+fn edit(edits: Vec<BlockEdit>) -> Op {
+    Op::Edit {
+        page: PAGE,
+        tag: 0,
+        edits,
+    }
+}
+
+fn shared_page(host: &MockHost) {
+    let made = Op::CreatePage {
+        page: PAGE,
+        place: Place::Shared,
+        parent: None,
+        title: "Notes".into(),
+    };
+    run(host, ADA, 1, made).unwrap();
+}
+
+fn blocks(host: &MockHost) -> Vec<Block> {
+    let Reply::Blocks(page) = ask(
+        host,
+        Query::Blocks {
+            page: PAGE,
+            list: PageRequest::every(),
+        },
+    ) else {
+        panic!()
+    };
+    page.items
+}
+
+fn block(host: &MockHost, id: BlockId) -> Block {
+    blocks(host)
+        .into_iter()
+        .find(|block| block.id == id)
+        .unwrap()
+}
+
+fn top_level(host: &MockHost) -> Vec<BlockId> {
+    let mut rows: Vec<Block> = blocks(host)
+        .into_iter()
+        .filter(|block| (block.parent.is_none()) & (block.id != TITLE))
+        .collect();
+    rows.sort_by(|a, b| a.pos.cmp(&b.pos));
+    rows.into_iter().map(|block| block.id).collect()
+}
+
+#[test]
+fn either_side_carried_over_the_other_ends_on_one_text() {
+    let base = "the quick fox";
+    let cases: Vec<(Vec<Splice>, Vec<Splice>)> = vec![
+        (vec![splice(4, 0, "very ")], vec![splice(4, 0, "so ")]),
+        (vec![splice(4, 6, "")], vec![splice(9, 0, "brown ")]),
+        (vec![splice(9, 0, "brown ")], vec![splice(4, 6, "")]),
+        (vec![splice(0, 9, "a")], vec![splice(4, 6, "slow ")]),
+        (vec![splice(2, 5, "")], vec![splice(4, 6, "")]),
+        (
+            vec![splice(13, 0, "!"), splice(0, 3, "A")],
+            vec![splice(10, 3, "dog"), splice(0, 0, ">")],
+        ),
+        (
+            vec![splice(3, 1, "_"), splice(8, 2, "")],
+            vec![splice(0, 13, "")],
+        ),
+    ];
+    for (stale, landed) in cases {
+        let (stale_after, landed_after) = transform(&stale, &landed);
+        let mut theirs_first = base.to_owned();
+        apply(&mut theirs_first, &landed).unwrap();
+        apply(&mut theirs_first, &stale_after).unwrap();
+        let mut ours_first = base.to_owned();
+        apply(&mut ours_first, &stale).unwrap();
+        apply(&mut ours_first, &landed_after).unwrap();
+        assert_eq!(theirs_first, ours_first, "{stale:?} over {landed:?}");
+    }
+}
+
+#[test]
+fn text_typed_at_one_place_keeps_what_landed_first_ahead() {
+    let (stale, _) = transform(&[splice(4, 0, "very ")], &[splice(4, 0, "so ")]);
+    let mut text = "the fox".to_owned();
+    apply(&mut text, &[splice(4, 0, "so ")]).unwrap();
+    apply(&mut text, &stale).unwrap();
+    assert_eq!(text, "the so very fox");
+}
+
+#[test]
+fn a_stale_delete_keeps_what_was_typed_inside_it_since() {
+    let (stale, _) = transform(&[splice(4, 6, "")], &[splice(7, 0, "XY")]);
+    let mut text = "the quick fox".to_owned();
+    apply(&mut text, &[splice(7, 0, "XY")]).unwrap();
+    apply(&mut text, &stale).unwrap();
+    assert_eq!(text, "the XYfox");
+}
+
+#[test]
+fn an_offset_inside_a_character_is_refused() {
+    let host = MockHost::default();
+    shared_page(&host);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "한글")])).unwrap();
+    let inside = edit(vec![typed(1, 0, vec![splice(1, 0, "x")])]);
+    let refusal = host.refused(|| run(&host, ADA, 3, inside));
+    assert_eq!(refusal.code, code::INVALID_INPUT);
+    run(
+        &host,
+        ADA,
+        3,
+        edit(vec![typed(1, 0, vec![splice(3, 0, "x")])]),
+    )
+    .unwrap();
+    assert_eq!(block(&host, 1).text, "한x글");
+}
+
+#[test]
+fn two_people_typing_in_one_block_from_one_revision_both_land() {
+    let host = MockHost::default();
+    shared_page(&host);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "the fox")])).unwrap();
+    let ada = run(
+        &host,
+        ADA,
+        3,
+        edit(vec![typed(1, 0, vec![splice(4, 0, "quick ")])]),
+    );
+    let bo = run(
+        &host,
+        BO,
+        3,
+        edit(vec![typed(1, 0, vec![splice(7, 0, " jumps")])]),
+    );
+    assert_eq!(ada.unwrap(), vec![1]);
+    assert_eq!(bo.unwrap(), vec![2]);
+    let row = block(&host, 1);
+    assert_eq!(row.text, "the quick fox jumps");
+    assert_eq!(row.rev, 2);
+}
+
+#[test]
+fn the_feed_tells_each_edit_as_it_was_applied_with_its_tag() {
+    let host = MockHost::default();
+    shared_page(&host);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "ab")])).unwrap();
+    let tagged = Op::Edit {
+        page: PAGE,
+        tag: 99,
+        edits: vec![typed(1, 0, vec![splice(1, 0, "x")])],
+    };
+    run(
+        &host,
+        BO,
+        3,
+        edit(vec![typed(1, 0, vec![splice(0, 0, "y")])]),
+    )
+    .unwrap();
+    run(&host, ADA, 3, tagged).unwrap();
+    let Reply::Since(Since::Events { events, more }) = ask(
+        &host,
+        Query::Since {
+            page: PAGE,
+            after: 1,
+            limit: None,
+        },
+    ) else {
+        panic!()
+    };
+    assert!(!more);
+    assert_eq!(events.len(), 2);
+    assert_eq!((events[1].by, events[1].tag), (ADA, 99));
+    let landed = Change::Text {
+        block: 1,
+        rev: 2,
+        edits: vec![splice(2, 0, "x")],
+    };
+    assert_eq!(events[1].changes, vec![landed]);
+}
+
+#[test]
+fn blocks_stand_where_they_were_placed_however_often_one_place_is_used() {
+    let host = MockHost::default();
+    shared_page(&host);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "a")])).unwrap();
+    run(&host, ADA, 2, edit(vec![paragraph(2, Some(1), "b")])).unwrap();
+    run(&host, BO, 2, edit(vec![paragraph(3, Some(1), "c")])).unwrap();
+    run(&host, BO, 2, edit(vec![paragraph(4, None, "d")])).unwrap();
+    assert_eq!(top_level(&host), vec![4, 1, 3, 2]);
+    let moved = BlockEdit::Move {
+        block: 4,
+        parent: None,
+        after: Some(2),
+    };
+    run(&host, ADA, 3, edit(vec![moved])).unwrap();
+    assert_eq!(top_level(&host), vec![1, 3, 2, 4]);
+}
+
+#[test]
+fn a_block_goes_with_its_children_and_never_under_itself() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let toggle = BlockEdit::Insert {
+        block: 1,
+        parent: None,
+        after: None,
+        kind: Kind::Toggle { open: true },
+        text: "more".into(),
+        marks: Vec::new(),
+    };
+    let inside = BlockEdit::Insert {
+        block: 2,
+        parent: Some(1),
+        after: None,
+        kind: Kind::Paragraph,
+        text: "hidden".into(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 2, edit(vec![toggle, inside])).unwrap();
+    let under_itself = BlockEdit::Move {
+        block: 1,
+        parent: Some(2),
+        after: None,
+    };
+    let refusal = host.refused(|| run(&host, ADA, 3, edit(vec![under_itself])));
+    assert_eq!(refusal.code, code::INVALID_INPUT);
+    run(&host, ADA, 3, edit(vec![BlockEdit::Remove { block: 1 }])).unwrap();
+    let left: Vec<BlockId> = blocks(&host).into_iter().map(|block| block.id).collect();
+    assert_eq!(left, vec![TITLE]);
+}
+
+#[test]
+fn an_edit_older_than_the_anchor_window_is_refused_stale_and_a_fresh_one_lands() {
+    let host = MockHost::default();
+    shared_page(&host);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "ab")])).unwrap();
+    run(
+        &host,
+        BO,
+        3,
+        edit(vec![typed(1, 0, vec![splice(2, 0, "c")])]),
+    )
+    .unwrap();
+    let later = 3 + KEPT_FOR_THE_FRAME_ANCHOR_WINDOW + 1;
+    run(
+        &host,
+        BO,
+        later,
+        edit(vec![typed(1, 1, vec![splice(3, 0, "d")])]),
+    )
+    .unwrap();
+    let old = edit(vec![typed(1, 0, vec![splice(0, 0, "x")])]);
+    let refusal = host.refused(|| run(&host, ADA, later, old));
+    assert_eq!(refusal.code, code::STALE);
+    run(
+        &host,
+        ADA,
+        later,
+        edit(vec![typed(1, 2, vec![splice(0, 0, "x")])]),
+    )
+    .unwrap();
+    assert_eq!(block(&host, 1).text, "xabcd");
+}
+
+#[test]
+fn a_follower_behind_the_feed_is_told_to_read_the_page_again() {
+    let host = MockHost::default();
+    shared_page(&host);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "a")])).unwrap();
+    run(&host, ADA, 3, edit(vec![paragraph(2, Some(1), "b")])).unwrap();
+    let later = 3 + KEPT_FOR_THE_FRAME_ANCHOR_WINDOW + 1;
+    run(&host, ADA, later, edit(vec![paragraph(3, Some(2), "c")])).unwrap();
+    let asked = Query::Since {
+        page: PAGE,
+        after: 0,
+        limit: None,
+    };
+    assert_eq!(ask(&host, asked), Reply::Since(Since::Behind { seq: 3 }));
+}
+
+#[test]
+fn a_style_over_words_moves_with_text_typed_before_it_since() {
+    let host = MockHost::default();
+    shared_page(&host);
+    run(&host, ADA, 2, edit(vec![paragraph(1, None, "the fox")])).unwrap();
+    run(
+        &host,
+        BO,
+        3,
+        edit(vec![typed(1, 0, vec![splice(0, 0, "see ")])]),
+    )
+    .unwrap();
+    let bold = BlockEdit::Mark {
+        block: 1,
+        rev: 0,
+        start: 4,
+        end: 7,
+        style: Style::Strong,
+        on: true,
+    };
+    run(&host, ADA, 3, edit(vec![bold])).unwrap();
+    let row = block(&host, 1);
+    let marked = Marked {
+        start: 8,
+        end: 11,
+        style: Style::Strong,
+    };
+    assert_eq!(row.marks, vec![marked]);
+    run(
+        &host,
+        BO,
+        4,
+        edit(vec![typed(1, 2, vec![splice(11, 0, "es")])]),
+    )
+    .unwrap();
+    assert_eq!(block(&host, 1).marks[0].end, 13);
+}
+
+#[test]
+fn a_home_page_is_edited_only_by_its_account() {
+    let host = MockHost::default();
+    let made = Op::CreatePage {
+        page: PAGE,
+        place: Place::Home(ADA),
+        parent: None,
+        title: "Mine".into(),
+    };
+    let by_another = host.refused(|| run(&host, BO, 1, made.clone()));
+    assert_eq!(by_another.code, code::UNAUTHORIZED);
+    run(&host, ADA, 1, made).unwrap();
+    let written = edit(vec![paragraph(1, None, "x")]);
+    let refusal = host.refused(|| run(&host, BO, 2, written.clone()));
+    assert_eq!(refusal.code, code::UNAUTHORIZED);
+    run(&host, ADA, 2, written).unwrap();
+    let Reply::Pages(listed) = ask(
+        &host,
+        Query::Placed {
+            place: Place::Home(ADA),
+            list: PageRequest::first(10),
+        },
+    ) else {
+        panic!()
+    };
+    let titles: Vec<String> = listed
+        .items
+        .into_iter()
+        .map(|listed| listed.title)
+        .collect();
+    assert_eq!(titles, vec!["Mine".to_owned()]);
+}
+
+#[test]
+fn a_mention_moves_whole_and_an_edit_inside_it_takes_it_out() {
+    let mention = Marked {
+        start: 3,
+        end: 7,
+        style: Style::Mention("account:15".into()),
+    };
+    let mut marks = vec![mention.clone()];
+    text::carry_marks(&mut marks, &[splice(0, 0, "hi ")]);
+    assert_eq!((marks[0].start, marks[0].end), (6, 10));
+    text::carry_marks(&mut marks, &[splice(10, 0, "!")]);
+    assert_eq!((marks[0].start, marks[0].end), (6, 10));
+    text::carry_marks(&mut marks, &[splice(8, 0, "x")]);
+    assert!(marks.is_empty());
+}

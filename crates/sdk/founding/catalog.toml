@@ -170,10 +170,9 @@ title = "Canvas"
 summary = "a board to draw and lay things out on"
 
 [[programs]]
-id = "pages"
-view = "pages_view"
+id = "ducktape-industries/pages"
 title = "Pages"
-summary = "pages written in files"
+summary = "pages of blocks, edited together"
 
 [[programs]]
 id = "browser"

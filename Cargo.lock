@@ -2388,6 +2388,7 @@ dependencies = [
  "identity",
  "model-routing",
  "ownership",
+ "pages",
  "program",
  "programs",
  "resources",
@@ -4050,6 +4051,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pages"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=a101daa499a81caff9441fe32f97e1bf937fb500)",
+ "borsh",
+ "describe",
+ "program",
+ "store",
+]
+
+[[package]]
 name = "pages-view"
 version = "0.1.0"
 dependencies = [
@@ -4057,6 +4069,7 @@ dependencies = [
  "ducklink",
  "files",
  "identity",
+ "pages",
  "serde",
  "serde_json",
  "view",

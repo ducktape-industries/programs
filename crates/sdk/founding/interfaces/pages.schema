@@ -1,0 +1,1721 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/pages>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Block",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "pos",
+                "Vec<u8>"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ],
+              [
+                "checked",
+                "bool"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Insert",
+              "BlockEdit__Insert"
+            ],
+            [
+              1,
+              "EditText",
+              "BlockEdit__EditText"
+            ],
+            [
+              2,
+              "Mark",
+              "BlockEdit__Mark"
+            ],
+            [
+              3,
+              "Move",
+              "BlockEdit__Move"
+            ],
+            [
+              4,
+              "Remove",
+              "BlockEdit__Remove"
+            ],
+            [
+              5,
+              "SetKind",
+              "BlockEdit__SetKind"
+            ],
+            [
+              6,
+              "SetChecked",
+              "BlockEdit__SetChecked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlockEdit__EditText",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "edits",
+                "Vec<Splice>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit__Insert",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit__Mark",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "start",
+                "u32"
+              ],
+              [
+                "end",
+                "u32"
+              ],
+              [
+                "style",
+                "Style"
+              ],
+              [
+                "on",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit__Move",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit__Remove",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit__SetChecked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "checked",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockEdit__SetKind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "kind",
+                "Kind"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Inserted",
+              "Change__Inserted"
+            ],
+            [
+              1,
+              "Text",
+              "Change__Text"
+            ],
+            [
+              2,
+              "Marked",
+              "Change__Marked"
+            ],
+            [
+              3,
+              "Moved",
+              "Change__Moved"
+            ],
+            [
+              4,
+              "Removed",
+              "Change__Removed"
+            ],
+            [
+              5,
+              "Kind",
+              "Change__Kind"
+            ],
+            [
+              6,
+              "Checked",
+              "Change__Checked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Change__Checked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "checked",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change__Inserted",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Block"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change__Kind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "kind",
+                "Kind"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change__Marked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "start",
+                "u32"
+              ],
+              [
+                "end",
+                "u32"
+              ],
+              [
+                "style",
+                "Style"
+              ],
+              [
+                "on",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change__Moved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "pos",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change__Removed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Change__Text",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "edits",
+                "Vec<Splice>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Event",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "tag",
+                "u64"
+              ],
+              [
+                "changes",
+                "Vec<Change>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Title",
+              "Kind__Title"
+            ],
+            [
+              1,
+              "Paragraph",
+              "Kind__Paragraph"
+            ],
+            [
+              2,
+              "Heading",
+              "Kind__Heading"
+            ],
+            [
+              3,
+              "Bullet",
+              "Kind__Bullet"
+            ],
+            [
+              4,
+              "Numbered",
+              "Kind__Numbered"
+            ],
+            [
+              5,
+              "Todo",
+              "Kind__Todo"
+            ],
+            [
+              6,
+              "Quote",
+              "Kind__Quote"
+            ],
+            [
+              7,
+              "Callout",
+              "Kind__Callout"
+            ],
+            [
+              8,
+              "Toggle",
+              "Kind__Toggle"
+            ],
+            [
+              9,
+              "Code",
+              "Kind__Code"
+            ],
+            [
+              10,
+              "Divider",
+              "Kind__Divider"
+            ],
+            [
+              11,
+              "Table",
+              "Kind__Table"
+            ],
+            [
+              12,
+              "Row",
+              "Kind__Row"
+            ],
+            [
+              13,
+              "Cell",
+              "Kind__Cell"
+            ],
+            [
+              14,
+              "Image",
+              "Kind__Image"
+            ],
+            [
+              15,
+              "Raw",
+              "Kind__Raw"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Kind__Bullet",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "indent",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Callout",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Cell",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "lang",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Divider",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Heading",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u8"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Image",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "url",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Numbered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "indent",
+                "u8"
+              ],
+              [
+                "number",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Paragraph",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Quote",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Raw",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Row",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Table",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "aligns",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Title",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Todo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "indent",
+                "u8"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Kind__Toggle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "open",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "Page"
+              ],
+              [
+                "title",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Logged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "edits",
+                "Vec<Splice>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Marked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "start",
+                "u32"
+              ],
+              [
+                "end",
+                "u32"
+              ],
+              [
+                "style",
+                "Style"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "CreatePage",
+              "Op__CreatePage"
+            ],
+            [
+              1,
+              "Edit",
+              "Op__Edit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__CreatePage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "title",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Edit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "tag",
+                "u64"
+              ],
+              [
+                "edits",
+                "Vec<BlockEdit>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Page>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Page"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Page",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Block>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Block>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Listed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Listed>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Shared",
+              "Place__Shared"
+            ],
+            [
+              1,
+              "Home",
+              "Place__Home"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Place__Home",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place__Shared",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Page",
+              "Query__Page"
+            ],
+            [
+              1,
+              "Blocks",
+              "Query__Blocks"
+            ],
+            [
+              2,
+              "Since",
+              "Query__Since"
+            ],
+            [
+              3,
+              "Placed",
+              "Query__Placed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Blocks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Page",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Placed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Since",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Page",
+              "Reply__Page"
+            ],
+            [
+              1,
+              "Blocks",
+              "Reply__Blocks"
+            ],
+            [
+              2,
+              "Since",
+              "Reply__Since"
+            ],
+            [
+              3,
+              "Pages",
+              "Reply__Pages"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Blocks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Block>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Page",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Page>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Pages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Listed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Since",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Since"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Edit",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Since",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Events",
+              "Since__Events"
+            ],
+            [
+              1,
+              "Behind",
+              "Since__Behind"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Since__Behind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Since__Events",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "events",
+                "Vec<Event>"
+              ],
+              [
+                "more",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Splice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u32"
+              ],
+              [
+                "delete",
+                "u32"
+              ],
+              [
+                "insert",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/pages>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/pages>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Style",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Strong",
+              "Style__Strong"
+            ],
+            [
+              1,
+              "Emphasis",
+              "Style__Emphasis"
+            ],
+            [
+              2,
+              "Code",
+              "Style__Code"
+            ],
+            [
+              3,
+              "Strikethrough",
+              "Style__Strikethrough"
+            ],
+            [
+              4,
+              "Link",
+              "Style__Link"
+            ],
+            [
+              5,
+              "Mention",
+              "Style__Mention"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Style__Code",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Style__Emphasis",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Style__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Style__Mention",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Style__Strikethrough",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Style__Strong",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/pages>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page/",
+                "Page"
+              ],
+              [
+                "block/",
+                "Block"
+              ],
+              [
+                "order/",
+                "u64"
+              ],
+              [
+                "log/",
+                "Logged"
+              ],
+              [
+                "feed/",
+                "Event"
+              ],
+              [
+                "placed/",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<Block>",
+      {
+        "sequence": {
+          "elements": "Block",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlockEdit>",
+      {
+        "sequence": {
+          "elements": "BlockEdit",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Change>",
+      {
+        "sequence": {
+          "elements": "Change",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Event>",
+      {
+        "sequence": {
+          "elements": "Event",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Listed>",
+      {
+        "sequence": {
+          "elements": "Listed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Marked>",
+      {
+        "sequence": {
+          "elements": "Marked",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Splice>",
+      {
+        "sequence": {
+          "elements": "Splice",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

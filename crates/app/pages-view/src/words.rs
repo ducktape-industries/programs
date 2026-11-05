@@ -40,24 +40,12 @@ pub(crate) const TYPE_HERE: &str = "Type / for blocks, @ for people, [[ for page
 pub(crate) const HEADING: &str = "Heading";
 pub(crate) const TITLE: &str = "Title";
 pub(crate) const TABLE_CELL: &str = "Table cell";
-pub(crate) const MERGED: &str = "Merged with a change made meanwhile";
-pub(crate) const CONFLICT: &str = "Both kept: someone changed the same blocks meanwhile";
+pub(crate) const GONE: &str = "This page no longer exists";
+pub(crate) const IN_DOUBT: &str = "No answer from the node yet: the page may still be made";
+pub(crate) const NOT_SAVED: &str = "The last edit was refused: the next one sends the page again";
 pub(crate) const OPEN_PAGE: &str = "Open page";
 pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
-
-pub(crate) fn file_name(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
-}
-
-pub(crate) fn page_name(path: &str) -> String {
-    let name = file_name(path);
-    let name = name.strip_suffix(".md").unwrap_or(name);
-    match name.is_empty() {
-        true => UNTITLED.to_owned(),
-        false => name.replace(['-', '_'], " "),
-    }
-}
 
 pub(crate) fn count(n: usize) -> String {
     n.to_string()
@@ -67,7 +55,6 @@ pub(crate) fn chat_room(path: &str) -> String {
     format!("chat · pages{path}")
 }
 
-pub(crate) fn place_line(place: &str) -> String {
-    format!("files · {place}")
+pub(crate) fn place_line(program: &str) -> String {
+    format!("program · {program}")
 }
-pub(crate) const NOT_TEXT: &str = "This file isn't UTF-8 text, so Pages can't edit it.";

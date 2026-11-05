@@ -1,0 +1,514 @@
+//! What each op checks and writes: who edits a page, each block edit carried over what landed
+//! since it was read, and the log and feed entry every edit leaves.
+use ::program::{
+    AccountNumber, Error, ExecCtx, QueryCtx, already_exists, corrupt, invalid, not_found, stale,
+    unauthorized,
+};
+use store::{PageRequest, PageResponse};
+
+use crate::state::{BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED};
+use crate::text::{self, Misfit};
+use crate::{
+    Block, BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed,
+    Marked, Page, PageId, Place, Since, Splice, Style, TITLE, order,
+};
+
+fn misfit(misfit: Misfit) -> Error {
+    invalid(misfit.to_string())
+}
+
+fn may_edit(sender: AccountNumber, place: &Place) -> Result<(), Error> {
+    match place {
+        Place::Shared => Ok(()),
+        Place::Home(owner) if *owner == sender => Ok(()),
+        Place::Home(owner) => Err(unauthorized(format!(
+            "only account {owner} edits its own pages"
+        ))),
+    }
+}
+
+fn expired(landed_at: u64, height: u64) -> bool {
+    landed_at + KEPT_FOR_THE_FRAME_ANCHOR_WINDOW < height
+}
+
+pub(crate) fn create_page(
+    ctx: &ExecCtx,
+    page: PageId,
+    place: Place,
+    parent: Option<PageId>,
+    title: String,
+) -> Result<(), Error> {
+    let sender = ctx.sender_account()?;
+    may_edit(sender, &place)?;
+    if PAGES.has(ctx, &page) {
+        return Err(already_exists(format!("page {page} is taken")));
+    }
+    if let Some(parent) = parent {
+        let above = PAGES
+            .get(ctx, &parent)?
+            .ok_or_else(|| not_found(format!("there is no page {parent}")))?;
+        let same_place = above.place == place;
+        if !same_place {
+            return Err(invalid(format!(
+                "page {parent} lives in another place than the page made under it"
+            )));
+        }
+    }
+    let height = ctx.env().height;
+    let row = Page {
+        id: page,
+        place: place.clone(),
+        parent,
+        by: sender,
+        made: height,
+        seq: 0,
+    };
+    PAGES.put(ctx, &page, &row);
+    let title = Block {
+        id: TITLE,
+        parent: None,
+        pos: Vec::new(),
+        kind: Kind::Title,
+        text: title,
+        marks: Vec::new(),
+        checked: false,
+        rev: 0,
+        by: sender,
+    };
+    BLOCKS.put(ctx, &(page, TITLE), &title);
+    PLACED.insert(ctx, &(place.key(), page));
+    Ok(())
+}
+
+pub(crate) fn edit(
+    ctx: &ExecCtx,
+    page: PageId,
+    tag: u64,
+    edits: Vec<BlockEdit>,
+) -> Result<(), Error> {
+    let sender = ctx.sender_account()?;
+    let mut row = PAGES
+        .get(ctx, &page)?
+        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    may_edit(sender, &row.place)?;
+    let editing = Editing {
+        ctx,
+        page,
+        sender,
+        height: ctx.env().height,
+    };
+    let mut changes = Vec::new();
+    let mut revs = Vec::new();
+    for edit in edits {
+        let (change, rev) = editing.apply(edit)?;
+        changes.push(change);
+        revs.push(rev);
+    }
+    row.seq += 1;
+    let event = Event {
+        seq: row.seq,
+        height: editing.height,
+        by: sender,
+        tag,
+        changes,
+    };
+    FEED.put(ctx, &(page, row.seq), &event);
+    PAGES.put(ctx, &page, &row);
+    editing.prune_feed()?;
+    ctx.set_return_data(abi::encode(&revs));
+    Ok(())
+}
+
+struct Editing<'a> {
+    ctx: &'a ExecCtx,
+    page: PageId,
+    sender: AccountNumber,
+    height: u64,
+}
+
+impl Editing<'_> {
+    fn apply(&self, edit: BlockEdit) -> Result<(Change, u64), Error> {
+        match edit {
+            BlockEdit::Insert {
+                block,
+                parent,
+                after,
+                kind,
+                text,
+                marks,
+            } => self.insert(block, parent, after, kind, text, marks),
+            BlockEdit::EditText { block, rev, edits } => self.edit_text(block, rev, edits),
+            BlockEdit::Mark {
+                block,
+                rev,
+                start,
+                end,
+                style,
+                on,
+            } => self.mark(block, rev, (start, end), style, on),
+            BlockEdit::Move {
+                block,
+                parent,
+                after,
+            } => self.move_block(block, parent, after),
+            BlockEdit::Remove { block } => self.remove(block),
+            BlockEdit::SetKind { block, kind } => self.set_kind(block, kind),
+            BlockEdit::SetChecked { block, checked } => self.set_checked(block, checked),
+        }
+    }
+
+    fn block(&self, block: BlockId) -> Result<Block, Error> {
+        BLOCKS
+            .get(self.ctx, &(self.page, block))?
+            .ok_or_else(|| not_found(format!("page {} has no block {block}", self.page)))
+    }
+
+    fn not_the_title(&self, block: BlockId) -> Result<(), Error> {
+        match block == TITLE {
+            true => Err(invalid(
+                "block 0 is the page's title: it is only ever edited, never placed or removed",
+            )),
+            false => Ok(()),
+        }
+    }
+
+    fn holds_children(&self, parent: Option<BlockId>) -> Result<Option<Block>, Error> {
+        let Some(parent) = parent else {
+            return Ok(None);
+        };
+        self.not_the_title(parent)?;
+        self.block(parent).map(Some)
+    }
+
+    fn place_after(
+        &self,
+        parent: Option<BlockId>,
+        after: Option<BlockId>,
+        moving: Option<BlockId>,
+    ) -> Result<Vec<u8>, Error> {
+        let siblings = ORDER.prefix_of(&(self.page, parent));
+        let low = match after {
+            None => None,
+            Some(after) => {
+                let anchor = self.block(after)?;
+                let is_a_sibling = anchor.parent == parent;
+                if !is_a_sibling {
+                    return Err(invalid(format!(
+                        "block {after} is not under the parent it was named after"
+                    )));
+                }
+                Some(anchor.pos)
+            }
+        };
+        let from = match &low {
+            None => siblings,
+            Some(pos) => siblings.after(ORDER.key(&(self.page, parent, pos.clone()))),
+        };
+        let high = ORDER
+            .scan(self.ctx, from.limit(2))?
+            .into_iter()
+            .find(|(_, id)| Some(*id) != moving)
+            .map(|((_, _, pos), _)| pos);
+        Ok(order::between(low.as_deref(), high.as_deref()))
+    }
+
+    fn insert(
+        &self,
+        block: BlockId,
+        parent: Option<BlockId>,
+        after: Option<BlockId>,
+        kind: Kind,
+        text: String,
+        marks: Vec<Marked>,
+    ) -> Result<(Change, u64), Error> {
+        self.not_the_title(block)?;
+        if kind == Kind::Title {
+            return Err(invalid("a page has one title, its block 0"));
+        }
+        if BLOCKS.has(self.ctx, &(self.page, block)) {
+            return Err(already_exists(format!(
+                "page {} already has a block {block}",
+                self.page
+            )));
+        }
+        self.holds_children(parent)?;
+        text::marks_fit(&text, &marks).map_err(misfit)?;
+        let pos = self.place_after(parent, after, None)?;
+        let row = Block {
+            id: block,
+            parent,
+            pos: pos.clone(),
+            kind,
+            text,
+            marks,
+            checked: false,
+            rev: 0,
+            by: self.sender,
+        };
+        ORDER.put(self.ctx, &(self.page, parent, pos), &block);
+        BLOCKS.put(self.ctx, &(self.page, block), &row);
+        Ok((Change::Inserted(row), 0))
+    }
+
+    fn landed_since(&self, row: &Block, rev: u64) -> Result<Vec<Vec<Splice>>, Error> {
+        if rev > row.rev {
+            return Err(invalid(format!(
+                "block {} is at revision {}, not yet {rev}",
+                row.id, row.rev
+            )));
+        }
+        if rev == row.rev {
+            return Ok(Vec::new());
+        }
+        if !LOG.has(self.ctx, &(self.page, row.id, rev + 1)) {
+            return Err(stale(format!(
+                "block {} no longer keeps the edits made since revision {rev}: read it again",
+                row.id
+            )));
+        }
+        let since = LOG
+            .prefix_of(&(self.page, row.id))
+            .after(LOG.key(&(self.page, row.id, rev)));
+        Ok(LOG
+            .scan(self.ctx, since)?
+            .into_iter()
+            .map(|(_, logged)| logged.edits)
+            .collect())
+    }
+
+    fn logged(&self, row: &mut Block, edits: Vec<Splice>) -> Result<u64, Error> {
+        row.rev += 1;
+        let logged = Logged {
+            height: self.height,
+            edits,
+        };
+        LOG.put(self.ctx, &(self.page, row.id, row.rev), &logged);
+        BLOCKS.put(self.ctx, &(self.page, row.id), row);
+        let oldest = LOG.prefix_of(&(self.page, row.id)).limit(2);
+        for ((_, _, rev), logged) in LOG.scan(self.ctx, oldest)? {
+            if !expired(logged.height, self.height) {
+                break;
+            }
+            LOG.remove(self.ctx, &(self.page, row.id, rev));
+        }
+        Ok(row.rev)
+    }
+
+    fn edit_text(
+        &self,
+        block: BlockId,
+        rev: u64,
+        edits: Vec<Splice>,
+    ) -> Result<(Change, u64), Error> {
+        let mut row = self.block(block)?;
+        let landed = self.landed_since(&row, rev)?;
+        let edits = text::carry(&edits, landed.iter().map(Vec::as_slice));
+        text::apply(&mut row.text, &edits).map_err(misfit)?;
+        text::carry_marks(&mut row.marks, &edits);
+        let rev = self.logged(&mut row, edits.clone())?;
+        Ok((Change::Text { block, rev, edits }, rev))
+    }
+
+    fn mark(
+        &self,
+        block: BlockId,
+        rev: u64,
+        (start, end): (u32, u32),
+        style: Style,
+        on: bool,
+    ) -> Result<(Change, u64), Error> {
+        let mut row = self.block(block)?;
+        let landed = self.landed_since(&row, rev)?;
+        let (start, end) = landed.iter().fold((start, end), |(start, end), edits| {
+            text::carry_range(start, end, edits)
+        });
+        if start < end {
+            let marked = Marked {
+                start,
+                end,
+                style: style.clone(),
+            };
+            text::marks_fit(&row.text, &[marked]).map_err(misfit)?;
+            text::set_style(&mut row.marks, start, end, &style, on);
+        }
+        let rev = self.logged(&mut row, Vec::new())?;
+        let change = Change::Marked {
+            block,
+            rev,
+            start,
+            end,
+            style,
+            on,
+        };
+        Ok((change, rev))
+    }
+
+    fn not_inside(&self, block: BlockId, parent: Option<Block>) -> Result<(), Error> {
+        let mut above = parent;
+        while let Some(row) = above {
+            if row.id == block {
+                return Err(invalid(format!("block {block} cannot move under itself")));
+            }
+            above = match row.parent {
+                Some(parent) => Some(self.block(parent)?),
+                None => None,
+            };
+        }
+        Ok(())
+    }
+
+    fn move_block(
+        &self,
+        block: BlockId,
+        parent: Option<BlockId>,
+        after: Option<BlockId>,
+    ) -> Result<(Change, u64), Error> {
+        self.not_the_title(block)?;
+        let mut row = self.block(block)?;
+        if after == Some(block) {
+            let change = Change::Moved {
+                block,
+                rev: row.rev,
+                parent: row.parent,
+                pos: row.pos,
+            };
+            return Ok((change, row.rev));
+        }
+        let above = self.holds_children(parent)?;
+        self.not_inside(block, above)?;
+        let pos = self.place_after(parent, after, Some(block))?;
+        ORDER.remove(self.ctx, &(self.page, row.parent, row.pos.clone()));
+        ORDER.put(self.ctx, &(self.page, parent, pos.clone()), &block);
+        row.parent = parent;
+        row.pos = pos.clone();
+        let rev = self.logged(&mut row, Vec::new())?;
+        let change = Change::Moved {
+            block,
+            rev,
+            parent,
+            pos,
+        };
+        Ok((change, rev))
+    }
+
+    fn remove(&self, block: BlockId) -> Result<(Change, u64), Error> {
+        self.not_the_title(block)?;
+        let row = self.block(block)?;
+        ORDER.remove(self.ctx, &(self.page, row.parent, row.pos.clone()));
+        let mut gone = vec![row.id];
+        while let Some(id) = gone.pop() {
+            let children = ORDER.prefix_of(&(self.page, Some(id)));
+            for ((_, _, pos), child) in ORDER.scan(self.ctx, children)? {
+                ORDER.remove(self.ctx, &(self.page, Some(id), pos));
+                gone.push(child);
+            }
+            BLOCKS.remove(self.ctx, &(self.page, id));
+            for ((_, _, rev), _) in LOG.scan(self.ctx, LOG.prefix_of(&(self.page, id)))? {
+                LOG.remove(self.ctx, &(self.page, id, rev));
+            }
+        }
+        Ok((Change::Removed { block }, row.rev))
+    }
+
+    fn set_kind(&self, block: BlockId, kind: Kind) -> Result<(Change, u64), Error> {
+        self.not_the_title(block)?;
+        if kind == Kind::Title {
+            return Err(invalid("a page has one title, its block 0"));
+        }
+        let mut row = self.block(block)?;
+        row.kind = kind.clone();
+        let rev = self.logged(&mut row, Vec::new())?;
+        Ok((Change::Kind { block, rev, kind }, rev))
+    }
+
+    fn set_checked(&self, block: BlockId, checked: bool) -> Result<(Change, u64), Error> {
+        let mut row = self.block(block)?;
+        let is_a_todo = matches!(row.kind, Kind::Todo { .. });
+        if !is_a_todo {
+            return Err(invalid(format!("block {block} is not a to-do")));
+        }
+        row.checked = checked;
+        let rev = self.logged(&mut row, Vec::new())?;
+        let change = Change::Checked {
+            block,
+            rev,
+            checked,
+        };
+        Ok((change, rev))
+    }
+
+    fn prune_feed(&self) -> Result<(), Error> {
+        let oldest = FEED.prefix_of(&self.page).limit(2);
+        for ((_, seq), event) in FEED.scan(self.ctx, oldest)? {
+            if !expired(event.height, self.height) {
+                break;
+            }
+            FEED.remove(self.ctx, &(self.page, seq));
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn page(ctx: &QueryCtx, page: PageId) -> Result<Option<Page>, Error> {
+    PAGES.get(ctx, &page)
+}
+
+pub(crate) fn blocks(
+    ctx: &QueryCtx,
+    page: PageId,
+    list: &PageRequest,
+) -> Result<PageResponse<Block>, Error> {
+    Ok(BLOCKS.range_of(ctx, &page, list)?.map(|(_, block)| block))
+}
+
+pub(crate) fn since(
+    ctx: &QueryCtx,
+    page: PageId,
+    after: u64,
+    limit: Option<u64>,
+) -> Result<Since, Error> {
+    let row = PAGES
+        .get(ctx, &page)?
+        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    if after >= row.seq {
+        return Ok(Since::Events {
+            events: Vec::new(),
+            more: false,
+        });
+    }
+    if !FEED.has(ctx, &(page, after + 1)) {
+        return Ok(Since::Behind { seq: row.seq });
+    }
+    let limit = PageRequest { after: None, limit }.limit();
+    let range = FEED
+        .prefix_of(&page)
+        .after(FEED.key(&(page, after)))
+        .limit(limit.saturating_add(1));
+    let mut events: Vec<Event> = FEED
+        .scan(ctx, range)?
+        .into_iter()
+        .map(|(_, event)| event)
+        .collect();
+    let more = events.len() as u64 > limit;
+    events.truncate(limit as usize);
+    Ok(Since::Events { events, more })
+}
+
+pub(crate) fn pages(
+    ctx: &QueryCtx,
+    place: &Place,
+    list: &PageRequest,
+) -> Result<PageResponse<Listed>, Error> {
+    PLACED
+        .range_of(ctx, &place.key(), list)?
+        .try_map(|(_, id)| {
+            let page = PAGES
+                .get(ctx, &id)?
+                .ok_or_else(|| corrupt(PLACED.prefix(), &id.to_be_bytes(), "a page with no row"))?;
+            let title = BLOCKS
+                .get(ctx, &(id, TITLE))?
+                .map(|title| title.text)
+                .unwrap_or_default();
+            Ok(Listed { page, title })
+        })
+}

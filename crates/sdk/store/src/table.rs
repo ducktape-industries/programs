@@ -220,6 +220,10 @@ impl<K: KeyCodec> Set<K> {
         }
     }
 
+    pub const fn table(&self) -> program::schema::Table {
+        self.map.table()
+    }
+
     pub fn key<H: KeyCodec>(&self, head: &H) -> Vec<u8> {
         self.map.key(head)
     }

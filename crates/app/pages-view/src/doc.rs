@@ -3,12 +3,15 @@
 //! sends one itself.
 use std::collections::BTreeMap;
 
-use files::BlobId;
+use pages::text::{self as splices, transform};
+use pages::{BlockEdit, BlockId, Change, Event, Marked, Splice, Style};
 use view::TextField;
-use view::wire::{Mark, TextChange, TextMark, WidgetCommand, carry_marks};
+use view::wire::{Edit, Mark, TextChange, TextMark, TextRange, WidgetCommand, carry_marks};
 
+use crate::blocks;
 use crate::inline::{self, Inline, Names};
 use crate::md::{self, Block, Kind, Page};
+use crate::sync::{Gap, Shown, Sync, Tree, splice_between};
 
 /// One block on screen: its kind, its field, its table's cells and a toggle's blocks.
 pub(crate) struct Row {
@@ -16,29 +19,29 @@ pub(crate) struct Row {
     pub(crate) block: Block,
     pub(crate) field: TextField,
     pub(crate) cells: Vec<Vec<TextField>>,
+    pub(crate) lines: Lines,
     pub(crate) children: Vec<Row>,
     pub(crate) comments: Vec<TextMark>,
+    pub(crate) asked: Option<Asked>,
 }
 
-/// The file a page was read from, and what it was when read.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Opened {
-    pub(crate) path: String,
-    pub(crate) snapshot: Option<BlobId>,
-    pub(crate) file: Option<BlobId>,
-    pub(crate) text: String,
-    pub(crate) exec: bool,
-    pub(crate) meta: BTreeMap<String, String>,
+/// A table's rows and each row's cells, by block id.
+pub(crate) type Lines = Vec<(BlockId, Vec<BlockId>)>;
+
+/// An edit of the field asked of the host and not yet heard back: the host's text it was asked
+/// of, the ask carried over what was typed since, and what was heard from others after it.
+pub(crate) struct Asked {
+    host: String,
+    sent: Vec<Splice>,
+    rest: Vec<Splice>,
 }
 
 /// A page open in the editor.
 pub(crate) struct Doc {
-    pub(crate) opened: Opened,
-    pub(crate) lead: String,
-    pub(crate) tail: String,
+    pub(crate) page: pages::Page,
     pub(crate) rows: Vec<Row>,
     pub(crate) next: u64,
-    pub(crate) sending: Option<String>,
+    pub(crate) sync: Sync,
 }
 
 /// Where the caret goes once an edit lands: the row and the offset in its text.
@@ -60,25 +63,31 @@ impl Row {
     fn new(id: &mut u64, block: Block) -> Self {
         *id += 1;
         let me = *id;
-        let field = seeded(&block.inline, &[]);
-        let cells = block
-            .rows
-            .iter()
-            .map(|line| line.iter().map(|cell| seeded(cell, &[])).collect())
-            .collect();
         let children = block
             .children
             .iter()
             .cloned()
             .map(|child| Row::new(id, child))
             .collect();
+        Row::at(me, block, children)
+    }
+
+    pub(crate) fn at(id: BlockId, block: Block, children: Vec<Row>) -> Self {
+        let field = seeded(&block.inline, &[]);
+        let cells = block
+            .rows
+            .iter()
+            .map(|line| line.iter().map(|cell| seeded(cell, &[])).collect())
+            .collect();
         Row {
-            id: me,
+            id,
             block,
             field,
             cells,
+            lines: Vec::new(),
             children,
             comments: Vec::new(),
+            asked: None,
         }
     }
 
@@ -103,7 +112,143 @@ impl Row {
 
     fn reseed(&mut self, inline: Inline) {
         self.block.inline = inline;
+        self.asked = None;
         self.field = seeded(&self.block.inline, &self.comments);
+    }
+
+    fn take(&mut self, edits: &[Splice]) {
+        let inline = &self.block.inline;
+        let mut text = inline.text.clone();
+        if splices::apply(&mut text, edits).is_err() {
+            return;
+        }
+        let mut marks = blocks::marks_out(inline);
+        splices::carry_marks(&mut marks, edits);
+        self.block.inline = blocks::inline_in(&text, &marks);
+        self.comments = carry_marks(&self.comments, edits.iter().map(edit_of));
+    }
+
+    fn heard_text(&mut self, edits: &[Splice]) -> Option<WidgetCommand> {
+        self.take(edits);
+        match &mut self.asked {
+            Some(asked) => {
+                asked.rest.extend(edits.iter().cloned());
+                None
+            }
+            None => self.ask(None),
+        }
+    }
+
+    fn heard_mark(
+        &mut self,
+        start: u32,
+        end: u32,
+        style: &Style,
+        on: bool,
+    ) -> Option<WidgetCommand> {
+        let mut marks = blocks::marks_out(&self.block.inline);
+        splices::set_style(&mut marks, start, end, style, on);
+        self.block.inline = blocks::inline_in(&self.block.inline.text, &marks);
+        if self.asked.is_some() {
+            return None;
+        }
+        let Style::Mention(id) = style else {
+            self.field
+                .set_marks(shown(&self.block.inline, &self.comments));
+            return None;
+        };
+        let words = self.block.inline.text.get(start as usize..end as usize)?;
+        let splice = Splice {
+            at: start,
+            delete: end - start,
+            insert: words.to_owned(),
+        };
+        on.then(|| self.ask_for(splice, Some(id.clone())))
+    }
+
+    fn heard_marks(&mut self, marks: &[Marked]) {
+        self.block.inline = blocks::inline_in(&self.block.inline.text, marks);
+        if self.asked.is_none() {
+            self.field
+                .set_marks(shown(&self.block.inline, &self.comments));
+        }
+    }
+
+    fn ask(&mut self, token: Option<String>) -> Option<WidgetCommand> {
+        let splice = splice_between(&self.field.text(), &self.block.inline.text)?;
+        Some(self.ask_for(splice, token))
+    }
+
+    fn ask_for(&mut self, splice: Splice, token: Option<String>) -> WidgetCommand {
+        let (at, delete) = (splice.at as usize, splice.delete as usize);
+        let caret = self.field.selection().start;
+        let caret = match (caret <= at, caret >= at + delete) {
+            (true, _) => caret,
+            (false, true) => caret - delete + splice.insert.len(),
+            (false, false) => at + splice.insert.len(),
+        };
+        let command = self.field.replace(
+            field_id(self.id),
+            at..at + delete,
+            splice.insert.clone(),
+            token,
+            caret,
+        );
+        self.asked = Some(Asked {
+            host: self.field.text(),
+            sent: vec![splice],
+            rest: Vec::new(),
+        });
+        command
+    }
+
+    fn settle(&mut self, change: &TextChange) -> (bool, Option<WidgetCommand>) {
+        let Some(asked) = self.asked.take() else {
+            return (false, None);
+        };
+        let Some(edit) = change.edit else {
+            self.asked = Some(asked);
+            return (false, None);
+        };
+        let start = edit.range.start as usize;
+        let typed = Splice {
+            at: edit.range.start,
+            delete: edit.range.end - edit.range.start,
+            insert: change
+                .text
+                .get(start..start + edit.len as usize)
+                .unwrap_or_default()
+                .to_owned(),
+        };
+        let mut echo = asked.host.clone();
+        let fits = splices::apply(&mut echo, &asked.sent).is_ok();
+        if fits & (echo == change.text) {
+            let command = self.ask(None);
+            if self.asked.is_none() {
+                self.field
+                    .set_marks(shown(&self.block.inline, &self.comments));
+            }
+            return (false, command);
+        }
+        let (over_sent, sent) = transform(std::slice::from_ref(&typed), &asked.sent);
+        let (rest, landed) = transform(&asked.rest, &over_sent);
+        self.take(&landed);
+        self.asked = Some(Asked {
+            host: change.text.clone(),
+            sent,
+            rest,
+        });
+        (true, None)
+    }
+}
+
+fn edit_of(splice: &Splice) -> Edit {
+    Edit {
+        range: TextRange {
+            start: splice.at,
+            end: splice.at + splice.delete,
+        },
+        len: splice.insert.len() as u32,
     }
 }
 
@@ -132,35 +277,25 @@ fn caret(field: &TextField, row: u64, at: usize) -> WidgetCommand {
 }
 
 impl Doc {
-    pub(crate) fn open(opened: Opened, names: &Names) -> Self {
-        let page = md::parse(&opened.text, names);
-        let mut next = 0;
-        let mut rows: Vec<Row> = page
-            .blocks
-            .into_iter()
-            .map(|block| Row::new(&mut next, block))
-            .collect();
-        if rows.is_empty() {
-            rows.push(Row::new(
-                &mut next,
-                Block::new(Kind::Paragraph, Inline::default()),
-            ));
+    pub(crate) fn of(page: pages::Page, sync: Sync, mut next: u64) -> Self {
+        let mut rows = blocks::rows_of(&sync.heard);
+        if rows.len() == 1 {
+            let blank = Block::new(Kind::Paragraph, Inline::default());
+            rows.push(Row::new(&mut next, blank));
         }
         Doc {
-            opened,
-            lead: page.lead,
-            tail: page.tail,
+            page,
             rows,
             next,
-            sending: None,
+            sync,
         }
     }
 
     pub(crate) fn page(&self) -> Page {
         Page {
-            lead: self.lead.clone(),
             blocks: self.rows.iter().map(Row::block).collect(),
-            tail: self.tail.clone(),
+            tail: "\n".into(),
+            ..Page::default()
         }
     }
 
@@ -168,8 +303,279 @@ impl Doc {
         md::write(&self.page())
     }
 
-    pub(crate) fn edited(&self) -> bool {
-        self.markdown() != self.opened.text
+    pub(crate) fn room(&self) -> String {
+        format!("/{}", self.page.id)
+    }
+
+    pub(crate) fn send(&mut self, tag: u64) -> Option<Vec<BlockEdit>> {
+        let wanted = blocks::wanted(&mut self.rows, &mut self.next);
+        self.sync.send(&wanted, tag)
+    }
+
+    pub(crate) fn hear(
+        &mut self,
+        event: &Event,
+        me: Option<u64>,
+    ) -> Result<Vec<WidgetCommand>, Gap> {
+        let heard = self.sync.hear(event, me, self.shown_texts())?;
+        let mut commands = Vec::new();
+        for shown in heard {
+            commands.extend(self.apply_heard(shown));
+        }
+        Ok(commands)
+    }
+
+    fn shown_texts(&self) -> BTreeMap<BlockId, String> {
+        fn walk(rows: &[Row], out: &mut BTreeMap<BlockId, String>) {
+            for row in rows {
+                out.insert(row.id, row.block.inline.text.clone());
+                for ((_, cells), line) in row.lines.iter().zip(&row.block.rows) {
+                    for (cell, inline) in cells.iter().zip(line) {
+                        out.insert(*cell, inline.text.clone());
+                    }
+                }
+                walk(&row.children, out);
+            }
+        }
+        let mut out = BTreeMap::new();
+        walk(&self.rows, &mut out);
+        out
+    }
+
+    fn cell(&self, id: BlockId) -> Option<(BlockId, usize, usize)> {
+        fn walk(rows: &[Row], id: BlockId) -> Option<(BlockId, usize, usize)> {
+            rows.iter().find_map(|row| {
+                let held = row.lines.iter().enumerate().find_map(|(line, (_, cells))| {
+                    let column = cells.iter().position(|cell| *cell == id)?;
+                    Some((row.id, line, column))
+                });
+                held.or_else(|| walk(&row.children, id))
+            })
+        }
+        walk(&self.rows, id)
+    }
+
+    fn table_holding(&self, id: BlockId) -> Option<BlockId> {
+        fn walk(rows: &[Row], id: BlockId) -> Option<BlockId> {
+            rows.iter().find_map(|row| {
+                let held = row
+                    .lines
+                    .iter()
+                    .any(|(line, cells)| (*line == id) | cells.contains(&id));
+                held.then_some(row.id).or_else(|| walk(&row.children, id))
+            })
+        }
+        walk(&self.rows, id)
+    }
+
+    fn apply_heard(&mut self, shown: Shown) -> Option<WidgetCommand> {
+        match shown {
+            Shown::Text { block, edits } => match self.row_mut(block) {
+                Some(row) => row.heard_text(&edits),
+                None => self.heard_cell(block, &edits, None),
+            },
+            Shown::Marked {
+                block,
+                start,
+                end,
+                style,
+                on,
+            } => match self.row_mut(block) {
+                Some(row) => row.heard_mark(start, end, &style, on),
+                None => self.heard_cell(block, &[], Some((start, end, style, on))),
+            },
+            Shown::Placed(change) => {
+                self.placed(&change);
+                None
+            }
+        }
+    }
+
+    fn heard_cell(
+        &mut self,
+        block: BlockId,
+        edits: &[Splice],
+        mark: Option<(u32, u32, Style, bool)>,
+    ) -> Option<WidgetCommand> {
+        let (table, line, column) = self.cell(block)?;
+        let row = self.row_mut(table)?;
+        let cell = row.block.rows.get_mut(line)?.get_mut(column)?;
+        let mut text = cell.text.clone();
+        splices::apply(&mut text, edits).ok()?;
+        let mut marks = blocks::marks_out(cell);
+        splices::carry_marks(&mut marks, edits);
+        if let Some((start, end, style, on)) = mark {
+            splices::set_style(&mut marks, start, end, &style, on);
+        }
+        *cell = blocks::inline_in(&text, &marks);
+        let field = seeded(cell, &[]);
+        *row.cells.get_mut(line)?.get_mut(column)? = field;
+        None
+    }
+
+    pub(crate) fn reread(&mut self, page: pages::Page, sync: Sync) -> Vec<WidgetCommand> {
+        let shown = self.shown_texts();
+        let before = std::mem::replace(&mut self.sync, sync).shadow;
+        self.page = page;
+        let gone: Vec<BlockId> = before
+            .nodes
+            .keys()
+            .filter(|id| !self.sync.heard.nodes.contains_key(id))
+            .copied()
+            .collect();
+        for id in gone {
+            self.removed(id);
+        }
+        let mut commands = Vec::new();
+        for id in reading_order(&self.sync.heard) {
+            let Some(now) = self.sync.heard.nodes.get(&id).cloned() else {
+                continue;
+            };
+            let Some(was) = before.nodes.get(&id) else {
+                self.place(id, None);
+                continue;
+            };
+            let is_moved = (was.parent, &was.pos) != (now.parent, &now.pos);
+            if is_moved {
+                self.moved(id);
+            }
+            let is_rekinded = (was.kind != now.kind) | (was.checked != now.checked);
+            if is_rekinded {
+                self.rekind(id);
+            }
+            let typed: Vec<Splice> = shown
+                .get(&id)
+                .and_then(|text| splice_between(&was.text, text))
+                .into_iter()
+                .collect();
+            let missed: Vec<Splice> = splice_between(&was.text, &now.text).into_iter().collect();
+            let (typed, landed) = transform(&typed, &missed);
+            if !landed.is_empty() {
+                let edits = landed;
+                commands.extend(self.apply_heard(Shown::Text { block: id, edits }));
+            }
+            if was.marks != now.marks {
+                let mut marks = now.marks.clone();
+                splices::carry_marks(&mut marks, &typed);
+                if let Some(row) = self.row_mut(id) {
+                    row.heard_marks(&marks);
+                }
+            }
+        }
+        commands
+    }
+
+    fn placed(&mut self, change: &Change) {
+        match change {
+            Change::Inserted(block) => self.place(block.id, None),
+            Change::Moved { block, .. } => self.moved(*block),
+            Change::Removed { block } => self.removed(*block),
+            Change::Kind { block, .. } | Change::Checked { block, .. } => self.rekind(*block),
+            Change::Text { .. } | Change::Marked { .. } => {}
+        }
+    }
+
+    fn moved(&mut self, id: BlockId) {
+        if let Some(table) = self.table_holding(id) {
+            self.rebuild(table);
+        }
+        let row = self.remove(id);
+        self.place(id, row);
+    }
+
+    fn removed(&mut self, id: BlockId) {
+        match self.table_holding(id) {
+            Some(table) => self.rebuild(table),
+            None => {
+                self.remove(id);
+            }
+        }
+    }
+
+    fn place(&mut self, id: BlockId, row: Option<Row>) {
+        if let Some(table) = self.table_above(id) {
+            return self.rebuild(table);
+        }
+        if self.locate(id).is_some() {
+            return;
+        }
+        if let Some(row) = row.or_else(|| blocks::row_of(&self.sync.shadow, id)) {
+            self.put(row);
+        }
+    }
+
+    fn table_above(&self, id: BlockId) -> Option<BlockId> {
+        let tree = &self.sync.shadow;
+        let mut above = tree.nodes.get(&id)?.parent;
+        while let Some(parent) = above {
+            let node = tree.nodes.get(&parent)?;
+            if let pages::Kind::Table { .. } = node.kind {
+                return Some(parent);
+            }
+            above = node.parent;
+        }
+        None
+    }
+
+    fn put(&mut self, row: Row) {
+        let tree = &self.sync.shadow;
+        let Some(parent) = tree.nodes.get(&row.id).map(|node| node.parent) else {
+            return;
+        };
+        let siblings = tree.children(parent);
+        let at = siblings
+            .iter()
+            .position(|each| *each == row.id)
+            .unwrap_or(siblings.len());
+        let after = siblings[..at]
+            .iter()
+            .rev()
+            .find(|each| self.locate(**each).is_some())
+            .copied();
+        if let Some(after) = after {
+            self.insert_after(after, row);
+            return;
+        }
+        match parent {
+            None => {
+                let titled = self
+                    .rows
+                    .first()
+                    .is_some_and(|first| first.block.kind == Kind::Title);
+                self.rows.insert(usize::from(titled), row);
+            }
+            Some(parent) => {
+                if let Some(holder) = self.row_mut(parent) {
+                    holder.children.insert(0, row);
+                }
+            }
+        }
+    }
+
+    fn rebuild(&mut self, id: BlockId) {
+        let Some(fresh) = blocks::row_of(&self.sync.shadow, id) else {
+            return;
+        };
+        match self.row_mut(id) {
+            Some(row) => *row = fresh,
+            None => self.place(id, Some(fresh)),
+        }
+    }
+
+    fn rekind(&mut self, id: BlockId) {
+        let Some(node) = self.sync.shadow.nodes.get(&id) else {
+            return;
+        };
+        let kind = blocks::kind_in(&node.kind, node.checked);
+        let Some(row) = self.row_mut(id) else {
+            return;
+        };
+        let tables =
+            matches!(kind, Kind::Table { .. }) | matches!(row.block.kind, Kind::Table { .. });
+        match tables {
+            true => self.rebuild(id),
+            false => row.block.kind = kind,
+        }
     }
 
     pub(crate) fn title(&self) -> Option<String> {
@@ -254,33 +660,17 @@ impl Doc {
         self.neighbour(id, true)
     }
 
-    pub(crate) fn landed(&mut self, submitted: &str, written: String, names: &Names) -> Merged {
-        if written == submitted {
-            self.opened.text = written;
-            return Merged { conflicts: 0 };
-        }
-        self.opened.text = submitted.to_owned();
-        let now = Opened {
-            text: written,
-            ..self.opened.clone()
-        };
-        self.rebase(now, names)
-    }
-
-    pub(crate) fn read_back(&mut self, now: Opened, names: &Names) -> Option<Merged> {
-        let ours =
-            (now.text == self.opened.text) | (self.sending.as_deref() == Some(now.text.as_str()));
-        if ours {
-            self.opened = now;
-            return None;
-        }
-        Some(self.rebase(now, names))
-    }
-
-    pub(crate) fn changed(&mut self, id: u64, change: &TextChange) -> bool {
+    pub(crate) fn changed(
+        &mut self,
+        id: u64,
+        change: &TextChange,
+    ) -> (bool, Option<WidgetCommand>) {
         let Some(row) = self.row_mut(id) else {
-            return false;
+            return (false, None);
         };
+        if row.asked.is_some() {
+            return row.settle(change);
+        }
         let marks = match &change.marks {
             Some(marks) => marks.clone(),
             None => {
@@ -306,7 +696,7 @@ impl Doc {
         row.comments = comments;
         let moved = inline != row.block.inline;
         row.block.inline = inline;
-        moved
+        (moved, None)
     }
 
     pub(crate) fn cell_changed(&mut self, id: u64, line: usize, column: usize) -> bool {
@@ -699,97 +1089,16 @@ impl Doc {
         }
         Some((Caret { row: id, at: 0 }, commands))
     }
-
-    pub(crate) fn rebase(&mut self, opened: Opened, names: &Names) -> Merged {
-        let base = md::parse(&self.opened.text, names);
-        let theirs = md::parse(&opened.text, names);
-        let sources = |blocks: &[Block]| blocks.iter().map(Block::markdown).collect::<Vec<_>>();
-        let ours_blocks: Vec<Block> = self.rows.iter().map(Row::block).collect();
-        let pieces = crate::merge::merge(
-            &sources(&base.blocks),
-            &sources(&ours_blocks),
-            &sources(&theirs.blocks),
-        );
-        let mut ours: Vec<Option<Row>> = std::mem::take(&mut self.rows)
-            .into_iter()
-            .map(Some)
-            .collect();
-        let mut rows = Vec::new();
-        let mut conflicts = 0;
-        for piece in pieces {
-            match piece {
-                crate::merge::Piece::Ours(index) => rows.extend(ours[index].take()),
-                crate::merge::Piece::Theirs(index) => {
-                    rows.push(self.fresh(theirs.blocks[index].clone()));
-                }
-                crate::merge::Piece::Conflict {
-                    ours: mine,
-                    theirs: their,
-                } => {
-                    conflicts += 1;
-                    rows.extend(mine.into_iter().filter_map(|index| ours[index].take()));
-                    for index in their {
-                        rows.push(self.fresh(theirs.blocks[index].clone()));
-                    }
-                }
-            }
-        }
-        self.rows = rows;
-        if self.rows.is_empty() {
-            let blank = self.fresh(Block::new(Kind::Paragraph, Inline::default()));
-            self.rows.push(blank);
-        }
-        self.lead = theirs.lead;
-        self.tail = theirs.tail;
-        self.opened = opened;
-        Merged { conflicts }
-    }
 }
 
-pub(crate) fn merge_text(base: &str, ours: &str, theirs: &str, names: &Names) -> (String, usize) {
-    let (base, ours_page, theirs_page) = (
-        md::parse(base, names),
-        md::parse(ours, names),
-        md::parse(theirs, names),
-    );
-    let sources = |blocks: &[Block]| blocks.iter().map(Block::markdown).collect::<Vec<_>>();
-    let pieces = crate::merge::merge(
-        &sources(&base.blocks),
-        &sources(&ours_page.blocks),
-        &sources(&theirs_page.blocks),
-    );
-    let mut blocks = Vec::new();
-    let mut conflicts = 0;
-    for piece in pieces {
-        match piece {
-            crate::merge::Piece::Ours(index) => blocks.push(ours_page.blocks[index].clone()),
-            crate::merge::Piece::Theirs(index) => blocks.push(theirs_page.blocks[index].clone()),
-            crate::merge::Piece::Conflict { ours, theirs } => {
-                conflicts += 1;
-                blocks.extend(
-                    ours.into_iter()
-                        .map(|index| ours_page.blocks[index].clone()),
-                );
-                blocks.extend(
-                    theirs
-                        .into_iter()
-                        .map(|index| theirs_page.blocks[index].clone()),
-                );
-            }
-        }
+fn reading_order(tree: &Tree) -> Vec<BlockId> {
+    let mut out = vec![pages::TITLE];
+    let mut stack: Vec<BlockId> = tree.children(None).into_iter().rev().collect();
+    while let Some(id) = stack.pop() {
+        out.push(id);
+        stack.extend(tree.children(Some(id)).into_iter().rev());
     }
-    let page = Page {
-        lead: theirs_page.lead,
-        blocks,
-        tail: theirs_page.tail,
-    };
-    (md::write(&page), conflicts)
-}
-
-/// What a merge with the file as it is now left: how many runs both sides changed, kept both.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Merged {
-    pub(crate) conflicts: usize,
+    out
 }
 
 pub(crate) fn inserted(change: &TextChange) -> Option<&str> {
@@ -855,13 +1164,158 @@ pub(crate) fn marker(typed: &str) -> Option<Kind> {
 mod tests {
     use super::*;
 
+    fn page() -> pages::Page {
+        pages::Page {
+            id: 1,
+            place: pages::Place::Shared,
+            parent: None,
+            by: 1,
+            made: 0,
+            seq: 0,
+        }
+    }
+
     fn doc(text: &str) -> Doc {
-        let opened = Opened {
-            path: "/shared/pages/a.md".into(),
+        let mut next = 0;
+        let rows = md::parse(text, &Names::new())
+            .blocks
+            .into_iter()
+            .map(|block| Row::new(&mut next, block))
+            .collect();
+        Doc {
+            page: page(),
+            rows,
+            next,
+            sync: Sync::default(),
+        }
+    }
+
+    fn tree(text: &str) -> Tree {
+        let block = |id, kind, text: &str, pos| pages::Block {
+            id,
+            parent: None,
+            pos: vec![pos],
+            kind,
             text: text.into(),
-            ..Opened::default()
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 1,
         };
-        Doc::open(opened, &Names::new())
+        Tree::of(vec![
+            block(pages::TITLE, pages::Kind::Title, "T", 1),
+            block(5, pages::Kind::Paragraph, text, 2),
+        ])
+    }
+
+    fn heard(text: &str) -> Doc {
+        Doc::of(page(), Sync::of(1, 0, tree(text)), 100)
+    }
+
+    fn typed(field: &TextField, at: u32, cut: u32, text: &str, put: u32) -> TextChange {
+        TextChange {
+            generation: field.generation(),
+            revision: 1,
+            edit: Some(Edit {
+                range: TextRange {
+                    start: at,
+                    end: at + cut,
+                },
+                len: put,
+            }),
+            text: text.into(),
+            cursor: TextRange::caret(text.len()),
+            preedit: None,
+            tokens: Vec::new(),
+            marks: None,
+        }
+    }
+
+    fn landed(seq: u64, by: u64, tag: u64, edits: Vec<Splice>) -> Event {
+        Event {
+            seq,
+            height: seq,
+            by,
+            tag,
+            changes: vec![Change::Text {
+                block: 5,
+                rev: seq + 1,
+                edits,
+            }],
+        }
+    }
+
+    fn put(at: u32, insert: &str) -> Splice {
+        Splice {
+            at,
+            delete: 0,
+            insert: insert.into(),
+        }
+    }
+
+    #[test]
+    fn anothers_words_reach_the_field_and_what_was_typed_before_they_showed_is_kept() {
+        let mut page = heard("hello");
+        let commands = page.hear(&landed(1, 2, 9, vec![put(0, "A ")]), Some(1));
+        assert_eq!(commands.map(|commands| commands.len()), Ok(1));
+        assert_eq!(page.rows[1].block.inline.text, "A hello");
+        let field = page.rows[1].field.clone();
+        let typing = typed(&field, 5, 0, "hello!", 1);
+        field.apply(&typing);
+        assert_eq!(page.changed(5, &typing), (true, None));
+        assert_eq!(page.rows[1].block.inline.text, "A hello!");
+        let echo = typed(&field, 0, 0, "A hello!", 2);
+        field.apply(&echo);
+        assert_eq!(page.changed(5, &echo), (false, None));
+        assert!(page.rows[1].asked.is_none());
+        let sent = page.send(7).expect("the typing is sent");
+        let [BlockEdit::EditText { block, edits, .. }] = sent.as_slice() else {
+            panic!("one text edit: {sent:?}");
+        };
+        let mut text = "A hello".to_owned();
+        splices::apply(&mut text, edits).expect("fits");
+        assert_eq!((*block, text.as_str()), (5, "A hello!"));
+    }
+
+    #[test]
+    fn a_read_again_keeps_what_was_typed_and_not_yet_sent() {
+        let mut doc = heard("hello");
+        let field = doc.rows[1].field.clone();
+        let typing = typed(&field, 5, 0, "hello!", 1);
+        field.apply(&typing);
+        doc.changed(5, &typing);
+        assert!(doc.send(7).is_some());
+        let more = typed(&field, 6, 0, "hello!?", 1);
+        field.apply(&more);
+        doc.changed(5, &more);
+        doc.reread(page(), Sync::of(1, 3, tree("X hello!")));
+        assert_eq!(doc.rows[1].block.inline.text, "X hello!?");
+        let sent = doc.send(8).expect("what was typed after the flight");
+        let [BlockEdit::EditText { edits, .. }] = sent.as_slice() else {
+            panic!("one text edit: {sent:?}");
+        };
+        assert_eq!(edits.as_slice(), [put(8, "?")]);
+    }
+
+    #[test]
+    fn one_edit_is_in_flight_and_its_landing_frees_the_next() {
+        let mut page = heard("hello");
+        let field = page.rows[1].field.clone();
+        let typing = typed(&field, 5, 0, "hello!", 1);
+        field.apply(&typing);
+        assert!(page.changed(5, &typing).0);
+        assert!(page.send(7).is_some());
+        let more = typed(&field, 6, 0, "hello!?", 1);
+        field.apply(&more);
+        page.changed(5, &more);
+        assert_eq!(page.send(8), None);
+        let mine = landed(1, 1, 7, vec![put(5, "!")]);
+        assert_eq!(page.hear(&mine, Some(1)), Ok(Vec::new()));
+        let sent = page.send(8).expect("the rest goes once the first landed");
+        let [BlockEdit::EditText { edits, .. }] = sent.as_slice() else {
+            panic!("one text edit: {sent:?}");
+        };
+        assert_eq!(edits.as_slice(), [put(6, "?")]);
     }
 
     fn kinds(doc: &Doc) -> Vec<Kind> {
@@ -936,7 +1390,7 @@ mod tests {
             tokens: Vec::new(),
             marks: None,
         };
-        assert!(page.changed(id, &change));
+        assert!(page.changed(id, &change).0);
         let ranges: Vec<(u32, u32)> = page.rows[0]
             .block
             .inline
@@ -945,49 +1399,6 @@ mod tests {
             .map(|mark| (mark.range.start, mark.range.end))
             .collect();
         assert_eq!(ranges, [(6, 10)]);
-    }
-
-    #[test]
-    fn a_save_that_merged_another_writer_in_brings_their_blocks_into_the_page() {
-        let mut page = doc("# T\n\none\n");
-        let submitted = page.markdown();
-        let written = "# T\n\none\n\ntheirs\n".to_owned();
-        let merged = page.landed(&submitted, written.clone(), &Names::new());
-        assert_eq!(merged.conflicts, 0);
-        assert_eq!(page.opened.text, written);
-        assert_eq!(page.markdown(), written);
-    }
-
-    #[test]
-    fn a_save_made_while_the_first_lands_merges_over_what_the_first_wrote() {
-        let opened = Opened {
-            path: "/shared/pages/untitled.md".into(),
-            text: "# Untitled\n".into(),
-            ..Opened::default()
-        };
-        let mut page = Doc::open(opened, &Names::new());
-        page.opened.text = String::new();
-        let first = page.markdown();
-        page.landed(&first, first.clone(), &Names::new());
-        let id = page.rows[0].id;
-        let change = TextChange {
-            generation: 0,
-            revision: 1,
-            edit: Some(view::wire::Edit {
-                range: view::wire::TextRange::from(0..8),
-                len: 5,
-            }),
-            text: "Hello".into(),
-            cursor: view::wire::TextRange::caret(5),
-            preedit: None,
-            tokens: Vec::new(),
-            marks: Some(Vec::new()),
-        };
-        page.changed(id, &change);
-        let ours = page.markdown();
-        let (merged, conflicts) = merge_text(&page.opened.text, &ours, &first, &Names::new());
-        assert_eq!((merged.as_str(), conflicts), (ours.as_str(), 0));
-        assert!(!merged.contains("Untitled"));
     }
 
     #[test]
@@ -1008,56 +1419,5 @@ mod tests {
         assert_eq!(page.rows[3].block.inline.text, "bend");
         let copied = page.copy(&[page.rows[1].id, page.rows[2].id]);
         assert_eq!(copied, "# Head\n\n- a");
-    }
-
-    #[test]
-    fn a_save_over_a_file_that_moved_keeps_both_sides_blocks() {
-        let base = "# T\n\none\n\ntwo\n";
-        let ours = "# T\n\nONE\n\ntwo\n";
-        let theirs = "# T\n\none\n\nTWO\n";
-        let (merged, conflicts) = merge_text(base, ours, theirs, &Names::new());
-        assert_eq!((merged.as_str(), conflicts), ("# T\n\nONE\n\nTWO\n", 0));
-        let (both, conflicts) = merge_text(base, ours, "# T\n\nUno\n\ntwo\n", &Names::new());
-        assert_eq!(
-            (both.as_str(), conflicts),
-            ("# T\n\nONE\n\nUno\n\ntwo\n", 1)
-        );
-    }
-
-    #[test]
-    fn a_rebase_keeps_the_fields_of_blocks_only_we_hold() {
-        let mut page = doc("one\n\ntwo\n");
-        let kept = page.rows[0].field.generation();
-        let now = Opened {
-            text: "one\n\nTWO\n".into(),
-            ..page.opened.clone()
-        };
-        let merged = page.rebase(now, &Names::new());
-        assert_eq!(merged.conflicts, 0);
-        assert_eq!(page.rows[0].field.generation(), kept);
-        assert_eq!(page.markdown(), "one\n\nTWO\n");
-        assert!(!page.edited());
-    }
-
-    #[test]
-    fn a_read_holding_our_save_still_in_flight_is_ours_and_another_writers_is_merged() {
-        let mut page = doc("# T\n\none\n\ntwo more\n");
-        page.opened.text = "# T\n\none\n".into();
-        let sent = "# T\n\none\n\ntwo\n".to_owned();
-        page.sending = Some(sent.clone());
-        let now = Opened {
-            text: sent.clone(),
-            ..page.opened.clone()
-        };
-        assert!(page.read_back(now, &Names::new()).is_none());
-        assert_eq!(page.opened.text, sent);
-        assert_eq!(page.markdown(), "# T\n\none\n\ntwo more\n");
-        let theirs = Opened {
-            text: "# T\n\nONE\n\ntwo\n".into(),
-            ..page.opened.clone()
-        };
-        let merged = page.read_back(theirs, &Names::new()).expect("their change");
-        assert_eq!(merged.conflicts, 0);
-        assert_eq!(page.markdown(), "# T\n\nONE\n\ntwo more\n");
     }
 }
