@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 view = { path = "../../sdk/view" }
 serde.workspace = true
-chat = { path = "../chat" }
+chat = { path = "../chat", features = ["document"] }
 identity = { path = "../../system/identity" }
 ducklink = { path = "../../sdk/ducklink" }
 abi.workspace = true

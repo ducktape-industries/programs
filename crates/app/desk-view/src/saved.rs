@@ -1,7 +1,6 @@
 //! Desk's Saved tab: the messages the reader saved, newest saved first, each opening in its room,
 //! and one taken back out shows Undo in its place while the tab stays open.
 use chat::SavedMessage;
-use chat::view::Names;
 use view::prelude::*;
 
 use crate::Desk;
@@ -69,32 +68,17 @@ fn is(saved: &SavedMessage, room: &str, seq: u64) -> bool {
     message.seq == seq && message.channel_id == room
 }
 
-pub(crate) fn said(blocks: &[chat::Block], names: Option<&Names>) -> String {
-    let spans = |spans: &[chat::Span]| -> String {
-        (spans.iter())
-            .map(|span| {
-                let mention = span.marks.iter().find_map(|mark| match mark {
-                    chat::Mark::Mention(principal) => names.map(|names| names.mention(principal)),
-                    _ => None,
-                });
-                mention.unwrap_or_else(|| span.text.clone())
-            })
-            .collect()
-    };
-    let pieces: Vec<String> = chat::every_block(blocks)
-        .filter_map(|block| match block {
-            chat::Block::Paragraph(line) | chat::Block::Quote(line) => Some(spans(line)),
-            chat::Block::Details { summary, .. } => Some(spans(summary)),
-            chat::Block::Code { text, .. } => Some(text.clone()),
-            chat::Block::Notice(notice) => Some(chat::notice_text(notice)),
-            _ => None,
+pub(crate) fn without_files(blocks: &[chat::Block]) -> Vec<chat::Block> {
+    (blocks.iter())
+        .filter(|block| !matches!(block, chat::Block::Attachment(_)))
+        .map(|block| match block {
+            chat::Block::Details { summary, blocks } => chat::Block::Details {
+                summary: summary.clone(),
+                blocks: without_files(blocks),
+            },
+            other => other.clone(),
         })
-        .collect();
-    pieces
-        .join(" ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
 }
 
 pub(crate) fn attached(blocks: &[chat::Block]) -> Option<String> {

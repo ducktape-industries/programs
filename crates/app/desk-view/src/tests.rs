@@ -292,6 +292,52 @@ fn an_ask_in_a_reply_shows_the_post_it_answers() {
 }
 
 #[test]
+fn a_reply_under_an_ask_names_its_mentions() {
+    let mut place = ask_place();
+    let blocks = chat::parse_message("<@8> In Korean please");
+    place.rows = vec![MsgRow {
+        text: chat::plain_text(&blocks),
+        blocks,
+        thread: Some(3),
+        ..row(4, 7)
+    }];
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.simulate_resize(1100., 760.);
+    cx.run_until_parked();
+    let replies = view.read(|desk| desk.stacks[0].cards[0].replies.clone());
+    assert_eq!(replies[0].text, "@reviewer In Korean please");
+    assert!(
+        cx.has_text("@reviewer In Korean please"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_reply_holding_only_a_file_shows_its_name() {
+    let mut place = ask_place();
+    let blocks = vec![chat::Block::Attachment(chat::message::Attachment {
+        path: "/shared/notes.txt".into(),
+        snapshot: [0; 32],
+        name: "notes.txt".into(),
+        size: 3,
+        content_type: "text/plain".into(),
+    })];
+    place.rows = vec![MsgRow {
+        text: chat::plain_text(&blocks),
+        blocks,
+        thread: Some(3),
+        ..row(4, 7)
+    }];
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.simulate_resize(1100., 760.);
+    cx.run_until_parked();
+    let replies = view.read(|desk| desk.stacks[0].cards[0].replies.clone());
+    assert_eq!(replies[0].text, "notes.txt");
+    assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
+}
+
+#[test]
 fn an_ask_after_a_deleted_reply_quotes_nothing() {
     let root = row(3, 9);
     let place = AskPlace {

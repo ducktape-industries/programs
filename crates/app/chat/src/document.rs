@@ -1,6 +1,7 @@
 //! Chat's blocks read into the SDK's markdown document, as a view draws them: a mention by its
 //! roster name, a `- ` or `1. ` line an item, quote lines one quote, and the paragraphs that spell
-//! a GFM table or a `# ` heading read as one. A view's build turns it on (feature `document`).
+//! a GFM table or a `# ` heading read as one, or all of it as one line of plain text. A view's
+//! build turns it on (feature `document`).
 use markdown::{Marks, Text};
 
 use crate::view::Names;
@@ -64,6 +65,42 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
         document.push(drawn);
     }
     document
+}
+
+pub fn one_line(blocks: &[Block], names: &Names) -> String {
+    let mut words = Vec::new();
+    for block in read(blocks, names, Mentions::NameOnly) {
+        words_of(&block, &mut words);
+    }
+    words
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn words_of(block: &markdown::Block, words: &mut Vec<String>) {
+    match block {
+        markdown::Block::Heading(_, text) | markdown::Block::Paragraph(text) => {
+            words.push(text.text.clone());
+        }
+        markdown::Block::Item(marker, body) => {
+            words.push(marker.clone());
+            for block in body {
+                words_of(block, words);
+            }
+        }
+        markdown::Block::Quote(body) => {
+            for block in body {
+                words_of(block, words);
+            }
+        }
+        markdown::Block::Code(_, code) => words.push(code.clone()),
+        markdown::Block::Rule => {}
+        markdown::Block::Table(rows) => {
+            words.extend(rows.iter().flatten().map(|cell| cell.text.clone()));
+        }
+    }
 }
 
 pub fn table(
@@ -229,6 +266,27 @@ mod tests {
             markdown::Block::Paragraph(text) => text,
             other => panic!("not a paragraph: {other:?}"),
         }
+    }
+
+    #[test]
+    fn one_line_names_each_mention_and_a_file_by_its_name() {
+        let mut blocks = crate::parse_message("<@56> In Korean please\n- one\n# Plan");
+        blocks.push(Block::Details {
+            summary: Vec::new(),
+            blocks: vec![Block::Attachment(crate::message::Attachment {
+                path: "/shared/notes.txt".into(),
+                snapshot: [0; 32],
+                name: "notes.txt".into(),
+                size: 3,
+                content_type: "text/plain".into(),
+            })],
+        });
+        assert_eq!(
+            one_line(&blocks, &roster()),
+            "@crosshash In Korean please • one Plan notes.txt"
+        );
+        let unheard = crate::parse_message("<@7> hi");
+        assert_eq!(one_line(&unheard, &Names::empty()), "@account-7 hi");
     }
 
     #[test]

@@ -13,7 +13,8 @@ picked, worded or asked back stays until chat takes the post; a refused post kee
 card says why. A sealed room takes only sealed posts, which Desk does not make: its card sends the
 reader to the thread (chat's `Sealing`).
 
-It re-reads `Asks` and `Saved` when a chat block touches them, room names from chat's `Channels`, names from
+Every message's words read through chat's `document` (`one_line`), a mention as its roster name,
+as chat and forge show it. It re-reads `Asks` and `Saved` when a chat block touches them, room names from chat's `Channels`, names from
 chat's roster and faces from identity. It changes no program: posting is chat's `PostMessage`, saving chat's `SaveMessage`.
 
 The push for each ask and the app badge are chat's notifier's (chat-view `notifier`), not this

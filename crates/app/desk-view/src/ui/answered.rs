@@ -95,11 +95,11 @@ pub(crate) fn list(
     scroll.children(list).children(more)
 }
 
-fn question(ask: &chat::MsgRow, names: Option<&Names>) -> String {
+fn question(ask: &chat::MsgRow, names: &Names) -> String {
     match (ask.deleted, chat::asking::read(&ask.blocks)) {
         (true, _) => words::DELETED.to_owned(),
         (false, Some(asked)) => asked.question,
-        (false, None) => crate::saved::said(&ask.blocks, names),
+        (false, None) => chat::document::one_line(&ask.blocks, names),
     }
 }
 
@@ -174,11 +174,11 @@ fn answer_row(
             .text_type(ladder.secondary)
             .line_clamp(2)
             .when(ask.deleted, |text| text.text_color(theme.muted))
-            .child(question(ask, names))
+            .child(question(ask, desk.names_heard()))
     });
     let said = match answer.answer.deleted {
         true => words::DELETED.to_owned(),
-        false => crate::saved::said(&answer.answer.blocks, names),
+        false => chat::document::one_line(&answer.answer.blocks, desk.names_heard()),
     };
     let reply = div()
         .text_type(ladder.secondary)

@@ -420,6 +420,14 @@ pub(crate) fn agent(names: &Names, principal: &Principal) -> bool {
     )
 }
 
+static NO_NAMES_HEARD_YET: Names = Names::empty();
+
+impl Desk {
+    pub(crate) fn names_heard(&self) -> &Names {
+        self.names.ready().unwrap_or(&NO_NAMES_HEARD_YET)
+    }
+}
+
 pub(crate) fn mention_token(principal: &Principal) -> String {
     match principal {
         Principal::Account(account) => format!("<@{account}>"),

@@ -177,14 +177,16 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
     let asked_in_a_reply = first.seq != root;
     let thread_name = (place.root.as_ref())
         .filter(|_| asked_in_a_reply)
-        .map(|row| row.text.lines().next().unwrap_or_default().to_owned());
+        .map(|row| {
+            chat::document::one_line(row.blocks.get(..1).unwrap_or_default(), desk.names_heard())
+        });
     let mut cards = Vec::new();
     for row in &place.asks {
         let Some((ask, after)) = asking::split(&row.blocks) else {
             continue;
         };
         let body = (after.iter())
-            .map(|block| crate::saved::said(std::slice::from_ref(block), desk.names.ready()))
+            .map(|block| chat::document::one_line(std::slice::from_ref(block), desk.names_heard()))
             .filter(|line| !line.is_empty())
             .collect();
         let answered = match held.range(..row.seq).next_back() {
@@ -195,7 +197,7 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
         };
         let in_reply_to = answered.map(|post| Quoted {
             author: name(&post.author),
-            lines: crate::saved::said(&post.blocks, desk.names.ready())
+            lines: chat::document::one_line(&post.blocks, desk.names_heard())
                 .lines()
                 .filter(|line| !line.trim().is_empty())
                 .take(QUOTED_LINES)
@@ -209,7 +211,7 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
                 from: reply.author.account().unwrap_or_default(),
                 author: name(&reply.author),
                 agent: agent(&reply.author),
-                text: reply.text.clone(),
+                text: chat::document::one_line(&reply.blocks, desk.names_heard()),
                 at: reply.time,
                 asks_back: reply.author == Principal::Account(me),
             })

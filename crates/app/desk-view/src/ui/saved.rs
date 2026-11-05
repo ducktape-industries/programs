@@ -163,7 +163,10 @@ fn saved_row(
         );
     let said = match message.deleted {
         true => words::DELETED.to_owned(),
-        false => crate::saved::said(&message.blocks, names),
+        false => chat::document::one_line(
+            &crate::saved::without_files(&message.blocks),
+            desk.names_heard(),
+        ),
     };
     let text = div()
         .text_type(ladder.secondary)
