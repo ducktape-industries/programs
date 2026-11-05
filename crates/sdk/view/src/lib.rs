@@ -149,6 +149,7 @@ pub struct Manifested {
     pub hosts: &'static [&'static str],
     pub group: &'static str,
     pub opens: &'static [&'static str],
+    pub height: Option<Rems>,
 }
 
 impl Manifested {
@@ -164,6 +165,7 @@ impl Manifested {
             hosts: V::HOSTS,
             group: V::GROUP,
             opens: V::OPENS,
+            height: V::WINDOW_HEIGHT,
         }
     }
 
@@ -179,6 +181,7 @@ impl Manifested {
             hosts: N::HOSTS,
             group: "",
             opens: &[],
+            height: None,
         }
     }
 
@@ -215,13 +218,17 @@ impl Manifested {
             len += self.opens[i].len() + 1;
             i += 1;
         }
+        len += 1;
+        if let Some(height) = self.height {
+            len += digits(px_at_root(height));
+        }
         len
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width, hosts, root, group, opens), at compile time: a window width
-    // under the min width, an icon that is not an asset path
+    // tint, width, hosts, root, group, opens, height), at compile time: a window
+    // width under the min width, a window height under 1 px, an icon that is not an asset path
     // ([`wire::manifest::is_icon`]) or a group on more than one line fails
     // the build.
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
@@ -233,6 +240,10 @@ impl Manifested {
         assert!(
             !matches!(self.width, Some(width) if px_at_root(width) < min_width),
             "WINDOW_WIDTH is at least MIN_WINDOW_WIDTH"
+        );
+        assert!(
+            !matches!(self.height, Some(height) if px_at_root(height) < 1),
+            "WINDOW_HEIGHT is at least 1 px at the root"
         );
         assert!(
             wire::manifest::is_icon(self.icon),
@@ -293,6 +304,10 @@ impl Manifested {
             at = put(&mut out, at, b",");
             i += 1;
         }
+        at = put(&mut out, at, b"\n");
+        if let Some(height) = self.height {
+            at = put_number(&mut out, at, px_at_root(height));
+        }
         assert!(at == N);
         out
     }
@@ -303,13 +318,13 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 14);
+const _: () = assert!(wire::manifest::LINES.len() == 15);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
 // [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`], [`View::HOSTS`],
-// [`View::GROUP`], [`View::OPENS`].
+// [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }
@@ -329,7 +344,7 @@ const fn px_at_root(size: Rems) -> u32 {
     let off_whole_px = (px - whole as f32).abs();
     assert!(
         off_whole_px < 0.01,
-        "a window width is a whole number of px at the root (design::rem(300.), not Rems(18.7))"
+        "a window size is a whole number of px at the root (design::rem(300.), not Rems(18.7))"
     );
     whole
 }

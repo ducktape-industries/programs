@@ -62,6 +62,7 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     const CAPABILITIES: &'static [crate::methods::Capability] = &[];
     const MIN_WINDOW_WIDTH: crate::Rems = crate::design::rem(480.);
     const WINDOW_WIDTH: Option<crate::Rems> = None;
+    const WINDOW_HEIGHT: Option<crate::Rems> = None;
     const HOSTS: &'static [&'static str] = &[];
     fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
         Self::default()

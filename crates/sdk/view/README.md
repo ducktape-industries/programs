@@ -605,13 +605,15 @@ default `Rems(30.)`: on a desk the app never lays it out narrower, never
 sizes a window holding it narrower unless the desk or screen itself is, and
 a narrower window scrolls it sideways; a touch screen seats the view at its
 own width whatever this says, so it is not lowered for phones),
-`WINDOW_WIDTH` (the width, in rems, a desk window holding it opens at, for a
-view that wants more room than the app's share of the desk:
-`Some(design::rem(1200.))`, never past the desk; `None` by default, the app's share;
-a window the person moved or sized stays as they left it, and a phone
-ignores it). Both are a whole number of px at `design::ROOT`
-(`design::rem(300.)`, not `Rems(18.7)`), `MIN_WINDOW_WIDTH` is at least 1 px and `WINDOW_WIDTH` never under
-it, or the view does not compile (`Manifested::bytes`, and its tests in
+`WINDOW_WIDTH` and `WINDOW_HEIGHT` (the size, in rems, of the view's own
+area in a desk window or a pop-out as it opens, the app's title bar and
+border around it: `Some(design::rem(420.))` by `Some(design::rem(780.))`
+for a phone-sized view, clipped to the desk or the screen; `None` by
+default, the app's share of the desk on that side; a window the person
+moved or sized stays as they left it, and a phone ignores both). All three
+are a whole number of px at `design::ROOT` (`design::rem(300.)`, not
+`Rems(18.7)`), `MIN_WINDOW_WIDTH` and `WINDOW_HEIGHT` are at least 1 px and
+`WINDOW_WIDTH` never under `MIN_WINDOW_WIDTH`, or the view does not compile (`Manifested::bytes`, and its tests in
 `src/tests.rs`),
 `new(window, cx)`, the state on
 first mount (`Default::default()` unless the view says otherwise), and
@@ -691,7 +693,9 @@ phone's Home tile that opens a page of them), or empty for none
 `OPENS` file extensions, each followed by a comma, or empty for none
 (`manifest::opens`, since level 24: the app opens a files link to a file
 with one of them in this view, handed the file's path as its `host.route`;
-lowercase letters and digits, or the build fails); the line list is
+lowercase letters and digits, or the build fails); then `WINDOW_HEIGHT` in
+px at `design::ROOT`, in decimal, or empty for none (`manifest::height`,
+since level 33); the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or

@@ -10,7 +10,7 @@ pub const MANIFEST_SECTION: &str = "ducktape.view.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved moves [`crate::WIRE_ID`] like any other shape.
-pub const LINES: [&str; 14] = [
+pub const LINES: [&str; 15] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -25,6 +25,7 @@ pub const LINES: [&str; 14] = [
     "root",
     "group",
     "opens",
+    "height",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -186,6 +187,10 @@ pub fn opens(text: &str) -> Vec<String> {
     }
 }
 
+pub fn height(text: &str) -> Option<u32> {
+    text.split('\n').nth(14).and_then(canonical_positive_pixels)
+}
+
 pub const fn is_extension(extension: &str) -> bool {
     let bytes = extension.as_bytes();
     let mut i = 0;
@@ -248,6 +253,11 @@ pub fn read_group(bytes: &[u8]) -> Option<String> {
 #[cfg(feature = "manifest")]
 pub fn read_opens(bytes: &[u8]) -> Vec<String> {
     manifest_section_text(bytes).map(opens).unwrap_or_default()
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_height(bytes: &[u8]) -> Option<u32> {
+    manifest_section_text(bytes).and_then(height)
 }
 
 #[cfg(feature = "manifest")]
@@ -630,6 +640,24 @@ mod tests {
         assert_eq!(group(&format!("{base}\nMon\u{7}itor")), None);
         assert!(Manifest::parse(&format!("{base}\nMonitor")).is_some());
         assert!(!is_group("two\nlines"));
+    }
+
+    #[test]
+    fn a_manifest_says_its_window_height_and_one_built_before_it_says_none() {
+        let base = "ducktape.view.manifest\nApp\n\n\n320\n33\n\n\nnone\n420\n\n13\n\n";
+        assert_eq!(height(&format!("{base}\n780")), Some(780));
+        assert_eq!(height(&format!("{base}grida,\n780")), Some(780));
+        assert_eq!(height(&format!("{base}\n")), None);
+        assert_eq!(height(base), None);
+        for unreadable in ["0", "780.0", "0780", "-780", " 780"] {
+            assert_eq!(
+                height(&format!("{base}\n{unreadable}")),
+                None,
+                "{unreadable}"
+            );
+        }
+        let manifest = Manifest::parse(&format!("{base}\n780")).unwrap();
+        assert_eq!((manifest.min_width, manifest.width), (320, Some(420)));
     }
 
     #[test]
