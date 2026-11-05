@@ -1,4 +1,4 @@
-//! Everything egress keeps: each registered service with its owner, admitted keys and endpoint, each unregistered name's last owner, which key serves which service, what its host offers and when it last signed `Serve`, each service's next turn in the election, every open request with
+//! Everything egress keeps: each registered service with its owner, who serves it and its endpoint, each unregistered name's last owner, which key serves which service, what its host offers and when it last signed `Serve`, each service's next turn in the election, every open request with
 //! its ticket, wait, expiry, node, the account it was sent as and the height a hand-off gave it
 //! its node, and an events request's stream.
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -7,7 +7,7 @@ use store::{Item, Kind, Map, Owned, Set};
 use ::program::Ticket;
 
 use crate::{
-    AccountNumber, Capability, Endpoint, NodeRow, RequestRow, Route, ServiceRow, StreamEnd,
+    AccountNumber, Capability, Endpoint, NodeRow, RequestRow, Route, Servers, ServiceRow, StreamEnd,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -62,6 +62,7 @@ pub const SERVED: Map<Vec<u8>, u64> = Map::new("served/");
 pub const ENDPOINTS: Map<String, Endpoint> = Map::new("endpoint/");
 pub const CAPABILITIES: Map<Vec<u8>, Vec<Capability>> = Map::new("capabilities/");
 pub const RESERVED_NODES: Map<String, Vec<Vec<u8>>> = Map::new("reserved-nodes/");
+pub const SERVERS: Map<String, Servers> = Map::new("servers/");
 pub const ELIGIBLE: Set<(String, u32, Vec<u8>)> = Set::new("eligible/");
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]

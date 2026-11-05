@@ -4,8 +4,8 @@ use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, Quer
 
 use crate::rules::{
     answer, assign, assigned, capabilities, end_stream, endpoint, events, expire, migrate, node,
-    nodes, offer, register, request, request_row, sender, serve, service, services, serving,
-    set_endpoint, unregister,
+    nodes, offer, register, request, request_row, sender, serve, servers, service, services,
+    serving, set_endpoint, set_servers, unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -57,6 +57,7 @@ impl Program for Egress {
             Query::Placed { id } => Ok(Reply::Placed(crate::routes::placed(ctx, id)?)),
             Query::Endpoint { service: name } => Ok(Reply::Endpoint(endpoint(ctx, &name)?)),
             Query::Capabilities { key } => Ok(Reply::Capabilities(capabilities(ctx, &key)?)),
+            Query::Servers { service: name } => Ok(Reply::Servers(servers(ctx, &name)?)),
         }
     }
 }
@@ -96,6 +97,10 @@ impl Awaiting for Egress {
                 service: name,
                 endpoint: set,
             } => set_endpoint(&ctx, name, set),
+            Op::Servers {
+                service: name,
+                servers: set,
+            } => set_servers(&ctx, name, set),
         }
     }
 }

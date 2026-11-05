@@ -4,7 +4,7 @@ use ::program::tools::{Described, Tool, example};
 
 use crate::{
     Answer, BlobId, Capability, Delivery, Endpoint, Event, Op, PageRequest, Query, Request, Route,
-    StreamEnd, http,
+    Servers, StreamEnd, http,
 };
 
 pub(crate) struct Ops;
@@ -58,15 +58,23 @@ impl Described for Ops {
             ),
             op(
                 "Assign",
-                "Set the keys admitted to serve a service, replacing its list: a non-empty list admits only the keys it names, and an empty one admits any key. A registered service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond.",
+                "Set the keys admitted to serve a service, replacing its list and its Servers: a non-empty list admits only the keys it names, and an empty one admits nobody. A registered service's owner, or whom its policy admits; the validators' vote for http, relay and crosspond.",
                 Op::Assign {
                     service: "pods".into(),
                     nodes: vec![key()],
                 },
             ),
             op(
+                "Servers",
+                "Choose who serves a service, replacing its Assign list: nobody (where Register starts it), anyone, or the keys whose identity account the ownership policy admits, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over. A retired or unknown policy is refused. The same write as Assign.",
+                Op::Servers {
+                    service: "pods".into(),
+                    servers: Servers::Policy(150),
+                },
+            ),
+            op(
                 "Serve",
-                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. Any key serves any service; a registered service with a non-empty Assign is elected only to the keys it names, and box-<key> only to that key, with nothing registered or assigned.",
+                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. Any key serves any service; a registered service is elected only to the keys its Servers or Assign admits, and box-<key> only to that key, with nothing registered or assigned.",
                 Op::Serve {
                     services: vec!["pods".into()],
                 },
@@ -221,4 +229,10 @@ pub(crate) fn endpoint() -> Query {
 
 pub(crate) fn capabilities() -> Query {
     Query::Capabilities { key: key() }
+}
+
+pub(crate) fn servers() -> Query {
+    Query::Servers {
+        service: "pods".into(),
+    }
 }

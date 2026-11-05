@@ -1,5 +1,5 @@
 //! What each op checks and writes: a service its owner registers and assigns (the access list on
-//! `services/<name>`), a key serving (any key, narrowed by a non-empty Assign and by its endpoint's needs, or the key a `box-<key>` name names), a program's call and the elected key's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
+//! `services/<name>`), a key serving (nobody, anyone or the keys of the accounts an ownership policy admits, or an Assign list, narrowed by its endpoint's needs, or the key a `box-<key>` name names), a program's call and the elected key's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
 //! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
@@ -10,13 +10,13 @@ use store::{Listing, PageRequest, PageResponse};
 
 use crate::state::{
     ASSIGNED, CAPABILITIES, COUNT, EARLY, ELECTED, ELIGIBLE, ENDPOINTS, EXPIRIES, Ending, HANDED,
-    NODES, REQUESTS, RESERVED_NODES, RETIRED, SENDERS, SERVED, SERVICES, SERVING, STREAMS, Stored,
-    Stream,
+    NODES, REQUESTS, RESERVED_NODES, RETIRED, SENDERS, SERVED, SERVERS, SERVICES, SERVING, STREAMS,
+    Stored, Stream,
 };
 use crate::{
     AccountNumber, Answer, CROSSPOND, Capability, DEFAULT_WAIT, Delivery, Endpoint, Event, HTTP,
-    NodeRow, Op, PROGRAM, RELAY, RESERVED, RegisteredService, Request, RequestRow, ServiceRow,
-    StreamEnd, box_key, box_service, http, names_a_key,
+    NodeRow, Op, PROGRAM, RELAY, RESERVED, RegisteredService, Request, RequestRow, Servers,
+    ServiceRow, StreamEnd, box_key, box_service, http, names_a_key,
 };
 
 fn service_name(service: &str) -> Result<(), Error> {
@@ -72,6 +72,7 @@ pub(crate) fn register(ctx: &ExecCtx, name: String) -> Result<(), Error> {
         registered: ctx.env().height,
     };
     SERVICES.put(ctx, &name, &row);
+    SERVERS.put(ctx, &name, &Servers::Nobody);
     RETIRED.remove(ctx, &name);
     Ok(())
 }
@@ -88,6 +89,7 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     SERVICES.remove(ctx, &name);
     crate::state::ROUTES.remove(ctx, &name);
     crate::state::UNLABELLED.remove(ctx, &name);
+    SERVERS.remove(ctx, &name);
     ENDPOINTS.remove(ctx, &name);
     ELECTED.remove(ctx, &name);
     Ok(())
@@ -138,8 +140,13 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         registered(ctx, service)?;
     }
     Ok(match op {
-        Op::Assign { service, .. } if RESERVED.contains(&service.as_str()) => Vec::new(),
+        Op::Assign { service, .. } | Op::Servers { service, .. }
+            if RESERVED.contains(&service.as_str()) =>
+        {
+            Vec::new()
+        }
         Op::Assign { service, .. }
+        | Op::Servers { service, .. }
         | Op::Unregister { service }
         | Op::Route { service, .. }
         | Op::Endpoint { service, .. } => vec![Need::write(service_key(service))],
@@ -196,22 +203,88 @@ fn answered(ctx: &QueryCtx, row: ServiceRow) -> Result<RegisteredService, Error>
 pub(crate) fn assign(ctx: &ExecCtx, name: String, mut nodes: Vec<Vec<u8>>) -> Result<(), Error> {
     nodes.sort();
     nodes.dedup();
-    if RESERVED.contains(&name.as_str()) {
-        if ctx.env().authority().is_err() {
-            return Err(unauthorized(format!(
-                "{name} is egress's own service: only the validators' vote assigns its keys"
-            )));
-        }
-        match nodes.is_empty() {
-            true => RESERVED_NODES.remove(ctx, &name),
-            false => RESERVED_NODES.put(ctx, &name, &nodes),
-        }
+    let closed = nodes.is_empty();
+    keys_of(ctx, &name, nodes)?;
+    match closed {
+        true => SERVERS.put(ctx, &name, &Servers::Nobody),
+        false => SERVERS.remove(ctx, &name),
+    }
+    Ok(())
+}
+
+pub(crate) fn set_servers(ctx: &ExecCtx, name: String, servers: Servers) -> Result<(), Error> {
+    if let Servers::Policy(policy) = &servers {
+        live_policy(ctx, *policy)?;
+    }
+    keys_of(ctx, &name, Vec::new())?;
+    SERVERS.put(ctx, &name, &servers);
+    Ok(())
+}
+
+fn keys_of(ctx: &ExecCtx, name: &str, nodes: Vec<Vec<u8>>) -> Result<(), Error> {
+    let name = name.to_owned();
+    if !RESERVED.contains(&name.as_str()) {
+        let mut row = registered(ctx, &name)?;
+        row.nodes = nodes;
+        SERVICES.put(ctx, &name, &row);
         return Ok(());
     }
-    let mut row = registered(ctx, &name)?;
-    row.nodes = nodes;
-    SERVICES.put(ctx, &name, &row);
+    if ctx.env().authority().is_err() {
+        return Err(unauthorized(format!(
+            "{name} is egress's own service: only the validators' vote chooses who serves it"
+        )));
+    }
+    match nodes.is_empty() {
+        true => RESERVED_NODES.remove(ctx, &name),
+        false => RESERVED_NODES.put(ctx, &name, &nodes),
+    }
     Ok(())
+}
+
+fn live_policy(ctx: &QueryCtx, id: ownership::PolicyId) -> Result<(), Error> {
+    let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ownership::Query::Policy { id };
+    match ctx.query::<ownership::Query, ownership::Reply>(guardian, &asked)? {
+        ownership::Reply::Policy(Some(policy)) if !policy.retired => Ok(()),
+        _ => Err(not_found(format!("no live ownership policy {id}"))),
+    }
+}
+
+fn admitted(ctx: &QueryCtx, policy: ownership::PolicyId, key: &[u8]) -> Result<bool, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity::Query::OfKey { key: key.to_vec() };
+    let account = match ctx.query::<identity::Query, identity::Reply>(identity, &asked) {
+        Ok(identity::Reply::Number(Some(account))) => account,
+        _ => return Ok(false),
+    };
+    let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ownership::Query::Admits { policy, account };
+    match ctx.query::<ownership::Query, ownership::Reply>(guardian, &asked)? {
+        ownership::Reply::Admits(admits) => Ok(admits),
+        _ => Err(invalid("ownership answers Admits with Admits")),
+    }
+}
+
+fn servers_of(
+    ctx: &QueryCtx,
+    service: &str,
+    admitted: &[Vec<u8>],
+) -> Result<Option<Servers>, Error> {
+    if let Some(servers) = SERVERS.get(ctx, &service.to_owned())? {
+        return Ok(Some(servers));
+    }
+    Ok(match (admitted.is_empty(), RESERVED.contains(&service)) {
+        (false, _) => None,
+        (true, true) => Some(Servers::Anyone),
+        (true, false) => Some(Servers::Nobody),
+    })
+}
+
+pub(crate) fn servers(ctx: &QueryCtx, name: &str) -> Result<Option<Servers>, Error> {
+    if !RESERVED.contains(&name) {
+        registered(ctx, name)?;
+    }
+    Ok(Eligible::of(ctx, name)?.servers)
 }
 
 pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Error> {
@@ -392,6 +465,8 @@ struct Eligible {
     service: String,
     boxed: Option<Vec<u8>>,
     admitted: Vec<Vec<u8>>,
+    servers: Option<Servers>,
+    listed: bool,
     needs: Vec<Capability>,
 }
 
@@ -408,10 +483,14 @@ impl Eligible {
         let needs = endpoint(ctx, &service)?
             .map(|endpoint| endpoint.needs)
             .unwrap_or_default();
+        let servers = servers_of(ctx, &service, &admitted)?;
+        let listed = servers.is_none();
         Ok(Eligible {
             boxed: box_key(&service),
             service,
             admitted,
+            servers,
+            listed,
             needs,
         })
     }
@@ -424,8 +503,17 @@ impl Eligible {
         if let Some(boxed) = &self.boxed {
             return Ok(boxed == key);
         }
-        let listed = self.admitted.is_empty() || self.admitted.contains(key);
-        Ok(listed && covers(ctx, key, &self.needs)?)
+        if !covers(ctx, key, &self.needs)? {
+            return Ok(false);
+        }
+        if self.listed {
+            return Ok(self.admitted.contains(key));
+        }
+        match &self.servers {
+            Some(Servers::Anyone) => Ok(true),
+            Some(Servers::Policy(policy)) => admitted(ctx, *policy, key),
+            Some(Servers::Nobody) | None => Ok(false),
+        }
     }
 
     fn listed_page(
@@ -523,7 +611,7 @@ pub(crate) fn serving(
 ) -> Result<PageResponse<Vec<u8>>, Error> {
     let eligible = Eligible::of(ctx, service)?;
     let listing = page.listing(ctx, SERVING.key(&eligible.service))?;
-    if eligible.boxed.is_none() && !eligible.admitted.is_empty() {
+    if eligible.boxed.is_none() && eligible.listed {
         return eligible.listed_page(ctx, &listing);
     }
     let page = SERVING.page_of(ctx, &eligible.service, &listing)?;
@@ -556,14 +644,37 @@ fn elected(ctx: &ExecCtx, service: &str) -> Result<Option<Vec<u8>>, Error> {
         return Ok(eligible.serves(ctx, boxed).then(|| boxed.clone()));
     }
     let last = ELECTED.get(ctx, &eligible.service)?;
-    let picked = match eligible.admitted.is_empty() {
-        true => eligible.next_open(ctx, last.as_ref())?,
-        false => eligible.next_listed(ctx, last.as_ref())?,
+    let picked = match &eligible.servers {
+        _ if eligible.listed => eligible.next_listed(ctx, last.as_ref())?,
+        Some(Servers::Anyone) => eligible.next_open(ctx, last.as_ref())?,
+        Some(Servers::Policy(policy)) => next_admitted(ctx, &eligible, *policy, last.as_ref())?,
+        Some(Servers::Nobody) | None => None,
     };
     if let Some(key) = &picked {
         ELECTED.put(ctx, &eligible.service, key);
     }
     Ok(picked)
+}
+
+fn next_admitted(
+    ctx: &QueryCtx,
+    eligible: &Eligible,
+    policy: ownership::PolicyId,
+    last: Option<&Vec<u8>>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let Some(first) = eligible.next_open(ctx, last)? else {
+        return Ok(None);
+    };
+    let mut key = first.clone();
+    loop {
+        if admitted(ctx, policy, &key)? {
+            return Ok(Some(key));
+        }
+        key = match eligible.next_open(ctx, Some(&key))? {
+            Some(next) if next != first => next,
+            _ => return Ok(None),
+        };
+    }
 }
 
 fn evict(ctx: &ExecCtx, node: &[u8], service: &str) -> Result<(), Error> {

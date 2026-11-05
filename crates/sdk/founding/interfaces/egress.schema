@@ -590,6 +590,11 @@
               12,
               "Endpoint",
               "Op__Endpoint"
+            ],
+            [
+              13,
+              "Servers",
+              "Op__Servers"
             ]
           ]
         }
@@ -813,6 +818,25 @@
       }
     ],
     [
+      "Op__Servers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "servers",
+                "Servers"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Unregister",
       {
         "struct": {
@@ -942,6 +966,26 @@
               1,
               "Some",
               "Route"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Servers>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Servers"
             ]
           ]
         }
@@ -1236,6 +1280,11 @@
               12,
               "ServingPage",
               "Query__ServingPage"
+            ],
+            [
+              13,
+              "Servers",
+              "Query__Servers"
             ]
           ]
         }
@@ -1370,6 +1419,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Servers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
               ]
             ]
           }
@@ -1537,6 +1601,11 @@
               12,
               "ServingPage",
               "Reply__ServingPage"
+            ],
+            [
+              13,
+              "Servers",
+              "Reply__Servers"
             ]
           ]
         }
@@ -1645,6 +1714,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Servers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Servers>"
             ]
           }
         }
@@ -1908,6 +1989,59 @@
     ],
     [
       "Selector__Provider",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Servers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Nobody",
+              "Servers__Nobody"
+            ],
+            [
+              1,
+              "Anyone",
+              "Servers__Anyone"
+            ],
+            [
+              2,
+              "Policy",
+              "Servers__Policy"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Servers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Servers__Nobody",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Servers__Policy",
       {
         "struct": {
           "fields": {
