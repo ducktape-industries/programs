@@ -417,6 +417,61 @@ fn post_continuation_updates_cached_message_and_clears_in_both_shells() {
 }
 
 #[test]
+fn a_block_that_moves_no_work_draws_nothing() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let block = std::rc::Rc::new(std::cell::Cell::new(1));
+    let height = block.clone();
+    let standing = cx.host().stand::<harness::Harness>();
+    let _ = cx.host().stand::<::chat::Chat>();
+    cx.host().handle::<Ask<harness::Harness>>(move |query| {
+        if let harness::Query::PostFacts { .. } = query {
+            return Ok(harness::Reply::PostFacts(harness::PageResponse {
+                height: height.get(),
+                items: vec![],
+                next: None,
+            }));
+        }
+        let preparing = harness::PostedWork {
+            message: None,
+            activity: harness::Activity {
+                conversation: 41,
+                agent: 8,
+                place: harness::Place::Channel {
+                    channel: "general".into(),
+                },
+                state: harness::ActivityState::Preparing,
+                text: String::new(),
+                tools: harness::PageResponse {
+                    height: height.get(),
+                    next: None,
+                    items: vec![],
+                },
+            },
+        };
+        Ok(harness::Reply::PostedWork(harness::PageResponse {
+            height: height.get(),
+            items: vec![preparing],
+            next: None,
+        }))
+    });
+    let _view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    assert!(standing.standing() > 0);
+    let renders = cx.renders();
+    block.set(2);
+    standing.moved();
+    cx.run_until_parked();
+    assert_eq!(
+        cx.renders(),
+        renders,
+        "the same work read a block later drew again"
+    );
+}
+
+#[test]
 fn quiet_agents_share_one_row_that_names_them_in_both_shells() {
     for phone in [false, true] {
         let mut cx = TestAppContext::new();
