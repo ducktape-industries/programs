@@ -12,7 +12,6 @@ pub(crate) mod filters;
 pub(crate) mod find;
 pub(crate) mod folded;
 pub(crate) mod join;
-pub(crate) mod keys;
 pub(crate) mod link_card;
 pub mod menu;
 pub mod message;
@@ -110,30 +109,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
     let screen = with_create(chat, screen, cx, &theme, ladder);
     let screen = with_dm_pick(chat, screen, cx, &theme, ladder);
     let screen = with_browse(chat, screen, cx, &theme, ladder);
-    let screen = with_adding(chat, screen, cx, &theme, ladder);
-    with_key_ask(chat, screen, cx, &theme, ladder)
-}
-
-fn with_key_ask(
-    chat: &Chat,
-    screen: AnyElement,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
-        chat.cancel_key_ask();
-        cx.notify();
-    });
-    let card = keys::dialog(chat, cx, theme, ladder);
-    modal_overlay("chat-key-overlay", words::ASK_SECRET, screen, card)
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(dialogs::INSET)
-        .backdrop(hsla(0., 0., 0., 0.55))
-        .on_dismiss(dismiss)
-        .into_any_element()
+    with_adding(chat, screen, cx, &theme, ladder)
 }
 
 fn with_adding(

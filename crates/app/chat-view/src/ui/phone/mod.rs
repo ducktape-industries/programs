@@ -27,8 +27,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
     let page = page(chat);
-    let sheet = crate::ui::keys::sheet(chat, cx, &theme, ladder)
-        .or_else(|| crate::ui::emoji_add::sheet(chat, cx, &theme, ladder))
+    let sheet = crate::ui::emoji_add::sheet(chat, cx, &theme, ladder)
         .or_else(|| actions::sheet(chat, cx, &theme, ladder))
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
         .or_else(|| picker::sheet(chat, cx, &theme, ladder))

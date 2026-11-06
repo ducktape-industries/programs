@@ -40,7 +40,6 @@ mod held;
 mod history;
 mod in_channel;
 mod joining;
-mod keys;
 mod latest;
 mod link_reads;
 mod measure;

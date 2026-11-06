@@ -667,7 +667,6 @@ dependencies = [
  "canvas-files",
  "chat",
  "criterion",
- "delivery",
  "ducklink",
  "emojis",
  "files",
@@ -1733,18 +1732,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bef552e6f588e446098f6ba40d89ac146c8c7b64aade83c051ee00bb5d2bc18d"
 dependencies = [
  "uuid",
-]
-
-[[package]]
-name = "delivery"
-version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=a101daa499a81caff9441fe32f97e1bf937fb500#a101daa499a81caff9441fe32f97e1bf937fb500"
-dependencies = [
- "base64 0.22.1",
- "chacha20poly1305",
- "hkdf",
- "sha2 0.10.9",
- "x25519-dalek",
 ]
 
 [[package]]

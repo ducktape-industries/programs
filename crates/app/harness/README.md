@@ -822,10 +822,9 @@ conversation.
 ### Asking a model through a sealed gateway
 
 A conversation kept outside harness may ask a model without any node reading its words. A sealed
-gateway is an egress service that opens a turn sealed to its key (an age v1 file, core `delivery`,
-prefixed by its stanza's 32-byte one-time public share), asks its model on the accounts it holds,
-and seals the answer as an age file to the one-time recipient the turn names (model-wire
-`SealedTurn`, `SEALED_TURN`; [key delivery](../../../docs/key-delivery.md)).
+gateway is an egress service that opens a turn sealed to its key (core `node-seal`: a one-time
+X25519 key and ChaCha20-Poly1305), asks its model on the accounts it holds, and seals the answer
+to the one-time key the turn names (model-wire `SealedTurn`, `SEALED_TURN`).
 `SetGateway { name, service, key, model }` names one, `model` being the model a turn through it
 names: the validators' vote, or an account holding the name harness runs under (programs
 `Owner`), as for `SetContext`, since a person's device seals its words to the key a gateway names;

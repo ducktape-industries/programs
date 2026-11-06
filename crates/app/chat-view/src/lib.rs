@@ -50,8 +50,6 @@ mod folds;
 mod joining;
 #[cfg(not(feature = "notifier"))]
 mod kept;
-#[cfg(not(feature = "notifier"))]
-mod keys;
 mod links;
 #[cfg(not(feature = "notifier"))]
 mod listing;
@@ -205,7 +203,6 @@ impl Render for Chat {
         self.settle_quotes(cx);
         self.settle_previews(cx);
         self.settle_code_cards(cx);
-        self.settle_keys(cx);
         self.settle_canvas_cards(cx);
         self.stand_post_facts(cx);
         // names land async: the frame is the one place that sees each

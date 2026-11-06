@@ -640,8 +640,6 @@ pub fn composer(
             ..
         }
     );
-    let secrets =
-        matches!(target, Target::Post { thread: None, .. }) && !chat.sealed(target.channel());
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,
         Target::Post {
@@ -658,7 +656,6 @@ pub fn composer(
         cancel,
         editable,
         offers_channel,
-        secrets,
         &choices,
         chat.layout.pane,
         chat.layout.rem,

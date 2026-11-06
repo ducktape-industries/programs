@@ -567,7 +567,7 @@ impl Draft {
         choices: &[MentionChoice],
     ) -> (Vec<wire::WidgetCommand>, Outcome) {
         // the view's to do: the host's picker, its clipboard, a file let go
-        if tag == "attach" || tag == "secret" || tag == "paste" || tag.starts_with("remove:") {
+        if tag == "attach" || tag == "paste" || tag.starts_with("remove:") {
             return (Vec::new(), Outcome::Action(tag.to_owned()));
         }
         let picked = self.field.selection();

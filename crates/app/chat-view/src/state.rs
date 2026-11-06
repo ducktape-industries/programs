@@ -62,8 +62,6 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) code_cards: crate::code_cards::CodeCards,
     #[serde(skip)]
-    pub(crate) keys: crate::keys::Keys,
-    #[serde(skip)]
     pub(crate) canvas_cards: crate::canvas_cards::CanvasCards,
     #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
@@ -367,7 +365,7 @@ impl Chat {
         if self.enlarged.take().is_some() {
             return;
         }
-        if self.adding.take().is_some() || self.keys.ask.take().is_some() {
+        if self.adding.take().is_some() {
             return;
         }
         if std::mem::take(&mut self.folds.settings) {

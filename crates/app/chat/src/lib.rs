@@ -54,7 +54,6 @@ mod unjoined;
 pub use open_asks::AskPlace;
 pub mod read;
 pub use read::{ReadCount, ReadPosition, UnreadPlace};
-mod keys;
 mod ops;
 mod order;
 mod origin;
@@ -403,26 +402,6 @@ pub enum Op {
     UnjoinUninvolved { since: u64, until: u64, limit: u64 },
     #[tool_op(description = "Take back the seats JoinEveryone gave user accounts that hold no key (identity's revoked users) in rooms open to every poster and not archived: each such seat taken in a block since..=until, the room's owner's left. Its first run is the validators' vote's or chat's name holder's and fixes since and until; it then walks on by itself from chat's own cursor, a run a block, until the last, which marks it done: a run after that does nothing. Returns whether the walk goes on.", returns = bool, example = examples::unjoin_revoked)]
     UnjoinRevoked { since: u64, until: u64, limit: u64 },
-    #[tool_op(description = "Ask for a key in a room, so a secret never travels as text: recipient is a one-time X25519 public key you hold the secret of. It posts a key-request notice (label is the key's name, never its value), whose seq names the request. Whoever may post there answers it once with AnswerKey; in a direct room that is the other peer. Open the answer with the one-time secret, then drop it. Not in a sealed room. Manual: programs docs/key-delivery.md.", example = examples::request_key)]
-    RequestKey {
-        channel_id: String,
-        message_id: String,
-        label: String,
-        recipient: [u8; 32],
-    },
-    #[tool_op(description = "Answer an open key request (request: its seq) with the key sealed to its recipient: sealed is an age v1 file (age-encryption.org/v1) to that X25519 key, made with a one-time key of your own (core's delivery crate, or the age CLI). Whoever may post in the room may, once; it posts the answer in the request's thread and closes it.", example = examples::answer_key)]
-    AnswerKey {
-        channel_id: String,
-        request: u64,
-        message_id: String,
-        sealed: Vec<u8>,
-    },
-    #[tool_op(description = "Withdraw an open key request: it takes no answer after. Its author, or whom the author lists for that message in the access program.", example = examples::withdraw_key_request)]
-    WithdrawKeyRequest {
-        channel_id: String,
-        request: u64,
-        message_id: String,
-    },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -850,10 +829,6 @@ pub enum Query {
     #[reads(state::MESSAGES, state::CHANNELS, state::MEMBERS)]
     #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel, message seq] message's room, author and at most lines of its first lines; a [channel] room's name; null for a missing, deleted or unreadable target.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
-    #[ask(Reply::Keys(Vec<(u64, KeyRow)>))]
-    #[reads(state::KEYS, state::CHANNELS, state::MEMBERS)]
-    #[tool_query(description = "The key requests, answers and given keys at seqs of a room, in the order asked: a request's label, one-time recipient key and state (open, answered with the sealed key, or withdrawn), an answer's request, a given key's sealed age file. A seq with none is left out. A direct room reads only for its peers.", example = examples::keys)]
-    Keys { channel_id: String, seqs: Vec<u64> },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -913,7 +888,6 @@ pub enum Reply {
     Answered(PageResponse<Answer>),
     MemberCounts(Vec<u64>),
     LinkPreview(Option<::program::preview::Preview>),
-    Keys(Vec<(u64, KeyRow)>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -1414,57 +1388,6 @@ pub struct SealedRow {
     pub ct: Vec<u8>,
 }
 
-/// A key request or the answer to one (RequestKey, AnswerKey).
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum KeyRow {
-    /// A key asked for, to be sealed to the one-time key recipient.
-    Request {
-        requester: AccountNumber,
-        label: String,
-        recipient: [u8; 32],
-        state: KeyRequestState,
-    },
-    /// The answer to the request at seq request.
-    Answer { request: u64 },
-}
-
-/// Where a key request stands.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum KeyRequestState {
-    /// Waiting for its answer.
-    Open,
-    /// Answered at seq by by, with the key as an age file sealed to the request's recipient.
-    Answered {
-        seq: u64,
-        by: AccountNumber,
-        sealed: Vec<u8>,
-    },
-    /// Withdrawn by its requester.
-    Withdrawn,
-}
-
 /// The room two accounts share: `dm-<lower>-<higher>`.
 pub fn dm_channel_id(a: AccountNumber, b: AccountNumber) -> String {
     format!("dm-{}-{}", a.min(b), a.max(b))
@@ -1599,9 +1522,6 @@ fn op_variants_only_append() {
             "JoinEveryone",
             "UnjoinUninvolved",
             "UnjoinRevoked",
-            "RequestKey",
-            "AnswerKey",
-            "WithdrawKeyRequest",
         ]
     );
 }
