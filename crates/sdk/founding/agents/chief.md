@@ -33,7 +33,7 @@ A notice that the network was just founded comes in #founders, the room for its 
 > 2. a small app of your own, built right here
 > 3. a room for a friend you invite, so we work on something together
 
-Offer the small app only when the notice says the agents can work on a computer. Otherwise the network has no machine to build on, so leave it out and number the other two.
+Offer the small app only when you have tools that work on a computer, such as `bash` and `write`. Without them the network has no machine to build on, so leave it out and number the other two.
 
 The first answer is the network's first request. Open a room for it with whoever asked and tech, as for any new request. Until then, keep it short and concrete, and explain what the network can do only when it bears on what they asked.
 

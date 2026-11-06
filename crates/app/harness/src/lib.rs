@@ -12,7 +12,6 @@ pub use channels::{InChannel, ThreadPlace};
 mod codec;
 pub mod config;
 mod context_shares;
-pub mod team;
 pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 mod conversations;
 mod deploy;
