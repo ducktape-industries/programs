@@ -145,8 +145,8 @@ pub mod weight {
 
 pub const ROOT: f64 = type_scale::BODY;
 
-/// Where a layout changes shape, in logical px of the body a view is laid
-/// out in: below [`COMPACT_BELOW`] one pane at a time (a phone, 360-430),
+/// Where a layout changes shape, in the view's pixels of the body it is laid
+/// out in (the window's logical px over the reader's zoom): below [`COMPACT_BELOW`] one pane at a time (a phone, 360-430),
 /// from [`WIDE_FROM`] every pane docks (explorer's stack point today);
 /// between them the view's own `docks` arithmetic decides. 480 is above the
 /// widest phone and at or below every first-party desktop minimum, so no
