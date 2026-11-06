@@ -23,7 +23,7 @@ forge = { path = "../forge" }
 actions = { path = "../actions" }
 chat = { path = "../chat" }
 harness = { path = "../harness" }
-forge-review-chat = { path = "../forge-review-chat" }
+forge-chat = { path = "../forge-chat" }
 identity = { path = "../../system/identity" }
 abi.workspace = true
 # mints the `duck://<chain>/chat/<room>/<seq>` link a release's post opens

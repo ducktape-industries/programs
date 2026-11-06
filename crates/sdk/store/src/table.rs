@@ -24,6 +24,7 @@ pub struct Map<K, V> {
 pub trait Row {
     type Value: BorshSerialize + BorshDeserialize;
     const KIND: Option<&'static str>;
+    const READS_A_LONGER_ROW: bool = false;
 }
 
 impl<V: BorshSerialize + BorshDeserialize> Row for V {
@@ -45,6 +46,15 @@ pub struct Owned<T, K = T>(PhantomData<fn() -> (T, K)>);
 impl<T: BorshSerialize + BorshDeserialize, K: Kind> Row for Owned<T, K> {
     type Value = T;
     const KIND: Option<&'static str> = Some(K::KIND);
+}
+
+/// A row type that dropped fields from its end: an older, longer row reads, its tail unread.
+pub struct Shrunk<R>(PhantomData<fn() -> R>);
+
+impl<R: Row> Row for Shrunk<R> {
+    type Value = R::Value;
+    const KIND: Option<&'static str> = R::KIND;
+    const READS_A_LONGER_ROW: bool = true;
 }
 
 impl<K: KeyCodec, V: Row> Map<K, V> {
@@ -95,7 +105,7 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
     pub fn get(&self, ctx: &QueryCtx, key: &K) -> Result<Option<V::Value>, Error> {
         let bytes = self.key(key);
         ctx.get(&bytes)
-            .map(|value| decode_value(self.prefix, &bytes, &value))
+            .map(|value| decode_value::<V>(self.prefix, &bytes, &value))
             .transpose()
     }
 
@@ -121,7 +131,7 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
             .into_iter()
             .map(|entry| {
                 let key = decode_key(self.prefix, &entry.key)?;
-                let value = decode_value(self.prefix, &entry.key, &entry.value)?;
+                let value = decode_value::<V>(self.prefix, &entry.key, &entry.value)?;
                 Ok((key, value))
             })
             .collect()
@@ -168,7 +178,7 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
             .into_iter()
             .map(|entry| {
                 let key = decode_key(self.prefix, &entry.key)?;
-                let value = decode_value(self.prefix, &entry.key, &entry.value)?;
+                let value = decode_value::<V>(self.prefix, &entry.key, &entry.value)?;
                 Ok((entry.key, (key, value)))
             })
             .collect::<Result<Vec<_>, Error>>()?;
@@ -323,7 +333,7 @@ impl<T: Row> Item<T> {
     /// The value, if one was put.
     pub fn get(&self, ctx: &QueryCtx) -> Result<Option<T::Value>, Error> {
         ctx.get(self.key)
-            .map(|value| decode_value(self.key, b"", &value))
+            .map(|value| decode_value::<T>(self.key, b"", &value))
             .transpose()
     }
 
@@ -365,7 +375,11 @@ fn decode_key<K: KeyCodec>(table: &str, raw: &[u8]) -> Result<K, Error> {
     }
 }
 
-fn decode_value<V: BorshDeserialize>(table: &str, key: &[u8], value: &[u8]) -> Result<V, Error> {
+fn decode_value<V: Row>(table: &str, key: &[u8], value: &[u8]) -> Result<V::Value, Error> {
+    if V::READS_A_LONGER_ROW {
+        let mut unread = value;
+        return V::Value::deserialize(&mut unread).map_err(|fault| corrupt(table, key, fault));
+    }
     borsh::from_slice(value).map_err(|fault| corrupt(table, key, fault))
 }
 
@@ -382,6 +396,24 @@ mod tests {
     const PAIRS: Map<(u64, String), u8> = Map::new("p/");
     const SEEN: Set<Vec<u8>> = Set::new("s/");
     const NEXT: Item<u64> = Item::new("next");
+
+    const LONGER: Map<u64, (u64, String)> = Map::new("shrunk/");
+    const SHRUNK: Map<u64, Shrunk<u64>> = Map::new("shrunk/");
+    const STRICT: Map<u64, u64> = Map::new("shrunk/");
+
+    #[test]
+    fn a_shrunk_table_reads_a_row_a_longer_shape_wrote_where_a_plain_one_refuses_it() {
+        let ctx = exec();
+        LONGER.put(&ctx, &1, &(7, "dropped".into()));
+        assert_eq!(SHRUNK.get(&ctx, &1).unwrap(), Some(7));
+        assert!(STRICT.get(&ctx, &1).is_err());
+        SHRUNK.put(&ctx, &2, &8);
+        assert_eq!(
+            STRICT.get(&ctx, &2).unwrap(),
+            Some(8),
+            "what it writes is the row type alone"
+        );
+    }
 
     #[test]
     fn tables_round_trip_scan_in_key_order_and_refuse_corrupt_rows() {

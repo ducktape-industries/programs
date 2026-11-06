@@ -1,4 +1,4 @@
-//! forge-review-chat on a MockChain beside chat, ownership and a forge that answers `Change`: a
+//! forge-chat on a MockChain beside chat, ownership and a forge that answers `Change`: a
 //! change from a branch a rule matches tells each event in its room and nothing else does, only
 //! forge tells it events, and the rules are their first writer's.
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Principal, Program, QueryCtx, code};
@@ -7,6 +7,8 @@ use forge::{Change, ChangeState, ReviewCounts, Revision, Verdict, Watched};
 use store::{Item, PageRequest, PageResponse};
 
 use crate::*;
+
+mod own;
 
 const ADA: &[u8] = b"ada-key";
 const ADA_ACCOUNT: u64 = 11;
@@ -33,27 +35,70 @@ impl Program for Forge {
     }
 
     fn query(_: &QueryCtx, query: forge::Query) -> Result<forge::Reply, Error> {
-        let forge::Query::Change { repo, n, .. } = query else {
-            return Err(Error::new(
-                code::UNSUPPORTED,
-                "this forge answers Change only",
-            ));
-        };
-        Ok(forge::Reply::Change {
-            height: 1,
-            change: change(&repo, n),
-            source_head: None,
-            target_head: None,
-            reviews: PageResponse {
+        match query {
+            forge::Query::Change { repo, n, .. } => Ok(forge::Reply::Change {
                 height: 1,
-                items: Vec::new(),
-                next: None,
-            },
-        })
+                change: change(&repo, n),
+                source_head: None,
+                target_head: None,
+                reviews: PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: None,
+                },
+            }),
+            forge::Query::Repo { repo } => Ok(forge::Reply::Repo {
+                height: 1,
+                repo: forge::RepoInfo {
+                    name: repo,
+                    repo: forge::Repo {
+                        hash: ::program::HashKind::Sha1,
+                        owner: Principal::Account(BO_ACCOUNT),
+                        settings: forge::Settings::default(),
+                        refs_count: 0,
+                        last_activity: 0,
+                    },
+                },
+                bounds: forge::Bounds {
+                    max_objects: 0,
+                    max_delta_depth: 0,
+                    max_object_size: 0,
+                    push_walk: 0,
+                    fetch_walk: 0,
+                    merge_cost: 0,
+                    page_size: 0,
+                    log_walk: 0,
+                    tree_walk: 0,
+                    diff_bytes: 0,
+                    blob_bytes: 0,
+                    record_bytes: 0,
+                },
+            }),
+            forge::Query::Review { id, .. } => Ok(forge::Reply::Review {
+                height: 1,
+                review: forge::Review {
+                    id,
+                    author: Principal::Account(BO_ACCOUNT),
+                    height: 1,
+                    time: 0,
+                    draft: forge::ReviewDraft {
+                        commit_oid: "1".repeat(40),
+                        base_oid: None,
+                        verdict: Verdict::RequestChanges,
+                        body: "fix it".into(),
+                        comments: Vec::new(),
+                    },
+                },
+            }),
+            _ => Err(Error::new(
+                code::UNSUPPORTED,
+                "this forge answers Change, Repo and Review only",
+            )),
+        }
     }
 }
 
-fn change(repo: &str, n: u64) -> Change {
+fn change(_repo: &str, n: u64) -> Change {
     Change {
         n,
         from: branch("j-7/teach"),
@@ -62,7 +107,10 @@ fn change(repo: &str, n: u64) -> Change {
         body: String::new(),
         author: Principal::Account(ADA_ACCOUNT),
         state: ChangeState::Open,
-        reviewers: Vec::new(),
+        reviewers: match n {
+            5 => vec![Principal::Account(BO_ACCOUNT)],
+            _ => Vec::new(),
+        },
         created_height: 1,
         updated_height: 1,
         created_time: 0,
@@ -74,8 +122,6 @@ fn change(repo: &str, n: u64) -> Change {
         closed_by: None,
         merged_by: None,
         merged_heads: None,
-        channel: chat::namespace::id(forge::PROGRAM, &format!("{repo}:{n}")),
-        system_seq: 1,
     }
 }
 
@@ -92,7 +138,7 @@ fn rule(branch: &str, room: &str) -> Rule {
 
 fn world() -> MockChain {
     let mut chain = MockChain::default();
-    chain.seat::<ForgeReviewChat>(PROGRAM);
+    chain.seat::<ForgeChat>(PROGRAM);
     chain.seat::<Forge>(forge::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
@@ -239,7 +285,7 @@ fn a_change_from_a_branch_a_rule_matches_tells_each_event_in_its_room() {
         [
             (
                 "opened project 1",
-                "opened by account 11 from j-7/teach; its conversation is in forge:project:1"
+                "opened by account 11 from j-7/teach; its conversation is in ducktape-industries-forge-chat:project:1"
             ),
             (
                 "review 1 project 1",
@@ -253,7 +299,7 @@ fn a_change_from_a_branch_a_rule_matches_tells_each_event_in_its_room() {
     assert!(
         told.iter()
             .all(|notice| notice.subject == "project #1: Teach 1"
-                && notice.kind == forge::NOTICE
+                && notice.kind == crate::NOTICE
                 && notice.link.as_deref() == Some("forge/project/1")
                 && notice.concerns.is_empty()),
         "{told:#?}"
@@ -366,7 +412,7 @@ fn a_rule_fills_its_room_from_one_branch_segment_and_the_first_match_wins() {
     ];
     set(&chain, ADA, rules).unwrap();
     let cases = [
-        ("j-171/forge-review-chat", "j-171"),
+        ("j-171/forge-chat", "j-171"),
         ("release/1.2", "releases"),
         ("release/j-7/a", "releases"),
         ("j-/x", "team-j-"),

@@ -22,7 +22,6 @@ describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program", features = ["serde"] }
 borsh = { workspace = true }
 serde_json = { workspace = true }
-chat = { path = "../chat" }
 files = { path = "../files" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }

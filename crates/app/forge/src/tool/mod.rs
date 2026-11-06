@@ -286,7 +286,7 @@ impl Repos {
                     .map(|info| {
                         json!({
                             "name": info.name,
-                            "owner": principal(ctx, &info.repo.owner),
+                            "owner": principal(&info.repo.owner),
                             "default_branch": String::from_utf8_lossy(&info.repo.settings.head),
                             "refs": info.repo.refs_count,
                         })
@@ -579,7 +579,7 @@ impl Changes {
                             "number": change.n,
                             "title": change.title,
                             "state": state_name(change.state),
-                            "author": principal(ctx, &change.author),
+                            "author": principal(&change.author),
                             "from": spelled(&change.from),
                             "into": String::from_utf8_lossy(&change.into),
                             "reviews": change.review_count,
@@ -629,7 +629,7 @@ impl Change {
                     .iter()
                     .map(|review| {
                         json!({
-                            "author": principal(ctx, &review.author),
+                            "author": principal(&review.author),
                             "verdict": format!("{:?}", review.draft.verdict),
                             "body": review.draft.body,
                         })
@@ -640,7 +640,7 @@ impl Change {
                     "title": change.title,
                     "body": change.body,
                     "state": state_name(change.state),
-                    "author": principal(ctx, &change.author),
+                    "author": principal(&change.author),
                     "from": spelled(&change.from),
                     "into": String::from_utf8_lossy(&change.into),
                     "source_head": source_head,

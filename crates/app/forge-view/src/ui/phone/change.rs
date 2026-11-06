@@ -231,7 +231,7 @@ fn body(
         Tab::Of(ChangeTab::Conversation) => conversation(forge, change, cx, ladder, theme),
         Tab::Of(ChangeTab::Commits) => commits(forge, cx, ladder, theme),
         Tab::Of(ChangeTab::Files) => files(forge, cx, ladder, theme),
-        Tab::Details => details(forge, change, cx, ladder, theme),
+        Tab::Details => details(forge, cx, ladder, theme),
     }
 }
 
@@ -320,7 +320,7 @@ fn timeline(
         .child(section_aside(
             "forge-replies-head",
             "Replies",
-            words::channel(&change.channel),
+            words::channel(forge.room().unwrap_or_default()),
             ladder,
             theme,
         ))
@@ -521,17 +521,6 @@ fn replies(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    if let Some(room) = forge.talked_elsewhere() {
-        return vec![
-            parts::quiet(
-                id("forge-conversation-elsewhere"),
-                words::talked_in(room),
-                ladder,
-                theme,
-            )
-            .into_any_element(),
-        ];
-    }
     if let Some(Loadable::Failed(refusal)) = forge.talk_rows() {
         let retry = cx.listener(|forge, _: &ClickEvent, _, cx| forge.retry_conversation(cx));
         return vec![
@@ -917,13 +906,7 @@ fn file_row(
 /// The desktop's dock as a tab (`Details`): the reviews (each reviewer's
 /// latest verdict, then who is asked), the merge status, the line
 /// comments, the channel.
-fn details(
-    forge: &Forge,
-    change: &Change,
-    cx: &mut Context<Forge>,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> AnyElement {
+fn details(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     div()
         .id(id("forge-details"))
         .flex_1()
@@ -954,7 +937,7 @@ fn details(
             ladder,
             theme,
         ))
-        .child(channel_row(forge, change, cx, ladder, theme))
+        .child(channel_row(forge, cx, ladder, theme))
         .into_any_element()
 }
 
@@ -1127,27 +1110,24 @@ fn line_comments(
 /// `# <channel>`, opening the room in Chat.
 fn channel_row(
     forge: &Forge,
-    change: &Change,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let link = forge.link(chat::PROGRAM, &[&change.channel]);
+    let room = forge.room().unwrap_or_default();
+    let link = forge.link(chat::PROGRAM, &[room]);
     let open = cx.listener(move |_, _: &ClickEvent, _, cx| {
         if let Some(link) = &link {
             cx.host().open_link(link);
         }
     });
-    Row::data(
-        id("forge-details-channel-row"),
-        words::channel(&change.channel),
-    )
-    .chevron()
-    .press(ladder, theme)
-    .role(Role::Link)
-    .focusable()
-    .on_click(open)
-    .into_any_element()
+    Row::data(id("forge-details-channel-row"), words::channel(room))
+        .chevron()
+        .press(ladder, theme)
+        .role(Role::Link)
+        .focusable()
+        .on_click(open)
+        .into_any_element()
 }
 
 // --------------------------------------------------------------- Actions

@@ -12,16 +12,15 @@ use forge::{CommitInfo, LineComment, Query, Reply, Revision, Side, Verdict};
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Talk {
-    pub(crate) channel: String,
+    pub(crate) repo: String,
+    pub(crate) n: u64,
 }
 
-impl Talk {
-    pub(crate) fn of(change: &forge::Change) -> Option<Self> {
-        let own = chat::namespace::is_of(&change.channel, forge::PROGRAM);
-        own.then(|| Talk {
-            channel: change.channel.clone(),
-        })
-    }
+/// A change's conversation: the room forge-chat keeps for it, and its lines.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Conversation {
+    pub(crate) room: String,
+    pub(crate) rows: Vec<chat::MsgRow>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -65,7 +64,7 @@ pub struct Forge {
     pub(crate) writers: BTreeMap<String, Loadable<Option<identity::Ownership>>>,
     #[serde(skip)]
     // each change conversation's rows, by where it is read
-    pub(crate) messages: BTreeMap<Talk, Loadable<Vec<chat::MsgRow>>>,
+    pub(crate) messages: BTreeMap<Talk, Loadable<Conversation>>,
     /// a refusal on screen, read again with the block: the read lives
     /// here because the slot holds the refusal, and a newer block's read
     /// stored in its place cancels it

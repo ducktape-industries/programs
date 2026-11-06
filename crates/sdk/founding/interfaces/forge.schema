@@ -296,14 +296,6 @@
               [
                 "merged_heads",
                 "Option<MergedHeads>"
-              ],
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "system_seq",
-                "u64"
               ]
             ]
           }
@@ -2289,11 +2281,6 @@
               "Op__RequireStatus"
             ],
             [
-              32,
-              "ArchiveEndedRooms",
-              "Op__ArchiveEndedRooms"
-            ],
-            [
               33,
               "Tool",
               "Op__Tool"
@@ -2484,21 +2471,6 @@
               [
                 "archived",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__ArchiveEndedRooms",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u64"
               ]
             ]
           }
@@ -4273,6 +4245,11 @@
               38,
               "Tool",
               "Query__Tool"
+            ],
+            [
+              39,
+              "Review",
+              "Query__Review"
             ]
           ]
         }
@@ -4783,6 +4760,29 @@
       }
     ],
     [
+      "Query__Review",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__ReviewRequests",
       {
         "struct": {
@@ -5206,6 +5206,11 @@
               35,
               "Tool",
               "Reply__Tool"
+            ],
+            [
+              36,
+              "Review",
+              "Reply__Review"
             ]
           ]
         }
@@ -5691,6 +5696,25 @@
       }
     ],
     [
+      "Reply__Review",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "review",
+                "Review"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__ReviewRequests",
       {
         "struct": {
@@ -5986,10 +6010,6 @@
                 "Collection"
               ],
               [
-                "ArchiveEndedRooms",
-                "bool"
-              ],
-              [
                 "Tool",
                 "ToolSaid"
               ]
@@ -6023,10 +6043,6 @@
               [
                 "draft",
                 "ReviewDraft"
-              ],
-              [
-                "message_id",
-                "String"
               ]
             ]
           }
@@ -6697,8 +6713,8 @@
                 "String"
               ],
               [
-                "room",
-                "Option<String>"
+                "number",
+                "Option<u64>"
               ]
             ]
           }

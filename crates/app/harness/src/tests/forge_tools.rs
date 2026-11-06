@@ -870,7 +870,7 @@ fn a_review_lands_from_any_conversation_of_the_agent_while_another_is_bound_to_i
     let bind = Op::OpenThread {
         agent: world.agent,
         place: Place::Channel {
-            channel: forge::room_of("notes", n),
+            channel: chat::namespace::id(forge_chat::PROGRAM, &format!("notes:{n}")),
         },
     };
     let room: u64 = abi::decode(&chain.submit(signed(ADA), PROGRAM, &bind).unwrap()).unwrap();

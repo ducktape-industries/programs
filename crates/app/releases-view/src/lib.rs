@@ -529,7 +529,7 @@ async fn took(host: &Host, releases: &[Release]) -> Result<BTreeMap<String, Took
     let job_rooms: Vec<String> = jobs.iter().cloned().collect();
     let mut after = None;
     loop {
-        let asked = forge_review_chat::ask::RoomChanges {
+        let asked = forge_chat::ask::RoomChanges {
             rooms: job_rooms.clone(),
             page: page(after, PAGE * 5),
         };

@@ -149,7 +149,7 @@ A string that is one reference alone (`"$number"`, `"$change.change.source_head"
 value with its own JSON type, so an integer input stays an integer. A reference inside other text is
 written into it (a string as it is, anything else as JSON). A path walks object keys and array
 indexes (`$found.items.0.name`). `$conversation` is the number of the conversation that calls
-the tool, so a step can name it (forge_change_open's second step binds the change's room to it);
+the tool, so a step can name it (forge_change_open's last step binds the change's room to it);
 no input is called `conversation`. `$$` is a dollar sign. There are no expressions, conditions or
 loops: a tool that needs logic belongs in a program (as an op or a query) or a script in the tools
 repo.

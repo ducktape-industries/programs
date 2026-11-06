@@ -1,12 +1,13 @@
-//! Watchers: programs told of every ref forge moves, every change it opens, closes or merges,
-//! every dispatch a writer sends and every status a reporter sets, each event a message of its own
-//! (`deliver ++ borsh(Watched)`) whose refusal never fails forge's write.
+//! Watchers: programs told of every ref forge moves, every change it opens, edits, reviews, moves
+//! the head of, closes or merges, every dispatch and every status, each event a message of its
+//! own (`deliver ++ borsh(Watched)`) whose refusal never fails forge's write.
 use ::program::{Error, ExecCtx, ProgramId, Renames, Reply, invalid, not_found};
 use gitcore::{Kind, Objects};
 
 use crate::contract::{Principal, Revision, Watched};
 use crate::objects::ObjectStore;
 use crate::ops::refusal_of;
+use crate::state::OPEN_CHANGES_BY_SOURCE;
 use crate::state::{WATCHERS, load_repo, repo_hash, resolve};
 
 pub(crate) fn watch(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
@@ -65,6 +66,30 @@ pub(crate) fn tell(ctx: &ExecCtx, event: &Watched) -> Result<(), Error> {
         ctx.emit_raw(program, payload, Reply::Wanted);
     }
     Ok(())
+}
+
+pub(crate) fn heads_moved(
+    ctx: &ExecCtx,
+    repo: &str,
+    branch: &[u8],
+    head: &str,
+) -> Result<(), Error> {
+    crate::state::index_open_changes_by_source_once(ctx, repo)?;
+    let sourced = OPEN_CHANGES_BY_SOURCE.prefix_of(&(repo.to_owned(), branch.to_vec()));
+    for (_, _, n) in OPEN_CHANGES_BY_SOURCE.scan(ctx, sourced)? {
+        head_moved(ctx, repo, n, head)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn head_moved(ctx: &ExecCtx, repo: &str, n: u64, head: &str) -> Result<(), Error> {
+    let event = Watched::Head {
+        repo: repo.to_owned(),
+        n,
+        head: head.to_owned(),
+        by: ctx.env().sender.clone(),
+    };
+    tell(ctx, &event)
 }
 
 pub(crate) fn dispatch(

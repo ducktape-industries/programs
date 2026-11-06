@@ -11,13 +11,11 @@ use ::program::{
 use gitcore::{Commit, Hash, Kind, Object, Objects, Oid, Signature, WriteObjects};
 
 use crate::contract::*;
-use crate::discussion::{self, Event};
 use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
 use crate::ops::{cap, refusal_of, require_named};
 use crate::state::{
-    AUTHORSHIP, Authorship, load_bounds, load_change, load_ref, load_repo, next, next_message,
-    next_number, parse_oid, peek_message, protected, repo_hash, resolve, save_change, save_review,
-    set_ref,
+    AUTHORSHIP, Authorship, load_bounds, load_change, load_ref, load_repo, next, next_number,
+    parse_oid, protected, repo_hash, resolve, save_change, save_review, set_ref,
 };
 
 pub(crate) struct Draft {
@@ -51,7 +49,6 @@ pub(crate) fn open(
         draft.from = Revision::Oid(source.to_hex());
     }
     let n = next_number(ctx, repo)?;
-    let channel = crate::state::channel_id(repo, n);
     let change = Change {
         n,
         from: draft.from,
@@ -72,19 +69,14 @@ pub(crate) fn open(
         closed_by: None,
         merged_by: None,
         merged_heads: None,
-        channel,
-        system_seq: 1,
     };
     enforce_record_size(ctx, &change)?;
-    let message = next_message(ctx)?;
     save_change(ctx, repo, &change)?;
     let authorship = Authorship {
         author: actor.clone(),
         rev: 0,
     };
     AUTHORSHIP.put(ctx, &(repo.to_owned(), n), &authorship);
-    discussion::create(ctx, repo, &change);
-    crate::involved::seat_opened(ctx, &change);
     let opened = Watched::Opened {
         repo: repo.to_owned(),
         n,
@@ -94,7 +86,6 @@ pub(crate) fn open(
         by: actor.clone(),
     };
     crate::watchers::tell(ctx, &opened)?;
-    discussion::post(ctx, repo, &change, message, Event::Opened, Some(actor))?;
     Ok(OpReply::Change {
         height: env.height,
         n,
@@ -133,8 +124,13 @@ pub(crate) fn edit(ctx: &ExecCtx, repo: &str, n: u64, fields: Edit) -> Result<Op
     enforce_record_size(ctx, &change)?;
     save_change(ctx, repo, &change)?;
     crate::state::reshaped(ctx, repo, n)?;
-    crate::involved::seat(ctx, repo, &change, asked.iter().cloned())?;
-    discussion::requested(ctx, repo, &change, asked)?;
+    let edited = Watched::Edited {
+        repo: repo.to_owned(),
+        n,
+        asked,
+        by: env.sender.clone(),
+    };
+    crate::watchers::tell(ctx, &edited)?;
     Ok(OpReply::Change {
         height: env.height,
         n,
@@ -156,11 +152,7 @@ pub(crate) fn close(
     change.state = ChangeState::Closed;
     change.closed_by = Some(actor.clone());
     touched(&mut change, &env);
-    change.system_seq = next(change.system_seq)?;
-    let message = next_message(ctx)?;
     save_change(ctx, repo, &change)?;
-    discussion::post(ctx, repo, &change, message, Event::Closed, Some(actor))?;
-    discussion::archive(ctx, repo, &change);
     let closed = Watched::Closed {
         repo: repo.to_owned(),
         n,
@@ -197,7 +189,6 @@ pub(crate) fn submit_review(
         height: env.height,
         time: env.time,
         draft,
-        message_id: peek_message(ctx)?,
     };
     enforce_record_size(ctx, &review)?;
     change.review_count = id;
@@ -207,18 +198,9 @@ pub(crate) fn submit_review(
         .ok_or_else(|| capacity("comment counter exhausted"))?;
     count_verdict(&mut change.verdicts, review.draft.verdict)?;
     touched(&mut change, &env);
-    change.system_seq = next(change.system_seq)?;
     enforce_record_size(ctx, &change)?;
-    let message = next_message(ctx)?;
     save_review(ctx, repo, n, &review)?;
     save_change(ctx, repo, &change)?;
-    let reviewed = Event::Reviewed {
-        id,
-        verdict: review.draft.verdict,
-        text: discussion::review_text(&review.draft),
-    };
-    discussion::post(ctx, repo, &change, message, reviewed, Some(actor))?;
-    crate::involved::seat(ctx, repo, &change, [actor.clone()])?;
     let told = Watched::Reviewed {
         repo: repo.to_owned(),
         n,
@@ -382,12 +364,8 @@ pub(crate) fn merged(
     change.merged_by = Some(actor.clone());
     change.merged_heads = Some(heads);
     touched(&mut change, &env);
-    change.system_seq = next(change.system_seq)?;
     enforce_record_size(ctx, &change)?;
-    let message = next_message(ctx)?;
     save_change(ctx, repo, &change)?;
-    discussion::post(ctx, repo, &change, message, Event::Merged, Some(actor))?;
-    discussion::archive(ctx, repo, &change);
     let merged = Watched::Merged {
         repo: repo.to_owned(),
         n: change.n,
@@ -597,7 +575,7 @@ pub(crate) fn rebase(
     save_change(ctx, repo, &change)?;
     crate::state::reshaped(ctx, repo, request.n)?;
     if let Revision::Oid(_) = &change.from {
-        discussion::head_moved(ctx, repo, &change, &id.to_hex())?;
+        crate::watchers::head_moved(ctx, repo, request.n, &id.to_hex())?;
     }
     Ok(OpReply::Rebased {
         height: env.height,
@@ -640,7 +618,7 @@ pub(crate) fn repoint(ctx: &ExecCtx, repo: &str, n: u64, from: Revision) -> Resu
     save_change(ctx, repo, &change)?;
     crate::state::reshaped(ctx, repo, n)?;
     if old_head.as_ref() != Some(&source) {
-        discussion::head_moved(ctx, repo, &change, &source.to_hex())?;
+        crate::watchers::head_moved(ctx, repo, n, &source.to_hex())?;
     }
     Ok(OpReply::Change {
         height: env.height,

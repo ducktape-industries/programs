@@ -36,6 +36,8 @@ chat = { path = "../chat" }
 ducklink = { path = "../../sdk/ducklink" }
 files = { path = "../files" }
 forge = { path = "../forge" }
+# whose own room a change notice names
+forge-chat = { path = "../forge-chat" }
 # a wake's end is heard in the conversation whose turn armed it
 wake = { path = "../wake" }
 # files_diff's unified patch

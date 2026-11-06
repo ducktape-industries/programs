@@ -92,7 +92,7 @@ pub enum Op {
         result: String,
         change: Option<u64>,
     },
-    #[tool_op(description = "Open a change (a pull request) from a branch or commit into a branch, with reviewers. Anyone may; it opens a chat channel forge:<repo>:<n> for its conversation. Returns the change's number.", returns = OpReply, example = crate::examples::open)]
+    #[tool_op(description = "Open a change (a pull request) from a branch or commit into a branch, with reviewers. Anyone may; its watchers hear Opened. Returns the change's number.", returns = OpReply, example = crate::examples::open)]
     ChangeOpen {
         repo: String,
         from: Revision,
@@ -210,10 +210,8 @@ pub enum Op {
         reporter: Principal,
         required: bool,
     },
-    #[tool_op(description = "One-time backfill for changes that ended before forge archived a change's room as it merged or closed: reads the next limit changes after where forge's own walk stopped and archives the room of each merged or closed one that chat still holds open, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Anyone may; a room already archived is left as it is. Returns whether the walk goes on.", returns = bool, example = crate::examples::archive_ended_rooms)]
-    ArchiveEndedRooms { limit: u64 },
-    #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json), with the chat room of a change it opened (room).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
-    Tool(crate::tool::ToolOp),
+    #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json) and the number of the change it acted on (number).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
+    Tool(crate::tool::ToolOp) = 33,
 }
 
 impl Op {
@@ -240,11 +238,9 @@ impl Op {
             | Op::Archive { repo, .. }
             | Op::Dispatch { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
-            Op::Watch { .. }
-            | Op::AdoptOwners { .. }
-            | Op::Migrate { .. }
-            | Op::Collect { .. }
-            | Op::ArchiveEndedRooms { .. } => None,
+            Op::Watch { .. } | Op::AdoptOwners { .. } | Op::Migrate { .. } | Op::Collect { .. } => {
+                None
+            }
         }
     }
 }
@@ -535,6 +531,10 @@ pub enum Query {
     #[ask(Reply::Tool { height: u64, json: String })]
     #[tool_query(description = "What a forge_* tool answers: its arguments as the tool takes them (a branch, a full ref or a commit id as text, the head branch where it is omitted; paths as text), and its answer as the JSON text the tool shows.", example = crate::examples::tool)]
     Tool(crate::tool::ToolQuery),
+    #[reads(REVIEWS)]
+    #[ask(Reply::Review { height: u64, review: Review })]
+    #[tool_query(description = "One review of a change, by its id.", example = crate::examples::review_query)]
+    Review { repo: String, n: u64, id: u64 },
 }
 
 impl Query {
@@ -575,6 +575,7 @@ impl Query {
             | Query::Compare { .. }
             | Query::Closure { .. }
             | Query::Tool(_)
+            | Query::Review { .. }
             | Query::Archived { .. }
             | Query::History { .. }
             | Query::Shallow { .. }
@@ -614,6 +615,7 @@ impl Query {
             | Query::Compare { .. }
             | Query::Closure { .. }
             | Query::Tool(_)
+            | Query::Review { .. }
             | Query::Archived { .. }
             | Query::History { .. }
             | Query::Shallow { .. }
@@ -800,6 +802,10 @@ pub enum Reply {
     Tool {
         height: u64,
         json: String,
+    },
+    Review {
+        height: u64,
+        review: Review,
     },
 }
 
@@ -1161,6 +1167,18 @@ pub enum Watched {
         repo: String,
         commit: String,
         status: CommitStatus,
+    },
+    Edited {
+        repo: String,
+        n: u64,
+        asked: Vec<Principal>,
+        by: Option<Principal>,
+    },
+    Head {
+        repo: String,
+        n: u64,
+        head: String,
+        by: Option<Principal>,
     },
 }
 

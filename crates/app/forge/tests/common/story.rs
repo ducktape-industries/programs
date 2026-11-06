@@ -8,13 +8,11 @@ use gitcore::Tag;
 
 pub const REPO: &str = "project";
 pub const TESTER: &[u8] = b"tester";
-/// The story's accounts: the tester is account 1 and the reviewer 2; a
-/// talker in chat is 4. Every other key holds no account.
 pub const HELD: [(&[u8], u64); 3] = [(TESTER, 1), (b"reviewer", 2), (b"talker", 4)];
 
 /// forge over `MemorySandbox` with the kernel's height discipline: an
-/// op lands in a new block, and what it emits to chat runs in its frame; a
-/// chat write is a block of its own; a query moves nothing.
+/// op lands in a new block, and what it tells its watcher runs in its frame;
+/// a query moves nothing.
 pub struct Rig {
     pub sandbox: MemorySandbox,
     pub height: u64,
@@ -28,6 +26,7 @@ impl Rig {
             sandbox.hold(key, account);
         }
         Forge::init(&sandbox.exec(0), &abi::encode(&bounds)).unwrap();
+        sandbox.watch();
         let mut rig = Rig {
             sandbox,
             height: 0,
@@ -75,33 +74,6 @@ impl Rig {
 
     pub fn query(&self, query: &Query) -> Result<Vec<u8>, program::Error> {
         Forge::answer(&self.sandbox.reads(self.height), query.clone())
-    }
-
-    /// `principal`'s chat message in a new block, signed by the key that
-    /// holds its account.
-    pub fn chat_execute(&mut self, principal: Principal, msg: chat::Op) {
-        self.advance();
-        let origin = match principal {
-            Principal::Account(number) => match sandbox::program_of(number) {
-                Some(program) => Origin::Program(program.into()),
-                None => {
-                    let roster = self.sandbox.chain.roster();
-                    let (key, _) = roster
-                        .keys
-                        .iter()
-                        .find(|(_, held)| **held == number)
-                        .expect("a key holds the account");
-                    Origin::Signed(key.clone())
-                }
-            },
-            Principal::Root => Origin::Root,
-            Principal::Foreign(foreign) => {
-                panic!("{foreign} signs nothing here: it arrives through crosspond")
-            }
-        };
-        self.sandbox
-            .chat_execute(origin, self.height, TIME, msg)
-            .unwrap();
     }
 }
 

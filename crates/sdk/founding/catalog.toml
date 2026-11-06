@@ -119,7 +119,7 @@ needs = ["actions", "ducktape-industries/resources"]
 params = "actions-pods.params"
 
 [[programs]]
-id = "ducktape-industries/forge-review-chat"
+id = "ducktape-industries/forge-chat"
 title = "Review notices"
 summary = "tells a change's events in a chat room"
 needs = ["forge", "chat"]

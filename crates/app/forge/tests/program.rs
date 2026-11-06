@@ -29,10 +29,10 @@ fn founding_requires_bounds_and_an_op_acts_as_an_account() {
         assert_eq!(refusal.code, code::UNAUTHORIZED);
     }
     sandbox
-        .frame(Origin::Program("chat".into()), 1, TIME, &create)
+        .frame(Origin::Program(sandbox::WATCHER.into()), 1, TIME, &create)
         .unwrap();
-    let chat = sandbox::PROGRAMS[1].1;
-    assert_eq!(owner_of(&sandbox, "r"), Principal::Account(chat));
+    let watcher = sandbox::PROGRAMS[1].1;
+    assert_eq!(owner_of(&sandbox, "r"), Principal::Account(watcher));
 }
 
 #[test]

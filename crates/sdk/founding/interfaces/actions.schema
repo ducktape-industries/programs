@@ -1764,6 +1764,19 @@
       }
     ],
     [
+      "Vec<Principal>",
+      {
+        "sequence": {
+          "elements": "Principal",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<RunRow>",
       {
         "sequence": {
@@ -1904,6 +1917,16 @@
               8,
               "Status",
               "Watched__Status"
+            ],
+            [
+              9,
+              "Edited",
+              "Watched__Edited"
+            ],
+            [
+              10,
+              "Head",
+              "Watched__Head"
             ]
           ]
         }
@@ -1957,6 +1980,60 @@
               [
                 "by",
                 "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Edited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "asked",
+                "Vec<Principal>"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "head",
+                "String"
+              ],
+              [
+                "by",
+                "Option<Principal>"
               ]
             ]
           }

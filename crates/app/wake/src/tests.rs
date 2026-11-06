@@ -150,8 +150,6 @@ fn change_row(n: u64, state: forge::ChangeState, from: forge::Revision) -> forge
         closed_by: None,
         merged_by: None,
         merged_heads: None,
-        channel: String::new(),
-        system_seq: 0,
     }
 }
 

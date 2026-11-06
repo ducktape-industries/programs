@@ -279,12 +279,6 @@ pub fn describe(op: &Op) -> Description {
                 fields,
             };
         }
-        Op::ArchiveEndedRooms { .. } => {
-            return Description {
-                title: "Archive the rooms of changes that already ended".into(),
-                fields: vec![],
-            };
-        }
         Op::AdoptOwners { kind, .. } => {
             return Description {
                 title: format!("Record the owners of {kind} items"),

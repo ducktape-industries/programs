@@ -30,9 +30,9 @@ pub(crate) fn sidebar(
         .border_l_1()
         .border_color(theme.border)
         .bg(theme.background);
-    let Some((change, _, _, _)) = forge.change() else {
+    if forge.change().is_none() {
         return column.child(quiet(words::READING_CHANGE, theme));
-    };
+    }
     let who = crate::policies::change_row(forge, cx, ladder, theme)
         .map(|row| row.border_b_1().border_color(theme.border));
     column
@@ -44,7 +44,7 @@ pub(crate) fn sidebar(
             section("forge-channel", "Channel", None, theme).child(
                 div()
                     .id(id("forge-channel-name"))
-                    .child(words::channel(&change.channel)),
+                    .child(words::channel(forge.room().unwrap_or_default())),
             ),
         )
 }

@@ -1,5 +1,5 @@
-//! forge and chat on one [`MockChain`]: chat is the sibling forge queries,
-//! and where its emissions land, in the frame that emitted them. The
+//! forge and a watcher on one [`MockChain`]: the watcher keeps every event
+//! forge tells, in the frame that told it. The
 //! chain's roster is identity's: each key the account it holds, the
 //! harness keys ([`HOLDERS`](super::HOLDERS)) from the start, each program
 //! its account ([`PROGRAMS`]) and each agent its standing ([`agent`](MemorySandbox::agent)).
@@ -12,7 +12,7 @@ use program::{ExecCtx, MockHost, QueryCtx};
 pub struct MemorySandbox {
     pub chain: MockChain,
     pub forge: MockHost,
-    pub chat: MockHost,
+    pub watcher: MockHost,
     pub access: MockHost,
     pub runner: MockHost,
 }
@@ -40,11 +40,36 @@ impl Program for Runner {
     }
 }
 
+pub const WATCHER: &str = "watcher";
+
+const HEARD: store::Item<Vec<forge::Watched>> = store::Item::new("heard");
+
+/// A program that watches forge, as forge-chat does: it keeps every event forge tells it.
+pub struct Watcher;
+
+impl Program for Watcher {
+    const NAME: &'static str = WATCHER;
+    type Op = (u8, forge::Watched);
+    type Query = ();
+    type Reply = Vec<forge::Watched>;
+
+    fn execute(ctx: &ExecCtx, (_, event): (u8, forge::Watched)) -> Result<(), Error> {
+        let mut heard = HEARD.get(ctx)?.unwrap_or_default();
+        heard.push(event);
+        HEARD.put(ctx, &heard);
+        Ok(())
+    }
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<Vec<forge::Watched>, Error> {
+        Ok(HEARD.get(ctx)?.unwrap_or_default())
+    }
+}
+
 /// The person every agent of the roster is managed by.
 pub const AGENT_MANAGER: u64 = 11;
 
 /// The account identity registered for each program.
-pub const PROGRAMS: [(&str, u64); 3] = [("forge", 900), ("chat", 901), ("access", 902)];
+pub const PROGRAMS: [(&str, u64); 3] = [("forge", 900), ("watcher", 901), ("access", 902)];
 
 /// The program whose account `number` is.
 pub fn program_of(number: u64) -> Option<&'static str> {
@@ -58,7 +83,7 @@ impl Default for MemorySandbox {
     fn default() -> Self {
         let mut chain = MockChain::default();
         let forge = chain.seat::<forge::Forge>("forge");
-        let chat = chain.seat::<chat::Chat>("chat");
+        let watcher = chain.seat::<Watcher>(WATCHER);
         let access = chain.seat::<access::Access>("access");
         let runner = chain.seat::<Runner>(RUNNER);
         for (key, account) in super::HOLDERS {
@@ -70,7 +95,7 @@ impl Default for MemorySandbox {
         MemorySandbox {
             chain,
             forge,
-            chat,
+            watcher,
             access,
             runner,
         }
@@ -168,21 +193,15 @@ impl MemorySandbox {
         account.map(Principal::Account)
     }
 
-    /// Runs one chat message as a frame of its own, signed by `origin`.
-    pub fn chat_execute(
-        &self,
-        origin: Origin,
-        height: u64,
-        time: u64,
-        msg: chat::Op,
-    ) -> Result<(), Error> {
-        self.chain.at(height, time);
-        self.chain.submit(origin, "chat", &msg)?;
-        Ok(())
+    pub fn watch(&self) {
+        self.chain.at(0, super::TIME);
+        let watch = forge::Op::Watch { deliver: vec![0] };
+        let watcher = Origin::Program(WATCHER.into());
+        self.chain.submit(watcher, "forge", &watch).unwrap();
     }
 
-    pub fn chat_query(&self, q: chat::Query) -> Result<chat::Reply, Error> {
-        self.chain.query("chat", &q)
+    pub fn heard(&self) -> Vec<forge::Watched> {
+        self.chain.query(WATCHER, &()).unwrap()
     }
 
     /// `agent`'s forge op in a block at `height`, sent by [`Runner`] as

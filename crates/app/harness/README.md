@@ -369,13 +369,14 @@ conversation of a single_conversation agent. It takes over the waits of the clos
 conversation last bound there, as an `OpenThread` there would. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
 conversation once for each place it is bound to. An
-accepted Forge review request (`opened` or `requested`, from Forge's message namespace,
+accepted Forge review request (`opened` or `requested`, from forge-chat's message namespace,
 concerning an account the change names as reviewer) opens or reuses that reviewer's
 conversation bound to the change's own room. Each change has its own conversation and
 starts its model turn directly, without visiting the canonical conversation or a mirrored
 room. Identity hearing and answer rules still apply before a conversation opens.
 The conversation that opens a change with `forge_change_open` is bound to its room too:
-the tool file's second step sends `Bind` with `$conversation`. Other input in a room where
+the tool file asks forge-chat's `OwnRoom` for the change's room, then sends `Bind`
+with `$conversation`. Other input in a room where
 no conversation of the agent is bound goes to the current thread. Anyone starts a fresh one with `NewThread { agent }`,
 or one that begins from the current thread's context with `ForkThread { agent }`, which copies the
 current thread's frames (its summary included) and leaves out a last turn whose tool

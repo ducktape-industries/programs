@@ -84,17 +84,33 @@ pub(crate) fn review_requested(
     if crate::agents::keeps_one(ctx, &agent.path) {
         return Ok(None);
     }
-    let Some((repo, n)) = forge::change_of_room(&row.channel_id) else {
-        return Ok(None);
-    };
     let Some(notice) = row.notice() else {
         return Ok(None);
     };
-    let requested = chat::namespace::is_of(&row.message_id, forge::PROGRAM)
-        && notice.kind == forge::NOTICE
-        && notice.concerns.contains(&agent.number)
-        && (notice.group == format!("opened {repo} {n}")
-            || notice.group == format!("requested {repo} {n}"));
+    let told_to_the_agent = chat::namespace::is_of(&row.message_id, forge_chat::PROGRAM)
+        && notice.kind == forge_chat::NOTICE
+        && notice.concerns.contains(&agent.number);
+    if !told_to_the_agent {
+        return Ok(None);
+    }
+    let asked = forge_chat::Query::ChangeOfRoom {
+        room: row.channel_id.clone(),
+    };
+    let change_of_room = match ctx.query(forge_chat::PROGRAM, &asked)? {
+        forge_chat::Reply::ChangeOfRoom(change) => change,
+        other => {
+            return Err(unexpected_reply(
+                forge_chat::PROGRAM,
+                "ChangeOfRoom",
+                &other,
+            ));
+        }
+    };
+    let Some((repo, n)) = change_of_room else {
+        return Ok(None);
+    };
+    let requested = notice.group == format!("opened {repo} {n}")
+        || notice.group == format!("requested {repo} {n}");
     if !requested {
         return Ok(None);
     }
@@ -386,8 +402,7 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
         crate::gate::stewarded(ctx, row.agent)?;
     }
     let agent = agent_named(ctx, row.agent)?;
-    let hears_already =
-        binding(ctx, &row)?.is_none() || crate::agents::keeps_one(ctx, &agent.path);
+    let hears_already = binding(ctx, &row)?.is_none() || crate::agents::keeps_one(ctx, &agent.path);
     if hears_already {
         return Ok(());
     }

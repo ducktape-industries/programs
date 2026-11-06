@@ -1360,35 +1360,6 @@ fn a_gutter_comment_button_is_at_least_24_px_each_way() {
     }
 }
 
-#[test]
-fn a_change_that_talked_in_another_room_links_there_and_reads_none_of_it() {
-    let (cx, view) = change_screen("job", ChangeTab::Conversation);
-    assert!(
-        cx.has_text("This change talked in # j-7."),
-        "{:?}",
-        cx.texts()
-    );
-    assert!(!cx.has_text("Morning, all"), "{:?}", cx.texts());
-    assert!(!cx.has_text("opened this change"), "{:?}", cx.texts());
-    assert!(cx.find("forge-reply").is_none(), "no reply box");
-    view.read(|forge| assert!(forge.messages.is_empty()));
-}
-
-#[test]
-fn a_reply_to_a_change_that_talked_in_another_room_posts_nothing() {
-    let (mut cx, view) = change_screen("job", ChangeTab::Conversation);
-    cx.update(&view, |forge, window, cx| {
-        forge.reply = view::TextField::new("on it");
-        cx.notify();
-        forge.post_reply(window, cx);
-    });
-    cx.run_until_parked();
-    assert!(
-        cx.host().requests::<Submit<::chat::Chat>>().is_empty(),
-        "nothing is posted into a room the view does not read"
-    );
-}
-
 fn shows(cx: &view::testing::TestAppContext, said: &str) -> bool {
     cx.texts().iter().any(|text| text.contains(said))
 }

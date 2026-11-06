@@ -142,7 +142,6 @@ fn open_numbers_changes_and_refuses_what_cannot_merge() {
     let feature = record(&rig, 1);
     assert_eq!(feature.state, ChangeState::Open);
     assert_eq!(feature.author, Principal::Account(1));
-    assert_eq!(feature.channel, "forge:project:1");
 
     let open =
         |from: Revision, into: &[u8], title: &str, reviewers: Vec<Principal>| Op::ChangeOpen {
@@ -169,24 +168,6 @@ fn open_numbers_changes_and_refuses_what_cannot_merge() {
     assert_eq!(rig.refused(&twice).code, code::INVALID_INPUT);
     let gone = open(reference("nowhere"), main, "Gone", vec![]);
     assert_eq!(rig.refused(&gone).code, code::NOT_FOUND);
-}
-
-#[test]
-fn chat_refusing_the_channel_fails_the_open_it_came_from() {
-    let (mut rig, story) = story();
-    let forge = Principal::Account(sandbox::PROGRAMS[0].1);
-    rig.chat_execute(
-        forge,
-        chat::Op::CreateChannel {
-            channel_id: "forge:project:1".into(),
-            name: "squat".into(),
-            post_policy: chat::PostPolicy::Open,
-        },
-    );
-    let before = rig.sandbox.forge.borrow().state.clone();
-    let refusal = rig.execute(&story.open("Feature")).unwrap_err();
-    assert_eq!(refusal.code, code::ALREADY_EXISTS);
-    assert_eq!(rig.sandbox.forge.borrow().state, before);
 }
 
 #[test]

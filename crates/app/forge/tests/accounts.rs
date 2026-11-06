@@ -226,57 +226,21 @@ fn an_ended_change_is_not_edited() {
 }
 
 #[test]
-fn a_changes_notices_concern_its_people_but_never_the_one_who_acted() {
+fn a_review_from_a_second_key_tells_watchers_it_is_its_accounts() {
     let (mut rig, story) = story();
     let n = opened(&mut rig, &story);
     let approve = review(&story.feature, &story.root, Verdict::Approve);
     as_key(&mut rig, PHONE, &approve);
-    rig.execute(&Op::ChangeClose {
-        repo: REPO.into(),
-        n,
-    })
-    .unwrap();
-    let chat::Reply::Roots(page) = rig
+    let by: Vec<Principal> = rig
         .sandbox
-        .chat_query(chat::Query::Roots {
-            channel_id: format!("forge:{REPO}:{n}"),
-            viewer: Vec::new(),
-            page: PageRequest::first(8),
-        })
-        .unwrap()
-    else {
-        panic!()
-    };
-    let notices: Vec<&chat::Notice> = page.items.iter().filter_map(|row| row.notice()).collect();
-    let told: Vec<(&str, chat::message::Status, &[u64])> = notices
-        .iter()
-        .map(|notice| {
-            let concerns = notice.concerns.as_slice();
-            (notice.group.as_str(), notice.status, concerns)
+        .heard()
+        .into_iter()
+        .filter_map(|event| match event {
+            forge::Watched::Reviewed { n: told, by, .. } if told == n => Some(by),
+            _ => None,
         })
         .collect();
-    let closed = format!("closed {REPO} {n}");
-    let reviewed = format!("review 1 {REPO} {n}");
-    let opened = format!("opened {REPO} {n}");
-    use chat::message::Status;
-    assert_eq!(
-        told,
-        [
-            (closed.as_str(), Status::Note, &[2][..]),
-            (reviewed.as_str(), Status::Passed, &[1][..]),
-            (opened.as_str(), Status::Running, &[2][..]),
-        ]
-    );
-    assert_eq!(notices[0].kind, forge::NOTICE);
-    assert_eq!(notices[0].subject, format!("{REPO} #{n}: Feature"));
-    assert_eq!(notices[1].detail, "review 1: approved");
-    let link = format!("forge/{REPO}/{n}");
-    assert!(
-        notices
-            .iter()
-            .all(|notice| notice.link.as_deref() == Some(link.as_str())),
-        "{notices:#?}"
-    );
+    assert_eq!(by, [rig.principal(PHONE)]);
 }
 
 fn opened(rig: &mut Rig, story: &Story) -> u64 {

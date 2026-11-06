@@ -58,3 +58,16 @@ pub(crate) fn room_changes() -> Query {
         page: store::PageRequest::default(),
     }
 }
+
+pub(crate) fn own_room() -> Query {
+    Query::OwnRoom {
+        repo: "project".into(),
+        n: 7,
+    }
+}
+
+pub(crate) fn change_of_room() -> Query {
+    Query::ChangeOfRoom {
+        room: "forge:project:7".into(),
+    }
+}

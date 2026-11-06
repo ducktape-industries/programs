@@ -8,7 +8,7 @@ use ::program::{BlobId, Error, ProgramId, code};
 use ::program::{ExecCtx, QueryCtx, invalid, not_found};
 use borsh::{BorshDeserialize, BorshSerialize};
 use gitcore::{Hash, Oid};
-use store::{Item, Kind, Map, Owned, Set};
+use store::{Item, Kind, Map, Owned, Set, Shrunk};
 
 use crate::contract::{
     Bounds, Change, ChangeState, Collection, CommitStatus, ObjectKind, Principal, Repo, Review,
@@ -30,22 +30,15 @@ pub const ACTIVITY: Set<(u64, String)> = Set::new("a/");
 pub const REFS: Map<(String, Vec<u8>), Vec<u8>> = Map::new("r/");
 /// The last change number each repository gave out.
 pub const NUMBERS: Map<String, u64> = Map::new("n/");
-pub const CHANGES: Map<(String, u64), Change> = Map::new("c/");
+pub const CHANGES: Map<(String, u64), Shrunk<Change>> = Map::new("c/");
 pub type ChangeHeads = (Option<String>, Option<String>);
 pub const CLOSED_HEADS: Map<(String, u64), ChangeHeads> = Map::new("closed-heads/");
-pub const ENDED_ROOMS: Item<EndedRooms> = Item::new("ended-rooms");
-
-#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
-pub enum EndedRooms {
-    After(Vec<u8>),
-    Done,
-}
 
 pub const INITIAL_REF_TARGETS: Map<(String, Vec<u8>), Option<Vec<u8>>> =
     Map::new("initial-ref-targets/");
 /// Reviews by repository, change number and review id.
 // Each review is its author's, of the kind `forge.review`: no op rewrites or deletes one.
-pub const REVIEWS: Map<(String, u64, u64), Owned<Review>> = Map::new("v/");
+pub const REVIEWS: Map<(String, u64, u64), Shrunk<Owned<Review>>> = Map::new("v/");
 // Each change's authorship, of the kind `forge.change`: its author's from `ChangeOpen` on. The
 // change's record (`CHANGES`) is shared, since reviews, closes and merges by others write it; the
 // ops that reshape what the author set (`ChangeEdit`, `ChangeRepoint`, `Rebase`) write this row
@@ -65,19 +58,11 @@ pub const AUTHORED: Set<(String, u64, Principal, u64)> = Set::new("u/");
 pub const INVOLVED: Set<(Principal, String, u64)> = Set::new("i/");
 pub const OPEN_CHANGES_BY_SOURCE: Set<(String, Vec<u8>, u64)> = Set::new("j/");
 pub const REPOS_WITH_OPEN_CHANGES_INDEXED: Set<String> = Set::new("t/");
-/// The last system message id forge posted into chat.
-pub const MESSAGES: Item<u64> = Item::new("system-message-seq");
 // Each repository's protected branches besides its head, which always is: no rebase moves
 // one and no `DeleteBranch` deletes one.
 pub const PROTECTED: Set<(String, Vec<u8>)> = Set::new("b/");
 // The programs that watch forge, each with the prefix it hears events under.
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("w/");
-// The archives forge asked chat for, by the message's seq, each naming its change. chat
-// answers in the frame that asked, which takes the row away again.
-pub const ARCHIVING: Map<u64, (String, u64)> = Map::new("x/");
-// The lines forge posted to say chat refused an archive, by the message's seq, until chat
-// answers them (in the same frame).
-pub const LOGGING: Set<u64> = Set::new("l/");
 // Every status a reporter gave a commit: by repository, commit, reporter and context.
 pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map::new("s/");
 // The archived repositories, by name. `ACTIVITY` holds none of them, so `Repos` lists none.
@@ -204,7 +189,7 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
     crate::collect::reached_bytes(ctx, &[old.as_deref(), Some(target.as_bytes())])?;
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
     if head_moved {
-        crate::discussion::heads_moved(ctx, name, reference, &target.to_hex())?;
+        crate::watchers::heads_moved(ctx, name, reference, &target.to_hex())?;
     }
     Ok(())
 }
@@ -289,34 +274,6 @@ pub fn parse_oid(hash: Hash, hex: &str) -> Result<Oid, Error> {
 /// The number a new change of this repository takes. Issues would share it.
 pub fn next_number(ctx: &QueryCtx, name: &str) -> Result<u64, Error> {
     next(NUMBERS.get(ctx, &name.to_owned())?.unwrap_or(0))
-}
-
-/// The id the next system line forge posts into chat takes, unclaimed.
-pub fn peek_message(ctx: &QueryCtx) -> Result<String, Error> {
-    Ok(message_id(next_message_number(ctx)?))
-}
-
-/// Claims the next id of a system line forge posts into chat.
-pub fn next_message(ctx: &ExecCtx) -> Result<String, Error> {
-    let n = next_message_number(ctx)?;
-    MESSAGES.put(ctx, &n);
-    Ok(message_id(n))
-}
-
-fn next_message_number(ctx: &QueryCtx) -> Result<u64, Error> {
-    MESSAGES
-        .get(ctx)?
-        .unwrap_or(0)
-        .checked_add(1)
-        .ok_or_else(|| Error::new(code::EXHAUSTED, "system message counter exhausted"))
-}
-
-fn message_id(n: u64) -> String {
-    chat::namespace::id(crate::PROGRAM, &format!("{n:016x}"))
-}
-
-pub(crate) fn channel_id(repo: &str, n: u64) -> String {
-    chat::namespace::id(crate::PROGRAM, &format!("{repo}:{n}"))
 }
 
 /// A counter one step on, refused rather than wrapped.

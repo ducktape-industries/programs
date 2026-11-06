@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(String, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "CheckState",
       {
         "enum": {
@@ -257,6 +268,26 @@
       }
     ],
     [
+      "Option<(String, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(String, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Principal>",
       {
         "enum": {
@@ -465,8 +496,33 @@
               4,
               "RoomChanges",
               "Query__RoomChanges"
+            ],
+            [
+              5,
+              "OwnRoom",
+              "Query__OwnRoom"
+            ],
+            [
+              6,
+              "ChangeOfRoom",
+              "Query__ChangeOfRoom"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__ChangeOfRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "room",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -479,6 +535,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OwnRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
               ]
             ]
           }
@@ -569,8 +644,30 @@
               4,
               "RoomChanges",
               "Reply__RoomChanges"
+            ],
+            [
+              5,
+              "OwnRoom",
+              "Reply__OwnRoom"
+            ],
+            [
+              6,
+              "ChangeOfRoom",
+              "Reply__ChangeOfRoom"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__ChangeOfRoom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(String, u64)>"
+            ]
+          }
         }
       }
     ],
@@ -581,6 +678,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Mirror>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__OwnRoom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }
@@ -874,6 +983,16 @@
               8,
               "Status",
               "Watched__Status"
+            ],
+            [
+              9,
+              "Edited",
+              "Watched__Edited"
+            ],
+            [
+              10,
+              "Head",
+              "Watched__Head"
             ]
           ]
         }
@@ -927,6 +1046,60 @@
               [
                 "by",
                 "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Edited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "asked",
+                "Vec<Principal>"
+              ],
+              [
+                "by",
+                "Option<Principal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "head",
+                "String"
+              ],
+              [
+                "by",
+                "Option<Principal>"
               ]
             ]
           }

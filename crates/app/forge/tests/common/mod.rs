@@ -204,7 +204,7 @@ pub fn held_blob(sandbox: &MemorySandbox, kind: &str, body: &[u8]) -> BlobId {
 pub fn forget(sandbox: &MemorySandbox, id: BlobId) {
     for host in [
         &sandbox.forge,
-        &sandbox.chat,
+        &sandbox.watcher,
         &sandbox.access,
         &sandbox.runner,
     ] {

@@ -460,10 +460,9 @@ impl Forge {
         if text.is_empty() || self.busy(&scope) {
             return;
         }
-        let Some(talk) = self.talk() else {
+        let Some(channel) = self.room().map(str::to_owned) else {
             return;
         };
-        let channel = talk.channel;
         let id = self.issue(scope, words::REPLYING, cx);
         let host = cx.host();
         let sent = text.clone();

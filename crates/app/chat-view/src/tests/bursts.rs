@@ -335,14 +335,14 @@ fn long_program_messages_collapse_without_copied_bodies_on_phone() {
             person(7, "eddy"),
             chat::Profile {
                 number: 9,
-                name: "forge-review-chat".into(),
-                kind: chat::Kind::System("forge-review-chat".into()),
+                name: "forge-chat".into(),
+                kind: chat::Kind::System("forge-chat".into()),
             },
         ]));
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text("forge-review-chat · 2 messages"));
+    assert!(cx.has_text("forge-chat · 2 messages"));
     assert!(!cx.texts().iter().any(|text| text.contains(review)));
     assert!(!cx.texts().iter().any(|text| text.contains(merged)));
     assert!(cx.find("chat-burst-m1-results").is_none());

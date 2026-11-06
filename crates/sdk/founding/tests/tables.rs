@@ -17,7 +17,7 @@ const NOT_YET_DECLARING_TABLES: [&str; 21] = [
     "egress",
     "files",
     "forge",
-    "forge-review-chat",
+    "forge-chat",
     "halo",
     "identity",
     "model-routing",

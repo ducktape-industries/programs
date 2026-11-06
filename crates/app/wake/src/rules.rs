@@ -541,7 +541,9 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
         }
         forge::Watched::Opened { .. }
         | forge::Watched::Dispatched { .. }
-        | forge::Watched::Status { .. } => Ok(()),
+        | forge::Watched::Status { .. }
+        | forge::Watched::Edited { .. }
+        | forge::Watched::Head { .. } => Ok(()),
         forge::Watched::Reviewed {
             repo,
             n,

@@ -1,5 +1,5 @@
 [package]
-name = "forge-review-chat"
+name = "forge-chat"
 version.workspace = true
 edition.workspace = true
 
@@ -14,6 +14,7 @@ describe = []
 borsh = { workspace = true }
 chat = { path = "../chat" }
 describe = { path = "../../sdk/describe" }
+ducklink = { path = "../../sdk/ducklink" }
 forge = { path = "../forge" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

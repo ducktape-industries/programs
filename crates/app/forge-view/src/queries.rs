@@ -9,7 +9,7 @@ use view::host::{Page, all_pages, malformed};
 use view::prelude::*;
 
 use crate::api::Ask as Forge;
-use crate::state::Talk;
+use crate::state::{Conversation, Talk};
 use forge::{CommitInfo, PageRequest, PageResponse, Query, Reply};
 use identity::Ownership;
 
@@ -95,6 +95,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Entries { .. }
         | Reply::Collection { .. }
         | Reply::LinkPreview(_)
+        | Reply::Review { .. }
         | Reply::Tool { .. } => None,
     }
 }
@@ -157,11 +158,16 @@ pub(crate) async fn conversation(
     host: Host,
     talk: Talk,
     viewer: Vec<forge::Principal>,
-) -> Result<Vec<chat::MsgRow>, Error> {
+) -> Result<Conversation, Error> {
+    let asked = forge_chat::ask::OwnRoom {
+        repo: talk.repo,
+        n: talk.n,
+    };
+    let room = host.query(asked).await?;
     let roots = move |ask| host.query(ask);
     let (rows, _) =
-        chat::view::roots(roots, talk.channel, viewer, None, usize::MAX, u64::MAX).await?;
-    Ok(rows)
+        chat::view::roots(roots, room.clone(), viewer, None, usize::MAX, u64::MAX).await?;
+    Ok(Conversation { room, rows })
 }
 
 /// Every account's profile, folded into [`Names`](chat::view::Names).

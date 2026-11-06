@@ -1,6 +1,7 @@
-//! The `forge-review-chat` program: it hears forge's change events (forge `Watch`) and posts each
-//! as one notice in the chat room the network's rules map the change's source branch to.
+//! The `forge-chat` program: it hears forge's change events (forge `Watch`), keeps each
+//! change's own chat room, and tells each event in the room the network's rules map its branch to.
 mod examples;
+mod own;
 mod program;
 mod rooms;
 mod rules;
@@ -8,11 +9,25 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use program::ForgeReviewChat;
+pub use program::ForgeChat;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub const PROGRAM: &str = "ducktape-industries/forge-review-chat";
+pub const PROGRAM: &str = "ducktape-industries/forge-chat";
+
+pub const NOTICE: &str = "change";
+
+pub fn own_room_ids(bridge: &str, repo: &str, n: u64) -> [String; 2] {
+    let name = format!("{repo}:{n}");
+    [
+        chat::namespace::id(bridge, &name),
+        chat::namespace::id(forge::PROGRAM, &name),
+    ]
+}
+
+pub fn notice_link(repo: &str, n: u64) -> Option<String> {
+    ducklink::path(forge::PROGRAM, &[repo, &n.to_string()])
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Rule {
@@ -31,7 +46,7 @@ pub struct Mirror {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Posts forge's change events into chat rooms: a change whose source branch a rule matches as it opens has its opening, reviews, each check that ends on its commits, leaving a merge queue, merge and close each told as one notice in the room the rule names, while chat holds that room open to post. The change's conversation stays in its own forge room."
+    "Gives each forge change its own chat room and tells forge's change events in chat: it opens the room as the change opens, seats its author and reviewers, posts each event as a notice to whom it concerns, names the room after the change and archives it once the change ends; a change whose source branch a rule matches is also told, one notice an event, in the room the rule names."
 )]
 pub enum Op {
     #[tool_op(
@@ -69,7 +84,7 @@ pub enum Op {
     ::program::Ask,
     ::program::Described,
 )]
-#[ask(ForgeReviewChat)]
+#[ask(ForgeChat)]
 pub enum Query {
     #[ask(Reply::Rules(Vec<Rule>))]
     #[tool_query(
@@ -104,6 +119,18 @@ pub enum Query {
         rooms: Vec<String>,
         page: store::PageRequest,
     },
+    #[ask(Reply::OwnRoom(String))]
+    #[tool_query(
+        description = "The room change n of repo talks in: the one this program opened for it, or forge:<repo>:<n> for a change whose room forge opened before.",
+        example = crate::examples::own_room
+    )]
+    OwnRoom { repo: String, n: u64 },
+    #[ask(Reply::ChangeOfRoom(Option<(String, u64)>))]
+    #[tool_query(
+        description = "The change, as repo and n, whose own room room is; null for any other room.",
+        example = crate::examples::change_of_room
+    )]
+    ChangeOfRoom { room: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -113,6 +140,8 @@ pub enum Reply {
     Mirrored(store::PageResponse<Mirror>),
     Reporters(Vec<::program::Principal>),
     RoomChanges(store::PageResponse<Mirror>),
+    OwnRoom(String),
+    ChangeOfRoom(Option<(String, u64)>),
 }
 
 pub fn watching() -> Vec<u8> {
@@ -175,6 +204,14 @@ fn op_variants_only_append() {
 fn query_variants_only_append() {
     assert_eq!(
         describe::variants::<Query>(),
-        ["Rules", "Room", "Mirrored", "Reporters", "RoomChanges"]
+        [
+            "Rules",
+            "Room",
+            "Mirrored",
+            "Reporters",
+            "RoomChanges",
+            "OwnRoom",
+            "ChangeOfRoom"
+        ]
     );
 }

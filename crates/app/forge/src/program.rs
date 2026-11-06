@@ -41,10 +41,8 @@ impl Program for Forge {
         init(ctx, params)
     }
 
-    // Every answer forge asks for is absorbed: neither a watcher's refusal of what it heard nor
-    // chat's refusal to archive a change's channel (said in that channel) fails forge's write.
-    fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
-        crate::discussion::replied(ctx, id, outcome)
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
+        Ok(())
     }
 
     /// Runs one op as the account the host resolved
@@ -181,6 +179,10 @@ impl Program for Forge {
                 )?,
             },
             Query::Change { repo, n, page } => change(ctx, height, repo, *n, &listing(page)?)?,
+            Query::Review { repo, n, id } => Reply::Review {
+                height,
+                review: crate::state::load_review(ctx, repo, *n, *id)?,
+            },
             Query::ReviewRequests { principal, page } => Reply::ReviewRequests {
                 height,
                 page: review_requests(ctx, principal, &listing(page)?)?,
@@ -415,9 +417,6 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
             at,
         } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
         Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
-        Op::ArchiveEndedRooms { limit } => {
-            crate::ended::archive_ended_rooms(ctx, limit).map(|()| None)
-        }
     }?;
     if let Some(repo) = &governed {
         crate::state::kept(ctx, repo, changes_settings)?;

@@ -632,16 +632,19 @@ impl Forge {
         }
     }
 
-    // Where the open change's conversation is read ([`Talk`]).
     pub(crate) fn talk(&self) -> Option<Talk> {
         let (change, ..) = self.change()?;
-        Talk::of(change)
+        Some(Talk {
+            repo: self.nav.repo.clone()?,
+            n: change.n,
+        })
     }
 
-    pub(crate) fn talked_elsewhere(&self) -> Option<&str> {
-        let (change, ..) = self.change()?;
-        let elsewhere = Talk::of(change).is_none();
-        elsewhere.then_some(change.channel.as_str())
+    pub(crate) fn room(&self) -> Option<&str> {
+        match self.talk_rows()? {
+            Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.room),
+            _ => None,
+        }
     }
 
     // The open change's conversation to read: on its tab, and on every tab on the phone, whose
@@ -652,7 +655,7 @@ impl Forge {
     }
 
     // The open change's conversation as its read stands.
-    pub(crate) fn talk_rows(&self) -> Option<&Loadable<Vec<chat::MsgRow>>> {
+    pub(crate) fn talk_rows(&self) -> Option<&Loadable<state::Conversation>> {
         self.messages.get(&self.talk()?)
     }
 
@@ -690,7 +693,7 @@ impl Forge {
     // The open change's conversation, once read.
     pub(crate) fn conversation(&self) -> Option<&[chat::MsgRow]> {
         match self.talk_rows()? {
-            Loadable::Ready(rows) | Loadable::Reloading(rows, _) => Some(rows),
+            Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.rows),
             _ => None,
         }
     }
@@ -700,7 +703,9 @@ impl Forge {
             .names
             .ready()
             .and_then(|names| names.program(&row.author));
-        program == Some(forge::PROGRAM)
+        let by_forge = program == Some(forge::PROGRAM);
+        let by_its_rooms_keeper = program == Some(forge_chat::PROGRAM);
+        by_forge || by_its_rooms_keeper
     }
 
     /// What `row` of the open change's room is: a reader's reply, or
@@ -715,7 +720,7 @@ impl Forge {
         if let Some(review) = reviews
             .items
             .iter()
-            .find(|review| review.message_id == row.message_id)
+            .find(|review| review_told_by(row) == Some(review.id))
         {
             return Some(ChangeEvent::Review(review));
         }
@@ -898,4 +903,14 @@ impl Forge {
     pub(crate) fn nav(&self) -> &Nav {
         &self.nav
     }
+}
+
+pub(crate) fn review_told_by(row: &chat::MsgRow) -> Option<u64> {
+    let notice = row.notice()?;
+    let mut words = notice.group.split(' ');
+    let tells_a_review = words.next() == Some("review");
+    if !tells_a_review {
+        return None;
+    }
+    words.next()?.parse().ok()
 }

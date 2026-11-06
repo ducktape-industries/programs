@@ -57,40 +57,6 @@ fn a_review_is_asked_at_the_head_until_it_is_given_there() {
 }
 
 #[test]
-fn a_reply_under_my_review_asks_nothing_of_me() {
-    let mut rig = Rig::start(bounds(), HashKind::Sha1);
-    let story = Story::pushed(&mut rig);
-    let n = opened(&mut rig, &story.open("Feature"));
-    reviewed(&mut rig, &story, Verdict::Comment);
-    let Reply::Change { reviews, .. } = abi::decode(&rig.query(&change(n)).unwrap()).unwrap()
-    else {
-        panic!("Change answers the change");
-    };
-    let chat::Reply::Message(Some(root)) = rig
-        .sandbox
-        .chat_query(chat::Query::MessageById {
-            message_id: reviews.items[0].message_id.clone(),
-        })
-        .unwrap()
-    else {
-        panic!("the review's line is in chat");
-    };
-    rig.chat_execute(
-        Principal::Account(1),
-        chat::Op::PostMessage {
-            channel_id: format!("forge:{REPO}:{n}"),
-            message_id: "a-reply".into(),
-            blocks: vec![chat::Block::paragraph("A reply under the review")],
-            thread: Some(root.seq),
-        },
-    );
-    assert!(
-        asked(&rig, Principal::Account(2), 8).is_empty(),
-        "a reply is chat's to tell"
-    );
-}
-
-#[test]
 fn a_page_holds_the_readers_own_changes_never_everyone_elses() {
     let mut rig = Rig::start(bounds(), HashKind::Sha1);
     let story = Story::pushed(&mut rig);

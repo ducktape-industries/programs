@@ -98,7 +98,7 @@ fn refusal(name: &str) -> view::host::Error {
 
 fn change_fixture(mode: &str) -> &'static str {
     match mode {
-        "reviewed" | "job" => "change-reviewed",
+        "reviewed" => "change-reviewed",
         "merged" => "change-merged",
         "closed" => "change-closed",
         "outdated" => "change-outdated",
@@ -165,23 +165,13 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::Change {
             page: PageRequest { after: None, .. },
             ..
-        } => in_job_room(mode, reply(change_fixture(mode))),
-        Query::Change { .. } => in_job_room(mode, reply("change-reviews-next")),
+        } => reply(change_fixture(mode)),
+        Query::Change { .. } => reply("change-reviews-next"),
         Query::ReviewRequests { .. } if mode == "judgment-empty" => reply("review-requests-empty"),
         Query::ReviewRequests { .. } => reply("review-requests"),
         Query::Statuses { .. } => reply("statuses"),
         other => panic!("no fixture for {other:?}"),
     }
-}
-
-fn in_job_room(mode: &str, mut read: Reply) -> Reply {
-    if mode != "job" {
-        return read;
-    }
-    if let Reply::Change { change, .. } = &mut read {
-        change.channel = "j-7".into();
-    }
-    read
 }
 
 /// The changes of a repository with a long past: the first one listed,
@@ -339,9 +329,21 @@ fn forge_lines() -> Vec<chat::MsgRow> {
         message_id,
         ..message(seq, forge::Principal::Account(FORGE), "raw forge text")
     };
+    let review_line = |seq: u64, id: u64| chat::MsgRow {
+        blocks: vec![chat::Block::Notice(chat::Notice {
+            kind: forge_chat::NOTICE.into(),
+            group: format!("review {id} project 1"),
+            subject: "project #1".into(),
+            link: None,
+            status: chat::message::Status::Note,
+            detail: format!("review {id}: commented"),
+            concerns: Vec::new(),
+        })],
+        ..forge_line(seq, format!("forge:{seq:016x}"))
+    };
     let mut rows = vec![forge_line(1, "forge:0000000000000001".into())];
     for review in reviews {
-        rows.push(forge_line(rows.len() as u64 + 1, review.message_id));
+        rows.push(review_line(rows.len() as u64 + 1, review.id));
     }
     rows.push(message(
         rows.len() as u64 + 1,
@@ -355,11 +357,13 @@ fn forge_lines() -> Vec<chat::MsgRow> {
     rows
 }
 
-fn job_room() -> Vec<chat::MsgRow> {
-    vec![chat::MsgRow {
-        channel_id: "j-7".into(),
-        ..message(1, forge::Principal::Account(9), "Morning, all")
-    }]
+fn bridge_answer(query: forge_chat::Query) -> forge_chat::Reply {
+    match query {
+        forge_chat::Query::OwnRoom { repo, n } => {
+            forge_chat::Reply::OwnRoom(format!("forge:{repo}:{n}"))
+        }
+        other => panic!("unexpected forge-chat query: {other:?}"),
+    }
 }
 
 /// Chat's answers: the roster, and each change channel's rows.
@@ -377,7 +381,6 @@ fn chat_answer(query: chat::Query) -> chat::Reply {
                         ..message(seq, forge::Principal::Account(FORGE), "raw forge text")
                     })
                     .collect(),
-                "j-7" => job_room(),
                 _ => Vec::new(),
             },
             next: None,
@@ -432,6 +435,8 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
         .handle::<Ask>(move |query| Ok(answer(&query, mode)));
     cx.host()
         .handle::<ProgramQuery<::chat::Chat>>(|query| Ok(chat_answer(query)));
+    cx.host()
+        .handle::<ProgramQuery<forge_chat::ForgeChat>>(|query| Ok(bridge_answer(query)));
     cx.host()
         .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
@@ -545,7 +550,6 @@ fn real_review_keys() -> Vec<Vec<u8>> {
         review_key(),
         forge::tables::AUTHORED.key(&(repo.clone(), n, forge::Principal::Account(2), id)),
         forge::tables::CHANGES.key(&(repo.clone(), n)),
-        forge::tables::MESSAGES.key(),
         forge::tables::REPOS.key(&repo),
         forge::tables::ACTIVITY.key(&(u64::MAX - 100, repo)),
         forge::tables::WRITES.key(),

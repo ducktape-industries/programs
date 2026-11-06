@@ -87,40 +87,31 @@ pub(crate) fn needs(ctx: &QueryCtx, tool: &ToolOp) -> Result<Vec<Need>, Error> {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ToolSaid {
     pub json: String,
-    pub room: Option<String>,
+    pub number: Option<u64>,
 }
 
 pub(crate) fn run(ctx: &ExecCtx, tool: ToolOp) -> Result<ToolSaid, Error> {
-    let (said, room) = match made(ctx, tool)? {
-        Made::Commit(args) => (Commit::run(ctx, args)?, None),
+    let said = match made(ctx, tool)? {
+        Made::Commit(args) => Commit::run(ctx, args)?,
         Made::Op(op) => answered(ctx, op)?,
     };
     Ok(ToolSaid {
+        number: said.get("number").and_then(Value::as_u64),
         json: said.to_string(),
-        room,
     })
 }
 
-fn answered(ctx: &ExecCtx, op: Op) -> Result<(Value, Option<String>), Error> {
-    let (closes, opens) = match &op {
-        Op::ChangeClose { .. } => (true, None),
-        Op::ChangeOpen { repo, .. } => (false, Some(repo.clone())),
-        _ => (false, None),
-    };
+fn answered(ctx: &ExecCtx, op: Op) -> Result<Value, Error> {
+    let closes = matches!(op, Op::ChangeClose { .. });
     let output = crate::program::ran(ctx, op)?.unwrap_or_default();
     let reply = abi::decode::<OpReply>(&output)
         .map_err(|_| unexpected_reply(crate::PROGRAM, "OpReply", &abi::hex(&output)))?;
     match reply {
         OpReply::Change { n, .. } if closes => {
-            Ok((json!({ "ok": true, "number": n, "state": "closed" }), None))
+            Ok(json!({ "ok": true, "number": n, "state": "closed" }))
         }
-        OpReply::Change { n, .. } => {
-            let room = opens.map(|repo| crate::room_of(&repo, n));
-            Ok((json!({ "ok": true, "number": n }), room))
-        }
-        OpReply::Review { n, id, .. } => {
-            Ok((json!({ "ok": true, "number": n, "review": id }), None))
-        }
+        OpReply::Change { n, .. } => Ok(json!({ "ok": true, "number": n })),
+        OpReply::Review { n, id, .. } => Ok(json!({ "ok": true, "number": n, "review": id })),
         other => Err(unexpected_reply(crate::PROGRAM, "OpReply", &other)),
     }
 }

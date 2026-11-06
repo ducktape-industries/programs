@@ -2296,7 +2296,6 @@ dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=a101daa499a81caff9441fe32f97e1bf937fb500)",
  "access",
  "borsh",
- "chat",
  "criterion",
  "describe",
  "ducklink",
@@ -2313,7 +2312,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "forge-review-chat"
+name = "forge-chat"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=a101daa499a81caff9441fe32f97e1bf937fb500)",
@@ -2321,6 +2320,7 @@ dependencies = [
  "borsh",
  "chat",
  "describe",
+ "ducklink",
  "forge",
  "ownership",
  "program",
@@ -2338,6 +2338,7 @@ dependencies = [
  "chat",
  "ducklink",
  "forge",
+ "forge-chat",
  "founding",
  "gitcore",
  "identity",
@@ -2382,7 +2383,7 @@ dependencies = [
  "egress",
  "files",
  "forge",
- "forge-review-chat",
+ "forge-chat",
  "gitcore",
  "halo",
  "harness",
@@ -2844,6 +2845,7 @@ dependencies = [
  "egress",
  "files",
  "forge",
+ "forge-chat",
  "gitcore",
  "halo",
  "identity",
@@ -4789,7 +4791,7 @@ dependencies = [
  "chat",
  "ducklink",
  "forge",
- "forge-review-chat",
+ "forge-chat",
  "harness",
  "identity",
  "programs",

@@ -13,6 +13,12 @@ framing, not borsh; a refusal is the borsh `abi::Refusal` (`program::Error`, the
 Regenerate with `FORGE_REGENERATE_FIXTURES=1 cargo test -p forge --test
 fixtures`; without the variable the test must reproduce the committed bytes.
 
+`older-change.bin` and `older-review.bin` are the `c/` and `v/` rows of `tests/older_rows.rs`'s
+story in the shape forge wrote before it dropped `Change.channel`, `Change.system_seq` and
+`Review.message_id` from their ends: the shape every change and review on a live chain kept
+from then. They are never regenerated; a field appended to `Change` or `Review` must still
+read them.
+
 | Shape | Request → bytes | What it shows |
 | --- | --- | --- |
 | `repos-empty` | `Query` → `Reply` | Empty founded program before Create. |

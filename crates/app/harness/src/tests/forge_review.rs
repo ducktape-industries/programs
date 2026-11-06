@@ -95,6 +95,10 @@ fn registered(world: &World, program: &str) {
         .unwrap();
 }
 
+fn own_room(n: u64) -> String {
+    chat::namespace::id(forge_chat::PROGRAM, &format!("{REPO}:{n}"))
+}
+
 fn founded(world: &World) -> Oid {
     registered(world, forge::PROGRAM);
     let create = forge::Op::Create {
@@ -245,7 +249,7 @@ fn a_reviewer_hears_forges_request_and_each_new_head_once_it_answers_forge() {
 
     answering(
         &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
+        Ownership::Listed(vec![Party::Program(forge_chat::PROGRAM.into())]),
     );
     let n = opened(&world, "other");
     let (tip, pack) = step(Some(feature), "fourth");
@@ -273,7 +277,7 @@ fn review_requests_open_independent_bound_conversations_without_a_canonical_disp
     let main = founded(&world);
     answering(
         &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
+        Ownership::Listed(vec![Party::Program(forge_chat::PROGRAM.into())]),
     );
     let canonical = world.mention("before-reviews", "keep this separate");
     world
@@ -291,7 +295,7 @@ fn review_requests_open_independent_bound_conversations_without_a_canonical_disp
             .find(|row| {
                 row.place
                     == Place::Channel {
-                        channel: forge::room_of(REPO, n),
+                        channel: own_room(n),
                     }
                     .key()
             })
@@ -315,7 +319,7 @@ fn adding_a_reviewer_opens_the_room_and_a_later_request_reopens_a_closed_binding
     let main = founded(&world);
     answering(
         &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
+        Ownership::Listed(vec![Party::Program(forge_chat::PROGRAM.into())]),
     );
     let (head, pack) = step(Some(main), "needs-review");
     push(&world, pack, Hash::Sha1.zero(), head, "needs-review");
@@ -349,7 +353,7 @@ fn adding_a_reviewer_opens_the_room_and_a_later_request_reopens_a_closed_binding
     };
     edit(vec![Principal::Account(world.agent)]);
     let room = Place::Channel {
-        channel: forge::room_of(REPO, 1),
+        channel: own_room(1),
     }
     .key();
     let first = world
@@ -423,13 +427,13 @@ fn a_notice_outside_forges_namespace_does_not_create_a_reviewer_conversation() {
             signed(ADA),
             chat::PROGRAM,
             &chat::Op::NotifyWith {
-                channel_id: forge::room_of(REPO, 1),
+                channel_id: own_room(1),
                 message_id: "not-a-forge-request".into(),
                 thread: None,
                 by: None,
                 text: None,
                 notice: chat::Notice {
-                    kind: forge::NOTICE.into(),
+                    kind: forge_chat::NOTICE.into(),
                     group: format!("requested {REPO} 1"),
                     subject: "An ordinary notice".into(),
                     link: None,
@@ -449,7 +453,7 @@ fn a_change_is_heard_in_the_conversation_that_opened_it() {
     let world = tooled();
     answering(
         &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
+        Ownership::Listed(vec![Party::Program(forge_chat::PROGRAM.into())]),
     );
     let job = job_room(&world, "j-9");
     let (n, dev) = opened_by_tool(&world, job);

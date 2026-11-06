@@ -162,7 +162,6 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::AdoptOwners { .. }
         | Op::Migrate { .. }
         | Op::Collect { .. }
-        | Op::ArchiveEndedRooms { .. }
         | Op::Tool(_) => None,
     }
 }
@@ -215,8 +214,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
         | Op::Migrate { .. }
-        | Op::Collect { .. }
-        | Op::ArchiveEndedRooms { .. } => Vec::new(),
+        | Op::Collect { .. } => Vec::new(),
     };
     Ok(needs)
 }

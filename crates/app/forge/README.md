@@ -47,17 +47,9 @@ only.
   size, and a delta's base oid) or, with no row there, the blob whose id is its oid
   (`src/objects.rs`). Forge holds an object until a collection lets it go
   ("Collecting objects no root reaches").
-- Forge emits chat creation for `forge:<repo>:<n>`, named `pr/<repo>#<n> <title>` and
-  listed for who takes part (see "Who a change's room is listed for"), and a
-  notice (chat `NotifyWith` naming the account that acted, and a review's words under it) for opening, closing, merging and
-  submitting a review, told only to
-  the accounts it concerns (see "A change's notices"). Chat owns all conversation replies.
-  The kernel runs each emission once the handler returns Ok, in the same frame,
-  so the record and its channel land in one block or not at all.
-- A change that ends (`Merge` or `SquashMerge` naming it, `ChangeClose`) has its
-  own channel archived (a channel that isn't its own is left as it is, see "A change in
-  another room"): forge sends chat `SetChannelArchived` as itself, and a refusal
-  never fails the op (see "Archiving a change's channel").
+- Forge names no chat. Each thing that happens to a change is told to forge's
+  watchers (see "Watchers"); forge-chat (`crates/app/forge-chat`), one of
+  them, gives each change its own room and tells it there.
 - A review is owned by its author (`Owned<Review>`, kind `forge.review`): the
   ownership role records it as theirs. A review is one immutable operation: verdict, body, pinned head and base, and
   its line comments. An anchor is `(path, side, line)`;
@@ -66,11 +58,6 @@ only.
   positions. A stale draft may be submitted against its original pin.
 - All UI lists take `cursor` and `limit`; all UI replies, including refusals,
   carry the answering `height`. No unbounded nested review history is returned.
-- Chat's colon namespace is reserved to its exact program prefix (or Root).
-  External keys/accounts cannot create these channels or reserve system-message
-  IDs. Hide colon channels in the view's rail/search; they are not private rooms.
-- Forge's messages to chat act as forge's own account (the identity role's
-  `OfProgram`), which the kernel registered as it admitted forge.
 
 ## Common types and pagination
 
@@ -131,8 +118,9 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref, each counted on a read budget of its own. A view's list of branches reads every standing in this one query |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, cursor: None, limit: 20 }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
-| `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body/channel, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
+| `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
 | `ReviewRequests { principal: reviewer, page }` | `page<ChangeSummary>`: the open changes, across every repository, asking this account's review at their current source head; each page reads one page of the changes the account is involved in, so it can be empty with a next cursor |
+| `Review { repo: r, n: 1, id: 0 }` | `Review { height, review }`: one review of the change by its id, or `not_found` |
 | `Advertise { repo: r, service: Service::UploadPack }` | raw Git protocol v2 advertisement |
 | `Upload { repo: r, request: git_v2_ls_refs_bytes }` | raw Git protocol v2 `ls-refs` response |
 | `Closure { repo: r, walk: Walk::of(gitcore::walk::Walk::of(&wants, &haves)) }` | `listed`: the ids and kinds of the objects `wants` reach less what `haves` reach, and `next`, the walk to send back for the next page |
@@ -198,7 +186,7 @@ does not make the conversation or review history unreadable.
 
 `ChangeFilter` combines optional state, author and involved account with AND.
 Involvement means author, requested reviewer, or submitted reviewer. A reviewer
-taken off the request stays involved only if they submitted a review. Chat-only participation is represented by chat itself.
+taken off the request stays involved only if they submitted a review.
 A review request clears when that account submits any verdict at the current
 source head, and returns when the head moves. Replies under anyone's line are
 chat's to tell: forge reads no chat table to answer a query. Read/unread markers
@@ -298,13 +286,12 @@ not independent object-retention roots; a surviving change is what needs its OID
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
 | `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` at the source head for both merge APIs (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
-| `ArchiveEndedRooms { limit: 100 }` | anyone: the room of each merged or closed change that chat still holds open is archived, as a merge or close archives it now, for changes that ended before forge did so; walks on a page of changes a block from where forge's own walk stopped, once, then marks itself done; whether the walk goes on |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
-| `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, queues channel/opened notice; `OpReply::Change { height, n }` |
+| `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, tells watchers `Opened`; `OpReply::Change { height, n }` |
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
-| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and queues a notice; `OpReply::Change` |
-| `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, one chat root; `OpReply::Review { height, n, id }` |
+| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and tells watchers `Closed`; `OpReply::Change` |
+| `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, told to watchers as `Reviewed`; `OpReply::Review { height, n, id }` |
 | `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together; `OpReply::Merged { height, oid, change }` |
 | `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together; `OpReply::Merged { height, oid, change }` |
 | `Rebase { repo: r, n: 1, onto: main, expected_head: b }` | one squash commit of the change on `onto`, and the change's source moved to it under a CAS on `b`; `OpReply::Rebased { height, n, oid }` |
@@ -358,7 +345,7 @@ status of the same context from anyone else does not count. The target may have
 moved since; a rebase makes a new source head, which needs the status again.
 
 An author opens with `reviewers` naming who should review; Forge sends those
-reviewers a notice directly. A passing reviewer submits `ReviewSubmit` with
+reviewers `Opened`, which forge-chat tells them in the change's room. A passing reviewer submits `ReviewSubmit` with
 `verdict: Approve`, `commit_oid` set to the reviewed source and `base_oid` set
 to the reviewed target. The author then merges that source onto the target's
 current head; a moved source needs a new review, a moved target does not. A
@@ -413,14 +400,14 @@ naming every path, writing nothing. The result is one commit whose one parent is
 the change's author and its committer the caller, each signed as a squash is, at
 the block's time. The change's source branch moves to it (a commit source takes
 the new id), under a CAS on `expected_head` (`stale` once the source moved). The
-move needs no `allow_force`: the change keeps its number, reviews and channel,
+move needs no `allow_force`: the change keeps its number and reviews,
 and reviews pinned at the old head read as outdated, as after any push. A rebase
 is refused `wrong_state` when `onto` already holds the change, when the change
 already sits on `onto`, and when its source is a protected branch.
 
 `ChangeRepoint` points an open change at another source, a branch under
 `refs/heads/` or a commit, checked as `ChangeOpen` checks one (it exists and
-differs from the target's head); the number, reviews and channel stay.
+differs from the target's head); the number and reviews stay.
 
 A repository's head (`Settings.head`) is always protected; `Protect { branch,
 protected }` adds or removes another protected branch (the head can't be
@@ -504,68 +491,17 @@ pinned dependency keeps working. `Archive { archived: false }` restores it: it i
 listed again and takes writes again. Archiving an archived repository, or
 restoring one that is not, is `wrong_state`.
 
-### Archiving a change's channel
+### A change's new heads
 
-When a change merges (`Merge` or `SquashMerge` with `change: Some(n)`) or closes,
-forge sends chat `SetChannelArchived { channel_id, archived: true }` for its
-`forge:<repo>:<n>` channel, as forge's own account, which owns the channel and so
-is the one account chat lets archive it. It asks for chat's answer
-(`Reply::Wanted`): a refusal is absorbed, so the merge or close still lands, and
-forge posts an `archive refused` notice (detail `archive refused: <reason>: <sentence>`)
-into the channel; that notice's own refusal (a channel that is gone) is absorbed too. Closing
-is terminal, so nothing un-archives a channel.
-
-### A change's notices
-
-Each thing that happens to a change is one chat notice (`NotifyWith`, a message whose first block is a `Block::Notice`) in the
-change's room, a root and never a thread reply, under the message id forge gives it: a
-review's card finds its notice by `Review.message_id`, and replies hang under it.
-
-| event | group | status | detail | concerns |
-|---|---|---|---|---|
-| `ChangeOpen` | `opened <repo> <n>` | Running | `opened, review requested`, or `opened` when no reviewer is asked | the reviewers, or the repository's owner when none is asked |
-| a new head: a push or a merge moving its source branch, `Rebase`, `ChangeRepoint` to another commit | `head <repo> <n>` | Running | `new head <oid>` | the reviewers |
-| `ChangeEdit` asking reviewers | `requested <repo> <n>` | Running | `review requested` | the reviewers it adds |
-| `ReviewSubmit` | `review <id> <repo> <n>` | Passed (approve), Failed (request changes), Note (comment) | `review <id>: approved`, `changes requested` or `commented` | the author and the reviewers |
-| a merge naming the change | `merged <repo> <n>` | Passed | `merged into <branch>` | the author and the reviewers |
-| `ChangeClose` | `closed <repo> <n>` | Note | `closed` | the author and the reviewers |
-| a refused archive | `archive refused <repo> <n>` | Failed | `archive refused: <reason>: <sentence>` | whoever closed or merged it |
-
-A review's line carries the review under it as `NotifyWith`'s `text`: its body, then each line
-comment as `` `<path>:<line>` `` (` (old)` after it on the old side) with the comment's words on the
-lines below; a review with neither, and every other line, is the notice alone.
-
-Every notice's kind is `change` (`forge::NOTICE`), its subject `<repo> #<n>: <title>`, and
-its link the change's path on the reader's chain, `forge/<repo>/<n>` (`forge::notice_link`). The account that acted is never among its concerns, nor is the chain
-(`Root`): only the accounts it concerns are told, and everyone else in the room sees it. The
-line names that account as chat's `NotifyWith { by }` (`by: null` when the chain acted), so it
-follows the line's thread and hears the replies under it by chat's own rule. A
-new head and a request are posted only when they concern someone besides that account, so a
-change nobody else is asked to review moves without a line. forge finds the open changes a
+A push or a merge moving a change's source branch, `Rebase` and `ChangeRepoint` to another
+commit tell watchers `Head` for the change. forge finds the open changes a
 moved branch is the source of in an index of open changes by source branch, kept as each change
 is saved. The first time a branch of a repository moves under a forge that keeps the index, forge
 indexes that repository's open changes once, so a change opened before the index existed is told
 its new heads too.
 
-A change's own room opens named `pr/<repo>#<n> <title>`, so change rooms group under `pr` in
-the lists. Whenever forge posts a notice into a change's own room after it opened, it reads
-the room's name from chat and renames it (`RenameChannel`, its answer absorbed) when it
-differs: a room named before this, or a change whose title was edited, takes the name at its
-next notice.
-
-### Who a change's room is listed for
-
-A change's own room opens with chat meta `listed = involved` (chat `CreateChannelWithMeta`),
-so a reader's sidebar lists it only once they sit in it (chat's README, "`listed = involved`").
-In the same frame forge seats its author and each reviewer asked (`SetMembership`). A
-`ChangeEdit` that asks a new reviewer seats them, and a review seats its reviewer, asked or not;
-each is seated only where chat's `Seated` says they are not yet, so a seat keeps the block that
-first gave it, and chat's answer is absorbed. chat itself seats whoever posts in the room or is
-mentioned there. The repository's owner is not seated: they are told of a change no one was asked
-to review, and a post seats them. A change that talks in another room never touches that room.
-
-`ListInvolved` (tag 26) gave the rooms opened before this the same listing, one change a block.
-Its walk has run, and the variant is gone: its tag is kept, and an op sent with it is refused.
+`ListInvolved` (tag 26) and `ArchiveEndedRooms` (tag 32) walked the rooms forge kept for its
+changes. Both are gone: their tags are kept, and an op sent with either is refused.
 
 ### Watchers
 
@@ -579,20 +515,13 @@ watchers `first..=last`) has run over it; a watch set under the new id already i
 | `Watched` | when |
 |---|---|
 | `Moved { reference, old, new, by }` | a push, a merge or a squash moved a ref (`old` or `new` None where it was made or deleted) |
-| `Opened { n, from, into, head, by }` | `ChangeOpen`, told before forge posts the opened notice in the change's room, so a watcher has acted on it by the time anyone hears that notice |
+| `Opened { n, from, into, head, by }` | `ChangeOpen` |
+| `Edited { n, asked, by }` | `ChangeEdit`, naming the reviewers it newly asks |
+| `Head { n, head, by }` | a new source head (see "A change's new heads"); `by` None where a merge moved it as the chain |
 | `Closed { n, by }` | `ChangeClose` |
 | `Merged { n, oid, by }` | a merge naming the change |
 | `Reviewed { n, id, verdict, by }` | `ReviewSubmit` |
 | `Status { commit, status }` | `Status`: a reporter set `status` (its `CommitStatus` row) on `commit` |
-
-### A change in another room
-
-Every change `ChangeOpen` opens talks in its own `forge:<repo>:<n>`, whatever its branch
-is named. A change an earlier forge opened in another room keeps that room as its
-`channel`: forge posts its notices there with `Reply::Wanted` and absorbs chat's answer,
-so a room archived since never fails a review, a merge or a close (the notice is just not
-there). forge never archives or renames such a room. A network that wants change events told in rooms of its own choosing
-runs forge-review-chat beside forge (`crates/app/forge-review-chat`).
 
 Review OIDs and anchors receive syntactic validation, not object reads in
 consensus. Paths must be relative, lines positive, bodies nonblank, and anchors
@@ -614,9 +543,9 @@ forge answers the forge_* agent tools itself. Their tool files are `crates/app/f
   (`ChangeOpen`; `ReviewSubmit` with the verdict Comment pinned to the change's current head;
   `ChangeClose`) and are judged by that op's needs; commit builds its commit in forge (sources read
   from files, span edits, copies, a 3-way merge), creates a missing repository and pushes, needing
-  a write of the repository. Each answers `ToolSaid { json, room }`: the JSON text, and the
-  chat room of a change it opened, which forge_change_open's tool file binds to the calling
-  conversation.
+  a write of the repository. Each answers `ToolSaid { json, number }`: the JSON text, and the
+  number of the change it acted on, which forge_change_open's tool file asks forge-chat's
+  `OwnRoom` with for the room it binds to the calling conversation.
 
 `forge_change` keeps change metadata and returns a page of reviews with `next`. `limit` chooses
 the review page size on the first call; the continuation keeps it. Default review history is
@@ -667,12 +596,6 @@ Core/SDK must provide a query-local nonblocking blob read/stat, or convert
 `BlobUnavailable` at the query boundary. Do not change required reads in execution
 into refusals. This limitation is not proven away by the in-process smoke in qa.
 
-Likewise, `send` commits an outbox item, not the receiver's execution. The guarded
-chat namespace and validated payloads prevent ordinary delivery refusals, but
-chat must be seated as `chat` and forge as `forge`. Truly simultaneous record+
-channel creation would require a host transaction spanning both programs; this
-version proves atomic record+queue and next-block delivery, including restart.
-
 ## View and SDK handoff
 
 - Decode Borsh using these exact types. Carry opaque cursors and answering heights;
@@ -682,11 +605,11 @@ version proves atomic record+queue and next-block delivery, including restart.
 - The host code/diff surface needs byte text, typed hunk lines, old/new gutters,
   line/range selection, unified/side-by-side modes, anchors, and lazy context from
   Blob. Retain endpoint IDs and each line's side through event callbacks.
-- Compose chat's conversation/thread component. `MessageById` turns a review's
-  `message_id` into its root `seq`; replies use chat `PostMessage { thread }`.
-  Different anchors share a review root; include the anchor when composing a reply.
-  Subscribe to both forge and chat state: a chat reply does not change forge's
-  root, and newly opened channels become available after outbox delivery.
+- Compose chat's conversation/thread component over the change's room (forge-chat
+  `OwnRoom`). A review's root is the notice whose group is `review <id> <repo> <n>`; replies
+  use chat `PostMessage { thread }`. Different anchors share a review root; include the
+  anchor when composing a reply. Subscribe to forge and chat state: a chat reply does not
+  change forge.
 - `Compare` does not return a merge pack. A merge commit for `Merge` is the
   client's to build and publish; a squash is forge's own (`SquashMerge`).
 - Keep pending drafts, viewed-file checks, unread heights/reply sequences and

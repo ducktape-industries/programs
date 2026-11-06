@@ -1,6 +1,6 @@
 //! How a tool read answers: a page by the hex cursor its `next` gave, and an account as the
 //! tool names it; the text helpers come from text-reads.
-use ::program::{Error, Principal, QueryCtx, invalid};
+use ::program::{Error, Principal, invalid};
 use serde_json::{Value, json};
 use store::PageRequest;
 
@@ -36,31 +36,10 @@ pub(crate) fn next(next: &Option<Vec<u8>>) -> Value {
     next.as_deref().map(abi::hex).into()
 }
 
-pub(crate) fn principal(ctx: &QueryCtx, principal: &Principal) -> Value {
+pub(crate) fn principal(principal: &Principal) -> Value {
     match principal {
         Principal::Account(number) => json!(format!("account {number}")),
         Principal::Root => json!("the network"),
-        Principal::Foreign(foreign) => json!(foreign_handle(ctx, *foreign)),
-    }
-}
-
-fn foreign_handle(ctx: &QueryCtx, foreign: ::program::Foreign) -> String {
-    let unheard = |named: chat::ForeignName| {
-        chat::ForeignName {
-            name: None,
-            ..named
-        }
-        .handle()
-    };
-    match chat::foreign_name(ctx, foreign) {
-        Ok(named) if named.name.is_some() => {
-            format!("{} ({})", named.handle(), unheard(named.clone()))
-        }
-        Ok(named) => unheard(named),
-        Err(_) => unheard(chat::ForeignName {
-            foreign,
-            name: None,
-            network: None,
-        }),
+        Principal::Foreign(foreign) => json!(foreign.to_string()),
     }
 }

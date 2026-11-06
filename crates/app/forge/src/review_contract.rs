@@ -64,8 +64,6 @@ pub struct Review {
     pub height: u64,
     pub time: u64,
     pub draft: ReviewDraft,
-    /// Look up this chat root by MessageById; all line discussions are chat replies.
-    pub message_id: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Change {
@@ -92,8 +90,6 @@ pub struct Change {
     /// The source and target heads the merge joined; set once, by a merge
     /// linked to it. A merged change reads these, not its live refs.
     pub merged_heads: Option<MergedHeads>,
-    pub channel: String,
-    pub system_seq: u64,
 }
 /// A merged change's two heads as the merge found them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

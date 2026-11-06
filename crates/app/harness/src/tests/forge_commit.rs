@@ -36,6 +36,17 @@ fn seated(with: &Bounds) -> World {
     let mut world = world();
     world.chain.seat::<forge::Forge>(forge::PROGRAM);
     world.chain.init(forge::PROGRAM, with).unwrap();
+    world
+        .chain
+        .seat::<forge_chat::ForgeChat>(forge_chat::PROGRAM);
+    let register = identity::Op::RegisterProgram {
+        program: forge_chat::PROGRAM.into(),
+    };
+    world
+        .chain
+        .submit(Origin::Root, identity::PROGRAM, &register)
+        .unwrap();
+    world.chain.init(forge_chat::PROGRAM, &()).unwrap();
     tool_files(&mut world);
     world
 }
@@ -45,6 +56,10 @@ pub(super) fn tool_files(world: &mut World) {
     let codes = [
         (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (
+            forge_chat::PROGRAM,
+            code_with(&interface::<forge_chat::ForgeChat>()),
+        ),
         (files::PROGRAM, code_with(&interface::<files::Files>())),
         (PROGRAM, code_with(&interface::<Harness>())),
     ];

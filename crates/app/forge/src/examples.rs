@@ -198,8 +198,12 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
-pub(crate) fn archive_ended_rooms() -> Op {
-    Op::ArchiveEndedRooms { limit: 100 }
+pub(crate) fn review_query() -> Query {
+    Query::Review {
+        repo: "project".into(),
+        n: 1,
+        id: 1,
+    }
 }
 
 pub(crate) fn collect() -> Op {

@@ -1,14 +1,12 @@
 //! What each op checks and writes: the network's rules, and each change event forge tells, posted
 //! as one notice in the room its change was mirrored into when it opened, a check that ends on one
 //! of its commits included.
-use ::program::{
-    Error, ExecCtx, Principal, QueryCtx, Reply as Wanted, code, invalid, unexpected_reply,
-};
+use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply as Wanted, invalid, unexpected_reply};
 use chat::message::Status;
 use forge::{Change, CheckState, CommitStatus, Revision, Verdict, Watched};
 use store::{PageRequest, PageResponse};
 
-use crate::state::{COMMITS, POSTED, REPORTERS, ROOMS, RULES, SOURCES};
+use crate::state::{COMMITS, REPORTERS, ROOMS, RULES, SOURCES, next_notice};
 use crate::{Mirror, Rule};
 
 const CAPTURE: &str = "{}";
@@ -75,7 +73,6 @@ fn matched(rule: &Rule, branch: &str) -> Option<String> {
 }
 
 pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
-    ctx.env().sent_by(forge::PROGRAM)?;
     match event {
         Watched::Opened {
             repo,
@@ -139,7 +136,10 @@ pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
             commit,
             status,
         } => checked(ctx, &repo, &commit, &status),
-        Watched::Moved { .. } | Watched::Dispatched { .. } => Ok(()),
+        Watched::Moved { .. }
+        | Watched::Dispatched { .. }
+        | Watched::Edited { .. }
+        | Watched::Head { .. } => Ok(()),
     }
 }
 
@@ -223,13 +223,14 @@ fn opened(
     SOURCES.put(ctx, &(repo.to_owned(), reference.clone()), &n);
     COMMITS.put(ctx, &(repo.to_owned(), head.to_owned()), &(n, room.clone()));
     let change = change(ctx, repo, n)?;
-    post(ctx, &room, repo, &change, |change| Line {
+    let own = crate::own::room(ctx, repo, n)?;
+    post(ctx, &room, repo, &change, |_| Line {
         word: "opened".into(),
         status: Status::Running,
         detail: format!(
             "opened by {} from {name}; its conversation is in {}",
             who(by),
-            change.channel
+            own
         ),
         concerns: Vec::new(),
         link: None,
@@ -257,21 +258,15 @@ fn post(
     line: impl FnOnce(&Change) -> Line,
 ) -> Result<(), Error> {
     let line = line(change);
-    let posted = POSTED
-        .get(ctx)?
-        .unwrap_or(0)
-        .checked_add(1)
-        .ok_or_else(|| Error::new(code::EXHAUSTED, "the posted count is exhausted"))?;
-    POSTED.put(ctx, &posted);
     let notify = chat::Op::Notify {
         channel_id: room.to_owned(),
-        message_id: chat::namespace::id(&ctx.env().program, &format!("{posted:016x}")),
+        message_id: next_notice(ctx)?,
         thread: None,
         notice: chat::Notice {
-            kind: forge::NOTICE.into(),
+            kind: crate::NOTICE.into(),
             group: format!("{} {repo} {}", line.word, change.n),
             subject: format!("{repo} #{}: {}", change.n, change.title),
-            link: line.link.or_else(|| forge::notice_link(repo, change.n)),
+            link: line.link.or_else(|| crate::notice_link(repo, change.n)),
             status: line.status,
             detail: line.detail,
             concerns: line.concerns,
@@ -293,7 +288,7 @@ fn open(ctx: &QueryCtx, room: &str) -> Result<bool, Error> {
     }
 }
 
-fn change(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Change, Error> {
+pub(crate) fn change(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Change, Error> {
     let query = forge::Query::Change {
         repo: repo.to_owned(),
         n,
@@ -313,7 +308,7 @@ fn who(by: &Principal) -> String {
     }
 }
 
-fn branch(name: &[u8]) -> String {
+pub(crate) fn branch(name: &[u8]) -> String {
     let name = name.strip_prefix(b"refs/heads/").unwrap_or(name);
     String::from_utf8_lossy(name).into_owned()
 }
