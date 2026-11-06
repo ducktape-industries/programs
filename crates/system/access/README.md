@@ -12,4 +12,10 @@ is renamed. A write is allowed by the nearest list at or above the key (its
 `/`-separated ancestors, the key first), else that key's default, else anyone; a delete
 also by the owner of any key above it, and drops the lists at and below it. Queries:
 `List`, `Resource`, `Writers`, `Lists { program, page }`.
+It also keeps who may read each program (`READERS`): `Op::SetReaders { program, policy }`,
+the validators' vote alone, sets the ownership policy that admits a program's readers, and
+`Readable { reader }` answers the account a key or account acts as and each listed program
+it may not read; `Readers { page }` lists them. A network with no read list answers every
+`Readable` empty. [roles.md](../../../docs/roles.md), "Who may read a program", has who
+asks it.
 [roles.md](../../../docs/roles.md), "Who may write a key", has each program's keys

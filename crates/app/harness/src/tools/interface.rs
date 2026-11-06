@@ -136,7 +136,9 @@ pub(crate) fn asked_of(
     agent: AccountNumber,
     args: &QueryArgs,
 ) -> Result<Vec<u8>, Error> {
-    let interface = schema_of(ctx, &args.program)?;
+    let interface = crate::readers::read(ctx, agent, &args.program, |ctx| {
+        schema_of(ctx, &args.program)
+    })?;
     let query = spoken(&args.query);
     let asked = interface.encode_query(&query).map_err(refused)?;
     Ok(crate::reading::asked_as(agent, &args.program, asked))

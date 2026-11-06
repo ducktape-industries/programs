@@ -120,10 +120,14 @@ impl Tool for Put {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: PutArgs) -> Result<Run, Error> {
+    fn run(ctx: &ExecCtx, seat: &Seat, args: PutArgs) -> Result<Run, Error> {
         let body = match args.bytes {
             Bytes::Content(content) => content.into_bytes(),
-            Bytes::Source { path, at } => read(ctx, &path, snapshot(&at)?)?.1,
+            Bytes::Source { path, at } => {
+                let at = snapshot(&at)?;
+                let source = |ctx: &::program::QueryCtx| read(ctx, &path, at);
+                crate::readers::read(ctx, seat.agent, ::files::PROGRAM, source)?.1
+            }
         };
         let size = body.len();
         let id = ctx.blob_put(args.hash.into(), args.kind.as_str(), body)?;

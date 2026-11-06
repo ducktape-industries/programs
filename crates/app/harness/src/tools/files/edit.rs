@@ -43,8 +43,8 @@ impl Tool for Edit {
             return Err(invalid("files_edit takes at least one edit"));
         }
         let steps = steps(args.edits)?;
-        let base = resolved(ctx, snapshot(&args.base)?)?;
-        let (exec, meta) = match stat(ctx, &args.path, None)? {
+        let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
+        let (exec, meta) = match stat(ctx, seat.agent, &args.path, None)? {
             Some(EntryInfo {
                 node: Node::File { exec, .. },
                 meta,
@@ -58,7 +58,7 @@ impl Tool for Edit {
                 )));
             }
         };
-        let text = String::from_utf8(read_all(ctx, &args.path, None)?)
+        let text = String::from_utf8(read_all(ctx, seat.agent, &args.path, None)?)
             .map_err(|_| invalid(format!("{} is not text", args.path)))?;
         let text = applied(text, steps, &args.path)?;
         let put = Change::Put {

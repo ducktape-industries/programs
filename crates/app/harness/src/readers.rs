@@ -1,0 +1,47 @@
+//! What an agent reads through its tools: every read of another program a tool makes for the
+//! agent goes through `read`, which refuses a program a read list keeps from the agent's account.
+
+use ::program::{AccountNumber, Error, QueryCtx, unauthorized, unexpected_reply};
+use borsh::{BorshDeserialize, BorshSerialize};
+
+pub(crate) fn read<T>(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    program: &str,
+    read: impl FnOnce(&QueryCtx) -> Result<T, Error>,
+) -> Result<T, Error> {
+    admitted(ctx, agent, program)?;
+    read(ctx)
+}
+
+pub(crate) fn query<Q: BorshSerialize, R: BorshDeserialize>(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    program: &str,
+    query: &Q,
+) -> Result<R, Error> {
+    read(ctx, agent, program, |ctx| ctx.query(program, query))
+}
+
+fn admitted(ctx: &QueryCtx, agent: AccountNumber, program: &str) -> Result<(), Error> {
+    let Some(bound) = ctx.env().roles.get(abi::role::ACCESS).cloned() else {
+        return Ok(());
+    };
+    let asked = access::Query::Readable {
+        reader: access::Reader::Account(agent),
+    };
+    let unread = match ctx.query::<access::Query, access::Reply>(&bound, &asked)? {
+        access::Reply::Readable(readable) => readable.unread,
+        other => return Err(unexpected_reply(&bound, "Readable", &other)),
+    };
+    let kept = unread.iter().any(|name| name == program);
+    match kept {
+        true => Err(unauthorized(format!(
+            "{program} is read only by the readers its read list admits, and account {agent} is not one"
+        ))),
+        false => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests;

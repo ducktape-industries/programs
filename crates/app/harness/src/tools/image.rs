@@ -34,7 +34,7 @@ impl Tool for View {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: ViewArgs) -> Result<Run, Error> {
-        let Some(at) = resolved(ctx, snapshot(&args.snapshot)?)? else {
+        let Some(at) = resolved(ctx, seat.agent, snapshot(&args.snapshot)?)? else {
             return Err(not_found(
                 "files holds nothing yet: commit an image file before trying to view it",
             ));
@@ -43,7 +43,7 @@ impl Tool for View {
         let Some(EntryInfo {
             node: Node::File { size, .. },
             ..
-        }) = stat(ctx, &path, Some(&at))?
+        }) = stat(ctx, seat.agent, &path, Some(&at))?
         else {
             return Err(not_found(format!("there is no file at {path}")));
         };
@@ -53,7 +53,9 @@ impl Tool for View {
             offset: 0,
             len: u64::MAX,
         };
-        let Reply::Contents(contents) = ctx.query::<Query, Reply>(files::PROGRAM, &read)? else {
+        let Reply::Contents(contents) =
+            crate::readers::query::<Query, Reply>(ctx, seat.agent, files::PROGRAM, &read)?
+        else {
             return Err(invalid("files answered a read with something else"));
         };
         let Some(format) = pictures::format(&contents.bytes) else {

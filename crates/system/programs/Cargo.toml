@@ -21,6 +21,7 @@ abi = { workspace = true }
 blob = { workspace = true }
 ownership = { path = "../ownership" }
 identity = { path = "../identity" }
+access = { path = "../access" }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
@@ -29,7 +30,6 @@ store = { path = "../../sdk/store" }
 # The founding suite (`tests/system.rs`) drives the built boot set on the host.
 [dev-dependencies]
 design = { path = "../../sdk/design" }
-access = { path = "../access" }
 activity = { path = "../../app/activity" }
 awaits = { path = "../awaits" }
 halo = { path = "../halo" }

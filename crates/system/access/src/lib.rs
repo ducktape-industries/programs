@@ -1,17 +1,20 @@
-//! The `access` program: who may write each key another program names. A program answers the
-//! kernel what an op needs and who owns a key; this program keeps each key's write list, and the
-//! kernel asks it, before every op runs, whether the op's actor may. Types, rules and [`Access`]
-//! always build; `program` adds the wasm exports.
+//! The `access` program: who may write each key another program names, and who reads each name.
+//! The kernel asks it before every op runs whether the op's actor may write; a node asks it which
+//! names a reader may read. Types, rules and [`Access`] always build; `program` adds the exports.
 mod examples;
 mod program;
+mod reads;
 mod rules;
 #[cfg(test)]
 mod tests;
 
-use ::program::{Need, Ownership, Party, ProgramId, Resource, Writers};
+use ::program::{AccountNumber, Need, Ownership, Party, ProgramId, Resource, Writers};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::Access;
+pub use reads::{OwnershipAnswer, OwnershipAsk};
 pub use store::{PageRequest, PageResponse};
+
+pub type PolicyId = u64;
 
 pub const PROGRAM: &str = "access";
 
@@ -48,6 +51,11 @@ pub enum Op {
     },
     #[tool_op(description = "Index the lists kept before access indexed which programs each names, limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
     Index { limit: u64 },
+    #[tool_op(description = "The validators' vote alone: set who reads a program or view, by its name, as an ownership policy that admits its readers (Admits: its owner and the parties it lists), or clear it with null so anyone reads it. A policy that does not exist admits no one. A node answers a listed name's queries, changes and roster entry only to a reader its policy admits, and blocks, transactions and proofs only to a reader every list admits.", example = examples::set_readers)]
+    SetReaders {
+        program: ProgramId,
+        policy: Option<PolicyId>,
+    },
 }
 
 #[derive(
@@ -78,6 +86,30 @@ pub enum Query {
         program: ProgramId,
         page: PageRequest,
     },
+    #[ask(Reply::Readable(Readable))]
+    #[tool_query(description = "What a reader may read: every name carrying a read list whose policy does not admit the account the reader's key acts as, and, while any name carries a list, that account (an empty key, as an unsigned read, holds none). A reader that holds no account reads no listed name.", example = examples::readable)]
+    Readable { reader: Reader },
+    #[ask(Reply::Readers(PageResponse<ReadList>))]
+    #[tool_query(description = "Every name that carries a read list, with its policy, a page at a time.", example = examples::readers)]
+    Readers { page: PageRequest },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reader {
+    Key(Vec<u8>),
+    Account(AccountNumber),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Readable {
+    pub account: Option<AccountNumber>,
+    pub unread: Vec<ProgramId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ReadList {
+    pub program: ProgramId,
+    pub policy: PolicyId,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -92,6 +124,8 @@ pub enum Reply {
     Resource(Resource),
     Writers(Writers),
     Lists(PageResponse<Listed>),
+    Readable(Readable),
+    Readers(PageResponse<ReadList>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -139,8 +173,22 @@ pub fn describe(op: &Op) -> describe::Description {
             "Index".into(),
             vec![field("limit", Value::Text(limit.to_string()))],
         ),
+        Op::SetReaders { program, policy } => (
+            format!("Read list · {program}"),
+            vec![
+                field("program", Value::Program(program.clone())),
+                field("readers", readers(policy.as_ref())),
+            ],
+        ),
     };
     describe::Description { title, fields }
+}
+
+fn readers(policy: Option<&PolicyId>) -> describe::Value {
+    match policy {
+        Some(policy) => describe::Value::Text(format!("policy #{policy}")),
+        None => describe::Value::text("anyone"),
+    }
 }
 
 fn listed(list: Option<&Ownership>) -> describe::Value {
@@ -169,6 +217,6 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Check", "Set", "Move", "Migrate", "Index"]
+        ["Check", "Set", "Move", "Migrate", "Index", "SetReaders"]
     );
 }

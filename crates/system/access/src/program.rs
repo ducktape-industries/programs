@@ -2,6 +2,7 @@
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, Resource};
 
+use crate::reads::{readable, readers, set_readers};
 use crate::rules::{check, index, list, lists, migrate, moved, resource_of, set, writers_of};
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -36,6 +37,7 @@ impl Program for Access {
                 last,
             } => migrate(ctx, height, first, last),
             Op::Index { limit } => index(ctx, limit),
+            Op::SetReaders { program, policy } => set_readers(ctx, program, policy),
         }
     }
 
@@ -48,7 +50,8 @@ impl Program for Access {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::rules::renamed(ctx, from, to)
+        crate::rules::renamed(ctx, from, to)?;
+        crate::reads::renamed(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -57,6 +60,8 @@ impl Program for Access {
             Query::Resource { program, key } => Reply::Resource(resource_of(ctx, &program, &key)?),
             Query::Writers { program, key } => Reply::Writers(writers_of(ctx, &program, &key)?),
             Query::Lists { program, page } => Reply::Lists(lists(ctx, &program, &page)?),
+            Query::Readable { reader } => Reply::Readable(readable(ctx, &reader)?),
+            Query::Readers { page } => Reply::Readers(readers(ctx, &page)?),
         })
     }
 }

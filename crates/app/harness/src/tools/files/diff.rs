@@ -1,6 +1,6 @@
 //! A per-file text diff at two explicit files snapshots, with metadata and ranged patch reads.
 
-use ::program::{BlobId, Error, ExecCtx, invalid, not_found};
+use ::program::{AccountNumber, BlobId, Error, ExecCtx, invalid, not_found};
 use files::{EntryInfo, Node};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ fn size_of(entry: Option<&EntryInfo>) -> u64 {
 
 fn contents(
     ctx: &ExecCtx,
+    agent: AccountNumber,
     path: &str,
     at: &BlobId,
     entry: Option<&EntryInfo>,
@@ -39,7 +40,7 @@ fn contents(
     match &entry.node {
         Node::Dir { .. } => Err(invalid(format!("{path} is a directory, not a file"))),
         Node::Symlink { target } => Ok(target.clone().into_bytes()),
-        Node::File { .. } => read_all(ctx, path, Some(at)),
+        Node::File { .. } => read_all(ctx, agent, path, Some(at)),
     }
 }
 
@@ -85,7 +86,7 @@ impl Tool for Diff {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: Args) -> Result<Run, Error> {
+    fn run(ctx: &ExecCtx, seat: &Seat, args: Args) -> Result<Run, Error> {
         let whole = args.whole.unwrap_or(false);
         let conflicting_slices = whole && args.lines.is_some();
         if conflicting_slices {
@@ -95,8 +96,8 @@ impl Tool for Diff {
         }
         let from = named_snapshot(&args.from)?;
         let to = named_snapshot(&args.to)?;
-        let before = stat(ctx, &args.path, Some(&from))?;
-        let after = stat(ctx, &args.path, Some(&to))?;
+        let before = stat(ctx, seat.agent, &args.path, Some(&from))?;
+        let after = stat(ctx, seat.agent, &args.path, Some(&to))?;
         let absent = before.is_none() && after.is_none();
         if absent {
             return Err(not_found(format!(
@@ -118,8 +119,8 @@ impl Tool for Diff {
             value["oversize"] = json!("too large");
             return Ok(Run::Done(value));
         }
-        let old = contents(ctx, &args.path, &from, before.as_ref())?;
-        let new = contents(ctx, &args.path, &to, after.as_ref())?;
+        let old = contents(ctx, seat.agent, &args.path, &from, before.as_ref())?;
+        let new = contents(ctx, seat.agent, &args.path, &to, after.as_ref())?;
         let binary = old.contains(&0)
             || new.contains(&0)
             || std::str::from_utf8(&old).is_err()

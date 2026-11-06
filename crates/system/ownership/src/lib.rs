@@ -499,3 +499,19 @@ fn op_variants_only_append() {
         ]
     );
 }
+
+#[test]
+fn access_asks_admits_as_ownership_encodes_it() {
+    let asked = Query::Admits {
+        policy: 7,
+        account: 21,
+    };
+    let mirrored = access::OwnershipAsk::Admits {
+        policy: 7,
+        account: 21,
+    };
+    assert_eq!(abi::encode(&asked), abi::encode(&mirrored));
+    let answered = abi::encode(&Reply::Admits(true));
+    let mirrored = abi::encode(&access::OwnershipAnswer::Admits(true));
+    assert_eq!(answered, mirrored);
+}

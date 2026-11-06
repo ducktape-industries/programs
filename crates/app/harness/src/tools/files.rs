@@ -20,7 +20,39 @@ use super::{
     LISTED, ReadTool, Run, Seat, Tool, blob, cursor_schema, lines, next, object, page, principal,
     unexpected,
 };
-pub(crate) use files::client::{named_snapshot, read_all, resolved, snapshot, stat};
+pub(crate) use files::client::{named_snapshot, snapshot};
+
+pub(crate) fn resolved(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: Option<BlobId>,
+) -> Result<Option<BlobId>, Error> {
+    crate::readers::read(ctx, agent, files::PROGRAM, |ctx| {
+        files::client::resolved(ctx, at)
+    })
+}
+
+pub(crate) fn stat(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+    at: Option<&BlobId>,
+) -> Result<Option<EntryInfo>, Error> {
+    crate::readers::read(ctx, agent, files::PROGRAM, |ctx| {
+        files::client::stat(ctx, path, at)
+    })
+}
+
+pub(crate) fn read_all(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    path: &str,
+    at: Option<&BlobId>,
+) -> Result<Vec<u8>, Error> {
+    crate::readers::read(ctx, agent, files::PROGRAM, |ctx| {
+        files::client::read_all(ctx, path, at)
+    })
+}
 pub(super) use text_reads::sought::{
     Mode, grep_limit_schema, ignore_case_schema, matched, mode_schema, patterns_schema, sought,
 };
@@ -44,8 +76,8 @@ fn limit_schema(what: &str) -> Value {
     json!({ "type": "integer", "minimum": 1, "description": format!("at most this many {what}; {LISTED} if omitted") })
 }
 
-fn ask(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-    ctx.query(files::PROGRAM, &query)
+fn ask(ctx: &QueryCtx, agent: AccountNumber, query: Query) -> Result<Reply, Error> {
+    crate::readers::query(ctx, agent, files::PROGRAM, &query)
 }
 
 fn entry(entry: &EntryInfo) -> Value {
@@ -99,13 +131,13 @@ impl Tool for List {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: ListArgs) -> Result<Run, Error> {
+    fn run(ctx: &ExecCtx, seat: &Seat, args: ListArgs) -> Result<Run, Error> {
         let query = Query::List {
             path: args.path,
             at: snapshot(&args.snapshot)?,
             page: limited(&args.cursor, args.limit)?,
         };
-        match ask(ctx, query)? {
+        match ask(ctx, seat.agent, query)? {
             Reply::Listing { snapshot, entries } => Ok(Run::Done(listing(snapshot, &entries))),
             other => Err(unexpected(files::PROGRAM, "List", &other)),
         }
@@ -125,12 +157,13 @@ pub(crate) struct ReadArgs {
 
 fn by_lines(
     ctx: &QueryCtx,
+    agent: AccountNumber,
     path: &str,
     at: Option<BlobId>,
     pick: impl FnOnce(&str) -> Result<lines::Picked, Error>,
 ) -> Result<Value, Error> {
-    let at = resolved(ctx, at)?;
-    let text = String::from_utf8(read_all(ctx, path, at.as_ref())?).map_err(|_| {
+    let at = resolved(ctx, agent, at)?;
+    let text = String::from_utf8(read_all(ctx, agent, path, at.as_ref())?).map_err(|_| {
         invalid(format!(
             "{path} is not UTF-8 text: read it by offset and length"
         ))
@@ -166,7 +199,7 @@ impl ReadTool for Read {
         )
     }
 
-    fn read(ctx: &QueryCtx, _: &Seat, args: ReadArgs) -> Result<Value, Error> {
+    fn read(ctx: &QueryCtx, seat: &Seat, args: ReadArgs) -> Result<Value, Error> {
         let at = snapshot(&args.snapshot)?;
         let ranged = args.offset.is_some() || args.length.is_some();
         let whole = args.whole.unwrap_or(false);
@@ -182,10 +215,14 @@ impl ReadTool for Read {
             (Some(_), Some(_)) => return Err(invalid("lines or a heading, not both")),
             _ if ranged => return Err(invalid("lines or a heading, or a byte range, not both")),
             (Some((from, to)), None) => {
-                return by_lines(ctx, &args.path, at, |text| lines::range(text, from, to));
+                return by_lines(ctx, seat.agent, &args.path, at, |text| {
+                    lines::range(text, from, to)
+                });
             }
             (None, Some(heading)) => {
-                return by_lines(ctx, &args.path, at, |text| lines::section(text, &heading));
+                return by_lines(ctx, seat.agent, &args.path, at, |text| {
+                    lines::section(text, &heading)
+                });
             }
         }
         let query = Query::Read {
@@ -194,7 +231,7 @@ impl ReadTool for Read {
             offset: args.offset.unwrap_or(0),
             len: args.length.unwrap_or(u64::MAX),
         };
-        let Reply::Contents(contents) = ask(ctx, query)? else {
+        let Reply::Contents(contents) = ask(ctx, seat.agent, query)? else {
             return Err(invalid("files answered a read with something else"));
         };
         let outlined = !ranged && !whole && contents.size > super::WHOLE_UP_TO;
@@ -202,7 +239,7 @@ impl ReadTool for Read {
             let bytes = if contents.eof {
                 contents.bytes.clone()
             } else {
-                read_all(ctx, &args.path, Some(&contents.snapshot))?
+                read_all(ctx, seat.agent, &args.path, Some(&contents.snapshot))?
             };
             if let Ok(text) = String::from_utf8(bytes) {
                 let slices = "by lines, by heading, or by offset and length";
@@ -253,13 +290,13 @@ impl ReadTool for Find {
         )
     }
 
-    fn read(ctx: &QueryCtx, _: &Seat, args: FindArgs) -> Result<Value, Error> {
+    fn read(ctx: &QueryCtx, seat: &Seat, args: FindArgs) -> Result<Value, Error> {
         let query = Query::Find {
             prefix: args.prefix,
             at: snapshot(&args.snapshot)?,
             page: limited(&args.cursor, args.limit)?,
         };
-        match ask(ctx, query)? {
+        match ask(ctx, seat.agent, query)? {
             Reply::Listing { snapshot, entries } => Ok(listing(snapshot, &entries)),
             other => Err(unexpected(files::PROGRAM, "Find", &other)),
         }
@@ -301,7 +338,7 @@ impl ReadTool for Grep {
         )
     }
 
-    fn read(ctx: &QueryCtx, _: &Seat, args: GrepArgs) -> Result<Value, Error> {
+    fn read(ctx: &QueryCtx, seat: &Seat, args: GrepArgs) -> Result<Value, Error> {
         let sought = sought(Self::NAME, args.pattern, args.patterns, args.ignore_case)?;
         let prefix = args.prefix.unwrap_or_else(|| "/".into());
         let at = snapshot(&args.snapshot)?;
@@ -318,7 +355,7 @@ impl ReadTool for Grep {
                     at,
                     page,
                 };
-                let Reply::Found { snapshot, hits } = ask(ctx, query)? else {
+                let Reply::Found { snapshot, hits } = ask(ctx, seat.agent, query)? else {
                     return Err(other());
                 };
                 let lines = hits
@@ -337,7 +374,7 @@ impl ReadTool for Grep {
                     count: mode == Mode::Count,
                     page,
                 };
-                let Reply::Matched { snapshot, files } = ask(ctx, query)? else {
+                let Reply::Matched { snapshot, files } = ask(ctx, seat.agent, query)? else {
                     return Err(other());
                 };
                 let paths = files
@@ -377,9 +414,10 @@ impl Tool for History {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: HistoryArgs) -> Result<Run, Error> {
+    fn run(ctx: &ExecCtx, seat: &Seat, args: HistoryArgs) -> Result<Run, Error> {
         let Reply::History(rows) = ask(
             ctx,
+            seat.agent,
             Query::History {
                 page: limited(&args.cursor, args.limit)?,
             },
@@ -460,8 +498,8 @@ fn writers(list: &WriteList) -> ownership::Writers {
     }
 }
 
-fn guarded_at(ctx: &ExecCtx, path: &str) -> Result<bool, Error> {
-    match ask(ctx, Query::Guarded { path: path.into() })? {
+fn guarded_at(ctx: &ExecCtx, agent: AccountNumber, path: &str) -> Result<bool, Error> {
+    match ask(ctx, agent, Query::Guarded { path: path.into() })? {
         Reply::Guarded(nearest) => Ok(nearest.as_deref() == Some(path)),
         other => Err(unexpected(files::PROGRAM, "Guarded", &other)),
     }
@@ -531,7 +569,7 @@ fn set_list(
     answer: Value,
 ) -> Result<Run, Error> {
     let write = list.as_ref().map(writers);
-    let guarded = guarded_at(ctx, &path)?;
+    let guarded = guarded_at(ctx, agent, &path)?;
     let mut writes: Vec<super::Write> = list_set(ctx, path.clone(), list).into_iter().collect();
     let files_op = |op: files::Op| super::Write {
         target: files::PROGRAM.into(),
@@ -717,8 +755,8 @@ impl Tool for Write {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: WriteArgs) -> Result<Run, Error> {
-        let base = resolved(ctx, snapshot(&args.base)?)?;
-        let (exec, meta) = match stat(ctx, &args.path, None)? {
+        let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
+        let (exec, meta) = match stat(ctx, seat.agent, &args.path, None)? {
             Some(EntryInfo {
                 node: Node::File { exec, .. },
                 meta,
@@ -784,7 +822,7 @@ impl Tool for Remove {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: RemoveArgs) -> Result<Run, Error> {
-        let base = resolved(ctx, snapshot(&args.base)?)?;
+        let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
         let change = Change::Remove { path: args.path };
         Ok(commit(seat, base, args.message, vec![change]))
     }
@@ -824,7 +862,7 @@ impl Tool for Move {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: MoveArgs) -> Result<Run, Error> {
-        let base = resolved(ctx, snapshot(&args.base)?)?;
+        let base = resolved(ctx, seat.agent, snapshot(&args.base)?)?;
         let change = Change::Move {
             from: args.from,
             to: args.to,

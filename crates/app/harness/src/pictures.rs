@@ -493,7 +493,7 @@ pub(crate) fn looked(
 ) -> Result<Vec<u8>, Error> {
     let pictures = PICTURES.get(ctx, &(thread, seq))?.unwrap_or_default();
     let seen = match usize::try_from(index).ok().and_then(|at| pictures.get(at)) {
-        Some(picture) => look(ctx, wire, picture, None),
+        Some(picture) => look(ctx, thread, wire, picture, None),
         None => Seen::Words(format!(
             "picture {index} of frame {seq}: not shown, as conversation {thread} no longer keeps it"
         )),
@@ -587,7 +587,7 @@ fn kept_look(
     if let Some(said) = said_before {
         return Ok(Look::Words(said.text));
     }
-    let (label, media, data) = match look(ctx, at.wire, picture, hidden) {
+    let (label, media, data) = match look(ctx, at.thread, at.wire, picture, hidden) {
         Seen::Image { label, media, data } => (label, media, data),
         Seen::Words(text) => return Ok(Look::Words(text)),
     };
@@ -607,7 +607,13 @@ fn kept_look(
     })
 }
 
-fn look(ctx: &QueryCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -> Seen {
+fn look(
+    ctx: &QueryCtx,
+    thread: u64,
+    wire: Wire,
+    picture: &Picture,
+    hidden: Option<&Hidden>,
+) -> Seen {
     let label = picture.label();
     if let Some(hidden) = hidden {
         let why = &hidden.why;
@@ -615,7 +621,7 @@ fn look(ctx: &QueryCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) 
             "{label}: not shown, as the model refused a request with it: {why}"
         ));
     }
-    match image(ctx, wire, picture) {
+    match image(ctx, thread, wire, picture) {
         Ok(image) => {
             let (width, height) = image.side;
             let read = match image.read_at_head {
@@ -671,15 +677,20 @@ enum Shown {
     },
 }
 
-fn image(ctx: &QueryCtx, wire: Wire, picture: &Picture) -> Result<Image, String> {
+fn image(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Result<Image, String> {
     let unread = |error: Error| format!("files answered {}", refusal(&error));
-    let pinned = stat(ctx, &picture.path, Some(&picture.snapshot));
+    let agent = match crate::state::THREADS.get(ctx, &thread) {
+        Ok(Some(owner)) => owner.agent,
+        Ok(None) => return Err(format!("conversation {thread} is no longer kept")),
+        Err(error) => return Err(unread(error)),
+    };
+    let pinned = stat(ctx, agent, &picture.path, Some(&picture.snapshot));
     let read_at_head = matches!(&pinned, Err(pruned) if pruned.code == code::NOT_FOUND);
     let (at, found) = match read_at_head {
         false => (Some(picture.snapshot), pinned.map_err(unread)?),
         true => {
-            let head = resolved(ctx, None).map_err(unread)?;
-            let found = stat(ctx, &picture.path, head.as_ref()).map_err(unread)?;
+            let head = resolved(ctx, agent, None).map_err(unread)?;
+            let found = stat(ctx, agent, &picture.path, head.as_ref()).map_err(unread)?;
             (head, found)
         }
     };
@@ -702,7 +713,7 @@ fn image(ctx: &QueryCtx, wire: Wire, picture: &Picture) -> Result<Image, String>
             amount(most)
         ));
     }
-    let bytes = read_all(ctx, &picture.path, at.as_ref()).map_err(unread)?;
+    let bytes = read_all(ctx, agent, &picture.path, at.as_ref()).map_err(unread)?;
     let format = format(&bytes).ok_or("it is not a png, jpeg, gif or webp image")?;
     if let Some((width, height)) = dimensions(&bytes, format) {
         wire::image_side(wire, width, height)?;

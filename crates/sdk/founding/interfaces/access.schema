@@ -168,6 +168,11 @@
               4,
               "Index",
               "Op__Index"
+            ],
+            [
+              5,
+              "SetReaders",
+              "Op__SetReaders"
             ]
           ]
         }
@@ -274,6 +279,25 @@
               [
                 "list",
                 "Option<Ownership>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetReaders",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "policy",
+                "Option<u64>"
               ]
             ]
           }
@@ -476,6 +500,29 @@
       }
     ],
     [
+      "PageResponse<ReadList>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<ReadList>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -561,6 +608,16 @@
               3,
               "Lists",
               "Query__Lists"
+            ],
+            [
+              4,
+              "Readable",
+              "Query__Readable"
+            ],
+            [
+              5,
+              "Readers",
+              "Query__Readers"
             ]
           ]
         }
@@ -595,6 +652,36 @@
                 "program",
                 "String"
               ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Readable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reader",
+                "Reader"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Readers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -643,6 +730,88 @@
       }
     ],
     [
+      "ReadList",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "policy",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Readable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "Option<u64>"
+              ],
+              [
+                "unread",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reader",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Key",
+              "Reader__Key"
+            ],
+            [
+              1,
+              "Account",
+              "Reader__Account"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reader__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reader__Key",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -667,6 +836,16 @@
               3,
               "Lists",
               "Reply__Lists"
+            ],
+            [
+              4,
+              "Readable",
+              "Reply__Readable"
+            ],
+            [
+              5,
+              "Readers",
+              "Reply__Readers"
             ]
           ]
         }
@@ -691,6 +870,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Listed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Readable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Readable"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Readers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<ReadList>"
             ]
           }
         }
@@ -793,6 +996,32 @@
       {
         "sequence": {
           "elements": "Party",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ReadList>",
+      {
+        "sequence": {
+          "elements": "ReadList",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0

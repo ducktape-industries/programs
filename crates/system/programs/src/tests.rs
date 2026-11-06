@@ -5,6 +5,7 @@ mod access;
 mod landed;
 mod namespaces;
 mod over;
+mod readers;
 mod renames;
 mod sections;
 mod sources;

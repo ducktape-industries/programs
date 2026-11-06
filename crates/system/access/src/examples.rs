@@ -2,7 +2,7 @@
 //! what an agent edits rather than build one from the schema.
 use ::program::{Need, Ownership, Party};
 
-use crate::{Op, PageRequest, Query};
+use crate::{Op, PageRequest, Query, Reader};
 
 const PATH: &str = "/home/tech/notes";
 
@@ -75,4 +75,26 @@ pub(crate) fn lists() -> Query {
 
 pub(crate) fn index() -> Op {
     Op::Index { limit: 500 }
+}
+
+pub(crate) fn set_readers() -> Op {
+    Op::SetReaders {
+        program: "actions-pods".into(),
+        policy: Some(152),
+    }
+}
+
+pub(crate) fn readable() -> Query {
+    Query::Readable {
+        reader: Reader::Account(21),
+    }
+}
+
+pub(crate) fn readers() -> Query {
+    Query::Readers {
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
 }

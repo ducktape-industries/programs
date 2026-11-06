@@ -1,6 +1,6 @@
 //! Tools over the network's people and what they did: accounts as the identity role
 //! profiles them, and an account's recent frames as the node's activity index keeps them.
-use ::program::{Error, ExecCtx, HashKind, code, invalid};
+use ::program::{AccountNumber, Error, ExecCtx, HashKind, code, invalid};
 use abi::role::egress::{self, http};
 use abi::role::identity::{self as role, Category, Kind, Profile, Standing};
 use serde::Deserialize;
@@ -45,8 +45,9 @@ fn profile(profile: &Profile) -> Value {
     json!({ "number": profile.number, "name": profile.name, "kind": kind(&profile.kind) })
 }
 
-fn ask(ctx: &ExecCtx, query: role::Query) -> Result<role::Reply, Error> {
-    ctx.query(ctx.env().role(abi::role::IDENTITY)?.clone(), &query)
+fn ask(ctx: &ExecCtx, agent: AccountNumber, query: role::Query) -> Result<role::Reply, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    crate::readers::query(ctx, agent, &identity, &query)
 }
 
 #[derive(Deserialize)]
@@ -65,7 +66,7 @@ impl Tool for Accounts {
         object(json!({ "cursor": cursor_schema() }), &[])
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: AccountsArgs) -> Result<Run, Error> {
+    fn run(ctx: &ExecCtx, seat: &Seat, args: AccountsArgs) -> Result<Run, Error> {
         let after = args
             .cursor
             .map(|cursor| cursor.parse::<u64>())
@@ -75,7 +76,7 @@ impl Tool for Accounts {
             after,
             limit: u32::MAX,
         };
-        match ask(ctx, asked)? {
+        match ask(ctx, seat.agent, asked)? {
             role::Reply::Profiles { profiles, next } => Ok(Run::Done(json!({
                 "accounts": profiles.iter().map(profile).collect::<Vec<_>>(),
                 "next": next.map(|number| number.to_string()),
@@ -101,8 +102,8 @@ impl Tool for Account {
         object(json!({ "number": { "type": "integer" } }), &["number"])
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: AccountArgs) -> Result<Run, Error> {
-        match ask(ctx, role::Query::Profile(args.number))? {
+    fn run(ctx: &ExecCtx, seat: &Seat, args: AccountArgs) -> Result<Run, Error> {
+        match ask(ctx, seat.agent, role::Query::Profile(args.number))? {
             role::Reply::Profile(found) => {
                 Ok(Run::Done(json!({ "account": found.as_ref().map(profile) })))
             }

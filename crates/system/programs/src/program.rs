@@ -4,6 +4,7 @@
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx, decoded};
 
+use crate::readers::Shown;
 use crate::rules::{
     BY, NAMESPACES, Roster, at, cancel, fold, holder_of, hooks_at, init, landed_page, own,
     own_namespace, renames_at, roles_at, roster, schedule_over, schedule_over_in, sections,
@@ -51,9 +52,13 @@ impl Program for Programs {
         let height = ctx.env().height;
         Ok(match query {
             Query::At(height) | Query::ProgramsAt { at_height: height } => {
-                Reply::Programs(at(ctx, height)?)
+                let shown = Shown::to(ctx)?;
+                Reply::Programs(shown.only(at(ctx, height)?, |entry| &entry.program))
             }
-            Query::ViewsAt { at_height: height } => Reply::Views(views_at(ctx, height)?),
+            Query::ViewsAt { at_height: height } => {
+                let shown = Shown::to(ctx)?;
+                Reply::Views(shown.only(views_at(ctx, height)?, |view| &view.name))
+            }
             Query::Scheduled { page } => {
                 let PageResponse {
                     height,
@@ -77,12 +82,16 @@ impl Program for Programs {
                     next,
                 })
             }
-            Query::Program(program) => Reply::Program {
-                height,
-                entry: at(ctx, height)?
-                    .into_iter()
-                    .find(|entry| entry.program == program),
-            },
+            Query::Program(program) => {
+                let shown = Shown::to(ctx)?;
+                Reply::Program {
+                    height,
+                    entry: shown
+                        .only(at(ctx, height)?, |entry| &entry.program)
+                        .into_iter()
+                        .find(|entry| entry.program == program),
+                }
+            }
             Query::Roles => Reply::Roles(roles_at(ctx, height)?),
             Query::Hooks(height) | Query::HooksAt { at_height: height } => {
                 Reply::Hooks(hooks_at(ctx, height)?)
@@ -91,16 +100,22 @@ impl Program for Programs {
                 let Roster {
                     programs, views, ..
                 } = roster(ctx, height, &[])?;
+                let shown = Shown::to(ctx)?;
+                let programs = programs.into_values().collect();
+                let views = views.into_values().collect();
                 Reply::Roster {
                     height,
-                    programs: programs.into_values().collect(),
-                    views: views.into_values().collect(),
+                    programs: shown.only(programs, |entry| &entry.program),
+                    views: shown.only(views, |view| &view.name),
                 }
             }
-            Query::Sources => Reply::Sources {
-                height,
-                programs: sources(ctx, height)?,
-            },
+            Query::Sources => {
+                let shown = Shown::to(ctx)?;
+                Reply::Sources {
+                    height,
+                    programs: shown.only(sources(ctx, height)?, |built| &built.program),
+                }
+            }
             Query::Owner(program) => Reply::Owner {
                 height,
                 holder: holder_of(ctx, &program)?,

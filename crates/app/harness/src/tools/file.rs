@@ -1093,13 +1093,14 @@ fn heard_back(
     let path = seen.path.clone();
     let program = walk.tool.steps[index].program.clone();
     let held_for_the_call = super::held_for(walk.thread, &walk.call);
+    let agent = walk.agent;
     let then = move |ctx: &ExecCtx, snapshot| shown(ctx, walk, name, seen, snapshot);
     let content = Stored {
         path,
         bytes: &bytes,
         held_for_the_call,
     };
-    stored(ctx, label, &program, content, then)
+    stored(ctx, agent, label, &program, content, then)
 }
 
 fn kept_at(
@@ -1132,6 +1133,7 @@ fn kept(
         "size": response.body.len(),
     });
     let held_for_the_call = super::held_for(walk.thread, &walk.call);
+    let agent = walk.agent;
     let then = move |ctx: &ExecCtx, snapshot: BlobId| {
         said["snapshot"] = json!(super::blob(&snapshot));
         bind(&mut walk.bound, name, said);
@@ -1142,7 +1144,7 @@ fn kept(
         bytes: &response.body,
         held_for_the_call,
     };
-    stored(ctx, label, &program, content, then)
+    stored(ctx, agent, label, &program, content, then)
 }
 
 /// Bytes a step keeps at a files path, put on the call's own line until the commit holds them.
@@ -1155,6 +1157,7 @@ struct Stored<'a> {
 // bytes at path as the agent, a file already holding them kept as it is
 fn stored(
     ctx: &ExecCtx,
+    agent: AccountNumber,
     label: String,
     program: &str,
     content: Stored,
@@ -1165,9 +1168,9 @@ fn stored(
         bytes,
         held_for_the_call,
     } = content;
-    let head = super::files::resolved(ctx, None)?;
+    let head = super::files::resolved(ctx, agent, None)?;
     let held = match head.as_ref() {
-        Some(at) => held_at(ctx, &path, at)?,
+        Some(at) => held_at(ctx, agent, &path, at)?,
         None => None,
     };
     if let (Some(at), Some(held)) = (head, &held)
@@ -1215,11 +1218,16 @@ struct Seen {
     side: Option<(u32, u32)>,
 }
 
-fn held_at(ctx: &ExecCtx, path: &str, at: &BlobId) -> Result<Option<Vec<u8>>, Error> {
-    let file = super::files::stat(ctx, path, Some(at))?
+fn held_at(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    path: &str,
+    at: &BlobId,
+) -> Result<Option<Vec<u8>>, Error> {
+    let file = super::files::stat(ctx, agent, path, Some(at))?
         .is_some_and(|entry| matches!(entry.node, files::Node::File { .. }));
     match file {
-        true => super::files::read_all(ctx, path, Some(at)).map(Some),
+        true => super::files::read_all(ctx, agent, path, Some(at)).map(Some),
         false => Ok(None),
     }
 }

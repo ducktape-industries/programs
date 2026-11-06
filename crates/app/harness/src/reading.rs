@@ -85,7 +85,8 @@ pub(crate) fn chat_for(
     agent: AccountNumber,
     query: &chat::Query,
 ) -> Result<chat::Reply, Error> {
-    ctx.query(chat::PROGRAM, &as_agent(agent, abi::encode(query)))
+    let asked = as_agent(agent, abi::encode(query));
+    crate::readers::query(ctx, agent, chat::PROGRAM, &asked)
 }
 
 pub(crate) fn raw_for(
@@ -98,7 +99,9 @@ pub(crate) fn raw_for(
         return answered_here(ctx, &payload);
     }
     let asked = asked_as(agent, &program, payload);
-    ctx.query_raw(program, asked)
+    crate::readers::read(ctx, agent, &program, |ctx| {
+        ctx.query_raw(program.clone(), asked)
+    })
 }
 
 pub(crate) fn asked_as(agent: AccountNumber, program: &str, payload: Vec<u8>) -> Vec<u8> {

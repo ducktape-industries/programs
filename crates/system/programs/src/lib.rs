@@ -3,6 +3,7 @@
 //! lands at least [`NOTICE`] blocks after it is made. What the kernel asks of it: the README.
 mod examples;
 mod program;
+mod readers;
 mod rules;
 #[cfg(test)]
 mod tests;

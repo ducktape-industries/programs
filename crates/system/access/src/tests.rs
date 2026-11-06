@@ -10,6 +10,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use crate::{Access, Listed, Op, PROGRAM, PageRequest, Query, Reply};
 
 mod foreign;
+mod reads;
 
 fn renamed(chain: &mut MockChain, renames: &[(&str, &str)]) {
     chain.seat::<Renamer>("programs");

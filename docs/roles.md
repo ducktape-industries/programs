@@ -222,6 +222,25 @@ What each program asks:
 Keys, governance and signatures stay in their own programs: identity's
 keys and valset's votes.
 
+## Who may read a program
+
+A network with no read list reads as it always has. The validators' vote
+sets one on a program with the access role's `SetReaders { program, policy }`
+(`policy: None` clears it): an ownership policy whose admitted accounts may
+read that program. `Readable { reader }` answers, for a signing key
+(`Reader::Key`) or an account (`Reader::Account`), the account it acts as and
+every listed program it may not read (`unread`); with no list it answers at
+once, asking nothing. `Readers { page }` lists the lists. Its state is one
+map, `READERS` (prefix `r/`), from program to policy; a rename moves it.
+
+Who asks it:
+
+| Asker | What it judges |
+|---|---|
+| the node | a query, a change stream or a watch of a program, by the key that signed the read pass; the blocks, frames and sync routes, open to a key every list admits or to a member; blobs, to a key that acts as an account or a member |
+| `programs` | a signed `At`, `ProgramsAt`, `ViewsAt`, `Program`, `Roster` or `Sources` leaves out the names its signer may not read; the chain's own queries see every name |
+| `harness` | every read of another program a tool makes for an agent (`network_query` and a tool file's query steps, `files_*`, `image_view`, `blob_put`'s source, `network_account(s)`, `chat_*`, pictures it is shown), by the agent's account, where the read is made |
+
 ## Updating a program
 
 `programs` holds the roster and the changes scheduled to it:
