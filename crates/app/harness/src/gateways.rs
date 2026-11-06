@@ -82,7 +82,13 @@ pub(crate) async fn ask(
     if let Some(refused) = crate::providers::refused_to(ctx, services, row.agent, row.manager)? {
         return Err(unauthorized(refused));
     }
-    let part = ctx.blob_put(HashKind::Sha256, crate::PART, sealed)?;
+    let held_while_asked = crate::turns::held_on(thread, &[b"gateway/".as_slice(), &turn].concat());
+    let part = ctx.blob_put_on(
+        HashKind::Sha256,
+        crate::PART,
+        sealed,
+        held_while_asked.clone(),
+    )?;
     let request = egress::Op::Request {
         request: egress::Request::Http {
             service: gateway.service,
@@ -109,6 +115,7 @@ pub(crate) async fn ask(
             error.code, error.message
         )),
     };
+    ctx.blob_release_lines(held_while_asked);
     let ask = SEALED_ANSWERS
         .get(ctx, &thread)?
         .map_or(0, |answered| answered.ask + 1);

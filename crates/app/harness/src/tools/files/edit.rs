@@ -65,7 +65,11 @@ impl Tool for Edit {
             path: args.path,
             exec,
             meta,
-            content: chunked(ctx, text.as_bytes())?,
+            content: chunked(
+                ctx,
+                &crate::tools::held_for(seat.thread, seat.call),
+                text.as_bytes(),
+            )?,
         };
         Ok(commit(seat, base, args.message, vec![put]))
     }

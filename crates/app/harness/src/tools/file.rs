@@ -1092,8 +1092,14 @@ fn heard_back(
     };
     let path = seen.path.clone();
     let program = walk.tool.steps[index].program.clone();
+    let held_for_the_call = super::held_for(walk.thread, &walk.call);
     let then = move |ctx: &ExecCtx, snapshot| shown(ctx, walk, name, seen, snapshot);
-    stored(ctx, label, &program, path, &bytes, then)
+    let content = Stored {
+        path,
+        bytes: &bytes,
+        held_for_the_call,
+    };
+    stored(ctx, label, &program, content, then)
 }
 
 fn kept_at(
@@ -1125,12 +1131,25 @@ fn kept(
         "headers": response.headers,
         "size": response.body.len(),
     });
+    let held_for_the_call = super::held_for(walk.thread, &walk.call);
     let then = move |ctx: &ExecCtx, snapshot: BlobId| {
         said["snapshot"] = json!(super::blob(&snapshot));
         bind(&mut walk.bound, name, said);
         self::walk(ctx, walk)
     };
-    stored(ctx, label, &program, path, &response.body, then)
+    let content = Stored {
+        path,
+        bytes: &response.body,
+        held_for_the_call,
+    };
+    stored(ctx, label, &program, content, then)
+}
+
+/// Bytes a step keeps at a files path, put on the call's own line until the commit holds them.
+struct Stored<'a> {
+    path: String,
+    bytes: &'a [u8],
+    held_for_the_call: Vec<u8>,
 }
 
 // bytes at path as the agent, a file already holding them kept as it is
@@ -1138,10 +1157,14 @@ fn stored(
     ctx: &ExecCtx,
     label: String,
     program: &str,
-    path: String,
-    bytes: &[u8],
+    content: Stored,
     then: impl FnOnce(&ExecCtx, BlobId) -> Result<Run, Error> + 'static,
 ) -> Result<Run, Error> {
+    let Stored {
+        path,
+        bytes,
+        held_for_the_call,
+    } = content;
     let head = super::files::resolved(ctx, None)?;
     let held = match head.as_ref() {
         Some(at) => held_at(ctx, &path, at)?,
@@ -1157,7 +1180,7 @@ fn stored(
         path: path.clone(),
         exec: false,
         meta: BTreeMap::new(),
-        content: super::files::chunked(ctx, bytes)?,
+        content: super::files::chunked(ctx, &held_for_the_call, bytes)?,
     };
     let message = format!("harness: what {program} answered, kept at {path}");
     let commit = files::Op::Commit {

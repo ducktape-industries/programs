@@ -677,12 +677,18 @@ impl Tool for SetList {
     }
 }
 
-/// `bytes` as `files` keeps a file's: `chunk` blobs this program puts,
-/// which the commit names; its bytes never ride in the commit.
-pub(crate) fn chunked(ctx: &ExecCtx, bytes: &[u8]) -> Result<Content, Error> {
+pub(crate) fn chunked(
+    ctx: &ExecCtx,
+    held_for_the_call: &[u8],
+    bytes: &[u8],
+) -> Result<Content, Error> {
     let chunks = bytes
         .chunks(files::CHUNK_SIZE as usize)
-        .map(|chunk| ctx.blob_put(HashKind::Sha256, files::CHUNK, chunk))
+        .enumerate()
+        .map(|(index, chunk)| {
+            let line = [held_for_the_call, &(index as u64).to_be_bytes()].concat();
+            ctx.blob_put_on(HashKind::Sha256, files::CHUNK, chunk, line)
+        })
         .collect::<Result<_, _>>()?;
     Ok(Content::Chunks {
         size: bytes.len() as u64,
@@ -720,7 +726,8 @@ impl Tool for Write {
             }) => (args.executable.unwrap_or(exec), meta),
             _ => (args.executable.unwrap_or(false), BTreeMap::new()),
         };
-        let content = chunked(ctx, args.content.as_bytes())?;
+        let held_for_the_call = super::held_for(seat.thread, seat.call);
+        let content = chunked(ctx, &held_for_the_call, args.content.as_bytes())?;
         let path = args.path.clone();
         let put = Change::Put {
             path: args.path,

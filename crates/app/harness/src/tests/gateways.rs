@@ -172,3 +172,90 @@ fn closing_the_conversation_lets_its_sealed_answer_go() {
     assert_eq!(sealed_answer(chain, thread), None);
     assert!(ask(chain, thread, ADA, 4).is_err());
 }
+
+#[test]
+fn an_answered_ask_lets_its_sealed_turn_go() {
+    let world = world();
+    let chain = &world.chain;
+    set_gateway(chain, vote()).unwrap();
+    let thread = kept_outside(chain, world.ada, ADA);
+    ask(chain, thread, ADA, 2).unwrap();
+    let (request, _) = open_request(chain);
+    let Request::Http { body, .. } = &request.request else {
+        panic!("a gateway is asked over http");
+    };
+    let [part] = body.as_slice() else {
+        panic!("one sealed part");
+    };
+    let part = *part;
+    assert!(
+        harness_holds(chain, part),
+        "the sealed turn is held while egress sends it"
+    );
+    gateway_answers(chain, b"answer", 3);
+    assert!(!harness_holds(chain, part), "an answered turn is let go");
+}
+
+fn harness_holds(chain: &MockChain, part: BlobId) -> bool {
+    let host = chain.host(PROGRAM).borrow();
+    let alone = host
+        .holders
+        .get(&part)
+        .is_some_and(|holders| holders.contains(PROGRAM));
+    let on_a_line = host.lines.values().any(|held| *held == part);
+    alone || on_a_line
+}
+
+fn sealed_part(request: &RequestRow) -> BlobId {
+    let Request::Http { body, .. } = &request.request else {
+        panic!("a gateway is asked over http");
+    };
+    let [part] = body.as_slice() else {
+        panic!("one sealed part");
+    };
+    *part
+}
+
+#[test]
+fn an_ask_still_waiting_keeps_its_sealed_turn_while_another_is_answered() {
+    let world = world();
+    let chain = &world.chain;
+    set_gateway(chain, vote()).unwrap();
+    let thread = kept_outside(chain, world.ada, ADA);
+    let first = [[1u8; 32].as_slice(), b"first turn"].concat();
+    let second = [[2u8; 32].as_slice(), b"second turn"].concat();
+    ask_with(chain, thread, ADA, first, 2).unwrap();
+    ask_with(chain, thread, ADA, second, 3).unwrap();
+    let open = assigned(chain, SERVICE);
+    let [answered_first, still_waiting] = open.as_slice() else {
+        panic!("both asks wait on egress");
+    };
+    let (answered_part, waiting_part) = (sealed_part(answered_first), sealed_part(still_waiting));
+    assert_ne!(answered_part, waiting_part);
+    let response = |body: &[u8]| http::Response {
+        status: 200,
+        headers: Vec::new(),
+        body: body.to_vec(),
+    };
+    chain.at(4, 0);
+    answer_raw(
+        chain,
+        answered_first.id,
+        Answer::Output(abi::encode(&response(b"one"))),
+    );
+    assert!(
+        !harness_holds(chain, answered_part),
+        "the answered turn is let go"
+    );
+    assert!(
+        harness_holds(chain, waiting_part),
+        "the waiting turn is held while egress still sends it"
+    );
+    chain.at(5, 0);
+    answer_raw(
+        chain,
+        still_waiting.id,
+        Answer::Output(abi::encode(&response(b"two"))),
+    );
+    assert!(!harness_holds(chain, waiting_part), "then it is let go too");
+}
