@@ -18,6 +18,7 @@ mod keyed;
 mod order;
 mod owned;
 mod routes;
+mod servers;
 mod unregister;
 
 const ADA: [u8; 32] = [1; 32];
@@ -336,7 +337,7 @@ fn the_election_takes_turns_and_only_the_elected_node_answers() {
 }
 
 #[test]
-fn a_registered_service_takes_any_key_until_its_owner_assigns_some() {
+fn a_registered_service_takes_no_key_until_its_owner_assigns_some() {
     let chain = chain();
     let register = Op::Register {
         service: SERVICE.into(),
@@ -359,12 +360,9 @@ fn a_registered_service_takes_any_key_until_its_owner_assigns_some() {
 
     serve(&chain, ADA, &[SERVICE]).unwrap();
     serve(&chain, BO, &[SERVICE]).unwrap();
-    let mut both = vec![ADA.to_vec(), BO.to_vec()];
-    both.sort();
-    assert_eq!(
-        serving(&chain, SERVICE),
-        both,
-        "nobody is assigned yet, so any key serves"
+    assert!(
+        serving(&chain, SERVICE).is_empty(),
+        "nobody is assigned yet, so no key serves"
     );
     ask(&chain, http_request("nope", "/v1/messages", Vec::new()));
     let [unregistered] = answers(&chain).try_into().unwrap();
@@ -492,13 +490,18 @@ fn an_assign_list_admits_only_the_keys_it_names() {
 }
 
 #[test]
-fn an_unassigned_service_takes_any_key_whose_offer_covers_its_endpoint() {
+fn an_open_service_takes_any_key_whose_offer_covers_its_endpoint() {
     use crate::{Capability, Endpoint};
     let chain = chain();
     let register = Op::Register {
         service: SERVICE.into(),
     };
     submit(&chain, OWNER, &register).unwrap();
+    let open = Op::Servers {
+        service: SERVICE.into(),
+        servers: Servers::Anyone,
+    };
+    submit(&chain, OWNER, &open).unwrap();
     serve(&chain, STRANGER, &[SERVICE]).unwrap();
     serve(&chain, ADA, &[SERVICE]).unwrap();
     let mut both = vec![ADA.to_vec(), STRANGER.to_vec()];

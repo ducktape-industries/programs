@@ -241,3 +241,37 @@ fn a_service_given_to_a_group_is_listed_as_the_groups_and_stays_registered() {
     assert_eq!(refused.code, code::WRONG_STATE, "{refused:?}");
     assert_eq!(service_owner(&chain), group);
 }
+
+#[test]
+fn only_whom_the_services_policy_admits_routes_it_or_sets_its_endpoint() {
+    let chain = owned_chain();
+    let register = Op::Register {
+        service: SERVICE.into(),
+    };
+    submit(&chain, OWNER, &register).unwrap();
+    let anyone = access::Op::Set {
+        program: PROGRAM.into(),
+        key: service_key(SERVICE),
+        list: Some(::program::Ownership::Anyone),
+    };
+    chain
+        .submit(Origin::Signed(OWNER.to_vec()), "access", &anyone)
+        .unwrap();
+    let unrouted = Op::Route {
+        service: SERVICE.into(),
+        route: None,
+    };
+    let no_endpoint = Op::Endpoint {
+        service: SERVICE.into(),
+        endpoint: None,
+    };
+    for op in [&unrouted, &no_endpoint] {
+        let refused = submit(&chain, OTHER, op).unwrap_err();
+        assert_eq!(
+            refused.code,
+            code::UNAUTHORIZED,
+            "the service's policy decides"
+        );
+        submit(&chain, OWNER, op).unwrap();
+    }
+}

@@ -1,8 +1,8 @@
 //! What each op checks and writes: a session opened through the service with the program's own
 //! setup and data-channel events, its close, a ring and its answer, and the setup.
 use ::program::{
-    AccountNumber, Cause, Ctx, Error, ExecCtx, HashKind, Need, Ownership, Party, QueryCtx,
-    Resource, corrupt, decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
+    AccountNumber, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, corrupt, decoded, invalid,
+    not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::egress::{Delivery, Op as Egress, Request, http};
 use serde_json::{Map as Object, Value, json};
@@ -10,8 +10,7 @@ use store::{Item, Map, Set};
 
 use crate::{
     Answer, CLIENT_EVENTS, CREATE_SESSION_PATH, Config, Listed, Op, PROGRAM, PageRequest,
-    PageResponse, RING_BLOCKS, Ring, SERVER_EVENTS, SESSIONS_KEY, SETUP_KEY, Session, Spending,
-    Standing, seconds,
+    PageResponse, RING_BLOCKS, Ring, SERVER_EVENTS, Session, Spending, Standing, seconds,
 };
 
 pub(crate) const CONFIG: Item<Config> = Item::new("config");
@@ -22,36 +21,13 @@ pub(crate) const BILLED: Map<String, u64> = Map::new("billed/");
 pub(crate) const BILLED_TOTAL: Item<u64> = Item::new("billed");
 pub(crate) const BUDGET: Item<Option<u64>> = Item::new("budget");
 pub(crate) const RUNG: Set<(AccountNumber, u64, String)> = Set::new("ringing/");
+pub(crate) const OPENERS: Item<Vec<AccountNumber>> = Item::new("openers");
 
 pub(crate) fn init(ctx: &ExecCtx, config: Config) -> Result<(), Error> {
     setup_object(&config.setup)?;
     SETUP.put(ctx, &config.setup);
     CONFIG.put(ctx, &config);
     Ok(())
-}
-
-pub(crate) fn needs(op: &Op) -> Vec<Need> {
-    match op {
-        Op::Open { .. } => vec![Need::write(SESSIONS_KEY.to_owned())],
-        Op::SetSetup { .. } | Op::SetBudget { .. } => vec![Need::write(SETUP_KEY.to_owned())],
-        Op::Close { .. }
-        | Op::Ring { .. }
-        | Op::Decline { .. }
-        | Op::Expire { .. }
-        | Op::Bill { .. } => Vec::new(),
-    }
-}
-
-pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
-    let owned_by_the_owner = [SESSIONS_KEY, SETUP_KEY].contains(&key);
-    if !owned_by_the_owner {
-        return Ok(Resource::default());
-    }
-    let owner = CONFIG.get(ctx)?.map(|config| config.owner);
-    Ok(Resource {
-        owner: owner.map(Party::Account),
-        default: Some(Ownership::Owner),
-    })
 }
 
 fn setup_object(setup: &str) -> Result<Object<String, Value>, Error> {
@@ -121,6 +97,7 @@ pub(crate) async fn open(
     answers: Option<String>,
 ) -> Result<(), Error> {
     let by = ctx.sender_account()?;
+    may_open(&ctx, by)?;
     if SESSIONS.has(&ctx, &session) {
         return Err(wrong_state(format!(
             "session {session} exists already: open a session under an id of its own"
@@ -334,7 +311,39 @@ pub(crate) fn bill(ctx: &Ctx, session: String, seconds: u64) -> Result<(), Error
     Ok(())
 }
 
+fn owners_own(ctx: &Ctx, what: &str) -> Result<(), Error> {
+    let owner = config(ctx)?.owner;
+    match ctx.sender_account()? == owner {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "voice's {what} is its owner's, account {owner}, to set"
+        ))),
+    }
+}
+
+fn may_open(ctx: &Ctx, by: AccountNumber) -> Result<(), Error> {
+    let Some(openers) = OPENERS.get(ctx)? else {
+        return Ok(());
+    };
+    let owner = config(ctx)?.owner;
+    match by == owner || openers.contains(&by) {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "account {by} may not open a voice session: its owner, account {owner}, names who may"
+        ))),
+    }
+}
+
+pub(crate) fn set_openers(ctx: &Ctx, mut accounts: Vec<AccountNumber>) -> Result<(), Error> {
+    owners_own(ctx, "openers list")?;
+    accounts.sort_unstable();
+    accounts.dedup();
+    OPENERS.put(ctx, &accounts);
+    Ok(())
+}
+
 pub(crate) fn set_budget(ctx: &Ctx, cents: Option<u64>) -> Result<(), Error> {
+    owners_own(ctx, "budget")?;
     BUDGET.put(ctx, &cents);
     Ok(())
 }
@@ -348,6 +357,7 @@ pub(crate) fn spending(ctx: &QueryCtx) -> Result<Spending, Error> {
 }
 
 pub(crate) fn set_setup(ctx: &Ctx, setup: String) -> Result<(), Error> {
+    owners_own(ctx, "setup")?;
     setup_object(&setup)?;
     SETUP.put(ctx, &setup);
     Ok(())

@@ -112,6 +112,17 @@ pub enum Op {
         service: String,
         endpoint: Option<Endpoint>,
     },
+    Servers {
+        service: String,
+        servers: Servers,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Servers {
+    Nobody,
+    Anyone,
+    Policy(ownership::PolicyId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -198,8 +209,12 @@ pub enum Query {
         state::ENDPOINTS,
         state::CAPABILITIES
     )]
-    #[tool_query(description = "The keys that may serve a service now, a page at a time: serving it, named by its Assign where that list is not empty (the vote's for http, relay and crosspond), and offering every capability its endpoint needs; box-<key> by that key alone. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
+    #[tool_query(description = "The keys that may serve a service now, a page at a time: serving it, admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and offering every capability its endpoint needs; box-<key> by that key alone. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
     ServingPage { service: String, page: PageRequest },
+    #[ask(Reply::Servers(Option<Servers>))]
+    #[reads(state::SERVERS, state::SERVICES, state::RESERVED_NODES)]
+    #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes). http, relay and crosspond serve anyone until the vote sets them. Refused for a name not registered.", example = crate::tools::servers)]
+    Servers { service: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -217,6 +232,15 @@ pub enum Reply {
     Endpoint(Option<Endpoint>),
     Capabilities(Vec<Capability>),
     ServingPage(PageResponse<Vec<u8>>),
+    Servers(Option<Servers>),
+}
+
+fn served_by(servers: &Servers) -> String {
+    match servers {
+        Servers::Nobody => "nobody".to_owned(),
+        Servers::Anyone => "anyone".to_owned(),
+        Servers::Policy(policy) => format!("policy {policy}"),
+    }
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -234,6 +258,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Assign { service, nodes } => (
             format!("Assign service {service}"),
             vec![field("nodes", Value::count(nodes.len() as u64))],
+        ),
+        Op::Servers { service, servers } => (
+            format!("Choose who serves service {service}"),
+            vec![field("servers", Value::text(served_by(servers)))],
         ),
         Op::Serve { services } if services.is_empty() => ("Stop serving".to_owned(), Vec::new()),
         Op::Serve { services } => ("Serve".to_owned(), vec![field("services", names(services))]),
@@ -471,7 +499,8 @@ fn op_variants_follow_the_roles_order() {
             "Migrate",
             "Route",
             "Offer",
-            "Endpoint"
+            "Endpoint",
+            "Servers"
         ]
     );
 }

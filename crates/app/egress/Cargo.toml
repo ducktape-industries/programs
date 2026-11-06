@@ -19,6 +19,7 @@ describe = []
 abi = { workspace = true }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
+identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 program = { path = "../../sdk/program" }
 resources = { path = "../resources" }
@@ -28,6 +29,5 @@ store = { path = "../../sdk/store" }
 [dev-dependencies]
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
-identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }

@@ -411,7 +411,8 @@ impl Chat {
         let Some(seats) = &self.seated else {
             return true;
         };
-        seats.contains(&info.channel.id)
+        let open = (self.room.as_ref()).is_some_and(|room| room.id == info.channel.id);
+        seats.contains(&info.channel.id) || open || self.meant_unread(info)
     }
 
     // `channels` as the list draws them: each under the folders its name

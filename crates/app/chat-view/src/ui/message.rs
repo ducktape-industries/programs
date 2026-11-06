@@ -750,6 +750,9 @@ fn blocks(
     if let Some(post) = &message.system {
         return vec![(false, program_post(chat, message, post, cells, cx, theme))];
     }
+    if let Some(line) = crate::ui::join::line(message, theme, &design::POINTER) {
+        return vec![(false, line)];
+    }
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))

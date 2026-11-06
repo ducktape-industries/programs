@@ -223,6 +223,7 @@ pub(crate) fn remove_meta(ctx: &ExecCtx, id: &str, key: &str) -> Result<(), Erro
 
 pub(crate) fn set_membership(
     ctx: &ExecCtx,
+    sender: &Principal,
     id: &str,
     principal: Principal,
     member: bool,
@@ -233,7 +234,7 @@ pub(crate) fn set_membership(
         touch_channel_for_policy(ctx, &channel);
     }
     match member {
-        true => seat(ctx, id, principal),
+        true => seat_joining(ctx, &channel, principal, sender),
         false => unseat(ctx, &channel, principal),
     }
 }
@@ -249,7 +250,21 @@ pub(crate) fn join(ctx: &ExecCtx, sender: Principal, id: &str, joined: bool) -> 
             "{id} is members-only: its owner, or whom the owner lists, seats who joins it"
         )));
     }
-    seat(ctx, id, sender)
+    seat_joining(ctx, &channel, sender.clone(), &sender)
+}
+
+fn seat_joining(
+    ctx: &ExecCtx,
+    room: &ChannelRow,
+    principal: Principal,
+    by: &Principal,
+) -> Result<(), Error> {
+    let joins = !MEMBERS.has(ctx, &(room.id.clone(), principal.clone()));
+    seat(ctx, &room.id, principal.clone())?;
+    match joins {
+        true => crate::arrivals::line(ctx, room, &principal, by),
+        false => Ok(()),
+    }
 }
 
 pub(crate) fn seat(ctx: &ExecCtx, id: &str, principal: Principal) -> Result<(), Error> {
@@ -484,6 +499,28 @@ fn store_placed(
     let thread = rooted(ctx, &channel_id, thread)?;
     let blocks = resolve_typed(ctx, blocks)?;
     crate::linked::names_foreign_where_linked(ctx, &channel_id, &blocks)?;
+    let row = place(
+        ctx, sender, channel_id, message_id, blocks, thread, in_channel,
+    )?;
+    note(ctx, &row);
+    seat_involved(ctx, &row)?;
+    join_by_posting(ctx, &row)?;
+    crate::open_asks::posted(ctx, &row)?;
+    report(ctx, sender, None, &row)?;
+    crate::leases::release(ctx, sender, &row.channel_id, thread)?;
+    crate::linked::mentioned(ctx, &row.blocks);
+    crate::linked::posted(ctx, sender, &row)
+}
+
+pub(crate) fn place(
+    ctx: &ExecCtx,
+    author: &Principal,
+    channel_id: String,
+    message_id: String,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+    in_channel: bool,
+) -> Result<MsgRow, Error> {
     let seq = HEADS.get(ctx, &channel_id)?.unwrap_or(0) + 1;
     let row = MsgRow {
         channel_id: channel_id.clone(),
@@ -493,10 +530,10 @@ fn store_placed(
         time: ctx.env().time,
         blocks,
         thread,
-        ..MsgRow::by(sender.clone())
+        ..MsgRow::by(author.clone())
     };
     if let Some(root) = thread {
-        answer(ctx, &channel_id, root, seq, sender)?;
+        answer(ctx, &channel_id, root, seq, author)?;
     }
     let in_timeline = thread.is_none() || in_channel;
     if in_timeline {
@@ -506,16 +543,9 @@ fn store_placed(
     if let Some(client) = ctx.client() {
         crate::state::CLIENTS.put(ctx, &(channel_id.clone(), seq), &client);
     }
-    note(ctx, &row);
-    seat_involved(ctx, &row)?;
-    join_by_posting(ctx, &row)?;
-    crate::open_asks::posted(ctx, &row)?;
-    report(ctx, sender, None, &row)?;
     MESSAGE_IDS.put(ctx, &message_id, &(channel_id.clone(), seq));
     HEADS.put(ctx, &channel_id, &seq);
-    crate::leases::release(ctx, sender, &channel_id, thread)?;
-    crate::linked::mentioned(ctx, &row.blocks);
-    crate::linked::posted(ctx, sender, &row)
+    Ok(row)
 }
 
 fn answer(

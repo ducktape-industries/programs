@@ -207,6 +207,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     named.push("founding.toml".into());
     named.push("agent-ready.toml".into());
     named.push("default-agents".into());
+    named.push(founding::onboarding::FOLDER.into());
     let founded: Vec<&str> = file["programs"]
         .as_array()
         .unwrap()

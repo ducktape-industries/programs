@@ -1,10 +1,10 @@
 //! The program: init keeps the service, owner and setup; every op and query goes to `rules.rs`.
 use ::program::tools::Tools;
-use ::program::{Awaiting, Ctx, Error, ExecCtx, Need, Program, QueryCtx, Resource, decoded};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, decoded};
 
 use crate::rules::{
-    self, RINGS, SESSIONS, SETUP, bill, close, decline, expire, open, ring, ringing, set_budget,
-    set_setup, spending,
+    self, OPENERS, RINGS, SESSIONS, SETUP, bill, close, decline, expire, open, ring, ringing,
+    set_budget, set_openers, set_setup, spending,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -32,15 +32,8 @@ impl Program for Voice {
             Query::Ringing { account, page } => Reply::Rings(ringing(ctx, account, &page)?),
             Query::Setup => Reply::Setup(SETUP.get(ctx)?.unwrap_or_default()),
             Query::Spending => Reply::Spending(spending(ctx)?),
+            Query::Openers => Reply::Openers(OPENERS.get(ctx)?),
         })
-    }
-
-    fn access(_ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
-        Ok(rules::needs(op))
-    }
-
-    fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
-        rules::resource(ctx, key)
     }
 }
 
@@ -66,6 +59,7 @@ impl Awaiting for Voice {
             Op::Expire { ring } => expire(&ctx, ring),
             Op::Bill { session, seconds } => bill(&ctx, session, seconds),
             Op::SetBudget { cents } => set_budget(&ctx, cents),
+            Op::SetOpeners { accounts } => set_openers(&ctx, accounts),
         }
     }
 }

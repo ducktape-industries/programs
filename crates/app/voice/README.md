@@ -11,7 +11,7 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 
 | Op | Who may call it |
 |---|---|
-| `Open { session, room, with, offer, answers }` | the owner of the `sessions` key, or whom its access list names; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person |
+| `Open { session, room, with, offer, answers }` | `Config::owner`, or an account `SetOpeners` names; anyone while the owner names none; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person |
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
 | `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered |
 
@@ -20,14 +20,15 @@ The app's side of a call is `crates/app/voice-view` (its README): the call scree
 A session closed while the service is still answering its `Open` stays
 closed: the answer that lands after it is not kept.
 | `Decline { ring }` | the account the ring rings, while it rings |
-| `SetSetup { setup }` | the owner of the `setup` key, or whom its access list names |
+| `SetSetup { setup }` | `Config::owner` alone |
 | `Expire { ring }` | voice's own scheduled run, which `Ring` books |
 | `Bill { session, seconds }` | the account that opened the session |
-| `SetBudget { cents }` | the owner of the `setup` key, or whom its access list names |
+| `SetBudget { cents }` | `Config::owner` alone |
+| `SetOpeners { accounts }` | `Config::owner` alone: names the accounts beside the owner that may `Open`, replacing the list; `Openers` reads it |
 
-Both keys are owned by `Config::owner` from `init`, and each is the owner's
-alone until the owner lists others in the ownership program. An open session
-spends on the service's API key, which is why opening has a list.
+voice checks each of these itself against `Config::owner` from `init`; nothing
+else gates them. An open session spends on the service's API key, which is why
+opening has a list.
 
 Every query is answered for anyone.
 

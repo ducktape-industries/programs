@@ -26,6 +26,8 @@
 mod adopt;
 mod answers;
 pub use answers::Answer;
+mod arrivals;
+pub use arrivals::{JOINED, joined_by};
 pub mod asking;
 mod attached;
 pub mod attributed;
@@ -199,7 +201,7 @@ pub enum Op {
         seq: u64,
         emoji: String,
     },
-    #[tool_op(description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. In a sealed room only a person is seated, while its readers' device keys fit one frame, and an unseated reader's wraps go stale until a Rekey. Never a direct room.", example = examples::seat)]
+    #[tool_op(description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. Seating someone new writes a line in the room's timeline that they joined and who added them, told to no one. In a sealed room only a person is seated, while its readers' device keys fit one frame, and an unseated reader's wraps go stale until a Rekey. Never a direct room.", example = examples::seat)]
     SetMembership {
         channel_id: String,
         principal: Principal,
@@ -384,7 +386,7 @@ pub enum Op {
     CountReplies { after: Option<Vec<u8>>, limit: u64 },
     #[tool_op(description = "Note the asks accounts answered before chat kept them (Answered): reads the next limit messages after after (null: the first), and for each ask among them and each account it names that is not its asker and no longer holds it open, notes the first reply that account wrote after it in its thread that is no notice and asks its asker nothing back; walks on by itself, a run a block, until the last. Anyone may; running it again notes nothing new. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fill_answered)]
     FillAnswered { after: Option<Vec<u8>>, limit: u64 },
-    #[tool_op(description = "Join a channel (take a seat), or leave it (joined: false): any account, for itself. A room open to every poster takes anyone; a members-only room seats only whom its owner, or whom the owner lists, seats (SetMembership). Leaving is always yours, and takes off your notify level there. Never a direct room.", example = examples::join)]
+    #[tool_op(description = "Join a channel (take a seat), or leave it (joined: false): any account, for itself. A room open to every poster takes anyone; a members-only room seats only whom its owner, or whom the owner lists, seats (SetMembership). Leaving is always yours, and takes off your notify level there. Joining writes a line in the room's timeline that you joined, told to no one. Never a direct room.", example = examples::join)]
     Join { channel_id: String, joined: bool },
     #[tool_op(description = "CreateChannelWithMeta that also seats each of invited at once, beside you: they have joined the room as it opens.", example = examples::create_inviting)]
     CreateChannelInviting {

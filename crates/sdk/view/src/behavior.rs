@@ -29,7 +29,7 @@ pub fn sensor(id: impl Into<ElementId>, child: impl IntoElement) -> Sensor {
 }
 
 impl Sensor {
-    /// Hears the child's bounds, in the window's pixels (the pixels a
+    /// Hears the child's bounds, in the view's pixels (the pixels a
     /// mouse event's `position` is in, so `event.position - bounds.origin`
     /// is the pointer inside the child): when the child comes into view,
     /// and whenever its origin or its size differs from the last heard

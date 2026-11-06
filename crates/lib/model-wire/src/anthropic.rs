@@ -137,7 +137,7 @@ pub fn body(request: &Request, ask: Ask) -> Value {
     let mut system: Vec<Value> = request
         .system
         .iter()
-        .map(|text| json!({ "type": "text", "text": text }))
+        .filter_map(|text| text_block(text))
         .collect();
     mark(system.last_mut());
     if !system.is_empty() {
@@ -180,10 +180,10 @@ fn image(media: &str, data: &str) -> Value {
     json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": data } })
 }
 
-fn shown(shown: &Shown) -> Value {
+fn shown(shown: &Shown) -> Option<Value> {
     match shown {
-        Shown::Text { text } => json!({ "type": "text", "text": text }),
-        Shown::Image { media, data } => image(media, data),
+        Shown::Text { text } => text_block(text),
+        Shown::Image { media, data } => Some(image(media, data)),
     }
 }
 
@@ -207,7 +207,7 @@ fn tool_result(call: &str, failed: bool, content: Value) -> Value {
 
 fn user_block(block: &UserBlock) -> Vec<Value> {
     match block {
-        UserBlock::Text { text } => vec![json!({ "type": "text", "text": text })],
+        UserBlock::Text { text } => text_block(text).into_iter().collect(),
         UserBlock::Image { media, data } => vec![image(media, data)],
         UserBlock::Result {
             call,
@@ -222,7 +222,7 @@ fn user_block(block: &UserBlock) -> Vec<Value> {
                 beside => ("", beside),
             };
             let mut blocks = vec![tool_result(call, true, json!(words))];
-            blocks.extend(beside.iter().map(shown));
+            blocks.extend(beside.iter().filter_map(shown));
             blocks
         }
         UserBlock::Result {
@@ -232,7 +232,7 @@ fn user_block(block: &UserBlock) -> Vec<Value> {
         } => {
             let content = match &content[..] {
                 [Shown::Text { text }] => json!(text),
-                _ => Value::Array(content.iter().map(shown).collect()),
+                _ => Value::Array(content.iter().filter_map(shown).collect()),
             };
             vec![tool_result(call, *failed, content)]
         }
@@ -249,14 +249,17 @@ fn text_block(text: &str) -> Option<Value> {
 
 fn block_json(block: &Block) -> Option<Value> {
     match block {
-        Block::Text { text, citations } if !citations.is_empty() => {
-            let citations: Vec<Value> = citations
-                .iter()
-                .filter_map(|citation| serde_json::from_str(citation).ok())
-                .collect();
-            Some(json!({ "type": "text", "text": text, "citations": citations }))
+        Block::Text { text, citations } => {
+            let mut block = text_block(text)?;
+            if !citations.is_empty() {
+                let citations: Vec<Value> = citations
+                    .iter()
+                    .filter_map(|citation| serde_json::from_str(citation).ok())
+                    .collect();
+                block["citations"] = json!(citations);
+            }
+            Some(block)
         }
-        Block::Text { text, .. } => text_block(text),
         Block::Reasoning {
             text,
             sealed: Some(signature),

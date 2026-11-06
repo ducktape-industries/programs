@@ -60,6 +60,16 @@ pub(crate) fn set_budget() -> Op {
     Op::SetBudget { cents: Some(1000) }
 }
 
+pub(crate) fn set_openers() -> Op {
+    Op::SetOpeners {
+        accounts: vec![PERSON],
+    }
+}
+
+pub(crate) fn openers() -> Query {
+    Query::Openers
+}
+
 pub(crate) fn spending() -> Query {
     Query::Spending
 }

@@ -13,13 +13,9 @@ use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use store::{PageRequest, PageResponse};
 
-use crate::rules::{BILLED_TOTAL, BUDGET, CONFIG, RINGS, RUNG, SESSIONS, SETUP};
+use crate::rules::{BILLED_TOTAL, BUDGET, CONFIG, OPENERS, RINGS, RUNG, SESSIONS, SETUP};
 
 pub const PROGRAM: &str = "ducktape-industries/voice";
-
-pub const SESSIONS_KEY: &str = "sessions";
-
-pub const SETUP_KEY: &str = "setup";
 
 pub const RING_BLOCKS: u64 = 45;
 
@@ -62,7 +58,7 @@ pub struct Config {
     "Voice sessions with a full-duplex voice model whose backend is an agent: open relays the app's WebRTC offer to the model's egress service and keeps the answer; ring calls a person back."
 )]
 pub enum Op {
-    #[tool_op(description = "Open a voice session under an id you choose: the program sends your WebRTC offer, with its own setup and the data-channel events it allows, to the service, and keeps the answer or the refusal in the session's row. room is the chat place the session talks in, with the account it talks to there, who may close it too. answers names the ring this session answers, which must ring you. The owner of the sessions key, or whom its access list names.", example = crate::examples::open)]
+    #[tool_op(description = "Open a voice session under an id you choose: the program sends your WebRTC offer, with its own setup and the data-channel events it allows, to the service, and keeps the answer or the refusal in the session's row. room is the chat place the session talks in, with the account it talks to there, who may close it too. answers names the ring this session answers, which must ring you. The owner, or an account SetOpeners names; anyone while the owner names no openers.", example = crate::examples::open)]
     Open {
         session: String,
         room: String,
@@ -81,14 +77,16 @@ pub enum Op {
     },
     #[tool_op(description = "Decline a ring that rings you. The person rung.", example = crate::examples::decline)]
     Decline { ring: String },
-    #[tool_op(description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself. The owner of the setup key, or whom its access list names.", example = crate::examples::set_setup)]
+    #[tool_op(description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself. The owner alone.", example = crate::examples::set_setup)]
     SetSetup { setup: String },
     #[tool_op(description = "Mark a ring still unanswered RING_BLOCKS after it rang as run out. This program's own scheduled run alone, which Ring books.", example = crate::examples::expire)]
     Expire { ring: String },
     #[tool_op(description = "Record a session's billed audio seconds as the service last reported them (its cumulative usage), replacing what was recorded for it before; the program keeps the total over every session. The person who opened it.", example = crate::examples::bill)]
     Bill { session: String, seconds: u64 },
-    #[tool_op(description = "Set the budget, in cents, that spending is shown against (what the owner put on the service's account), or clear it with null. The owner of the setup key, or whom its access list names.", example = crate::examples::set_budget)]
+    #[tool_op(description = "Set the budget, in cents, that spending is shown against (what the owner put on the service's account), or clear it with null. The owner alone.", example = crate::examples::set_budget)]
     SetBudget { cents: Option<u64> },
+    #[tool_op(description = "Name the accounts, beside the owner, that may open a session, replacing the list; an empty list leaves the owner alone. The owner alone.", example = crate::examples::set_openers)]
+    SetOpeners { accounts: Vec<AccountNumber> },
 }
 
 /// Where a session stands: waiting on the service, open, refused with its words, or closed.
@@ -184,6 +182,10 @@ pub enum Query {
     #[reads(CONFIG, BUDGET, BILLED_TOTAL)]
     #[tool_query(description = "The budget's owner, the budget in cents (null when unset), and the billed audio seconds recorded over every session.", example = crate::examples::spending)]
     Spending,
+    #[ask(Reply::Openers(Option<Vec<AccountNumber>>))]
+    #[reads(OPENERS)]
+    #[tool_query(description = "The accounts beside the owner that may open a session, or null while the owner names none and anyone may.", example = crate::examples::openers)]
+    Openers,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -193,6 +195,7 @@ pub enum Reply {
     Rings(PageResponse<Listed>),
     Setup(String),
     Spending(Spending),
+    Openers(Option<Vec<AccountNumber>>),
 }
 
 pub fn seconds(time_ms: u64) -> u64 {
@@ -225,6 +228,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Set the voice budget".to_owned(),
             vec![field("cents", Value::count(cents.unwrap_or_default()))],
         ),
+        Op::SetOpeners { accounts } => (
+            "Set who may open a voice session".to_owned(),
+            vec![field("accounts", Value::count(accounts.len() as u64))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -243,7 +250,8 @@ fn op_variants_only_append() {
             "SetSetup",
             "Expire",
             "Bill",
-            "SetBudget"
+            "SetBudget",
+            "SetOpeners"
         ]
     );
 }

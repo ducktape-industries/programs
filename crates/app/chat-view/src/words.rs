@@ -569,3 +569,10 @@ pub(crate) const SEALING: &str = "Sealing";
 pub(crate) const SEAL_CHANNEL: &str = "Seal this channel";
 pub(crate) const SEAL_CHANNEL_CAPTION: &str = "From then on only members' devices read its messages, and someone removed reads nothing new. It can't be undone, and sealed messages can't be edited or carry files.";
 pub(crate) const SEALED_GROUP: &str = "🔒 Messages are sealed: only members' devices read them. The channel's name, description and rules stay public.";
+
+pub(crate) fn joined(by: Option<&str>) -> String {
+    match by {
+        Some(by) => format!("joined the channel, added by {by}"),
+        None => "joined the channel".to_owned(),
+    }
+}

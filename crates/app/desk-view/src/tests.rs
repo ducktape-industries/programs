@@ -286,7 +286,7 @@ fn an_ask_in_a_reply_shows_the_post_it_answers() {
     cx.run_until_parked();
     let quoted = view.read(|desk| desk.stacks[0].cards[0].in_reply_to.clone());
     let quoted = quoted.expect("the post the ask answers");
-    assert_eq!(quoted.lines, [asked]);
+    assert!(cx.has_text(asked), "{:?}", cx.texts());
     let heading = crate::words::in_reply_to(&quoted.author);
     assert!(cx.has_text(&heading), "{:?}", cx.texts());
 }
@@ -301,15 +301,78 @@ fn a_reply_under_an_ask_names_its_mentions() {
         thread: Some(3),
         ..row(4, 7)
     }];
-    let (mut cx, view) = waiting_on(vec![place]);
+    let (mut cx, _view) = waiting_on(vec![place]);
     cx.simulate_resize(1100., 760.);
     cx.run_until_parked();
-    let replies = view.read(|desk| desk.stacks[0].cards[0].replies.clone());
-    assert_eq!(replies[0].text, "@reviewer In Korean please");
     assert!(
         cx.has_text("@reviewer In Korean please"),
         "{:?}",
         cx.texts()
+    );
+}
+
+#[test]
+fn a_reply_keeps_its_lines_and_its_list() {
+    let mut place = ask_place();
+    let line = |text: &str| chat::Block::Paragraph(vec![chat::Span::plain(text)]);
+    let blocks = vec![line("Two things:"), line("- first"), line("- second")];
+    place.rows = vec![MsgRow {
+        text: chat::plain_text(&blocks),
+        blocks,
+        thread: Some(3),
+        ..row(4, 7)
+    }];
+    let (mut cx, _view) = waiting_on(vec![place]);
+    cx.simulate_resize(1100., 760.);
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    for said in ["Two things:", "first", "second"] {
+        assert!(cx.has_text(said), "{said:?} in {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_lone_ask_sends_what_its_field_holds_from_its_one_row() {
+    let (mut cx, _view) = waiting_on(vec![ask_place()]);
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    assert!(cx.find("desk-general-3-answer-with").is_none());
+    assert!(cx.find("desk-general-3-next").is_none());
+    cx.simulate_input("desk-general-3-answer", "Whatever fits in 64 MB");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-send");
+    cx.run_until_parked();
+    assert_eq!(posted_lines(&cx), [["Whatever fits in 64 MB"]]);
+}
+
+#[test]
+fn keeping_the_last_answer_sends_nothing_until_send_answers() {
+    let mut place = ask_place();
+    place.asks.push(second_ask(8));
+    let (mut cx, _view) = waiting_on(vec![place]);
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-card-3-option-1");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-next");
+    cx.run_until_parked();
+    cx.simulate_input("desk-general-3-answer", "NVMe");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-answer-with");
+    cx.run_until_parked();
+    assert!(
+        posted_lines(&cx).is_empty(),
+        "keeping an answer sends nothing"
+    );
+    cx.simulate_click("desk-general-3-send");
+    cx.run_until_parked();
+    assert_eq!(
+        posted_lines(&cx),
+        [[
+            "Which cache size should the node use?: 128 MB",
+            "Which disk?: NVMe"
+        ]]
     );
 }
 
@@ -329,11 +392,9 @@ fn a_reply_holding_only_a_file_shows_its_name() {
         thread: Some(3),
         ..row(4, 7)
     }];
-    let (mut cx, view) = waiting_on(vec![place]);
+    let (mut cx, _view) = waiting_on(vec![place]);
     cx.simulate_resize(1100., 760.);
     cx.run_until_parked();
-    let replies = view.read(|desk| desk.stacks[0].cards[0].replies.clone());
-    assert_eq!(replies[0].text, "notes.txt");
     assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
 }
 
@@ -367,10 +428,9 @@ fn an_asks_card_shows_what_its_message_says_after_the_ask() {
         .push(chat::Block::Paragraph(vec![chat::Span::plain(context)]));
     place.asks = vec![root.clone()];
     place.root = Some(root);
-    let (mut cx, view) = waiting_on(vec![place]);
+    let (mut cx, _view) = waiting_on(vec![place]);
     cx.simulate_resize(1100., 760.);
     cx.run_until_parked();
-    view.read(|desk| assert_eq!(desk.stacks[0].cards[0].body, [context]));
     assert!(cx.has_text(context), "{:?}", cx.texts());
 }
 

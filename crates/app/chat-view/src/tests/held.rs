@@ -426,3 +426,69 @@ fn a_room_the_reader_never_opened_is_listed_once_in_its_folder() {
         assert!(!more, "no more row on the {tree}: {:?}", cx.texts());
     }
 }
+
+#[test]
+fn an_unjoined_room_is_listed_once_a_count_says_it_holds_a_message_meant_for_the_reader() {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use view::methods::{self, StoreGet};
+    let meant = Arc::new(AtomicBool::new(false));
+    let counted = meant.clone();
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    cx.host().handle::<StoreGet>(|key| {
+        Ok((key == "reads/0102").then(|| {
+            methods::encode(&BTreeMap::from([
+                ("mentioned".to_owned(), 1u64),
+                ("busy".to_owned(), 1),
+            ]))
+        }))
+    });
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Channels { .. } => Reply::Channels(page(vec![
+                    channel("mentioned", "Mentioned", 3),
+                    channel("busy", "Busy", 3),
+                    channel("team", "Team", 1),
+                ])),
+                Query::ReadCounts { rooms, .. } => Reply::ReadCounts(
+                    (rooms.into_iter())
+                        .map(|(channel_id, _)| chat::ReadCount {
+                            meant: u64::from(
+                                channel_id == "mentioned" && counted.load(Ordering::SeqCst),
+                            ),
+                            unread: 2,
+                            to: 3,
+                            channel_id,
+                        })
+                        .collect(),
+                ),
+                Query::Seated { channel_ids, .. } => {
+                    Reply::Seated(channel_ids.into_iter().filter(|id| id == "team").collect())
+                }
+                query => chat_reply(query),
+            })
+        }));
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    let listed = |cx: &TestAppContext| -> Vec<&'static str> {
+        ["mentioned", "busy", "team"]
+            .into_iter()
+            .filter(|room| cx.find(&format!("chat-sidebar-channel-{room}")).is_some())
+            .collect()
+    };
+    assert_eq!(listed(&cx), ["team"], "nothing meant for the reader yet");
+    meant.store(true, Ordering::SeqCst);
+    cx.update(&view, |chat, _, cx| {
+        chat.reads.places.reset_counts();
+        chat.count_reads(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        listed(&cx),
+        ["mentioned", "team"],
+        "the count landing last draws it; busy holds nothing meant for the reader"
+    );
+}

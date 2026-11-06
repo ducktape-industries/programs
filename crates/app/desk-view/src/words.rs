@@ -31,9 +31,9 @@ pub(crate) const BLOCKED: &str = "Blocked";
 pub(crate) const RECOMMENDED: &str = "Recommended";
 pub(crate) const ASKED_BACK: &str = "Asked back";
 pub(crate) const ASK_BACK: &str = "Ask back";
-pub(crate) const ANSWER_WITH_THIS: &str = "Answer with this";
+pub(crate) const KEEP_ANSWER: &str = "Keep as answer";
 pub(crate) const ANSWER_FIELD: &str = "Answer in your own words, or ask back";
-pub(crate) const ANSWER: &str = "Answer";
+pub(crate) const KEEP: &str = "Keep";
 pub(crate) const ANSWER_OR_ASK: &str = "Answer or ask";
 pub(crate) const LATER: &str = "Later";
 pub(crate) const NEXT: &str = "Next";
@@ -89,6 +89,7 @@ pub(crate) fn answered_of(picked: usize, asks: usize) -> String {
 
 pub(crate) fn send_answers(picked: usize, asks: usize) -> String {
     match picked {
+        _ if asks == 1 => "Send answer".into(),
         0 => "Send answers".into(),
         all if all == asks => format!("Send {}", plural_of(asks, "answer", "answers")),
         some => format!("Send {some} of {asks} answers"),

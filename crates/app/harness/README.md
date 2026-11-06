@@ -99,22 +99,11 @@ Phone status details expand on request; state and failure badges stay visible.
 Agent and conversation screens read independent metadata concurrently; dependent
 queries retain their ordering, and transcript history follows the visible range.
 
-Agent posts and edits relayed to chat must link message citations with
-`duck://<network-label>-<salt>/chat/<channel-id>/<seq>`, either plain or as a
-Markdown link target. Construct it from the network id in the agent instructions
-and the channel id and message seq already known; no lookup is needed.
-Harness refuses explicit bare references such as `msg 224`, `j-635:12` and
-`#engineering/4030`, and compact references such as `engineering4030` only
-when their prefix is a real channel name. Ambiguous alphanumeric tokens pass.
-Code examples are literal, not citations. A link to an unrelated message does
-not cover a bare citation. This check covers chat tools, raw agent chat writes
-and booked writes; human chat posting never passes through it.
-
-The same writes cite code by a forge link to its lines,
-`duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`
-with the full commit id, rather than paste it: a fenced block over 10 lines is
-refused, naming that form (`pasted_code.rs`). A `spec` or `json-render` fence, which
-chat draws as a spec, and plain text pass at any length.
+Agent posts and edits go to chat as written: harness never refuses one over how
+it cites a message or how long a code block it holds (orthory, engineering 8891).
+The chat_post description and the agent manual say how to link a message,
+`duck://<network-label>-<salt>/chat/<channel-id>/<seq>`, and code,
+`duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`.
 
 Transcript frames, held inputs and pending tool outcomes keep their complete serialized
 payloads in blobs held by harness. Their state rows contain content identities; ordinary

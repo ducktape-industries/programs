@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 view = { path = "../../sdk/view" }
 serde.workspace = true
 chat = { path = "../chat", features = ["document"] }
+markdown = { path = "../../sdk/markdown" }
 identity = { path = "../../system/identity" }
 ducklink = { path = "../../sdk/ducklink" }
 abi.workspace = true

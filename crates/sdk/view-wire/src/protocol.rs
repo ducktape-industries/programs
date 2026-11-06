@@ -133,7 +133,8 @@ pub enum Event {
     Pointer {
         touch: bool,
     },
-    /// The pane body the view lays out in and its window's root size (one rem), in logical px.
+    /// The pane body the view lays out in, in the view's pixels (the window's logical pixels over
+    /// the reader's zoom), and its window's root size (one rem).
     Viewport {
         width: f32,
         height: f32,
@@ -158,8 +159,10 @@ pub enum Event {
         event: RichTextHover,
     },
     /// A [`Node::Sensor`]'s child was measured: its bounds, `width` by
-    /// `height` with the top left corner at `x`, `y`, in the window's
-    /// logical pixels — the pixels a mouse event's `position` is in, so a
+    /// `height` with the top left corner at `x`, `y`, in the view's pixels
+    /// (the window's logical pixels over the reader's zoom, the pixels the
+    /// view writes its lengths in) — the pixels a mouse event's `position`
+    /// is in, so a
     /// view places a pointer inside the child by subtracting the corner.
     /// `handler` is the node's `on_bounds`. Sent when the child comes into
     /// view, and whenever its bounds, the corner or the size, differ from
@@ -179,13 +182,13 @@ pub enum Event {
         width: f32,
         height: f32,
     },
-    /// Accumulated logical-pixel movement of a grabbed resize handle.
+    /// Accumulated movement of a grabbed resize handle, in the view's pixels.
     Drag {
         handler: u32,
         dx: f64,
         dy: f64,
     },
-    /// A scrollable's content offset in logical pixels and anchor-relative
+    /// A scrollable's content offset in the view's pixels and anchor-relative
     /// fractions, emitted only when its native viewport changes. It carries
     /// no window coordinates.
     ScrollOffset {
@@ -198,7 +201,7 @@ pub enum Event {
     /// The native uniform-list viewport shows rows `start..end` and needs
     /// them on the next view frame. The route fences a stale request from
     /// an older list instance. `item_height` is the row height the host
-    /// measured, in logical pixels: the view sizes the list's window
+    /// measured, in the view's pixels: the view sizes the list's window
     /// from it and its viewport.
     UniformListRange {
         path: Vec<ElementIdWire>,

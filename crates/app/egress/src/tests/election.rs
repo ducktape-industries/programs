@@ -65,10 +65,23 @@ fn only_the_vote_narrows_an_egress_own_service() {
         ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
     }
     assert_eq!(assigned(&chain, ADA).len(), 2);
-    let open = Op::Assign {
+    let closed = Op::Assign {
         service: HTTP.into(),
         nodes: Vec::new(),
     };
+    chain.submit(vote(), PROGRAM, &closed).unwrap();
+    assert!(
+        serving(&chain, HTTP).is_empty(),
+        "an empty list admits nobody"
+    );
+    let open = Op::Servers {
+        service: HTTP.into(),
+        servers: Servers::Anyone,
+    };
+    assert_eq!(
+        submit(&chain, OWNER, &open).unwrap_err().code,
+        code::UNAUTHORIZED
+    );
     chain.submit(vote(), PROGRAM, &open).unwrap();
     let mut both = vec![ADA.to_vec(), STRANGER.to_vec()];
     both.sort();
@@ -112,6 +125,11 @@ fn an_endpoint_election_finds_the_one_covering_key_among_many_that_do_not() {
         service: SERVICE.into(),
     };
     submit(&chain, OWNER, &register).unwrap();
+    let open = Op::Servers {
+        service: SERVICE.into(),
+        servers: Servers::Anyone,
+    };
+    submit(&chain, OWNER, &open).unwrap();
     let wasm = b"\0asm".to_vec();
     let code = blob_id(HashKind::Sha256, "program", &wasm).unwrap();
     chain.host(PROGRAM).borrow_mut().blobs.insert(

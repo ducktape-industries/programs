@@ -77,3 +77,65 @@ fn a_press_the_host_opened_in_a_pane_shows_no_preview() {
     assert!(cx.find("chat-peek").is_none());
     assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
 }
+
+#[test]
+fn a_chat_message_previews_as_chat_draws_it_its_mentions_named_and_paragraphs_apart() {
+    let (mut cx, view) = opened();
+    let mention = chat::Span {
+        text: "<@8>".into(),
+        marks: vec![chat::Mark::Mention(Principal::Account(8))],
+    };
+    let greeting = chat::Span {
+        text: "hello ".into(),
+        marks: Vec::new(),
+    };
+    let said = vec![
+        chat::Block::Paragraph(vec![greeting, mention]),
+        chat::Block::paragraph("second paragraph"),
+    ];
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Quotes { sources, .. } => Reply::Quoted(page(
+                    sources
+                        .into_iter()
+                        .map(|source| {
+                            let quoted = MsgRow {
+                                blocks: said.clone(),
+                                ..row(5, 7, "")
+                            };
+                            (source, Some(quoted))
+                        })
+                        .collect(),
+                )),
+                query => chat_reply(query),
+            })
+        }));
+    cx.update(&view, |chat, _, cx| {
+        let text = "see [the message](duck://testnet-0a1b2c3d/chat/general/5)";
+        let mut linked = parsed_row(3, 7, text);
+        linked.message_id = "linked".into();
+        let room = chat.room.as_mut().unwrap();
+        room.messages.ready_mut().unwrap().push(linked);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_rich_click("chat-message-linked-block-0", 0);
+    cx.run_until_parked();
+    let named = cx.update(&view, |chat, _, _| {
+        let unnamed = chat::view::Names::empty();
+        let names = chat.names.ready().unwrap_or(&unnamed);
+        names.mention(&Principal::Account(8)).to_string()
+    });
+    let texts = cx.texts();
+    let greeted = format!("hello {named}");
+    assert!(
+        texts.iter().any(|text| text.contains(&greeted)),
+        "{texts:?}"
+    );
+    assert!(texts.iter().all(|text| !text.contains("<@8>")), "{texts:?}");
+    assert!(
+        cx.find("chat-peek-said-1").is_some(),
+        "each paragraph is its own block"
+    );
+}

@@ -456,13 +456,12 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          - Tools: each tool call runs in a later block, and its result arrives before the next \
          model call.\n\
          - Chat: chat_post posts to a channel; reply_to puts the post in a thread. \
-         Message citations must link to duck://<network-label>-<salt>/chat/<channel-id>/<seq> \
-         (or use that URL as a Markdown link target). Use the network id from your instructions \
+         A message citation links to duck://<network-label>-<salt>/chat/<channel-id>/<seq> \
+         (or uses that URL as a Markdown link target). Use the network id from your instructions \
          and the channel id and seq already known; constructing a link needs no lookup. \
-         Bare message references in agent posts and edits are refused. Cite code as \
+         Code is cited as \
          duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with \
-         the full commit id from a forge read, never pasted: a code block over 10 lines is \
-         refused.\n\
+         the full commit id from a forge read.\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every top-level message), SetNotices with no notices (mentions, the \
          default), Mentions (mentions only) or Off (nothing). A message wakes one agent at \

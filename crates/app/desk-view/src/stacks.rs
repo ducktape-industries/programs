@@ -34,10 +34,10 @@ pub(crate) enum Sent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Quoted {
     pub(crate) author: String,
-    pub(crate) lines: Vec<String>,
+    pub(crate) blocks: Vec<markdown::Block>,
 }
 
-const QUOTED_LINES: usize = 3;
+const QUOTED_BLOCKS: usize = 3;
 
 /// One ask of a stack, with the thread hung under it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,7 +45,7 @@ pub(crate) struct Card {
     pub(crate) seq: u64,
     pub(crate) from: u64,
     pub(crate) question: String,
-    pub(crate) body: Vec<String>,
+    pub(crate) body: Vec<markdown::Block>,
     pub(crate) in_reply_to: Option<Quoted>,
     pub(crate) options: Vec<Choice>,
     pub(crate) default: Option<usize>,
@@ -61,7 +61,7 @@ pub(crate) struct Reply {
     pub(crate) from: u64,
     pub(crate) author: String,
     pub(crate) agent: bool,
-    pub(crate) text: String,
+    pub(crate) said: Vec<markdown::Block>,
     pub(crate) at: u64,
     pub(crate) asks_back: bool,
 }
@@ -101,12 +101,6 @@ impl Stack {
 
     pub(crate) fn every_card_waits_on_asker(&self) -> bool {
         self.waiting_on_asker() == self.cards.len()
-    }
-
-    pub(crate) fn picked(&self) -> usize {
-        (self.cards.iter())
-            .filter(|card| card.answer().is_some())
-            .count()
     }
 
     pub(crate) fn headers(&self) -> String {
@@ -159,6 +153,12 @@ impl Desk {
     }
 }
 
+fn document(blocks: &[chat::Block], names: &chat::view::Names) -> Vec<markdown::Block> {
+    let read = chat::document::read(blocks, names, chat::document::Mentions::NameOnly);
+    let blank = |block: &markdown::Block| matches!(block, markdown::Block::Paragraph(text) if text.text.trim().is_empty());
+    read.into_iter().filter(|block| !blank(block)).collect()
+}
+
 fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
     let root = place.thread;
     let first = place.asks.first()?;
@@ -185,10 +185,7 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
         let Some((ask, after)) = asking::split(&row.blocks) else {
             continue;
         };
-        let body = (after.iter())
-            .map(|block| chat::document::one_line(std::slice::from_ref(block), desk.names_heard()))
-            .filter(|line| !line.is_empty())
-            .collect();
+        let body = document(after, desk.names_heard());
         let answered = match held.range(..row.seq).next_back() {
             Some((_, post)) => Some(*post).filter(|post| !post.deleted),
             None => (place.root.as_ref())
@@ -197,11 +194,8 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
         };
         let in_reply_to = answered.map(|post| Quoted {
             author: name(&post.author),
-            lines: chat::document::one_line(&post.blocks, desk.names_heard())
-                .lines()
-                .filter(|line| !line.trim().is_empty())
-                .take(QUOTED_LINES)
-                .map(str::to_owned)
+            blocks: (document(&post.blocks, desk.names_heard()).into_iter())
+                .take(QUOTED_BLOCKS)
                 .collect(),
         });
         let key = (place.channel_id.clone(), row.seq);
@@ -211,7 +205,7 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
                 from: reply.author.account().unwrap_or_default(),
                 author: name(&reply.author),
                 agent: agent(&reply.author),
-                text: chat::document::one_line(&reply.blocks, desk.names_heard()),
+                said: document(&reply.blocks, desk.names_heard()),
                 at: reply.time,
                 asks_back: reply.author == Principal::Account(me),
             })
@@ -402,7 +396,15 @@ impl Desk {
         self.card = 0;
     }
 
+    pub(crate) fn answers_ready(&self, stack: &Stack) -> usize {
+        let drafted = !self.draft.text().trim().is_empty();
+        (stack.cards.iter().enumerate())
+            .filter(|(at, card)| card.answer().is_some() || (drafted && *at == self.card))
+            .count()
+    }
+
     pub(crate) fn send_desk_answers(&mut self, cx: &mut Context<Self>) {
+        self.keep_desk_draft();
         let Some(stack) = self.selected_stack().cloned() else {
             return;
         };
@@ -424,16 +426,27 @@ impl Desk {
         self.answer_desk_stack(&stack, body, cx);
     }
 
-    pub(crate) fn answer_desk_in_words(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn answer_desk_in_words(&mut self) {
+        if !self.keep_desk_draft() {
+            return;
+        }
+        let unanswered = (self.selected_stack())
+            .and_then(|stack| stack.cards.iter().position(|card| card.answer().is_none()));
+        if let Some(next) = unanswered {
+            self.card = next;
+        }
+    }
+
+    fn keep_desk_draft(&mut self) -> bool {
         let words = self.draft.text().trim().to_owned();
         let order = self.blocked_first_then_oldest_waiting_last();
         let at = order.get(self.selected).copied();
         let (Some(at), false) = (at, words.is_empty()) else {
-            return;
+            return false;
         };
         let stack = &mut self.stacks[at];
         let Some(card) = stack.cards.get_mut(self.card) else {
-            return;
+            return false;
         };
         card.picked = None;
         card.worded = Some(words.clone());
@@ -441,11 +454,7 @@ impl Desk {
         self.picks.remove(&key);
         self.worded.insert(key, words);
         self.draft = TextField::default();
-        let unanswered = (stack.cards.iter()).position(|card| card.answer().is_none());
-        match unanswered {
-            Some(next) => self.card = next,
-            None => self.send_desk_answers(cx),
-        }
+        true
     }
 
     pub(crate) fn ask_desk_back(&mut self, cx: &mut Context<Self>) {

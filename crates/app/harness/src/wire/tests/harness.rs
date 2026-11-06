@@ -313,3 +313,58 @@ fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_t
     let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
     assert_eq!(adapter::body(&asked, Ask::Turn), own);
 }
+
+fn empty_texts(value: &serde_json::Value) -> usize {
+    match value {
+        serde_json::Value::Array(items) => items.iter().map(empty_texts).sum(),
+        serde_json::Value::Object(fields) => {
+            let empty = fields.get("type").and_then(|kind| kind.as_str()) == Some("text")
+                && fields.get("text").and_then(|text| text.as_str()) == Some("");
+            usize::from(empty) + fields.values().map(empty_texts).sum::<usize>()
+        }
+        _ => 0,
+    }
+}
+
+#[test]
+fn an_empty_text_goes_out_as_no_block_on_either_wire() {
+    let system = ["You keep notes.".to_owned(), String::new()];
+    let header = Header {
+        name: MODEL,
+        max_tokens: 1024,
+        thinking: None,
+        server_tools: &[],
+        system: &system,
+        file_tools: &[],
+        cache_key: "7",
+    };
+    let turn = Body::Turn {
+        model: MODEL.into(),
+        config: BlobId::Sha256([0; 32]),
+        said: vec![
+            Said::Text("Ask it in a messenger. ".into()),
+            Said::Cited {
+                text: String::new(),
+                citations: vec![r#"{"encrypted_index":"e"}"#.into()],
+            },
+            Said::Text(String::new()),
+        ],
+        stop: Stop::EndTurn,
+        usage: Usage::default(),
+    };
+    let groups = vec![
+        (Role::User, vec![post(1, "hi"), post(2, "")]),
+        (Role::Assistant, vec![frame(3, turn)]),
+        (Role::User, vec![post(4, "next")]),
+    ];
+    let looks = Looks::new();
+    let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &looks);
+    let own: serde_json::Value = serde_json::from_str(&own).unwrap();
+    assert_eq!(empty_texts(&own), 0, "{own}");
+    let said = own["messages"][1]["content"].as_array().unwrap();
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0]["text"], "Ask it in a messenger. ");
+    let asked = request_of(Wire::Harness, &header, groups, &looks);
+    let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
+    assert_eq!(adapter::body(&asked, Ask::Turn), own);
+}

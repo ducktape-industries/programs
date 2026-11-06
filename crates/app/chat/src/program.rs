@@ -96,7 +96,7 @@ impl Program for Chat {
                 channel_id,
                 principal,
                 member,
-            } => set_membership(ctx, &channel_id, principal, member),
+            } => set_membership(ctx, &sender, &channel_id, principal, member),
             Op::CreateChannelWithMeta {
                 channel_id,
                 name,
