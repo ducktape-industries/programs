@@ -11,7 +11,9 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
 - Rooms: the desktop sidebar (`ui/sidebar.rs`) and the phone's rooms page
   (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
   every channel the reader joined (chat's `Seated`, one read for every room),
-  then their direct rooms. Whether the reader opened, listens to or wrote in a
+  a channel they have not joined while it holds an unread message meant for
+  them (`ReadCounts`' meant: a mention, a reply in a thread they are in) or
+  while it is open, then their direct rooms. Whether the reader opened, listens to or wrote in a
   room decides nothing there, and no "N more" row
   holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
   listed room its name files there. Archived rooms leave both lists. While
@@ -20,7 +22,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   to every poster that is not archived, found by name, with how many joined it
   (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
   An open room the reader reads without having joined shows Join in its header
-  and a strip over its composer (`ui/join.rs`); posting there joins too, and
+  and a strip over its composer (`ui/join.rs`), which also draws the muted line
+  chat writes where someone joined (`chat::joined_by`); posting there joins too, and
   details offer Leave channel. The create form invites people
   (`CreateChannelInviting`). A send that mentions an account the open room has
   not seated waits on an ask over the composer: Invite and send (`SetMembership`
@@ -564,8 +567,13 @@ view shows a preview there: the kit menu surface at `widths::DETAIL` on the desk
 the phone. What the preview shows is the destination's answer to its `link_preview { path, lines }`
 query (`program::preview`), read by the program's schema as `link_previews` is: a title and
 caption, then nothing, prose, numbered lines, or the link itself drawn as a page (an artifact
-in place, a third of the pane tall). `lines` is how many rows a third of the pane holds. A
-program without that query, or a web link, shows its label and address. Open (or a press on
+in place, a third of the pane tall). `lines` is how many rows a third of the pane holds. A link
+to a message of this chain's chat (outside a sealed room) takes only its title and caption from
+that answer: the view reads the message's blocks with chat's reader-scoped `quotes` and draws
+them through `chat::document`, as Desk does, so mentions read as names and paragraphs, marks and
+code keep their shape. The whole card is at most a third of the pane tall; a longer body is
+clipped, and Open shows it whole. A program without that query, or a web link, shows its label
+and address. Open (or a press on
 the preview's head) opens the link as `link.open` does; Open in new pane and Copy link are
 beside it; Escape, a press outside and the phone's Back close it. Mentions still open their
 profile, and cards (code, quotes, canvases) keep their own Open.

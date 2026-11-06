@@ -1,9 +1,10 @@
 //! Packs what `make wasm-modules` builds into a founding: each program with its describe module,
 //! its schema, any view and any notifier embedded, forge's, halo's, files' and actions-pods' params, and a
-//! founding file `ducktape init` reads.
+//! founding file `ducktape init` reads, and the onboarding the app's Start seeds a network with.
 
 pub mod agents;
 pub mod catalog;
+pub mod onboarding;
 
 #[cfg(test)]
 mod derive;
@@ -155,6 +156,7 @@ pub fn bundle(
         catalog::written(CATALOG, FOUNDING, outside.is_some())?,
     )?;
     agents::bundle(out)?;
+    onboarding::bundle(out)?;
     Ok(())
 }
 

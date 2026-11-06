@@ -133,6 +133,9 @@ pub enum SpanStyle {
 pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> ChatMessage {
     let system = chat::program_post(&row, names.program(&row.author))
         .map(|(program, code)| system_line(program, code, &row.channel_id));
+    let joined = chat::joined_by(&row.message_id, &row.blocks)
+        .filter(|_| !row.deleted)
+        .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
     let edited = row.rev > 0;
     let (body, edit_body, blocks) = if row.deleted {
         (
@@ -152,7 +155,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
         id: row.message_id,
         seq: row.seq,
         author: names.author(&row.author),
-        body,
+        body: joined.unwrap_or(body),
         edit_body,
         blocks,
         pending: row.seq == 0,
@@ -722,6 +725,51 @@ mod tests {
             ..MsgRow::by(Principal::Account(7))
         };
         chat_message(row, &Names::empty(), &crate::links::Rooms::default())
+    }
+
+    #[test]
+    fn chats_joined_line_reads_as_joining_and_who_added_them_and_no_one_elses_does() {
+        let joined = |message_id: &str, added: Option<u64>| {
+            let notice = Notice {
+                kind: chat::JOINED.into(),
+                group: "general".into(),
+                subject: chat::JOINED.into(),
+                link: None,
+                status: chat::message::Status::Note,
+                detail: String::new(),
+                concerns: Vec::new(),
+            };
+            let added = added.map(|account| {
+                Block::Paragraph(vec![
+                    Span::plain("added by "),
+                    Span {
+                        text: format!("<@{account}>"),
+                        marks: vec![Mark::Mention(Principal::Account(account))],
+                    },
+                ])
+            });
+            let row = MsgRow {
+                seq: 2,
+                message_id: message_id.into(),
+                blocks: std::iter::once(Block::Notice(notice))
+                    .chain(added)
+                    .collect(),
+                ..MsgRow::by(Principal::Account(7))
+            };
+            chat_message(row, &Names::empty(), &crate::links::Rooms::default()).body
+        };
+        let chats = chat::namespace::id(chat::PROGRAM, "joined:general:2");
+        let by = Names::empty().author(&Principal::Account(9));
+        assert_eq!(joined(&chats, None), "joined the channel");
+        assert_eq!(
+            joined(&chats, Some(9)),
+            format!("joined the channel, added by {by}")
+        );
+        assert_ne!(
+            joined("mine", None),
+            "joined the channel",
+            "only chat writes the line"
+        );
     }
 
     #[test]

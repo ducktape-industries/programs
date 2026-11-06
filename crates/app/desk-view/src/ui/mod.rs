@@ -4,6 +4,8 @@ pub(crate) mod answered;
 pub(crate) mod phone;
 pub(crate) mod saved;
 
+use std::rc::Rc;
+
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -14,7 +16,6 @@ use crate::stacks::{Card, Reply, Stack};
 use crate::words;
 use view::design::{badge, button};
 
-const CARD_MAX_W: f64 = 720.;
 const SHOWN_REPLIES: usize = 2;
 
 pub(crate) fn card_page(
@@ -197,13 +198,7 @@ fn card_pane(
     let all_asks = button(format!("{key}-all"), words::ALL_ASKS, ladder, theme, back)
         .kind(design::Kind::Quiet)
         .small();
-    let column = |child: Div| {
-        div()
-            .w_full()
-            .max_w(design::rem(CARD_MAX_W))
-            .px(design::space::XL)
-            .child(child)
-    };
+    let column = |child: Div| div().w_full().px(design::space::XL).child(child);
     let body = div()
         .flex()
         .flex_col()
@@ -374,16 +369,19 @@ pub(crate) fn card_body(
                     .font_weight(view::FontWeight::MEDIUM)
                     .child(words::in_reply_to(&quoted.author)),
             )
-            .children(quoted.lines.iter().map(|line| div().child(line.clone())))
+            .child(document(
+                &format!("{card_key}-quoted"),
+                &quoted.blocks,
+                cx,
+                theme,
+                ladder,
+            ))
     });
     let said = (!card.body.is_empty()).then(|| {
         div()
             .id(format!("{card_key}-body"))
-            .flex()
-            .flex_col()
-            .gap(design::space::XS)
             .text_type(ladder.body)
-            .children(card.body.iter().map(|line| div().child(line.clone())))
+            .child(document(&card_key, &card.body, cx, theme, ladder))
     });
     let answers = match card.options.is_empty() {
         true => div()
@@ -565,6 +563,7 @@ fn reply_row(
     ladder: &Ladder,
 ) -> AnyElement {
     let picture = desk.faces.of(reply.from, cx);
+    let said = document(&format!("{key}-said"), &reply.said, cx, theme, ladder);
     let head = div()
         .flex()
         .items_center()
@@ -609,7 +608,7 @@ fn reply_row(
                 .flex_col()
                 .gap(design::space::HAIR)
                 .child(head)
-                .child(div().text_type(ladder.secondary).child(reply.text.clone())),
+                .child(said.text_type(ladder.secondary)),
         )
         .into_any_element()
 }
@@ -652,9 +651,31 @@ pub(crate) fn answer_bar(
     )
     .kind(design::Kind::Outline)
     .small();
+    if stack.cards.len() == 1 {
+        let row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(design::space::SM)
+            .child(ask_back)
+            .when(!ladder.touch, |row| {
+                row.child(open_thread(stack, card, key, cx, theme, ladder))
+            })
+            .child(div().flex_1())
+            .child(later(key, cx, theme, ladder))
+            .child(send(desk, stack, key, cx, theme, ladder));
+        return Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(design::space::SM)
+                .child(design::field(field, ladder, theme))
+                .child(row),
+        );
+    }
     let answer_label = match ladder.touch {
-        true => words::ANSWER,
-        false => words::ANSWER_WITH_THIS,
+        true => words::KEEP,
+        false => words::KEEP_ANSWER,
     };
     let answer = button(
         format!("{key}-answer-with"),
@@ -662,7 +683,7 @@ pub(crate) fn answer_bar(
         ladder,
         theme,
         cx.listener(|desk, _: &ClickEvent, _, cx| {
-            desk.answer_desk_in_words(cx);
+            desk.answer_desk_in_words();
             cx.notify();
         }),
     )
@@ -733,42 +754,21 @@ pub(crate) fn turn_bar(
 ) -> Option<Div> {
     stack.cards.get(desk.card)?;
     let asks = stack.cards.len();
+    if asks == 1 && !stack.sealed {
+        return None;
+    }
     let at = desk.card;
-    let picked = stack.picked();
-    let last = at + 1 == asks;
     let next = cx.listener(move |desk, _: &ClickEvent, _, cx| {
         desk.turn_desk_card(at + 1);
         cx.notify();
     });
-    let verb = match last {
-        true => button(
-            format!("{key}-send"),
-            words::send_answers(picked, asks),
-            ladder,
-            theme,
-            cx.listener(|desk, _: &ClickEvent, _, cx| {
-                desk.send_desk_answers(cx);
-                cx.notify();
-            }),
-        )
-        .kind(design::Kind::Primary)
-        .enabled(picked == asks && !stack.sealed && !desk.sending.contains(&stack.key()))
-        .into_any_element(),
+    let verb = match at + 1 == asks {
+        true => send(desk, stack, key, cx, theme, ladder).into_any_element(),
         false => button(format!("{key}-next"), words::NEXT, ladder, theme, next)
             .kind(design::Kind::Outline)
             .into_any_element(),
     };
-    let later = button(
-        format!("{key}-later"),
-        words::LATER,
-        ladder,
-        theme,
-        cx.listener(|desk, _: &ClickEvent, _, cx| {
-            desk.later_desk_stack();
-            cx.notify();
-        }),
-    )
-    .kind(design::Kind::Quiet);
+    let later = later(key, cx, theme, ladder);
     Some(
         div()
             .flex()
@@ -780,11 +780,66 @@ pub(crate) fn turn_bar(
                     .min_w(px(0.))
                     .text_type(ladder.caption)
                     .text_color(theme.muted)
-                    .child(words::answered_of(picked, asks)),
+                    .child(words::answered_of(desk.answers_ready(stack), asks)),
             )
             .child(later)
             .child(verb),
     )
+}
+
+fn later(
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> view::design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
+    let later = cx.listener(|desk, _: &ClickEvent, _, cx| {
+        desk.later_desk_stack();
+        cx.notify();
+    });
+    button(format!("{key}-later"), words::LATER, ladder, theme, later).kind(design::Kind::Quiet)
+}
+
+fn send(
+    desk: &Desk,
+    stack: &Stack,
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> view::design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
+    let (ready, asks) = (desk.answers_ready(stack), stack.cards.len());
+    let sends = cx.listener(|desk, _: &ClickEvent, _, cx| {
+        desk.send_desk_answers(cx);
+        cx.notify();
+    });
+    let label = words::send_answers(ready, asks);
+    button(format!("{key}-send"), label, ladder, theme, sends)
+        .kind(design::Kind::Primary)
+        .enabled(ready == asks && !stack.sealed && !desk.sending.contains(&stack.key()))
+}
+
+fn document(
+    key: &str,
+    blocks: &[markdown::Block],
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let on_link: markdown::OnLink =
+        Rc::new(cx.listener(|_, link: &String, _, cx| cx.host().open_link(link)));
+    let drawn = (blocks.iter().enumerate()).map(|(at, block)| {
+        let key = format!("{key}-said-{at}");
+        match ladder.touch {
+            true => markdown::phone::block(&key, block, &on_link, ladder, theme),
+            false => markdown::desktop::block(&key, block, theme, &on_link),
+        }
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .children(drawn)
 }
 
 pub(crate) fn opens(
@@ -792,7 +847,11 @@ pub(crate) fn opens(
     card: &Card,
     cx: &mut Context<Desk>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let (room, seq) = (stack.room.clone(), card.seq);
+    let in_thread = match card.seq == stack.root {
+        true => stack.last,
+        false => card.seq,
+    };
+    let (room, seq) = (stack.room.clone(), in_thread);
     cx.listener(move |desk, _: &ClickEvent, _, cx| {
         cx.notify();
         desk.open_in_chat(&room, seq, cx)

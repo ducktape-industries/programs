@@ -350,16 +350,21 @@ impl Chat {
             chat.reads.places.pending = None;
             match counts {
                 Ok(counts) => {
+                    let drawn = |chat: &Chat, room: &str| {
+                        let info = chat.info(room)?;
+                        let unread = chat.unread(info);
+                        Some((unread, chat.meant_unread(info), chat.unread_count(info)))
+                    };
                     let mut moved = false;
                     for count in counts {
                         let room = count.channel_id.clone();
-                        let before = chat.info(&room).map(|info| chat.unread(info));
+                        let before = drawn(chat, &room);
                         let Some((_, (_, dot, _))) = tried.iter().find(|(id, _)| *id == room)
                         else {
                             continue;
                         };
                         (chat.reads.places.dots).insert(room.clone(), (dot.clone(), count));
-                        moved |= before != chat.info(&room).map(|info| chat.unread(info));
+                        moved |= before != drawn(chat, &room);
                     }
                     if moved {
                         cx.notify();
@@ -383,6 +388,16 @@ impl Chat {
                 .map(|(_, count)| count.unread > 0)
                 .unwrap_or(room.head_seq > dot.since),
         )
+    }
+
+    pub(crate) fn meant_unread(&self, room: &chat::ChannelInfo) -> bool {
+        let places = &self.reads.places;
+        let id = &room.channel.id;
+        let Some(position) = places.positions.get(id) else {
+            return false;
+        };
+        let dot = dot_position(position, places.seen.get(id).copied());
+        (places.dots.get(id)).is_some_and(|(was, count)| *was == dot && count.meant > 0)
     }
 
     pub(crate) fn unread_count(&self, room: &chat::ChannelInfo) -> Option<String> {

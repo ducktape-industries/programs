@@ -700,8 +700,8 @@ impl Method for RecipientCall {
 /// `host.float`'s request: this view's pane in a window of its own, the
 /// view laid out `width` by `height` (the window's body, under its title
 /// bar) and never under `min_width` by `min_height`, kept above other
-/// windows when `on_top`. Sizes are logical pixels, the ones the view lays
-/// out in. The person resizes the window down to the minimum, never under
+/// windows when `on_top`. Sizes are the window's logical pixels; the view
+/// lays out in them over the reader's zoom. The person resizes the window down to the minimum, never under
 /// it; a minimum of zero or over its side, or a side past the largest
 /// window the host makes, is refused `malformed_request`.
 #[derive(

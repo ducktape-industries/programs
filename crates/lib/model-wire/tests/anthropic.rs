@@ -368,6 +368,66 @@ fn a_turn_goes_out_as_harness_writes_it_today() {
     assert_eq!(body, expected);
 }
 
+fn empty_texts(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => items.iter().map(empty_texts).sum(),
+        Value::Object(fields) => {
+            let empty = fields.get("type") == Some(&json!("text"))
+                && fields.get("text") == Some(&json!(""));
+            usize::from(empty) + fields.values().map(empty_texts).sum::<usize>()
+        }
+        _ => 0,
+    }
+}
+
+#[test]
+fn an_empty_text_never_goes_out_as_a_text_block() {
+    let said = vec![
+        text("Ask it in a messenger. "),
+        Block::Text {
+            text: String::new(),
+            citations: vec![json!({ "encrypted_index": "e" }).to_string()],
+        },
+        text(""),
+        Block::ToolUse {
+            id: "toolu_1".into(),
+            name: "files_read".into(),
+            input: r#"{"path":"/a"}"#.into(),
+        },
+    ];
+    let picture = Shown::Image {
+        media: "image/png".into(),
+        data: "AAAA".into(),
+    };
+    let nothing = Shown::Text {
+        text: String::new(),
+    };
+    let heard = Message::User {
+        blocks: vec![
+            UserBlock::Result {
+                call: "toolu_1".into(),
+                failed: false,
+                content: vec![nothing.clone(), picture.clone()],
+            },
+            UserBlock::Result {
+                call: "toolu_2".into(),
+                failed: true,
+                content: vec![nothing.clone(), nothing, picture],
+            },
+            UserBlock::Text {
+                text: String::new(),
+            },
+        ],
+    };
+    let mut asked = request(vec![assistant(lane(), said), heard]);
+    asked.system.push(String::new());
+    let body = anthropic::body(&asked, Ask::Turn);
+    assert_eq!(empty_texts(&body), 0, "{body}");
+    let content = &body["messages"][0]["content"];
+    assert_eq!(content[0]["text"], "Ask it in a messenger. ");
+    assert_eq!(content[1]["type"], "tool_use");
+}
+
 #[test]
 fn another_models_reasoning_is_left_out_and_another_providers_seals_go_as_words() {
     let other_model = Lane::of(anthropic::PROVIDER, "claude-opus-5");

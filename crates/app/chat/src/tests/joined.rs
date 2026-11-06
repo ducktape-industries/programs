@@ -131,6 +131,57 @@ fn posting_in_an_open_room_joins_its_author() {
     assert_eq!(seats(&chat, "general"), [ADA, BO, CY]);
 }
 
+fn joined_lines(chat: &Chat, channel_id: &str) -> Vec<(Principal, Option<Principal>)> {
+    let asked = Query::Roots {
+        channel_id: channel_id.into(),
+        viewer: vec![],
+        page: PageRequest::every(),
+    };
+    let Reply::Roots(page) = chat.ask(asked) else {
+        panic!("Roots answers Roots");
+    };
+    let lines = page.items.into_iter().rev().filter_map(|row| {
+        let by = crate::joined_by(&row.message_id, &row.blocks)?.cloned();
+        Some((row.author, by))
+    });
+    lines.collect()
+}
+
+#[test]
+fn joining_or_being_added_writes_a_joined_line_and_posting_or_a_held_seat_writes_none() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    assert_eq!(joined_lines(&chat, "general"), [], "opening seats silently");
+    chat.ok(&BO, join("general", true));
+    chat.ok(&BO, join("general", true));
+    let invite = Op::SetMembership {
+        channel_id: "general".into(),
+        principal: CY,
+        member: true,
+    };
+    chat.ok(&BO, invite.clone());
+    chat.ok(&ADA, invite);
+    chat.ok(&BO, join("general", false));
+    chat.post(&BO, "m1", "back by posting", None);
+    assert_eq!(seats(&chat, "general"), [ADA, BO, CY]);
+    assert_eq!(
+        joined_lines(&chat, "general"),
+        [(BO, None), (CY, Some(BO))],
+        "one line a seat taken: never for a seat held, nor for one a post took"
+    );
+    let archive = Op::SetChannelArchived {
+        channel_id: "general".into(),
+        archived: true,
+    };
+    chat.ok(&ADA, archive);
+    chat.ok(&CY, join("general", false));
+    chat.ok(&CY, join("general", true));
+    assert_eq!(
+        joined_lines(&chat, "general").len(),
+        2,
+        "an archived room takes none"
+    );
+}
+
 #[test]
 fn listening_joins_an_open_room_and_leaving_takes_off_the_notify_level() {
     let mut chat = Chat::with_channel(PostPolicy::Open);

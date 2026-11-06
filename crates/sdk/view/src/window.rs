@@ -20,7 +20,8 @@ impl Window {
     pub(crate) fn new(app: Rc<AppState>) -> Self {
         Self { app }
     }
-    /// The size the view is laid out in, in logical pixels: its pane's
+    /// The size the view is laid out in, in the view's pixels (the window's
+    /// logical pixels over the reader's zoom): its pane's
     /// body, as the host knows it before the frame is drawn
     /// ([`Event::Viewport`](wire::Event::Viewport)). It is in hand on the
     /// first tick, moves ahead of the draw that shows a resize, and a

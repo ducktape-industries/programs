@@ -1816,6 +1816,7 @@ dependencies = [
  "chat",
  "ducklink",
  "identity",
+ "markdown",
  "serde",
  "serde_json",
  "view",

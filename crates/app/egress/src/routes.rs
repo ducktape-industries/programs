@@ -8,7 +8,7 @@ use crate::state::{PICKED, ROUTES, UNLABELLED, Unlabelled};
 use crate::{Request, Route, http};
 
 pub(crate) fn set(ctx: &ExecCtx, service: String, route: Option<Route>) -> Result<(), Error> {
-    crate::rules::registered(ctx, &service)?;
+    crate::rules::steered(ctx, &service)?;
     match route {
         Some(route) if route.kind.is_empty() => Err(invalid("a route names a resources kind")),
         Some(route) => {

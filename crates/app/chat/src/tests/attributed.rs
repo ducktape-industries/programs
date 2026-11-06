@@ -264,6 +264,40 @@ fn listened(chain: &MockChain, account: u64) -> Vec<String> {
 }
 
 #[test]
+fn a_joined_line_relates_to_no_one_while_a_listener_hears_the_room() {
+    let chain = chain();
+    open_general(&chain);
+    chain.at(2, 0);
+    listen(&chain, BO, "general", true).unwrap();
+    let join = |joined| crate::Op::Join {
+        channel_id: "general".into(),
+        joined,
+    };
+    chain
+        .submit(signed(CY), crate::PROGRAM, &join(true))
+        .unwrap();
+    chain
+        .submit(signed(CY), crate::PROGRAM, &join(false))
+        .unwrap();
+    let add = crate::Op::SetMembership {
+        channel_id: "general".into(),
+        principal: crate::Principal::Account(3),
+        member: true,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &add).unwrap();
+    for seq in [1, 2] {
+        let line = crate::namespace::id(crate::PROGRAM, &format!("joined:general:{seq}"));
+        assert_eq!(
+            relations(&chain, chat_source(&line)),
+            None,
+            "{line} tells no one"
+        );
+    }
+    post(&chain, ADA, "general", "m1", "a plain message");
+    assert_eq!(held(&chain, chat_source("m1")), [(2, listening())]);
+}
+
+#[test]
 fn a_listener_is_related_to_each_new_message_in_its_channel_it_relates_to_in_no_other_way() {
     let chain = chain();
     open_general(&chain);

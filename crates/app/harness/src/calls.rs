@@ -224,12 +224,7 @@ pub(crate) fn relayable(
     payload: &[u8],
     rollback: bool,
 ) -> Result<(), Error> {
-    crate::deploy::validate(ctx, target, payload, rollback)?;
-    if target == chat::PROGRAM {
-        crate::citations::validate(ctx, payload)?;
-        crate::pasted_code::validate(payload)?;
-    }
-    Ok(())
+    crate::deploy::validate(ctx, target, payload, rollback)
 }
 
 enum TakenBack {

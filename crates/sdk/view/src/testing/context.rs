@@ -1066,7 +1066,7 @@ impl TestAppContext {
         self.run(events);
     }
     /// The host lays the child of the sensor `name` out at `origin`, in
-    /// the window's pixels, `size` wide and tall, in view. The sensor hears
+    /// the view's pixels, `size` wide and tall, in view. The sensor hears
     /// it as the app tells it: the first time, and when the origin or the
     /// size differs from the last it was told; the same bounds again are no
     /// event and no tick. A sensor that left the tree is forgotten, so it

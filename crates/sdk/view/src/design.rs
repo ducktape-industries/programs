@@ -132,7 +132,7 @@ pub enum WidthClass {
     Wide,
 }
 
-/// The [`WidthClass`] of a body `width` logical px wide.
+/// The [`WidthClass`] of a body `width` view pixels wide.
 pub fn width_class(width: Pixels, rem_size: Pixels) -> WidthClass {
     let rems = width / rem_size;
     if rems < rem(width::COMPACT_BELOW).0 {
@@ -2064,7 +2064,7 @@ const MENU_W: Rems = rem(200.);
 /// Shift+F10 opens one over a page: a row's actions, a folder's writes.
 /// One Tab stop ([`composite`], [`Role::Menu`]) whose ↑ ↓ walk its
 /// [`menu_item`]s and whose Enter or Space presses the active one, in a
-/// raised frame at `at` (in the window's pixels, a mouse event's
+/// raised frame at `at` (in the view's pixels, a mouse event's
 /// `position`) that the host keeps inside the pane, on the other side of
 /// `at` where it does not fit. The frame takes the press: nothing under it
 /// hears one.
