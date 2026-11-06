@@ -1,5 +1,9 @@
-//! A press on a link in a message previews it, as the program the link names answers for it; only
-//! Open in the preview leaves the room. The secondary modifier still opens a pane at once.
+//! A press on a link in a message previews it: a message of this chain's chat as chat draws it, any
+//! other link as the program it names answers for it; only Open in the preview leaves the room.
+//! The secondary modifier still opens a pane at once.
+use std::rc::Rc;
+
+use futures::future::OptionFuture;
 use program::preview::{Preview, PreviewBody};
 use serde_json::json;
 use view::Task;
@@ -9,7 +13,7 @@ use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, FontWeight, Point, Stateful};
 
 use crate::program_schema::Schemas;
-use crate::{Chat, Pane, words};
+use crate::{Chat, Pane, links, words};
 
 #[derive(Default)]
 pub(crate) struct Peek {
@@ -30,6 +34,11 @@ enum Shown {
     Reading,
     /// Its answer, or what the view knows of the link without one.
     Preview(Preview),
+    /// A message of this chain's chat: the answer's title and caption over the message's blocks.
+    Message {
+        preview: Preview,
+        said: Vec<chat::Block>,
+    },
 }
 
 impl Chat {
@@ -67,9 +76,17 @@ impl Chat {
         let host = cx.host();
         let schemas = self.peek.schemas.clone();
         let lines = (self.screenful() / 3).max(1) as u64;
+        let message = self.peeked_message(&link);
+        let message_host = cx.host();
         let asked = link.clone();
         let reading = cx.land(
-            async move { Ok(read(host, parsed, schemas, lines).await) },
+            async move {
+                let said: OptionFuture<_> = message
+                    .map(|source| read_message(message_host, source))
+                    .into();
+                let (preview, said) = futures::join!(read(host, parsed, schemas, lines), said);
+                Ok((preview, said.flatten()))
+            },
             move |chat, answered, cx| {
                 let Some(peeking) = chat.peek.open.as_mut() else {
                     return;
@@ -78,7 +95,12 @@ impl Chat {
                     return;
                 }
                 peeking.reading = None;
-                peeking.shown = Shown::Preview(answered.ok().flatten().unwrap_or(known));
+                let (preview, said) = answered.unwrap_or_default();
+                let preview = preview.unwrap_or(known);
+                peeking.shown = match said {
+                    Some(said) => Shown::Message { preview, said },
+                    None => Shown::Preview(preview),
+                };
                 cx.notify();
             },
         );
@@ -89,6 +111,13 @@ impl Chat {
             reading: Some(reading),
         });
         cx.notify();
+    }
+
+    fn peeked_message(&self, link: &str) -> Option<(String, u64)> {
+        let (room, seq) = links::room_route(&self.session.chain_id, link)?;
+        let names_a_message = seq != 0;
+        let drawn_unsealed = !self.sealed(&room);
+        (names_a_message && drawn_unsealed).then_some((room, seq))
     }
 
     fn known_preview(&self, link: &str) -> Preview {
@@ -161,6 +190,19 @@ async fn read(
         .flatten()
 }
 
+async fn read_message(host: view::Host, source: (String, u64)) -> Option<Vec<chat::Block>> {
+    let quoted = host
+        .query(chat::ask::Quotes {
+            sources: vec![source],
+            page: chat::PageRequest::first(1),
+        })
+        .await
+        .ok()?;
+    let (_, row) = quoted.items.into_iter().next()?;
+    let blocks = row?.blocks;
+    (!blocks.is_empty()).then_some(blocks)
+}
+
 pub(crate) fn over(
     chat: &Chat,
     screen: AnyElement,
@@ -226,7 +268,9 @@ fn card(
 ) -> Stateful<Div> {
     let (title, caption) = match &peeking.shown {
         Shown::Reading => (peeking.link.clone(), words::PREVIEW_READING.to_owned()),
-        Shown::Preview(preview) => (preview.title.clone(), preview.caption.clone()),
+        Shown::Preview(preview) | Shown::Message { preview, .. } => {
+            (preview.title.clone(), preview.caption.clone())
+        }
     };
     let opens = cx.listener(|chat, _: &ClickEvent, _, cx| {
         chat.open_peeked(false, cx);
@@ -255,12 +299,15 @@ fn card(
         .consumes_click();
     let body = match &peeking.shown {
         Shown::Preview(preview) => shown_body(chat, peeking, &preview.body, touch, theme, ladder),
+        Shown::Message { said, .. } => Some(said_body(said, chat, touch, cx, theme, ladder)),
         Shown::Reading => None,
     };
+    let body = body.map(|body| div().min_h_0().overflow_hidden().child(body));
     div()
         .id("chat-peek")
         .flex()
         .flex_col()
+        .max_h(px(chat.peeked_page_height()))
         .child(head)
         .children(body)
         .child(verbs(touch, cx, theme, ladder))
@@ -274,27 +321,18 @@ fn shown_body(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let framed = |inner: AnyElement| {
-        div()
-            .px(design::space::BLOCK)
-            .py(design::space::XS)
-            .border_t_1()
-            .border_b_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .child(inner)
-            .into_any_element()
-    };
     match body {
         PreviewBody::Nothing => None,
-        PreviewBody::Words(said) => Some(framed(div().child(said.clone()).into_any_element())),
+        PreviewBody::Words(said) => {
+            Some(framed(div().child(said.clone()).into_any_element(), theme))
+        }
         PreviewBody::Lines { lines, .. } => {
             let text = lines.join("\n");
             let code = match touch {
                 true => markdown::phone::code_box("chat-peek-lines", "", &text, ladder, theme),
                 false => markdown::desktop::code("chat-peek-lines", "", &text, theme),
             };
-            Some(framed(code))
+            Some(framed(code, theme))
         }
         PreviewBody::Page => Some(
             div()
@@ -311,6 +349,47 @@ fn shown_body(
                 .into_any_element(),
         ),
     }
+}
+
+fn said_body(
+    said: &[chat::Block],
+    chat: &Chat,
+    touch: bool,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let unnamed = chat::view::Names::empty();
+    let names = chat.names.ready().unwrap_or(&unnamed);
+    let document = chat::document::read(said, names, chat::document::Mentions::NameOnly);
+    let on_link: markdown::OnLink = Rc::new(cx.listener(|chat, link: &String, _, cx| {
+        chat.press_link(link.clone(), cx);
+    }));
+    let drawn = document.iter().enumerate().map(|(at, block)| {
+        let key = format!("chat-peek-said-{at}");
+        match touch {
+            true => markdown::phone::block(&key, block, &on_link, ladder, theme),
+            false => markdown::desktop::block(&key, block, theme, &on_link),
+        }
+    });
+    let blocks = div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .children(drawn);
+    framed(blocks.into_any_element(), theme)
+}
+
+fn framed(inner: AnyElement, theme: &Theme) -> AnyElement {
+    div()
+        .px(design::space::BLOCK)
+        .py(design::space::XS)
+        .border_t_1()
+        .border_b_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .child(inner)
+        .into_any_element()
 }
 
 fn verbs(touch: bool, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> Div {

@@ -567,8 +567,13 @@ view shows a preview there: the kit menu surface at `widths::DETAIL` on the desk
 the phone. What the preview shows is the destination's answer to its `link_preview { path, lines }`
 query (`program::preview`), read by the program's schema as `link_previews` is: a title and
 caption, then nothing, prose, numbered lines, or the link itself drawn as a page (an artifact
-in place, a third of the pane tall). `lines` is how many rows a third of the pane holds. A
-program without that query, or a web link, shows its label and address. Open (or a press on
+in place, a third of the pane tall). `lines` is how many rows a third of the pane holds. A link
+to a message of this chain's chat (outside a sealed room) takes only its title and caption from
+that answer: the view reads the message's blocks with chat's reader-scoped `quotes` and draws
+them through `chat::document`, as Desk does, so mentions read as names and paragraphs, marks and
+code keep their shape. The whole card is at most a third of the pane tall; a longer body is
+clipped, and Open shows it whole. A program without that query, or a web link, shows its label
+and address. Open (or a press on
 the preview's head) opens the link as `link.open` does; Open in new pane and Copy link are
 beside it; Escape, a press outside and the phone's Back close it. Mentions still open their
 profile, and cards (code, quotes, canvases) keep their own Open.
