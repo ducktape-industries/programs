@@ -28,6 +28,7 @@ pub(crate) struct Kit {
 
 impl View for Files {
     const NAME: &'static str = "Files";
+    const ORDER: Option<u32> = Some(5);
     const DESCRIPTION: &'static str =
         "The network's files: your home, what is shared, and every snapshot.";
     const ICON: &'static str = "icons/folder.svg";

@@ -94,6 +94,7 @@ pub struct Releases {
 
 impl View for Releases {
     const NAME: &'static str = "Releases";
+    const GROUP: &'static str = "Monitor";
     const DESCRIPTION: &'static str = "What went live on the network each day: program changes, app and command line releases, each told in its release post, with the tokens the job that shipped it spent.";
     const ICON: &'static str = "icons/rocket.svg";
     const TINT: Tint = Tint::Green;

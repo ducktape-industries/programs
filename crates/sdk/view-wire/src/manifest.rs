@@ -10,7 +10,7 @@ pub const MANIFEST_SECTION: &str = "ducktape.view.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved moves [`crate::WIRE_ID`] like any other shape.
-pub const LINES: [&str; 15] = [
+pub const LINES: [&str; 16] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -26,6 +26,7 @@ pub const LINES: [&str; 15] = [
     "group",
     "opens",
     "height",
+    "order",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -163,7 +164,7 @@ pub fn hosts(text: &str) -> Vec<String> {
 }
 
 pub fn sizes_root(text: &str) -> Option<u32> {
-    text.split('\n').nth(11).and_then(canonical_positive_pixels)
+    text.split('\n').nth(11).and_then(canonical_positive)
 }
 
 pub fn group(text: &str) -> Option<String> {
@@ -188,7 +189,11 @@ pub fn opens(text: &str) -> Vec<String> {
 }
 
 pub fn height(text: &str) -> Option<u32> {
-    text.split('\n').nth(14).and_then(canonical_positive_pixels)
+    text.split('\n').nth(14).and_then(canonical_positive)
+}
+
+pub fn order(text: &str) -> Option<u32> {
+    text.split('\n').nth(15).and_then(canonical_positive)
 }
 
 pub const fn is_extension(extension: &str) -> bool {
@@ -261,6 +266,11 @@ pub fn read_height(bytes: &[u8]) -> Option<u32> {
 }
 
 #[cfg(feature = "manifest")]
+pub fn read_order(bytes: &[u8]) -> Option<u32> {
+    manifest_section_text(bytes).and_then(order)
+}
+
+#[cfg(feature = "manifest")]
 fn manifest_section_text(bytes: &[u8]) -> Option<&str> {
     let mut payloads = wasmparser::Parser::new(0).parse_all(bytes);
     let Some(Ok(wasmparser::Payload::Version {
@@ -325,7 +335,7 @@ impl Manifest {
                 None => unknown.push(name.to_owned()),
             }
         }
-        let min_width = canonical_positive_pixels(lines.next()?)?;
+        let min_width = canonical_positive(lines.next()?)?;
         let wire_id = lines.next()?.to_owned();
         let targets: Vec<String> = comma_terminated_items(lines.next()?)?
             .into_iter()
@@ -333,7 +343,7 @@ impl Manifest {
             .collect();
         let icon = lines.next()?.to_owned();
         let tint = lines.next().and_then(Tint::parse).unwrap_or_default();
-        let width = lines.next().and_then(canonical_positive_pixels);
+        let width = lines.next().and_then(canonical_positive);
         let manifest = Self {
             wire_id,
             name,
@@ -370,7 +380,7 @@ impl Manifest {
     }
 }
 
-fn canonical_positive_pixels(line: &str) -> Option<u32> {
+fn canonical_positive(line: &str) -> Option<u32> {
     line.parse::<u32>()
         .ok()
         .filter(|n| n.to_string() == line && *n >= 1)
@@ -657,6 +667,21 @@ mod tests {
             );
         }
         let manifest = Manifest::parse(&format!("{base}\n780")).unwrap();
+        assert_eq!((manifest.min_width, manifest.width), (320, Some(420)));
+    }
+
+    #[test]
+    fn a_manifest_says_its_order_and_one_built_before_it_says_none() {
+        let base = "ducktape.view.manifest\nApp\n\n\n320\n34\n\n\nnone\n420\n\n13\n\n\n780";
+        assert_eq!(order(&format!("{base}\n2")), Some(2));
+        assert_eq!(order(&format!("{base}\n")), None);
+        assert_eq!(order(base), None);
+        assert_eq!(order(&format!("{base}\n2\nlater")), Some(2));
+        for unreadable in ["0", "2.0", "02", "-2", " 2"] {
+            assert_eq!(order(&format!("{base}\n{unreadable}")), None, "{unreadable}");
+        }
+        let manifest = Manifest::parse(&format!("{base}\n2")).unwrap();
+        assert_eq!(height(&format!("{base}\n2")), Some(780));
         assert_eq!((manifest.min_width, manifest.width), (320, Some(420)));
     }
 

@@ -175,6 +175,7 @@ impl Default for Pages {
 
 impl View for Pages {
     const NAME: &'static str = words::NAME;
+    const ORDER: Option<u32> = Some(4);
     const DESCRIPTION: &'static str =
         "The network's pages, edited together block by block and commented on in chat.";
     const ICON: &'static str = "icons/file-text.svg";

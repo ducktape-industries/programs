@@ -132,6 +132,7 @@ struct Kept {
 
 impl View for Browser {
     const NAME: &'static str = "Browser";
+    const ORDER: Option<u32> = Some(8);
     const DESCRIPTION: &'static str = "Web pages in tabs, with Google search, bookmarks, find and zoom. The tabs, bookmarks and pages you visit sync between your devices, sealed so only they read them.";
     const ICON: &'static str = "icons/globe.svg";
     const TINT: Tint = Tint::Teal;

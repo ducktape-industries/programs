@@ -128,6 +128,7 @@ use view::prelude::*;
 #[cfg(not(feature = "notifier"))]
 impl View for Chat {
     const NAME: &'static str = words::CHAT;
+    const ORDER: Option<u32> = Some(1);
     const DESCRIPTION: &'static str =
         "Channels, direct messages, threads, search and the live call of this workspace.";
     const ICON: &'static str = "icons/messages-square.svg";

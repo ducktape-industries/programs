@@ -301,11 +301,11 @@ fn touched_of(thread: u64, agent: Option<u64>, written: &[Written]) -> Touched {
 
 impl View for Agents {
     const NAME: &'static str = "Agents";
+    const ORDER: Option<u32> = Some(2);
     const DESCRIPTION: &'static str =
         "The agents harness runs, and how each one worked: threads, tool calls and usage.";
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Violet;
-    const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,

@@ -60,6 +60,7 @@ pub struct Town {
 }
 impl View for Town {
     const NAME: &'static str = "Town";
+    const GROUP: &'static str = "More";
     const DESCRIPTION: &'static str = "A shared field. Walk with arrows or WASD.";
     const ICON: &'static str = "icons/map.svg";
     const TINT: Tint = Tint::Lime;

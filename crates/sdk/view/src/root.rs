@@ -54,6 +54,7 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// others. With none, the tile is the app's neutral one.
     const TINT: crate::Tint = crate::Tint::None;
     const GROUP: &'static str = "";
+    const ORDER: Option<u32> = None;
     const OPENS: &'static [&'static str] = &[];
     /// The `<capability>` halves of the method kinds this view asks
     /// through, and the only ones the host lets it reach: a method whose

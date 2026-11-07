@@ -725,6 +725,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const MIN_WINDOW_WIDTH: Rems = design::rem(560.);
         const WINDOW_WIDTH: Option<Rems> = Some(design::rem(1180.));
         const WINDOW_HEIGHT: Option<Rems> = Some(design::rem(780.));
+        const ORDER: Option<u32> = Some(3);
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -738,7 +739,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3",
             wire::WIRE_LEVEL
         )
     );
@@ -766,6 +767,10 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         wire::manifest::height(std::str::from_utf8(&bytes).unwrap()),
         Some(780)
     );
+    assert_eq!(
+        wire::manifest::order(std::str::from_utf8(&bytes).unwrap()),
+        Some(3)
+    );
     assert_eq!((&*manifest.name, &*manifest.description), ("App", "Words"));
     assert_eq!(<UniformProbe as View>::MIN_WINDOW_WIDTH, design::rem(480.));
     assert_eq!(<UniformProbe as View>::WINDOW_WIDTH, None);
@@ -783,6 +788,10 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(manifest.width, None);
     assert_eq!(
         wire::manifest::group(std::str::from_utf8(&bytes).unwrap()),
+        None
+    );
+    assert_eq!(
+        wire::manifest::order(std::str::from_utf8(&bytes).unwrap()),
         None
     );
     assert_eq!(
@@ -804,6 +813,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         group: "",
         opens: &[],
         height: None,
+        order: None,
     }
 }
 
@@ -836,6 +846,16 @@ fn a_window_width_under_the_min_width_is_refused() {
 fn a_window_height_under_a_px_is_refused() {
     crate::Manifested {
         height: Some(Rems(0.)),
+        ..manifested(design::rem(300.), None)
+    }
+    .bytes::<64>();
+}
+
+#[test]
+#[should_panic(expected = "ORDER is at least 1")]
+fn an_order_of_none_written_as_zero_is_refused() {
+    crate::Manifested {
+        order: Some(0),
         ..manifested(design::rem(300.), None)
     }
     .bytes::<64>();

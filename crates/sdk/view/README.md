@@ -696,7 +696,10 @@ phone's Home tile that opens a page of them), or empty for none
 with one of them in this view, handed the file's path as its `host.route`;
 lowercase letters and digits, or the build fails); then `WINDOW_HEIGHT` in
 px at `design::ROOT`, in decimal, or empty for none (`manifest::height`,
-since level 33); the line list is
+since level 33); then `ORDER`, the view's place among those the app lists
+with no group, lowest first, in decimal, or empty for none (`manifest::order`,
+since level 34: the views naming none follow in roster order; at least 1, or
+the build fails); the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or
