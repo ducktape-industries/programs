@@ -74,7 +74,7 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
     let hello = tool_use(
         "toolu_p",
         "chat_post",
-        json!({ "channel": "general", "text": "hello everyone" }),
+        json!({ "ends": true, "channel": "general", "text": "hello everyone" }),
     );
     model_says(chain, json!([hello]), "tool_use");
     block(chain, 6);

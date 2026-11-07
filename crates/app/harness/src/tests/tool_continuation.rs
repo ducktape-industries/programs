@@ -381,7 +381,7 @@ fn a_refused_nil_tool_arrives_as_an_input() {
         json!([tool_use(
             "p",
             "chat_post",
-            json!({"channel":"nowhere","text":"tidied"})
+            json!({"ends":true,"channel":"nowhere","text":"tidied"})
         )]),
         "tool_use",
     );

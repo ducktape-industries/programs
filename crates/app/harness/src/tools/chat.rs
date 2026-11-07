@@ -427,6 +427,8 @@ struct PostInput {
     #[serde(default)]
     citations: Vec<chat::Citation>,
     ask: Option<AskInput>,
+    #[serde(default)]
+    ends: bool,
 }
 
 #[derive(Deserialize)]
@@ -437,6 +439,7 @@ pub(crate) struct PostArgs {
     reply_to: Option<u64>,
     citations: Vec<chat::Citation>,
     ask: Option<chat::asking::Ask>,
+    ends: bool,
 }
 
 impl TryFrom<PostInput> for PostArgs {
@@ -454,6 +457,7 @@ impl TryFrom<PostInput> for PostArgs {
             reply_to: input.reply_to,
             citations: input.citations,
             ask,
+            ends: input.ends,
         })
     }
 }
@@ -469,6 +473,8 @@ enum Put {
     /// Plain.
     Plain,
 }
+
+const UNDIRECTED: &str = "Not posted: it mentions no account (an @name counts only when one account holds that name), so it hands the turn to no one. Tag who answers next (<@N> or @name), give an ask, or set ends: true when this post ends the chain on purpose.";
 
 const QUESTION_NOT_FIRST: &str = "Not posted as an ask: put the question first. A post whose first line is the person's <@N> mention and then one line of question ending in ? goes up as an ask in their open asks.";
 
@@ -728,7 +734,7 @@ pub(crate) struct Post;
 impl Tool for Post {
     const NAME: &'static str = "chat_post";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text. A post whose first line is mentions of people (`<@N>`, not agents) and then one line of question ending in ? goes up as an ask: chat lists it in their open asks until they reply in its thread. For a question with choices give ask (to, question, 2 to 4 options, default): the ask comes first and text, if any, follows it, and a reply that is an option's number or label picks it.";
+    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text. A post whose first line is mentions of people (`<@N>`, not agents) and then one line of question ending in ? goes up as an ask: chat lists it in their open asks until they reply in its thread. For a question with choices give ask (to, question, 2 to 4 options, default): the ask comes first and text, if any, follows it, and a reply that is an option's number or label picks it. Every post hands the turn on: it tags who answers next or gives an ask, or it sets ends to end the chain on purpose; a post with none of these is refused.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;
     type Args = PostArgs;
@@ -759,13 +765,19 @@ impl Tool for Post {
                     }
                 },
                 "ask": ask_schema(),
+                "ends": { "type": "boolean", "description": "true when this post tags no one on purpose and ends the chain; false if omitted, and then a post that tags no one and gives no ask is refused" },
             }),
             &["channel"],
         )
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
-        let (blocks, _) = shaped(ctx, &args)?;
+        let (blocks, put) = shaped(ctx, &args)?;
+        let asks = matches!(put, Put::Ask(_));
+        let directed = args.ends || asks || chat::names_an_account(ctx, &blocks)?;
+        if !directed {
+            return Err(::program::wrong_state(UNDIRECTED));
+        }
         let placed = Placed {
             channel: args.channel,
             reply_to: args.reply_to,

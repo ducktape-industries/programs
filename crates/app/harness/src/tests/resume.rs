@@ -312,7 +312,7 @@ fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_one_post()
 }
 
 #[test]
-fn a_manager_who_is_no_running_agent_is_told_by_the_rooms_notice() {
+fn a_manager_who_is_no_running_agent_is_not_concerned_by_the_rooms_notice() {
     let world = world();
     let chain = &world.chain;
     let room = chat::Op::CreateChannel {
@@ -346,7 +346,7 @@ fn a_manager_who_is_no_running_agent_is_told_by_the_rooms_notice() {
         panic!("the bound room has the line")
     };
     let notice = line.notice().expect("the resume line is a notice");
-    assert_eq!(notice.concerns, [world.ada], "the manager alone");
+    assert!(notice.concerns.is_empty(), "no person is told");
 }
 
 #[test]

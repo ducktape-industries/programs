@@ -244,7 +244,7 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     let events = post_events(
         "toolu_p",
         &[
-            r#"{"channel":"gen"#,
+            r#"{"ends":true,"channel":"gen"#,
             r#"eral","text":"Hel"#,
             r#"lo **wor"#,
             r#"ld** [^recorded]","citations":[{"reference":"recorded","source":{"title":"Recorded source","url":"https://docs.example/source"}}]}"#,
@@ -367,7 +367,10 @@ fn a_post_the_target_refuses_becomes_the_calls_failed_result() {
     let world = world();
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let events = post_events("toolu_p", &[r#"{"channel":"nowhere","text":"Hi"}"#]);
+    let events = post_events(
+        "toolu_p",
+        &[r#"{"ends":true,"channel":"nowhere","text":"Hi"}"#],
+    );
     from(chain, &request, &events, 0);
     end(chain, &request, events.len() as u64);
     ran(chain, "toolu_p");
@@ -389,7 +392,10 @@ fn a_post_whose_call_fails_takes_its_draft_down() {
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let events = post_events("toolu_p", &[r#"{"channel":"general","text":"Hi"}"#]);
+    let events = post_events(
+        "toolu_p",
+        &[r#"{"ends":true,"channel":"general","text":"Hi"}"#],
+    );
     from(chain, &request, &events, 0);
     end(chain, &request, events.len() as u64);
     assert_eq!(
@@ -418,12 +424,18 @@ fn a_reply_that_starts_over_before_its_post_is_whole_posts_only_the_new_one() {
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let first = post_events("toolu_a", &[r#"{"channel":"general","text":"Draft one"#]);
+    let first = post_events(
+        "toolu_a",
+        &[r#"{"ends":true,"channel":"general","text":"Draft one"#],
+    );
     through(chain, &request, &first, 5);
     let old = format!("harness-{thread}-toolu_a");
     assert!(message(chain, &old).is_none());
     assert_eq!(drafts(chain), [writing("Draft one")]);
-    let second = post_events("toolu_b", &[r#"{"channel":"general","text":"Final"}"#]);
+    let second = post_events(
+        "toolu_b",
+        &[r#"{"ends":true,"channel":"general","text":"Final"}"#],
+    );
     from(chain, &request, &second, 0);
     end(chain, &request, second.len() as u64);
     assert_eq!(drafts(chain), [writing("Final")]);
@@ -448,7 +460,10 @@ fn a_reply_that_starts_over_after_a_call_ran_says_so_and_a_post_it_made_is_taken
     let world = world();
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let first = post_events("toolu_a", &[r#"{"channel":"general","text":"Once"}"#]);
+    let first = post_events(
+        "toolu_a",
+        &[r#"{"ends":true,"channel":"general","text":"Once"}"#],
+    );
     through(chain, &request, &first, 6);
     ran(chain, "toolu_a");
     let old = format!("harness-{thread}-toolu_a");
@@ -478,7 +493,10 @@ fn a_stream_that_breaks_while_a_post_forms_posts_nothing() {
     let (thread, request) = asked(&world);
     let events = post_events(
         "toolu_p",
-        &[r#"{"channel":"general","text":"Half"#, r#" done"}"#],
+        &[
+            r#"{"ends":true,"channel":"general","text":"Half"#,
+            r#" done"}"#,
+        ],
     );
     through(chain, &request, &events, 5);
     let id = format!("harness-{thread}-toolu_p");
@@ -501,7 +519,10 @@ fn a_post_still_forming_when_its_thread_closes_never_posts_and_fails() {
     let (thread, request) = asked(&world);
     let events = post_events(
         "toolu_p",
-        &[r#"{"channel":"general","text":"Hi"#, r#" there"}"#],
+        &[
+            r#"{"ends":true,"channel":"general","text":"Hi"#,
+            r#" there"}"#,
+        ],
     );
     through(chain, &request, &events, 5);
     chain
@@ -654,7 +675,10 @@ fn a_post_that_ran_is_taken_back_when_the_reply_starts_over_though_its_call_keep
     let world = world();
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let first = post_events("toolu_a", &[r#"{"channel":"general","text":"Once"}"#]);
+    let first = post_events(
+        "toolu_a",
+        &[r#"{"ends":true,"channel":"general","text":"Once"}"#],
+    );
     through(chain, &request, &first, 6);
     ran(chain, "toolu_a");
     let row = call_row(chain, thread, "toolu_a");
@@ -662,7 +686,10 @@ fn a_post_that_ran_is_taken_back_when_the_reply_starts_over_though_its_call_keep
     assert_eq!(row.input, "", "a call that ran keeps no input of its own");
     let old = format!("harness-{thread}-toolu_a");
     assert!(!message(chain, &old).unwrap().deleted);
-    let again = post_events("toolu_b", &[r#"{"channel":"general","text":"Twice"}"#]);
+    let again = post_events(
+        "toolu_b",
+        &[r#"{"ends":true,"channel":"general","text":"Twice"}"#],
+    );
     stream(chain, &request, &again, &[0]);
     assert!(
         message(chain, &old).unwrap().deleted,
@@ -813,7 +840,11 @@ fn a_post_at_the_rooms_foot_drafts_there_once_its_text_begins_and_the_post_takes
     let (_, request) = asked(&world);
     let posting = post_events(
         "toolu_p",
-        &[r#"{"channel":"general","#, r#""text":"Do"#, r#"ne"}"#],
+        &[
+            r#"{"ends":true,"channel":"general","#,
+            r#""text":"Do"#,
+            r#"ne"}"#,
+        ],
     );
     through(chain, &request, &posting, 5);
     assert!(
@@ -850,7 +881,7 @@ fn a_reply_in_a_thread_drafts_under_its_root_as_reply_to_arrives_before_any_text
     let posting = post_events(
         "toolu_t",
         &[
-            r#"{"channel":"general","#,
+            r#"{"ends":true,"channel":"general","#,
             r#""reply_to":1,"#,
             r#""text":"In the"#,
             r#" thread"}"#,
@@ -942,7 +973,11 @@ fn a_draft_shown_and_then_posted_lands_once_though_a_message_reached_its_place_a
     assert_eq!(thread, bound);
     let posting = post_events(
         "toolu_p",
-        &[r#"{"channel":"general","#, r#""text":"Do"#, r#"ne"}"#],
+        &[
+            r#"{"ends":true,"channel":"general","#,
+            r#""text":"Do"#,
+            r#"ne"}"#,
+        ],
     );
     through(chain, &request, &posting, 5);
     stream(chain, &request, &posting, &[5]);
@@ -969,13 +1004,19 @@ fn newer_public_post_keeps_its_text_while_an_older_post_is_still_running() {
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (_, request) = asked(&world);
-    let first = post_events("z_first", &[r#"{"channel":"general","text":"First"}"#]);
+    let first = post_events(
+        "z_first",
+        &[r#"{"ends":true,"channel":"general","text":"First"}"#],
+    );
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
     assert_eq!(drafts(chain), [writing("First")]);
     let (next, _) = open_request(chain);
     chain.at(4, 0);
-    let second = post_events("a_second", &[r#"{"channel":"general","text":"Second"}"#]);
+    let second = post_events(
+        "a_second",
+        &[r#"{"ends":true,"channel":"general","text":"Second"}"#],
+    );
     through(chain, &next, &second, 5);
     assert_eq!(drafts(chain), [writing("Second")]);
     from(chain, &next, &second, 5);
@@ -994,13 +1035,19 @@ fn completed_newer_post_does_not_revive_an_older_post_before_its_turn_ends() {
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (_, request) = asked(&world);
-    let first = post_events("z_first", &[r#"{"channel":"general","text":"First"}"#]);
+    let first = post_events(
+        "z_first",
+        &[r#"{"ends":true,"channel":"general","text":"First"}"#],
+    );
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
     assert_eq!(drafts(chain), [writing("First")]);
     let (next, _) = open_request(chain);
     chain.at(4, 0);
-    let second = post_events("a_second", &[r#"{"channel":"general","text":"Second"}"#]);
+    let second = post_events(
+        "a_second",
+        &[r#"{"ends":true,"channel":"general","text":"Second"}"#],
+    );
     through(chain, &next, &second, 5);
     assert_eq!(drafts(chain), [writing("Second")]);
     stream(chain, &next, &second, &[5]);
@@ -1021,13 +1068,19 @@ fn restarted_newer_post_does_not_revive_an_older_pending_post() {
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (_, request) = asked(&world);
-    let first = post_events("z_first", &[r#"{"channel":"general","text":"First"}"#]);
+    let first = post_events(
+        "z_first",
+        &[r#"{"ends":true,"channel":"general","text":"First"}"#],
+    );
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
     assert_eq!(drafts(chain), [writing("First")]);
     let (next, _) = open_request(chain);
     chain.at(4, 0);
-    let second = post_events("a_second", &[r#"{"channel":"general","text":"Second"}"#]);
+    let second = post_events(
+        "a_second",
+        &[r#"{"ends":true,"channel":"general","text":"Second"}"#],
+    );
     through(chain, &next, &second, 5);
     assert_eq!(drafts(chain), [writing("Second")]);
     stream(chain, &next, &second, &[5]);
@@ -1042,11 +1095,14 @@ fn restarted_post_order_uses_tool_position_within_one_turn() {
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let mut events = post_events("z_first", &[r#"{"channel":"general","text":"First"}"#]);
+    let mut events = post_events(
+        "z_first",
+        &[r#"{"ends":true,"channel":"general","text":"First"}"#],
+    );
     events.truncate(6);
     events.extend([
         calls(2, "a_second", "chat_post"),
-        input(2, r#"{"channel":"general","text":"Second"}"#),
+        input(2, r#"{"ends":true,"channel":"general","text":"Second"}"#),
         stops(2),
     ]);
     from(chain, &request, &events, 0);

@@ -373,7 +373,7 @@ fn a_private_canonical_turn_does_not_publish_activity_in_a_sidepost_room() {
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"side-post","name":"chat_post","input":{"channel":"general","text":"reply"}}
+            {"type":"tool_use","id":"side-post","name":"chat_post","input":{"ends":true,"channel":"general","text":"reply"}}
         ]),
         "tool_use",
     );
@@ -400,7 +400,7 @@ fn bound_conversation_does_not_publish_in_an_incidentally_touched_room() {
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"elsewhere-post","name":"chat_post","input":{"channel":"elsewhere","text":"coordination"}}
+            {"type":"tool_use","id":"elsewhere-post","name":"chat_post","input":{"ends":true,"channel":"elsewhere","text":"coordination"}}
         ]),
         "tool_use",
     );
@@ -517,7 +517,7 @@ fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
     world.chain.at(3, 0);
     model_says(
         &world.chain,
-        json!([{"type":"tool_use","id":"side-post","name":"chat_post","input":{"channel":"general","text":"coordination"}}]),
+        json!([{"type":"tool_use","id":"side-post","name":"chat_post","input":{"ends":true,"channel":"general","text":"coordination"}}]),
         "tool_use",
     );
     let visible = shown(&world.chain);
@@ -1010,7 +1010,7 @@ fn successful_post_tracks_same_turn_then_clears_before_next_turn() {
         &[(
             "post",
             "chat_post",
-            json!({"channel":"general","text":"working"}),
+            json!({"ends":true,"channel":"general","text":"working"}),
         )],
     );
     let work = posted_work(&world.chain);
@@ -1056,7 +1056,11 @@ fn failed_post_never_attaches_and_wait_clears_a_successful_post() {
     super::schedule::turn(
         &world,
         3,
-        &[("bad", "chat_post", json!({"channel":"absent","text":"no"}))],
+        &[(
+            "bad",
+            "chat_post",
+            json!({"ends":true,"channel":"absent","text":"no"}),
+        )],
     );
     assert_eq!(posted_work(&world.chain).items[0].message, None);
     super::schedule::turn(
@@ -1065,7 +1069,7 @@ fn failed_post_never_attaches_and_wait_clears_a_successful_post() {
         &[(
             "ok",
             "chat_post",
-            json!({"channel":"general","text":"working"}),
+            json!({"ends":true,"channel":"general","text":"working"}),
         )],
     );
     assert!(posted_work(&world.chain).items[0].message.is_some());
@@ -1123,7 +1127,7 @@ fn a_later_successful_post_replaces_only_its_conversations_attachment_and_close_
         &[(
             "first",
             "chat_post",
-            json!({"channel":"general","text":"first"}),
+            json!({"ends":true,"channel":"general","text":"first"}),
         )],
     );
     assert_eq!(
@@ -1136,7 +1140,7 @@ fn a_later_successful_post_replaces_only_its_conversations_attachment_and_close_
         &[(
             "second",
             "chat_post",
-            json!({"channel":"general","text":"second"}),
+            json!({"ends":true,"channel":"general","text":"second"}),
         )],
     );
     assert_eq!(
@@ -1230,7 +1234,7 @@ fn a_canonical_sidepost_cannot_move_work_to_another_room() {
     model_says(
         &world.chain,
         json!([
-            {"type":"tool_use","id":"side","name":"chat_post","input":{"channel":"elsewhere","text":"public sidepost"}}
+            {"type":"tool_use","id":"side","name":"chat_post","input":{"ends":true,"channel":"elsewhere","text":"public sidepost"}}
         ]),
         "tool_use",
     );

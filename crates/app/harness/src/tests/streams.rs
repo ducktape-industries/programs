@@ -393,7 +393,8 @@ fn post_facts_join_streamed_success_to_its_completed_answer() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     fixture[1]["content_block"]["name"] = json!("chat_post");
-    fixture[2]["delta"]["partial_json"] = json!("{\"channel\":\"general\",\"text\":\"answer\"}");
+    fixture[2]["delta"]["partial_json"] =
+        json!("{\"ends\":true,\"channel\":\"general\",\"text\":\"answer\"}");
     fixture[3]["delta"]["partial_json"] = json!("");
     let fixture = fixture
         .iter()

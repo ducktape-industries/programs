@@ -789,8 +789,17 @@ fn configured_now(ctx: &QueryCtx, row: &ThreadRow) -> Result<BlobId, Error> {
     })
 }
 
-pub(crate) fn queue_report(ctx: &ExecCtx, manager: AccountNumber, thread: u64, line: String) {
-    REPORTS.put(ctx, &(manager, thread), &line);
+pub(crate) fn queue_report(
+    ctx: &ExecCtx,
+    manager: AccountNumber,
+    thread: u64,
+    line: String,
+) -> Result<bool, Error> {
+    let heard_by_an_agent = running(ctx, manager)?.is_some();
+    if heard_by_an_agent {
+        REPORTS.put(ctx, &(manager, thread), &line);
+    }
+    Ok(heard_by_an_agent)
 }
 
 pub(crate) fn dropped(
@@ -830,8 +839,9 @@ async fn tell(ctx: &Ctx, row: &ThreadRow, line: String, why: &str) -> Result<(),
         "thread {} ({}, agent {}): {line}",
         row.id, row.title, row.agent
     );
-    REPORTS.put(ctx, &(row.manager, row.id), &line);
-    if !REPORTING.has(ctx, &row.manager) {
+    let queued = queue_report(ctx, row.manager, row.id, line)?;
+    let unbooked = queued && !REPORTING.has(ctx, &row.manager);
+    if unbooked {
         let report = Op::Report {
             manager: row.manager,
         };
@@ -872,10 +882,6 @@ pub(crate) async fn notice(ctx: &Ctx, row: &ThreadRow, place: &Place, line: Line
     let agent = row.agent.to_string();
     let mut tail = vec![agent.as_str()];
     tail.extend(row.place.split('/').filter(|part| !part.is_empty()));
-    let concerns = match running(ctx, row.manager) {
-        Ok(Some(_)) => Vec::new(),
-        _ => vec![row.manager],
-    };
     let op = chat::Op::Notify {
         channel_id: place.channel().to_owned(),
         message_id: format!("{}-{}-{height}", line.message, row.id),
@@ -887,7 +893,7 @@ pub(crate) async fn notice(ctx: &Ctx, row: &ThreadRow, place: &Place, line: Line
             link: ducklink::path(&ctx.env().program, &tail),
             status: line.status,
             detail: line.detail,
-            concerns,
+            concerns: Vec::new(),
         },
     };
     let _ = ctx.call_raw(chat::PROGRAM, abi::encode(&op)).await;

@@ -79,7 +79,8 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
     let ranger = agent_on(&world, "Ranger", MODEL, SERVICE, PROVIDER);
     let ranging = super::accounts::mention_of(&world, ranger, "m2", "say something");
     chain.at(4, 0);
-    let untagged = json!({ "channel": "general", "text": "over to whoever", "reply_to": 1 });
+    let untagged =
+        json!({ "ends": true, "channel": "general", "text": "over to whoever", "reply_to": 1 });
     model_says(
         chain,
         json!([tool_use("toolu_r", "chat_post", untagged)]),

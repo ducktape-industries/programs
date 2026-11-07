@@ -72,7 +72,7 @@ fn put(
         "thread {} ({}, agent {}): {}; inspect FinalErrors; harness keeps asking at its retry ceiling, and Retry {{ thread: {} }} asks at once",
         thread.id, thread.title, thread.agent, error.text, thread.id
     );
-    crate::resume::queue_report(ctx, thread.manager, thread.id, line);
+    crate::resume::queue_report(ctx, thread.manager, thread.id, line)?;
     Ok(())
 }
 

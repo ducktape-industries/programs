@@ -268,10 +268,10 @@ keeps the last error in paged `FinalErrors` (one agent's; `AllFinalErrors { page
 agent's, by agent then conversation) with its notice/frame provenance, retains the
 conversation's context and pending input, and asks again every `DEFAULT_WAIT` blocks (never
 before the model's own wait ends) with no further notice, and at once when a call on a service
-of its route answers, until the model answers. Each recorded `FinalErrors` entry also sends its
-manager a report identifying the conversation, the error and `Retry { thread }`. A running agent
-manager hears it in its canonical conversation; other managers receive a chat notice in their
-direct room with harness. Scheduler/board wakes, notifications and Resume don't ask spent work
+of its route answers, until the model answers. Each recorded `FinalErrors` entry also sends a
+manager harness runs a report identifying the conversation, the error and `Retry { thread }`, in
+its canonical conversation; a person who manages is sent nothing, reads `FinalErrors`, and no
+chat notice of a failure concerns them. Scheduler/board wakes, notifications and Resume don't ask spent work
 before its next ceiling retry. A valid answered turn resets the allowance. `Retry { thread }`
 asks an exhausted open conversation of an active agent at once with a fresh allowance; anyone
 may, as with `Resume`.
@@ -281,7 +281,7 @@ in the conversation and a chat notice where it lives (its bound place, else the 
 turn's input came from). Each notice carries what the provider said of the refusal: the stop
 reason, its `stop_details` as the provider sent them (the model wire's `Reply` carries them), and
 any text the model said. A second refusal in a row gives the input up as a final error:
-`FinalErrors` holds it, its manager gets the report, and that room hears it as a failed notice;
+`FinalErrors` holds it, an agent manager gets the report, and that room hears it as a failed notice;
 the conversation answers its next input. A refusal after the turn's tool calls started keeps the
 turn's whole blocks for their results, with the same notice, and goes on from them.
 A call a harness update or a node restart cut off stays where it was. A retry whose
@@ -308,7 +308,9 @@ whom else it tagged, so it hands the message on by tagging them. A person's top-
 `RoomMention::Agents`, which chat relates as `agents` to each agent listening to, seated in or
 owning the room) wakes every agent it reaches, each once, tagged or not, and hands nothing on;
 an agent's wakes no one, as its untagged messages don't. `@channel`, `@all` and `@here` tag no
-one and wake no agent. Untagged, it wakes only when
+one and wake no agent. So an agent's `chat_post` that mentions no account (`<@N>` or an
+account's `@name`) and gives no `ask` is refused unless it sets `ends: true`: each agent post
+either hands the turn on or ends the chain on purpose. Untagged, it wakes only when
 a person (an identity `user`) wrote it: where the agent listens, a top-level message; in a
 thread, the agent it answers, kept per thread (`floor/`) from the messages harness hears and
 the agent's own posts: whom the message before it tagged, else that message's author, else,

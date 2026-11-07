@@ -1007,7 +1007,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
         tool_use(
             id,
             "chat_post",
-            json!({ "channel": "general", "text": text, "reply_to": 1 }),
+            json!({ "ends": true, "channel": "general", "text": text, "reply_to": 1 }),
         )
     };
     chain.at(3, 0);
@@ -1366,7 +1366,7 @@ fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_noth
         tool_use(
             "toolu_p",
             "chat_post",
-            json!({ "channel": "general", "text": "posted" })
+            json!({ "ends": true, "channel": "general", "text": "posted" })
         ),
         tool_use("toolu_l", "files_list", json!({ "path": "/" })),
     ]);
@@ -1441,12 +1441,12 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
         tool_use(
             "toolu_p",
             "chat_post",
-            json!({ "channel": "general", "text": "hi **all**", "reply_to": 1 })
+            json!({ "ends": true, "channel": "general", "text": "hi **all**", "reply_to": 1 })
         ),
         tool_use(
             "toolu_c",
             "chat_post",
-            json!({ "channel": "closed", "text": "hi" })
+            json!({ "ends": true, "channel": "closed", "text": "hi" })
         ),
         tool_use(
             "toolu_e",
@@ -1508,7 +1508,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     let again = tool_use(
         "toolu_q",
         "chat_post",
-        json!({ "channel": "general", "text": "still me?" }),
+        json!({ "ends": true, "channel": "general", "text": "still me?" }),
     );
     model_says(chain, json!([again]), "tool_use");
     chain.at(6, 0);

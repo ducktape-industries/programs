@@ -981,7 +981,7 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     let note = tool_use(
         "toolu_h",
         "chat_post",
-        json!({ "channel": "j-b", "text": "note for b" }),
+        json!({ "ends": true, "channel": "j-b", "text": "note for b" }),
     );
     let handing = reply(json!([note]), "tool_use", 10);
     answer(
@@ -1002,12 +1002,12 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     let mine = tool_use(
         "toolu_m",
         "chat_post",
-        json!({ "channel": "j-a", "text": "note for myself" }),
+        json!({ "ends": true, "channel": "j-a", "text": "note for myself" }),
     );
     let general = tool_use(
         "toolu_g",
         "chat_post",
-        json!({ "channel": "general", "text": "note for all" }),
+        json!({ "ends": true, "channel": "general", "text": "note for all" }),
     );
     let both = reply(json!([mine, general]), "tool_use", 10);
     answer(chain, asked_for(chain, a).id, Answer::Output(both));

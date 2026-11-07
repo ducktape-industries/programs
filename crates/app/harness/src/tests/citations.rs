@@ -24,12 +24,12 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
         (
             "bare",
             "chat_post",
-            json!({"channel":"general", "text":"per msg 224"}),
+            json!({"ends":true,"channel":"general", "text":"per msg 224"}),
         ),
         (
             "code",
             "chat_post",
-            json!({"channel":"general", "text":long}),
+            json!({"ends":true,"channel":"general", "text":long}),
         ),
         (
             "raw",
@@ -80,7 +80,7 @@ fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
             "sourced",
             "chat_post",
             json!({
-                "channel": "general", "text": "Literal [^] then answer [^recorded].",
+                "ends": true, "channel": "general", "text": "Literal [^] then answer [^recorded].",
                 "citations": [citation]
             }),
         )],

@@ -370,7 +370,7 @@ fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
         json!([tool_use(
             "toolu_once",
             "chat_post",
-            json!({"channel":"general", "text":"one post"})
+            json!({"ends":true,"channel":"general", "text":"one post"})
         )]),
         "tool_use",
     );

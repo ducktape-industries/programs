@@ -1,5 +1,5 @@
 //! A turn the model refuses is told in the room the conversation lives in and asked once more, and
-//! a second refusal in a row gives its input up to the manager.
+//! a second refusal in a row gives its input up as a final error.
 use super::*;
 
 const EXPLANATION: &str = "This request was declined because it could enable cyber harm.";
@@ -41,26 +41,21 @@ fn room_notice(
     assert_eq!(notice.kind, "turn");
     assert_eq!(notice.group, format!("refused {thread}"));
     assert_eq!(notice.status, status);
+    assert!(notice.concerns.is_empty(), "no person is told");
     notice.detail.clone()
 }
 
-fn manager_notice(world: &World) -> String {
-    let chain = &world.chain;
-    let asked = abi::role::identity::Query::OfProgram(PROGRAM.into());
-    let abi::role::identity::Reply::Account(Some(account)) =
-        chain.query(identity::PROGRAM, &asked).unwrap()
-    else {
-        panic!()
-    };
-    let roots = chat::Query::Roots {
-        channel_id: chat::dm_channel_id(account, world.ada),
-        viewer: vec![],
+fn final_error(world: &World, thread: u64) -> String {
+    let asked = Query::FinalErrors {
+        agent: world.agent,
         page: PageRequest::default(),
     };
-    let chat::Reply::Roots(page) = chain.query(chat::PROGRAM, &roots).unwrap() else {
+    let Reply::FinalErrors(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
     };
-    page.items[0].notice().unwrap().detail.clone()
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].thread, thread);
+    page.items[0].text.clone()
 }
 
 fn turns(chain: &MockChain, thread: u64) -> usize {
@@ -97,7 +92,7 @@ fn a_refused_turn_is_told_in_its_room_and_asked_again_without_what_it_said() {
 }
 
 #[test]
-fn a_second_refusal_gives_the_input_up_to_its_manager_and_the_room_hears_it() {
+fn a_second_refusal_gives_the_input_up_as_a_final_error_and_the_room_hears_it() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
@@ -115,9 +110,8 @@ fn a_second_refusal_gives_the_input_up_to_its_manager_and_the_room_hears_it() {
     assert!(assigned(chain, SERVICE).is_empty(), "no third ask");
     let row = thread_row(chain, thread);
     assert_eq!((row.asking, row.due()), (Asking::Idle, false));
-    let report = manager_notice(&world);
-    assert!(report.contains(&format!("thread {thread}")), "{report}");
-    assert!(report.contains(EXPLANATION), "{report}");
+    let error = final_error(&world, thread);
+    assert!(error.contains(EXPLANATION), "{error}");
     world.post(ADA, "general", "m2", &format!("<@{}> next", world.agent));
     chain.at(7, 0);
     let sent = serde_json::to_string(&sent_messages(chain)).unwrap();

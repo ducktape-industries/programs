@@ -137,7 +137,10 @@ fn resumed_at_the_cap(world: &World, thread: u64) {
     });
     assert!(kept, "{told:?}");
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
-    assert!(!crate::state::REPORTS.all(&ctx).unwrap().is_empty());
+    assert!(
+        crate::state::REPORTS.all(&ctx).unwrap().is_empty(),
+        "a person who manages is sent nothing"
+    );
     assert!(turns_open(chain, thread).is_empty(), "nothing asked yet");
 }
 

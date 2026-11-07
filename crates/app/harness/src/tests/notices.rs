@@ -65,7 +65,7 @@ fn talk(world: &World, choice: Choice) {
     let chain = &world.chain;
     world.opened("m0", "start a thread", Some(WINDOW));
     chain.at(3, 0);
-    let answer = json!({ "channel": "general", "text": "on it", "reply_to": 1 });
+    let answer = json!({ "ends": true, "channel": "general", "text": "on it", "reply_to": 1 });
     model_says(
         chain,
         json!([tool_use("toolu_a", "chat_post", answer)]),
@@ -145,7 +145,7 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
     let chain = &world.chain;
     let thread = world.opened("m0", "start a thread", Some(WINDOW));
     chain.at(3, 0);
-    let own = json!({ "channel": "general", "text": "a thread of my own" });
+    let own = json!({ "ends": true, "channel": "general", "text": "a thread of my own" });
     model_says(
         chain,
         json!([tool_use("toolu_a", "chat_post", own)]),

@@ -192,3 +192,66 @@ fn a_question_first_whose_numbered_lines_are_not_options_says_so() {
     assert_eq!(chat::asking::read(&row.blocks), None);
     assert!(open_asks(chain, world.bo).is_empty());
 }
+
+#[test]
+fn a_post_that_tags_no_account_and_does_not_end_the_chain_is_refused() {
+    let world = world();
+    let chain = &world.chain;
+    for _ in 0..2 {
+        let twin = identity::Op::CreateAgent {
+            name: "Twin".into(),
+        };
+        identity_op(chain, ADA, twin).unwrap();
+    }
+    let posts = [
+        (
+            "toolu_u",
+            json!({ "channel": "general", "text": "the build is green" }),
+        ),
+        (
+            "toolu_a",
+            json!({ "channel": "general", "text": "@all the build is green" }),
+        ),
+        (
+            "toolu_k",
+            json!({ "channel": "general", "text": "@nobody the build is green" }),
+        ),
+        (
+            "toolu_t",
+            json!({ "channel": "general", "text": "@twin the build is green" }),
+        ),
+    ];
+    let running: Vec<&str> = posts.iter().map(|(call, _)| *call).collect();
+    let thread = agent_posts(&world, &posts, &running);
+    for call in running {
+        let (said, failed) = result_of(chain, thread, call);
+        assert!(failed, "{said}");
+        assert!(said.contains("ends: true"), "{said}");
+        assert!(posted(chain, thread, call).is_none(), "{call}");
+    }
+}
+
+#[test]
+fn a_post_that_ends_the_chain_or_names_someone_goes_up() {
+    let world = world();
+    let chain = &world.chain;
+    let tagged = format!("<@{}> the build is green", world.bo);
+    let posts = [
+        (
+            "toolu_e",
+            json!({ "channel": "general", "text": "the build is green", "ends": true }),
+        ),
+        ("toolu_n", json!({ "channel": "general", "text": tagged })),
+        (
+            "toolu_t",
+            json!({ "channel": "general", "text": "@bo the build is green" }),
+        ),
+    ];
+    let running = ["toolu_e", "toolu_n", "toolu_t"];
+    let thread = agent_posts(&world, &posts, &running);
+    for call in running {
+        let (said, failed) = result_of(chain, thread, call);
+        assert!(!failed, "{said}");
+        assert!(posted(chain, thread, call).is_some(), "{call}");
+    }
+}

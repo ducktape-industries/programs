@@ -55,7 +55,7 @@ fn own_post(world: &World) -> u64 {
 }
 
 fn posting() -> Value {
-    json!({ "channel": "general", "text": ASKED })
+    json!({ "ends": true, "channel": "general", "text": ASKED })
 }
 
 fn reacted(world: &World, seq: u64) -> String {

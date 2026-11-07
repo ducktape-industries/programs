@@ -132,8 +132,10 @@ impl Rig {
 
     fn post(&self, spot: Spot, text: &str) -> Value {
         match root(spot) {
-            Some(root) => json!({ "channel": self.channel(spot), "text": text, "reply_to": root }),
-            None => json!({ "channel": self.channel(spot), "text": text }),
+            Some(root) => {
+                json!({ "ends": true, "channel": self.channel(spot), "text": text, "reply_to": root })
+            }
+            None => json!({ "ends": true, "channel": self.channel(spot), "text": text }),
         }
     }
 
@@ -253,7 +255,7 @@ fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
     });
     assert!(woke, "the wake reached the conversation after its read");
     chain.at(7, 0);
-    let first = json!({ "channel": "general", "text": "first" });
+    let first = json!({ "ends": true, "channel": "general", "text": "first" });
     model_says(
         chain,
         json!([tool_use("toolu_p", "chat_post", first)]),
@@ -304,7 +306,7 @@ fn a_notice_heard_from_its_place_after_the_read_leaves_a_post_to_land() {
     let chain = &world.chain;
     let thread = world.opened("m1", "post when you can", Some(WINDOW));
     chain.at(3, 0);
-    let first = json!({ "channel": "general", "text": "first" });
+    let first = json!({ "ends": true, "channel": "general", "text": "first" });
     model_says(
         chain,
         json!([tool_use("toolu_p", "chat_post", first)]),
@@ -333,7 +335,7 @@ fn a_notice_a_wait_heard_after_the_read_leaves_a_post_into_its_place_to_land() {
     });
     assert!(woke, "the notice ended the wait after the read");
     chain.at(7, 0);
-    let first = json!({ "channel": "general", "text": "first" });
+    let first = json!({ "ends": true, "channel": "general", "text": "first" });
     model_says(
         chain,
         json!([tool_use("toolu_p", "chat_post", first)]),

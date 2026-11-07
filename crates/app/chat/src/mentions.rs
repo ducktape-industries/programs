@@ -53,49 +53,17 @@ pub(crate) fn resolve_typed(ctx: &QueryCtx, blocks: Vec<Block>) -> Result<Vec<Bl
         return Ok(blocks);
     }
     let here = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
-    let mut locals = BTreeSet::new();
+    let mut resolved = resolved_here(ctx, &wanted, &here)?;
     let mut elsewhere: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for typed in &wanted {
-        match typed {
-            Typed::Local(name) => {
-                let names_an_account = RoomMention::named(name).is_none();
-                if names_an_account {
-                    locals.insert(name.clone());
-                }
-            }
-            Typed::Foreign { name, network } if *network == here => {
-                let numbered = name.parse::<AccountNumber>().is_ok();
-                if !numbered {
-                    locals.insert(name_key(name));
-                }
-            }
-            Typed::Foreign { name, network } => {
+        if let Typed::Foreign { name, network } = typed {
+            let linked_elsewhere = *network != here;
+            if linked_elsewhere {
                 elsewhere
                     .entry(network.clone())
                     .or_default()
                     .push(name.clone());
             }
-        }
-    }
-    let holding = match locals.is_empty() {
-        true => BTreeMap::new(),
-        false => holders(roster(ctx)?, &locals),
-    };
-    let mut resolved = BTreeMap::new();
-    for typed in wanted {
-        let mention = match &typed {
-            Typed::Local(name) => RoomMention::named(name)
-                .map(Mention::room)
-                .or_else(|| holding.get(name).copied().map(Mention::account)),
-            Typed::Foreign { name, network } if *network == here => {
-                let number = name.parse::<AccountNumber>().ok();
-                let held = holding.get(&name_key(name)).copied();
-                number.or(held).map(Mention::account)
-            }
-            Typed::Foreign { .. } => None,
-        };
-        if let Some(mention) = mention {
-            resolved.insert(typed, mention);
         }
     }
     for (network, names) in elsewhere {
@@ -122,6 +90,68 @@ pub(crate) fn resolve_typed(ctx: &QueryCtx, blocks: Vec<Block>) -> Result<Vec<Bl
         }
     }
     Ok(resolve(blocks, &resolved))
+}
+
+fn resolved_here(
+    ctx: &QueryCtx,
+    wanted: &BTreeSet<Typed>,
+    here: &str,
+) -> Result<BTreeMap<Typed, Mention>, Error> {
+    let mut locals = BTreeSet::new();
+    for typed in wanted {
+        match typed {
+            Typed::Local(name) => {
+                let names_an_account = RoomMention::named(name).is_none();
+                if names_an_account {
+                    locals.insert(name.clone());
+                }
+            }
+            Typed::Foreign { name, network } if *network == here => {
+                let numbered = name.parse::<AccountNumber>().is_ok();
+                if !numbered {
+                    locals.insert(name_key(name));
+                }
+            }
+            Typed::Foreign { .. } => {}
+        }
+    }
+    let holding = match locals.is_empty() {
+        true => BTreeMap::new(),
+        false => holders(roster(ctx)?, &locals),
+    };
+    let mut resolved = BTreeMap::new();
+    for typed in wanted {
+        let mention = match typed {
+            Typed::Local(name) => RoomMention::named(name)
+                .map(Mention::room)
+                .or_else(|| holding.get(name).copied().map(Mention::account)),
+            Typed::Foreign { name, network } if *network == here => {
+                let number = name.parse::<AccountNumber>().ok();
+                let held = holding.get(&name_key(name)).copied();
+                number.or(held).map(Mention::account)
+            }
+            Typed::Foreign { .. } => None,
+        };
+        if let Some(mention) = mention {
+            resolved.insert(typed.clone(), mention);
+        }
+    }
+    Ok(resolved)
+}
+
+pub fn names_an_account(ctx: &QueryCtx, blocks: &[Block]) -> Result<bool, Error> {
+    let mentions_an_account = |mark: &Mark| matches!(mark, Mark::Mention(_));
+    let marked = crate::every_block(blocks)
+        .flat_map(|block| block.spans())
+        .any(|span| span.marks.iter().any(mentions_an_account));
+    if marked {
+        return Ok(true);
+    }
+    let here = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();
+    let resolved = resolved_here(ctx, &typed_names(blocks), &here)?;
+    Ok(resolved
+        .values()
+        .any(|mention| mentions_an_account(&mention.mark)))
 }
 
 pub(crate) fn typed_names(blocks: &[Block]) -> BTreeSet<Typed> {

@@ -47,6 +47,7 @@ mod linked;
 mod listen;
 mod live;
 mod mentions;
+pub use mentions::names_an_account;
 pub mod message;
 pub mod notice;
 pub mod open_asks;

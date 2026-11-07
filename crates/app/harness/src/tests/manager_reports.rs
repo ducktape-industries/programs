@@ -1,4 +1,4 @@
-//! Recorded model failures reach their manager without changing the stopped conversation.
+//! Recorded model failures reach a manager harness runs; a person who manages is sent nothing.
 use super::*;
 use crate::state::THREADS;
 
@@ -8,30 +8,37 @@ fn reject(chain: &MockChain) {
     answer(chain, request.id, Answer::Output(response(400, error)));
 }
 
+fn harness_dm(world: &World) -> String {
+    let asked = abi::role::identity::Query::OfProgram(PROGRAM.into());
+    let abi::role::identity::Reply::Account(Some(account)) =
+        world.chain.query(identity::PROGRAM, &asked).unwrap()
+    else {
+        panic!()
+    };
+    chat::dm_channel_id(account, world.ada)
+}
+
 #[test]
-fn a_human_manager_receives_a_direct_notice_naming_the_error_and_explicit_retry() {
+fn a_human_manager_is_sent_nothing_and_final_errors_keeps_the_failure() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "held work", Some(WINDOW));
     chain.at(3, 0);
     reject(chain);
     chain.at(5, 0);
-    let abi::role::identity::Reply::Account(Some(account)) = chain
-        .query(
-            identity::PROGRAM,
-            &abi::role::identity::Query::OfProgram(PROGRAM.into()),
-        )
-        .unwrap()
-    else {
-        panic!()
+    let asked = chat::Query::Channel {
+        channel_id: harness_dm(&world),
     };
-    let channel_id = chat::dm_channel_id(account, world.ada);
-    let chat::Reply::Roots(page) = chain
+    let opened = matches!(
+        chain.query(chat::PROGRAM, &asked),
+        Ok(chat::Reply::Channel(Some(_)))
+    );
+    assert!(!opened, "harness opens no room with the person");
+    let Reply::FinalErrors(page) = chain
         .query(
-            chat::PROGRAM,
-            &chat::Query::Roots {
-                channel_id,
-                viewer: vec![],
+            PROGRAM,
+            &Query::FinalErrors {
+                agent: world.agent,
                 page: PageRequest::default(),
             },
         )
@@ -39,16 +46,10 @@ fn a_human_manager_receives_a_direct_notice_naming_the_error_and_explicit_retry(
     else {
         panic!()
     };
-    let message = &page.items[0];
-    let notice = message.notice().unwrap();
-    assert_eq!(notice.concerns, vec![world.ada]);
-    assert!(notice.detail.contains(&format!("thread {thread}")));
-    assert!(notice.detail.contains("malformed request"));
-    assert!(
-        notice
-            .detail
-            .contains(&format!("Retry {{ thread: {thread} }}"))
-    );
+    assert_eq!(page.items[0].thread, thread);
+    assert!(page.items[0].text.contains("malformed request"));
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(crate::state::REPORTS.all(&ctx).unwrap().is_empty());
     assert!(assigned(chain, SERVICE).is_empty());
 }
 
@@ -148,38 +149,33 @@ impl ::program::Program for RefusingChat {
 #[test]
 fn refused_manager_delivery_is_rebooked_after_chat_recovers() {
     let mut world = world();
-    let thread = world.opened("m1", "held work", Some(WINDOW));
+    manager_only(&world);
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.agent,
+        name: "direct".into(),
+    };
+    world
+        .chain
+        .submit(signed(BO), chat::PROGRAM, &open)
+        .unwrap();
+    let direct = chat::dm_channel_id(world.bo, world.agent);
+    world.post(BO, &direct, "d1", "the key is in the drawer");
     world.chain.seat::<RefusingChat>(chat::PROGRAM);
     let chain = &world.chain;
     chain.at(3, 0);
-    reject(chain);
-    chain.at(5, 0);
     let host = chain.host(PROGRAM);
     let ctx = host.exec(chain.env(PROGRAM));
     assert!(!crate::state::REPORTING.has(&ctx, &world.ada));
-    assert!(
-        crate::state::REPORTS
-            .get(&ctx, &(world.ada, thread))
-            .unwrap()
-            .is_some()
-    );
+    assert!(!crate::state::DROPPED.all(&ctx).unwrap().is_empty());
     world.chain.seat::<chat::Chat>(chat::PROGRAM);
     let chain = &world.chain;
+    chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
     chain.at(80, 0);
-    let abi::role::identity::Reply::Account(Some(account)) = chain
-        .query(
-            identity::PROGRAM,
-            &abi::role::identity::Query::OfProgram(PROGRAM.into()),
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
     let chat::Reply::Roots(page) = chain
         .query(
             chat::PROGRAM,
             &chat::Query::Roots {
-                channel_id: chat::dm_channel_id(account, world.ada),
+                channel_id: harness_dm(&world),
                 viewer: vec![],
                 page: PageRequest::default(),
             },
@@ -189,20 +185,10 @@ fn refused_manager_delivery_is_rebooked_after_chat_recovers() {
         panic!()
     };
     assert_eq!(page.items.len(), 1);
-    assert!(
-        page.items[0]
-            .notice()
-            .unwrap()
-            .detail
-            .contains(&format!("Retry {{ thread: {thread} }}"))
-    );
+    let detail = &page.items[0].notice().unwrap().detail;
+    assert!(detail.contains("the key is in the drawer"), "{detail}");
     let host = chain.host(PROGRAM);
     let ctx = host.exec(chain.env(PROGRAM));
-    assert!(
-        crate::state::REPORTS
-            .get(&ctx, &(world.ada, thread))
-            .unwrap()
-            .is_none()
-    );
+    assert!(crate::state::DROPPED.all(&ctx).unwrap().is_empty());
     assert!(assigned(chain, SERVICE).is_empty());
 }
