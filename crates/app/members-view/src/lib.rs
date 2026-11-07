@@ -369,6 +369,7 @@ impl View for Members {
         "Every account of this network: who it is, what it runs and what it signed lately.";
     const ICON: &'static str = "icons/users.svg";
     const TINT: Tint = Tint::Teal;
+    const GROUP: &'static str = "More";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,

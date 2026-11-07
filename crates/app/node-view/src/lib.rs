@@ -57,6 +57,8 @@ pub struct Nodes {
     pub(crate) storage: storage::Storage,
     #[serde(skip)]
     pub(crate) plots: HashMap<String, Bounds<Pixels>>,
+    #[serde(skip)]
+    pub(crate) here: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,6 +122,11 @@ impl View for Nodes {
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
+        cx.follow::<methods::HostRoute>((), |view, route, cx| match route {
+            Ok(route) => view.route_to(&route, cx),
+            Err(refusal) => cx.log_refused("the route", &refusal),
+        })
+        .detach();
         cx.follow::<Changes<Programs>>((), |view, head, cx| match head {
             Ok(_) => view.read_programs(cx),
             Err(refusal) => cx.log_refused("the programs role's live heads", &refusal),
@@ -174,6 +181,7 @@ impl Nodes {
             Ok(status) => {
                 self.status = Loadable::Ready(status);
                 self.read_health(cx);
+                self.pick_here(cx);
             }
             Err(refusal) => self.status = Loadable::Failed(refusal),
         }
@@ -240,6 +248,20 @@ impl Nodes {
         self.pick = pick;
         self.opened = true;
         cx.notify();
+    }
+
+    pub(crate) fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
+        self.here = route == "here";
+        self.pick_here(cx);
+    }
+
+    fn pick_here(&mut self, cx: &mut Context<Self>) {
+        let here = self.status.ready().filter(|_| self.here);
+        let Some(key) = here.map(|status| status.identity.clone()) else {
+            return;
+        };
+        self.here = false;
+        self.choose(Pick::Member(key), cx);
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {

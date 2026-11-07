@@ -56,6 +56,9 @@ the screen it was pressed on.
 
 ## This node
 
+A `host.route` of `here` opens this pane, as soon as the node's status has landed; any other route
+leaves the pick as it is. The app's Settings opens Nodes so, as its This node section.
+
 Disk, Blob store, Program state and Growth, then Storage and Network. Storage reads
 `chain.storage`: the filesystem's total, free and available bytes and the workspace's allocated
 bytes (physical), the blob store's live, dead and large-blob bytes, and program state's logical keys

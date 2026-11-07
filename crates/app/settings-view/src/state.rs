@@ -181,10 +181,15 @@ impl Section {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Account => "Account",
-            Self::Agents => "Agents",
+            Self::Agents => "My agents",
             Self::Policies => "Policies",
             Self::Invites => "Invites",
         }
+    }
+    pub(crate) fn of_slug(slug: &str) -> Option<Self> {
+        [Self::Account, Self::Agents, Self::Policies, Self::Invites]
+            .into_iter()
+            .find(|section| section.slug() == slug)
     }
     pub(crate) fn slug(self) -> &'static str {
         match self {

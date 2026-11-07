@@ -26,6 +26,13 @@ impl Settings {
         }
     }
 
+    pub(crate) fn route_to(&mut self, route: &str, cx: &mut Context<Self>) {
+        if let Some(section) = Section::of_slug(route) {
+            self.select_section(section, cx);
+            cx.notify();
+        }
+    }
+
     pub(crate) fn open_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {
         self.sheet = Some(sheet);
         cx.notify();

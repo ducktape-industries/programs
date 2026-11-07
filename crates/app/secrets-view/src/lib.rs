@@ -134,6 +134,7 @@ impl View for Secrets {
         "Your passwords, tokens and keys, and the ones shared with you.";
     const ICON: &'static str = "icons/key-round.svg";
     const TINT: Tint = Tint::Amber;
+    const GROUP: &'static str = "Settings";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,

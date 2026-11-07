@@ -1,6 +1,6 @@
 //! Account (the `settings` program's view): the seated key's account, its
-//! picture and keys, its agents, policies and invites; `ui/` draws for a
-//! pointer and `ui/phone/` for a finger, from one state (`state.rs`).
+//! picture and keys, its agents, policies and invites, each a section a route
+//! opens (`agents`); `ui/` draws for a pointer, `ui/phone/` for a finger.
 mod actions;
 mod avatar;
 mod photo;
@@ -44,6 +44,11 @@ impl View for Settings {
         if self.pictures.is_none() {
             self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
         }
+        cx.follow::<view::methods::HostRoute>((), |view, route, cx| match route {
+            Ok(route) => view.route_to(&route, cx),
+            Err(refusal) => cx.log_refused("the route", &refusal),
+        })
+        .detach();
         self.ask_hosted(cx);
         self.watch(cx);
     }

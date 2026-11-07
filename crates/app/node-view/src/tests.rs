@@ -340,6 +340,16 @@ fn a_row_picks_its_member_and_the_network_row_picks_the_network() {
 }
 
 #[test]
+fn the_route_here_opens_this_nodes_pane() {
+    let (mut cx, _) = ready();
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    assert!(cx.find("nodes-this").is_none());
+    routes.send("here".into());
+    cx.run_until_parked();
+    assert!(cx.find("nodes-this").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
 fn loading_waits_for_the_host() {
     let mut cx = TestAppContext::new();
     node(&mut cx);

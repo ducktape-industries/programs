@@ -325,6 +325,22 @@ fn the_menu_opens_one_pane_at_a_time() {
     assert!(cx.find("settings/nav/invites").is_some());
 }
 #[test]
+fn a_route_opens_the_section_it_names_and_any_other_changes_nothing() {
+    let mut cx = fixture("ready", false);
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    routes.send("agents".into());
+    cx.run_until_parked();
+    assert!(cx.find("settings/agents/12/suspend").is_some());
+    assert!(cx.has_text("My agents"), "{:?}", cx.texts());
+    routes.send("elsewhere".into());
+    cx.run_until_parked();
+    assert!(cx.find("settings/agents/12/suspend").is_some());
+    routes.send("invites".into());
+    cx.run_until_parked();
+    assert!(cx.find("settings/invite/mint").is_some());
+}
+
+#[test]
 fn an_arrow_on_the_menu_opens_the_next_section() {
     let mut cx = fixture("ready", false);
     let nav = cx.interactivity("settings/nav");

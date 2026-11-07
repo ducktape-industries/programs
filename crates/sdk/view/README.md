@@ -689,7 +689,8 @@ written at (`manifest::sizes_root`, since level 11): a host scales them by
 its own root over it, and reads a manifest without it, a view's before level
 11, as fixed px; then `GROUP`, the group the app lists the view in beside
 the others of the same name (a desktop's sidebar row that opens to them, a
-phone's Home tile that opens a page of them), or empty for none
+phone's Home tile that opens a page of them; the app's Settings lists a view of the
+group `Settings` among its own sections instead), or empty for none
 (`manifest::group`, since level 20; one line, or the build fails); then the
 `OPENS` file extensions, each followed by a comma, or empty for none
 (`manifest::opens`, since level 24: the app opens a files link to a file

@@ -1,4 +1,4 @@
-//! The Account screen: a left menu (Account, Agents, Policies, Invites) and the one
+//! The Account screen: a left menu (Account, My agents, Policies, Invites) and the one
 //! pane it has open. `render` reads the state and changes nothing; presses
 //! land in `actions.rs`.
 use view::prelude::*;
