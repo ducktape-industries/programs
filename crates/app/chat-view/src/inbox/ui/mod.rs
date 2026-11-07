@@ -10,17 +10,17 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::Desk;
-use crate::saved::Tab;
-use crate::stacks::{Card, Reply, Stack};
-use crate::words;
+use crate::inbox::Inbox;
+use crate::inbox::saved::Tab;
+use crate::inbox::stacks::{Card, Reply, Stack};
+use crate::inbox::words;
 use view::design::{badge, button};
 
 const SHOWN_REPLIES: usize = 2;
 
 pub(crate) fn card_page(
-    desk: &Desk,
-    cx: &mut Context<Desk>,
+    desk: &Inbox,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
@@ -41,9 +41,9 @@ pub(crate) fn card_page(
 }
 
 pub(crate) fn list(
-    desk: &Desk,
+    desk: &Inbox,
     side_by_side: bool,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -73,11 +73,11 @@ pub(crate) fn list(
 }
 
 pub(crate) fn stack_row(
-    desk: &Desk,
+    desk: &Inbox,
     shown_at: usize,
     stack: &Stack,
     picked: bool,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -183,10 +183,10 @@ pub(crate) fn stack_row(
 }
 
 fn card_pane(
-    desk: &Desk,
+    desk: &Inbox,
     stack: &Stack,
     alone: bool,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
@@ -238,10 +238,10 @@ fn card_pane(
 }
 
 fn card_head(
-    desk: &Desk,
+    desk: &Inbox,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
@@ -331,10 +331,10 @@ fn card_head(
 }
 
 pub(crate) fn card_body(
-    desk: &Desk,
+    desk: &Inbox,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
@@ -436,7 +436,7 @@ fn note(said: String, theme: &Theme, ladder: &Ladder) -> Div {
 fn options(
     card: &Card,
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -510,11 +510,11 @@ fn options(
 }
 
 fn thread(
-    desk: &Desk,
+    desk: &Inbox,
     stack: &Stack,
     card: &Card,
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
@@ -555,10 +555,10 @@ fn thread(
 }
 
 fn reply_row(
-    desk: &Desk,
+    desk: &Inbox,
     reply: &Reply,
     key: String,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -614,10 +614,10 @@ fn reply_row(
 }
 
 pub(crate) fn answer_bar(
-    desk: &Desk,
+    desk: &Inbox,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
@@ -729,7 +729,7 @@ pub(crate) fn open_thread(
     stack: &Stack,
     card: &Card,
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
@@ -745,10 +745,10 @@ pub(crate) fn open_thread(
 }
 
 pub(crate) fn turn_bar(
-    desk: &Desk,
+    desk: &Inbox,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
@@ -789,7 +789,7 @@ pub(crate) fn turn_bar(
 
 fn later(
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
@@ -801,10 +801,10 @@ fn later(
 }
 
 fn send(
-    desk: &Desk,
+    desk: &Inbox,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
@@ -822,7 +822,7 @@ fn send(
 fn document(
     key: &str,
     blocks: &[markdown::Block],
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
@@ -845,7 +845,7 @@ fn document(
 pub(crate) fn opens(
     stack: &Stack,
     card: &Card,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     let in_thread = match card.seq == stack.root {
         true => stack.last,
@@ -871,7 +871,7 @@ pub(crate) fn face(
     }
 }
 
-pub(crate) fn render(desk: &Desk, window: &Window, cx: &mut Context<Desk>) -> Stateful<Div> {
+pub(crate) fn render(desk: &Inbox, window: &Window, cx: &mut Context<Inbox>) -> Stateful<Div> {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
     let wide = matches!(
@@ -908,7 +908,7 @@ pub(crate) fn render(desk: &Desk, window: &Window, cx: &mut Context<Desk>) -> St
                 words::RESIZE_LIST,
                 &theme,
                 cx,
-                |desk: &mut Desk, dx| desk.drag_side(dx),
+                |desk: &mut Inbox, dx| desk.drag_side(dx),
             ))
             .child(card_pane(desk, stack, false, cx, &theme, ladder))
             .into_any_element(),
@@ -936,9 +936,9 @@ pub(crate) fn render(desk: &Desk, window: &Window, cx: &mut Context<Desk>) -> St
 }
 
 pub(crate) fn list_page(
-    desk: &Desk,
+    desk: &Inbox,
     nav: design::Nav,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -946,10 +946,10 @@ pub(crate) fn list_page(
 }
 
 fn listed_page(
-    desk: &Desk,
+    desk: &Inbox,
     nav: design::Nav,
     side_by_side: bool,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -972,9 +972,9 @@ fn listed_page(
 }
 
 fn waiting(
-    desk: &Desk,
+    desk: &Inbox,
     side_by_side: bool,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -1023,7 +1023,7 @@ fn radio_mark(on: bool, theme: &Theme) -> Div {
         .when(on, |dot| dot.bg(theme.foreground))
 }
 
-fn tabs(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn tabs(desk: &Inbox, cx: &mut Context<Inbox>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let chosen = desk.tab;
     let asks = desk.asks_not_waiting_on_asker();
     let to_waiting = cx.listener(|desk, _: &ClickEvent, _, cx| {

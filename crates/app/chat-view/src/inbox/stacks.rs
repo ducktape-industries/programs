@@ -7,7 +7,7 @@ use chat::asking::{self, Choice};
 use chat::{AskPlace, MsgRow, Principal};
 use view::prelude::*;
 
-use crate::Desk;
+use crate::inbox::Inbox;
 
 /// The asks one thread puts to the reader, in the order its asker sent them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,7 +122,7 @@ impl Card {
     }
 }
 
-impl Desk {
+impl Inbox {
     pub(crate) fn blocked_first_then_oldest_waiting_last(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.stacks.len()).collect();
         order.sort_by_key(|&at| {
@@ -146,6 +146,12 @@ impl Desk {
         self.stack(self.selected)
     }
 
+    pub(crate) fn threads_waiting_on_reader(&self) -> usize {
+        (self.stacks.iter())
+            .filter(|stack| !stack.every_card_waits_on_asker())
+            .count()
+    }
+
     pub(crate) fn asks_not_waiting_on_asker(&self) -> usize {
         (self.stacks.iter())
             .map(|stack| stack.cards.len() - stack.waiting_on_asker())
@@ -159,13 +165,14 @@ fn document(blocks: &[chat::Block], names: &chat::view::Names) -> Vec<markdown::
     read.into_iter().filter(|block| !blank(block)).collect()
 }
 
-fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
+fn stack_of(desk: &Inbox, me: u64, place: &AskPlace) -> Option<Stack> {
     let root = place.thread;
     let first = place.asks.first()?;
     let names = desk.names.ready();
-    let name =
-        |who: &Principal| names.map_or_else(|| crate::unnamed(who), |names| names.member(who));
-    let agent = |who: &Principal| names.is_some_and(|names| crate::agent(names, who));
+    let name = |who: &Principal| {
+        names.map_or_else(|| crate::inbox::unnamed(who), |names| names.member(who))
+    };
+    let agent = |who: &Principal| names.is_some_and(|names| crate::inbox::agent(names, who));
     let held: BTreeMap<u64, &MsgRow> = (place.asks.iter().chain(&place.rows))
         .map(|row| (row.seq, row))
         .collect();
@@ -240,7 +247,7 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
     })
 }
 
-impl Desk {
+impl Inbox {
     pub(crate) fn shown_now(&self) -> u64 {
         let chain = self.chain_now.unwrap_or_default();
         chain.max(self.now)
@@ -250,7 +257,7 @@ impl Desk {
         let Some(account) = self.me else {
             return;
         };
-        let rows = crate::rows_shown(self.touch);
+        let rows = crate::inbox::rows_shown(self.touch);
         let task = self.read_asks(account, rows, None, Vec::new(), cx);
         self.places = match self.places.take() {
             Loadable::Ready(places) | Loadable::Reloading(places, _) => {
@@ -273,7 +280,7 @@ impl Desk {
             rows,
             page: chat::PageRequest {
                 after,
-                limit: Some(crate::PAGE),
+                limit: Some(crate::inbox::PAGE),
             },
         };
         cx.land(cx.host().query(ask), move |desk, answer, cx| {
@@ -298,10 +305,11 @@ impl Desk {
                 return;
             }
             let before = desk.stacks.clone();
+            let first = !matches!(desk.places, Loadable::Reloading(..));
             desk.places = Loadable::Ready(gathered);
             desk.restack(account);
             desk.read_sealed(cx);
-            if desk.stacks != before {
+            if first || desk.stacks != before {
                 cx.notify();
             }
         })
@@ -348,7 +356,7 @@ impl Desk {
     }
 }
 
-impl Desk {
+impl Inbox {
     pub(crate) fn point_desk_stack(&mut self, shown_at: usize) {
         let last = self.stacks.len().saturating_sub(1);
         self.selected = shown_at.min(last);
@@ -478,7 +486,7 @@ impl Desk {
             }
         }
         let mentions: Vec<String> = (askers.into_iter())
-            .map(|asker| crate::mention_token(&Principal::Account(asker)))
+            .map(|asker| crate::inbox::mention_token(&Principal::Account(asker)))
             .collect();
         let body = format!("{} **{words}** #{}", mentions.join(" "), chat::asking::TAG);
         let key = stack.key();

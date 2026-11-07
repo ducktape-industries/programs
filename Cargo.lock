@@ -1811,20 +1811,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "desk-view"
-version = "0.1.0"
-dependencies = [
- "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=eb9af7072a051320626cd09f1462359231d8b514)",
- "chat",
- "ducklink",
- "identity",
- "markdown",
- "serde",
- "serde_json",
- "view",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

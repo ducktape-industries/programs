@@ -252,7 +252,16 @@ fn connected(
             cx,
             |chat, dx| chat.layout.drag_sidebar(dx),
         ))
-        .child(room::render(chat, cx, theme, ladder));
+        .child(match (chat.inbox_open, &chat.inbox) {
+            (true, Some(inbox)) => div()
+                .id("chat-inbox")
+                .flex_1()
+                .min_w(px(0.))
+                .h_full()
+                .child(inbox.clone())
+                .into_any_element(),
+            _ => room::render(chat, cx, theme, ladder).into_any_element(),
+        });
     let details = chat.details.is_some() && chat.room.is_some();
     let thread = chat.room.as_ref().is_some_and(|room| room.thread.is_some());
     let layout = chat.layout.clamped();

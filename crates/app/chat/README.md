@@ -322,7 +322,7 @@ not hold is refused. `Query::Saved { account, page }` answers that account's sav
 saved first, each with when it was saved (`SavedMessage`); a deleted message stays as its tombstone,
 and one in a direct room its reader is no peer of is left out. `Query::SavedIn { account,
 channel_id, page }` answers the seqs of the room's messages the account saved, in seq order, for the
-marks the room shows; a direct room answers only its peers. Desk's Saved tab reads `Saved`.
+marks the room shows; a direct room answers only its peers. Chat's Inbox reads `Saved` for its Saved tab.
 
 ## What is meant for a reader
 
@@ -373,7 +373,7 @@ leave it out.
 `Query::ForMe { account, rooms, rows, page }` is `Unreads` with only the messages `meant` counts:
 the same walk and places, but a page holds at most `page.limit` meant messages, and each place's
 `unread`, `meant`, `first` and `rows` are of those alone, so a room busy with posts that do not
-call the reader fills no page. No view reads it now: desk-view reads `Asks`.
+call the reader fills no page. No view reads it now: chat's Inbox reads `Asks`.
 
 ## Room mentions
 

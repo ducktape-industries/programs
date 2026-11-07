@@ -7,13 +7,13 @@ use view::prelude::*;
 use view::{Div, Paged, Stateful};
 
 use super::face;
-use crate::Desk;
-use crate::answered::ANSWERED_LIST;
-use crate::words;
+use crate::inbox::Inbox;
+use crate::inbox::answered::ANSWERED_LIST;
+use crate::inbox::words;
 
 pub(crate) fn list(
-    desk: &Desk,
-    cx: &mut Context<Desk>,
+    desk: &Inbox,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -104,10 +104,10 @@ fn question(ask: &chat::MsgRow, names: &Names) -> String {
 }
 
 fn answer_row(
-    desk: &Desk,
+    desk: &Inbox,
     answer: &Answer,
     active: bool,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -118,10 +118,10 @@ fn answer_row(
         .or(answer.root.as_ref())
         .unwrap_or(&answer.answer);
     let asker = names.map_or_else(
-        || crate::unnamed(&asked.author),
+        || crate::inbox::unnamed(&asked.author),
         |names| names.member(&asked.author),
     );
-    let agent = names.is_some_and(|names| crate::agent(names, &asked.author));
+    let agent = names.is_some_and(|names| crate::inbox::agent(names, &asked.author));
     let picture = (asked.author.account()).and_then(|account| desk.faces.of(account, cx));
     let opened = room.clone();
     let open = cx.listener(move |desk, _: &ClickEvent, _, cx| {

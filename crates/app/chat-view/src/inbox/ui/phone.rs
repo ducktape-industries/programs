@@ -1,17 +1,17 @@
-//! The desk on a phone: the threads waiting on the reader as the root page, and a picked thread's
-//! asks as a page of cards turned one at a time over it.
+//! The Inbox on a phone: the threads waiting on the reader as a page over Chat's rooms, and a
+//! picked thread's asks as a page of cards turned one at a time over it.
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::{answer_bar, card_body, face, open_thread, turn_bar};
-use crate::Desk;
-use crate::words;
+use crate::inbox::words;
+use crate::inbox::{Inbox, Moved};
 
 pub(super) fn card_screen(
-    desk: &Desk,
+    desk: &Inbox,
     back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -84,7 +84,7 @@ pub(super) fn card_screen(
     page.child(body).child(foot).into_any_element()
 }
 
-pub(crate) fn render(desk: &Desk, cx: &mut Context<Desk>) -> Stateful<Div> {
+pub(crate) fn render(desk: &Inbox, cx: &mut Context<Inbox>) -> Stateful<Div> {
     let theme = *cx.global::<Theme>();
     let ladder = &design::TOUCH;
     let open = desk.card_open;
@@ -97,9 +97,8 @@ pub(crate) fn render(desk: &Desk, cx: &mut Context<Desk>) -> Stateful<Div> {
             card_screen(desk, back, cx, &theme, ladder)
         }
         false => {
-            let picture = desk.me.and_then(|me| desk.faces.of(me, cx));
-            let nav = design::Nav::root_with(desk.reader_name(), picture);
-            super::list_page(desk, nav, cx, &theme, ladder)
+            let back = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Moved::Closed));
+            super::list_page(desk, design::Nav::back(1, back), cx, &theme, ladder)
         }
     };
     div()
@@ -110,11 +109,14 @@ pub(crate) fn render(desk: &Desk, cx: &mut Context<Desk>) -> Stateful<Div> {
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_type(ladder.body)
-        .when(open, |root| {
-            root.on_back(cx.listener(|desk, _: &BackEvent, _, cx| {
-                desk.close_desk_card();
-                cx.notify();
-            }))
-        })
+        .on_back(
+            cx.listener(|desk, _: &BackEvent, _, cx| match desk.card_open {
+                true => {
+                    desk.close_desk_card();
+                    cx.notify();
+                }
+                false => cx.emit(Moved::Closed),
+            }),
+        )
         .child(shown)
 }

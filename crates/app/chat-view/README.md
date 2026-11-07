@@ -481,8 +481,8 @@ its body the message,
 its link the message. Timeline tags remain `@peer` or `#channel`; thread tags append
 `/thread/<root>`, so reading one place withdraws only that place's notices.
 
-An ask put to the reader is told off Desk (`notifier/asks.rs`): the notifier reads `Query::Asks` as
-chat's heads move, as Desk (`desk-view`) does, tells each open ask once (`<asker> asks you in #room`,
+An ask put to the reader is told by the notifier (`notifier/asks.rs`): it reads `Query::Asks` as
+chat's heads move, as the Inbox (`inbox/`) does, tells each open ask once (`<asker> asks you in #room`,
 its question, tag `ask/<room>/<seq>`, its link the ask) and takes it down (`notify.seen`) once
 chat closes it; reading its thread leaves it up. A room cut to Off tells no ask, an ask whose
 place is on screen is not bannered, and both still count on the badge; nothing is told before
@@ -495,9 +495,9 @@ the notice itself (`answered.rs`): each option, then "Answerâ€¦" and "Ask backâ€
 answer's key names what it posts and in which thread (`pick/<root>/<label>`, `words/<root>`,
 `back/<root>/<asker>`). Picked on the notice, the host opens the ask and hands the pane
 `notify.answered`: the pane posts the option's label, the words, or the words asked back of the
-asker (`<@asker> **words** #ask`) in the ask's thread, as the Desk does.
+asker (`<@asker> **words** #ask`) in the ask's thread, as the Inbox does.
 
-The tab badge counts the asks waiting on the reader, not those it asked back on, as Desk
+The tab badge counts the asks waiting on the reader, not those it asked back on, as the Inbox
 counts them; unread messages count none. `Query::ReadCounts` batches the supplied room positions and
 returns summaries, not message bodies, which say which rooms hold news to read for a notice. The panes keep
 independent timeline and thread positions under `read-places/<signer>`. Existing `reads/<signer>`
@@ -518,8 +518,10 @@ route grammar: a room names the timeline, a thread root names that thread. A sim
 visible desktop timeline also publishes its own read receipt. Screen suppression never treats
 an open channel as visibility of all its threads.
 
-The asks waiting on the reader are answered in Desk, a view of its own (`desk-view`); chat has no
-list of them. The notifier still tells each ask once and badges the app with how many wait.
+The asks waiting on the reader are answered in the Inbox (`inbox/`), the row heading the room list:
+Waiting on you (a stack per asking thread, answered a card at a time and posted as one reply in
+the ask's thread), Answered and Saved. It opens in the room's place, and opening a message from it
+opens that room at the message. The notifier still tells each ask once and badges the app with how many wait.
 
 What it announced it keeps under `notified/<signer>`: the seq announced up to in each room. That
 seq moves only once the read of those messages, their rows and where the reader is
@@ -570,7 +572,7 @@ caption, then nothing, prose, numbered lines, or the link itself drawn as a page
 in place, a third of the pane tall). `lines` is how many rows a third of the pane holds. A link
 to a message of this chain's chat (outside a sealed room) takes only its title and caption from
 that answer: the view reads the message's blocks with chat's reader-scoped `quotes` and draws
-them through `chat::document`, as Desk does, so mentions read as names and paragraphs, marks and
+them through `chat::document`, as the Inbox does, so mentions read as names and paragraphs, marks and
 code keep their shape. The whole card is at most a third of the pane tall; a longer body is
 clipped, and Open shows it whole. A program without that query, or a web link, shows its label
 and address. Open (or a press on

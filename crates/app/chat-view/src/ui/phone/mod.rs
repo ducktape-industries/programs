@@ -36,7 +36,8 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
         .or_else(|| crate::peek::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));
     let confirm = actions::confirm(chat, cx, &theme, ladder);
-    let back = (page != Page::Rooms || sheet.is_some() || confirm.is_some()).then(|| {
+    let own_back = !matches!(page, Page::Rooms | Page::Inbox);
+    let back = (own_back || sheet.is_some() || confirm.is_some()).then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
             chat.back();
             cx.notify();
@@ -102,6 +103,10 @@ fn screen(
         (Page::Browse, _) => browse::screen(chat, back, cx, theme, ladder),
         (Page::NewMessage, _) => dm_pick::screen(chat, back, cx, theme, ladder),
         (Page::Search, _) => search::screen(chat, back, cx, theme, ladder),
+        (Page::Inbox, _) => match &chat.inbox {
+            Some(inbox) => inbox.clone().into_any_element(),
+            None => rooms::screen(chat, cx, theme, ladder),
+        },
         _ => rooms::screen(chat, cx, theme, ladder),
     }
 }

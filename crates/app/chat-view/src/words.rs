@@ -54,6 +54,7 @@ pub(crate) const NOTICE_FOR: &str = "for";
 
 pub(crate) const CHAT: &str = "Chat";
 pub(crate) const CHANNELS: &str = "Channels";
+pub(crate) const INBOX: &str = "Inbox";
 pub(crate) const DIRECT_MESSAGES: &str = "Direct messages";
 // search's head over the rooms whose names match
 pub(crate) const ROOMS: &str = "Rooms";

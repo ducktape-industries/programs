@@ -1,4 +1,4 @@
-//! Desk: the asks waiting on the reader, one stack per asking thread, answered a card at a time
+//! Inbox: the asks waiting on the reader, one stack per asking thread, answered a card at a time
 //! and posted as one reply in the ask's thread. Chat's notifier, not this view, pushes each ask.
 mod answered;
 mod saved;
@@ -8,7 +8,6 @@ mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use chat::view::Names;
 use chat::{AskPlace, ChannelInfo, PageRequest, Principal, SavedMessage};
@@ -28,28 +27,11 @@ pub(crate) fn rows_shown(touch: bool) -> u32 {
     }
 }
 
-/// Each account's picture by its card's blob, and the pictures read so far.
-#[derive(Clone, Default)]
-pub(crate) struct Faces {
-    pub(crate) avatars: Rc<BTreeMap<u64, abi::BlobId>>,
-    pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
-}
-
-impl Faces {
-    pub(crate) fn of(
-        &self,
-        account: u64,
-        cx: &mut impl view::AppContext,
-    ) -> Option<Arc<view::Image>> {
-        let blob = self.avatars.get(&account)?;
-        let pictures = self.pictures.as_ref()?;
-        pictures.update(cx, |pictures, cx| pictures.get(blob, cx))
-    }
-}
+pub(crate) use crate::Faces;
 
 /// The reader, the names, rooms and faces an ask shows, and the stacks being answered.
 #[derive(Default, Serialize, Deserialize)]
-pub struct Desk {
+pub struct Inbox {
     #[serde(skip)]
     pub(crate) me: Option<u64>,
     #[serde(skip)]
@@ -61,7 +43,7 @@ pub struct Desk {
     #[serde(skip)]
     pub(crate) names: Loadable<Names>,
     #[serde(skip)]
-    pub(crate) rooms: BTreeMap<String, ChannelInfo>,
+    pub(crate) rooms: BTreeMap<String, String>,
     #[serde(skip)]
     pub(crate) faces: Faces,
     #[serde(skip)]
@@ -108,14 +90,12 @@ pub struct Desk {
     pub(crate) answered_cursor: usize,
     #[serde(skip)]
     pub(crate) screenful: u64,
-    #[serde(default)]
+    #[serde(skip)]
     pub(crate) side: Option<f32>,
 }
 
-impl View for Desk {
-    const NAME: &'static str = "Desk";
-    const DESCRIPTION: &'static str = "The asks waiting on you, a thread at a time: pick an answer, answer in your own words or ask back; the asks you answered; and the messages you saved.";
-    const ICON: &'static str = "icons/inbox.svg";
+impl View for Inbox {
+    const NAME: &'static str = "Inbox";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
@@ -125,12 +105,8 @@ impl View for Desk {
         Capability::Blob,
         Capability::Clipboard,
     ];
-    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.faces.pictures.is_none() {
-            self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
-        }
         cx.follow::<HostSession>((), |desk, session, cx| match session {
             Ok(session) => desk.session_changed(session.account, session.chain_id, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -141,14 +117,6 @@ impl View for Desk {
             Err(refusal) => cx.log_refused("chat's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<identity::Identity>>((), |desk, change, cx| match change {
-            Ok(_) => {
-                desk.read_names(cx);
-                desk.read_faces(cx);
-            }
-            Err(refusal) => cx.log_refused("identity's live heads", &refusal),
-        })
-        .detach();
         cx.follow::<ChainHeads>((), |desk, head, cx| match head {
             Ok(head) => desk.ticked(head.time, cx),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
@@ -157,7 +125,7 @@ impl View for Desk {
     }
 }
 
-impl Render for Desk {
+impl Render for Inbox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.touch != window.touch() {
             self.touch = window.touch();
@@ -171,7 +139,63 @@ impl Render for Desk {
     }
 }
 
-impl Desk {
+pub(crate) enum Moved {
+    Opened { room: String, seq: u64 },
+    Closed,
+}
+
+impl EventEmitter<Moved> for Inbox {}
+
+impl crate::Chat {
+    pub(crate) fn seat_inbox(&mut self, window: &mut Window, cx: &mut Context<crate::Chat>) {
+        let side = self.inbox_side;
+        let inbox = cx.new(|_| Inbox {
+            side,
+            ..Inbox::default()
+        });
+        inbox.update(cx, |inbox, cx| inbox.attach(window, cx));
+        cx.observe(&inbox, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&inbox, |chat, _, moved, cx| {
+            chat.inbox_open = false;
+            if let Moved::Opened { room, seq } = moved {
+                chat.search_clear();
+                chat.open_at(room.clone(), *seq, cx);
+            }
+            cx.notify();
+        })
+        .detach();
+        self.inbox = Some(inbox);
+    }
+
+    pub(crate) fn open_inbox(&mut self, cx: &mut Context<crate::Chat>) {
+        if self.room.is_some() {
+            self.close_room();
+        }
+        self.inbox_open = true;
+        cx.notify();
+    }
+
+    pub(crate) fn settle_inbox(&mut self, cx: &mut Context<crate::Chat>) {
+        let Some(inbox) = self.inbox.clone() else {
+            return;
+        };
+        let channels = self.channels.ready().map(Vec::as_slice).unwrap_or_default();
+        let names = self.names.ready();
+        let faces = self.faces.clone();
+        inbox.update(cx, |inbox, cx| {
+            inbox.take_from_chat(channels, names, faces, cx)
+        });
+        self.inbox_side = inbox.read(|inbox| inbox.side);
+    }
+
+    pub(crate) fn waiting_stacks(&self) -> usize {
+        self.inbox
+            .as_ref()
+            .map_or(0, |inbox| inbox.read(Inbox::threads_waiting_on_reader))
+    }
+}
+
+impl Inbox {
     fn session_changed(&mut self, me: Option<u64>, chain: String, cx: &mut Context<Self>) {
         let reader_changed = self.me != me;
         let unchanged = !reader_changed && self.chain == chain;
@@ -200,9 +224,6 @@ impl Desk {
             self.answered = None;
             self.answered_cursor = 0;
         }
-        self.read_names(cx);
-        self.read_rooms(cx);
-        self.read_faces(cx);
         self.reread(cx);
         if self.tab == saved::Tab::Saved {
             self.read_saved(cx);
@@ -222,20 +243,8 @@ impl Desk {
             rows: rows_shown(self.touch),
             page: PageRequest::every(),
         };
-        let rooms = chat::ask::Channels {
-            page: PageRequest::every(),
-        };
-        let met = chat::ask::Foreigners {
-            page: PageRequest::every(),
-        };
         if change.is_none_or(|change| change.touches::<chat::Chat, _>(&asks)) {
             self.reread(cx);
-        }
-        if change.is_none_or(|change| change.touches::<chat::Chat, _>(&rooms)) {
-            self.read_rooms(cx);
-        }
-        if change.is_none_or(|change| change.touches::<chat::Chat, _>(&met)) {
-            self.read_names(cx);
         }
         let sealing = chat::ask::Sealing {
             channel_ids: Vec::new(),
@@ -272,57 +281,33 @@ impl Desk {
         }
     }
 
-    fn read_names(&mut self, cx: &mut Context<Self>) {
-        let (host, foreigners) = (cx.host(), cx.host());
-        let roster =
-            chat::view::roster(move |ask| host.query(ask), move |ask| foreigners.query(ask));
-        cx.land(roster, |desk, names, cx| match names {
-            Ok(names) => {
-                desk.names = Loadable::Ready(names);
-                desk.restack_shown(cx);
-            }
-            Err(refusal) => cx.log_refused("the names", &refusal),
-        })
-        .detach();
-    }
-
-    fn read_rooms(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let rooms = async move {
-            let every = |after| chat::ask::Channels {
-                page: PageRequest {
-                    after,
-                    ..PageRequest::every()
-                },
-            };
-            host.query_all(every).await
-        };
-        cx.land(rooms, |desk, rooms, cx| match rooms {
-            Ok(rooms) => {
-                let by_id = rooms
-                    .into_iter()
-                    .map(|info| (info.channel.id.clone(), info));
-                desk.rooms = by_id.collect();
-                desk.restack_shown(cx);
-            }
-            Err(refusal) => cx.log_refused("the rooms", &refusal),
-        })
-        .detach();
-    }
-
-    fn read_faces(&mut self, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let read = identity::view::avatars(move |ask| host.query(ask));
-        cx.land(read, |desk, read, cx| match read {
-            Ok(avatars) => {
-                if *desk.faces.avatars != avatars {
-                    desk.faces.avatars = Rc::new(avatars);
-                    cx.notify();
-                }
-            }
-            Err(refusal) => cx.log_refused("the pictures", &refusal),
-        })
-        .detach();
+    pub(crate) fn take_from_chat(
+        &mut self,
+        channels: &[ChannelInfo],
+        names: Option<&Names>,
+        faces: Faces,
+        cx: &mut Context<Self>,
+    ) {
+        let named =
+            |info: &ChannelInfo| self.rooms.get(&info.channel.id) == Some(&info.channel.name);
+        let rooms_moved = self.rooms.len() != channels.len() || !channels.iter().all(named);
+        if rooms_moved {
+            let by_id =
+                (channels.iter()).map(|info| (info.channel.id.clone(), info.channel.name.clone()));
+            self.rooms = by_id.collect();
+        }
+        let names_moved = names.is_some_and(|names| self.names.ready() != Some(names));
+        if let Some(names) = names.filter(|_| names_moved) {
+            self.names = Loadable::Ready(names.clone());
+        }
+        let faces_moved = !Rc::ptr_eq(&self.faces.avatars, &faces.avatars)
+            || self.faces.pictures.is_none() != faces.pictures.is_none();
+        self.faces = faces;
+        if names_moved {
+            self.restack_shown(cx);
+        } else if rooms_moved || faces_moved {
+            cx.notify();
+        }
     }
 
     fn restack_shown(&mut self, cx: &mut Context<Self>) {
@@ -330,13 +315,6 @@ impl Desk {
             self.restack(me);
         }
         cx.notify();
-    }
-
-    pub(crate) fn reader_name(&self) -> String {
-        let reader = self.me.zip(self.names.ready());
-        reader
-            .map(|(me, names)| names.member(&Principal::Account(me)))
-            .unwrap_or_default()
     }
 
     pub(crate) fn room_name(&self, id: &str) -> String {
@@ -349,7 +327,7 @@ impl Desk {
             false => format!("#{name}"),
         };
         peer.unwrap_or_else(|| match self.rooms.get(id) {
-            Some(info) => name(&info.channel.name),
+            Some(shown) => name(shown),
             None => name(&view::design::short_hex(id)),
         })
     }
@@ -382,10 +360,10 @@ impl Desk {
     }
 
     pub(crate) fn open_in_chat(&mut self, room: &str, seq: u64, cx: &mut Context<Self>) {
-        let seq = seq.to_string();
-        if let Some(link) = ducklink::mint(&self.chain, chat::PROGRAM, &[room, &seq]) {
-            cx.host().open_link(&link);
-        }
+        cx.emit(Moved::Opened {
+            room: room.to_owned(),
+            seq,
+        });
     }
 
     pub(crate) fn side_width(&self, viewport: f32) -> f32 {
@@ -422,7 +400,7 @@ pub(crate) fn agent(names: &Names, principal: &Principal) -> bool {
 
 static NO_NAMES_HEARD_YET: Names = Names::empty();
 
-impl Desk {
+impl Inbox {
     pub(crate) fn names_heard(&self) -> &Names {
         self.names.ready().unwrap_or(&NO_NAMES_HEARD_YET)
     }
@@ -443,8 +421,6 @@ fn direct_peer_of(mine: u64, channel_id: &str) -> Option<Principal> {
     let (account, foreign) = chat::foreign_dm_peers(channel_id)?;
     (account == mine).then_some(Principal::Foreign(foreign))
 }
-
-export_view!(Desk);
 
 #[cfg(test)]
 mod tests;

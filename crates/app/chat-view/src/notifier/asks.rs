@@ -1,4 +1,4 @@
-//! The asks the notifier tells of, read off Desk: chat's `Asks` as rooms' heads move. Each open
+//! The asks the notifier tells of, read as the Inbox reads them: chat's `Asks` as rooms' heads move. Each open
 //! ask put to the reader is one notice, taken down once chat closes it, and the badge counts
 //! those not waiting on their asker.
 use std::collections::BTreeSet;

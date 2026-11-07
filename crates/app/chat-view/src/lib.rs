@@ -47,6 +47,8 @@ mod find;
 #[cfg(not(feature = "notifier"))]
 mod folds;
 #[cfg(not(feature = "notifier"))]
+mod inbox;
+#[cfg(not(feature = "notifier"))]
 mod joining;
 #[cfg(not(feature = "notifier"))]
 mod kept;
@@ -169,6 +171,7 @@ impl View for Chat {
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        self.seat_inbox(window, cx);
         self.learn_hosted(cx);
         if self.session.connected {
             self.load_kept(cx);
@@ -219,6 +222,7 @@ impl Render for Chat {
         self.settle_policies(cx);
         self.settle_busy(cx);
         self.settle_questions(cx);
+        self.settle_inbox(cx);
         self.settle_typing(cx);
         self.load_seated(false, cx);
         // the one pick: a phone draws the Expo app's own screens, every

@@ -1,5 +1,5 @@
 //! Every sentence the desk shows.
-pub(crate) const DESK: &str = "Desk";
+pub(crate) const DESK: &str = "Inbox";
 pub(crate) const WAITING_ON_YOU: &str = "Waiting on you";
 pub(crate) const RESIZE_LIST: &str = "Resize the list";
 pub(crate) const SAVED: &str = "Saved";
@@ -42,7 +42,7 @@ pub(crate) const NEXT_ASK: &str = "Next ask";
 pub(crate) const ALL_ASKS: &str = "All asks";
 pub(crate) const OPEN_ASK: &str = "No options: answer in your own words, or ask back.";
 pub(crate) const SEALED_ANSWER: &str =
-    "This conversation is sealed, so Desk can't answer it: answer in the thread.";
+    "This conversation is sealed, so Inbox can't answer it: answer in the thread.";
 
 pub(crate) fn not_sent(said: &str) -> String {
     format!("Not sent: {said}")

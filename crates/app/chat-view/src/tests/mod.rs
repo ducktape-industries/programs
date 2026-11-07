@@ -39,6 +39,7 @@ mod gallery;
 mod held;
 mod history;
 mod in_channel;
+mod inbox;
 mod joining;
 mod latest;
 mod link_reads;

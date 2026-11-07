@@ -1,9 +1,9 @@
-//! Desk's Saved tab: the messages the reader saved, newest saved first, each opening in its room,
+//! Inbox's Saved tab: the messages the reader saved, newest saved first, each opening in its room,
 //! and one taken back out shows Undo in its place while the tab stays open.
 use chat::SavedMessage;
 use view::prelude::*;
 
-use crate::Desk;
+use crate::inbox::Inbox;
 
 pub(crate) const SAVED_MENU: &str = "desk-saved-menu";
 pub(crate) const SAVED_LIST: &str = "desk-saved-list";
@@ -88,7 +88,7 @@ pub(crate) fn attached(blocks: &[chat::Block]) -> Option<String> {
     })
 }
 
-impl Desk {
+impl Inbox {
     pub(crate) fn pick_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         if self.tab == tab {
             return;
@@ -115,7 +115,7 @@ impl Desk {
                 account,
                 page: chat::PageRequest {
                     after,
-                    limit: Some(crate::PAGE),
+                    limit: Some(crate::inbox::PAGE),
                 },
             };
             host.query_all(page).await

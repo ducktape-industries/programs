@@ -98,6 +98,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .flex_col()
         .gap_1()
         .p_2()
+        .child(inbox_row(chat, cx, theme, ladder))
         .child(section_header(
             "chat-sidebar-channels-header",
             words::CHANNELS,
@@ -686,6 +687,53 @@ fn channel_row(
 
 fn indent(depth: usize) -> Rems {
     design::space::SM * (depth + 1) as f32
+}
+
+fn inbox_row(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let selected = chat.inbox_open;
+    let waiting = chat.waiting_stacks();
+    let click = cx.listener(|chat, _: &ClickEvent, _, cx| chat.open_inbox(cx));
+    div()
+        .id("chat-sidebar-inbox")
+        .flex()
+        .w_full()
+        .items_center()
+        .gap(design::space::SM)
+        .min_h(ladder.row)
+        .px(design::space::SM)
+        .bg(if selected {
+            theme.sidebar_raised
+        } else {
+            theme.sidebar
+        })
+        .cursor_pointer()
+        .hover(|s| s.bg(theme.sidebar_raised))
+        .role(Role::Button)
+        .aria_label(words::INBOX)
+        .focusable()
+        .on_click(click)
+        .consumes_click()
+        .child(design::lead(
+            design::icon("inbox", ladder.icon_row).text_color(theme.sidebar_muted),
+        ))
+        .child(
+            div()
+                .flex_1()
+                .truncate()
+                .text_color(theme.sidebar_foreground)
+                .when(selected, |name| name.font_weight(theme.strong))
+                .child(words::INBOX),
+        )
+        .when(waiting > 0, |row| {
+            row.child(
+                div()
+                    .id("chat-sidebar-inbox-waiting")
+                    .text_size(design::text::CAPTION)
+                    .text_color(theme.sidebar_muted)
+                    .child(waiting.to_string()),
+            )
+        })
+        .into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]

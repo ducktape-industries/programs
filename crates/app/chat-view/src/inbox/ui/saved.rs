@@ -6,13 +6,13 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::face;
-use crate::Desk;
-use crate::saved::{RowMenu, SAVED_LIST, SAVED_MENU, Shown};
-use crate::words;
+use crate::inbox::Inbox;
+use crate::inbox::saved::{RowMenu, SAVED_LIST, SAVED_MENU, Shown};
+use crate::inbox::words;
 
 pub(crate) fn list(
-    desk: &Desk,
-    cx: &mut Context<Desk>,
+    desk: &Inbox,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -89,10 +89,10 @@ pub(crate) fn list(
 }
 
 fn saved_row(
-    desk: &Desk,
+    desk: &Inbox,
     saved: &SavedMessage,
     active: bool,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -101,10 +101,10 @@ fn saved_row(
     let key = format!("desk-saved-{room}-{seq}");
     let names = desk.names.ready();
     let author = names.map_or_else(
-        || crate::unnamed(&message.author),
+        || crate::inbox::unnamed(&message.author),
         |names| names.member(&message.author),
     );
-    let agent = names.is_some_and(|names| crate::agent(names, &message.author));
+    let agent = names.is_some_and(|names| crate::inbox::agent(names, &message.author));
     let picture = (message.author.account()).and_then(|account| desk.faces.of(account, cx));
     let opened = room.clone();
     let open = cx.listener(move |desk, _: &ClickEvent, _, cx| {
@@ -164,7 +164,7 @@ fn saved_row(
     let said = match message.deleted {
         true => words::DELETED.to_owned(),
         false => chat::document::one_line(
-            &crate::saved::without_files(&message.blocks),
+            &crate::inbox::saved::without_files(&message.blocks),
             desk.names_heard(),
         ),
     };
@@ -173,7 +173,7 @@ fn saved_row(
         .line_clamp(2)
         .when(message.deleted, |text| text.text_color(theme.muted))
         .child(said);
-    let file = crate::saved::attached(&message.blocks);
+    let file = crate::inbox::saved::attached(&message.blocks);
     let foot = file.map(|name| {
         div()
             .flex()
@@ -233,7 +233,7 @@ fn saved_row(
 fn removed_row(
     saved: &SavedMessage,
     active: bool,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -266,9 +266,9 @@ fn removed_row(
 }
 
 pub(crate) fn over(
-    desk: &Desk,
+    desk: &Inbox,
     screen: AnyElement,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
@@ -285,9 +285,9 @@ pub(crate) fn over(
 }
 
 fn row_menu(
-    desk: &Desk,
+    desk: &Inbox,
     menu: &RowMenu,
-    cx: &mut Context<Desk>,
+    cx: &mut Context<Inbox>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> design::Menu {

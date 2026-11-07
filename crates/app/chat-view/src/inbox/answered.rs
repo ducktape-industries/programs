@@ -1,10 +1,10 @@
-//! Desk's Answered tab: the asks the reader answered, newest answer first, read from chat's
+//! Inbox's Answered tab: the asks the reader answered, newest answer first, read from chat's
 //! `Answered` a screenful a page as Show more asks, each answer opening in its thread.
 use chat::{Answer, PageRequest};
 use view::Paged;
 use view::prelude::*;
 
-use crate::Desk;
+use crate::inbox::Inbox;
 
 pub(crate) const ANSWERED_LIST: &str = "desk-answered-list";
 
@@ -19,7 +19,7 @@ pub(crate) fn screenful(window: &Window) -> u64 {
     rows.ceil() as u64 + 1
 }
 
-impl Desk {
+impl Inbox {
     pub(crate) fn answered_pages(&self) -> Option<Entity<Paged<Answer>>> {
         (self.answered.as_ref()).map(|listing| listing.pages.clone())
     }

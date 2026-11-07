@@ -87,6 +87,12 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) managed_choices: Loadable<Vec<(u64, crate::notifier::Choice)>>,
     pub(crate) room: Option<Room>,
+    #[serde(skip)]
+    pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,
+    #[serde(default)]
+    pub(crate) inbox_open: bool,
+    #[serde(default)]
+    pub(crate) inbox_side: Option<f32>,
     pub(crate) drafts: BTreeMap<String, Draft>,
     /// the banner over the room: the last refusal, until the reader moves on
     pub(crate) notice: String,
@@ -292,6 +298,7 @@ pub enum Page {
     NewMessage,
     // Browse channels (the phone's own page; the desktop's dialog)
     Browse,
+    Inbox,
     Room,
     Thread,
     Details,
@@ -316,6 +323,9 @@ impl Chat {
         }
         if self.browse.is_some() {
             pages.push(Page::Browse);
+        }
+        if self.inbox_open {
+            pages.push(Page::Inbox);
         }
         if let Some(room) = &self.room {
             pages.push(Page::Room);
@@ -394,6 +404,7 @@ impl Chat {
             Page::Thread => self.close_thread(),
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
+            Page::Inbox => self.inbox_open = false,
             // a dialog above: closed first
             Page::New | Page::NewMessage | Page::Browse | Page::Rooms => {}
         }

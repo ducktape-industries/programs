@@ -286,6 +286,7 @@ impl Chat {
 
     /// The room at its live tail (`land` 0) or around a landing seq.
     pub(crate) fn open_at(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
+        self.inbox_open = false;
         let viewer = self.viewer();
         let first = self.screenful();
         let same = self.room.as_ref().is_some_and(|room| room.id == id);

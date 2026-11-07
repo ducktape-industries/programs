@@ -31,26 +31,6 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
     }
 }
 
-fn user(number: u64, name: &str) -> identity::Account {
-    identity::Account {
-        number,
-        card: identity::Card {
-            name: name.into(),
-            avatar: None,
-            bio: None,
-            updated_at: 0,
-        },
-        control: identity::Control::User {
-            keys: vec![identity::Key {
-                scheme: abi::Scheme::Ed25519,
-                key: number.to_be_bytes().to_vec(),
-                label: None,
-                added_at: 0,
-            }],
-        },
-    }
-}
-
 fn row(seq: u64, author: u64) -> MsgRow {
     MsgRow {
         channel_id: "general".into(),
@@ -102,11 +82,14 @@ fn second_ask(author: u64) -> MsgRow {
     ask_row(4, author, "Which disk?", ["SSD", "HDD"])
 }
 
-fn waiting_on(places: Vec<AskPlace>) -> (TestAppContext, Entity<Desk>) {
+fn waiting_on(places: Vec<AskPlace>) -> (TestAppContext, Entity<Inbox>) {
     waiting_in(places, Vec::new())
 }
 
-fn waiting_in(places: Vec<AskPlace>, sealed: Vec<(String, u64)>) -> (TestAppContext, Entity<Desk>) {
+fn waiting_in(
+    places: Vec<AskPlace>,
+    sealed: Vec<(String, u64)>,
+) -> (TestAppContext, Entity<Inbox>) {
     desk_with(places, sealed, Vec::new())
 }
 
@@ -114,7 +97,7 @@ fn desk_with(
     places: Vec<AskPlace>,
     sealed: Vec<(String, u64)>,
     saved: Vec<chat::SavedMessage>,
-) -> (TestAppContext, Entity<Desk>) {
+) -> (TestAppContext, Entity<Inbox>) {
     desk_answering(places, sealed, saved, two_answers())
 }
 
@@ -123,37 +106,37 @@ fn desk_answering(
     sealed: Vec<(String, u64)>,
     saved: Vec<chat::SavedMessage>,
     answers: Vec<Vec<chat::Answer>>,
-) -> (TestAppContext, Entity<Desk>) {
+) -> (TestAppContext, Entity<Inbox>) {
     let mut cx = TestAppContext::new();
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    cx.host().handle::<Ask<identity::Identity>>(|_| {
-        Ok(identity::Reply::Accounts(identity::PageResponse {
-            height: 1,
-            items: [(7, "eddy"), (8, "reviewer"), (9, "ada")]
-                .map(|(number, name)| user(number, name))
-                .to_vec(),
-            next: None,
-        }))
-    });
     cx.host()
         .handle::<Submit<chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host().handle::<Ask<chat::Chat>>(move |query| {
         Ok(match query {
             Query::Asks { .. } => Reply::Asks(page(places.clone())),
-            Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 9)])),
-            Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
             Query::Sealing { .. } => Reply::Sealing(sealed.clone()),
             Query::Saved { .. } => Reply::Saved(page(saved.clone())),
             Query::Answered { page, .. } => Reply::Answered(a_page_of(&answers, page.after)),
             query => panic!("unexpected chat query: {query:?}"),
         })
     });
-    let view = cx.open::<Desk>();
+    let view = cx.open::<Inbox>();
     cx.host().stream::<HostSession>().send(Session {
         account: Some(7),
         connected: true,
         chain_id: "testnet#0a1b2c3d".into(),
         ..Session::default()
+    });
+    let names = chat::view::Names::from_roster([(7, "eddy"), (8, "reviewer"), (9, "ada")].map(
+        |(number, name)| chat::Profile {
+            number,
+            name: name.into(),
+            kind: chat::Kind::User,
+        },
+    ));
+    let rooms = [channel("general", "General", 9)];
+    cx.update(&view, |desk, _, cx| {
+        desk.take_from_chat(&rooms, Some(&names), Faces::default(), cx)
     });
     cx.run_until_parked();
     (cx, view)
@@ -256,11 +239,24 @@ fn the_list_beside_a_card_drags_wider_and_keeps_its_width() {
     view.read(|desk| assert_eq!(desk.side, Some(360.)));
     cx.simulate_drag("desk-side-resize", -1000., 0.);
     view.read(|desk| assert_eq!(desk.side, Some(180.)));
-    let kept = view.read(|desk| serde_json::to_value(desk).unwrap());
-    let kept: Desk = serde_json::from_value(kept).unwrap();
-    assert_eq!(kept.side, Some(180.));
-    assert_eq!(kept.side_width(1100.), 180.);
-    assert_eq!(Desk::default().side_width(500.), 250.);
+    view.read(|desk| assert_eq!(desk.side_width(1100.), 180.));
+    assert_eq!(Inbox::default().side_width(500.), 250.);
+}
+
+#[test]
+fn a_thread_the_reader_asked_back_on_waits_on_its_asker_not_on_the_reader() {
+    let mut asked_back = ask_place();
+    asked_back.rows = vec![MsgRow {
+        thread: Some(3),
+        ..row(5, 7)
+    }];
+    let (_cx, view) = waiting_on(vec![asked_back]);
+    view.read(|desk| {
+        assert_eq!(desk.stacks.len(), 1);
+        assert_eq!(desk.threads_waiting_on_reader(), 0);
+    });
+    let (_cx, view) = waiting_on(vec![ask_place()]);
+    view.read(|desk| assert_eq!(desk.threads_waiting_on_reader(), 1));
 }
 
 #[test]
@@ -287,7 +283,7 @@ fn an_ask_in_a_reply_shows_the_post_it_answers() {
     let quoted = view.read(|desk| desk.stacks[0].cards[0].in_reply_to.clone());
     let quoted = quoted.expect("the post the ask answers");
     assert!(cx.has_text(asked), "{:?}", cx.texts());
-    let heading = crate::words::in_reply_to(&quoted.author);
+    let heading = crate::inbox::words::in_reply_to(&quoted.author);
     assert!(cx.has_text(&heading), "{:?}", cx.texts());
 }
 
@@ -617,7 +613,7 @@ fn a_sealed_room_sends_the_reader_to_its_thread() {
         "a plain post is refused in a sealed room"
     );
     assert!(
-        cx.has_text("This conversation is sealed, so Desk can't answer it: answer in the thread."),
+        cx.has_text("This conversation is sealed, so Inbox can't answer it: answer in the thread."),
         "{:?}",
         cx.texts()
     );
@@ -639,7 +635,7 @@ fn saved_message(seq: u64, author: u64, text: &str, saved_at: u64) -> chat::Save
 fn two_saved() -> Vec<chat::SavedMessage> {
     vec![
         saved_message(5, 9, "The runbook is ops/disk.md", 2_000),
-        saved_message(2, 8, "Desk is live", 1_000),
+        saved_message(2, 8, "Inbox is live", 1_000),
     ]
 }
 
@@ -653,11 +649,11 @@ fn saves(cx: &TestAppContext) -> Vec<(u64, bool)> {
         .collect()
 }
 
-fn shown(desk: &Desk) -> Vec<(u64, bool)> {
+fn shown(desk: &Inbox) -> Vec<(u64, bool)> {
     (desk.saved_shown().iter())
         .map(|shown| match shown {
-            crate::saved::Shown::Kept(saved) => (saved.message.seq, true),
-            crate::saved::Shown::Removed(saved) => (saved.message.seq, false),
+            crate::inbox::saved::Shown::Kept(saved) => (saved.message.seq, true),
+            crate::inbox::saved::Shown::Removed(saved) => (saved.message.seq, false),
         })
         .collect()
 }
@@ -665,7 +661,7 @@ fn shown(desk: &Desk) -> Vec<(u64, bool)> {
 #[test]
 fn the_saved_tab_lists_saved_messages_newest_saved_first() {
     let (mut cx, view) = desk_with(Vec::new(), Vec::new(), two_saved());
-    assert!(!cx.has_text("Desk is live"));
+    assert!(!cx.has_text("Inbox is live"));
     cx.simulate_click("desk-tab-saved");
     cx.run_until_parked();
     assert!(
@@ -673,7 +669,7 @@ fn the_saved_tab_lists_saved_messages_newest_saved_first() {
         "{:?}",
         cx.texts()
     );
-    assert!(cx.has_text("Desk is live"));
+    assert!(cx.has_text("Inbox is live"));
     assert!(cx.has_text("#General"));
     view.read(|desk| assert_eq!(shown(desk), [(5, true), (2, true)]));
     export(&mut cx, "desk-saved-desktop");
@@ -729,7 +725,7 @@ fn a_phone_shows_the_saved_tab_beside_waiting_on_you() {
     assert!(cx.has_text("Waiting on you"), "{:?}", cx.texts());
     cx.simulate_click("desk-tab-saved");
     cx.run_until_parked();
-    assert!(cx.has_text("Desk is live"), "{:?}", cx.texts());
+    assert!(cx.has_text("Inbox is live"), "{:?}", cx.texts());
     export(&mut cx, "desk-saved-phone");
 }
 
