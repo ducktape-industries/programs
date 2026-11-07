@@ -30,6 +30,7 @@ pub(crate) const FINISHING: Map<u64, Option<BlobId>> = Map::new("finishing/");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Adopting {
+    from: u64,
     at: u64,
     time: u64,
 }
@@ -313,24 +314,24 @@ async fn take_up_if_cut_off(ctx: &Ctx, check: u64, held: &PodRow, now: Option<Bl
 
 async fn adopt(ctx: &Ctx, check: u64) {
     let own = ctx.env().program.clone();
-    let (at, time) = (ctx.env().height + 1, ctx.env().time);
+    let (from, time) = (ctx.env().height, ctx.env().time);
+    let at = from + 1;
     if ctx.schedule(at, own, &Op::Resume { check }).await.is_ok() {
-        ADOPTING.put(ctx, &check, &Adopting { at, time });
+        ADOPTING.put(ctx, &check, &Adopting { from, at, time });
     }
 }
 
 // egress carried neither the pod's wait nor its read (no node serving the service, or both
 // expiring): the pod is likely still there, so its wait is taken up again a whole egress wait
-// later, as an update's cut-off run is, rather than the check reported errored. The booked time
-// stands one block before the run, so Resume measures this run's own block time.
-async fn wait_again_after_an_egress_wait(ctx: &Ctx, check: u64, block_ms: u64) {
+// later, as an update's cut-off run is, rather than the check reported errored. Resume measures
+// the block time over the blocks since the booking.
+async fn wait_again_after_an_egress_wait(ctx: &Ctx, check: u64) {
     FINISHING.remove(ctx, &check);
     let own = ctx.env().program.clone();
-    let at = ctx.env().height.saturating_add(DEFAULT_WAIT);
-    let ahead = block_ms.saturating_mul(DEFAULT_WAIT.saturating_sub(1));
-    let time = ctx.env().time.saturating_add(ahead);
+    let (from, time) = (ctx.env().height, ctx.env().time);
+    let at = from.saturating_add(DEFAULT_WAIT);
     if ctx.schedule(at, own, &Op::Resume { check }).await.is_ok() {
-        ADOPTING.put(ctx, &check, &Adopting { at, time });
+        ADOPTING.put(ctx, &check, &Adopting { from, at, time });
     }
 }
 
@@ -348,7 +349,8 @@ pub(crate) async fn resume(ctx: Ctx, check: u64) -> Result<(), Error> {
     let mut kept = RunRow {
         check,
         pod: Some(held.pod.clone()),
-        block_ms: ctx.env().time.saturating_sub(adopting.time),
+        block_ms: ctx.env().time.saturating_sub(adopting.time)
+            / ctx.env().height.saturating_sub(adopting.from).max(1),
         ..RunRow::default()
     };
     let ending = match check_row(&ctx, check) {
@@ -658,9 +660,7 @@ async fn waited_out(
             Ok(Some(ended)) => return Ok(Some(pod_ended(ctx, check, ended).await)),
             Ok(None) => {}
             Err(unread) if unread.blip && waited_through_a_blip && past.is_none() => {
-                let blocks = ctx.env().height.saturating_sub(opened.0).max(1);
-                let block_ms = ctx.env().time.saturating_sub(opened.1) / blocks;
-                wait_again_after_an_egress_wait(ctx, check.id, block_ms).await;
+                wait_again_after_an_egress_wait(ctx, check.id).await;
                 return Ok(None);
             }
             Err(unread) => return Err(unread.why),

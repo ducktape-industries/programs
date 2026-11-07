@@ -842,6 +842,28 @@ fn a_run_request_egress_let_expire_waits_and_the_sweep_it_books_asks_again() {
 }
 
 #[test]
+fn a_run_whose_wait_and_read_both_expire_is_waited_on_again_at_the_block_time_since_the_booking() {
+    let mut node = node();
+    waiting_on_its_run(&mut node);
+    for _ in 0..=DEFAULT_WAIT {
+        node.after(1_100);
+    }
+    assert!(node.reports().is_empty(), "{:?}", node.reports());
+    node.serve_again();
+    let mut blocks = 0;
+    while node.idle() {
+        node.after(1_000);
+        blocks += 1;
+        assert!(blocks <= DEFAULT_WAIT + 2, "the booked Resume waits again");
+    }
+    assert!(node.reports().is_empty(), "{:?}", node.reports());
+    assert_eq!(
+        aimed(&node.pending()),
+        sent("GET", "/v1/runs/duckpond-7/wait?every=32")
+    );
+}
+
+#[test]
 fn a_run_request_its_serving_node_failed_errs_the_check_as_no_blip() {
     let mut node = node();
     node.offer(1).unwrap();
