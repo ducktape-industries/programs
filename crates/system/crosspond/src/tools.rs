@@ -105,6 +105,7 @@ impl Described for Ops {
                         block: Vec::new(),
                         certificate: Vec::new(),
                         roots: Vec::new(),
+                        roots_proof: Vec::new(),
                         validators: validators(),
                         validators_proof: StateProof {
                             location: 0,

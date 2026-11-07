@@ -170,7 +170,7 @@ fn a_genuine_settled_row_of_another_packet_or_link_is_refused_as_this_packets_ac
         };
         let proof = &genuine.proof;
         let key = settled_key(&genuine.settled.source, genuine.settled.seq);
-        let root = built.header.roots[1].1.0;
+        let root = built.header.roots[1].1.root.0;
         let value = abi::encode(&genuine.settled);
         assert!(state_proof::holds(
             &root,

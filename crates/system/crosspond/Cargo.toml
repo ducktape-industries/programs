@@ -33,6 +33,7 @@ consensus = { workspace = true }
 egress = { path = "../../app/egress" }
 identity = { path = "../identity" }
 keyscheme = { workspace = true }
+light = { workspace = true }
 node = { workspace = true }
 scheduler = { path = "../scheduler" }
 state = { workspace = true }

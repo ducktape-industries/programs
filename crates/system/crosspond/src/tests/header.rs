@@ -89,7 +89,7 @@ fn a_block_without_its_settled_record_is_refused() {
 fn roots_the_block_does_not_settle_are_refused() {
     let chain = trusting(&[1, 2, 3, 4]);
     let mut built = epoch_of(&[1, 2, 3, 4]);
-    built.header.roots[1].1.0[0] ^= 1;
+    built.header.roots[1].1.root.0[0] ^= 1;
     assert_eq!(code_of(header(&chain, &built)), code::INVALID_INPUT);
     assert_eq!(trust(&chain), Some((0, None)));
 }

@@ -2,7 +2,7 @@
 //! validator set checked against the set a link trusts, a packet's, an ack's and a low-water
 //! mark's proofs against a crosspond root a header gave, and this network's id from its genesis.
 use ::program::{Error, QueryCtx, Scheme, code, invalid, stale};
-use abi::Root;
+use abi::ProgramRoot;
 use commonware_codec::{Encode, ReadExt, varint::UInt};
 
 use crate::state::{Accepted, LinkRow, Trusted};
@@ -78,7 +78,7 @@ fn ed25519_simplex_finalize(
             block.height, settled.height
         )));
     }
-    if ctx.sha256(abi::encode(&header.roots)) != settled.root {
+    if !state_proof::roots_hold(&settled.root, &header.roots, &header.roots_proof) {
         return Err(invalid("the roots are not the ones the block settles"));
     }
     let network = root_of(&header.roots, NETWORK)?;
@@ -260,11 +260,11 @@ pub(crate) fn seated(validators: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error> {
     Ok(sorted)
 }
 
-fn root_of(roots: &[(String, Root)], program: &str) -> Result<[u8; 32], Error> {
+fn root_of(roots: &[(u32, ProgramRoot)], program: &str) -> Result<[u8; 32], Error> {
     roots
         .iter()
-        .find(|(id, _)| id == program)
-        .map(|(_, root)| root.0)
+        .find(|(_, opened)| opened.program == program)
+        .map(|(_, opened)| opened.root.0)
         .ok_or_else(|| invalid(format!("the roots hold none for {program}")))
 }
 

@@ -1,9 +1,10 @@
-//! Whether a network's state held a write: a QMDB operation proof checked against one program's
-//! root, as ducktape's state crate commits each write. The crosspond program links it for packets
-//! and validator sets it takes from another network.
+//! Whether a network's state held a write: a QMDB operation proof under one program's root, and the
+//! opened programs of a network root (core light's binary Merkle tree). The crosspond program links
+//! it for the headers, packets and validator sets it takes from another network.
 use commonware_codec::{Decode, Encode, varint::UInt};
 use commonware_cryptography::sha256::Digest;
 use commonware_cryptography::{Hasher, Sha256};
+use commonware_storage::bmt;
 use commonware_storage::merkle::hasher::Standard;
 use commonware_storage::merkle::{Bagging, Location, MAX_PROOF_DIGESTS_PER_ELEMENT, Proof, mmr};
 
@@ -41,6 +42,22 @@ pub fn holds(root: &[u8; 32], location: u64, proof: &[u8], key: &[u8], value: &[
         Location::new(location),
         &Digest(*root),
     )
+}
+
+pub fn roots_hold(root: &[u8; 32], opened: &[(u32, abi::ProgramRoot)], proof: &[u8]) -> bool {
+    let Ok(proof) = bmt::Proof::<Digest>::decode_cfg(proof, &opened.len()) else {
+        return false;
+    };
+    let elements: Vec<(Digest, u32)> = opened
+        .iter()
+        .map(|(position, program)| {
+            let leaf = Sha256::hash(&[abi::encode(program).as_slice()]);
+            (leaf, *position)
+        })
+        .collect();
+    proof
+        .verify_multi_inclusion::<Sha256>(&elements, &Digest(*root))
+        .is_ok()
 }
 
 #[cfg(test)]

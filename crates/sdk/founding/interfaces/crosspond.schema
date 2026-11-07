@@ -8,23 +8,23 @@
       }
     ],
     [
-      "(String, Root)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "Root"
-          ]
-        }
-      }
-    ],
-    [
       "(String, Vec<[u8; 32]>)",
       {
         "tuple": {
           "elements": [
             "String",
             "Vec<[u8; 32]>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u32, ProgramRoot)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "ProgramRoot"
           ]
         }
       }
@@ -127,7 +127,11 @@
               ],
               [
                 "roots",
-                "Vec<(String, Root)>"
+                "Vec<(u32, ProgramRoot)>"
+              ],
+              [
+                "roots_proof",
+                "Vec<u8>"
               ],
               [
                 "validators",
@@ -776,6 +780,29 @@
               [
                 "deadline",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ProgramRoot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "root",
+                "Root"
+              ],
+              [
+                "size",
+                "u64"
               ]
             ]
           }
@@ -1468,10 +1495,10 @@
       }
     ],
     [
-      "Vec<(String, Root)>",
+      "Vec<(u32, ProgramRoot)>",
       {
         "sequence": {
-          "elements": "(String, Root)",
+          "elements": "(u32, ProgramRoot)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1601,6 +1628,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

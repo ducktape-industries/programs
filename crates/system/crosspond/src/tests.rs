@@ -8,8 +8,8 @@ use ::program::{
     QueryCtx, Roles, Scheme, code,
 };
 use ::state::{Commitment, Slot};
-use abi::Root;
 use abi::role;
+use abi::{ProgramRoot, Root};
 use abi::role::egress::Answer;
 use abi::role::identity::{Kind, Profile};
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -424,10 +424,25 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             let crosspond_writes: BTreeMap<Vec<u8>, Slot> =
                 packet_writes.chain(ack_writes).chain(low_writes).collect();
             crosspond.apply(close, &crosspond_writes).await.unwrap();
-            let roots: Vec<(String, Root)> = vec![
-                ("$network".into(), network.root().unwrap()),
-                ("crosspond".into(), crosspond.root().unwrap()),
+            let programs = vec![
+                ProgramRoot {
+                    program: "$network".into(),
+                    root: network.root().unwrap(),
+                    size: network.size().unwrap(),
+                },
+                ProgramRoot {
+                    program: "crosspond".into(),
+                    root: crosspond.root().unwrap(),
+                    size: crosspond.size().unwrap(),
+                },
+                ProgramRoot {
+                    program: "files".into(),
+                    root: Root([9; 32]),
+                    size: 3,
+                },
             ];
+            let (roots, roots_proof) =
+                ::light::roots::open(&programs, &["$network", "crosspond"]).unwrap();
             let mut block = Block {
                 height,
                 parent: Sha256::hash(&[b"the block before".as_slice()]),
@@ -437,7 +452,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             if epoch.settled {
                 block.settle(Sealed {
                     height: close,
-                    root: sha256(&abi::encode(&roots)),
+                    root: ::light::roots::root(&programs).0,
                 });
             }
             let header = Header {
@@ -445,6 +460,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 block: block.encode().to_vec(),
                 certificate: certificate(number, &block, &epoch.validators, &epoch.signers),
                 roots,
+                roots_proof,
                 validators: seat_keys(&epoch.validators),
                 validators_proof: proof_of(&network, &validators_key, &seated).await,
             };
