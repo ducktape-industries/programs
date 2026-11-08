@@ -743,6 +743,7 @@ pub fn field<C: FieldControl>(control: C, ladder: &Ladder, theme: &Theme) -> Fie
         caption: None,
         problem: None,
         mono: false,
+        small: false,
         lead: None,
         ladder: *ladder,
         theme: *theme,
@@ -756,6 +757,7 @@ pub struct Field<C> {
     caption: Option<SharedString>,
     problem: Option<SharedString>,
     mono: bool,
+    small: bool,
     lead: Option<SharedString>,
     ladder: Ladder,
     theme: Theme,
@@ -790,6 +792,10 @@ impl<C: FieldControl> Field<C> {
         self.mono = true;
         self
     }
+    pub fn small(mut self) -> Self {
+        self.small = true;
+        self
+    }
     /// A Lucide glyph before the text, inside the box (`Field.tsx:58`, a
     /// search field's `Search`): at [`Ladder::icon_row`], muted, 12 in,
     /// the text 8 after it. It sits in the control's own box, so the edge
@@ -810,6 +816,11 @@ impl<C: FieldControl> IntoElement for Field<C> {
             Some(_) => (HAIRLINE, theme.danger),
             None => (px(0.), theme.border_strong),
         };
+        let small_under_a_finger = self.small && ladder.touch;
+        let (height, words) = match small_under_a_finger {
+            true => (rem(::design::height::touch::SMALL), ladder.secondary),
+            false => (ladder.control, ladder.body),
+        };
         let control = self.control.text_inset(thicker);
         let control = match self.problem {
             Some(_) => control.border_2(),
@@ -817,14 +828,14 @@ impl<C: FieldControl> IntoElement for Field<C> {
         };
         let control = control
             .border_color(edge)
-            .min_h(ladder.control)
+            .min_h(height)
             .bg(theme.background)
             .text_color(theme.foreground);
         let control = match self.mono {
             true => control
                 .font_family(fonts::FAMILY_MONO)
                 .text_type(ladder.secondary),
-            false => control.text_type(ladder.body),
+            false => control.text_type(words),
         };
         let control = match &self.lead {
             Some(_) => control.pl(space::LG - of_px(thicker) + ladder.icon_row + space::SM),

@@ -15,7 +15,7 @@ use view::design::{self, Ladder, space};
 use view::prelude::*;
 use view::wire::TextChange;
 use view::wire::keyboard::{Key, Named};
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 pub use address::{Address, classify, search, shown, site};
 use marks::{Marks, ZoomStep};
@@ -1178,6 +1178,7 @@ impl Browser {
             .on_submit(cx.listener(|view: &mut Browser, _: &(), _, cx| view.submit(cx)));
         design::field(input, ladder, theme)
             .mono()
+            .small()
             .when(secure, |field| field.lead("lock"))
     }
 
@@ -1191,6 +1192,12 @@ impl Browser {
                 .into_any_element(),
             false => self.chip(ladder, theme, cx).into_any_element(),
         };
+        let address_clear_of_the_capsule = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .mr(space::BLOCK)
+            .child(address);
         div()
             .flex_none()
             .flex()
@@ -1200,7 +1207,7 @@ impl Browser {
             .pr(design::CAPSULE_CLEARANCE)
             .border_b_1()
             .border_color(theme.border)
-            .child(address)
+            .child(address_clear_of_the_capsule)
     }
 
     fn chip(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1213,27 +1220,37 @@ impl Browser {
             .min_w_0()
             .truncate()
             .font_family(design::fonts::FAMILY_MONO)
+            .text_type(ladder.secondary)
             .child(shown(&url, true));
+        let face = div()
+            .id("address-box")
+            .flex_1()
+            .min_w_0()
+            .h(design::rem(design::height::touch::SMALL))
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .px(space::LG)
+            .border_1()
+            .border_color(theme.border_strong)
+            .bg(theme.background)
+            .when(secure, |face| {
+                face.child(design::icon("lock", ladder.icon_row).text_color(theme.muted))
+            })
+            .child(host);
         div()
             .id("address-shown")
             .flex_1()
             .min_w_0()
-            .h(ladder.control)
+            .h(ladder.hit)
             .flex()
             .items_center()
-            .gap(space::SM)
-            .px(space::MD)
-            .border_1()
-            .border_color(theme.border_strong)
             .role(Role::Button)
             .aria_label("Address")
             .focusable()
             .cursor_pointer()
             .on_click(edit)
-            .when(secure, |chip| {
-                chip.child(design::icon("lock", ladder.icon_row).text_color(theme.muted))
-            })
-            .child(host)
+            .child(face)
     }
 
     fn toolbar(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
@@ -1253,11 +1270,13 @@ impl Browser {
             cx.notify();
         });
         let list = design::icon_button("tabs", glyph, named, ladder, theme, list);
+        let glyph_inset_in_its_button = Rems((ladder.hit.0 - ladder.icon.0) / 2.);
         div()
             .flex_none()
             .flex()
             .items_center()
-            .justify_around()
+            .justify_between()
+            .px(space::BLOCK - glyph_inset_in_its_button)
             .min_h(ladder.header)
             .border_t_1()
             .border_color(theme.border)

@@ -292,6 +292,29 @@ fn on_a_phone_the_tabs_button_lists_the_tabs() {
 }
 
 #[test]
+fn on_a_phone_the_address_keeps_the_capsules_height_from_shown_to_typing() {
+    let mut cx = opened();
+    assert_eq!(
+        cx.style("address").min_size.height,
+        Some(design::POINTER.control.into())
+    );
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    assert_eq!(
+        cx.style("address-box").size.height,
+        Some(design::rem(design::height::touch::SMALL).into())
+    );
+    cx.simulate_click("address-shown");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.style("address").min_size.height,
+        Some(design::rem(design::height::touch::SMALL).into())
+    );
+}
+
+#[test]
 fn a_page_moving_leaves_what_the_person_is_typing() {
     let mut cx = TestAppContext::new();
     let browser = cx.open::<Browser>();
