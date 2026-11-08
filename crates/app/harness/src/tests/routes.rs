@@ -527,3 +527,87 @@ fn a_transferred_service_is_kept_by_its_new_owner() {
     );
     managed(chain, ADA, BO_RELAY, true).unwrap();
 }
+
+fn prefer(chain: &MockChain, key: &[u8], provider: &str, services: &[(&str, Wire)]) {
+    let services = services.iter().map(|(service, wire)| RouteService {
+        service: (*service).into(),
+        wire: *wire,
+    });
+    let op = Op::PreferServices {
+        provider: provider.into(),
+        services: services.collect(),
+    };
+    chain.submit(signed(key), PROGRAM, &op).unwrap();
+}
+
+#[test]
+fn a_managers_preferred_service_is_tried_first_for_its_own_agents() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relay_served(chain);
+    routed(chain, "shared", &[(SERVICE, Wire::Harness)]).unwrap();
+    provided(chain, "shared");
+    prefer(chain, ADA, "shared", &[(BO_RELAY, Wire::Harness)]);
+    world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(
+        !assigned(chain, BO_RELAY).is_empty(),
+        "the preferred one is asked"
+    );
+    assert!(
+        assigned(chain, SERVICE).is_empty(),
+        "the route waits behind it"
+    );
+}
+
+#[test]
+fn another_managers_preferred_service_leaves_an_agent_on_its_route() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relay_served(chain);
+    routed(chain, "shared", &[(SERVICE, Wire::Harness)]).unwrap();
+    provided(chain, "shared");
+    prefer(chain, BO, "shared", &[(BO_RELAY, Wire::Harness)]);
+    world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(
+        assigned(chain, BO_RELAY).is_empty(),
+        "Bo's preference is Bo's agents'"
+    );
+    assert!(!assigned(chain, SERVICE).is_empty(), "the route is asked");
+}
+
+#[test]
+fn a_kept_preferred_service_down_falls_back_to_the_route() {
+    let world = world();
+    let chain = &world.chain;
+    routed(chain, "shared", &[(SERVICE, Wire::Harness)]).unwrap();
+    provided(chain, "shared");
+    prefer(chain, ADA, "shared", &[("unserved", Wire::Harness)]);
+    world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(
+        !assigned(chain, SERVICE).is_empty(),
+        "the route serves while the preferred one is down"
+    );
+}
+
+#[test]
+fn a_managers_preferred_service_is_asked_before_a_ready_offer_of_its_provider() {
+    let mut world = world();
+    super::accounts::harness_wired(&world);
+    super::accounts::offered(&mut world, &["a"]);
+    let chain = &world.chain;
+    bo_relay_served(chain);
+    prefer(chain, ADA, PROVIDER, &[(BO_RELAY, Wire::Harness)]);
+    world.mention("m1", "hello");
+    chain.at(4, 0);
+    assert!(
+        !assigned(chain, BO_RELAY).is_empty(),
+        "the preferred one is asked"
+    );
+    assert!(
+        assigned(chain, SERVICE).is_empty(),
+        "the offer waits behind it"
+    );
+}

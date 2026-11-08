@@ -26,7 +26,11 @@ pub(super) fn page(
         .unwrap_or_else(|| rows(view, cx, theme, ladder).into_any_element());
     super::page("routes-page", "Routes", view, cx, theme, ladder)
         .caption("how harness reaches each provider")
-        .child(scroller("routes-scroll").child(body))
+        .child(
+            scroller("routes-scroll")
+                .child(crate::ui::accounts::section(view, cx, theme, ladder))
+                .child(body),
+        )
         .into_any_element()
 }
 

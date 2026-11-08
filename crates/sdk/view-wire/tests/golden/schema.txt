@@ -59,6 +59,7 @@ notify.needs None Needs -> ()
 notify.post None Notification -> Delivery
 notify.seen None String -> ()
 op.catalog_put None CatalogPut -> ()
+op.model_accounts None ModelAccountsAsk -> ModelAccountsAnswer
 op.put None PutBlobs -> Putting
 op.submit Some("P") ProgramOp -> Submitted
 perf.record None () -> bool
@@ -199,6 +200,23 @@ LiveTrack = Struct { fields: NamedFields([("room", "String"), ("name", "String")
 Located = Struct { fields: NamedFields([("height", "u64"), ("position", "u32"), ("time", "u64"), ("tx", "Tx")]) }
 Manifest = Struct { fields: NamedFields([("wire_id", "String"), ("name", "String"), ("description", "String"), ("capabilities", "Vec<Capability>"), ("min_width", "u32"), ("targets", "Vec<String>"), ("icon", "String"), ("tint", "Tint"), ("width", "Option<u32>")]) }
 Manifested = Struct { fields: NamedFields([("size", "u64"), ("view", "Option<CarriedView>")]) }
+ModelAccount = Struct { fields: NamedFields([("name", "String"), ("service", "String"), ("kind", "String"), ("owner", "Option<u64>"), ("needs_login", "bool")]) }
+ModelAccountsAnswer = Enum { tag_width: 1, variants: [(0, "Held", "ModelAccountsAnswer__Held"), (1, "Begun", "ModelAccountsAnswer__Begun"), (2, "Added", "ModelAccountsAnswer__Added"), (3, "Removed", "ModelAccountsAnswer__Removed"), (4, "MembersAdd", "ModelAccountsAnswer__MembersAdd")] }
+ModelAccountsAnswer__Added = Struct { fields: NamedFields([("name", "String")]) }
+ModelAccountsAnswer__Begun = Struct { fields: NamedFields([("login", "String"), ("url", "String")]) }
+ModelAccountsAnswer__Held = Struct { fields: NamedFields([("accounts", "Vec<ModelAccount>"), ("next", "Option<String>"), ("member", "Option<u64>"), ("members_add", "bool")]) }
+ModelAccountsAnswer__MembersAdd = Struct { fields: NamedFields([("add", "bool")]) }
+ModelAccountsAnswer__Removed = Struct { fields: NamedFields([("name", "String")]) }
+ModelAccountsAsk = Enum { tag_width: 1, variants: [(0, "Held", "ModelAccountsAsk__Held"), (1, "BeginLogin", "ModelAccountsAsk__BeginLogin"), (2, "FinishLogin", "ModelAccountsAsk__FinishLogin"), (3, "AddKey", "ModelAccountsAsk__AddKey"), (4, "Remove", "ModelAccountsAsk__Remove"), (5, "MembersAdd", "ModelAccountsAsk__MembersAdd")] }
+ModelAccountsAsk__AddKey = Struct { fields: NamedFields([("name", "String"), ("service", "String"), ("key", "String")]) }
+ModelAccountsAsk__BeginLogin = Struct { fields: NamedFields([("plan", "ModelPlan"), ("name", "String"), ("service", "String")]) }
+ModelAccountsAsk__FinishLogin = Struct { fields: NamedFields([("login", "String"), ("pasted", "String")]) }
+ModelAccountsAsk__Held = Struct { fields: NamedFields([("after", "Option<String>"), ("limit", "Option<u32>")]) }
+ModelAccountsAsk__MembersAdd = Struct { fields: NamedFields([("add", "bool")]) }
+ModelAccountsAsk__Remove = Struct { fields: NamedFields([("name", "String")]) }
+ModelPlan = Enum { tag_width: 1, variants: [(0, "Claude", "ModelPlan__Claude"), (1, "ChatGpt", "ModelPlan__ChatGpt")] }
+ModelPlan__ChatGpt = Struct { fields: Empty }
+ModelPlan__Claude = Struct { fields: Empty }
 Namespace = Struct { fields: NamedFields([("namespace", "String"), ("programs", "Vec<String>"), ("keys", "u64"), ("key_bytes", "u64"), ("value_bytes", "u64")]) }
 NamespacePage = Struct { fields: NamedFields([("total", "u64"), ("rows", "Vec<Namespace>"), ("next", "Option<String>")]) }
 Need = Struct { fields: NamedFields([("key", "String"), ("title", "String"), ("body", "String"), ("link", "String"), ("opened_at", "u64"), ("waits_on", "Option<u64>"), ("also_closes", "Vec<u64>")]) }
@@ -353,6 +371,7 @@ Vec<Facts> = Sequence { length_width: 4, length_range: 0..=4294967295, elements:
 Vec<Field> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Field" }
 Vec<HaloRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HaloRow" }
 Vec<HostCalls> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HostCalls" }
+Vec<ModelAccount> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ModelAccount" }
 Vec<Namespace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Namespace" }
 Vec<Need> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Need" }
 Vec<NewBlob> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NewBlob" }

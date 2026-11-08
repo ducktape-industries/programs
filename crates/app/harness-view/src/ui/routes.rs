@@ -50,6 +50,7 @@ pub(super) fn render(
                         .kind(design::Kind::Primary)
                 })),
         )
+        .child(super::accounts::section(view, cx, theme, ladder))
         .child(list)
         .children(
             view.me

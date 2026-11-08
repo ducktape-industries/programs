@@ -1,6 +1,7 @@
 //! The screens, the desktop's here and the phone's in `phone/`: both draw with what this module
 //! holds (the badges, the folds, a pick, the front-matter editor in `setup`, `timeline`) and never
 //! with each other's; their words are `words`'. Colour says something: an agent's tint, a state.
+pub(crate) mod accounts;
 mod agent;
 pub(crate) mod budget;
 mod context;

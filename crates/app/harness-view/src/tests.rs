@@ -595,6 +595,15 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     });
     // an id or a link copied, which `requests` then lists
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+    // the connected node's model accounts: none yet, asked by its operator
+    cx.host().handle::<view::methods::OpModelAccounts>(|_| {
+        Ok(view::methods::ModelAccountsAnswer::Held {
+            accounts: Vec::new(),
+            next: None,
+            member: None,
+            members_add: false,
+        })
+    });
     // each card's picture, as the node holds it: a PNG's first bytes
     cx.host()
         .handle::<view::methods::BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));

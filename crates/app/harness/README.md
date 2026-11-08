@@ -236,6 +236,12 @@ is told why, unless its owner shares the service with that agent or its manager
 service's owner in egress only, one `shared-service/` row per account; `Query::ServiceKept {
 service, page }` reads whether it is kept and a page of whom it is shared with). A service nobody keeps serves every agent. A model reached on someone's own account
 (a relay on their computer) is kept so, or any agent naming a route to it spends that account.
+An account may name services the agents it manages try first for a provider, ahead of the
+provider's route (`PreferServices { provider, services }`, the sender's whole list each time,
+an empty one clearing it, one `preferred-services/` row per manager and provider; `Query::Preferred
+{ manager, provider }` reads it): it reaches only the sender's own agents, so anyone may, and a
+service down or passed over falls back to the route, as a member's own model account on a node
+(`anthropic.<account>`, kept with `ServeManaged`) falls back to everyone's.
 Before each model call harness places it with resources `Pick` on the kind `model.<provider>`,
 as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answered the
 conversation. Each offer is one account a model gateway holds, reached through an egress

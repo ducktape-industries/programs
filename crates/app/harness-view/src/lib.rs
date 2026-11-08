@@ -1,6 +1,7 @@
 //! Agents: harness's agents and how each worked: the list, an agent (its conversations, its setup,
 //! its front matter edited by `setup`), a transcript (`timeline`), the routes (`routes`), the create
 //! and edit form (`create`), who may act (`policies`); `read` reads, `ui` draws desktop and phone.
+mod accounts;
 mod context;
 mod create;
 mod links;
@@ -25,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use view::methods::{ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
 
+use accounts::AccountsDraft;
 use create::Draft;
 use harness::{Asking, ThreadRow, Written};
 use identity::Identity;
@@ -38,6 +40,8 @@ pub struct Agents {
     draft: Draft,
     #[serde(default)]
     route_draft: RouteDraft,
+    #[serde(default)]
+    accounts: AccountsDraft,
     #[serde(default)]
     setup_draft: SetupDraft,
     arming: Option<Arm>,
@@ -613,6 +617,7 @@ impl Agents {
                 cx.load(self, read::routes(host, me), |view| &mut view.routes)
             }
             Screen::Routes => {
+                self.read_accounts(cx);
                 cx.load(self, read::routes(host.clone(), me), |view| {
                     &mut view.routes
                 });

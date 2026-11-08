@@ -1100,10 +1100,11 @@ fn plan(
             route,
             window,
         } => {
+            let services = crate::providers::reached_by(ctx, agent.manager, &provider, route)?;
             let reach = Reach {
                 provider,
                 name: config.model.clone(),
-                services: route,
+                services,
                 window,
             };
             (snapshot, config, reach)

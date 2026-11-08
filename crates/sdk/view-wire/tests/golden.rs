@@ -1189,6 +1189,77 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::OpModelAccounts>(
+            methods::ModelAccountsAsk::Held {
+                after: Some("claude-15-1".into()),
+                limit: Some(20),
+            },
+            methods::ModelAccountsAnswer::Held {
+                accounts: vec![methods::ModelAccount {
+                    name: "claude-31-1".into(),
+                    service: "anthropic.31".into(),
+                    kind: "grant".into(),
+                    owner: Some(31),
+                    needs_login: true,
+                }],
+                next: None,
+                member: Some(31),
+                members_add: true,
+            },
+        ),
+        exchange::<methods::OpModelAccounts>(
+            methods::ModelAccountsAsk::BeginLogin {
+                plan: methods::ModelPlan::Claude,
+                name: "claude-31-1".into(),
+                service: "anthropic.31".into(),
+            },
+            methods::ModelAccountsAnswer::Begun {
+                login: "l".into(),
+                url: "https://claude.ai/oauth/authorize".into(),
+            },
+        ),
+        exchange::<methods::OpModelAccounts>(
+            methods::ModelAccountsAsk::BeginLogin {
+                plan: methods::ModelPlan::ChatGpt,
+                name: "chatgpt-31-1".into(),
+                service: "openai".into(),
+            },
+            methods::ModelAccountsAnswer::Begun {
+                login: "m".into(),
+                url: "https://auth.openai.com/oauth/authorize".into(),
+            },
+        ),
+        exchange::<methods::OpModelAccounts>(
+            methods::ModelAccountsAsk::FinishLogin {
+                login: "l".into(),
+                pasted: "code#state".into(),
+            },
+            methods::ModelAccountsAnswer::Added {
+                name: "claude-31-1".into(),
+            },
+        ),
+        exchange::<methods::OpModelAccounts>(
+            methods::ModelAccountsAsk::AddKey {
+                name: "anthropic-key-31-1".into(),
+                service: "anthropic.31".into(),
+                key: "sk-ant".into(),
+            },
+            methods::ModelAccountsAnswer::Added {
+                name: "anthropic-key-31-1".into(),
+            },
+        ),
+        exchange::<methods::OpModelAccounts>(
+            methods::ModelAccountsAsk::Remove {
+                name: "claude-31-1".into(),
+            },
+            methods::ModelAccountsAnswer::Removed {
+                name: "claude-31-1".into(),
+            },
+        ),
+        exchange::<methods::OpModelAccounts>(
+            methods::ModelAccountsAsk::MembersAdd { add: true },
+            methods::ModelAccountsAnswer::MembersAdd { add: true },
+        ),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),
             methods::SlowBlocksPage::default(),

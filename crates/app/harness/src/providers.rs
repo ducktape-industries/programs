@@ -1,11 +1,12 @@
-//! Routes per provider: the egress services, in order and each with the wire it speaks, that reach
-//! a provider's models; the first account to set a provider's route owns it. An agent names its
-//! provider and is reached through that route, its window learned per provider and vendor's name.
+//! Routes per provider: the egress services, in order and each with its wire, that reach a
+//! provider's models, owned by the first account to set one, after any services an agent's manager
+//! prefers for it; an agent's window is learned per provider and vendor's name.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, unexpected_reply};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{
-    KeptRoute, MANAGED_SERVICES, PROVIDER_ROUTES, PROVIDER_WINDOWS, SHARED_SERVICES,
+    KeptRoute, MANAGED_SERVICES, PREFERRED_SERVICES, PROVIDER_ROUTES, PROVIDER_WINDOWS,
+    SHARED_SERVICES,
 };
 use crate::{AccountNumber, ProviderRouteRow, RouteService, ServiceKept, Window, Wire};
 
@@ -84,12 +85,8 @@ pub(crate) fn learned(
     Ok(None)
 }
 
-pub(crate) fn set_route(
-    ctx: &ExecCtx,
-    provider: String,
-    services: Vec<RouteService>,
-) -> Result<(), Error> {
-    if !lowercase_name(&provider) {
+fn checked(provider: &str, services: Vec<RouteService>) -> Result<Vec<RouteService>, Error> {
+    if !lowercase_name(provider) {
         return Err(invalid(
             "a provider is lowercase letters, digits, -, _ and .",
         ));
@@ -118,6 +115,15 @@ pub(crate) fn set_route(
             listed.push(entry);
         }
     }
+    Ok(listed)
+}
+
+pub(crate) fn set_route(
+    ctx: &ExecCtx,
+    provider: String,
+    services: Vec<RouteService>,
+) -> Result<(), Error> {
+    let listed = checked(&provider, services)?;
     if listed.is_empty() {
         return Err(invalid(
             "a provider is reached through at least one service",
@@ -235,6 +241,43 @@ pub(crate) fn kept(
         managed_only,
         shares,
     })
+}
+
+pub(crate) fn prefer_services(
+    ctx: &ExecCtx,
+    provider: String,
+    services: Vec<RouteService>,
+) -> Result<(), Error> {
+    let listed = checked(&provider, services)?;
+    let key = (ctx.sender_account()?, provider);
+    match listed.is_empty() {
+        true => PREFERRED_SERVICES.remove(ctx, &key),
+        false => PREFERRED_SERVICES.put(ctx, &key, &listed),
+    }
+    Ok(())
+}
+
+pub(crate) fn preferred(
+    ctx: &QueryCtx,
+    manager: AccountNumber,
+    provider: &str,
+) -> Result<Vec<RouteService>, Error> {
+    let key = (manager, provider.to_owned());
+    Ok(PREFERRED_SERVICES.get(ctx, &key)?.unwrap_or_default())
+}
+
+pub(crate) fn reached_by(
+    ctx: &QueryCtx,
+    manager: AccountNumber,
+    provider: &str,
+    route: Vec<RouteService>,
+) -> Result<Vec<RouteService>, Error> {
+    let first = preferred(ctx, manager, provider)?;
+    let rest = route
+        .into_iter()
+        .filter(|entry| !first.iter().any(|kept| kept.service == entry.service));
+    let rest: Vec<RouteService> = rest.collect();
+    Ok(first.into_iter().chain(rest).collect())
 }
 
 pub(crate) fn remove_route(ctx: &ExecCtx, provider: String) -> Result<(), Error> {

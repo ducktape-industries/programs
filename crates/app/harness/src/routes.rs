@@ -143,6 +143,7 @@ pub(crate) fn pick(
         Some(placed) => placed.seat,
         None if PLACING.has(ctx, &thread.id) => return Ok(Picked::Placing),
         None if !passed.is_empty() => Seat::Unplaced,
+        None if preferred_serves(ctx, thread, reach, manager)? => Seat::Unplaced,
         None => {
             PLACING.insert(ctx, &thread.id);
             return Ok(Picked::Place(spec(ctx, thread.id, &reach.provider)?));
@@ -346,6 +347,23 @@ pub(crate) fn released(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     settle(ctx, thread, Ended::Released).map(|_| ())
 }
 
+fn preferred_serves(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    reach: &Reach,
+    manager: AccountNumber,
+) -> Result<bool, Error> {
+    for entry in crate::providers::preferred(ctx, manager, &reach.provider)? {
+        let listed = [entry.service.as_str()];
+        let refused = crate::providers::refused_to(ctx, listed, thread.agent, manager)?;
+        let open = refused.is_none();
+        if open && serves(ctx, &entry.service)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn pass_over(ctx: &ExecCtx, thread: u64) -> Result<Option<String>, Error> {
     let Some(pick) = PICKS.get(ctx, &thread)? else {
         return Ok(None);
@@ -356,11 +374,22 @@ pub(crate) fn pass_over(ctx: &ExecCtx, thread: u64) -> Result<Option<String>, Er
     let Some(route) = PROVIDER_ROUTES.get(ctx, &lane.provider)? else {
         return Ok(None);
     };
+    let agent = THREADS.get(ctx, &thread)?.map(|row| row.agent);
+    let running = match agent {
+        Some(agent) => crate::agents::running(ctx, agent)?,
+        None => None,
+    };
+    let services = match running {
+        Some(agent) => {
+            crate::providers::reached_by(ctx, agent.manager, &lane.provider, route.services)?
+        }
+        None => route.services,
+    };
     let mut passed = PASSED.get(ctx, &thread)?.unwrap_or_default();
     if !passed.contains(&pick.service) {
         passed.push(pick.service.clone());
     }
-    for entry in &route.services {
+    for entry in &services {
         let open = !passed.contains(&entry.service) && serves(ctx, &entry.service)?;
         if open {
             PASSED.put(ctx, &thread, &passed);

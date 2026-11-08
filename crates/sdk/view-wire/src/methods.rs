@@ -1505,6 +1505,81 @@ pub struct LinkContent {
     pub body: Vec<u8>,
     pub next: Option<u64>,
 }
+/// One ask of the model accounts the connected node serves (core `/v1/model/accounts`), signed
+/// by the person's key: a secret goes as text, and the host seals it to the node.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum ModelAccountsAsk {
+    Held {
+        after: Option<String>,
+        limit: Option<u32>,
+    },
+    BeginLogin {
+        plan: ModelPlan,
+        name: String,
+        service: String,
+    },
+    FinishLogin {
+        login: String,
+        pasted: String,
+    },
+    AddKey {
+        name: String,
+        service: String,
+        key: String,
+    },
+    Remove {
+        name: String,
+    },
+    MembersAdd {
+        add: bool,
+    },
+}
+/// The subscription a browser login signs in to.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum ModelPlan {
+    Claude,
+    ChatGpt,
+}
+/// An account the node serves, never its secret: whose it is (`None`, the node operator's) and
+/// whether it has to sign in again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ModelAccount {
+    pub name: String,
+    pub service: String,
+    pub kind: String,
+    pub owner: Option<u64>,
+    pub needs_login: bool,
+}
+/// What the node answered a [`ModelAccountsAsk`]. `Held` names the asker as a member (`None`:
+/// the node's operator) and whether members may add accounts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum ModelAccountsAnswer {
+    Held {
+        accounts: Vec<ModelAccount>,
+        next: Option<String>,
+        member: Option<u64>,
+        members_add: bool,
+    },
+    Begun {
+        login: String,
+        url: String,
+    },
+    Added {
+        name: String,
+    },
+    Removed {
+        name: String,
+    },
+    MembersAdd {
+        add: bool,
+    },
+}
 methods! {
     also: [
         "program.query",
@@ -1779,6 +1854,9 @@ methods! {
     /// `op.catalog_put`: the named apps' code put from the node's archive, a blobs put the
     /// reader's key signs as `op.put`'s; answered once the blobs program holds it.
     OpCatalogPut, "op.catalog_put", catalog::CatalogPut, ();
+    /// `op.model_accounts`: one ask of the connected node's model accounts, signed by the
+    /// person's key; the node's refusal passes on as it came.
+    OpModelAccounts, "op.model_accounts", ModelAccountsAsk, ModelAccountsAnswer;
     FileRelease, "file.release", Vec<u64>, ();
     FileSave, "file.save", SaveFile, bool;
     ClipboardFiles, "clipboard.files", (), Pasted;

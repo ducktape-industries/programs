@@ -3640,6 +3640,11 @@
               61,
               "SetExtensions",
               "Op__SetExtensions"
+            ],
+            [
+              62,
+              "PreferServices",
+              "Op__PreferServices"
             ]
           ]
         }
@@ -3993,6 +3998,25 @@
               [
                 "place",
                 "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PreferServices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "services",
+                "Vec<RouteService>"
               ]
             ]
           }
@@ -6869,6 +6893,11 @@
               74,
               "Inherited",
               "Query__Inherited"
+            ],
+            [
+              75,
+              "Preferred",
+              "Query__Preferred"
             ]
           ]
         }
@@ -7502,6 +7531,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Preferred",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "manager",
+                "u64"
+              ],
+              [
+                "provider",
+                "String"
               ]
             ]
           }
@@ -8484,6 +8532,11 @@
               62,
               "Inherited",
               "Reply__Inherited"
+            ],
+            [
+              63,
+              "Preferred",
+              "Reply__Preferred"
             ]
           ]
         }
@@ -8832,6 +8885,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PostedWork>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Preferred",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<RouteService>"
             ]
           }
         }
@@ -10388,6 +10453,10 @@
               [
                 "provider-route/",
                 "KeptRoute"
+              ],
+              [
+                "preferred-services/",
+                "Vec<RouteService>"
               ],
               [
                 "provider-window/",

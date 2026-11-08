@@ -30,6 +30,9 @@ pub const CONVERSATIONS: Map<AccountNumber, Owned<Conversations>> = Map::new("co
 pub const PROVIDER_ROUTES: Map<String, Owned<KeptRoute>> = Map::new("provider-route/");
 pub const MANAGED_SERVICES: Set<String> = Set::new("managed-service/");
 pub const SHARED_SERVICES: Set<(String, AccountNumber)> = Set::new("shared-service/");
+// the services a manager's own agents try first for a provider, written by that manager alone
+pub const PREFERRED_SERVICES: Map<(AccountNumber, String), Vec<crate::RouteService>> =
+    Map::new("preferred-services/");
 // the context window a turn learned for a provider's model: any agent's turn writes it, so it lives
 // beside the owned route
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
@@ -479,6 +482,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
         PROVIDER_WINDOWS.key(&()),
         MANAGED_SERVICES.key(&()),
         SHARED_SERVICES.key(&()),
+        PREFERRED_SERVICES.key(&()),
         PROVIDER_MODELS.key(&()),
         GATEWAYS.key(&()),
     ];
@@ -497,6 +501,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACTIVITY_PLACES.table(),
     CONVERSATIONS.table(),
     PROVIDER_ROUTES.table(),
+    PREFERRED_SERVICES.table(),
     PROVIDER_WINDOWS.table(),
     PROVIDER_MODELS.table(),
     GATEWAYS.table(),

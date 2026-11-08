@@ -3250,6 +3250,118 @@
     }
   },
   {
+    "kind": "op.model_accounts",
+    "reply": {
+      "Held": {
+        "accounts": [
+          {
+            "kind": "grant",
+            "name": "claude-31-1",
+            "needs_login": true,
+            "owner": 31,
+            "service": "anthropic.31"
+          }
+        ],
+        "member": 31,
+        "members_add": true,
+        "next": null
+      }
+    },
+    "request": {
+      "Held": {
+        "after": "claude-15-1",
+        "limit": 20
+      }
+    }
+  },
+  {
+    "kind": "op.model_accounts",
+    "reply": {
+      "Begun": {
+        "login": "l",
+        "url": "https://claude.ai/oauth/authorize"
+      }
+    },
+    "request": {
+      "BeginLogin": {
+        "name": "claude-31-1",
+        "plan": "Claude",
+        "service": "anthropic.31"
+      }
+    }
+  },
+  {
+    "kind": "op.model_accounts",
+    "reply": {
+      "Begun": {
+        "login": "m",
+        "url": "https://auth.openai.com/oauth/authorize"
+      }
+    },
+    "request": {
+      "BeginLogin": {
+        "name": "chatgpt-31-1",
+        "plan": "ChatGpt",
+        "service": "openai"
+      }
+    }
+  },
+  {
+    "kind": "op.model_accounts",
+    "reply": {
+      "Added": {
+        "name": "claude-31-1"
+      }
+    },
+    "request": {
+      "FinishLogin": {
+        "login": "l",
+        "pasted": "code#state"
+      }
+    }
+  },
+  {
+    "kind": "op.model_accounts",
+    "reply": {
+      "Added": {
+        "name": "anthropic-key-31-1"
+      }
+    },
+    "request": {
+      "AddKey": {
+        "key": "sk-ant",
+        "name": "anthropic-key-31-1",
+        "service": "anthropic.31"
+      }
+    }
+  },
+  {
+    "kind": "op.model_accounts",
+    "reply": {
+      "Removed": {
+        "name": "claude-31-1"
+      }
+    },
+    "request": {
+      "Remove": {
+        "name": "claude-31-1"
+      }
+    }
+  },
+  {
+    "kind": "op.model_accounts",
+    "reply": {
+      "MembersAdd": {
+        "add": true
+      }
+    },
+    "request": {
+      "MembersAdd": {
+        "add": true
+      }
+    }
+  },
+  {
     "kind": "chain.slow_blocks",
     "reply": {
       "block_time_ms": 0,

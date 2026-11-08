@@ -289,6 +289,11 @@ mod op {
             description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before; an empty list tells no one. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
         )]
         SetExtensions { extensions: Vec<Extension> },
+        #[tool_op(description = "Name the services, in order and each with the wire it speaks, that the agents you manage try first for a provider, ahead of its route (SetRoute); an empty list clears them. It reaches only the sender's own agents, so anyone may; a service kept for another's agents (ServeManaged) still refuses them.", example = examples::prefer_services)]
+        PreferServices {
+            provider: String,
+            services: Vec<RouteService>,
+        },
     }
 }
 pub use op::Op;
@@ -1695,6 +1700,13 @@ pub enum Query {
         description = "The last frame a conversation inherited from the one it forked (ForkThread): its own frames come after it. 0 for one that inherited none. Anyone may."
     )]
     Inherited { thread: u64 },
+    #[ask(Reply::Preferred(Vec<RouteService>))]
+    #[reads(state::PREFERRED_SERVICES)]
+    #[tool_query(description = "The services a manager's agents try first for a provider, ahead of its route (PreferServices), in order; empty when it names none.", example = examples::preferred)]
+    Preferred {
+        manager: AccountNumber,
+        provider: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1755,6 +1767,7 @@ pub enum Reply {
     UsageByAgent(UsageByAgent),
     Extensions(Vec<Extension>),
     Inherited(u64),
+    Preferred(Vec<RouteService>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2017,6 +2030,16 @@ pub fn describe(op: &Op) -> describe::Description {
             };
             (title, vec![field("service", Value::text(service))])
         }
+        Op::PreferServices { provider, services } => (
+            format!(
+                "Have your agents try {} services first for provider {provider}",
+                services.len()
+            ),
+            vec![
+                field("provider", Value::text(provider)),
+                field("services", Value::count(services.len() as u64)),
+            ],
+        ),
         Op::ShareService { service, accounts } => (
             format!("Share service {service} with {} accounts", accounts.len()),
             vec![
@@ -2131,6 +2154,7 @@ fn op_variants_only_append() {
             "Ask",
             "RetireLight",
             "SetExtensions",
+            "PreferServices",
         ]
     );
 }
@@ -2215,6 +2239,7 @@ fn query_variants_only_append() {
             "AllFinalErrors",
             "Extensions",
             "Inherited",
+            "Preferred",
         ]
     );
 }

@@ -152,6 +152,9 @@ impl Program for Harness {
                     .get(ctx, &thread)?
                     .unwrap_or(0),
             )),
+            Query::Preferred { manager, provider } => Ok(Reply::Preferred(
+                crate::providers::preferred(ctx, manager, &provider)?,
+            )),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),
@@ -346,6 +349,9 @@ impl Awaiting for Harness {
             } => crate::providers::serve_managed(&ctx, service, managed_only),
             Op::ShareService { service, accounts } => {
                 crate::providers::share_service(&ctx, service, accounts)
+            }
+            Op::PreferServices { provider, services } => {
+                crate::providers::prefer_services(&ctx, provider, services)
             }
             Op::SetContext { root } => crate::network_context::set(&ctx, root),
             Op::SetGateway {

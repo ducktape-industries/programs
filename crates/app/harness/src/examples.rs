@@ -246,6 +246,23 @@ pub(crate) fn serve_managed() -> Op {
     }
 }
 
+pub(crate) fn prefer_services() -> Op {
+    Op::PreferServices {
+        provider: "anthropic".into(),
+        services: vec![crate::RouteService {
+            service: "anthropic.31".into(),
+            wire: Wire::Harness,
+        }],
+    }
+}
+
+pub(crate) fn preferred() -> Query {
+    Query::Preferred {
+        manager: 31,
+        provider: "anthropic".into(),
+    }
+}
+
 pub(crate) fn share_service() -> Op {
     Op::ShareService {
         service: "relay-eddy".into(),
