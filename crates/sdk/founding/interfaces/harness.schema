@@ -2289,6 +2289,25 @@
       }
     ],
     [
+      "Extension",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "FinalError",
       {
         "struct": {
@@ -3616,6 +3635,11 @@
               60,
               "RetireLight",
               "Op__RetireLight"
+            ],
+            [
+              61,
+              "SetExtensions",
+              "Op__SetExtensions"
             ]
           ]
         }
@@ -4193,6 +4217,21 @@
               [
                 "root",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetExtensions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "extensions",
+                "Vec<Extension>"
               ]
             ]
           }
@@ -6820,6 +6859,16 @@
               72,
               "AllFinalErrors",
               "Query__AllFinalErrors"
+            ],
+            [
+              73,
+              "Extensions",
+              "Query__Extensions"
+            ],
+            [
+              74,
+              "Inherited",
+              "Query__Inherited"
             ]
           ]
         }
@@ -7179,6 +7228,14 @@
       }
     ],
     [
+      "Query__Extensions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__FinalErrors",
       {
         "struct": {
@@ -7271,6 +7328,21 @@
     ],
     [
       "Query__Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Inherited",
       {
         "struct": {
           "fields": {
@@ -8402,6 +8474,16 @@
               60,
               "UsageByAgent",
               "Reply__UsageByAgent"
+            ],
+            [
+              61,
+              "Extensions",
+              "Reply__Extensions"
+            ],
+            [
+              62,
+              "Inherited",
+              "Reply__Inherited"
             ]
           ]
         }
@@ -8588,6 +8670,18 @@
       }
     ],
     [
+      "Reply__Extensions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Extension>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__FinalErrors",
       {
         "struct": {
@@ -8642,6 +8736,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Body>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Inherited",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -10294,6 +10400,10 @@
               [
                 "gateway/",
                 "Gateway"
+              ],
+              [
+                "extensions",
+                "Vec<Extension>"
               ],
               [
                 "sealed-answer/",
@@ -12401,6 +12511,19 @@
       {
         "sequence": {
           "elements": "Event",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Extension>",
+      {
+        "sequence": {
+          "elements": "Extension",
           "length_range": {
             "end": 4294967295,
             "start": 0

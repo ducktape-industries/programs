@@ -266,6 +266,7 @@ pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     if superseded && idle && !row.closed {
         row.closed = true;
         crate::sessions::closed(ctx, &row);
+        crate::extensions::settled(ctx, row.id)?;
         crate::routes::released(ctx, row.id)?;
         crate::unanswered::closing(ctx, id)?;
         crate::turns::let_go(ctx, &mut row)?;

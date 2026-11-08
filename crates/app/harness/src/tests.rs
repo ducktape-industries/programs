@@ -20,6 +20,7 @@ mod continued;
 mod conversations;
 mod deploy;
 mod depth;
+mod extensions;
 mod external;
 mod file_tools;
 mod files_diff;

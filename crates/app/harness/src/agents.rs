@@ -336,6 +336,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::conversations::vacate(ctx, &thread)?;
     thread.closed = true;
     crate::sessions::closed(ctx, &thread);
+    crate::extensions::settled(ctx, thread.id)?;
     crate::routes::released(ctx, thread.id)?;
     crate::unanswered::closing(ctx, id)?;
     crate::external::closing(ctx, &mut thread)?;
@@ -372,6 +373,7 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     };
     old.closed = true;
     crate::sessions::closed(ctx, &old);
+    crate::extensions::settled(ctx, old.id)?;
     crate::routes::released(ctx, old.id)?;
     if old.asking == crate::Asking::Idle {
         crate::turns::let_go(ctx, &mut old)?;

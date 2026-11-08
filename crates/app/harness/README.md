@@ -843,3 +843,19 @@ the turn's one-time key; a gateway that gave none (egress failed or expired) lea
 why, so every Ask ends in an answer. The usage the gateway names in the clear (`x-harness-usage`,
 model-wire `Usage` as JSON) goes into the conversation's tally there: Ask counts the turns it
 asks, and `Record` the `Turn` frames it is given. `Close` lets its sealed answer go.
+
+### Extensions: programs told as a conversation's frames settle
+
+`SetExtensions { extensions }` names the programs harness tells as a conversation's frames
+settle, replacing the list before: the validators' vote, or an account holding the name
+harness runs under (programs `Owner`), as for `SetContext`. Each extension is a program and its
+`deliver` prefix, the tag of its own op that takes a `Settled { thread }`. A conversation settles
+as it records a `Compaction` frame (the frames before its `base` are settled), as it closes, and
+as a closed one still records a frame (every frame is settled). Then harness schedules `deliver`
+followed by that `Settled` on the program for the next block, through the scheduler. The
+extension runs in its own frame then, reads the conversation's row (`Thread`) and its frames
+(`FramesFrom`); harness never waits on it, reads it or hears whether it was refused. A fork
+copies the frames of the conversation it forked, which settles as it is retired; `Inherited {
+thread }` names the last frame a conversation inherited (0 for none), so an extension reading a
+conversation's own frames starts after it.
+`Extensions` reads the list for anyone.

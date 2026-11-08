@@ -79,6 +79,7 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
         crate::state::LAST_TURNS.put(ctx, &thread.id, &frame.height);
     }
     crate::usage::recorded(ctx, thread, &frame)?;
+    crate::extensions::recorded(ctx, thread, &frame)?;
     FRAMES.put(ctx, &(thread.id, seq), &frame)?;
     Ok(())
 }
@@ -292,7 +293,7 @@ pub(crate) async fn request(
     ctx.call_raw(bound(ctx)?, abi::encode(&op)).await
 }
 
-pub(crate) const TURN_WAIT: u64 = 720;
+pub const TURN_WAIT: u64 = 720;
 
 async fn call_model(
     ctx: &Ctx,

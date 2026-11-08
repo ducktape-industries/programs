@@ -10,8 +10,8 @@ use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
 use crate::{
-    Body, Booking, CallRow, FinalError, Frame, Gateway, Partial, Place, ProviderModel, Sealed,
-    SealedAnswer, Tally, ThreadRow, WaitRow, Window,
+    Body, Booking, CallRow, Extension, FinalError, Frame, Gateway, Partial, Place, ProviderModel,
+    Sealed, SealedAnswer, Tally, ThreadRow, WaitRow, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -36,6 +36,7 @@ pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-w
 // the models a provider listed when last asked: anyone may ask, so it lives beside the owned route
 pub const PROVIDER_MODELS: Map<(String, String), ProviderModel> = Map::new("provider-model/");
 pub const GATEWAYS: Map<String, Gateway> = Map::new("gateway/");
+pub const EXTENSIONS: Item<Vec<Extension>> = Item::new("extensions");
 pub const SEALED_ANSWERS: Map<u64, SealedAnswer> = Map::new("sealed-answer/");
 pub const LAST: Map<AccountNumber, (Source, u64)> = Map::new("last/");
 pub const THREADS: Map<u64, ThreadRow> = Map::new("thread/");
@@ -499,6 +500,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PROVIDER_WINDOWS.table(),
     PROVIDER_MODELS.table(),
     GATEWAYS.table(),
+    EXTENSIONS.table(),
     SEALED_ANSWERS.table(),
     LAST.table(),
     THREADS.table(),

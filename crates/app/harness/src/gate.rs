@@ -83,6 +83,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::ShareService { .. }
         | Op::SetContext { .. }
         | Op::SetGateway { .. }
+        | Op::SetExtensions { .. }
         | Op::IndexUsage { .. }
         | Op::FillUsageHours { .. }
         | Op::FillUsageStats { .. }

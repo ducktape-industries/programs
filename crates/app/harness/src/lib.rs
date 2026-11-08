@@ -16,6 +16,7 @@ pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, T
 mod conversations;
 mod deploy;
 mod examples;
+mod extensions;
 mod external;
 mod failures;
 mod gate;
@@ -284,9 +285,14 @@ mod op {
             after: Option<Vec<u8>>,
             limit: u64,
         },
+        #[tool_op(
+            description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before; an empty list tells no one. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
+        )]
+        SetExtensions { extensions: Vec<Extension> },
     }
 }
 pub use op::Op;
+pub use turns::TURN_WAIT;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Place {
@@ -370,6 +376,18 @@ pub struct Gateway {
     pub service: String,
     pub key: [u8; 32],
     pub model: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Extension {
+    pub program: ::program::ProgramId,
+    pub deliver: Vec<u8>,
+}
+
+/// A conversation whose frames settled, as harness tells each extension: it compacted or closed.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Settled {
+    pub thread: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1665,6 +1683,18 @@ pub enum Query {
         description = "Every agent's conversations whose model asks go unanswered, by agent then conversation: the rows FinalErrors answers for one agent, a page at a time. Anyone may."
     )]
     AllFinalErrors { page: PageRequest },
+    #[ask(Reply::Extensions(Vec<Extension>))]
+    #[reads(state::EXTENSIONS)]
+    #[tool_query(
+        description = "The programs harness tells as a conversation's frames settle (SetExtensions), each with its deliver prefix."
+    )]
+    Extensions,
+    #[ask(Reply::Inherited(u64))]
+    #[reads(state::INHERITED_THROUGH)]
+    #[tool_query(
+        description = "The last frame a conversation inherited from the one it forked (ForkThread): its own frames come after it. 0 for one that inherited none. Anyone may."
+    )]
+    Inherited { thread: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1723,6 +1753,8 @@ pub enum Reply {
     Gateways(PageResponse<Gateway>),
     SealedAnswer(Option<SealedAnswer>),
     UsageByAgent(UsageByAgent),
+    Extensions(Vec<Extension>),
+    Inherited(u64),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1992,6 +2024,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("accounts", Value::count(accounts.len() as u64)),
             ],
         ),
+        Op::SetExtensions { extensions } => (
+            format!("Tell {} programs of each recorded frame", extensions.len()),
+            vec![field("extensions", Value::count(extensions.len() as u64))],
+        ),
         Op::SetContext { root } => (
             format!("Read the network's context from {root}"),
             vec![field("root", Value::text(root))],
@@ -2094,6 +2130,7 @@ fn op_variants_only_append() {
             "SetGateway",
             "Ask",
             "RetireLight",
+            "SetExtensions",
         ]
     );
 }
@@ -2176,6 +2213,8 @@ fn query_variants_only_append() {
             "SealedAnswer",
             "UsageByAgent",
             "AllFinalErrors",
+            "Extensions",
+            "Inherited",
         ]
     );
 }
