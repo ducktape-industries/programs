@@ -14,7 +14,9 @@ frame once it closed. `Settled` reads one page of them (harness `FramesFrom`, it
 from where its last read ended, keeps that mark, and books itself again while settled frames are
 left, so a long span is read a page at a time and nothing is read twice. A fork's first read
 starts after the frames it inherited (harness `Inherited`), which the conversation it forked was
-read for. Frames recorded before narrative was added are passed over. In each page:
+read for. Frames recorded before narrative was added are passed over: the first read of a
+conversation opened before then starts at its first frame since, found by bisecting the settled
+span with one-frame `FramesFrom` reads, so no page before it is read. In each page:
 
 - a `Turn` gives its public words, its text and the text of each `chat_post` it calls; reasoning
   and other tools' input are left out;

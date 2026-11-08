@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use store::{PageRequest, PageResponse};
 
 use crate::graph::{Rows, load, save};
-use crate::harvest::{MARK, Replayed, answered, asked_of, batch, public_words};
+use crate::harvest::{ACTIVATED, MARK, Replayed, answered, asked_of, batch, public_words};
 use crate::{Entry, Narrative, Op, Work};
 
 const AGENT: u64 = 21;
@@ -29,6 +29,7 @@ struct Harness {
     frames: Vec<Frame>,
     inherited: u64,
     read_from: Vec<u64>,
+    probed: Vec<u64>,
 }
 
 type Kept = Rc<RefCell<Harness>>;
@@ -164,6 +165,7 @@ fn kept(row: ThreadRow, frames: Vec<Frame>, inherited: u64) -> Kept {
         frames,
         inherited,
         read_from: Vec::new(),
+        probed: Vec::new(),
     }))
 }
 
@@ -178,13 +180,15 @@ fn seated(kept: &Kept) -> MockHost {
                 harness::Reply::Thread(Some(kept.row.clone()).filter(|row| row.id == thread))
             }
             harness::Query::Inherited { .. } => harness::Reply::Inherited(kept.inherited),
-            harness::Query::FramesFrom { from, .. } => {
-                kept.read_from.push(from);
+            harness::Query::FramesFrom { from, page, .. } => {
+                match page.limit {
+                    Some(_) => kept.probed.push(from),
+                    None => kept.read_from.push(from),
+                }
+                let after = kept.frames.iter().filter(|frame| frame.seq >= from);
                 harness::Reply::Frames(PageResponse {
-                    items: kept
-                        .frames
-                        .iter()
-                        .filter(|frame| frame.seq >= from)
+                    items: after
+                        .take(page.limit.unwrap_or(u64::MAX) as usize)
                         .cloned()
                         .collect(),
                     next: None,
@@ -522,4 +526,44 @@ fn the_reply_a_turn_stream_ends_in_is_its_answer() {
         body: model_wire::sse(&opened).into_bytes(),
     };
     assert!(crate::asking::read(&cut).is_err());
+}
+
+#[test]
+fn a_conversation_opened_before_activation_is_first_read_from_its_first_frame_since() {
+    let frames: Vec<Frame> = (1..=40)
+        .filter(|seq| seq % 3 != 0)
+        .map(|seq| turn_frame(seq, "words"))
+        .collect();
+    let mut closed = row(40);
+    closed.closed = true;
+    let kept = kept(closed, frames, 0);
+    let host = seated(&kept);
+    ACTIVATED.put(&host.exec(env()), &29);
+    settle(&host);
+    assert_eq!(
+        kept.borrow().read_from,
+        [29],
+        "no page before activation is read"
+    );
+    let probes = kept.borrow().probed.len();
+    let bound = (40f64).log2().ceil() as usize + 1;
+    assert!(
+        probes <= bound,
+        "{probes} probes, more than the log of the span"
+    );
+    assert_eq!(mark(&host), Some(41));
+}
+
+#[test]
+fn a_conversation_opened_since_activation_is_read_from_its_start() {
+    let frames = (1..=5).map(|seq| turn_frame(seq, "words")).collect();
+    let mut closed = row(5);
+    closed.closed = true;
+    closed.opened = 30;
+    let kept = kept(closed, frames, 0);
+    let host = seated(&kept);
+    ACTIVATED.put(&host.exec(env()), &29);
+    settle(&host);
+    assert_eq!(kept.borrow().read_from, [1]);
+    assert!(kept.borrow().probed.is_empty(), "nothing to look for");
 }

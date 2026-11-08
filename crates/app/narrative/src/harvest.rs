@@ -56,14 +56,16 @@ fn thread_row(ctx: &QueryCtx, thread: u64) -> Result<Option<ThreadRow>, Error> {
     }
 }
 
-fn frames_from(ctx: &QueryCtx, thread: u64, from: u64) -> Result<PageResponse<Frame>, Error> {
+fn frames_from(
+    ctx: &QueryCtx,
+    thread: u64,
+    from: u64,
+    limit: Option<u64>,
+) -> Result<PageResponse<Frame>, Error> {
     let asked = harness::Query::FramesFrom {
         thread,
         from,
-        page: PageRequest {
-            after: None,
-            limit: None,
-        },
+        page: PageRequest { after: None, limit },
     };
     match ctx.query::<harness::Query, harness::Reply>(harness::PROGRAM, &asked)? {
         harness::Reply::Frames(frames) => Ok(frames),
@@ -77,6 +79,24 @@ fn inherited(ctx: &QueryCtx, thread: u64) -> Result<u64, Error> {
         harness::Reply::Inherited(through) => Ok(through),
         other => Err(unexpected_reply(harness::PROGRAM, "Inherited", &other)),
     }
+}
+
+fn first_unread(ctx: &QueryCtx, row: &ThreadRow, upto: u64) -> Result<u64, Error> {
+    let start = inherited(ctx, row.id)? + 1;
+    let activated = ACTIVATED.get(ctx)?.unwrap_or(0);
+    if row.opened >= activated {
+        return Ok(start);
+    }
+    let (mut low, mut high) = (start, upto);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let probe = frames_from(ctx, row.id, middle, Some(1))?;
+        match probe.items.first() {
+            Some(frame) if frame.seq < high && frame.height < activated => low = frame.seq + 1,
+            _ => high = middle,
+        }
+    }
+    Ok(low)
 }
 
 fn is_person(ctx: &QueryCtx, author: &Principal, agent: u64) -> Result<bool, Error> {
@@ -166,12 +186,12 @@ pub(crate) async fn settled(ctx: &Ctx, settled: Settled) -> Result<(), Error> {
     let upto = settled_before(&row);
     let from = match MARK.get(ctx, &thread)? {
         Some(mark) => mark,
-        None => inherited(ctx, thread)? + 1,
+        None => first_unread(ctx, &row, upto)?,
     };
     if from >= upto {
         return Ok(());
     }
-    let page = frames_from(ctx, thread, from)?;
+    let page = frames_from(ctx, thread, from, None)?;
     let read: Vec<Frame> = page
         .items
         .into_iter()
