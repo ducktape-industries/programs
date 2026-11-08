@@ -25,7 +25,6 @@ serde_json = { workspace = true }
 files = { path = "../files" }
 serde = { workspace = true }
 text-reads = { path = "../../lib/text-reads" }
-ducklink = { path = "../../sdk/ducklink" }
 gitcore = { path = "../../lib/gitcore" }
 # `#[derive(program::Ask)]` on `Query`: which tables each question reads
 store = { path = "../../sdk/store" }

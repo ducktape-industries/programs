@@ -11,7 +11,6 @@ publish = false
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 # `link`: access's own list, set beside a policy while programs' Roles still binds access
-abi.workspace = true
 access = { path = "../../system/access" }
 program = { path = "../program" }
 programs = { path = "../../system/programs" }

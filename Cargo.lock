@@ -2286,7 +2286,6 @@ dependencies = [
  "borsh",
  "criterion",
  "describe",
- "ducklink",
  "files",
  "gitcore",
  "ownership",
@@ -4289,7 +4288,6 @@ dependencies = [
 name = "policy-view"
 version = "0.1.0"
 dependencies = [
- "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=eb9af7072a051320626cd09f1462359231d8b514)",
  "access",
  "chat",
  "egress",
@@ -5096,7 +5094,6 @@ dependencies = [
 name = "secrets"
 version = "0.1.0"
 dependencies = [
- "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=eb9af7072a051320626cd09f1462359231d8b514)",
  "borsh",
  "describe",
  "program",
@@ -6370,7 +6367,6 @@ dependencies = [
  "program",
  "programs",
  "scheduler",
- "serde_json",
  "store",
  "valset",
 ]

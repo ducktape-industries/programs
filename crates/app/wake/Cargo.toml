@@ -21,7 +21,6 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-serde_json = { workspace = true }
 # where an end is told
 attribution = { path = "../attribution" }
 # what a forge, files, program or place wake reads and hears
