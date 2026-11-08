@@ -154,11 +154,23 @@ pub(crate) fn read(response: &http::Response) -> Result<Answer, String> {
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
-                return Ok(Answer { text });
+                return Ok(Answer {
+                    text: unfenced(&text),
+                });
             }
             Ok(Event::Failed(failure)) => return Err(failure.message),
             _ => continue,
         }
     }
     Err("the model's stream ended without its reply".to_owned())
+}
+
+fn unfenced(text: &str) -> String {
+    let trimmed = text.trim();
+    let inner = trimmed
+        .strip_prefix("```")
+        .and_then(|rest| rest.strip_suffix("```"))
+        .and_then(|rest| rest.split_once('\n'))
+        .map(|(_, body)| body.trim());
+    inner.unwrap_or(trimmed).to_owned()
 }

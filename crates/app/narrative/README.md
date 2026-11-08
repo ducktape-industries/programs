@@ -36,7 +36,8 @@ A job renders its request with the library's own driver (`harvest::run`,
 `consolidate::auto_step`) and asks the model the conversation itself runs on: harness
 `ThreadCard` names the model and `Route` the service and account, and the request goes through
 egress as a harness-wire `POST /turn`, the library's system text, output schema and input as one
-user message, its answer taken whole. The driver then runs again over the answer on the graph as
+user message, its answer taken whole (out of one enclosing code fence, since the wire carries no
+output schema to hold the model to bare JSON). The driver then runs again over the answer on the graph as
 it stands: it applies only if that graph renders the same request, so an answer never lands on
 a graph it was not asked of. When the library asks again (its harvest retries an answer that does
 not parse), the model is asked afresh, a second request through egress, and the job keeps its

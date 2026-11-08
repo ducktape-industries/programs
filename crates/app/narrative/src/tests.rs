@@ -567,3 +567,33 @@ fn a_conversation_opened_since_activation_is_read_from_its_start() {
     assert_eq!(kept.borrow().read_from, [1]);
     assert!(kept.borrow().probed.is_empty(), "nothing to look for");
 }
+
+#[test]
+fn a_reply_fenced_as_a_code_block_is_read_as_what_it_fences() {
+    let fenced = "```json\n{\"distillants\":[],\"episodes\":[]}\n```";
+    let reply = Event::Reply(Answered {
+        model: "m".into(),
+        lane: Lane::of("anthropic", "m"),
+        said: vec![Block::Text {
+            text: fenced.into(),
+            citations: Vec::new(),
+        }],
+        stop: Stop::EndTurn,
+        usage: Usage::default(),
+        prompt: None,
+        context: None,
+        stop_details: None,
+    });
+    let response = http::Response {
+        status: 200,
+        headers: Vec::new(),
+        body: model_wire::sse(&reply).into_bytes(),
+    };
+    let answer = crate::asking::read(&response).expect("a reply");
+    assert_eq!(answer.text, "{\"distillants\":[],\"episodes\":[]}");
+    assert!(harvest::parse_ops(&answer.text).is_ok());
+    assert!(
+        harvest::parse_ops(fenced).is_err(),
+        "the library reads raw JSON only"
+    );
+}
