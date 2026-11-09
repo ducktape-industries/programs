@@ -403,6 +403,8 @@ pub enum Op {
     UnjoinUninvolved { since: u64, until: u64, limit: u64 },
     #[tool_op(description = "Take back the seats JoinEveryone gave user accounts that hold no key (identity's revoked users) in rooms open to every poster and not archived: each such seat taken in a block since..=until, the room's owner's left. Its first run is the validators' vote's or chat's name holder's and fixes since and until; it then walks on by itself from chat's own cursor, a run a block, until the last, which marks it done: a run after that does nothing. Returns whether the walk goes on.", returns = bool, example = examples::unjoin_revoked)]
     UnjoinRevoked { since: u64, until: u64, limit: u64 },
+    #[tool_op(description = "Take an ask put to you off your open asks without replying in its thread: the ask at seq in channel_id is no longer open for you, so Asks leaves it out; nothing is posted and Answered notes nothing. A message chat does not hold is refused; an ask not open for you is left as it is. Any account may, for itself.", example = examples::dismiss_ask)]
+    DismissAsk { channel_id: String, seq: u64 },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -758,7 +760,7 @@ pub enum Query {
         state::CHANNELS,
         state::MEMBERS
     )]
-    #[tool_query(description = "The asks still open for account, one place per asking thread, the thread waiting longest first, a page at a time. An ask is open for an account it names, in a room that account may post in, from when it is posted, or edited to name them, until they reply in its thread with anything but an ask back to its asker; reading it leaves it open. Each place holds its thread's root, the open asks put to account there, since the time the oldest was put, and rows the thread's newest rows replies after that one. A room its reader may not read, or account may not post in (archived, or members only and account unseated), is left out.", example = examples::asks)]
+    #[tool_query(description = "The asks still open for account, one place per asking thread, the thread waiting longest first, a page at a time. An ask is open for an account it names, in a room that account may post in, from when it is posted, or edited to name them, until they reply in its thread with anything but an ask back to its asker, or dismiss it (DismissAsk); reading it leaves it open. Each place holds its thread's root, the open asks put to account there, since the time the oldest was put, and rows the thread's newest rows replies after that one. A room its reader may not read, or account may not post in (archived, or members only and account unseated), is left out.", example = examples::asks)]
     Asks {
         account: AccountNumber,
         rows: u32,
@@ -1523,6 +1525,7 @@ fn op_variants_only_append() {
             "JoinEveryone",
             "UnjoinUninvolved",
             "UnjoinRevoked",
+            "DismissAsk",
         ]
     );
 }

@@ -417,9 +417,11 @@ pub(crate) fn card_body(
                     .text_color(theme.muted)
                     .child(words::your_answer(&worded))
             }))
-            .children((desk.refused.get(&stack.key())).map(|said| {
-                note(words::not_sent(said), theme, ladder).id(format!("{card_key}-not-sent"))
-            }))
+            .children(
+                (desk.refused.get(&stack.key())).map(|said| {
+                    note(said.clone(), theme, ladder).id(format!("{card_key}-not-sent"))
+                }),
+            )
             .children(thread(desk, stack, card, &card_key, cx, theme, ladder)),
     )
 }
@@ -662,6 +664,7 @@ pub(crate) fn answer_bar(
                 row.child(open_thread(stack, card, key, cx, theme, ladder))
             })
             .child(div().flex_1())
+            .child(dismiss(desk, stack, key, cx, theme, ladder))
             .child(later(key, cx, theme, ladder))
             .child(send(desk, stack, key, cx, theme, ladder));
         return Some(
@@ -782,6 +785,7 @@ pub(crate) fn turn_bar(
                     .text_color(theme.muted)
                     .child(words::answered_of(desk.answers_ready(stack), asks)),
             )
+            .child(dismiss(desk, stack, key, cx, theme, ladder))
             .child(later)
             .child(verb),
     )
@@ -798,6 +802,29 @@ fn later(
         cx.notify();
     });
     button(format!("{key}-later"), words::LATER, ladder, theme, later).kind(design::Kind::Quiet)
+}
+
+fn dismiss(
+    desk: &Inbox,
+    stack: &Stack,
+    key: &str,
+    cx: &mut Context<Inbox>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> view::design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
+    let dismiss = cx.listener(|desk, _: &ClickEvent, _, cx| {
+        desk.dismiss_desk_card(cx);
+        cx.notify();
+    });
+    button(
+        format!("{key}-dismiss"),
+        words::DISMISS,
+        ladder,
+        theme,
+        dismiss,
+    )
+    .kind(design::Kind::Quiet)
+    .enabled(!desk.sending.contains(&stack.key()))
 }
 
 fn send(

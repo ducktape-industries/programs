@@ -809,3 +809,70 @@ fn a_page_whose_answers_are_all_out_of_reach_still_offers_the_next() {
     cx.run_until_parked();
     assert!(cx.has_text("Your answer: 128 MB"), "{:?}", cx.texts());
 }
+
+fn dismissed(cx: &TestAppContext) -> Vec<(String, u64)> {
+    (cx.host().requests::<Submit<chat::Chat>>().into_iter())
+        .filter_map(|op| match op {
+            Op::DismissAsk { channel_id, seq } => Some((channel_id, seq)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn cards_shown(view: &Entity<Inbox>) -> Option<Vec<u64>> {
+    view.read(|desk| {
+        (desk.selected_stack()).map(|stack| stack.cards.iter().map(|card| card.seq).collect())
+    })
+}
+
+#[test]
+fn dismiss_takes_the_open_card_off_the_desk_without_a_reply() {
+    let mut place = ask_place();
+    place.asks.push(second_ask(8));
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-dismiss");
+    cx.run_until_parked();
+    assert_eq!(dismissed(&cx), [("general".to_owned(), 3)]);
+    assert_eq!(cards_shown(&view), Some(vec![4]));
+    view.read(|desk| assert!(desk.card_open));
+    cx.simulate_click("desk-general-3-dismiss");
+    cx.run_until_parked();
+    assert_eq!(
+        dismissed(&cx),
+        [("general".to_owned(), 3), ("general".to_owned(), 4)]
+    );
+    view.read(|desk| {
+        assert!(desk.stacks.is_empty());
+        assert!(!desk.card_open);
+        assert!(desk.sending.is_empty());
+    });
+    assert!(
+        posted_in_thread(&cx).is_empty(),
+        "a dismissal posts nothing"
+    );
+}
+
+#[test]
+fn a_refused_dismissal_keeps_the_card_with_the_reason() {
+    let (mut cx, view) = waiting_on(vec![ask_place()]);
+    cx.host()
+        .refuse::<Submit<chat::Chat>>("unauthorized", "not a member");
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-dismiss");
+    cx.run_until_parked();
+    assert_eq!(cards_shown(&view), Some(vec![3]));
+    view.read(|desk| {
+        assert!(desk.card_open);
+        assert!(desk.sending.is_empty());
+    });
+    let note = cx.find("desk-general-3-card-3-not-sent");
+    assert!(note.is_some(), "{:?}", cx.texts());
+    assert!(
+        (cx.texts().iter()).any(|text| text.starts_with("Not dismissed")),
+        "{:?}",
+        cx.texts()
+    );
+}

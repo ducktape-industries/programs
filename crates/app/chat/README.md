@@ -407,7 +407,7 @@ room details offer the reader's own choice, then a row for each active agent the
 ## Asks
 
 An ask is a question put to accounts (`chat::asking`): open, or with two to four options, one of them
-perhaps the default its asker goes on with. It is an ordinary message, and chat has no ask op.
+perhaps the default its asker goes on with. It is an ordinary message; the one op on asks is `DismissAsk`.
 An open ask names no options and draws no italic line; options with no bold label have no default. `asking::blocks` writes it in blocks every reader already shows: a first line that mentions whom
 it asks, the question in bold and `#ask`; one numbered line per option (`N. label`, then
 ` — detail` when it has one), the default's label alone in bold; and an italic line saying what goes
@@ -426,7 +426,9 @@ the time its oldest open ask was put, `ASK_THREADS` and `WAITING_SINCE`, all wri
 posts, edits or deletes a message). An ask is open for an account it names, in a room that account
 may post in, from when it is posted, or edited to name them, until they reply in its thread with
 anything but a notice or an ask back to its asker: one reply answers every ask of theirs in the
-thread. An ask in a reply belongs to its root's thread. Reading it leaves it open; deleting it, or
+thread. `DismissAsk { channel_id, seq }`, any account's for itself, closes one ask open for its
+sender without a reply: nothing is posted and `ANSWERS` notes nothing; a message chat does not
+hold is refused, and an ask not open for the sender is left as it is. An ask in a reply belongs to its root's thread. Reading it leaves it open; deleting it, or
 editing them or `#ask` out of it, closes it. `Query::Asks { account, rows, page }` answers one
 `AskPlace { channel_id, thread, root, asks, since, rows }` per asking thread, the one waiting
 longest first, a page at a time read straight off `WAITING_SINCE`: `asks` the open asks put to

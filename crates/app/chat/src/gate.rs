@@ -68,6 +68,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::FillAnswered { .. }
         | Op::SetRoomNames { .. }
         | Op::SaveMessage { .. }
+        | Op::DismissAsk { .. }
         | Op::Join { .. }
         | Op::CreateChannelInviting { .. }
         | Op::JoinEveryone { .. }

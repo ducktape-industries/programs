@@ -36,6 +36,7 @@ pub(crate) const ANSWER_FIELD: &str = "Answer in your own words, or ask back";
 pub(crate) const KEEP: &str = "Keep";
 pub(crate) const ANSWER_OR_ASK: &str = "Answer or ask";
 pub(crate) const LATER: &str = "Later";
+pub(crate) const DISMISS: &str = "Dismiss";
 pub(crate) const NEXT: &str = "Next";
 pub(crate) const PREVIOUS_ASK: &str = "Previous ask";
 pub(crate) const NEXT_ASK: &str = "Next ask";
@@ -46,6 +47,10 @@ pub(crate) const SEALED_ANSWER: &str =
 
 pub(crate) fn not_sent(said: &str) -> String {
     format!("Not sent: {said}")
+}
+
+pub(crate) fn not_dismissed(said: &str) -> String {
+    format!("Not dismissed: {said}")
 }
 
 pub(crate) fn account(number: u64) -> String {

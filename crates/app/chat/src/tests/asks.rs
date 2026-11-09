@@ -486,3 +486,39 @@ fn an_ask_waits_only_where_its_addressee_may_answer() {
     chat.ok(&ADA, archive(false));
     assert_eq!(waiting(&chat, 2), [(1, 1, 1)]);
 }
+
+fn dismiss(seq: u64) -> Op {
+    Op::DismissAsk {
+        channel_id: "general".into(),
+        seq,
+    }
+}
+
+#[test]
+fn a_dismissed_ask_leaves_only_its_dismissers_list_and_answers_nothing() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.post(
+        &ADA,
+        "ask",
+        "<@2> <@3> **Ship it?** #ask\n1. **yes**\n2. no",
+        None,
+    );
+    chat.post(&ADA, "docs", "<@2> **And the docs?** #ask", Some(1));
+    chat.ok(&BO, dismiss(1));
+    assert_eq!(waiting(&chat, 2), [(1, 2, 1)]);
+    assert_eq!(waiting(&chat, 3), [(1, 1, 1)]);
+    chat.ok(&BO, dismiss(1));
+    assert_eq!(waiting(&chat, 2), [(1, 2, 1)]);
+    chat.ok(&BO, dismiss(2));
+    assert_eq!(waiting(&chat, 2), NONE);
+    assert_eq!(waiting(&chat, 3), [(1, 1, 1)]);
+    let answered = Query::Answered {
+        account: 2,
+        page: PageRequest::every(),
+    };
+    let Reply::Answered(page) = chat.ask(answered) else {
+        panic!("Answered answers Answered");
+    };
+    assert!(page.items.is_empty(), "{:?}", page.items);
+    assert_eq!(chat.refused(&BO, dismiss(9)), "not_found");
+}

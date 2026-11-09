@@ -24,10 +24,11 @@ pub(crate) struct Stack {
     pub(crate) sealed: bool,
 }
 
-/// A post in an ask's thread on its way: the stack it answers, or the words it asks back.
+/// What the desk sent for a stack, on its way: its answers, words it asks back, or an ask dismissed.
 pub(crate) enum Sent {
     Answers(Stack),
     AskBack { stack: String, words: String },
+    Dismissal { stack: String, seq: u64 },
 }
 
 /// The post an ask answers, as short as its card shows it.
@@ -404,6 +405,34 @@ impl Inbox {
         self.card = 0;
     }
 
+    pub(crate) fn dismiss_desk_card(&mut self, cx: &mut Context<Self>) {
+        let Some(stack) = self.selected_stack().cloned() else {
+            return;
+        };
+        let Some(card) = stack.cards.get(self.card) else {
+            return;
+        };
+        let key = stack.key();
+        if self.sending.contains(&key) {
+            return;
+        }
+        self.sending.insert(key.clone());
+        self.refused.remove(&key);
+        let op = chat::Op::DismissAsk {
+            channel_id: stack.room.clone(),
+            seq: card.seq,
+        };
+        let sent = Sent::Dismissal {
+            stack: key,
+            seq: card.seq,
+        };
+        let submit = cx.host().ask::<Submit<chat::Chat>>(op);
+        cx.land(submit, move |desk, result, cx| {
+            desk.landed(sent, design::failure(&result), cx)
+        })
+        .detach();
+    }
+
     pub(crate) fn answers_ready(&self, stack: &Stack) -> usize {
         let drafted = !self.draft.text().trim().is_empty();
         (stack.cards.iter().enumerate())
@@ -513,28 +542,56 @@ impl Inbox {
         match (sent, failure) {
             (Sent::Answers(stack), None) => {
                 self.sending.remove(&stack.key());
-                self.answered(&stack);
+                self.take_off_desk(&stack);
             }
             (Sent::Answers(stack), Some(said)) => {
                 let key = stack.key();
                 self.sending.remove(&key);
-                self.refused.insert(key, said);
+                self.refused.insert(key, super::words::not_sent(&said));
             }
             (Sent::AskBack { stack, .. }, None) => {
                 self.sending.remove(&stack);
             }
             (Sent::AskBack { stack, words }, Some(said)) => {
                 self.sending.remove(&stack);
-                self.refused.insert(stack, said);
+                self.refused.insert(stack, super::words::not_sent(&said));
                 if self.draft.text().is_empty() {
                     self.draft = TextField::new(words);
                 }
+            }
+            (Sent::Dismissal { stack, seq }, None) => {
+                self.sending.remove(&stack);
+                self.dismissed(&stack, seq);
+            }
+            (Sent::Dismissal { stack, .. }, Some(said)) => {
+                self.sending.remove(&stack);
+                self.refused
+                    .insert(stack, super::words::not_dismissed(&said));
             }
         }
         cx.notify();
     }
 
-    fn answered(&mut self, stack: &Stack) {
+    fn dismissed(&mut self, key: &str, seq: u64) {
+        let Some(at) = self.stacks.iter().position(|held| held.key() == key) else {
+            return;
+        };
+        let room = self.stacks[at].room.clone();
+        self.stacks[at].cards.retain(|card| card.seq != seq);
+        self.picks.remove(&(room.clone(), seq));
+        self.worded.remove(&(room, seq));
+        if self.stacks[at].cards.is_empty() {
+            let emptied = self.stacks[at].clone();
+            self.take_off_desk(&emptied);
+            return;
+        }
+        let showing = (self.selected_stack()).is_some_and(|shown| shown.key() == key);
+        if showing {
+            self.turn_desk_card(self.card);
+        }
+    }
+
+    fn take_off_desk(&mut self, stack: &Stack) {
         let key = stack.key();
         let showing = (self.selected_stack()).is_some_and(|shown| shown.key() == key);
         self.stacks.retain(|held| held.key() != key);

@@ -791,6 +791,13 @@ pub(crate) fn save_message() -> Op {
     }
 }
 
+pub(crate) fn dismiss_ask() -> Op {
+    Op::DismissAsk {
+        channel_id: room(),
+        seq: 4,
+    }
+}
+
 pub(crate) fn saved() -> Query {
     Query::Saved {
         account: 21,

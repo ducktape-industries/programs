@@ -1584,6 +1584,11 @@
               61,
               "UnjoinRevoked",
               "Op__UnjoinRevoked"
+            ],
+            [
+              62,
+              "DismissAsk",
+              "Op__DismissAsk"
             ]
           ]
         }
@@ -1840,6 +1845,25 @@
     ],
     [
       "Op__DeleteMessage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__DismissAsk",
       {
         "struct": {
           "fields": {
