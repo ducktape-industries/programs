@@ -549,12 +549,16 @@ impl Telegram {
     }
 }
 
-pub(crate) fn reply_to(topic: Option<i32>, forum: bool) -> Option<tl::enums::InputReplyTo> {
-    let topic = topic.filter(|topic| !forum || *topic != GENERAL)?;
+pub(crate) fn reply_to(
+    topic: Option<i32>,
+    forum: bool,
+    message: Option<i32>,
+) -> Option<tl::enums::InputReplyTo> {
+    let topic = topic.filter(|topic| !forum || *topic != GENERAL);
     Some(tl::enums::InputReplyTo::Message(
         tl::types::InputReplyToMessage {
-            reply_to_msg_id: topic,
-            top_msg_id: forum.then_some(topic),
+            reply_to_msg_id: message.or(topic)?,
+            top_msg_id: topic.filter(|_| forum),
             reply_to_peer_id: None,
             quote_text: None,
             quote_entities: None,

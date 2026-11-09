@@ -39,6 +39,9 @@ pub(crate) enum Rpc {
     RecentStickers,
     StickerSets,
     StickerSet(i64),
+    Archive,
+    ChatLeft(crate::chats::Peer),
+    ChatCleared(crate::chats::Peer),
 }
 
 #[derive(Clone)]
@@ -351,6 +354,9 @@ impl Telegram {
             Rpc::RecentStickers => self.recent_stickers_reply(body, cx)?,
             Rpc::StickerSets => self.sticker_sets_reply(body, cx)?,
             Rpc::StickerSet(id) => self.sticker_set_reply(id, body, cx)?,
+            Rpc::Archive => self.archive_reply(body, cx)?,
+            Rpc::ChatLeft(peer) => self.chat_left(peer, body, cx)?,
+            Rpc::ChatCleared(peer) => self.chat_cleared(peer, body, cx)?,
             Rpc::Logout => {
                 let _: tl::enums::auth::LoggedOut = decode(body)?;
                 self.forget(Some(words::SIGNED_OUT), cx);

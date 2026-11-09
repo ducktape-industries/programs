@@ -22,7 +22,17 @@ allow, and a closed topic shows a closed bar with Reopen for whoever may change
 it. Telegram's six topic colours draw in the kit's five tones: blue in the
 neutral tone, rose and red in danger.
 Live updates change the history and previews; missing updates are fetched after
-a gap or reconnect, including a channel's separate update counter.
+a gap or reconnect, including a channel's separate update counter. On connect
+the open chat's latest messages are read beside that catch-up, not after it.
+Coming back to the view (the app brought to the front) reconnects at once
+rather than waiting out a reconnect delay or a socket that died out of sight.
+On a phone a chat or a forum's topics slide in over the list and the edge swipe
+drags them back, and the composer is one row: attach, the field, stickers, Send.
+A chat's row dragged left opens on Archive and Delete (Leave for a group or
+channel, and Delete asks first); archived chats, which Telegram lists with the
+rest, sit last under Archived, where the row offers Unarchive. A message dragged
+left becomes the reply target of the next text, sticker or upload, shown over
+the composer with a cancel.
 
 `keys` in the OS key store holds every DC's auth key, salt and clock offset.
 `account`, `updates` and `peers` in the plain device store hold the home DC,

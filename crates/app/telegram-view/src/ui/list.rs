@@ -29,14 +29,21 @@ pub(super) fn pane(
         .chats
         .dialogs
         .iter()
-        .filter(|dialog| dialog.state.pinned)
+        .filter(|dialog| dialog.state.pinned && !dialog.state.archived)
         .filter(matches)
         .collect();
     let rest: Vec<&Dialog> = view
         .chats
         .dialogs
         .iter()
-        .filter(|dialog| !dialog.state.pinned)
+        .filter(|dialog| !dialog.state.pinned && !dialog.state.archived)
+        .filter(matches)
+        .collect();
+    let archived: Vec<&Dialog> = view
+        .chats
+        .dialogs
+        .iter()
+        .filter(|dialog| dialog.state.archived)
         .filter(matches)
         .collect();
     let mut rows = div().flex().flex_col().pb(px(8.));
@@ -46,7 +53,12 @@ pub(super) fn pane(
         rows = rows.child(section(words::CHAT_LIST, ladder, theme));
     }
     rows = rows.children(group(view, &rest, open, touch, theme, cx));
-    let nothing_matches = pinned.is_empty() && rest.is_empty() && !wanted.is_empty();
+    if !archived.is_empty() {
+        rows = rows.child(section(words::ARCHIVED, ladder, theme));
+        rows = rows.children(group(view, &archived, open, touch, theme, cx));
+    }
+    let nothing_matches =
+        pinned.is_empty() && rest.is_empty() && archived.is_empty() && !wanted.is_empty();
     if nothing_matches {
         rows = rows.child(div().p(px(16.)).child(lone_line(words::NO_MATCH, theme)));
     }
@@ -261,7 +273,9 @@ fn row(
         .cursor_pointer()
         .role(Role::Button)
         .focusable()
-        .on_click(cx.listener(move |view: &mut Telegram, _, _, cx| view.open_chat(peer, cx)));
+        .on_click(cx.listener(move |view: &mut Telegram, _, window, cx| {
+            view.chat_row_clicked(peer, window, cx)
+        }));
     let row = match selected {
         true => row,
         false => {
@@ -269,7 +283,8 @@ fn row(
             row.hover(move |style| style.bg(hover))
         }
     };
-    row.child(face(view, peer, ladder.avatar_sheet, ground, theme))
+    let row = row
+        .child(face(view, peer, ladder.avatar_sheet, ground, theme))
         .child(
             design::row_words(
                 div()
@@ -294,7 +309,8 @@ fn row(
                     )
                     .child(badges),
             ),
-        )
+        );
+    super::swipe::chat_row(view, dialog, row, &ladder, theme, cx)
 }
 
 fn preview(view: &Telegram, dialog: &Dialog, ink: Hsla, lines: usize) -> Div {

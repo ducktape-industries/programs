@@ -6,6 +6,7 @@ mod list;
 mod photo;
 mod sign_in;
 mod stickers;
+mod swipe;
 mod topics;
 
 use crate::chats::{Peer, Seen};
@@ -64,6 +65,13 @@ fn page(view: &Telegram, window: &Window, cx: &mut Context<Telegram>) -> AnyElem
             .child(sign_in::page(view, &ladder, &theme, cx))
             .into_any_element();
     }
+    let depth_over_the_chat_list =
+        u32::from(view.forum.open.is_some()) + u32::from(view.history.is_some());
+    let root = root
+        .id("telegram-pages")
+        .when(touch && !docked(view, window), |root| {
+            root.page_depth(depth_over_the_chat_list)
+        });
     if let Some(forum) = view.forum.open.as_ref() {
         let both_fit = docked(view, window);
         let page = match (both_fit, view.history.as_ref()) {
@@ -105,7 +113,9 @@ fn page(view: &Telegram, window: &Window, cx: &mut Context<Telegram>) -> AnyElem
         }
         (false, None) => root.child(list::pane(view, false, touch, &ladder, &theme, cx)),
     };
-    let page = page.children(stickers::picker(view, &ladder, &theme, cx));
+    let page = page
+        .children(stickers::picker(view, &ladder, &theme, cx))
+        .children(swipe::delete_sheet(view, &ladder, &theme, cx));
     match view.account_menu {
         Some(at) => list::with_account_menu(view, page.into_any_element(), at, &ladder, &theme, cx),
         None => page.into_any_element(),

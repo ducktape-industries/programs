@@ -382,12 +382,11 @@ impl IntoElement for Page {
             }
             .into_any_element(),
         };
-        let mut page = div().id(id);
-        if ladder.touch
-            && let Some(depth) = self.depth
-        {
-            page.interactivity().interactions().page = Some(depth);
-        }
+        let page = div()
+            .id(id)
+            .when_some(self.depth.filter(|_| ladder.touch), |page, depth| {
+                page.page_depth(depth)
+            });
         page.flex().flex_col().size_full().child(header).child(
             div()
                 .flex_1()

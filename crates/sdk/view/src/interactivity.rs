@@ -745,6 +745,10 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self.interactivity().interactions().on_back = Some(Box::new(listener));
         self
     }
+    fn page_depth(mut self, depth: u32) -> Self {
+        self.interactivity().interactions().page = Some(depth);
+        self
+    }
     fn hover_listener_mode(mut self, mode: gpui::HoverListenerMode) -> Self {
         self.interactivity().interactions().hover_listener_mode = mode;
         self

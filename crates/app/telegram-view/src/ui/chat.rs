@@ -14,6 +14,7 @@ use view::{Div, FontWeight, Modifiers, Stateful, wire};
 
 const COMPOSER_TALLEST: f32 = 200.;
 const COMPOSER_LINES: f32 = 2.;
+const ONE_ROW_COMPOSER_LINES: f32 = 1.;
 const SIDE_PADDING: f32 = design::spacing::XL as f32;
 const PHONE_SIDE_PADDING: f32 = design::spacing::SM as f32;
 const RUN_GAP: f32 = design::spacing::LG as f32;
@@ -270,7 +271,9 @@ fn messages(
                 .flex_col()
                 .children(line.day.map(|date| day_chip(seen, date, &ladder, &theme)))
                 .children(line.unread.then(|| unread_divider(side, &ladder, &theme)))
-                .child(div().pt(px(line.gap)).children(bubble))
+                .child(super::swipe::message_row(
+                    seen, line.id, line.gap, bubble, &ladder, &theme, cx,
+                ))
                 .into_any_element();
             let drawn = match (index, first) {
                 (0, Some(first)) => {
@@ -398,10 +401,10 @@ fn unread_divider(side: f32, ladder: &design::Ladder, theme: &Theme) -> Div {
         .child(design::eyebrow(words::UNREAD_MESSAGES, ladder, theme))
 }
 
-fn resting_height(ladder: &design::Ladder) -> f32 {
+fn resting_height(ladder: &design::Ladder, lines: f32) -> f32 {
     let line = ladder.body.line.map_or(ladder.body.size.0, |line| line.0) * design::ROOT as f32;
     let padding = 2. * design::spacing::SM as f32;
-    (COMPOSER_LINES * line + padding).max(ladder.control.0 * design::ROOT as f32)
+    (lines * line + padding).max(ladder.control.0 * design::ROOT as f32)
 }
 
 fn composer(
@@ -413,9 +416,19 @@ fn composer(
     cx: &mut Context<Telegram>,
 ) -> Div {
     let can_send = view.live.ready;
-    let (side, below) = match narrow {
-        true => (design::space::SM, design::space::SM),
-        false => (design::space::XL, design::space::BLOCK),
+    let (side, below, field_side, lines) = match narrow {
+        true => (
+            design::space::SM,
+            design::space::SM,
+            design::space::SM,
+            ONE_ROW_COMPOSER_LINES,
+        ),
+        false => (
+            design::space::XL,
+            design::space::BLOCK,
+            design::space::LG,
+            COMPOSER_LINES,
+        ),
     };
     let pending: Vec<_> = view
         .uploads
@@ -452,46 +465,33 @@ fn composer(
                 })
         })
         .collect();
-    let row = div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(design::space::XXS)
-        .p(design::space::XXS)
-        .child(
-            design::icon_button(
-                "attach",
-                design::icon("paperclip", ladder.icon),
-                "Attach file",
-                ladder,
-                theme,
-                cx.listener(|view: &mut Telegram, _, _, cx| view.pick_upload(cx)),
-            )
-            .enabled(can_send),
-        )
-        .child(
-            design::icon_button(
-                "stickers",
-                design::icon("sticker", ladder.icon),
-                words::STICKERS,
-                ladder,
-                theme,
-                cx.listener(|view: &mut Telegram, _, _, cx| view.open_stickers(cx)),
-            )
-            .enabled(can_send),
-        )
-        .child(
-            div().ml_auto().child(
-                design::button(
-                    "send",
-                    words::SEND,
-                    ladder,
-                    theme,
-                    cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx)),
-                )
-                .kind(design::Kind::Primary),
-            ),
-        );
+    let replying = super::swipe::replying_bar(view, ladder, theme, cx).map(|bar| bar.mx(side));
+    let attach = design::icon_button(
+        "attach",
+        design::icon("paperclip", ladder.icon),
+        "Attach file",
+        ladder,
+        theme,
+        cx.listener(|view: &mut Telegram, _, _, cx| view.pick_upload(cx)),
+    )
+    .enabled(can_send);
+    let stickers = design::icon_button(
+        "stickers",
+        design::icon("sticker", ladder.icon),
+        words::STICKERS,
+        ladder,
+        theme,
+        cx.listener(|view: &mut Telegram, _, _, cx| view.open_stickers(cx)),
+    )
+    .enabled(can_send);
+    let send = design::button(
+        "send",
+        words::SEND,
+        ladder,
+        theme,
+        cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx)),
+    )
+    .kind(design::Kind::Primary);
     let enter = wire::KeyClaim {
         key: Key::Named(Named::Enter),
         modifiers: Modifiers::default(),
@@ -517,21 +517,44 @@ fn composer(
         )
         .w_full()
         .whitespace_normal()
-        .min_h(px(resting_height(ladder)))
+        .min_h(px(resting_height(ladder, lines)))
         .max_h(px(COMPOSER_TALLEST))
-        .px(design::space::LG)
+        .px(field_side)
         .py(design::space::SM)
         .bg(theme.background)
         .text_type(ladder.body);
-    div().flex_none().flex().flex_col().children(pending).child(
-        div()
-            .mx(side)
-            .mb(below)
-            .border_1()
-            .border_color(theme.border_strong)
-            .flex()
-            .flex_col()
-            .child(field)
-            .child(row),
-    )
+    let framed = div()
+        .mx(side)
+        .mb(below)
+        .border_1()
+        .border_color(theme.border_strong)
+        .flex();
+    let framed = match narrow {
+        true => framed
+            .items_end()
+            .gap(design::space::XXS)
+            .p(design::space::XXS)
+            .child(attach)
+            .child(div().flex_1().min_w_0().child(field))
+            .child(stickers)
+            .child(send),
+        false => framed.flex_col().child(field).child(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(design::space::XXS)
+                .p(design::space::XXS)
+                .child(attach)
+                .child(stickers)
+                .child(div().ml_auto().child(send)),
+        ),
+    };
+    div()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .children(pending)
+        .children(replying)
+        .child(framed)
 }

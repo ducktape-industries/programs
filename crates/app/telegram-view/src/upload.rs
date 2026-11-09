@@ -30,6 +30,7 @@ struct Upload {
     source: OwnedFile,
     peer: Peer,
     topic: Option<i32>,
+    reply: Option<i32>,
     part: i32,
     parts: i32,
     hash: Md5,
@@ -160,12 +161,14 @@ impl Telegram {
             return;
         };
         let id = i64::from_le_bytes(crate::random::bytes());
+        let reply = self.take_reply(peer, topic);
         self.uploads.files.insert(
             id,
             Upload {
                 source,
                 peer,
                 topic,
+                reply,
                 part: 0,
                 parts,
                 hash: Md5::new(),
@@ -343,9 +346,9 @@ impl Telegram {
             }
             .into(),
         };
-        let (peer, topic) = (upload.peer, upload.topic);
+        let (peer, topic, reply) = (upload.peer, upload.topic, upload.reply);
         upload.phase = Phase::Sending;
-        self.send_media(peer, topic, media, Some(id), cx)
+        self.send_media(peer, topic, reply, media, Some(id), cx)
             .inspect_err(|_| self.abandon_upload(id))
     }
 }

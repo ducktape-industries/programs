@@ -7,6 +7,7 @@ use crate::{
     rpc::Rpc,
 };
 use grammers_tl_types::{self as tl, Serializable};
+use view::Window;
 use view::prelude::*;
 
 impl Telegram {
@@ -14,6 +15,7 @@ impl Telegram {
         &mut self,
         peer: Peer,
         topic: Option<i32>,
+        reply: Option<i32>,
         media: tl::enums::InputMedia,
         upload: Option<i64>,
         cx: &mut Context<Self>,
@@ -27,7 +29,7 @@ impl Telegram {
             invert_media: false,
             allow_paid_floodskip: false,
             peer: self.input_peer(peer)?,
-            reply_to: crate::topics::reply_to(topic, self.is_forum(peer)),
+            reply_to: crate::topics::reply_to(topic, self.is_forum(peer), reply),
             media,
             message: String::new(),
             random_id: i64::from_le_bytes(random::bytes()),
@@ -67,6 +69,7 @@ impl Telegram {
                 return;
             }
         };
+        let reply = self.take_reply(peer, topic);
         let body = tl::functions::messages::SendMessage {
             no_webpage: false,
             silent: false,
@@ -77,7 +80,7 @@ impl Telegram {
             invert_media: false,
             allow_paid_floodskip: false,
             peer: input,
-            reply_to: crate::topics::reply_to(topic, self.is_forum(peer)),
+            reply_to: crate::topics::reply_to(topic, self.is_forum(peer), reply),
             message: text.clone(),
             random_id: i64::from_le_bytes(random::bytes()),
             reply_markup: None,
@@ -95,6 +98,35 @@ impl Telegram {
         self.compose.reset("");
         self.failed = None;
         self.call(Rpc::Send { peer, text }, body, cx);
+    }
+
+    pub(crate) fn reply_to_message(
+        &mut self,
+        id: i32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(history) = &mut self.history else {
+            return;
+        };
+        history.replying = Some(id);
+        window.focus("compose");
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_reply(&mut self, cx: &mut Context<Self>) {
+        if let Some(history) = &mut self.history {
+            history.replying = None;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn take_reply(&mut self, peer: Peer, topic: Option<i32>) -> Option<i32> {
+        self.history
+            .as_mut()
+            .filter(|history| history.peer == peer && history.topic == topic)?
+            .replying
+            .take()
     }
 
     pub(crate) fn sent(

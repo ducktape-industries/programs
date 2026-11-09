@@ -48,6 +48,9 @@ impl Telegram {
                     | Rpc::RecentStickers
                     | Rpc::StickerSets
                     | Rpc::StickerSet(_)
+                    | Rpc::Archive
+                    | Rpc::ChatLeft(_)
+                    | Rpc::ChatCleared(_)
             )
         })
     }

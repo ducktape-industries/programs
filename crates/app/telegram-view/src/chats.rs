@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
 pub(crate) const LOCAL_FIRST_PAGE_SIZE: i32 = 50;
+pub(crate) const ARCHIVE_FOLDER: i32 = 1;
 
 #[derive(
     Clone,
@@ -75,6 +76,7 @@ pub(crate) struct DialogState {
     pub(crate) draft: Option<String>,
     pub(crate) read_inbox: i32,
     pub(crate) read_outbox: i32,
+    pub(crate) archived: bool,
 }
 
 /// What the view knows of a person or chat beyond its name: photo, presence, members.
@@ -129,6 +131,8 @@ pub(crate) struct Chats {
     pub(crate) loaded: bool,
     pub(crate) profiles: BTreeMap<Peer, Profile>,
     pub(crate) typing: BTreeMap<Peer, BTreeSet<Peer>>,
+    pub(crate) revealed: Option<Peer>,
+    pub(crate) deleting: Option<Peer>,
 }
 
 impl Telegram {
@@ -332,6 +336,7 @@ impl Telegram {
                 draft,
                 read_inbox: dialog.read_inbox_max_id,
                 read_outbox: dialog.read_outbox_max_id,
+                archived: dialog.folder_id == Some(ARCHIVE_FOLDER),
             };
             self.upsert_dialog(Dialog {
                 peer,

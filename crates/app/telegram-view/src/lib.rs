@@ -1,6 +1,7 @@
 //! A personal Telegram connection from this device, deployed later by SetView.
 #![cfg_attr(feature = "notifier", allow(dead_code))]
 mod auth;
+mod chat_actions;
 mod chats;
 mod config;
 mod countries;
@@ -13,6 +14,7 @@ mod random;
 mod rpc;
 mod send;
 mod stickers;
+mod swipe;
 mod topics;
 mod transport;
 mod ui;
@@ -25,8 +27,8 @@ use protocol::{Connection, DcKey, Event};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::methods::{
-    ChainHeads, ChainStatus, ClockTicks, HostRandom, HostRoute, HostSession, SocketConnect,
-    SocketItem, SocketOpen, SocketSend, SocketSendMessage,
+    ChainHeads, ChainStatus, ClockTicks, HostRandom, HostRoute, HostSession, HostVisible,
+    SocketConnect, SocketItem, SocketOpen, SocketSend, SocketSendMessage,
 };
 use view::prelude::*;
 
@@ -91,6 +93,7 @@ struct Live {
     unix: i64,
     clock_set: bool,
     reconnect: Option<u32>,
+    out_of_sight: bool,
     ready: bool,
     initialized: bool,
     calls: BTreeMap<u64, rpc::Call>,
@@ -144,6 +147,8 @@ pub struct Telegram {
     account_menu: Option<view::Point<Pixels>>,
     #[serde(skip)]
     stickers: stickers::Picker,
+    #[serde(skip)]
+    swipe: swipe::Swipe,
     #[serde(skip)]
     show_password: bool,
     #[serde(skip)]
@@ -220,6 +225,12 @@ impl View for Telegram {
                 view.open_route(peer, cx);
             }
             cx.notify();
+        })
+        .detach();
+        cx.follow::<HostVisible>((), |view, visible, cx| match visible {
+            Ok(true) => view.came_into_sight(cx),
+            Ok(false) => view.live.out_of_sight = true,
+            Err(refusal) => cx.log_refused("visibility", &refusal),
         })
         .detach();
     }
@@ -531,6 +542,19 @@ impl Telegram {
         cx.notify();
     }
 
+    fn came_into_sight(&mut self, cx: &mut Context<Self>) {
+        let returned_from_out_of_sight = std::mem::take(&mut self.live.out_of_sight);
+        let reconnect_is_waiting = self.live.reconnect.is_some();
+        let signed_in_socket_may_have_died_out_of_sight =
+            self.live.ready && self.live.session.user.is_some();
+        let connection_is_worth_renewing =
+            reconnect_is_waiting || signed_in_socket_may_have_died_out_of_sight;
+        let renews_the_connection = returned_from_out_of_sight && connection_is_worth_renewing;
+        if renews_the_connection {
+            self.connect(cx);
+        }
+    }
+
     fn flush(&mut self, cx: &mut Context<Self>) {
         let Some(connection) = &mut self.live.connection else {
             return;
@@ -571,6 +595,7 @@ impl Telegram {
                         self.live.ready = true;
                         self.resume(cx);
                         if self.live.session.user.is_some() {
+                            self.read_history(false, cx);
                             self.start_updates(cx);
                             self.read_files(cx);
                         }

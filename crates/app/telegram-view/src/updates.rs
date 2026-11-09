@@ -417,6 +417,7 @@ impl Telegram {
             tl::enums::Update::PinnedForumTopic(change) => {
                 self.topic_pinned(Peer::from_tl(&change.peer), change.topic_id, change.pinned)
             }
+            tl::enums::Update::FolderPeers(change) => self.moved_to_folder(change.folder_peers),
             tl::enums::Update::ReadChannelDiscussionInbox(change) => self.topic_read(
                 Peer::Channel(change.channel_id),
                 change.top_msg_id,

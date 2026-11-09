@@ -293,3 +293,22 @@ pub(crate) fn forwarded(from: &str) -> String {
         false => format!("Forwarded from {from}"),
     }
 }
+
+pub(crate) const ARCHIVE: &str = "Archive";
+pub(crate) const UNARCHIVE: &str = "Unarchive";
+pub(crate) const ARCHIVED: &str = "Archived";
+pub(crate) const DELETE_CHAT: &str = "Delete";
+pub(crate) const LEAVE_CHAT: &str = "Leave";
+pub(crate) const DELETE_CHAT_TITLE: &str = "Delete chat";
+pub(crate) const CANCEL_REPLY: &str = "Cancel reply";
+
+pub(crate) fn delete_chat_question(name: &str, leaving: bool) -> String {
+    match leaving {
+        true => format!("Leave {name}? It leaves your chat list too."),
+        false => format!("Delete your chat with {name}? It leaves your chat list too."),
+    }
+}
+
+pub(crate) fn replying_to(name: &str) -> String {
+    format!("Reply to {name}")
+}

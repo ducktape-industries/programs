@@ -184,7 +184,8 @@ impl Telegram {
         if let Some(history) = &mut self.history {
             history.picking = false;
         }
-        if let Err(error) = self.send_media(peer, topic, media, None, cx) {
+        let reply = self.take_reply(peer, topic);
+        if let Err(error) = self.send_media(peer, topic, reply, media, None, cx) {
             self.failed = Some(error);
         }
         cx.notify();
