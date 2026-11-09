@@ -653,7 +653,11 @@ impl Browser {
         let has_page = self.shown().is_some_and(|tab| !tab.url.is_empty());
         let page_tools = has_page && self.host_level >= PAGE_TOOLS;
         match key {
-            BrowserKey::CloseTab => self.tabs.len() > 1,
+            BrowserKey::CloseTab
+            | BrowserKey::PreviousTab
+            | BrowserKey::NextTab
+            | BrowserKey::SelectTab(_)
+            | BrowserKey::LastTab => self.tabs.len() > 1,
             BrowserKey::Reopen => !self.closed.is_empty(),
             BrowserKey::Bookmark => has_page,
             BrowserKey::Find
@@ -682,6 +686,9 @@ impl Browser {
             Some(BrowserKey::Forward) => self.navigate(WebHandle::forward, cx),
             Some(BrowserKey::PreviousTab) => self.step(false, cx),
             Some(BrowserKey::NextTab) => self.step(true, cx),
+            Some(BrowserKey::NewTab) => self.new_tab(window, cx),
+            Some(BrowserKey::SelectTab(at)) => self.pick_at(at, cx),
+            Some(BrowserKey::LastTab) => self.pick_at(self.tabs.len().saturating_sub(1), cx),
             Some(BrowserKey::CloseTab) => {
                 if let Some(id) = self.shown().map(|tab| tab.id) {
                     self.close(id, cx);
@@ -706,6 +713,9 @@ enum BrowserKey {
     Forward,
     PreviousTab,
     NextTab,
+    NewTab,
+    SelectTab(usize),
+    LastTab,
     CloseTab,
     Reopen,
     Find,
@@ -716,7 +726,7 @@ enum BrowserKey {
     Bookmark,
 }
 
-const BROWSER_KEYS: [(&str, BrowserKey); 20] = [
+const BROWSER_KEYS: [(&str, BrowserKey); 32] = [
     ("secondary-r", BrowserKey::Reload),
     ("secondary-[", BrowserKey::Back),
     ("secondary-]", BrowserKey::Forward),
@@ -726,6 +736,18 @@ const BROWSER_KEYS: [(&str, BrowserKey); 20] = [
     ("secondary-shift-}", BrowserKey::NextTab),
     ("secondary-{", BrowserKey::PreviousTab),
     ("secondary-}", BrowserKey::NextTab),
+    ("ctrl-tab", BrowserKey::NextTab),
+    ("ctrl-shift-tab", BrowserKey::PreviousTab),
+    ("secondary-t", BrowserKey::NewTab),
+    ("secondary-1", BrowserKey::SelectTab(0)),
+    ("secondary-2", BrowserKey::SelectTab(1)),
+    ("secondary-3", BrowserKey::SelectTab(2)),
+    ("secondary-4", BrowserKey::SelectTab(3)),
+    ("secondary-5", BrowserKey::SelectTab(4)),
+    ("secondary-6", BrowserKey::SelectTab(5)),
+    ("secondary-7", BrowserKey::SelectTab(6)),
+    ("secondary-8", BrowserKey::SelectTab(7)),
+    ("secondary-9", BrowserKey::LastTab),
     ("secondary-w", BrowserKey::CloseTab),
     ("secondary-shift-t", BrowserKey::Reopen),
     ("secondary-f", BrowserKey::Find),

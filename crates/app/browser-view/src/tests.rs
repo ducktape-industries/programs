@@ -604,3 +604,50 @@ fn another_devices_tabs_show_on_the_new_tab_page_and_its_bookmarks_merge() {
     cx.run_until_parked();
     assert!(cx.has_text(sync::WAITING), "{:?}", cx.texts());
 }
+
+#[test]
+fn cmd_t_opens_a_tab_at_the_address_and_the_number_and_ctrl_tab_keys_pick_tabs() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    cx.simulate_command_keys(true);
+    typed(&mut cx, "example.com");
+    let shown = |cx: &mut TestAppContext| {
+        cx.update(&browser, |browser, _, _| (browser.tabs.len(), browser.at))
+    };
+    cx.simulate_focus("browser");
+    cx.update(&browser, |browser, _, _| {
+        let consumed = browser.consumed_keys();
+        assert!(consumed.contains(&"secondary-t"));
+        for desks in ["secondary-1", "secondary-9", "ctrl-tab"] {
+            assert!(
+                !consumed.contains(&desks),
+                "with one tab {desks} is the desk's"
+            );
+        }
+    });
+    cx.simulate_key_down("browser", "cmd-t");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (2, 1), "⌘T opens a new tab and shows it");
+    assert_eq!(cx.focused().and_then(wire::Node::key), Some("address"));
+    typed(&mut cx, "example.org");
+    cx.simulate_focus("browser");
+    cx.simulate_key_down("browser", "cmd-t");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (3, 2));
+    assert_eq!(page_at(&cx, "page-1"), "https://example.org");
+    cx.simulate_focus("browser");
+    for (stroke, at) in [
+        ("cmd-1", 0),
+        ("cmd-9", 2),
+        ("cmd-2", 1),
+        ("cmd-8", 1),
+        ("ctrl-tab", 2),
+        ("ctrl-tab", 0),
+        ("ctrl-shift-tab", 2),
+    ] {
+        cx.simulate_key_down("browser", stroke);
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx), (3, at), "{stroke}");
+    }
+}
