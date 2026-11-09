@@ -3,7 +3,7 @@
 use ::program::tools::{Described, Tool, example};
 
 use crate::{
-    Answer, BlobId, Capability, Delivery, Endpoint, Event, Op, PageRequest, Query, Request, Route,
+    Answer, BlobId, Capability, Delivery, Endpoint, Event, Op, PageRequest, Query, Request,
     Servers, StreamEnd, http,
 };
 
@@ -36,20 +36,6 @@ impl Described for Ops {
     fn tools() -> Vec<Tool> {
         vec![
             op(
-                "Route",
-                "Route a registered service through a resources kind, or stop routing it with route null. A request to it naming no run (nothing at route.segment of its path) is placed by resources Pick in the same frame and goes to the picked offer's egress service; one naming `<label>-<tag>-<seq>` there goes to the offer of that tag. It picks as route.account, a program account whose script calls egress, only an offer whose labels meet every selector of route.labels. A picked request answered with no 2xx, or failed, ends its placement; one that expires is reported missed. The service's owner.",
-                Op::Route {
-                    service: "pods".into(),
-                    route: Some(Route {
-                        kind: "compute".into(),
-                        class: "run".into(),
-                        segment: 2,
-                        account: 70,
-                        labels: vec![resources::Selector::Has("builds".into())],
-                    }),
-                },
-            ),
-            op(
                 "Register",
                 "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http, relay and crosspond are egress's own and never registered, nor is box-<key> (64 lowercase hex), which the key it names serves; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
                 Op::Register {
@@ -74,26 +60,20 @@ impl Described for Ops {
             ),
             op(
                 "Serve",
-                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. Any key serves any service; a registered service is elected only to the keys its Servers or Assign admits, and box-<key> only to that key, with nothing registered or assigned.",
+                "Signed by the serving key, as its egress placement's code signs it on load: the services it serves, replacing its list; an empty list stops it serving. A service with an endpoint is served only by a key whose egress placement on halo runs that endpoint's code with every grant it needs; a registered service is elected only to the keys its Servers or Assign admits, and box-<key> only to that key, with nothing registered or assigned.",
                 Op::Serve {
                     services: vec!["pods".into()],
                 },
             ),
             op(
-                "Offer",
-                "Signed by the serving key: the capabilities its host grants the services it runs (http, stream, files, chain, submit, process), replacing its list; an empty list offers none. A service whose endpoint needs a capability is elected only to keys that offer it.",
-                Op::Offer {
-                    capabilities: vec![Capability::Http, Capability::Stream],
-                },
-            ),
-            op(
                 "Endpoint",
-                "Name the wasm a serving host runs for a registered service (its code id, a blob already put) and the capabilities it needs, or endpoint null for a host that forwards to the base its operator gives it. The service's owner, or whom the service's policy admits.",
+                "Name the code a node's egress placement runs for a registered service (its code id, a blob already put) and the grants it needs there, with the base url a forwarding endpoint sends the service's requests under (none for http), or endpoint null to clear it. The service's owner, or whom the service's policy admits.",
                 Op::Endpoint {
                     service: "pods".into(),
                     endpoint: Some(Endpoint {
                         code: BlobId::Sha256([7; 32]),
                         needs: vec![Capability::Http],
+                        base: Some("https://pods.example".into()),
                     }),
                 },
             ),
@@ -169,17 +149,14 @@ impl Described for Ops {
 }
 
 pub(crate) fn assigned() -> Query {
-    Query::Assigned { key: key() }
+    Query::Assigned {
+        key: key(),
+        page: PageRequest::first(20),
+    }
 }
 
 pub(crate) fn node() -> Query {
     Query::Node { key: key() }
-}
-
-pub(crate) fn serving() -> Query {
-    Query::Serving {
-        service: "pods".into(),
-    }
 }
 
 pub(crate) fn serving_page() -> Query {
@@ -211,24 +188,17 @@ pub(crate) fn sender() -> Query {
     Query::Sender { id: 1 }
 }
 
-pub(crate) fn route() -> Query {
-    Query::Route {
-        service: "pods".into(),
-    }
-}
-
-pub(crate) fn placed() -> Query {
-    Query::Placed { id: 7 }
-}
-
 pub(crate) fn endpoint() -> Query {
     Query::Endpoint {
         service: "pods".into(),
     }
 }
 
-pub(crate) fn capabilities() -> Query {
-    Query::Capabilities { key: key() }
+pub(crate) fn coded() -> Query {
+    Query::Coded {
+        code: BlobId::Sha256([7; 32]),
+        page: page(),
+    }
 }
 
 pub(crate) fn servers() -> Query {

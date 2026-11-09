@@ -236,25 +236,20 @@ fn an_event_without_data_lines_changes_nothing() {
 #[test]
 fn each_request_harness_makes_reads_back_as_what_it_waits_for() {
     use crate::{Awaited, Wire, attributed_as, awaited, streamed_as};
-    use abi::role::egress::{Delivery, Request};
+    use model::Delivery;
     let wire = Wire::AnthropicMessages;
-    let http = |head| Request::Http {
-        service: "anthropic".into(),
-        head,
-        body: Vec::new(),
-    };
     let events = Delivery::Events {
         deliver: streamed_as(7),
     };
-    let turn = http(super::turn_head(wire));
+    let turn = super::turn_head(wire);
     assert_eq!(awaited(&turn, &events), Some(Awaited::Reply { thread: 7 }));
-    let window = http(super::model_head(wire, "claude-sonnet-5"));
+    let window = super::model_head(wire, "claude-sonnet-5");
     let name = "claude-sonnet-5".to_owned();
     let learning = Some(Awaited::Window { name });
     assert_eq!(awaited(&window, &Delivery::Whole), learning);
-    let summary = http(super::summary_head(wire));
+    let summary = super::summary_head(wire);
     assert_eq!(awaited(&summary, &Delivery::Whole), Some(Awaited::Summary));
-    let adapted_summary = http(super::summary_head(Wire::Harness));
+    let adapted_summary = super::summary_head(Wire::Harness);
     assert_eq!(awaited(&adapted_summary, &events), Some(Awaited::Summary));
     let attributed = Delivery::Events {
         deliver: attributed_as(),

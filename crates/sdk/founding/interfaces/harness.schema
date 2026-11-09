@@ -1306,6 +1306,25 @@
       }
     ],
     [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tool",
+                "Tool"
+              ],
+              [
+                "every",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CallRow",
       {
         "struct": {
@@ -1627,10 +1646,6 @@
               ],
               [
                 "failed",
-                "bool"
-              ],
-              [
-                "ends_turn",
                 "bool"
               ]
             ]
@@ -3392,25 +3407,6 @@
       }
     ],
     [
-      "OfferId",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "u64"
-              ],
-              [
-                "name",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op",
       {
         "enum": {
@@ -5157,6 +5153,26 @@
       }
     ],
     [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -6245,25 +6261,6 @@
               [
                 "root",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Placed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "kind",
-                "String"
-              ],
-              [
-                "seat",
-                "Seat"
               ]
             ]
           }
@@ -9699,61 +9696,6 @@
       }
     ],
     [
-      "Seat",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Offer",
-              "Seat__Offer"
-            ],
-            [
-              1,
-              "Unplaced",
-              "Seat__Unplaced"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Seat__Offer",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "request",
-                "u64"
-              ],
-              [
-                "attempt",
-                "u32"
-              ],
-              [
-                "offer",
-                "OfferId"
-              ],
-              [
-                "service",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Seat__Unplaced",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "SectionRow",
       {
         "struct": {
@@ -10286,6 +10228,89 @@
       }
     ],
     [
+      "Streamed",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Egress",
+              "Streamed__Egress"
+            ],
+            [
+              1,
+              "Workspace",
+              "Streamed__Workspace"
+            ],
+            [
+              2,
+              "Compute",
+              "Streamed__Compute"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Streamed__Compute",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "body",
+                "Vec<u8>"
+              ],
+              [
+                "want",
+                "Want"
+              ],
+              [
+                "keep",
+                "String"
+              ],
+              [
+                "every",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Streamed__Egress",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Request"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Streamed__Workspace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "call",
+                "Call"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -10739,12 +10764,8 @@
                 "Vec<String>"
               ],
               [
-                "placed/",
-                "Placed"
-              ],
-              [
-                "preferred/",
-                "OfferId"
+                "preferred-account/",
+                "(String, String)"
               ],
               [
                 "answered/",
@@ -11300,6 +11321,51 @@
       }
     ],
     [
+      "Tool",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Bash",
+              "Tool__Bash"
+            ],
+            [
+              1,
+              "Stop",
+              "Tool__Stop"
+            ],
+            [
+              2,
+              "Read",
+              "Tool__Read"
+            ],
+            [
+              3,
+              "Write",
+              "Tool__Write"
+            ],
+            [
+              4,
+              "Edit",
+              "Tool__Edit"
+            ],
+            [
+              5,
+              "Grep",
+              "Tool__Grep"
+            ],
+            [
+              6,
+              "Glob",
+              "Tool__Glob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "ToolInfo",
       {
         "struct": {
@@ -11393,6 +11459,179 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tool__Bash",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "command",
+                "String"
+              ],
+              [
+                "background",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Edit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "old",
+                "String"
+              ],
+              [
+                "new",
+                "String"
+              ],
+              [
+                "all",
+                "Option<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Glob",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "pattern",
+                "String"
+              ],
+              [
+                "path",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Grep",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "pattern",
+                "String"
+              ],
+              [
+                "path",
+                "Option<String>"
+              ],
+              [
+                "glob",
+                "Option<String>"
+              ],
+              [
+                "ignore_case",
+                "Option<bool>"
+              ],
+              [
+                "output_mode",
+                "Option<String>"
+              ],
+              [
+                "before",
+                "Option<u64>"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "context",
+                "Option<u64>"
+              ],
+              [
+                "multiline",
+                "Option<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "offset",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "pages",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Stop",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Write",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "content",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -13504,6 +13743,25 @@
       }
     ],
     [
+      "Want",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "owners",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Watching",
       {
         "struct": {
@@ -13531,7 +13789,7 @@
               ],
               [
                 "request",
-                "Request"
+                "Streamed"
               ]
             ]
           }

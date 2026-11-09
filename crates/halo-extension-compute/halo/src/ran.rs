@@ -1,0 +1,158 @@
+//! One claimed run on this computer: its inputs as the host places them, its confined run waited on
+//! with an `alive` beat every `every` ms carrying its log's size and last line (stopped once it is
+//! cancelled), each phase a `note`, and what it kept sent to the chain, which commits it.
+use abi::role::halo::{self, Confined, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
+use compute::{Chunks, End, Event, Kept, Offer, Op, Outcome, Output, Row, Run};
+use program::{Ctx, Error};
+use serde_json::{Value, json};
+
+use crate::{inputs, process, submit};
+
+struct Said {
+    id: u64,
+    seq: u64,
+}
+
+impl Said {
+    async fn sent(&mut self, ctx: &Ctx, name: &str, data: &Value) -> Result<(), Error> {
+        let event = Event {
+            id: self.id,
+            seq: self.seq,
+            data: compute::event(name, &data.to_string()),
+        };
+        submit(ctx, &Op::Events(vec![event])).await?;
+        self.seq += 1;
+        Ok(())
+    }
+
+    async fn refused(mut self, ctx: &Ctx, why: String) -> Result<(), Error> {
+        let said = json!({ "run": self.id, "error": why });
+        self.sent(ctx, "refused", &said).await?;
+        let end = Op::End {
+            id: self.id,
+            events: self.seq,
+            end: End::Complete(compute::stream_end()),
+        };
+        submit(ctx, &end).await
+    }
+}
+
+pub fn line(id: u64, phase: Phase) -> String {
+    match phase {
+        Phase::Placing => format!("run {id} places its inputs"),
+        Phase::Running => format!("run {id} is running"),
+        Phase::Keeping => format!("run {id} keeps its log and out"),
+    }
+}
+
+pub fn kept_of(kept: halo::Kept) -> Kept {
+    let outcome = match kept.outcome {
+        RunOutcome::Passed => Outcome::Passed,
+        RunOutcome::Failed => Outcome::Failed,
+        RunOutcome::Errored => Outcome::Errored,
+        RunOutcome::Cancelled => Outcome::Cancelled,
+    };
+    let changes = kept.changes.into_iter().map(|chunks| Chunks {
+        path: chunks.path,
+        size: chunks.size,
+        chunks: chunks.chunks,
+    });
+    let outputs = kept.outputs.into_iter().map(|output| Output {
+        path: output.path,
+        blob: output.blob,
+        size: output.size,
+    });
+    Kept {
+        outcome,
+        exit_code: kept.exit_code,
+        line: kept.line,
+        tail: kept.tail,
+        changes: changes.collect(),
+        outputs: outputs.collect(),
+    }
+}
+
+pub fn alive(id: u64, beat: Waited) -> Value {
+    match beat {
+        Waited::Logged { bytes, line } => {
+            json!({ "run": id, "log": { "bytes": bytes, "line": line } })
+        }
+        _ => json!({ "run": id }),
+    }
+}
+
+fn stopping(ctx: &Ctx, id: u64) -> Result<bool, Error> {
+    compute::STOPPING.row_of(ctx, compute::PROGRAM, &id)
+}
+
+pub(crate) async fn run(ctx: &Ctx, row: Row, offer: Option<Offer>) -> Result<(), Error> {
+    let id = row.id;
+    let said = Said { id, seq: 0 };
+    let Some(offer) = offer else {
+        return said
+            .refused(ctx, "this node no longer offers runs".into())
+            .await;
+    };
+    let run: Run = match abi::decode(&row.ask) {
+        Ok(run) => run,
+        Err(fault) => {
+            let why = format!("the run did not decode: {}", fault.sentence);
+            return said.refused(ctx, why).await;
+        }
+    };
+    let mut workload = match inputs::placed(ctx, &run.body) {
+        Ok(workload) => workload,
+        Err(why) => return said.refused(ctx, why).await,
+    };
+    workload["keep"]["to"] = json!(run.keep);
+    let confined = Confined {
+        name: id.to_string(),
+        requester: run.account,
+        workload: workload.to_string().into_bytes(),
+        read: offer.read,
+        toolchains: offer.toolchains,
+        connect: offer.connect,
+        cache_bound: offer.cache_bound,
+        packs: compute::PACKS.to_owned(),
+    };
+    let started: Started = match process(ctx, &ProcessAsk::Confined(confined)).await {
+        Ok(started) => started,
+        Err(error) => return said.refused(ctx, error.message).await,
+    };
+    waited(ctx, said, started.id, run.every).await
+}
+
+async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(), Error> {
+    let id = said.id;
+    let next = ProcessAsk::Next {
+        id: command,
+        every_ms: Some(every),
+    };
+    let mut stopped = false;
+    loop {
+        match process::<Waited>(ctx, &next).await {
+            Ok(beat @ (Waited::Beat | Waited::Logged { .. })) => {
+                if !stopped && stopping(ctx, id)? {
+                    let _: Result<Option<Stopped>, _> =
+                        process(ctx, &ProcessAsk::Stop { id: command }).await;
+                    stopped = true;
+                }
+                said.sent(ctx, "alive", &alive(id, beat)).await?;
+            }
+            Ok(Waited::Phase(phase)) => {
+                let note = json!({ "line": line(id, phase) });
+                said.sent(ctx, "note", &note).await?;
+            }
+            Ok(Waited::Kept(kept)) => {
+                let kept = kept_of(kept);
+                let events = said.seq;
+                return submit(ctx, &Op::Kept { id, events, kept }).await;
+            }
+            Ok(Waited::Ended(_)) => {
+                let why = "the host answered a command's end for a confined run".to_owned();
+                return said.refused(ctx, why).await;
+            }
+            Err(error) => return said.refused(ctx, error.message).await,
+        }
+    }
+}

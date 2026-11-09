@@ -6,12 +6,13 @@ use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
 use ::program::{Error, Program, QueryCtx};
 
 use crate::queries::{
-    alias, holder, home, link_row, linked, name, named, outbound, ports, receipts, status,
+    alias, holder, home, link_row, linked, low, name, named, outbound, ports, receipts, relays,
+    status,
 };
 #[cfg(feature = "program")]
 use crate::rules::{
-    Sending, acked, close, deliver, hold, init, open, port, repin, replied, send, send_for,
-    take_header,
+    Sending, acked, close, deliver, hold, init, open, port, relays as set_relays, repin, replied,
+    send, send_for, take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -54,6 +55,11 @@ impl Program for Crosspond {
             Query::Linked { name } => Ok(Reply::Linked(linked(ctx, &name)?)),
             Query::Holder => Ok(Reply::Holder(holder(ctx)?)),
             Query::Alias(account) => Ok(Reply::Alias(alias(ctx, account)?)),
+            Query::Relays { after, limit } => {
+                let (relays, next) = relays(ctx, after, limit)?;
+                Ok(Reply::Relays { relays, next })
+            }
+            Query::Low { to } => Ok(Reply::Low(low(ctx, &to)?)),
         }
     }
 }
@@ -120,6 +126,7 @@ impl Awaiting for Crosspond {
                 from,
                 acked: answer,
             } => acked(&ctx, &from, answer),
+            Op::Relays { network, relays } => set_relays(&ctx, network, relays),
         }
     }
 }

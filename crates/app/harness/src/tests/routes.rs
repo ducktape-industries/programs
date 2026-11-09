@@ -79,7 +79,7 @@ fn an_agent_naming_a_provider_with_no_route_asks_nothing_and_says_so() {
     assert!(unrouted, "{read:?}");
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
-    assert!(assigned(chain, SERVICE).is_empty(), "no model is asked");
+    assert!(called(chain).is_empty(), "no model is asked");
     let told = notices(chain, thread);
     let said = told
         .iter()
@@ -94,7 +94,6 @@ fn a_route_lists_each_registered_service_once_and_the_anthropic_wire_only_for_an
     let anthropic_wire = [(SERVICE, Wire::AnthropicMessages)];
     assert!(routed(chain, "openai", &anthropic_wire).is_err());
     assert!(routed(chain, "anthropic", &[]).is_err());
-    assert!(routed(chain, "anthropic", &[(RELAY, Wire::Harness)]).is_err());
     let twice = [(SERVICE, Wire::Harness), (SERVICE, Wire::Harness)];
     routed(chain, "openai", &twice).unwrap();
     let asked = Query::ProviderRoute {
@@ -135,9 +134,9 @@ fn a_service_that_answers_for_another_provider_than_its_route_asks_no_turn() {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), "/models/claude-test");
     let model = json!({ "provider": "openai", "window": WINDOW });
-    answer(chain, request.id, Answer::Output(response(200, model)));
+    answer(chain, &request, Answer::Output(response(200, model)));
     chain.at(3, 0);
-    assert!(assigned(chain, SERVICE).is_empty(), "no turn is asked");
+    assert!(called(chain).is_empty(), "no turn is asked");
     let told = notices(chain, thread);
     let said = told
         .iter()
@@ -146,6 +145,11 @@ fn a_service_that_answers_for_another_provider_than_its_route_asks_no_turn() {
 }
 
 const BO_RELAY: &str = "bo-relay";
+
+fn asked_of(chain: &MockChain, provider: &str) -> Vec<Called> {
+    let on = |call: &Called| call.ask.provider == provider;
+    called(chain).into_iter().filter(on).collect()
+}
 
 fn managed(
     chain: &MockChain,
@@ -161,21 +165,43 @@ fn managed(
 }
 
 fn bo_relay_served(chain: &MockChain) {
-    let register = egress::Op::Register {
-        service: BO_RELAY.into(),
+    let asked = identity::Query::OfKey { key: BO.to_vec() };
+    let identity::Reply::Number(Some(bo)) = chain.query(identity::PROGRAM, &asked).unwrap() else {
+        panic!("Bo's key acts as Bo")
     };
-    let assign = egress::Op::Assign {
-        service: BO_RELAY.into(),
-        nodes: vec![NODE.to_vec()],
+    let register = halo::Op::Register { owner: bo };
+    chain
+        .submit(signed(&BO_NODE), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim {
+        node: BO_NODE.to_vec(),
     };
-    for op in [register, assign] {
-        chain.submit(signed(BO), egress::PROGRAM, &op).unwrap();
-    }
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into(), BO_RELAY.into()],
+    chain.submit(signed(BO), halo::PROGRAM, &claim).unwrap();
+    held_by(BO_RELAY, bo);
+    let place = halo::Op::Place {
+        node: BO_NODE.to_vec(),
+        program: model::PROGRAM.into(),
+        code: BlobId::Sha256([9; 32]),
+        grants: Vec::new(),
+        folder: None,
+    };
+    chain.submit(signed(BO), halo::PROGRAM, &place).unwrap();
+    let account = model::Op::Add {
+        node: BO_NODE.to_vec(),
+        provider: BO_RELAY.into(),
+        name: "bo".into(),
+        base: "https://relay.example".into(),
+        kind: model::Kind::Key,
+        sealed: b"sealed".to_vec(),
+    };
+    chain.submit(signed(BO), model::PROGRAM, &account).unwrap();
+    let ready = model::Op::Account {
+        provider: BO_RELAY.into(),
+        name: "bo".into(),
+        state: model::State::Ready,
     };
     chain
-        .submit(signed(&NODE), egress::PROGRAM, &serve)
+        .submit(signed(&BO_NODE), model::PROGRAM, &ready)
         .unwrap();
 }
 
@@ -199,7 +225,7 @@ fn a_kept_service_asks_no_model_for_an_agent_another_account_manages() {
     managed(chain, BO, BO_RELAY, true).unwrap();
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
-    assert!(assigned(chain, BO_RELAY).is_empty(), "no model is asked");
+    assert!(asked_of(chain, BO_RELAY).is_empty(), "no model is asked");
     let told = notices(chain, thread);
     let refused = format!(
         "service {BO_RELAY} serves only the agents its owner (account {}) manages, and this agent's manager is account {}: the model was not asked",
@@ -256,27 +282,11 @@ fn a_kept_service_in_a_route_leaves_its_other_services_to_everyone() {
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     assert!(
-        assigned(chain, BO_RELAY).is_empty(),
+        asked_of(chain, BO_RELAY).is_empty(),
         "the kept one is passed over"
     );
-    assert!(
-        !assigned(chain, SERVICE).is_empty(),
-        "the open one is asked"
-    );
+    assert!(!called(chain).is_empty(), "the open one is asked");
     assert!(!kept_from(&world, thread), "{:?}", notices(chain, thread));
-}
-
-#[test]
-fn a_turn_placed_on_a_kept_service_is_refused_for_another_managers_agent() {
-    let mut world = world();
-    bo_relay_served(&world.chain);
-    managed(&world.chain, BO, BO_RELAY, true).unwrap();
-    super::accounts::offered_on(&mut world, PROVIDER, BO_RELAY, &["a"]);
-    let chain = &world.chain;
-    let thread = world.mention("m1", "hello");
-    chain.at(4, 0);
-    assert!(assigned(chain, BO_RELAY).is_empty(), "no model is asked");
-    assert!(kept_from(&world, thread), "{:?}", notices(chain, thread));
 }
 
 #[test]
@@ -295,13 +305,13 @@ fn an_open_service_down_beside_a_kept_one_waits_as_unserved_not_kept() {
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     assert!(
-        assigned(chain, BO_RELAY).is_empty(),
+        asked_of(chain, BO_RELAY).is_empty(),
         "the kept one is passed over"
     );
     let told = notices(chain, thread);
     assert!(!kept_from(&world, thread), "{told:?}");
     let retried = told.iter().any(|text| {
-        text.starts_with("no member node serves down: the model was not asked")
+        text.starts_with("no node holds a ready down account: the model was not asked")
             && text.contains("harness asks the model again")
     });
     assert!(retried, "{told:?}");
@@ -358,7 +368,7 @@ fn a_kept_service_serves_the_agents_of_an_account_its_owner_names() {
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     assert!(
-        !assigned(chain, BO_RELAY).is_empty(),
+        !asked_of(chain, BO_RELAY).is_empty(),
         "the named account's agent asks it"
     );
     assert!(!kept_from(&world, thread), "{:?}", notices(chain, thread));
@@ -374,7 +384,7 @@ fn a_kept_service_named_for_nobody_again_keeps_the_account_out() {
     shared(chain, BO, BO_RELAY, Vec::new()).unwrap();
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
-    assert!(assigned(chain, BO_RELAY).is_empty(), "no model is asked");
+    assert!(asked_of(chain, BO_RELAY).is_empty(), "no model is asked");
     assert!(kept_from(&world, thread), "{:?}", notices(chain, thread));
 }
 
@@ -389,13 +399,13 @@ fn a_route_named_for_a_label_speaks_the_wire_of_the_provider_it_names_first() {
     chain.at(2, 0);
     let (request, _) = open_request(chain);
     let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
-    answer(chain, request.id, Answer::Output(response(200, info)));
+    answer(chain, &request, Answer::Output(response(200, info)));
     chain.answer_reads().unwrap();
     chain.at(3, 0);
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
     let said = reply(json!([{ "type": "text", "text": "Hi." }]), "end_turn", 1000);
-    answer(chain, request.id, Answer::Output(said));
+    answer(chain, &request, Answer::Output(said));
     chain.at(4, 0);
     let turned = frames(chain, thread)
         .iter()
@@ -454,12 +464,11 @@ fn a_transferred_route_is_its_new_owners_to_report_and_set() {
 }
 
 #[test]
-fn a_route_and_a_kept_service_given_to_a_group_still_serve_its_members() {
+fn a_route_given_to_a_group_still_serves_its_members() {
     let mut world = world();
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let chain = &world.chain;
     bo_relays(chain);
-    managed(chain, BO, BO_RELAY, true).unwrap();
     let relays = ownership::Op::CreateGroup {
         name: "relays".into(),
         manager: ownership::Party::Account(world.bo),
@@ -469,28 +478,14 @@ fn a_route_and_a_kept_service_given_to_a_group_still_serve_its_members() {
         .submit(signed(BO), ownership::PROGRAM, &relays)
         .unwrap();
     let group = ownership::Party::Group(abi::decode(&made).unwrap());
-    let given = [
-        (
-            egress::PROGRAM,
-            egress::tables::SERVICES.key(&BO_RELAY.to_owned()),
-            BO,
-        ),
-        (
-            PROGRAM,
-            crate::tables::PROVIDER_ROUTES.key(&"eddy".to_owned()),
-            ADA,
-        ),
-    ];
-    for (program, key, by) in given {
-        let transfer = ownership::Op::Transfer {
-            program: program.into(),
-            key,
-            to: group.clone(),
-        };
-        chain
-            .submit(signed(by), ownership::PROGRAM, &transfer)
-            .unwrap();
-    }
+    let transfer = ownership::Op::Transfer {
+        program: PROGRAM.into(),
+        key: crate::tables::PROVIDER_ROUTES.key(&"eddy".to_owned()),
+        to: group.clone(),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &transfer)
+        .unwrap();
     let listed = Query::ProviderRoutes {
         page: PageRequest::every(),
     };
@@ -505,27 +500,6 @@ fn a_route_and_a_kept_service_given_to_a_group_still_serve_its_members() {
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     assert!(!kept_from(&world, thread), "{:?}", notices(chain, thread));
-}
-
-#[test]
-fn a_transferred_service_is_kept_by_its_new_owner() {
-    let mut world = world();
-    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let chain = &world.chain;
-    bo_relay_served(chain);
-    let transfer = ownership::Op::Transfer {
-        program: egress::PROGRAM.into(),
-        key: egress::tables::SERVICES.key(&BO_RELAY.to_owned()),
-        to: ownership::Party::Account(world.ada),
-    };
-    chain
-        .submit(signed(BO), ownership::PROGRAM, &transfer)
-        .unwrap();
-    assert!(
-        managed(chain, BO, BO_RELAY, true).is_err(),
-        "Bo no longer owns it"
-    );
-    managed(chain, ADA, BO_RELAY, true).unwrap();
 }
 
 fn prefer(chain: &MockChain, key: &[u8], provider: &str, services: &[(&str, Wire)]) {
@@ -551,11 +525,11 @@ fn a_managers_preferred_service_is_tried_first_for_its_own_agents() {
     world.mention("m1", "hello");
     chain.at(2, 0);
     assert!(
-        !assigned(chain, BO_RELAY).is_empty(),
+        !asked_of(chain, BO_RELAY).is_empty(),
         "the preferred one is asked"
     );
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        asked_of(chain, SERVICE).is_empty(),
         "the route waits behind it"
     );
 }
@@ -571,10 +545,10 @@ fn another_managers_preferred_service_leaves_an_agent_on_its_route() {
     world.mention("m1", "hello");
     chain.at(2, 0);
     assert!(
-        assigned(chain, BO_RELAY).is_empty(),
+        asked_of(chain, BO_RELAY).is_empty(),
         "Bo's preference is Bo's agents'"
     );
-    assert!(!assigned(chain, SERVICE).is_empty(), "the route is asked");
+    assert!(!called(chain).is_empty(), "the route is asked");
 }
 
 #[test]
@@ -587,7 +561,7 @@ fn a_kept_preferred_service_down_falls_back_to_the_route() {
     world.mention("m1", "hello");
     chain.at(2, 0);
     assert!(
-        !assigned(chain, SERVICE).is_empty(),
+        !called(chain).is_empty(),
         "the route serves while the preferred one is down"
     );
 }
@@ -603,11 +577,11 @@ fn a_managers_preferred_service_is_asked_before_a_ready_offer_of_its_provider() 
     world.mention("m1", "hello");
     chain.at(4, 0);
     assert!(
-        !assigned(chain, BO_RELAY).is_empty(),
+        !asked_of(chain, BO_RELAY).is_empty(),
         "the preferred one is asked"
     );
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        asked_of(chain, SERVICE).is_empty(),
         "the offer waits behind it"
     );
 }

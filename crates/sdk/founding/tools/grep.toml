@@ -13,7 +13,6 @@ context = { type = "integer", description = "lines shown around each match (cont
 multiline = { type = "boolean", description = "let a match span lines, . matching newlines", optional = true }
 
 [[step]]
-service = "harness-extension-local"
-target = "/v1/grep"
+tool = "grep"
 body = { pattern = "$pattern", path = "$path", glob = "$glob", ignore_case = "$ignore_case", output_mode = "$output_mode", before = "$before", after = "$after", context = "$context", multiline = "$multiline" }
 as = "found"

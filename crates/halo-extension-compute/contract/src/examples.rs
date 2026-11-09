@@ -1,0 +1,78 @@
+//! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
+//! build one from the schema.
+use crate::{End, Event, Kept, Offer, Op, Outcome, Want, stream_end};
+
+const NODE: [u8; 32] = [0xab; 32];
+const RUN: u64 = 7;
+
+pub(crate) fn offer() -> Op {
+    let offer = Offer {
+        labels: vec!["host=lat1".into()],
+        reserved: false,
+        capacity: 2,
+        read: Vec::new(),
+        toolchains: vec![("rust-1.96.1".into(), "/opt/toolchains/rust-1.96.1".into())],
+        connect: Some(Vec::new()),
+        cache_bound: None,
+    };
+    Op::Offer {
+        node: NODE.to_vec(),
+        offer: Some(offer),
+    }
+}
+
+pub(crate) fn run() -> Op {
+    Op::Run {
+        body: br#"{"command":["true"],"keep":{"outputs":"files"}}"#.to_vec(),
+        want: Want::default(),
+        every: 32_000,
+        keep: "/shared/jobs/J-1-x/runs/r1".into(),
+        deliver: vec![2],
+        wait: None,
+        unclaimed: None,
+    }
+}
+
+pub(crate) fn cancel() -> Op {
+    Op::Cancel { id: RUN }
+}
+
+pub(crate) fn claim() -> Op {
+    Op::Claim { id: RUN }
+}
+
+pub(crate) fn events() -> Op {
+    Op::Events(vec![Event {
+        id: RUN,
+        seq: 0,
+        data: b"event: alive\ndata: {\"run\": 7}\n".to_vec(),
+    }])
+}
+
+pub(crate) fn kept() -> Op {
+    let kept = Kept {
+        outcome: Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: String::new(),
+        changes: Vec::new(),
+        outputs: Vec::new(),
+    };
+    Op::Kept {
+        id: RUN,
+        events: 1,
+        kept,
+    }
+}
+
+pub(crate) fn end() -> Op {
+    Op::End {
+        id: RUN,
+        events: 1,
+        end: End::Complete(stream_end()),
+    }
+}
+
+pub(crate) fn expire() -> Op {
+    Op::Expire { id: RUN }
+}

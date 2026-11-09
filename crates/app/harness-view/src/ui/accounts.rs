@@ -1,8 +1,7 @@
 //! The model accounts section the routes screen opens with, desktop and phone alike: each account
-//! the connected node serves the person (whose, who uses it, whether it has to sign in again), the
-//! operator's members switch, and the add form with a member's second yes and the pasted code.
+//! model holds (whose, who uses it, whether its node took it, lapsed or failed it), the node
+//! operator's members switch, and the add form with the pasted code.
 use view::design::{Ladder, size, space};
-use view::methods::ModelAccount;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -10,8 +9,7 @@ use super::caption;
 use crate::Agents;
 use crate::accounts::{Held, Kind, Press, Who};
 
-pub(crate) const ABOUT: &str = "The Claude and ChatGPT subscriptions and API keys the node this app is connected to serves agents with. One kept for your agents is tried first by them and falls back to every agent's.";
-const OFF_FOR_MEMBERS: &str = "This node's operator has not let members add model accounts.";
+pub(crate) const ABOUT: &str = "The Claude and ChatGPT subscriptions and API keys the network's nodes serve agents with. One kept for your agents is tried first by them and falls back to every agent's.";
 
 fn pressing(
     press: Press,
@@ -22,18 +20,27 @@ fn pressing(
     })
 }
 
-fn who_words(account: &ModelAccount) -> &'static str {
-    match account.service.contains('.') {
+fn who_words(account: &model::Account) -> &'static str {
+    match account.provider.contains('.') {
         true => "its owner's agents first",
         false => "every agent",
     }
 }
 
-fn owner_words(account: &ModelAccount, held: &Held) -> String {
-    match (account.owner, held.member) {
+fn owner_words(account: &model::Account, me: Option<u64>) -> String {
+    match (account.owner, me) {
         (None, _) => "the node's operator".into(),
         (Some(owner), Some(me)) if owner == me => "you".into(),
         (Some(owner), _) => format!("account {owner}"),
+    }
+}
+
+fn state_words(state: &model::State) -> (String, bool) {
+    match state {
+        model::State::Waiting => ("waiting for its node".into(), false),
+        model::State::Ready => ("serving".into(), false),
+        model::State::Lapsed(why) => (format!("has to sign in again: {why}"), true),
+        model::State::Failed(why) => (format!("its node could not take it: {why}"), true),
     }
 }
 
@@ -49,20 +56,23 @@ fn input(field: Input, theme: &Theme) -> Input {
 }
 
 fn row(
-    account: &ModelAccount,
-    held: &Held,
+    account: &model::Account,
+    me: Option<u64>,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let name = account.name.clone();
-    let state = match account.needs_login {
-        true => div().text_color(theme.danger).child("has to sign in again"),
-        false => div().text_color(theme.muted).child("serving"),
+    let key = format!("{}-{name}", account.provider);
+    let (words, wrong) = state_words(&account.state);
+    let state = match wrong {
+        true => div().text_color(theme.danger).child(words),
+        false => div().text_color(theme.muted).child(words),
     };
-    let again = account.needs_login.then(|| {
+    let signs_in = wrong && account.kind == model::Kind::Grant;
+    let again = signs_in.then(|| {
         design::button(
-            SharedString::from(format!("account-again-{name}")),
+            SharedString::from(format!("account-again-{key}")),
             "Sign in again",
             ladder,
             theme,
@@ -71,15 +81,15 @@ fn row(
         .kind(design::Kind::Primary)
     });
     let remove = design::button(
-        SharedString::from(format!("account-remove-{name}")),
+        SharedString::from(format!("account-remove-{key}")),
         "Remove",
         ladder,
         theme,
-        pressing(Press::Remove(name.clone()), cx),
+        pressing(Press::Remove(account.provider.clone(), name.clone()), cx),
     )
     .kind(design::Kind::Quiet);
     div()
-        .id(SharedString::from(format!("account-{name}")))
+        .id(SharedString::from(format!("account-{key}")))
         .flex()
         .flex_wrap()
         .items_center()
@@ -97,9 +107,9 @@ fn row(
                 .child(caption(
                     format!(
                         "{} · {} · added by {}",
-                        account.service,
+                        account.provider,
                         who_words(account),
-                        owner_words(account, held)
+                        owner_words(account, me)
                     ),
                     theme,
                 )),
@@ -120,7 +130,11 @@ fn members_switch(
         "Who may add accounts",
         ladder,
         theme,
-        Some(usize::from(held.members_add)),
+        Some(usize::from(
+            held.target
+                .as_ref()
+                .is_some_and(|target| target.adds.members),
+        )),
         ["Only the operator", "Members too"]
             .into_iter()
             .enumerate()
@@ -250,13 +264,13 @@ pub(crate) fn section(
     let body = match &draft.held {
         Loadable::Ready(held) | Loadable::Reloading(held, ..) => {
             let switch = held
-                .member
-                .is_none()
+                .operator(view.me)
                 .then(|| members_switch(held, cx, theme, ladder));
-            let rows: Vec<Stateful<Div>> =
-                view::keyed(&held.accounts, |account| format!("held-{}", account.name))
-                    .map(|(_, account)| row(account, held, cx, theme, ladder))
-                    .collect();
+            let rows: Vec<Stateful<Div>> = view::keyed(&held.accounts, |account| {
+                format!("held-{}-{}", account.provider, account.name)
+            })
+            .map(|(_, account)| row(account, view.me, cx, theme, ladder))
+            .collect();
             div()
                 .flex()
                 .flex_col()
@@ -268,15 +282,9 @@ pub(crate) fn section(
                 .children(rows)
                 .into_any_element()
         }
-        Loadable::Failed(refusal) => {
-            let sentence = match refusal.code.as_str() {
-                "unauthorized" => OFF_FOR_MEMBERS.to_owned(),
-                _ => design::sentence(refusal),
-            };
-            caption(sentence, theme)
-                .id("accounts-refused")
-                .into_any_element()
-        }
+        Loadable::Failed(refusal) => caption(design::sentence(refusal), theme)
+            .id("accounts-refused")
+            .into_any_element(),
         Loadable::Idle | Loadable::Loading(_) => design::quiet("Reading…", theme)
             .id("accounts-loading")
             .into_any_element(),

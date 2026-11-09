@@ -8,6 +8,151 @@
       }
     ],
     [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Capability",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Http",
+              "Capability__Http"
+            ],
+            [
+              1,
+              "Secrets",
+              "Capability__Secrets"
+            ],
+            [
+              2,
+              "Process",
+              "Capability__Process"
+            ],
+            [
+              3,
+              "Workdir",
+              "Capability__Workdir"
+            ],
+            [
+              4,
+              "Submit",
+              "Capability__Submit"
+            ],
+            [
+              5,
+              "Lane",
+              "Capability__Lane"
+            ],
+            [
+              6,
+              "Shell",
+              "Capability__Shell"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Capability__Http",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Lane",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Process",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Secrets",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Shell",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Submit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Workdir",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Class",
       {
         "enum": {
@@ -53,6 +198,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "grants",
+                "Vec<Capability>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -119,6 +287,33 @@
       }
     ],
     [
+      "Node",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "asks",
+                "Option<u64>"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -138,8 +333,53 @@
               2,
               "Close",
               "Op__Close"
+            ],
+            [
+              3,
+              "Register",
+              "Op__Register"
+            ],
+            [
+              4,
+              "Leave",
+              "Op__Leave"
+            ],
+            [
+              5,
+              "Place",
+              "Op__Place"
+            ],
+            [
+              6,
+              "Unplace",
+              "Op__Unplace"
+            ],
+            [
+              7,
+              "Code",
+              "Op__Code"
+            ],
+            [
+              8,
+              "Claim",
+              "Op__Claim"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Claim",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -159,6 +399,33 @@
       }
     ],
     [
+      "Op__Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "Option<Code>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Leave",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -171,6 +438,52 @@
               [
                 "cap",
                 "Class"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "grants",
+                "Vec<Capability>"
+              ],
+              [
+                "folder",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Register",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
               ]
             ]
           }
@@ -201,6 +514,41 @@
       }
     ],
     [
+      "Op__Unplace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Code>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Code"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Lane>",
       {
         "enum": {
@@ -221,6 +569,169 @@
       }
     ],
     [
+      "Option<Node>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Node"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Placement>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Placement"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Placement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "grants",
+                "Vec<Capability>"
+              ],
+              [
+                "folder",
+                "Option<String>"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -235,8 +746,53 @@
               1,
               "Lane",
               "Query__Lane"
+            ],
+            [
+              2,
+              "Nodes",
+              "Query__Nodes"
+            ],
+            [
+              3,
+              "Node",
+              "Query__Node"
+            ],
+            [
+              4,
+              "Placements",
+              "Query__Placements"
+            ],
+            [
+              5,
+              "Placement",
+              "Query__Placement"
+            ],
+            [
+              6,
+              "NodesOf",
+              "Query__NodesOf"
+            ],
+            [
+              7,
+              "Code",
+              "Query__Code"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -264,6 +820,101 @@
       }
     ],
     [
+      "Query__Node",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Nodes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__NodesOf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Placement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Placements",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -278,8 +929,45 @@
               1,
               "Lane",
               "Reply__Lane"
+            ],
+            [
+              2,
+              "Nodes",
+              "Reply__Nodes"
+            ],
+            [
+              3,
+              "Node",
+              "Reply__Node"
+            ],
+            [
+              4,
+              "Placements",
+              "Reply__Placements"
+            ],
+            [
+              5,
+              "Placement",
+              "Reply__Placement"
+            ],
+            [
+              6,
+              "Code",
+              "Reply__Code"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Code",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Code>"
+            ]
+          }
         }
       }
     ],
@@ -302,6 +990,76 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Lane>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Node",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Node>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Nodes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "nodes",
+                "Vec<Node>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Placement",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Placement>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Placements",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "placements",
+                "Vec<Placement>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -331,6 +1089,19 @@
       }
     ],
     [
+      "Vec<Capability>",
+      {
+        "sequence": {
+          "elements": "Capability",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Lane>",
       {
         "sequence": {
@@ -344,9 +1115,80 @@
       }
     ],
     [
+      "Vec<Node>",
+      {
+        "sequence": {
+          "elements": "Node",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Placement>",
+      {
+        "sequence": {
+          "elements": "Placement",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

@@ -3,20 +3,19 @@
 //! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, Need, Origin, Ownership, Party, QueryCtx, Renames, Reply,
-    Resource, code, invalid, not_found, unauthorized, wrong_state,
+    BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Renames, Resource, code,
+    invalid, not_found, unauthorized, wrong_state,
 };
 use store::{Listing, PageRequest, PageResponse};
 
 use crate::state::{
-    ASSIGNED, CAPABILITIES, COUNT, EARLY, ELECTED, ELIGIBLE, ENDPOINTS, EXPIRIES, Ending, HANDED,
-    NODES, REQUESTS, RESERVED_NODES, RETIRED, SENDERS, SERVED, SERVERS, SERVICES, SERVING, STREAMS,
-    Stored, Stream,
+    Asked, CODED, ELECTED, ENDPOINTS, NODES, RESERVED_NODES, RETIRED, SERVED, SERVERS, SERVICES,
+    SERVING,
 };
 use crate::{
-    AccountNumber, Answer, CROSSPOND, Capability, DEFAULT_WAIT, Delivery, Endpoint, Event, HTTP,
-    NodeRow, Op, PROGRAM, RELAY, RESERVED, RegisteredService, Request, RequestRow, Servers,
-    ServiceRow, StreamEnd, box_key, box_service, http, names_a_key,
+    AccountNumber, Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Endpoint, Event, HTTP, NodeRow, Op,
+    RELAY, RESERVED, RegisteredService, Request, RequestRow, Servers, ServiceRow, StreamEnd,
+    box_key, box_service, http, names_a_key,
 };
 
 fn service_name(service: &str) -> Result<(), Error> {
@@ -93,9 +92,8 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     };
     RETIRED.put(ctx, &name, &reserved_to);
     SERVICES.remove(ctx, &name);
-    crate::state::ROUTES.remove(ctx, &name);
-    crate::state::UNLABELLED.remove(ctx, &name);
     SERVERS.remove(ctx, &name);
+    uncoded(ctx, &name)?;
     ENDPOINTS.remove(ctx, &name);
     ELECTED.remove(ctx, &name);
     Ok(())
@@ -107,34 +105,11 @@ pub(crate) fn migrate(
     first: Option<u64>,
     last: Option<u64>,
 ) -> Result<(), Error> {
-    follow(ctx, &ctx.renames(height)?, first, last)
+    halo_queue::follow(ctx, &ctx.renames(height)?, first, last)
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    follow(ctx, &Renames::of(from, to), None, None)
-}
-
-fn follow(
-    ctx: &ExecCtx,
-    renamed: &Renames,
-    first: Option<u64>,
-    last: Option<u64>,
-) -> Result<(), Error> {
-    let mut range = REQUESTS.prefix_of(&());
-    if let Some(first) = first {
-        range.start = REQUESTS.key(&first);
-    }
-    if let Some(last) = last {
-        range.end = Some([REQUESTS.key(&last), vec![0]].concat());
-    }
-    for (id, mut stored) in REQUESTS.scan(ctx, range)? {
-        let Some(to) = renamed.moved(&stored.row.requester) else {
-            continue;
-        };
-        stored.row.requester = to.clone();
-        REQUESTS.put(ctx, &id, &stored);
-    }
-    Ok(())
+    halo_queue::follow(ctx, &Renames::of(from, to), None, None)
 }
 
 pub fn service_key(name: &str) -> String {
@@ -154,11 +129,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::Assign { service, .. }
         | Op::Servers { service, .. }
         | Op::Unregister { service }
-        | Op::Route { service, .. }
         | Op::Endpoint { service, .. } => vec![Need::write(service_key(service))],
         Op::Register { .. }
         | Op::Serve { .. }
-        | Op::Offer { .. }
         | Op::Request { .. }
         | Op::Answer { .. }
         | Op::Events(_)
@@ -303,12 +276,13 @@ pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Erro
             )));
         }
     }
+    for service in &services {
+        placed_to_serve(ctx, &key, service)?;
+    }
     let stopping = services.is_empty();
-    let offered = offered_mask(ctx, &key)?;
     let since = match NODES.get(ctx, &key)? {
         Some(previous) => {
             for service in previous.services {
-                ELIGIBLE.remove(ctx, &(service.clone(), offered, key.clone()));
                 SERVING.remove(ctx, &(service, key.clone()));
             }
             previous.since
@@ -322,7 +296,6 @@ pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Erro
     }
     for service in &services {
         SERVING.insert(ctx, &(service.clone(), key.clone()));
-        ELIGIBLE.insert(ctx, &(service.clone(), offered, key.clone()));
     }
     SERVED.put(ctx, &key, &ctx.env().height);
     NODES.put(
@@ -372,24 +345,40 @@ fn check(ctx: &QueryCtx, request: &Request) -> Result<(), Error> {
     check_parts(ctx, body)
 }
 
-pub(crate) fn offer(ctx: &ExecCtx, mut capabilities: Vec<Capability>) -> Result<(), Error> {
-    let key = ctx.env().signer()?;
-    capabilities.sort();
-    capabilities.dedup();
-    let was = offered_mask(ctx, &key)?;
-    let now = mask(&capabilities);
-    if was != now
-        && let Some(node) = NODES.get(ctx, &key)?
-    {
-        for service in node.services {
-            ELIGIBLE.remove(ctx, &(service.clone(), was, key.clone()));
-            ELIGIBLE.insert(ctx, &(service, now, key.clone()));
-        }
+fn placement_covers(ctx: &QueryCtx, key: &[u8], endpoint: &Endpoint) -> Result<bool, Error> {
+    let Some(placed) = halo_queue::placed_on(ctx, key)? else {
+        return Ok(false);
+    };
+    let granted = endpoint
+        .needs
+        .iter()
+        .all(|need| placed.grants.contains(need));
+    Ok((placed.code == endpoint.code) & granted)
+}
+
+fn placed_to_serve(ctx: &QueryCtx, key: &[u8], service: &str) -> Result<(), Error> {
+    let Some(endpoint) = endpoint(ctx, service)? else {
+        return Ok(());
+    };
+    match placement_covers(ctx, key, &endpoint)? {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "key {} serves {service} only with an egress placement on halo running its endpoint {} with the grants it needs ({})",
+            abi::hex(key),
+            abi::hex(endpoint.code.digest()),
+            endpoint
+                .needs
+                .iter()
+                .map(|need| need.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
     }
-    if capabilities.is_empty() {
-        CAPABILITIES.remove(ctx, &key);
-    } else {
-        CAPABILITIES.put(ctx, &key, &capabilities);
+}
+
+fn uncoded(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
+    if let Some(old) = ENDPOINTS.get(ctx, &name.to_owned())? {
+        CODED.remove(ctx, &(abi::encode(&old.code), name.to_owned()));
     }
     Ok(())
 }
@@ -400,67 +389,59 @@ pub(crate) fn set_endpoint(
     endpoint: Option<Endpoint>,
 ) -> Result<(), Error> {
     steered(ctx, &name)?;
+    uncoded(ctx, &name)?;
     let Some(mut endpoint) = endpoint else {
         ENDPOINTS.remove(ctx, &name);
         return Ok(());
     };
     check_parts(ctx, &[endpoint.code])?;
+    if let Some(base) = &endpoint.base {
+        check_base(&name, base)?;
+    }
     endpoint.needs.sort();
     endpoint.needs.dedup();
+    CODED.insert(ctx, &(abi::encode(&endpoint.code), name.clone()));
     ENDPOINTS.put(ctx, &name, &endpoint);
     Ok(())
 }
 
+fn check_base(service: &str, base: &str) -> Result<(), Error> {
+    if service == HTTP {
+        return Err(invalid(
+            "http is asked with whole urls: its endpoint names no base",
+        ));
+    }
+    let head = abi::role::egress::http::Head {
+        method: abi::role::egress::http::Method::Get,
+        target: base.to_owned(),
+        headers: Vec::new(),
+    };
+    head.check_url().map_err(error_from)?;
+    if base.contains(['?', '#']) {
+        return Err(invalid(
+            "a service's base is a url with no query or fragment: each request's target adds its own",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn coded(
+    ctx: &QueryCtx,
+    code: BlobId,
+    page: &PageRequest,
+) -> Result<PageResponse<String>, Error> {
+    let code = abi::encode(&code);
+    let listing = page.listing(ctx, CODED.key(&code))?;
+    let page = CODED.page_of(ctx, &code, &listing)?;
+    Ok(PageResponse {
+        height: page.height,
+        items: page.items.into_iter().map(|(_, name)| name).collect(),
+        next: page.next,
+    })
+}
+
 pub(crate) fn endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, Error> {
     ENDPOINTS.get(ctx, &name.to_owned())
-}
-
-pub(crate) fn capabilities(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Vec<Capability>, Error> {
-    Ok(CAPABILITIES.get(ctx, key)?.unwrap_or_default())
-}
-
-fn covers(ctx: &QueryCtx, key: &Vec<u8>, needs: &[Capability]) -> Result<bool, Error> {
-    if needs.is_empty() {
-        return Ok(true);
-    }
-    let offered = capabilities(ctx, key)?;
-    Ok(needs.iter().all(|need| offered.contains(need)))
-}
-
-pub(crate) fn bit(capability: &Capability) -> u32 {
-    match capability {
-        Capability::Http => 1,
-        Capability::Stream => 1 << 1,
-        Capability::Files => 1 << 2,
-        Capability::Chain => 1 << 3,
-        Capability::Submit => 1 << 4,
-        Capability::Process => 1 << 5,
-        Capability::Secrets => 1 << 6,
-        Capability::Workdir => 1 << 7,
-    }
-}
-
-fn mask(capabilities: &[Capability]) -> u32 {
-    capabilities
-        .iter()
-        .fold(0, |mask, capability| mask | bit(capability))
-}
-
-fn covering(needs: &[Capability]) -> Vec<u32> {
-    let need = mask(needs);
-    let free = mask(&Capability::ALL) & !need;
-    let mut covering = vec![need];
-    let mut more = free;
-    while more != 0 {
-        covering.push(need | more);
-        more = (more - 1) & free;
-    }
-    covering.sort_unstable();
-    covering
-}
-
-fn offered_mask(ctx: &QueryCtx, key: &[u8]) -> Result<u32, Error> {
-    Ok(mask(&capabilities(ctx, &key.to_vec())?))
 }
 
 struct Eligible {
@@ -469,7 +450,7 @@ struct Eligible {
     admitted: Vec<Vec<u8>>,
     servers: Option<Servers>,
     listed: bool,
-    needs: Vec<Capability>,
+    endpoint: Option<Endpoint>,
 }
 
 impl Eligible {
@@ -482,9 +463,7 @@ impl Eligible {
                 .map(|row| row.nodes)
                 .unwrap_or_default(),
         };
-        let needs = endpoint(ctx, &service)?
-            .map(|endpoint| endpoint.needs)
-            .unwrap_or_default();
+        let endpoint = endpoint(ctx, &service)?;
         let servers = servers_of(ctx, &service, &admitted)?;
         let listed = servers.is_none();
         Ok(Eligible {
@@ -493,8 +472,15 @@ impl Eligible {
             admitted,
             servers,
             listed,
-            needs,
+            endpoint,
         })
+    }
+
+    fn placed(&self, ctx: &QueryCtx, key: &[u8]) -> Result<bool, Error> {
+        match &self.endpoint {
+            Some(endpoint) => placement_covers(ctx, key, endpoint),
+            None => Ok(true),
+        }
     }
 
     fn serves(&self, ctx: &QueryCtx, key: &[u8]) -> bool {
@@ -505,7 +491,7 @@ impl Eligible {
         if let Some(boxed) = &self.boxed {
             return Ok(boxed == key);
         }
-        if !covers(ctx, key, &self.needs)? {
+        if !self.placed(ctx, key)? {
             return Ok(false);
         }
         if self.listed {
@@ -535,7 +521,7 @@ impl Eligible {
         let resume = rows.last().filter(|_| more).map(|(raw, _)| raw.clone());
         let mut items = Vec::new();
         for (_, key) in rows {
-            if self.serves(ctx, key) && covers(ctx, key, &self.needs)? {
+            if self.serves(ctx, key) && self.placed(ctx, key)? {
                 items.push(key.clone());
             }
         }
@@ -550,7 +536,7 @@ impl Eligible {
         let start = last.map_or(0, |last| self.admitted.partition_point(|key| key <= last));
         let (before, after) = self.admitted.split_at(start);
         for key in after.iter().chain(before) {
-            if self.serves(ctx, key) && covers(ctx, key, &self.needs)? {
+            if self.serves(ctx, key) && self.placed(ctx, key)? {
                 return Ok(Some(key.clone()));
             }
         }
@@ -558,51 +544,34 @@ impl Eligible {
     }
 
     fn next_open(&self, ctx: &QueryCtx, last: Option<&Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
-        if self.needs.is_empty() {
-            let all = SERVING.prefix_of(&self.service);
-            if let Some(last) = last {
-                let key = SERVING.key(&(self.service.clone(), last.clone()));
-                if let Some((_, next)) = SERVING.scan(ctx, all.clone().after(key).limit(1))?.pop() {
-                    return Ok(Some(next));
+        let all = SERVING.prefix_of(&self.service);
+        let mut at = last.cloned();
+        let mut wrapped = last.is_none();
+        loop {
+            let from = match &at {
+                Some(key) => all
+                    .clone()
+                    .after(SERVING.key(&(self.service.clone(), key.clone()))),
+                None => all.clone(),
+            };
+            let next = SERVING.scan(ctx, from.limit(1))?.pop().map(|(_, key)| key);
+            let Some(key) = next else {
+                if wrapped {
+                    return Ok(None);
                 }
+                wrapped = true;
+                at = None;
+                continue;
+            };
+            if self.placed(ctx, &key)? {
+                return Ok(Some(key));
             }
-            return Ok(SERVING.scan(ctx, all.limit(1))?.pop().map(|(_, key)| key));
+            let around = wrapped & last.is_some_and(|last| key >= *last);
+            if around {
+                return Ok(None);
+            }
+            at = Some(key);
         }
-        let covering = covering(&self.needs);
-        if let Some(last) = last {
-            let at = offered_mask(ctx, last)?;
-            for &offered in covering.iter().filter(|offered| **offered >= at) {
-                let after = (offered == at).then_some(last);
-                if let Some(next) = self.first_offering(ctx, offered, after)? {
-                    return Ok(Some(next));
-                }
-            }
-        }
-        for &offered in &covering {
-            if let Some(next) = self.first_offering(ctx, offered, None)? {
-                return Ok(Some(next));
-            }
-        }
-        Ok(None)
-    }
-
-    fn first_offering(
-        &self,
-        ctx: &QueryCtx,
-        offered: u32,
-        after: Option<&Vec<u8>>,
-    ) -> Result<Option<Vec<u8>>, Error> {
-        let offering = ELIGIBLE.prefix_of(&(self.service.clone(), offered));
-        let from = match after {
-            Some(key) => {
-                offering.after(ELIGIBLE.key(&(self.service.clone(), offered, key.clone())))
-            }
-            None => offering,
-        };
-        Ok(ELIGIBLE
-            .scan(ctx, from.limit(1))?
-            .pop()
-            .map(|(_, _, key)| key))
     }
 }
 
@@ -634,7 +603,7 @@ fn elect(ctx: &ExecCtx, service: &str) -> Result<Vec<u8>, Error> {
     elected(ctx, service)?.ok_or_else(|| {
         let who = match names_a_key(service) {
             true => format!("box with the key {service} names"),
-            false => "key admitted with the capabilities its endpoint needs".to_owned(),
+            false => "key admitted and placed with the endpoint and grants it needs".to_owned(),
         };
         not_found(format!("no {who} serves {service}"))
     })
@@ -681,8 +650,6 @@ fn next_admitted(
 
 fn evict(ctx: &ExecCtx, node: &[u8], service: &str) -> Result<(), Error> {
     SERVING.remove(ctx, &(service.to_owned(), node.to_vec()));
-    let offered = offered_mask(ctx, node)?;
-    ELIGIBLE.remove(ctx, &(service.to_owned(), offered, node.to_vec()));
     let Some(mut row) = NODES.get(ctx, &node.to_vec())? else {
         return Ok(());
     };
@@ -695,24 +662,29 @@ fn evict(ctx: &ExecCtx, node: &[u8], service: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn hand_to(ctx: &ExecCtx, mut stored: Stored, node: Vec<u8>) {
-    let id = stored.row.id;
-    ASSIGNED.remove(ctx, &(stored.row.node.clone(), id));
-    ASSIGNED.insert(ctx, &(node.clone(), id));
-    stored.row.node = node;
-    REQUESTS.put(ctx, &id, &stored);
-    HANDED.put(ctx, &id, &ctx.env().height);
+fn expiring(id: u64) -> Op {
+    Op::Expire { id }
 }
 
-fn expiry_height(made: u64, wait: u64) -> Result<u64, Error> {
-    if wait == 0 {
-        return Err(invalid("a request waits at least one block"));
-    }
-    made.checked_add(wait).ok_or_else(|| {
-        invalid(format!(
-            "a wait of {wait} blocks from height {made} passes the last height: reduce the wait to fit the remaining heights"
-        ))
+fn asked(row: &halo_queue::Row) -> Result<Asked, Error> {
+    abi::decode(&row.ask).map_err(error_from)
+}
+
+fn request_row_of(row: halo_queue::Row) -> Result<RequestRow, Error> {
+    let Asked { request, .. } = asked(&row)?;
+    Ok(RequestRow {
+        id: row.id,
+        requester: row.requester,
+        request,
+        delivery: row.delivery,
+        node: row.node,
+        made: row.assigned,
+        expiry: row.expiry,
     })
+}
+
+fn open_row(ctx: &QueryCtx, id: u64) -> Result<halo_queue::Row, Error> {
+    halo_queue::row(ctx, id)?.ok_or_else(|| not_found(format!("no open request {id}")))
 }
 
 pub(crate) async fn request(
@@ -721,7 +693,7 @@ pub(crate) async fn request(
     delivery: Delivery,
     wait: Option<u64>,
 ) -> Result<(), Error> {
-    let requester = ctx.env().sending_program()?;
+    ctx.env().sending_program()?;
     let called = matches!(ctx.env().cause, Cause::Call { .. });
     if !called {
         return Err(wrong_state(
@@ -736,10 +708,6 @@ pub(crate) async fn request(
              scheduler: bind a scheduler before sending the request",
         ));
     }
-    let made = ctx.env().height;
-    let wait = wait.unwrap_or(DEFAULT_WAIT);
-    let expires = expiry_height(made, wait)?;
-    let (request, placed) = crate::routes::resolve(ctx, request).await?;
     check(ctx, &request)?;
     let streams_a_relay = matches!(
         (&request, &delivery),
@@ -754,242 +722,39 @@ pub(crate) async fn request(
         ));
     }
     let node = elect(ctx, request.service())?;
-    let id = COUNT.get(ctx)?.unwrap_or(0) + 1;
-    COUNT.put(ctx, &id);
-    crate::routes::picked(ctx, id, placed);
-    let expiry = ctx.schedule(expires, PROGRAM, &Op::Expire { id }).await?;
-    let ticket = ctx.defer()?;
-    let row = RequestRow {
-        id,
-        requester,
-        request,
-        delivery,
+    let sender = ctx.env().sender.clone().and_then(|sender| sender.account());
+    let asked = halo_queue::Asked {
+        ask: abi::encode(&Asked { request, sender }),
         node,
-        made,
-        expiry,
+        delivery,
+        wait,
     };
-    ASSIGNED.insert(ctx, &(row.node.clone(), id));
-    REQUESTS.put(ctx, &id, &Stored { row, ticket, wait });
-    if let Some(account) = ctx.env().sender.clone().and_then(|sender| sender.account()) {
-        SENDERS.put(ctx, &id, &account);
-    }
-    Ok(())
-}
-
-fn expiry_of(ctx: &QueryCtx, row: &RequestRow) -> Result<u64, Error> {
-    Ok(EXPIRIES.get(ctx, &row.id)?.unwrap_or(row.expiry))
-}
-
-fn current(ctx: &QueryCtx, mut row: RequestRow) -> Result<RequestRow, Error> {
-    row.expiry = expiry_of(ctx, &row)?;
-    Ok(row)
-}
-
-fn open(ctx: &QueryCtx, id: u64) -> Result<Stored, Error> {
-    REQUESTS
-        .get(ctx, &id)?
-        .ok_or_else(|| not_found(format!("no open request {id}")))
-}
-
-fn close(ctx: &ExecCtx, stored: Stored, answer: Result<Vec<u8>, Error>) -> Result<(), Error> {
-    let row = stored.row;
-    REQUESTS.remove(ctx, &row.id);
-    SENDERS.remove(ctx, &row.id);
-    EXPIRIES.remove(ctx, &row.id);
-    HANDED.remove(ctx, &row.id);
-    ASSIGNED.remove(ctx, &(row.node.clone(), row.id));
-    STREAMS.remove(ctx, &row.id);
-    drop_early(ctx, row.id)?;
-    crate::routes::settle(ctx, row.id, &answer)?;
-    ctx.resolve(stored.ticket, answer)?;
-    Ok(())
-}
-
-fn drop_early(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    for (key, _) in EARLY.scan(ctx, EARLY.prefix_of(&id))? {
-        EARLY.remove(ctx, &key);
-    }
-    Ok(())
-}
-
-fn from_its_node(ctx: &Ctx, id: u64) -> Result<Stored, Error> {
-    let key = ctx.env().signer()?;
-    let stored = open(ctx, id)?;
-    if stored.row.node != key {
-        return Err(unauthorized(format!(
-            "request {id} was elected to another node"
-        )));
-    }
-    let same_block = ctx.env().height <= stored.row.made;
-    if same_block {
-        return Err(wrong_state(format!(
-            "request {id} is answered in a later block than the one that made it: wait for the next block before answering"
-        )));
-    }
-    Ok(stored)
-}
-
-fn stream_event_prefix(stored: &Stored) -> Result<&[u8], Error> {
-    match &stored.row.delivery {
-        Delivery::Events { deliver } | Delivery::Batches { deliver } => Ok(deliver),
-        Delivery::Whole => Err(wrong_state(format!(
-            "request {} asked for its answer whole: send a whole answer instead of events",
-            stored.row.id
-        ))),
-    }
+    halo_queue::request(ctx, asked, expiring).await.map(drop)
 }
 
 pub(crate) async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
-    let stored = from_its_node(ctx, id)?;
-    let service = stored.row.request.service().to_owned();
     let answered = match answer {
-        Answer::Output(output) => Ok(output),
-        Answer::Failed(reason) => Err(failed(&service, &reason)),
-        Answer::Declined(reason) => {
-            let heard = STREAMS.get(ctx, &id)?.is_some();
-            if !heard {
-                evict(ctx, &stored.row.node, &service)?;
-                if let Some(node) = elected(ctx, &service)? {
-                    hand_to(ctx, stored, node);
-                    return Ok(());
-                }
-            }
-            Err(failed(&service, &reason))
-        }
+        Answer::Output(output) => halo_queue::Answer::Output(output),
+        Answer::Failed(reason) => halo_queue::Answer::Failed(reason),
+        Answer::Declined(reason) => return decline(ctx, id, reason).await,
     };
-    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
-    close(ctx, stored, answered)
+    halo_queue::answer(ctx, id, answered).await
+}
+
+async fn decline(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
+    let row = open_row(ctx, id)?;
+    let service = asked(&row)?.request.service().to_owned();
+    if !halo_queue::heard(ctx, id)? {
+        evict(ctx, &row.node, &service)?;
+        if let Some(node) = elected(ctx, &service)? {
+            return halo_queue::hand(ctx, id, node, row.ask).map(drop);
+        }
+    }
+    halo_queue::answer(ctx, id, halo_queue::Answer::Failed(reason)).await
 }
 
 pub(crate) async fn events(ctx: &Ctx, events: Vec<Event>) -> Result<(), Error> {
-    if events.is_empty() {
-        return Err(invalid("an Events op carries at least one event"));
-    }
-    let mut events = events.into_iter().peekable();
-    while let Some(first) = events.next() {
-        let id = first.id;
-        let stored = from_its_node(ctx, id)?;
-        let deliver = stream_event_prefix(&stored)?.to_vec();
-        let mut stream = STREAMS.get(ctx, &id)?.unwrap_or_default();
-        let height = ctx.env().height;
-        let unmoved = stream.moved != height;
-        if unmoved {
-            let expires = expiry_height(height, stored.wait)?;
-            ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
-            let expiry = ctx.schedule(expires, PROGRAM, &Op::Expire { id }).await?;
-            EXPIRIES.put(ctx, &id, &expiry);
-            stream.moved = height;
-        }
-        let same_request = std::iter::once(first).chain(std::iter::from_fn(|| {
-            events.next_if(|event| event.id == id)
-        }));
-        let mut ready = Vec::new();
-        for event in same_request {
-            hear(ctx, &stored.row, &mut ready, &mut stream, event)?;
-        }
-        if !ready.is_empty() {
-            match stored.row.delivery {
-                Delivery::Batches { .. } => {
-                    let mut payload = deliver;
-                    payload.extend(abi::encode(&ready));
-                    ctx.emit_raw(stored.row.requester.clone(), payload, Reply::Wanted);
-                }
-                Delivery::Events { .. } => {
-                    for event in ready {
-                        ctx.emit_raw(
-                            stored.row.requester.clone(),
-                            event.payload(&deliver),
-                            Reply::Wanted,
-                        );
-                    }
-                }
-                Delivery::Whole => unreachable!(),
-            }
-        }
-        let heard_out = stream
-            .ending
-            .clone()
-            .filter(|ending| stream.next >= ending.events);
-        match heard_out {
-            Some(ending) => finish(ctx, stored, ending).await?,
-            None => STREAMS.put(ctx, &id, &stream),
-        }
-    }
-    Ok(())
-}
-
-enum Arrival {
-    Restart,
-    Repeat,
-    Due,
-    Early,
-}
-
-fn arrival(next: u64, seq: u64) -> Arrival {
-    let restarted = seq == 0 && next > 0;
-    if restarted {
-        return Arrival::Restart;
-    }
-    match seq.cmp(&next) {
-        std::cmp::Ordering::Less => Arrival::Repeat,
-        std::cmp::Ordering::Equal => Arrival::Due,
-        std::cmp::Ordering::Greater => Arrival::Early,
-    }
-}
-
-fn hear(
-    ctx: &ExecCtx,
-    row: &RequestRow,
-    ready: &mut Vec<Event>,
-    stream: &mut Stream,
-    event: Event,
-) -> Result<(), Error> {
-    match arrival(stream.next, event.seq) {
-        Arrival::Restart => restart(ctx, row, ready, stream, event),
-        Arrival::Repeat => Ok(()),
-        Arrival::Due => due(ctx, row, ready, stream, event),
-        Arrival::Early => {
-            EARLY.put(ctx, &(row.id, event.seq), &event.data);
-            Ok(())
-        }
-    }
-}
-
-fn restart(
-    ctx: &ExecCtx,
-    row: &RequestRow,
-    ready: &mut Vec<Event>,
-    stream: &mut Stream,
-    event: Event,
-) -> Result<(), Error> {
-    drop_early(ctx, row.id)?;
-    stream.next = 0;
-    stream.ending = None;
-    due(ctx, row, ready, stream, event)
-}
-
-fn due(
-    ctx: &ExecCtx,
-    row: &RequestRow,
-    ready: &mut Vec<Event>,
-    stream: &mut Stream,
-    event: Event,
-) -> Result<(), Error> {
-    let mut event = event;
-    loop {
-        stream.next = event.seq + 1;
-        ready.push(event);
-        let following = (row.id, stream.next);
-        let Some(data) = EARLY.get(ctx, &following)? else {
-            return Ok(());
-        };
-        EARLY.remove(ctx, &following);
-        event = Event {
-            id: row.id,
-            seq: stream.next,
-            data,
-        };
-    }
+    halo_queue::events(ctx, events, expiring).await
 }
 
 pub(crate) async fn end_stream(
@@ -998,95 +763,66 @@ pub(crate) async fn end_stream(
     events: u64,
     end: StreamEnd,
 ) -> Result<(), Error> {
-    let stored = from_its_node(ctx, id)?;
-    stream_event_prefix(&stored)?;
-    let mut stream = STREAMS.get(ctx, &id)?.unwrap_or_default();
-    let ending = Ending { events, end };
-    let unheard = stream.next < events;
-    if unheard {
-        stream.ending = Some(ending);
-        STREAMS.put(ctx, &id, &stream);
-        return Ok(());
-    }
-    finish(ctx, stored, ending).await
-}
-
-async fn finish(ctx: &Ctx, stored: Stored, ending: Ending) -> Result<(), Error> {
-    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
-    let Ending { events, end } = ending;
-    let ended = match &end {
-        StreamEnd::Complete { status, headers } => Ok(abi::encode(&http::Response {
-            status: *status,
-            headers: headers.clone(),
-            body: Vec::new(),
-        })),
-        StreamEnd::Cut { reason } => Err(Error::new(
-            crate::STREAM_CUT,
-            format!("the stream broke off, the node sent {events} events: {reason}"),
-        )),
+    let end = match end {
+        StreamEnd::Complete { status, headers } => {
+            halo_queue::End::Complete(abi::encode(&http::Response {
+                status,
+                headers,
+                body: Vec::new(),
+            }))
+        }
+        StreamEnd::Cut { reason } => halo_queue::End::Cut(reason),
     };
-    close(ctx, stored, ended)
-}
-
-fn failed(service: &str, reason: &str) -> Error {
-    wrong_state(format!("the {service} service failed: {reason}"))
+    halo_queue::end(ctx, id, events, end).await
 }
 
 pub(crate) fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    let env = ctx.env();
-    let Cause::Scheduled { entry } = env.cause else {
-        return Err(unauthorized(
-            "a request expires only by its own scheduled run",
-        ));
-    };
-    let from_itself = env.origin == Origin::Program(env.program.clone());
-    if !from_itself {
-        return Err(unauthorized(
-            "a request expires only by the run egress scheduled",
-        ));
+    if let Some(row) = halo_queue::row(ctx, id)? {
+        let held = ctx.env().height.saturating_sub(row.assigned) >= DEFAULT_WAIT;
+        let unheard = !halo_queue::heard(ctx, id)?;
+        let signed_since = SERVED
+            .get(ctx, &row.node)?
+            .is_some_and(|served| served > row.assigned);
+        if held && unheard && !signed_since {
+            evict(ctx, &row.node, asked(&row)?.request.service())?;
+        }
     }
-    let stored = open(ctx, id)?;
-    let its_expiry = expiry_of(ctx, &stored.row)? == entry;
-    if !its_expiry {
-        return Err(unauthorized(format!(
-            "entry {entry} is not request {id}'s expiry"
-        )));
-    }
-    let given = HANDED.get(ctx, &id)?.unwrap_or(stored.row.made);
-    let held = env.height.saturating_sub(given) >= DEFAULT_WAIT;
-    let unheard = STREAMS.get(ctx, &id)?.is_none();
-    let signed_since = SERVED
-        .get(ctx, &stored.row.node)?
-        .is_some_and(|served| served > given);
-    let deaf = held && unheard && !signed_since;
-    if deaf {
-        evict(ctx, &stored.row.node, stored.row.request.service())?;
-    }
-    let waited = env.height.saturating_sub(stored.row.made);
-    let expired = Error::new(
-        crate::EXPIRED,
-        format!("request {id} expired after {waited} blocks"),
-    );
-    close(ctx, stored, Err(expired))
+    halo_queue::expire(ctx, id)
 }
 
-pub(crate) fn assigned(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Vec<RequestRow>, Error> {
-    ASSIGNED
-        .scan(ctx, ASSIGNED.prefix_of(key))?
-        .into_iter()
-        .map(|(_, id)| current(ctx, open(ctx, id)?.row))
-        .collect()
+pub(crate) fn assigned(
+    ctx: &QueryCtx,
+    key: &[u8],
+    page: &PageRequest,
+) -> Result<PageResponse<RequestRow>, Error> {
+    halo_queue::pending(ctx, key, page)?.try_map(request_row_of)
+}
+
+pub fn placed_assigned(ctx: &QueryCtx, key: &[u8]) -> Result<Vec<RequestRow>, Error> {
+    let rows = halo_queue::placed_pending(ctx, crate::PROGRAM, key)?;
+    rows.into_iter().map(request_row_of).collect()
+}
+
+pub fn placed_coded(ctx: &QueryCtx, code: BlobId) -> Result<Vec<String>, Error> {
+    let code = abi::encode(&code);
+    let rows = CODED.rows_of(ctx, crate::PROGRAM, CODED.prefix_of(&code))?;
+    Ok(rows.into_iter().map(|(_, name)| name).collect())
+}
+
+pub fn placed_endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, Error> {
+    ENDPOINTS.row_of(ctx, crate::PROGRAM, &name.to_owned())
 }
 
 pub(crate) fn request_row(ctx: &QueryCtx, id: u64) -> Result<Option<RequestRow>, Error> {
-    REQUESTS
-        .get(ctx, &id)?
-        .map(|stored| current(ctx, stored.row))
-        .transpose()
+    halo_queue::row(ctx, id)?.map(request_row_of).transpose()
 }
 
 pub(crate) fn sender(ctx: &QueryCtx, id: u64) -> Result<Option<AccountNumber>, Error> {
-    SENDERS.get(ctx, &id)
+    let row = halo_queue::row(ctx, id)?;
+    Ok(row
+        .map(|row| asked(&row))
+        .transpose()?
+        .and_then(|asked| asked.sender))
 }
 
 pub(crate) fn node(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<NodeRow>, Error> {

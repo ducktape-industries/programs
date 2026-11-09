@@ -1544,6 +1544,138 @@
     }
   },
   {
+    "kind": "voice.seal",
+    "reply": {
+      "offer": [
+        97,
+        103,
+        101,
+        45,
+        101,
+        110,
+        99,
+        114,
+        121,
+        112,
+        116,
+        105,
+        111,
+        110,
+        46,
+        111,
+        114,
+        103,
+        47,
+        118,
+        49,
+        10
+      ],
+      "to": [
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9,
+        9
+      ]
+    },
+    "request": {
+      "call": 1,
+      "node": [
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7
+      ],
+      "program": "ducktape-industries/speech"
+    }
+  },
+  {
+    "kind": "voice.accept",
+    "reply": null,
+    "request": {
+      "call": 1,
+      "sealed": [
+        97,
+        103,
+        101,
+        45,
+        101,
+        110,
+        99,
+        114,
+        121,
+        112,
+        116,
+        105,
+        111,
+        110,
+        46,
+        111,
+        114,
+        103,
+        47,
+        118,
+        49,
+        10
+      ]
+    }
+  },
+  {
     "kind": "host.random",
     "reply": [
       9,
@@ -1573,11 +1705,6 @@
         3
       ]
     ]
-  },
-  {
-    "kind": "vault.call",
-    "reply": "{\"items\":[],\"next\":null}",
-    "request": "{\"route\":\"shared\"}"
   },
   {
     "kind": "host.debug",
@@ -3250,32 +3377,7 @@
     }
   },
   {
-    "kind": "op.model_accounts",
-    "reply": {
-      "Held": {
-        "accounts": [
-          {
-            "kind": "grant",
-            "name": "claude-31-1",
-            "needs_login": true,
-            "owner": 31,
-            "service": "anthropic.31"
-          }
-        ],
-        "member": 31,
-        "members_add": true,
-        "next": null
-      }
-    },
-    "request": {
-      "Held": {
-        "after": "claude-15-1",
-        "limit": 20
-      }
-    }
-  },
-  {
-    "kind": "op.model_accounts",
+    "kind": "op.model_seal",
     "reply": {
       "Begun": {
         "login": "l",
@@ -3283,15 +3385,13 @@
       }
     },
     "request": {
-      "BeginLogin": {
-        "name": "claude-31-1",
-        "plan": "Claude",
-        "service": "anthropic.31"
+      "Begin": {
+        "plan": "Claude"
       }
     }
   },
   {
-    "kind": "op.model_accounts",
+    "kind": "op.model_seal",
     "reply": {
       "Begun": {
         "login": "m",
@@ -3299,65 +3399,121 @@
       }
     },
     "request": {
-      "BeginLogin": {
-        "name": "chatgpt-31-1",
-        "plan": "ChatGpt",
-        "service": "openai"
+      "Begin": {
+        "plan": "ChatGpt"
       }
     }
   },
   {
-    "kind": "op.model_accounts",
+    "kind": "op.model_seal",
     "reply": {
-      "Added": {
-        "name": "claude-31-1"
+      "Sealed": {
+        "base": "https://api.anthropic.com",
+        "node": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "sealed": [
+          97,
+          103,
+          101
+        ]
       }
     },
     "request": {
-      "FinishLogin": {
+      "Finish": {
         "login": "l",
-        "pasted": "code#state"
+        "pasted": "code#state",
+        "to": {
+          "name": "claude-31-1",
+          "provider": "anthropic.31"
+        }
       }
     }
   },
   {
-    "kind": "op.model_accounts",
+    "kind": "op.model_seal",
     "reply": {
-      "Added": {
-        "name": "anthropic-key-31-1"
+      "Sealed": {
+        "base": "https://api.anthropic.com",
+        "node": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "sealed": [
+          97,
+          103,
+          101
+        ]
       }
     },
     "request": {
-      "AddKey": {
+      "Key": {
         "key": "sk-ant",
-        "name": "anthropic-key-31-1",
-        "service": "anthropic.31"
-      }
-    }
-  },
-  {
-    "kind": "op.model_accounts",
-    "reply": {
-      "Removed": {
-        "name": "claude-31-1"
-      }
-    },
-    "request": {
-      "Remove": {
-        "name": "claude-31-1"
-      }
-    }
-  },
-  {
-    "kind": "op.model_accounts",
-    "reply": {
-      "MembersAdd": {
-        "add": true
-      }
-    },
-    "request": {
-      "MembersAdd": {
-        "add": true
+        "to": {
+          "name": "anthropic-key-15-1",
+          "provider": "anthropic"
+        }
       }
     }
   },
@@ -3877,7 +4033,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -3928,7 +4083,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -3979,7 +4133,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -4030,7 +4183,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -4081,7 +4233,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -4132,7 +4283,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -4183,7 +4333,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -4234,7 +4383,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -4285,7 +4433,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -4336,7 +4483,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",
@@ -4387,7 +4533,6 @@
             "Voice",
             "Sound",
             "Perf",
-            "Vault",
             "Screen",
             "Browse",
             "Recipient",

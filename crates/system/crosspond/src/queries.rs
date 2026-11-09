@@ -5,9 +5,15 @@ use std::collections::BTreeMap;
 use ::program::{Error, QueryCtx, wrong_state};
 
 use crate::state::{
-    ALIASES, HOLDER, HOME, LINKED, LINKS, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS, STATUSES,
+    ALIASES, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS,
+    RELAYS, STATUSES,
 };
-use crate::{AccountNumber, Foreign, Holder, Link, NetworkId, Packet, Receipt, Status};
+use crate::{
+    AccountNumber, Foreign, Holder, Link, MAX_RELAYS_PAGE, NetworkId, Packet, Receipt, Relay,
+    Status,
+};
+
+pub type Relays = (Vec<(NetworkId, Vec<Relay>)>, Option<NetworkId>);
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?
@@ -19,7 +25,11 @@ pub(crate) fn holder(ctx: &QueryCtx) -> Result<Holder, Error> {
 }
 
 pub(crate) fn link_row(ctx: &QueryCtx, network: &NetworkId) -> Result<Option<Link>, Error> {
-    Ok(LINKS.get(ctx, network)?.map(|row| Link {
+    Ok(LINKS.get(ctx, network)?.map(link_of))
+}
+
+pub(crate) fn link_of(row: LinkRow) -> Link {
+    Link {
         name: row.name,
         epoch_length: row.epoch_length,
         trusted: row.trusted.epoch,
@@ -29,7 +39,7 @@ pub(crate) fn link_row(ctx: &QueryCtx, network: &NetworkId) -> Result<Option<Lin
         refused: row.refused,
         closed: row.closed,
         validators: row.trusted.validators,
-    }))
+    }
 }
 
 pub(crate) fn linked(ctx: &QueryCtx, name: &str) -> Result<Vec<NetworkId>, Error> {
@@ -90,4 +100,24 @@ pub(crate) fn named(
         .into_iter()
         .map(|(_, _, account)| account)
         .collect())
+}
+
+pub(crate) fn relays(
+    ctx: &QueryCtx,
+    after: Option<NetworkId>,
+    limit: Option<u32>,
+) -> Result<Relays, Error> {
+    let limit = limit.unwrap_or(MAX_RELAYS_PAGE).clamp(1, MAX_RELAYS_PAGE);
+    let after = after.map(|network| RELAYS.key(&network));
+    let batch = RELAYS.batch(ctx, after.as_deref(), u64::from(limit))?;
+    let next = batch
+        .next
+        .as_ref()
+        .and_then(|_| batch.rows.last().map(|(network, _)| *network));
+    Ok((batch.rows, next))
+}
+
+pub(crate) fn low(ctx: &QueryCtx, to: &NetworkId) -> Result<Option<u64>, Error> {
+    let newest = LOWS.scan(ctx, LOWS.prefix_of(to).reverse().limit(1))?;
+    Ok(newest.first().map(|(_, n)| *n))
 }

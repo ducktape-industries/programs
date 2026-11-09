@@ -18,9 +18,8 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live,
-    PAIRED_WITH_SETTLED_RECEIPTS, PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS,
-    SHOWN, THREADS, WITHHELD,
+    ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED_WITH_SETTLED_RECEIPTS,
+    PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
@@ -64,7 +63,7 @@ struct Turn {
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
     thread.frames += 1;
     let seq = thread.frames;
-    if crate::calls::input(ctx, thread.id, &body) {
+    if body.input() {
         thread.last_input = seq;
     }
     let frame = Frame {
@@ -154,21 +153,13 @@ fn say_from_input(
 }
 
 pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    let armed_a_wait = ENDING.has(ctx, &thread.id);
-    if armed_a_wait {
-        crate::public_activity::clear_posts(ctx, thread.id)?;
-    }
-    if armed_a_wait && thread.asking == Asking::Running {
-        thread.seen = thread.frames;
-    }
-    ENDING.remove(ctx, &thread.id);
     // input held behind a paused turn would sit between a server tool's use and its result, which
     // the continuation carries: it waits until the continuation is answered
     if !thread.paused() {
         unhold(ctx, thread)?;
     }
     let finished = thread.last_stop != Some(Stop::ToolUse);
-    let clear_activity_tools = thread.open_calls == 0 && (armed_a_wait || finished);
+    let clear_activity_tools = thread.open_calls == 0 && finished;
     if clear_activity_tools {
         crate::public_activity::clear_tools(ctx, thread.id)?;
     }
@@ -202,7 +193,6 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 }
 
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
-    routes::failed(ctx, thread.id, false)?;
     if crate::model_change::failed(ctx, thread.id, text.clone())? {
         append(ctx, thread, Body::Notice { text: text.clone() })?;
         crate::usage::model_failed(ctx, thread, &text)?;
@@ -269,28 +259,35 @@ pub(crate) fn bound(ctx: &QueryCtx) -> Result<ProgramId, Error> {
 }
 
 pub(crate) fn serves(ctx: &QueryCtx, service: &str) -> Result<bool, Error> {
-    let program = bound(ctx)?;
-    let asked = egress::Query::Serving {
-        service: service.into(),
+    Ok(ready(ctx, service)? > 0)
+}
+
+pub(crate) fn ready(ctx: &QueryCtx, service: &str) -> Result<u64, Error> {
+    let asked = model::Query::Ready {
+        provider: service.into(),
     };
-    match ctx.query(program.clone(), &asked)? {
-        egress::Reply::Serving(keys) => Ok(!keys.is_empty()),
-        other => Err(unexpected_reply(&program, "Serving", &other)),
+    match ctx.query(model::PROGRAM, &asked)? {
+        model::Reply::Ready(ready) => Ok(ready),
+        other => Err(unexpected_reply(model::PROGRAM, "Ready", &other)),
     }
 }
 
-pub(crate) async fn request(
+async fn request(
     ctx: &Ctx,
-    request: egress::Request,
-    delivery: egress::Delivery,
-    wait: Option<u64>,
+    asked: &Asked,
+    head: http::Head,
+    body: Vec<BlobId>,
+    delivery: model::Delivery,
 ) -> Result<Vec<u8>, Error> {
-    let op = egress::Op::Request {
-        request,
+    let op = model::Op::Request {
+        provider: asked.service.clone(),
+        prefer: asked.account.clone(),
+        head,
+        body,
         delivery,
-        wait,
+        wait: asked.wait,
     };
-    ctx.call_raw(bound(ctx)?, abi::encode(&op)).await
+    ctx.call_raw(model::PROGRAM, abi::encode(&op)).await
 }
 
 pub const TURN_WAIT: u64 = 720;
@@ -300,17 +297,17 @@ async fn call_model(
     asked: &Asked,
     head: http::Head,
     parts: Vec<BlobId>,
-    delivery: egress::Delivery,
+    delivery: model::Delivery,
     purpose: Option<&str>,
 ) -> Result<http::Response, Failure> {
     let prompted = !parts.is_empty();
     let request_ = egress::Request::Http {
         service: asked.service.clone(),
-        head,
-        body: parts,
+        head: head.clone(),
+        body: parts.clone(),
     };
     let started = ctx.env().time;
-    let answer = request(ctx, request_.clone(), delivery, asked.wait).await;
+    let answer = request(ctx, asked, head, parts, delivery).await;
     if let Some(purpose) = purpose {
         let execution = crate::usage::model_execution(ctx, asked.thread, purpose)
             .map_err(|error| Failure::unreached(&error))?;
@@ -328,7 +325,7 @@ async fn call_model(
     }
     let bytes = answer.map_err(|error| Failure::unreached(&error))?;
     let response: http::Response = abi::decode(&bytes)
-        .map_err(|_| Failure::last("the egress answer is not an HTTP response"))?;
+        .map_err(|_| Failure::last("the model answer is not an HTTP response"))?;
     crate::budget::seen(ctx, &asked.service, &asked.provider, &response);
     routes::heard(ctx, asked.thread, &response);
     let answered_a_prompt = prompted && response.status == 200;
@@ -908,10 +905,6 @@ enum Step {
         parts: Vec<BlobId>,
     },
     Again(Failure),
-    Place {
-        spec: resources::Spec,
-        agent: abi::role::identity::AccountNumber,
-    },
     Look {
         wire: Wire,
         unshown: Vec<Unshown>,
@@ -924,7 +917,7 @@ impl Step {
             Step::Learn { asked, .. } | Step::Compact { asked, .. } | Step::Ask { asked, .. } => {
                 Some(asked)
             }
-            Step::Again(_) | Step::Place { .. } | Step::Look { .. } => None,
+            Step::Again(_) | Step::Look { .. } => None,
         }
     }
 }
@@ -988,7 +981,6 @@ async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
         } => compact(ctx, id, asked, through, parts).await?,
         Step::Ask { asked, upto, parts } => return ask(ctx, id, asked, upto, parts).await,
         Step::Again(failure) => resume::again(ctx, id, failure).await?,
-        Step::Place { spec, agent } => routes::place(ctx, id, agent, spec).await?,
         Step::Look { wire, unshown } => pictures::show(ctx, id, wire, unshown).await?,
     }
     Ok(Vec::new())
@@ -1052,9 +1044,7 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     let idle = !thread.closed && thread.asking == Asking::Idle;
     let compacting_idle = crate::idle_compaction::due(ctx, id);
     let ready = idle && (changing || compacting_idle) || may_ask(&thread);
-    let turn_ended_on_a_wait = !compacting_idle && crate::calls::awaiting_turn_end(ctx, &thread)?;
-    let waiting = resume::waits(ctx, id)? || turn_ended_on_a_wait;
-    let stopped = !ready || waiting;
+    let stopped = !ready || resume::waits(ctx, id)?;
     if stopped {
         return Ok(None);
     }
@@ -1130,18 +1120,13 @@ fn plan(
             }
             (pick, spoken)
         }
-        Picked::Place(spec) => {
-            let agent = thread.agent;
-            return Ok(Some(Step::Place { spec, agent }));
-        }
-        Picked::Placing => return Ok(None),
         Picked::Kept(refused) => {
             give_up(ctx, thread, refused)?;
             return Ok(None);
         }
         Picked::Unserved(services) => {
             let text = format!(
-                "no member node serves {}: the model was not asked",
+                "no node holds a ready {} account: the model was not asked",
                 services.join(" or ")
             );
             return Ok(Some(Step::Again(Failure::lost(text))));
@@ -1370,7 +1355,7 @@ async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Err
         &asked,
         head,
         Vec::new(),
-        egress::Delivery::Whole,
+        model::Delivery::Whole,
         Some("metadata"),
     )
     .await;
@@ -1426,7 +1411,7 @@ async fn compact(
 ) -> Result<(), Error> {
     crate::usage::model_started(ctx, id, "summary")?;
     let head = wire::summary_head(asked.wire);
-    let delivery = egress::Delivery::Events {
+    let delivery = model::Delivery::Events {
         deliver: streamed_as(id),
     };
     let answer = call_model(ctx, &asked, head, parts, delivery, Some("summary")).await;
@@ -1465,12 +1450,10 @@ async fn compact(
             }
         }
         Err(failure) => {
-            let terminal = failure.cause.as_ref().is_some_and(|error| {
-                matches!(
-                    error.code.as_str(),
-                    ::egress::EXPIRED | ::egress::STREAM_CUT
-                )
-            });
+            let terminal = failure
+                .cause
+                .as_ref()
+                .is_some_and(|error| matches!(error.code.as_str(), model::EXPIRED | model::CUT));
             match terminal {
                 true => crate::summaries::failed(ctx, &mut thread, failure.text)?,
                 false => again = failed(ctx, &mut thread, failure)?,
@@ -1523,7 +1506,7 @@ async fn ask(
 ) -> Result<Calls, Error> {
     crate::usage::model_started(ctx, id, "")?;
     let head = wire::turn_head(asked.wire);
-    let delivery = egress::Delivery::Batches {
+    let delivery = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(id),
     };
     let answer = call_model(ctx, &asked, head, parts, delivery, Some("")).await;
@@ -1804,10 +1787,6 @@ fn acknowledge(
         }
     };
     append(ctx, thread, body)?;
-    let ends_turn = input.is_some_and(|input| crate::tools::ends_turn(tool, &input));
-    if ends_turn {
-        ENDING.insert(ctx, &thread.id);
-    }
     Ok(quiet)
 }
 

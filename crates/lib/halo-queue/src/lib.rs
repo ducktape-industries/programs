@@ -1,0 +1,704 @@
+//! One queue of requests a program's halo placements answer: a program's call parks on a ticket,
+//! named to a placed node or queued until one claims it, handed on by that node before it streams,
+//! and its answer, its events in order and their end, its expiry or a withdrawal resolves it.
+mod state;
+#[cfg(test)]
+mod tests;
+
+use ::program::kernel::error_from;
+use ::program::{
+    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Renames, Reply, invalid, not_found,
+    unauthorized, wrong_state,
+};
+use abi::role::halo::{MAX_PAGE, Placement, Query as HaloQuery, Reply as HaloReply};
+use abi::role::scheduler::EntryId;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use store::{PageRequest, PageResponse};
+
+use state::{
+    ASSIGNED, COUNT, DELIVERING, EARLY, EXPIRIES, QUEUED, REQUESTS, STREAMS, Stored, Stream,
+    Waiting,
+};
+
+pub const EXPIRED: &str = "queue_expired";
+pub const CUT: &str = "queue_stream_cut";
+pub const WITHDRAWN: &str = "queue_withdrawn";
+pub const DEFAULT_WAIT: u64 = 64;
+
+pub use abi::role::egress::{Delivery, Event};
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asked {
+    pub ask: Vec<u8>,
+    pub node: Vec<u8>,
+    pub delivery: Delivery,
+    pub wait: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Row {
+    pub id: u64,
+    pub requester: ProgramId,
+    pub ask: Vec<u8>,
+    pub node: Vec<u8>,
+    pub delivery: Delivery,
+    pub assigned: u64,
+    pub expiry: EntryId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Queue {
+    pub ask: Vec<u8>,
+    pub delivery: Delivery,
+    pub wait: Option<u64>,
+    pub unclaimed: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Queued {
+    pub id: u64,
+    pub requester: ProgramId,
+    pub ask: Vec<u8>,
+    pub delivery: Delivery,
+    pub made: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Answer {
+    Output(Vec<u8>),
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum End {
+    Complete(Vec<u8>),
+    Cut(String),
+}
+
+pub fn expiry_height(made: u64, wait: u64) -> Result<u64, Error> {
+    if wait == 0 {
+        return Err(invalid("a request waits at least one block"));
+    }
+    made.checked_add(wait).ok_or_else(|| {
+        invalid(format!(
+            "a wait of {wait} blocks from height {made} passes the last height: reduce the wait"
+        ))
+    })
+}
+
+pub fn owner_of(ctx: &QueryCtx, node: &[u8]) -> Result<u64, Error> {
+    claimed_owner(ctx, node)?.ok_or_else(|| {
+        wrong_state(format!(
+            "node {} is not listed in halo or no account has claimed it",
+            abi::hex(node)
+        ))
+    })
+}
+
+pub fn claimed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = HaloQuery::Node { key: node.to_vec() };
+    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
+    match abi::decode(&answer).map_err(error_from)? {
+        HaloReply::Node(listed) => Ok(listed.and_then(|listed| listed.owner)),
+        _ => Err(wrong_state("halo answered Node with another reply")),
+    }
+}
+
+pub fn admits(ctx: &QueryCtx, policy: u64, account: u64) -> Result<bool, Error> {
+    let program = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ownership::Query::Admits { policy, account };
+    let answer = ctx.query_raw(program, abi::encode(&asked))?;
+    match abi::decode(&answer).map_err(error_from)? {
+        ownership::Reply::Admits(admits) => Ok(admits),
+        _ => Err(wrong_state("ownership answered Admits with another reply")),
+    }
+}
+
+pub fn placed_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Placement>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let me = ctx.env().program.clone();
+    let mut after = None;
+    loop {
+        let asked = HaloQuery::Placements {
+            node: node.to_vec(),
+            after,
+            limit: Some(MAX_PAGE),
+        };
+        let answer = ctx.query_raw(halo.clone(), abi::encode(&asked))?;
+        let HaloReply::Placements {
+            placements, next, ..
+        } = abi::decode(&answer).map_err(error_from)?
+        else {
+            return Err(wrong_state("halo answered Placements with another reply"));
+        };
+        let mine = placements
+            .into_iter()
+            .find(|placement| placement.program == me);
+        if mine.is_some() {
+            return Ok(mine);
+        }
+        match next {
+            Some(next) => after = Some(next),
+            None => return Ok(None),
+        }
+    }
+}
+
+pub async fn request<O: BorshSerialize>(
+    ctx: &Ctx,
+    asked: Asked,
+    expire: impl Fn(u64) -> O,
+) -> Result<u64, Error> {
+    let requester = called(ctx)?;
+    let wait = asked.wait.unwrap_or(DEFAULT_WAIT);
+    let id = next_id(ctx)?;
+    let expiry = scheduled(ctx, id, wait, expire).await?;
+    let ticket = ctx.defer()?;
+    let row = Row {
+        id,
+        requester,
+        ask: asked.ask,
+        node: asked.node,
+        delivery: asked.delivery,
+        assigned: ctx.env().height,
+        expiry,
+    };
+    ASSIGNED.insert(ctx, &(row.node.clone(), id));
+    if let Some(key) = delivering_key(&row.requester, &row.delivery) {
+        DELIVERING.insert(ctx, &(key, id));
+    }
+    REQUESTS.put(ctx, &id, &Stored { row, ticket, wait });
+    Ok(id)
+}
+
+pub async fn queue<O: BorshSerialize>(
+    ctx: &Ctx,
+    queue: Queue,
+    expire: impl Fn(u64) -> O,
+) -> Result<u64, Error> {
+    let requester = called(ctx)?;
+    let made = ctx.env().height;
+    let wait = queue.wait.unwrap_or(DEFAULT_WAIT);
+    let id = next_id(ctx)?;
+    let expiry = match queue.unclaimed {
+        Some(unclaimed) => Some(scheduled(ctx, id, unclaimed, expire).await?),
+        None => None,
+    };
+    let ticket = ctx.defer()?;
+    if let Some(key) = delivering_key(&requester, &queue.delivery) {
+        DELIVERING.insert(ctx, &(key, id));
+    }
+    let queued = Queued {
+        id,
+        requester,
+        ask: queue.ask,
+        delivery: queue.delivery,
+        made,
+    };
+    QUEUED.put(
+        ctx,
+        &id,
+        &Waiting {
+            queued,
+            ticket,
+            wait,
+            expiry,
+        },
+    );
+    Ok(id)
+}
+
+pub fn queued(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Queued>, Error> {
+    let page = page.bounded(u64::from(MAX_PAGE));
+    Ok(QUEUED.range(ctx, &page)?.map(|(_, waiting)| waiting.queued))
+}
+
+pub fn placed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
+    let program = ctx.env().role(abi::role::HALO)?.clone();
+    let listed = halo::NODES.row_of(ctx, &program, &node.to_vec())?;
+    Ok(listed.and_then(|listed| listed.owner))
+}
+
+pub fn placed_pending(ctx: &QueryCtx, program: &str, node: &[u8]) -> Result<Vec<Row>, Error> {
+    let assigned = ASSIGNED.rows_of(ctx, program, ASSIGNED.prefix_of(&node.to_vec()))?;
+    let mut rows = Vec::with_capacity(assigned.len());
+    for (_, id) in assigned {
+        let Some(stored) = REQUESTS.row_of(ctx, program, &id)? else {
+            continue;
+        };
+        let mut row = stored.row;
+        if let Some(expiry) = EXPIRIES.row_of(ctx, program, &id)? {
+            row.expiry = expiry;
+        }
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+pub fn placed_queued(
+    ctx: &QueryCtx,
+    program: &str,
+    after: Option<u64>,
+    limit: u64,
+) -> Result<Vec<Queued>, Error> {
+    let mut range = QUEUED.prefix_of(&());
+    if let Some(after) = after {
+        range = range.after(QUEUED.key(&after));
+    }
+    let rows = QUEUED.rows_of(ctx, program, range.limit(limit))?;
+    Ok(rows
+        .into_iter()
+        .map(|(_, waiting)| waiting.queued)
+        .collect())
+}
+
+pub fn waiting(ctx: &QueryCtx, id: u64) -> Result<Option<Queued>, Error> {
+    Ok(QUEUED.get(ctx, &id)?.map(|waiting| waiting.queued))
+}
+
+pub async fn claim<O: BorshSerialize>(
+    ctx: &Ctx,
+    id: u64,
+    expire: impl Fn(u64) -> O,
+) -> Result<Row, Error> {
+    let node = ctx.env().signer()?;
+    let unplaced = placed_on(ctx, &node)?.is_none();
+    if unplaced {
+        return Err(not_found(format!(
+            "{} is not placed on node {}",
+            ctx.env().program,
+            abi::hex(&node)
+        )));
+    }
+    let Waiting {
+        queued,
+        ticket,
+        wait,
+        expiry: unclaimed,
+    } = QUEUED
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
+    if let Some(unclaimed) = unclaimed {
+        ctx.cancel(unclaimed).await?;
+    }
+    let expiry = scheduled(ctx, id, wait, expire).await?;
+    let row = Row {
+        id,
+        requester: queued.requester,
+        ask: queued.ask,
+        node,
+        delivery: queued.delivery,
+        assigned: ctx.env().height,
+        expiry,
+    };
+    QUEUED.remove(ctx, &id);
+    ASSIGNED.insert(ctx, &(row.node.clone(), id));
+    let stored = Stored {
+        row: row.clone(),
+        ticket,
+        wait,
+    };
+    REQUESTS.put(ctx, &id, &stored);
+    Ok(row)
+}
+
+pub async fn withdraw(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
+    let waiting = QUEUED
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("request {id} is not queued")))?;
+    if let Some(expiry) = waiting.expiry {
+        ctx.cancel(expiry).await?;
+    }
+    unqueue(ctx, id, waiting, Error::new(WITHDRAWN, reason))
+}
+
+fn unqueue(ctx: &ExecCtx, id: u64, waiting: Waiting, refused: Error) -> Result<(), Error> {
+    QUEUED.remove(ctx, &id);
+    let queued = &waiting.queued;
+    if let Some(key) = delivering_key(&queued.requester, &queued.delivery) {
+        DELIVERING.remove(ctx, &(key, id));
+    }
+    ctx.resolve(waiting.ticket, Err(refused))?;
+    Ok(())
+}
+
+fn delivering_key(requester: &ProgramId, delivery: &Delivery) -> Option<Vec<u8>> {
+    match delivery {
+        Delivery::Whole => None,
+        Delivery::Events { deliver } | Delivery::Batches { deliver } => {
+            Some(abi::encode(&(requester.clone(), deliver.clone())))
+        }
+    }
+}
+
+pub fn delivering(
+    ctx: &QueryCtx,
+    requester: &ProgramId,
+    delivery: &Delivery,
+) -> Result<bool, Error> {
+    let Some(key) = delivering_key(requester, delivery) else {
+        return Ok(false);
+    };
+    let open = DELIVERING.range_of(ctx, &key, &PageRequest::first(1))?;
+    Ok(!open.items.is_empty())
+}
+
+fn called(ctx: &QueryCtx) -> Result<ProgramId, Error> {
+    let called = matches!(ctx.env().cause, Cause::Call { .. });
+    if !called {
+        return Err(wrong_state(
+            "a request is a call: the program awaits it with ctx.call",
+        ));
+    }
+    ctx.env().sending_program()
+}
+
+fn next_id(ctx: &ExecCtx) -> Result<u64, Error> {
+    let id = COUNT.get(ctx)?.unwrap_or(0) + 1;
+    COUNT.put(ctx, &id);
+    Ok(id)
+}
+
+async fn scheduled<O: BorshSerialize>(
+    ctx: &Ctx,
+    id: u64,
+    wait: u64,
+    expire: impl Fn(u64) -> O,
+) -> Result<EntryId, Error> {
+    let expires = expiry_height(ctx.env().height, wait)?;
+    let me = ctx.env().program.clone();
+    ctx.schedule(expires, me, &expire(id)).await
+}
+
+pub fn pending(
+    ctx: &QueryCtx,
+    node: &[u8],
+    page: &PageRequest,
+) -> Result<PageResponse<Row>, Error> {
+    let page = page.bounded(u64::from(MAX_PAGE));
+    ASSIGNED
+        .range_of(ctx, &node.to_vec(), &page)?
+        .try_map(|(_, id)| current(ctx, open(ctx, id)?.row))
+}
+
+pub fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<u64>,
+    last: Option<u64>,
+) -> Result<(), Error> {
+    let mut open = REQUESTS.prefix_of(&());
+    let mut waiting = QUEUED.prefix_of(&());
+    if let Some(first) = first {
+        open.start = REQUESTS.key(&first);
+        waiting.start = QUEUED.key(&first);
+    }
+    if let Some(last) = last {
+        open.end = Some([REQUESTS.key(&last), vec![0]].concat());
+        waiting.end = Some([QUEUED.key(&last), vec![0]].concat());
+    }
+    for (id, mut stored) in REQUESTS.scan(ctx, open)? {
+        if let Some(to) = renamed.moved(&stored.row.requester) {
+            moved(ctx, id, &mut stored.row.requester, &stored.row.delivery, to);
+            REQUESTS.put(ctx, &id, &stored);
+        }
+    }
+    for (id, mut held) in QUEUED.scan(ctx, waiting)? {
+        if let Some(to) = renamed.moved(&held.queued.requester) {
+            moved(
+                ctx,
+                id,
+                &mut held.queued.requester,
+                &held.queued.delivery,
+                to,
+            );
+            QUEUED.put(ctx, &id, &held);
+        }
+    }
+    Ok(())
+}
+
+fn moved(ctx: &ExecCtx, id: u64, requester: &mut ProgramId, delivery: &Delivery, to: &ProgramId) {
+    if let Some(key) = delivering_key(requester, delivery) {
+        DELIVERING.remove(ctx, &(key, id));
+    }
+    *requester = to.clone();
+    if let Some(key) = delivering_key(requester, delivery) {
+        DELIVERING.insert(ctx, &(key, id));
+    }
+}
+
+pub fn heard(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    Ok(STREAMS.get(ctx, &id)?.is_some())
+}
+
+pub fn row(ctx: &QueryCtx, id: u64) -> Result<Option<Row>, Error> {
+    REQUESTS
+        .get(ctx, &id)?
+        .map(|stored| current(ctx, stored.row))
+        .transpose()
+}
+
+pub async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
+    let stored = from_its_node(ctx, id)?;
+    let answered = match answer {
+        Answer::Output(output) => Ok(output),
+        Answer::Failed(reason) => Err(wrong_state(format!(
+            "node {} failed request {id}: {reason}",
+            abi::hex(&stored.row.node)
+        ))),
+    };
+    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
+    close(ctx, stored, answered)
+}
+
+pub async fn events<O: BorshSerialize>(
+    ctx: &Ctx,
+    events: Vec<Event>,
+    expire: impl Fn(u64) -> O,
+) -> Result<(), Error> {
+    if events.is_empty() {
+        return Err(invalid("an Events op carries at least one event"));
+    }
+    let mut events = events.into_iter().peekable();
+    while let Some(first) = events.next() {
+        let id = first.id;
+        let stored = from_its_node(ctx, id)?;
+        let deliver = deliver_of(&stored)?.to_vec();
+        let mut stream = STREAMS.get(ctx, &id)?.unwrap_or_default();
+        let height = ctx.env().height;
+        let unmoved = stream.moved != height;
+        if unmoved {
+            let expires = expiry_height(height, stored.wait)?;
+            ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
+            let me = ctx.env().program.clone();
+            let expiry = ctx.schedule(expires, me, &expire(id)).await?;
+            EXPIRIES.put(ctx, &id, &expiry);
+            stream.moved = height;
+        }
+        let same_request = std::iter::once(first).chain(std::iter::from_fn(|| {
+            events.next_if(|event| event.id == id)
+        }));
+        let mut ready = Vec::new();
+        for event in same_request {
+            hear(ctx, id, &mut ready, &mut stream, event)?;
+        }
+        deliver_ready(ctx, &stored.row, deliver, ready);
+        let heard_out = stream
+            .ending
+            .clone()
+            .filter(|(count, _)| stream.next >= *count);
+        match heard_out {
+            Some((count, end)) => finish(ctx, stored, count, end).await?,
+            None => STREAMS.put(ctx, &id, &stream),
+        }
+    }
+    Ok(())
+}
+
+pub async fn end(ctx: &Ctx, id: u64, events: u64, end: End) -> Result<(), Error> {
+    let stored = from_its_node(ctx, id)?;
+    deliver_of(&stored)?;
+    let mut stream = STREAMS.get(ctx, &id)?.unwrap_or_default();
+    let unheard = stream.next < events;
+    if unheard {
+        stream.ending = Some((events, end));
+        STREAMS.put(ctx, &id, &stream);
+        return Ok(());
+    }
+    finish(ctx, stored, events, end).await
+}
+
+pub fn hand(ctx: &ExecCtx, id: u64, node: Vec<u8>, ask: Vec<u8>) -> Result<Row, Error> {
+    let mut stored = from_its_node(ctx, id)?;
+    let delivered = STREAMS.get(ctx, &id)?.is_some_and(|stream| stream.next > 0);
+    if delivered {
+        return Err(wrong_state(format!(
+            "request {id} delivered events already: it ends on the node that began it"
+        )));
+    }
+    ASSIGNED.remove(ctx, &(stored.row.node.clone(), id));
+    stored.row.node = node;
+    stored.row.ask = ask;
+    stored.row.assigned = ctx.env().height;
+    ASSIGNED.insert(ctx, &(stored.row.node.clone(), id));
+    REQUESTS.put(ctx, &id, &stored);
+    current(ctx, stored.row)
+}
+
+pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let env = ctx.env();
+    let Cause::Scheduled { entry } = &env.cause else {
+        return Err(unauthorized(
+            "a request expires only by its own scheduled run",
+        ));
+    };
+    let from_itself = env.origin == Origin::Program(env.program.clone());
+    if !from_itself {
+        return Err(unauthorized(
+            "a request expires only by the run its program scheduled",
+        ));
+    }
+    let not_its_expiry = || unauthorized(format!("entry {entry} is not request {id}'s expiry"));
+    if let Some(waiting) = QUEUED.get(ctx, &id)? {
+        if waiting.expiry != Some(*entry) {
+            return Err(not_its_expiry());
+        }
+        let waited = env.height.saturating_sub(waiting.queued.made);
+        let expired = Error::new(
+            EXPIRED,
+            format!("request {id} expired unclaimed after {waited} blocks"),
+        );
+        return unqueue(ctx, id, waiting, expired);
+    }
+    let stored = open(ctx, id)?;
+    let its_expiry = expiry_of(ctx, &stored.row)? == *entry;
+    if !its_expiry {
+        return Err(not_its_expiry());
+    }
+    let waited = env.height.saturating_sub(stored.row.assigned);
+    let expired = Error::new(
+        EXPIRED,
+        format!("request {id} expired after {waited} blocks"),
+    );
+    close(ctx, stored, Err(expired))
+}
+
+fn open(ctx: &QueryCtx, id: u64) -> Result<Stored, Error> {
+    REQUESTS
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("no open request {id}")))
+}
+
+fn expiry_of(ctx: &QueryCtx, row: &Row) -> Result<EntryId, Error> {
+    Ok(EXPIRIES.get(ctx, &row.id)?.unwrap_or(row.expiry))
+}
+
+fn current(ctx: &QueryCtx, mut row: Row) -> Result<Row, Error> {
+    row.expiry = expiry_of(ctx, &row)?;
+    Ok(row)
+}
+
+fn from_its_node(ctx: &QueryCtx, id: u64) -> Result<Stored, Error> {
+    let key = ctx.env().signer()?;
+    let stored = open(ctx, id)?;
+    if stored.row.node != key {
+        return Err(unauthorized(format!("request {id} is another node's")));
+    }
+    let same_block = ctx.env().height <= stored.row.assigned;
+    if same_block {
+        return Err(wrong_state(format!(
+            "request {id} is answered in a later block than the one that assigned it"
+        )));
+    }
+    Ok(stored)
+}
+
+fn deliver_of(stored: &Stored) -> Result<&[u8], Error> {
+    match &stored.row.delivery {
+        Delivery::Events { deliver } | Delivery::Batches { deliver } => Ok(deliver),
+        Delivery::Whole => Err(wrong_state(format!(
+            "request {} asked for its answer whole: send a whole answer instead of events",
+            stored.row.id
+        ))),
+    }
+}
+
+fn deliver_ready(ctx: &ExecCtx, row: &Row, deliver: Vec<u8>, ready: Vec<Event>) {
+    if ready.is_empty() {
+        return;
+    }
+    if let Delivery::Batches { .. } = row.delivery {
+        let mut payload = deliver;
+        payload.extend(abi::encode(&ready));
+        ctx.emit_raw(row.requester.clone(), payload, Reply::Wanted);
+        return;
+    }
+    for event in ready {
+        let mut payload = deliver.clone();
+        payload.extend(abi::encode(&event));
+        ctx.emit_raw(row.requester.clone(), payload, Reply::Wanted);
+    }
+}
+
+fn hear(
+    ctx: &ExecCtx,
+    id: u64,
+    ready: &mut Vec<Event>,
+    stream: &mut Stream,
+    event: Event,
+) -> Result<(), Error> {
+    let restarted = event.seq == 0 && stream.next > 0;
+    if restarted {
+        drop_early(ctx, id)?;
+        stream.next = 0;
+        stream.ending = None;
+        return due(ctx, id, ready, stream, event);
+    }
+    match event.seq.cmp(&stream.next) {
+        std::cmp::Ordering::Less => Ok(()),
+        std::cmp::Ordering::Equal => due(ctx, id, ready, stream, event),
+        std::cmp::Ordering::Greater => {
+            EARLY.put(ctx, &(id, event.seq), &event.data);
+            Ok(())
+        }
+    }
+}
+
+fn due(
+    ctx: &ExecCtx,
+    id: u64,
+    ready: &mut Vec<Event>,
+    stream: &mut Stream,
+    event: Event,
+) -> Result<(), Error> {
+    let mut event = event;
+    loop {
+        stream.next = event.seq + 1;
+        ready.push(event);
+        let following = (id, stream.next);
+        let Some(data) = EARLY.get(ctx, &following)? else {
+            return Ok(());
+        };
+        EARLY.remove(ctx, &following);
+        event = Event {
+            id,
+            seq: stream.next,
+            data,
+        };
+    }
+}
+
+async fn finish(ctx: &Ctx, stored: Stored, events: u64, end: End) -> Result<(), Error> {
+    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
+    let ended = match end {
+        End::Complete(output) => Ok(output),
+        End::Cut(reason) => Err(Error::new(
+            CUT,
+            format!("the stream broke off after {events} events: {reason}"),
+        )),
+    };
+    close(ctx, stored, ended)
+}
+
+fn drop_early(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    for (key, _) in EARLY.scan(ctx, EARLY.prefix_of(&id))? {
+        EARLY.remove(ctx, &key);
+    }
+    Ok(())
+}
+
+fn close(ctx: &ExecCtx, stored: Stored, answer: Result<Vec<u8>, Error>) -> Result<(), Error> {
+    let id = stored.row.id;
+    REQUESTS.remove(ctx, &id);
+    EXPIRIES.remove(ctx, &id);
+    ASSIGNED.remove(ctx, &(stored.row.node.clone(), id));
+    if let Some(key) = delivering_key(&stored.row.requester, &stored.row.delivery) {
+        DELIVERING.remove(ctx, &(key, id));
+    }
+    STREAMS.remove(ctx, &id);
+    drop_early(ctx, id)?;
+    ctx.resolve(stored.ticket, answer)?;
+    Ok(())
+}

@@ -16,7 +16,7 @@ fn refused(chain: &MockChain) {
         "stop_details": { "type": "refusal", "category": "cyber", "explanation": EXPLANATION },
         "usage": { "input_tokens": 10, "output_tokens": 5 },
     });
-    answer(chain, request.id, Answer::Output(response(200, body)));
+    answer(chain, &request, Answer::Output(response(200, body)));
 }
 
 fn says_what_the_provider_said(detail: &str) {
@@ -88,7 +88,7 @@ fn a_refused_turn_is_told_in_its_room_and_asked_again_without_what_it_said() {
     assert_eq!(turns(chain, thread), 1);
     let row = thread_row(chain, thread);
     assert_eq!((row.asking, row.due()), (Asking::Idle, false));
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn a_second_refusal_gives_the_input_up_as_a_final_error_and_the_room_hears_it() 
         "{detail}"
     );
     chain.at(6, 0);
-    assert!(assigned(chain, SERVICE).is_empty(), "no third ask");
+    assert!(called(chain).is_empty(), "no third ask");
     let row = thread_row(chain, thread);
     assert_eq!((row.asking, row.due()), (Asking::Idle, false));
     let error = final_error(&world, thread);

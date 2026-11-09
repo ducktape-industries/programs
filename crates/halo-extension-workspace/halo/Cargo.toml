@@ -1,0 +1,21 @@
+[package]
+name = "halo-extension-workspace-halo"
+version.workspace = true
+edition.workspace = true
+
+# The workspace extension's placed code: an agent's tools on the computer a halo node runs on.
+# `program` adds its wasm exports, which only its wasm build turns on.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+contract = { package = "halo-extension-workspace-contract", path = "../contract" }
+halo-queue = { path = "../../lib/halo-queue" }
+program = { path = "../../sdk/program" }
+regex = "1"
+serde_json = { workspace = true }

@@ -16,7 +16,7 @@ fn a_delivered_frame_updates_the_live_post_once_and_keeps_completed_dispatch() {
     through(chain, &request, &events, 5);
     let adapted = adapted::adapted(&events);
     let frame = (5..events.len() - 3)
-        .map(|seq| egress::Event {
+        .map(|seq| model::Event {
             id: request.id,
             seq: seq as u64,
             data: adapted[seq].clone(),
@@ -26,12 +26,12 @@ fn a_delivered_frame_updates_the_live_post_once_and_keeps_completed_dispatch() {
     let before_pieces = super::super::kept_rows(chain, thread).1.len();
     let before = host.borrow().work;
     let stored = host.borrow().state.clone();
-    let emitted = chain.host(egress::PROGRAM).borrow().work.emissions;
+    let emitted = chain.host(model::PROGRAM).borrow().work.emissions;
     let started = std::time::Instant::now();
-    node(chain, &egress::Op::Events(frame.clone())).unwrap();
+    node(chain, &model::Op::Events(frame.clone())).unwrap();
     let elapsed = started.elapsed();
     let after = host.borrow().work;
-    let callbacks = chain.host(egress::PROGRAM).borrow().work.emissions - emitted;
+    let callbacks = chain.host(model::PROGRAM).borrow().work.emissions - emitted;
     let changed = host
         .borrow()
         .state
@@ -88,13 +88,13 @@ fn one_frame_dispatches_each_completed_tool_before_the_reply_ends() {
     let frame = adapted
         .into_iter()
         .enumerate()
-        .map(|(seq, data)| egress::Event {
+        .map(|(seq, data)| model::Event {
             id: request.id,
             seq: seq as u64,
             data,
         })
         .collect();
-    node(chain, &egress::Op::Events(frame)).unwrap();
+    node(chain, &model::Op::Events(frame)).unwrap();
     for call in ["toolu_first", "toolu_second"] {
         assert_eq!(call_state(chain, thread, call), Some(CallState::Relaying));
     }
@@ -147,14 +147,14 @@ fn a_restart_inside_one_frame_voids_the_pending_old_tool_and_starts_the_new_one(
             adapted::adapted(events)
                 .into_iter()
                 .enumerate()
-                .map(|(seq, data)| egress::Event {
+                .map(|(seq, data)| model::Event {
                     id: request.id,
                     seq: seq as u64,
                     data,
                 })
         })
         .collect();
-    node(chain, &egress::Op::Events(frame)).unwrap();
+    node(chain, &model::Op::Events(frame)).unwrap();
     assert!(matches!(
         call_state(chain, thread, "toolu_old"),
         Some(CallState::Voided { .. })

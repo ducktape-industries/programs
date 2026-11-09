@@ -9,9 +9,7 @@ use abi::role::reads;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
-use crate::state::{
-    AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS, WITH_OPEN_CALLS,
-};
+use crate::state::{AWAITED, CALL_POSITIONS, CALLS, LIVE, Live, SHOWN, THREADS, WITH_OPEN_CALLS};
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
@@ -21,7 +19,6 @@ pub(crate) fn refusal(error: &Error) -> String {
     format!("{}: {}", error.code, error.message)
 }
 
-const TURN_ENDS: store::Set<(u64, String)> = store::Set::new("call-turn-end/");
 pub(crate) const QUIET: store::Set<(u64, String)> = store::Set::new("call-quiet/");
 pub(crate) const WAITED: store::Set<(u64, String)> = store::Set::new("call-waited/");
 const STOPPED: &str = "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active";
@@ -196,18 +193,30 @@ pub(crate) async fn sent_for(
     target: String,
     payload: Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    match asks_egress_whole(ctx, &target, &payload) {
+    match awaits_its_answer(ctx, &target, &payload) {
         true => ctx.call_raw_as(agent, target, payload).await,
         false => ctx.carry_raw_as(agent, target, payload).await,
     }
 }
 
-fn asks_egress_whole(ctx: &QueryCtx, target: &str, payload: &[u8]) -> bool {
+fn awaits_its_answer(ctx: &QueryCtx, target: &str, payload: &[u8]) -> bool {
     let egress_bound = ctx
         .env()
         .roles
         .get(abi::role::EGRESS)
         .is_some_and(|program| program == target);
+    if target == rank::PROGRAM {
+        return matches!(abi::decode::<rank::Op>(payload), Ok(rank::Op::Rank { .. }));
+    }
+    if target == workspace::PROGRAM {
+        return matches!(
+            abi::decode::<workspace::Op>(payload),
+            Ok(workspace::Op::Call {
+                delivery: workspace::Delivery::Whole,
+                ..
+            })
+        );
+    }
     let whole = matches!(
         abi::decode::<egress::Op>(payload),
         Ok(egress::Op::Request {
@@ -1188,12 +1197,7 @@ async fn finished(
         }
         done => done,
     };
-    let (read_failed, read_ends) = crate::gather::effects(ctx, id, call)?;
-    let ends_turn = read_ends
-        || matches!(&done, Done::Said { text, failed } if tools::ended_turn(&row.tool, text, *failed));
-    if ends_turn {
-        TURN_ENDS.insert(ctx, &key);
-    }
+    let read_failed = crate::gather::failed(ctx, id, call)?;
     let (made, tool) = (row.id.clone(), row.tool.clone());
     let (result, failed) = match done {
         Done::Said { text, failed } => (
@@ -1229,10 +1233,7 @@ async fn finished(
     WAITED.remove(ctx, &key);
     let quiet = QUIET.has(ctx, &key);
     QUIET.remove(ctx, &key);
-    if let Some(settled) = Box::pin(crate::gather::finished(
-        ctx, id, call, &result, failed, ends_turn,
-    ))
-    .await?
+    if let Some(settled) = Box::pin(crate::gather::finished(ctx, id, call, &result, failed)).await?
     {
         return Ok(settled);
     }
@@ -1258,78 +1259,4 @@ async fn finished(
         return Ok(Settled::default());
     }
     arrived(ctx, &key, owner, result)
-}
-
-pub(crate) fn input(ctx: &QueryCtx, thread: u64, body: &Body) -> bool {
-    if !body.input() {
-        return false;
-    }
-    match body {
-        Body::Read { call, .. } => !TURN_ENDS.has(ctx, &(thread, call.clone())),
-        _ => true,
-    }
-}
-
-fn source_turn(ctx: &QueryCtx, id: u64, body: &Body) -> Result<Option<u64>, Error> {
-    let call = match body {
-        Body::Read { call, .. }
-        | Body::Arrived { call, .. }
-        | Body::Result { call, .. }
-        | Body::Receipt { call, .. }
-        | Body::Refused { call, .. } => call,
-        _ => return Ok(None),
-    };
-    Ok(CALL_POSITIONS
-        .get(ctx, &(id, call.clone()))?
-        .map(|position| position.0))
-}
-
-pub(crate) fn awaiting_turn_end(ctx: &QueryCtx, owner: &ThreadRow) -> Result<bool, Error> {
-    let Some(latest) = FRAMES.get(ctx, &(owner.id, owner.last_input))? else {
-        return Ok(false);
-    };
-    let Some(turn) = source_turn(ctx, owner.id, &latest.body)? else {
-        return Ok(false);
-    };
-    let Some(crate::Frame {
-        body: Body::Turn { said, .. },
-        ..
-    }) = FRAMES.get(ctx, &(owner.id, turn))?
-    else {
-        return Ok(false);
-    };
-    let mut ending = false;
-    for said in said {
-        let Said::ToolUse { id, name, input } = said else {
-            continue;
-        };
-        let intends = serde_json::from_str(&input)
-            .ok()
-            .is_some_and(|input| tools::ends_turn(&name, &input));
-        if !intends {
-            continue;
-        }
-        let Some(row) = CALLS.get(ctx, &(owner.id, id.clone()))? else {
-            continue;
-        };
-        ending |= match row.state {
-            CallState::Showing | CallState::Relaying | CallState::Writing => true,
-            CallState::Done { .. } => TURN_ENDS.has(ctx, &(owner.id, id)),
-            CallState::Voided { .. } => false,
-        };
-    }
-    if !ending {
-        return Ok(false);
-    }
-    for seq in owner.seen.saturating_add(1)..=owner.last_input {
-        let Some(frame) = FRAMES.get(ctx, &(owner.id, seq))? else {
-            continue;
-        };
-        let unrelated = input(ctx, owner.id, &frame.body)
-            && source_turn(ctx, owner.id, &frame.body)? != Some(turn);
-        if unrelated {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }

@@ -493,7 +493,10 @@ fn a_role_motion_sends_its_op_to_the_role_once_enacted_and_takes_its_refusal() {
 fn a_halo_role_motion_sends_its_op_to_the_halo_once_enacted() {
     let store = founded();
     let lanes = MockHost::default();
-    let founding = halo::Genesis { lanes: Vec::new() };
+    let founding = halo::Genesis {
+        lanes: Vec::new(),
+        codes: Vec::new(),
+    };
     halo::Halo::init(
         &lanes.exec(MockHost::env(halo::PROGRAM).root()),
         &abi::encode(&founding),

@@ -455,12 +455,15 @@ impl World {
     }
 
     fn open(&self) -> Vec<RequestRow> {
-        let asked = egress::Query::Assigned { key: NODE.to_vec() };
-        let egress::Reply::Requests(rows) = self.chain.query(egress::PROGRAM, &asked).unwrap()
-        else {
-            panic!("Assigned answers Requests");
+        let asked = egress::Query::Assigned {
+            key: NODE.to_vec(),
+            page: store::PageRequest::every(),
         };
-        rows
+        let egress::Reply::Assigned(rows) = self.chain.query(egress::PROGRAM, &asked).unwrap()
+        else {
+            panic!("Assigned answers a page");
+        };
+        rows.items
     }
 }
 

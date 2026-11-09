@@ -5,7 +5,6 @@ description = "Stop a command bash_background started on the computer, by the id
 id = { type = "integer", description = "the command's id" }
 
 [[step]]
-service = "harness-extension-local"
-target = "/v1/stop"
+tool = "stop"
 body = { id = "$id" }
 as = "stopped"

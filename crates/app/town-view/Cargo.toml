@@ -17,7 +17,7 @@ ducklink = { path = "../../sdk/ducklink" }
 futures.workspace = true
 harness = { path = "../harness" }
 identity = { path = "../../system/identity" }
-resources = { path = "../resources" }
+compute = { path = "../../halo-extension-compute/chain" }
 files = { path = "../files" }
 ownership = { path = "../../system/ownership" }
 serde_json.workspace = true

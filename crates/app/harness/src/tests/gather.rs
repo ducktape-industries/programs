@@ -49,10 +49,10 @@ fn gather_returns_cross_block_results_together_in_input_order() {
     chain.at(8, 0);
     answer(
         chain,
-        requests[1].id,
+        &requests[1],
         Answer::Output(response(200, json!({"value":"second"}))),
     );
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert!(
         !frames(chain, thread)
             .iter()
@@ -61,7 +61,7 @@ fn gather_returns_cross_block_results_together_in_input_order() {
     chain.at(10, 0);
     answer(
         chain,
-        requests[0].id,
+        &requests[0],
         Answer::Output(response(200, json!({"value":"first"}))),
     );
     let result = results(chain, thread);
@@ -115,7 +115,7 @@ fn gather_returns_cross_block_results_together_in_input_order() {
         assert_eq!(child.finished, Some(0));
     }
     assert_eq!(thread_row(chain, thread).open_calls, 0);
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
+    assert_eq!(called(chain).len(), 1);
 }
 
 #[test]
@@ -173,16 +173,12 @@ fn child_refusal_and_execution_failure_do_not_skip_other_outcomes() {
     );
     let requests = assigned(chain, "pods");
     chain.at(8, 0);
-    answer(
-        chain,
-        requests[0].id,
-        Answer::Failed("service failed".into()),
-    );
-    assert!(assigned(chain, SERVICE).is_empty());
+    answer(chain, &requests[0], Answer::Failed("service failed".into()));
+    assert!(called(chain).is_empty());
     chain.at(9, 0);
     answer(
         chain,
-        requests[1].id,
+        &requests[1],
         Answer::Output(response(200, json!({"ok":true}))),
     );
     let result = results(chain, thread);
@@ -194,7 +190,7 @@ fn child_refusal_and_execution_failure_do_not_skip_other_outcomes() {
 }
 
 #[test]
-fn nested_waits_end_the_turn_but_refusals_and_external_messages_resume_it() {
+fn a_wait_in_a_gather_answers_with_the_gather_like_any_call() {
     for nested in [false, true] {
         for valid in [false, true] {
             let world = super::schedule::schemed();
@@ -209,10 +205,6 @@ fn nested_waits_end_the_turn_but_refusals_and_external_messages_resume_it() {
             };
             chain.at(3, 0);
             model_says(chain, json!([gather(calls)]), "tool_use");
-            assert!(
-                assigned(chain, SERVICE).is_empty(),
-                "the accepted wait intent ends the reply"
-            );
             chain.at(4, 0);
             let_call_run(chain, "g");
             chain.at(5, 0);
@@ -222,21 +214,19 @@ fn nested_waits_end_the_turn_but_refusals_and_external_messages_resume_it() {
                 let_call_run(chain, "g-gather-0-gather-0");
             }
             assert_eq!(thread_row(chain, thread).open_calls, 0);
-            assert_eq!(results(chain, thread)["ends_turn"], valid);
-            assert_eq!(assigned(chain, SERVICE).len(), usize::from(!valid));
-            if valid {
-                chain.at(8, 0);
-                world.mention("m2", "a new message");
-                assert_eq!(
-                    assigned(chain, SERVICE).len(),
-                    1,
-                    "external input still wakes a waiting turn"
-                );
-                let (request, _) = open_request(chain);
-                let sent = serde_json::to_string(&provider_body(chain, &request)).unwrap();
-                assert!(!sent.contains("Result of tool call g (gather)"));
-                assert!(sent.contains("ends_turn"));
-            }
+            chain.at(7, 0);
+            model_says(
+                chain,
+                json!([{ "type": "text", "text": "Waiting." }]),
+                "end_turn",
+            );
+            let gathered = results(chain, thread);
+            assert!(gathered.get("ends_turn").is_none(), "{gathered}");
+            assert_eq!(
+                called(chain).len(),
+                1,
+                "the gather's answer goes back to the model, valid {valid} nested {nested}"
+            );
         }
     }
 }
@@ -356,11 +346,11 @@ fn read_and_write_outcomes_are_one_blob_backed_aggregate_not_child_inputs() {
             .count()
     };
     assert_eq!(arrivals(), 0);
-    let request = assigned(chain, "pods")[0].id;
+    let request = assigned(chain, "pods").remove(0);
     chain.at(8, 0);
     answer(
         chain,
-        request,
+        &request,
         Answer::Output(response(200, json!({"value":"written"}))),
     );
     assert_eq!(arrivals(), 0, "aggregation itself runs off block");
@@ -463,7 +453,7 @@ fn a_failed_aggregate_read_keeps_each_completed_outcome_and_its_read_reference()
 }
 
 #[test]
-fn a_blob_backed_nested_wait_stops_the_turn_but_keeps_all_results_for_fresh_input() {
+fn a_blob_backed_nested_wait_answers_with_every_result_of_its_gather() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     super::read_tools::stacked(chain, 3);
@@ -499,24 +489,28 @@ fn a_blob_backed_nested_wait_stops_the_turn_but_keeps_all_results_for_fresh_inpu
     chain.at(8, 0);
     chain.answer_read(projection).unwrap();
     chain.ready_read(projection).unwrap();
-    assert_eq!(results(chain, thread)["ends_turn"], true);
     assert_eq!(thread_row(chain, thread).open_calls, 0);
-    assert!(assigned(chain, SERVICE).is_empty());
-    assert!(matches!(
-        super::wakes::wakes_of(chain, thread).as_slice(),
-        [Wake::Wait { .. }]
-    ));
+    assert_eq!(
+        called(chain).len(),
+        1,
+        "the gather's answer goes back to the model"
+    );
     let blob = frames(chain, thread)
         .into_iter()
+        .chain(held(chain, thread))
         .find_map(|body| match body {
             Body::Read { call, blob, .. } if call == "g" => Some(blob),
             _ => None,
         })
-        .unwrap();
+        .expect("the gather's answer is kept as a blob");
     chain.at(9, 0);
-    world.mention("m2", "fresh input");
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Waiting." }]),
+        "end_turn",
+    );
     let (request, _) = open_request(chain);
-    assert!(request.request.parts().iter().any(|part| part == &blob));
+    assert!(request.parts().iter().any(|part| part == &blob));
     let text = read_text(chain, &blob);
     assert!(text.contains("needle.txt"));
     assert!(text.contains("wait_for"));

@@ -1,0 +1,13 @@
+[package]
+name = "halo-extension-compute-contract"
+version.workspace = true
+edition.workspace = true
+
+# What a compute run asks, what a node's owner offers, and what the compute placements answer.
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+halo-queue = { path = "../../lib/halo-queue" }
+# `#[derive(Described)]`: each op told to agents with an example
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

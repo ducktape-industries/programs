@@ -1455,6 +1455,35 @@ pub struct VoiceAnswer {
     pub sdp: String,
 }
 
+/// `voice.seal`'s ask: call `call`'s offer sealed to node `node` for program `program`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceSeal {
+    pub call: u64,
+    #[serde(with = "crate::codec::bin")]
+    pub node: Vec<u8>,
+    pub program: String,
+}
+
+/// What `voice.seal` answered: the offer sealed to the node, and the call's one-time key its answer is sealed to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceSealed {
+    #[serde(with = "crate::codec::bin")]
+    pub offer: Vec<u8>,
+    #[serde(with = "crate::codec::bin")]
+    pub to: Vec<u8>,
+}
+
+/// `voice.accept`'s ask: call `call`'s answer, sealed to the key `voice.seal` named.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceAccept {
+    pub call: u64,
+    #[serde(with = "crate::codec::bin")]
+    pub sealed: Vec<u8>,
+}
+
 /// `voice.send`'s ask: one text message onto call `call`'s data channel.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
@@ -1486,7 +1515,8 @@ pub enum Pressed {
     /// Nothing opened: the view previews the link, by the press's place in the window if a pointer made it.
     Preview { at: Option<(f32, f32)> },
 }
-/// What `link.read` asks: the bytes of a `duck://` link's content from `offset`, at most `limit`.
+/// What `link.read` asks: the bytes of a link's content (a `duck://` file or blob, or an `http(s)`
+/// page the host fetches itself) from `offset`, at most `limit`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct LinkAsk {
@@ -1505,35 +1535,31 @@ pub struct LinkContent {
     pub body: Vec<u8>,
     pub next: Option<u64>,
 }
-/// One ask of the model accounts the connected node serves (core `/v1/model/accounts`), signed
-/// by the person's key: a secret goes as text, and the host seals it to the node.
+/// One ask of `op.model_seal`: a browser sign-in begun, or a sign-in's pasted code or an API key made
+/// into the account `to` names, sealed by the host for the node that will hold it (`None`: the
+/// host's own node), for the view to send as model's Add.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub enum ModelAccountsAsk {
-    Held {
-        after: Option<String>,
-        limit: Option<u32>,
-    },
-    BeginLogin {
+pub enum ModelSealAsk {
+    Begin {
         plan: ModelPlan,
-        name: String,
-        service: String,
     },
-    FinishLogin {
+    Finish {
         login: String,
         pasted: String,
+        to: ModelTo,
     },
-    AddKey {
-        name: String,
-        service: String,
+    Key {
         key: String,
+        to: ModelTo,
     },
-    Remove {
-        name: String,
-    },
-    MembersAdd {
-        add: bool,
-    },
+}
+/// What an account sealed by `op.model_seal` is: its provider and name; the host picks the node.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ModelTo {
+    pub provider: String,
+    pub name: String,
 }
 /// The subscription a browser login signs in to.
 #[derive(
@@ -1544,40 +1570,20 @@ pub enum ModelPlan {
     Claude,
     ChatGpt,
 }
-/// An account the node serves, never its secret: whose it is (`None`, the node operator's) and
-/// whether it has to sign in again.
+/// What `op.model_seal` answered: a sign-in begun, its page to open; or the account sealed for the
+/// node it names, at the base the account reaches.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub struct ModelAccount {
-    pub name: String,
-    pub service: String,
-    pub kind: String,
-    pub owner: Option<u64>,
-    pub needs_login: bool,
-}
-/// What the node answered a [`ModelAccountsAsk`]. `Held` names the asker as a member (`None`:
-/// the node's operator) and whether members may add accounts.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
-#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
-pub enum ModelAccountsAnswer {
-    Held {
-        accounts: Vec<ModelAccount>,
-        next: Option<String>,
-        member: Option<u64>,
-        members_add: bool,
-    },
+pub enum ModelSealAnswer {
     Begun {
         login: String,
         url: String,
     },
-    Added {
-        name: String,
-    },
-    Removed {
-        name: String,
-    },
-    MembersAdd {
-        add: bool,
+    Sealed {
+        node: Vec<u8>,
+        base: String,
+        #[serde(with = "crate::codec::bin")]
+        sealed: Vec<u8>,
     },
 }
 methods! {
@@ -1854,9 +1860,9 @@ methods! {
     /// `op.catalog_put`: the named apps' code put from the node's archive, a blobs put the
     /// reader's key signs as `op.put`'s; answered once the blobs program holds it.
     OpCatalogPut, "op.catalog_put", catalog::CatalogPut, ();
-    /// `op.model_accounts`: one ask of the connected node's model accounts, signed by the
-    /// person's key; the node's refusal passes on as it came.
-    OpModelAccounts, "op.model_accounts", ModelAccountsAsk, ModelAccountsAnswer;
+    /// `op.model_seal`: a model account's sign-in, or its key, sealed for the node that will hold
+    /// it; the view sends it as model's Add.
+    OpModelSeal, "op.model_seal", ModelSealAsk, ModelSealAnswer;
     FileRelease, "file.release", Vec<u64>, ();
     FileSave, "file.save", SaveFile, bool;
     ClipboardFiles, "clipboard.files", (), Pasted;
@@ -1880,15 +1886,11 @@ methods! {
     VoiceAnswerOffer, "voice.answer", VoiceAnswer, ();
     VoiceSendEvent, "voice.send", VoiceSend, ();
     VoiceMuting, "voice.mute", VoiceMute, ();
+    VoiceSealOffer, "voice.seal", VoiceSeal, VoiceSealed;
+    VoiceAcceptAnswer, "voice.accept", VoiceAccept, ();
     HostRandom, "host.random", u32, Vec<u8>;
     StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();
-    // `vault.call`: one gateway request as its JSON (services `secrets/` README, Routes), signed by
-    // the seated key under `ducktape:secrets` and sent straight to the gateway; the answer is the
-    // gateway's JSON. Refused [`refusal::SECRET_STORE_REFUSED`] with the gateway's words when it
-    // refused, [`refusal::NODE_FAILED`] when it was not reached, [`refusal::SESSION_LOCKED`] with no
-    // key unlocked.
-    VaultCall, "vault.call", String, String;
     NotifyNeeds, "notify.needs", Needs, ();
     HostDebug, "host.debug", (), bool;
     PerfViews, "perf.views", PerfAsk, PerfPage;
@@ -1981,9 +1983,6 @@ pub enum Capability {
     /// The view reads what every view this app runs costs it (`perf.views`) and holds the app's
     /// perf counters on while it shows them (`perf.record`).
     Perf,
-    /// The view asks the network's vault gateway (`vault.call`) in the person's name: a request
-    /// the seated key signs, sent straight to the gateway, answered with what the gateway said.
-    Vault,
     /// The view places screen pieces ([`crate::Node::Screen`]): the person's screen, shared.
     Screen,
     /// The view opens the http(s) links the app opens: the app hands each to the view that declares this, as its `host.route` (the whole address; see [`HostRoute`]), and to the system browser when none does or the app has no web view; when more than one installed view declares it, the first by program name gets them. No method starts with it.
@@ -1997,7 +1996,7 @@ pub enum Capability {
 }
 
 impl Capability {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 26] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -2020,7 +2019,6 @@ impl Capability {
         Self::Voice,
         Self::Sound,
         Self::Perf,
-        Self::Vault,
         Self::Screen,
         Self::Browse,
         Self::Recipient,
@@ -2052,7 +2050,6 @@ impl Capability {
             Self::Voice => "voice",
             Self::Sound => "sound",
             Self::Perf => "perf",
-            Self::Vault => "vault",
             Self::Screen => "screen",
             Self::Browse => "browse",
             Self::Recipient => "recipient",

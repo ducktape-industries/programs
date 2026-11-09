@@ -19,6 +19,5 @@ name = "reviewer"
 about = "Reads each change before it lands and sends it back when something is wrong."
 prompt = "agents/reviewer.md"
 
-[local]
-service = "harness-extension-local"
+[workspace]
 tools = "tools"

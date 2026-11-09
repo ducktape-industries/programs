@@ -2,18 +2,18 @@
 
 The harness wire: the one vocabulary harness speaks to a model, and an adapter per provider that
 translates it to that provider's own wire and back. harness (on chain) writes requests and reads
-events in it; the adapter service (`harness-model-adapter/` in forge's `services`) runs the
+events in it; the model program's placed code (`crates/halo-extension-model/halo`) runs the
 adapters. A provider's field names appear only in its adapter's module: `anthropic` (Messages,
 `/v1/`) and `codex` (OpenAI's Responses, `/responses` under the account's base: the Codex surface
 a ChatGPT plan opens, `https://chatgpt.com/backend-api/codex`, or the public API an API key opens,
 `https://api.openai.com/v1`; one body serves both, under the Codex surface's rules: the system
 prompt rides as the developer's message, no `max_output_tokens`, `store: false`).
 
-## Endpoints the adapter service answers
+## Asks the model extension answers
 
 | | request | answer |
 |---|---|---|
-| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`. A comment line (`: <name>`) carries no `Event`: the adapter sends one for each provider event that makes none, so egress hears a model that thinks in silence |
+| `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`. A comment line (`: <name>`) carries no `Event`: the adapter sends one for each provider event that makes none, so model hears a model that thinks in silence |
 | `POST /summary` | a `Request`; `Accept: text/event-stream` asks for progress | a `Summarized` (200), else a `Failure`; a streaming provider sends progress comments and one `SummaryEvent` (`summary` or `failed`), then ends |
 | `GET /models/{name}` | | a `Model` (200), else a `Failure` |
 

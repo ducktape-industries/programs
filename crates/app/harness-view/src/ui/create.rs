@@ -228,9 +228,9 @@ fn fields(
                     .child(
                         labelled(
                             "Wait",
-                            "Blocks egress waits for the answer.",
+                            "Blocks model waits for the answer.",
                             input(Input::new("create-wait", &draft.wait, "Wait"), theme)
-                                .placeholder("egress's default"),
+                                .placeholder("harness's default"),
                             theme,
                         )
                         .w(px(200.)),

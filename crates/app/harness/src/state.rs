@@ -5,7 +5,6 @@ use ::program::{BlobId, EntryId};
 use abi::role::identity::AccountNumber;
 use attribution::{Change, Source};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use resources::OfferId;
 use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
@@ -114,7 +113,6 @@ pub const WAITS: Map<u64, WaitRow> = Map::new("wait/");
 pub const WAITING: Set<(AccountNumber, u64)> = Set::new("waiting/");
 // each conversation's waits not over yet
 pub const ARMED: Set<(u64, u64)> = Set::new("armed/");
-pub const ENDING: Set<u64> = Set::new("ending/");
 pub const PAIRED_WITH_SETTLED_RECEIPTS: Set<u64> = Set::new("paired-with-settled-receipts/");
 pub const WAIT_COUNT: Item<u64> = Item::new("wait-count");
 // each agent's open message waits, by channel
@@ -132,11 +130,8 @@ pub const ROUTES: Map<u64, crate::Route> = Map::new("route/");
 pub const PICKS: Map<u64, Pick> = Map::new("picked/");
 // the services a thread's failed calls passed over, until it is answered (`routes::pass_over`)
 pub const PASSED: Map<u64, Vec<String>> = Map::new("passed-services/");
-pub const PLACED: Map<u64, Placed> = Map::new("placed/");
-
-pub const PLACING: Set<u64> = Set::new("placing/");
-
-pub const PREFERRED: Map<u64, OfferId> = Map::new("preferred/");
+// the service and account that last answered each thread: its next call there names it first
+pub const PREFERRED: Map<u64, (String, String)> = Map::new("preferred-account/");
 // who answered each of a thread's turns and summaries, by frame
 pub const ANSWERED: Map<(u64, u64), crate::Answerer> = Map::new("answered/");
 // the rooms harness seeded from an agent's `listen` (`listening::seed`): chat's choice stands after
@@ -250,7 +245,34 @@ pub struct Retry {
     pub entry: Option<EntryId>,
 }
 
-// a tool call whose stream harness opens and hears for its agent: the egress request, and
+// what a watched call streams from: an egress request, a tool call on a node's workspace
+// placement, or a compute run with its beat once paced
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Streamed {
+    Egress(abi::role::egress::Request),
+    Workspace {
+        node: Vec<u8>,
+        call: workspace::Call,
+    },
+    Compute {
+        body: Vec<u8>,
+        want: compute::Want,
+        keep: String,
+        every: Option<u64>,
+    },
+}
+
+impl Streamed {
+    pub fn place(&self) -> String {
+        match self {
+            Streamed::Egress(request) => request.service().to_owned(),
+            Streamed::Workspace { node, .. } => format!("node {}", abi::hex(node)),
+            Streamed::Compute { .. } => compute::PROGRAM.to_owned(),
+        }
+    }
+}
+
+// a tool call whose stream harness opens and hears for its agent: what it streams from, and
 // the call and conversation it wakes once the stream says its end
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Watching {
@@ -259,7 +281,7 @@ pub struct Watching {
     pub call: String,
     pub tool: String,
     pub about: String,
-    pub request: abi::role::egress::Request,
+    pub request: Streamed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -325,23 +347,6 @@ pub struct Pace {
     pub minute: u64,
     pub calls: u64,
     pub before: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Placed {
-    pub kind: String,
-    pub seat: Seat,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Seat {
-    Offer {
-        request: u64,
-        attempt: u32,
-        offer: OfferId,
-        service: String,
-    },
-    Unplaced,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -472,7 +477,6 @@ pub fn written(key: &[u8]) -> Option<Written> {
         BUDGET_FACTS.key(&()),
         PACES.key(&()),
         FLIGHTS.key(&()),
-        PLACED.key(&()),
     ];
     if budget.iter().any(|prefix| key.starts_with(prefix)) {
         return Some(Written::Budget);
@@ -572,7 +576,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ROUTES.table(),
     PICKS.table(),
     PASSED.table(),
-    PLACED.table(),
     PREFERRED.table(),
     ANSWERED.table(),
     RULES_TOLD.table(),

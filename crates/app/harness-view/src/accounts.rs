@@ -1,14 +1,11 @@
-//! The model accounts the connected node serves (`op.model_accounts`): the person's own, and for
-//! the node's operator everyone's; a subscription or key added for the agents they manage or for
-//! every agent (the host asks the person's yes, telling a member the operator can read it), and
-//! signed in again.
+//! The model accounts model holds on chain, read like any program: whose each is, who uses it, and
+//! whether its node took it, lapsed or failed it with its words. One added is sealed by the host for
+//! the node that will hold it (`op.model_seal`) and sent as model's Add, signed by the person.
 use serde::{Deserialize, Serialize};
-use view::methods::{
-    ModelAccount, ModelAccountsAnswer, ModelAccountsAsk, ModelPlan, OpModelAccounts,
-};
+use view::methods::{ModelPlan, ModelSealAnswer, ModelSealAsk, ModelTo, OpModelSeal, Submit};
 use view::prelude::*;
 
-use crate::Agents;
+use crate::{Agents, applied, read};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Kind {
@@ -60,8 +57,8 @@ impl Kind {
         }
     }
 
-    fn signed_in(account: &ModelAccount) -> Kind {
-        match account.service.split('.').next() {
+    fn signed_in(account: &model::Account) -> Kind {
+        match account.provider.split('.').next() {
             Some("openai") => Kind::ChatGpt,
             _ => Kind::Claude,
         }
@@ -76,24 +73,29 @@ pub(crate) enum Who {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Start {
-    pub kind: Kind,
-    pub name: String,
-    pub service: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Login {
     pub login: String,
     pub url: String,
-    pub name: String,
+    pub to: ModelTo,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub node: Vec<u8>,
+    pub adds: model::Adds,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Held {
-    pub accounts: Vec<ModelAccount>,
-    pub member: Option<u64>,
-    pub members_add: bool,
+    pub accounts: Vec<model::Account>,
+    pub target: Option<Target>,
+}
+
+impl Held {
+    pub(crate) fn operator(&self, me: Option<u64>) -> bool {
+        let owner = self.target.as_ref().map(|target| target.adds.owner);
+        me.is_some() && owner == me
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -118,17 +120,26 @@ pub(crate) enum Press {
     Kind(usize),
     Who(Who),
     Add,
-    Again(ModelAccount),
+    Again(model::Account),
     Open,
     Finish,
-    Remove(String),
+    Remove(String, String),
     MembersAdd(bool),
     Done(Result<Option<Login>, String>),
 }
 
-pub(crate) struct Step {
-    pub ask: ModelAccountsAsk,
-    pub begun: Option<Start>,
+#[derive(Debug, PartialEq)]
+pub(crate) enum Step {
+    Begin {
+        plan: ModelPlan,
+        to: ModelTo,
+    },
+    Seal {
+        ask: ModelSealAsk,
+        to: ModelTo,
+        kind: model::Kind,
+    },
+    Op(model::Op),
 }
 
 pub(crate) enum Then {
@@ -136,12 +147,6 @@ pub(crate) enum Then {
     Send(Box<Step>),
     Open(String),
     Reread,
-}
-
-impl Step {
-    fn asking(ask: ModelAccountsAsk) -> Box<Step> {
-        Box::new(Step { ask, begun: None })
-    }
 }
 
 impl AccountsDraft {
@@ -159,42 +164,38 @@ impl AccountsDraft {
         format!("{stem}{free}")
     }
 
-    fn start(&self, me: u64) -> Start {
-        let provider = self.kind.provider().to_owned();
-        let service = match self.who {
+    fn target(&self) -> Option<Vec<u8>> {
+        let held = self.held.ready()?;
+        held.target.as_ref().map(|target| target.node.clone())
+    }
+
+    fn to(&self, me: u64) -> ModelTo {
+        let provider = self.kind.provider();
+        let provider = match self.who {
             Who::Mine => format!("{provider}.{me}"),
-            Who::Everyone => provider,
+            Who::Everyone => provider.to_owned(),
         };
-        Start {
-            kind: self.kind,
+        ModelTo {
+            provider,
             name: self.named(self.kind, me),
-            service,
         }
     }
 
-    fn begin(&mut self, start: Start) -> Then {
-        let Some(plan) = start.kind.plan() else {
-            let key = self.key.text().trim().to_owned();
-            if key.is_empty() {
-                self.problem = Some("Paste the API key.".into());
-                return Then::Stay;
-            }
-            let ask = ModelAccountsAsk::AddKey {
-                name: start.name,
-                service: start.service,
-                key,
-            };
-            return Then::Send(Step::asking(ask));
+    fn begin(&mut self, kind: Kind, to: ModelTo) -> Then {
+        if let Some(plan) = kind.plan() {
+            return Then::Send(Box::new(Step::Begin { plan, to }));
+        }
+        let key = self.key.text().trim().to_owned();
+        if key.is_empty() {
+            self.problem = Some("Paste the API key.".into());
+            return Then::Stay;
+        }
+        let ask = ModelSealAsk::Key {
+            key,
+            to: to.clone(),
         };
-        let ask = ModelAccountsAsk::BeginLogin {
-            plan,
-            name: start.name.clone(),
-            service: start.service.clone(),
-        };
-        Then::Send(Box::new(Step {
-            ask,
-            begun: Some(start),
-        }))
+        let kind = model::Kind::Key;
+        Then::Send(Box::new(Step::Seal { ask, to, kind }))
     }
 
     pub fn press(&mut self, press: Press, me: Option<u64>) -> Then {
@@ -223,8 +224,8 @@ impl AccountsDraft {
             }
             Press::Add => match me {
                 Some(me) => {
-                    let start = self.start(me);
-                    self.begin(start)
+                    let to = self.to(me);
+                    self.begin(self.kind, to)
                 }
                 None => {
                     self.problem = Some("Sign in to add a model account.".into());
@@ -232,12 +233,12 @@ impl AccountsDraft {
                 }
             },
             Press::Again(account) => {
-                let start = Start {
-                    kind: Kind::signed_in(&account),
+                let kind = Kind::signed_in(&account);
+                let to = ModelTo {
+                    provider: account.provider,
                     name: account.name,
-                    service: account.service,
                 };
-                self.begin(start)
+                self.begin(kind, to)
             }
             Press::Open => match &self.login {
                 Some(login) => Then::Open(login.url.clone()),
@@ -252,16 +253,25 @@ impl AccountsDraft {
                     self.problem = Some("Paste the code the sign-in page showed.".into());
                     return Then::Stay;
                 }
-                let ask = ModelAccountsAsk::FinishLogin {
+                let ask = ModelSealAsk::Finish {
                     login: login.login,
                     pasted,
+                    to: login.to.clone(),
                 };
-                Then::Send(Step::asking(ask))
+                let kind = model::Kind::Grant;
+                Then::Send(Box::new(Step::Seal {
+                    ask,
+                    to: login.to,
+                    kind,
+                }))
             }
-            Press::Remove(name) => Then::Send(Step::asking(ModelAccountsAsk::Remove { name })),
-            Press::MembersAdd(add) => {
-                Then::Send(Step::asking(ModelAccountsAsk::MembersAdd { add }))
+            Press::Remove(provider, name) => {
+                Then::Send(Box::new(Step::Op(model::Op::Remove { provider, name })))
             }
+            Press::MembersAdd(add) => match self.target() {
+                Some(node) => Then::Send(Box::new(Step::Op(model::Op::Members { node, add }))),
+                None => Then::Stay,
+            },
             Press::Done(Ok(Some(login))) => {
                 self.sending = None;
                 self.login = Some(login);
@@ -284,61 +294,94 @@ impl AccountsDraft {
     }
 }
 
-pub(crate) async fn held(host: Host) -> Result<Held, Error> {
-    let answers = host.hosted().await;
-    if !answers.is_some_and(|hosted| hosted.has(OpModelAccounts::KIND)) {
-        let update = "This app can't manage model accounts yet. Update it to add one here.";
-        return Err(Error::new("unsupported", update));
-    }
-    let mut accounts = Vec::new();
-    let mut after = None;
-    loop {
-        let ask = ModelAccountsAsk::Held { after, limit: None };
-        let ModelAccountsAnswer::Held {
-            accounts: page,
-            next,
-            member,
-            members_add,
-        } = host.ask::<OpModelAccounts>(ask).await?
-        else {
-            let unexpected = "the node answered its accounts with something else";
-            return Err(view::host::malformed(unexpected.into()));
-        };
-        accounts.extend(page);
-        if next.is_none() {
-            return Ok(Held {
-                accounts,
-                member,
-                members_add,
-            });
+pub(crate) fn target(nodes: &[(Vec<u8>, model::Adds)], me: Option<u64>) -> Option<Target> {
+    let found = |admits: &dyn Fn(&model::Adds) -> bool| {
+        (nodes.iter())
+            .find(|(_, adds)| admits(adds))
+            .map(|(node, adds)| Target {
+                node: node.clone(),
+                adds: adds.clone(),
+            })
+    };
+    found(&|adds| Some(adds.owner) == me).or_else(|| found(&|adds| adds.members))
+}
+
+pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
+    let read = host
+        .query_all(|after| model::ask::Accounts {
+            page: read::page(after),
+        })
+        .await;
+    let rows = match read {
+        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
+        read => read?,
+    };
+    let accounts: Vec<model::Account> = rows.into_iter().map(|held| held.account).collect();
+    let mut nodes: Vec<(Vec<u8>, model::Adds)> = Vec::new();
+    let operators = accounts.iter().filter(|account| account.owner.is_none());
+    for account in operators {
+        let known = nodes.iter().any(|(node, _)| *node == account.node);
+        if known {
+            continue;
         }
-        after = next;
+        let asked = model::ask::Members {
+            node: account.node.clone(),
+        };
+        nodes.push((account.node.clone(), host.query(asked).await?));
     }
+    Ok(Held {
+        target: target(&nodes, me),
+        accounts,
+    })
 }
 
 fn said(error: Error) -> String {
     design::sentence(&error)
 }
 
+async fn submitted(host: &Host, op: model::Op) -> Result<(), String> {
+    applied(host.ask::<Submit<model::Model>>(op).await).map(drop)
+}
+
+async fn sealed(host: &Host, ask: ModelSealAsk) -> Result<ModelSealAnswer, String> {
+    let hosted = host.hosted().await;
+    if !hosted.is_some_and(|hosted| hosted.has(OpModelSeal::KIND)) {
+        return Err("This app can't add model accounts yet. Update it to add one here.".into());
+    }
+    host.ask::<OpModelSeal>(ask).await.map_err(said)
+}
+
 pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, String> {
-    let answer = host.ask::<OpModelAccounts>(step.ask).await.map_err(said)?;
-    let ModelAccountsAnswer::Begun { login, url } = answer else {
-        return Ok(None);
-    };
-    let Some(start) = step.begun else {
-        return Err("the node began a sign-in nobody asked for".into());
-    };
-    Ok(Some(Login {
-        login,
-        url,
-        name: start.name,
-    }))
+    match *step {
+        Step::Op(op) => submitted(&host, op).await.map(|()| None),
+        Step::Begin { plan, to } => match sealed(&host, ModelSealAsk::Begin { plan }).await? {
+            ModelSealAnswer::Begun { login, url } => Ok(Some(Login { login, url, to })),
+            ModelSealAnswer::Sealed { .. } => {
+                Err("the app sealed an account before its sign-in".into())
+            }
+        },
+        Step::Seal { ask, to, kind } => {
+            let ModelSealAnswer::Sealed { node, base, sealed } = sealed(&host, ask).await? else {
+                return Err("the app began a sign-in nobody asked for".into());
+            };
+            let add = model::Op::Add {
+                node,
+                provider: to.provider,
+                name: to.name,
+                base,
+                kind,
+                sealed,
+            };
+            submitted(&host, add).await.map(|()| None)
+        }
+    }
 }
 
 impl Agents {
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
-        cx.load(self, held(host), |view| &mut view.accounts.held);
+        let me = self.me;
+        cx.load(self, held(host, me), |view| &mut view.accounts.held);
     }
 
     pub(crate) fn press_account(&mut self, press: Press, cx: &mut Context<Self>) {

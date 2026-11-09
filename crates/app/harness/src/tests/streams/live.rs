@@ -53,12 +53,12 @@ fn ended(stop: &str) -> [Vec<u8>; 2] {
     ]
 }
 
-fn through(chain: &MockChain, request: &RequestRow, events: &[Vec<u8>], upto: usize) {
+fn through(chain: &MockChain, request: &Called, events: &[Vec<u8>], upto: usize) {
     let seqs: Vec<u64> = (0..upto as u64).collect();
     stream(chain, request, events, &seqs);
 }
 
-fn from(chain: &MockChain, request: &RequestRow, events: &[Vec<u8>], start: usize) {
+fn from(chain: &MockChain, request: &Called, events: &[Vec<u8>], start: usize) {
     let seqs: Vec<u64> = (start as u64..events.len() as u64).collect();
     stream(chain, request, events, &seqs);
 }
@@ -310,14 +310,14 @@ fn a_reaction_after_a_skipped_block_is_added_once_its_input_is_whole() {
         input(1, r#"👀"}"#),
     ];
     let streamed = |seq: usize| {
-        let event = egress::Event {
+        let event = model::Event {
             id: request.id,
             seq: seq as u64,
             data: events[seq].clone(),
         };
         let op = Op::Streamed { thread, event };
         chain
-            .submit(Origin::Program(egress::PROGRAM.into()), PROGRAM, &op)
+            .submit(Origin::Program(model::PROGRAM.into()), PROGRAM, &op)
             .unwrap();
     };
     (0..5).for_each(&streamed);
@@ -535,12 +535,10 @@ fn a_post_still_forming_when_its_thread_closes_never_posts_and_fails() {
     assert!(message(chain, &id).is_none(), "nothing was posted");
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(failed && text.contains("closed"), "{text}");
-    let its_own = ::egress::Delivery::Batches {
+    let its_own = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
-    let asking = assigned(chain, SERVICE)
-        .into_iter()
-        .any(|row| row.delivery == its_own);
+    let asking = called(chain).into_iter().any(|row| row.delivery == its_own);
     assert!(!asking, "the closed conversation asks nothing");
 }
 
@@ -917,7 +915,7 @@ fn a_turn_waiting_to_ask_its_model_again_drafts_nothing() {
     let (_, request) = asked(&world);
     let limited =
         json!({ "type": "error", "error": { "type": "rate_limit_error", "message": "Slow down" } });
-    answer(chain, request.id, Answer::Output(response(429, limited)));
+    answer(chain, &request, Answer::Output(response(429, limited)));
     assert!(drafts(chain).is_empty());
 }
 

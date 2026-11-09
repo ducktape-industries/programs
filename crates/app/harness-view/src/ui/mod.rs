@@ -407,14 +407,14 @@ pub(crate) fn no_node(
     let shown = match serving {
         0 => shown
                 .child(div().font_weight(FontWeight::MEDIUM).child(format!(
-                    "No member node serves {service}. The model is not asked, and the agent stays silent in chat."
+                    "No node holds a ready {service} account. The model is not asked, and the agent stays silent in chat."
                 )))
-                .child(caption("What an operator does:", theme))
+                .child(caption("What a node's owner does:", theme))
                 .child(format!(
-                    "1. The service owner registers {service} and assigns node keys to it."
+                    "1. Places model on the node and writes the {service} accounts into its accounts secret."
                 ))
                 .child(format!(
-                    "2. Each assigned node’s operator writes egress.toml with {service}, then restarts the node."
+                    "2. Says in model which {service} accounts the node holds."
                 )),
         _ => return None,
     };

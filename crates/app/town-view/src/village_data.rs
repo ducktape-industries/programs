@@ -2,7 +2,7 @@
 //!
 //! `read` is finite and does not poll, create conversations, send prompts or infer presence.
 //! The caller owns refresh/coalescing on Changes<Harness>, Changes<Identity> and
-//! Changes<Resources>, and must discard a pending read when the host session/chain changes.
+//! Changes<Compute>, and must discard a pending read when the host session/chain changes.
 //! Keep the previous snapshot visibly stale on error; an error is not an empty village.
 //!
 //! Harness supplies exact open conversations and bindings, not a grouping policy.
@@ -14,7 +14,6 @@ use std::fmt;
 use futures::{StreamExt, TryStreamExt};
 use view::prelude::{Error, Host};
 
-const COMPUTE: &str = "compute";
 const AGENT_READS: usize = 4;
 
 /// A collected view, not an atomic cross-program transaction. Every individual listing
@@ -108,41 +107,12 @@ pub enum Activity {
     Running,
 }
 
-/// Offer names are only unique within a provider. Do not key objects by display label.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct ObjectId {
-    pub provider: u64,
-    pub name: String,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Object {
-    pub id: ObjectId,
-    pub provider_name: String,
-    pub status: ObjectStatus,
-    pub admitted: bool,
-    /// Advertised slots and controller-held slots; not CPU utilization or a live meter.
+    pub node: Vec<u8>,
     pub capacity: u64,
-    pub busy: u64,
-    pub since: u64,
-    /// Last reported beat, not a freshness/health guarantee. None means unreported.
-    pub last_beat: Option<Beat>,
-    pub labels: Vec<(String, String)>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ObjectStatus {
-    Ready,
-    Missed,
-    Lapsed,
-    Draining,
-    Gone,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Beat {
-    pub height: u64,
-    pub reported_free: u64,
+    pub reserved: bool,
+    pub labels: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -172,8 +142,7 @@ pub enum Warning {
         agent: u64,
         conversation: u64,
     },
-    MissingProviderIdentity(u64),
-    DuplicateOffer(ObjectId),
+    DuplicateOffer(Vec<u8>),
 }
 
 /// Roster rows collected from the public harness queries.
@@ -187,7 +156,7 @@ pub struct AgentRows {
 pub struct Rows {
     pub accounts: Vec<identity::Account>,
     pub agents: Vec<AgentRows>,
-    pub offers: Vec<resources::OfferView>,
+    pub offers: Vec<(Vec<u8>, compute::Offer)>,
 }
 
 impl Snapshot {
@@ -234,46 +203,15 @@ impl Snapshot {
         }
         snapshot.agents.sort_by_key(|agent| agent.account);
         let mut offers = BTreeMap::new();
-        for seen in rows.offers {
-            if seen.offer.offer.kind != COMPUTE {
-                continue;
-            }
-            let row = seen.offer;
-            let id = ObjectId {
-                provider: row.provider,
-                name: row.offer.name,
-            };
-            let provider_name = match accounts.get(&id.provider) {
-                Some(account) => account.card.name.clone(),
-                None => {
-                    snapshot
-                        .warnings
-                        .push(Warning::MissingProviderIdentity(id.provider));
-                    format!("account {}", id.provider)
-                }
-            };
+        for (node, offer) in rows.offers {
             let object = Object {
-                id: id.clone(),
-                provider_name,
-                status: match row.state {
-                    resources::OfferState::Ready => ObjectStatus::Ready,
-                    resources::OfferState::Missed => ObjectStatus::Missed,
-                    resources::OfferState::Lapsed => ObjectStatus::Lapsed,
-                    resources::OfferState::Draining => ObjectStatus::Draining,
-                    resources::OfferState::Gone => ObjectStatus::Gone,
-                },
-                admitted: seen.admitted,
-                capacity: row.offer.capacity,
-                busy: row.busy,
-                since: row.since,
-                last_beat: seen.beat.map(|beat| Beat {
-                    height: beat.height,
-                    reported_free: beat.free,
-                }),
-                labels: row.offer.labels,
+                node: node.clone(),
+                capacity: u64::from(offer.capacity),
+                reserved: offer.reserved,
+                labels: offer.labels,
             };
-            if offers.insert(id.clone(), object).is_some() {
-                snapshot.warnings.push(Warning::DuplicateOffer(id));
+            if offers.insert(node.clone(), object).is_some() {
+                snapshot.warnings.push(Warning::DuplicateOffer(node));
             }
         }
         snapshot.objects = offers.into_values().collect();
@@ -438,13 +376,10 @@ async fn cards(host: &Host) -> Result<Vec<harness::AgentCard>, ReadError> {
         .map_err(|e| ReadError::at(ReadSource::Agents, e))
 }
 
-async fn offers(host: &Host) -> Result<Vec<resources::OfferView>, ReadError> {
-    host.query_all(|after| resources::ask::Offers {
-        kind: COMPUTE.into(),
-        page: page(after),
-    })
-    .await
-    .map_err(|e| ReadError::at(ReadSource::ComputeOffers, e))
+async fn offers(host: &Host) -> Result<Vec<(Vec<u8>, compute::Offer)>, ReadError> {
+    host.query_all(|after| compute::ask::Offers { page: page(after) })
+        .await
+        .map_err(|e| ReadError::at(ReadSource::ComputeOffers, e))
 }
 
 async fn agents(host: &Host, cards: Vec<harness::AgentCard>) -> Result<Vec<AgentRows>, ReadError> {
@@ -481,7 +416,7 @@ async fn agents(host: &Host, cards: Vec<harness::AgentCard>) -> Result<Vec<Agent
 
 /// One all-or-error collection. Cards avoid prompts; Sessions::Live avoids closed history.
 /// Four agent reads at most run concurrently. This function owns no subscriptions or cache.
-/// Use the domain readers for resource-only/harness-only changes, not this full read.
+/// Use the domain readers for compute-only/harness-only changes, not this full read.
 #[cfg(test)]
 pub async fn read(host: &Host) -> Result<Snapshot, ReadError> {
     let (accounts, cards, offers) = futures::try_join!(accounts(host), cards(host), offers(host))?;
@@ -493,7 +428,7 @@ pub async fn read(host: &Host) -> Result<Snapshot, ReadError> {
     }))
 }
 
-/// Read the agent/people domain only. No resources calls; all pages or an error.
+/// Read the agent/people domain only. No compute calls; all pages or an error.
 /// Preserve the previous agent domain on same-epoch failure, not an empty replacement.
 pub async fn read_agents(host: &Host) -> Result<AgentSnapshot, ReadError> {
     let (accounts, cards) = futures::try_join!(accounts(host), cards(host))?;
@@ -510,15 +445,12 @@ pub async fn read_agents(host: &Host) -> Result<AgentSnapshot, ReadError> {
     })
 }
 
-/// Read compute objects only. No harness calls, even if a resource heartbeat triggered it.
-/// Identity is read for provider names; people and agent directory data are not returned.
+/// Read compute objects only. No harness or identity calls, even if a compute write triggered it.
 /// Preserve the previous object domain on same-epoch failure, not an empty replacement.
 pub async fn read_objects(host: &Host) -> Result<ObjectSnapshot, ReadError> {
-    let (accounts, offers) = futures::try_join!(accounts(host), offers(host))?;
     let snapshot = Snapshot::from_rows(Rows {
-        accounts,
-        offers,
-        agents: vec![],
+        offers: offers(host).await?,
+        ..Rows::default()
     });
     Ok(ObjectSnapshot {
         objects: snapshot.objects,

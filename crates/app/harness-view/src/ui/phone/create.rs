@@ -185,12 +185,12 @@ fn fields(
         )
         .child(
             design::field(
-                Input::new("create-wait", &draft.wait, "Wait").placeholder("egress's default"),
+                Input::new("create-wait", &draft.wait, "Wait").placeholder("harness's default"),
                 ladder,
                 theme,
             )
             .label("Wait")
-            .caption("Blocks egress waits for the answer."),
+            .caption("Blocks model waits for the answer."),
         )
     })
     .child(

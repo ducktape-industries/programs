@@ -764,8 +764,8 @@ egress role. Egress hands it each `seq` once and in order, and a `seq` back
 at 0 means the node called the model again. The call's answer, an
 empty-bodied `http::Response`, comes after the last event and says the
 stream ended. Request expiry uses the exported `egress::EXPIRED`
-(`egress_expired`) error code, and `EndStream::Cut` uses
-`egress::STREAM_CUT` (`egress_stream_cut`). `Answer::Failed` keeps
+(`queue_expired`) error code, and `EndStream::Cut` uses
+`egress::STREAM_CUT` (`queue_stream_cut`). `Answer::Failed` keeps
 `wrong_state`, so callers can distinguish a service failure from expiry or a
 cut without parsing prose. A node that does not serve the service answers
 `Answer::Declined`, and egress hands the request to the next node serving it;

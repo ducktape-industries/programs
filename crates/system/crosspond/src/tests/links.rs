@@ -108,6 +108,85 @@ fn a_port_lists_the_networks_it_takes_and_an_empty_list_closes_it() {
     assert!(ports(&chain).is_empty());
 }
 
+fn relays_page(
+    chain: &MockChain,
+    after: Option<NetworkId>,
+    limit: u32,
+) -> (Vec<(NetworkId, Vec<Relay>)>, Option<NetworkId>) {
+    let asked = Query::Relays {
+        after,
+        limit: Some(limit),
+    };
+    ask(chain, &asked, |reply| match reply {
+        Reply::Relays { relays, next } => Some((relays, next)),
+        _ => None,
+    })
+}
+
+fn relay(seed: u8, at: &str) -> Relay {
+    Relay {
+        key: vec![seed; 32],
+        at: at.into(),
+    }
+}
+
+#[test]
+fn a_links_relays_are_kept_sorted_once_each_paged_by_network_and_an_empty_list_removes_them() {
+    let chain = chain();
+    let named = Op::Relays {
+        network: THERE,
+        relays: vec![relay(9, "b:1"), relay(2, "a:1"), relay(9, "c:1")],
+    };
+    vote(&chain, &named).unwrap();
+    let elsewhere = Op::Relays {
+        network: ELSEWHERE,
+        relays: vec![relay(4, "d:1")],
+    };
+    vote(&chain, &elsewhere).unwrap();
+    let mut networks = [THERE, ELSEWHERE];
+    networks.sort();
+    let (first, next) = relays_page(&chain, None, 1);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].0, networks[0]);
+    assert_eq!(next, Some(networks[0]));
+    let (rest, _) = relays_page(&chain, next, 1);
+    assert_eq!(rest[0].0, networks[1]);
+    let (all, _) = relays_page(&chain, None, 8);
+    let there = all
+        .iter()
+        .find(|(network, _)| *network == THERE)
+        .map(|(_, relays)| relays.clone());
+    assert_eq!(there, Some(vec![relay(2, "a:1"), relay(9, "b:1")]));
+    let cleared = Op::Relays {
+        network: THERE,
+        relays: Vec::new(),
+    };
+    vote(&chain, &cleared).unwrap();
+    let (left, _) = relays_page(&chain, None, 8);
+    assert_eq!(
+        left.iter().map(|(network, _)| *network).collect::<Vec<_>>(),
+        vec![ELSEWHERE]
+    );
+}
+
+#[test]
+fn a_relay_without_a_node_key_or_an_address_is_refused() {
+    let chain = chain();
+    for relays in [
+        vec![Relay {
+            key: vec![1; 31],
+            at: "a:1".into(),
+        }],
+        vec![relay(1, "")],
+    ] {
+        let named = Op::Relays {
+            network: THERE,
+            relays,
+        };
+        assert_eq!(code_of(vote(&chain, &named)), code::INVALID_INPUT);
+    }
+}
+
 fn linked(chain: &MockChain, name: &str) -> Vec<NetworkId> {
     let asked = Query::Linked { name: name.into() };
     ask(chain, &asked, |reply| match reply {

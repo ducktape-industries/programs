@@ -1,0 +1,68 @@
+//! A working value of each model query, as `#[tool_query]` names them: what an agent edits rather
+//! than build one from the schema.
+use crate::{PageRequest, Query};
+
+const NODE: [u8; 32] = [0xab; 32];
+
+fn page() -> PageRequest {
+    PageRequest {
+        after: None,
+        limit: Some(20),
+    }
+}
+
+pub(crate) fn accounts() -> Query {
+    Query::Accounts { page: page() }
+}
+
+pub(crate) fn node() -> Query {
+    Query::Node {
+        node: NODE.to_vec(),
+        page: page(),
+    }
+}
+
+pub(crate) fn sealed() -> Query {
+    Query::Sealed {
+        node: NODE.to_vec(),
+        page: page(),
+    }
+}
+
+pub(crate) fn members() -> Query {
+    Query::Members {
+        node: NODE.to_vec(),
+    }
+}
+
+pub(crate) fn provider() -> Query {
+    Query::Provider {
+        name: "anthropic".into(),
+    }
+}
+
+pub(crate) fn pending() -> Query {
+    Query::Pending {
+        node: NODE.to_vec(),
+        page: page(),
+    }
+}
+
+pub(crate) fn ready() -> Query {
+    Query::Ready {
+        provider: "anthropic".into(),
+    }
+}
+
+pub(crate) fn delivering() -> Query {
+    Query::Delivering {
+        requester: "harness".into(),
+        delivery: crate::Delivery::Events {
+            deliver: vec![4, 7, 0, 0, 0, 0, 0, 0, 0],
+        },
+    }
+}
+
+pub(crate) fn call() -> Query {
+    Query::Call { id: 7 }
+}

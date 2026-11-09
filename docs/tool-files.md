@@ -108,7 +108,7 @@ the agent, through egress, as it sends every write of a tool.
 
 ```toml
 [[step]]
-service = "harness-extension-local"             # a registered egress service, not http or relay
+service = "compute"                   # a registered egress service, not http or relay
 method = "POST"                       # GET, POST, PUT, PATCH or DELETE; POST when left out
 target = "/v1/read"                   # the path on the service; `$` references are filled in
 body = { path = "$path", offset = "$offset" }   # any JSON, sent as one application/json part
@@ -116,9 +116,9 @@ as = "read"
 ```
 
 - Answered whole: a 2xx answer's JSON (or its text) is what `as` holds. Any other status fails the
-  call in the service's words (`step 1 (service harness-extension-local): harness-extension-local answered 404: no
-  such file`), or, when the body is no JSON, by its status and media type (`harness-extension-local answered
-  530 with a text/html body, not JSON`).
+  call in the service's words (`step 1 (service compute): compute answered 404: no such run`), or,
+  when the body is no JSON, by its status and media type (`compute answered 530 with a text/html
+  body, not JSON`).
 - An image: a 2xx answer whose `content-type` is png, jpeg, gif or webp is written into files as
   the agent, at `/home/<agent>/seen/<thread>-<call>-<step>.<ext>`, and shown to the model as
   `image_view` shows a file. `as` holds `{path, snapshot, media_type, size, width, height}`. The
@@ -142,6 +142,44 @@ as = "read"
   never expires. A stream that ends before `ended` or `refused` wakes the conversation saying it is
   no result and that what it ran may still be running on the service. A streamed step has no
   `as`, and its tool no `[returns]`.
+
+## A step that calls a workspace
+
+A step may name a halo node instead: harness sends program `workspace` a tool call for that
+node as the agent, and the node's workspace placement runs it in the placement's folder on that
+computer. The chain admits it only from harness, for an active agent managed by the node's owner
+and allowed there (`workspace` Allow, the owner's op).
+
+```toml
+[[step]]
+workspace = "<node key, hex>"          # the halo node whose workspace placement runs it
+tool = "read"                         # bash, stop, read, write, edit, grep or glob
+body = { path = "$path", offset = "$offset" }   # the tool's arguments
+as = "read"
+```
+
+It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
+included), or with `stream = true` on the last step as a service stream, paced by the call's
+`every` where a service request gets the `every` header, its events taken from `workspace` alone.
+
+## A step that runs on a compute machine
+
+A last step may name what a compute run wants of an offer instead: harness sends program
+`compute` a Run as the agent, which waits queued until a halo node whose offer covers it claims
+it (its labels carry every label the run wants, a `reserved` offer only runs that want some, and
+with `owners` the node's owner is one that ownership policy admits). The node's compute placement
+runs it confined on that computer and the chain commits its log and `$OUT` under `keep.to`, which
+harness hands compute as the run's own folder (Run's `keep`, never the node's word): compute
+commits nothing outside it, and only where the agent itself may write.
+
+```toml
+[[step]]
+compute = { labels = ["host=orthorymain"], owners = 150 }   # both optional: compute = {}
+body = { toolchain = "$toolchain", command = "$command", inputs = "$inputs", keep = { to = "$keep_to", outputs = "files" } }
+```
+
+It always streams, paced like a workspace stream (the run beats every `every`), told to its
+conversation as each `note` and answered by its `ended` or `refused` event, from `compute` alone.
 
 ## `$`, the only thing harness fills in
 

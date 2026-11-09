@@ -59,7 +59,10 @@ fn ask(chain: &MockChain, thread: u64, key: &[u8], height: u64) -> Result<Vec<u8
 }
 
 fn gateway_answers(chain: &MockChain, body: &[u8], height: u64) {
-    let (request, head) = open_request(chain);
+    let [request]: [RequestRow; 1] = assigned(chain, SERVICE).try_into().unwrap();
+    let Request::Http { head, .. } = request.request.clone() else {
+        panic!("a gateway ask is an HTTP request")
+    };
     chain.at(height, 0);
     let asked = (head.method, path(&head));
     assert_eq!(asked, (http::Method::Post, model_wire::SEALED_TURN));
@@ -69,7 +72,7 @@ fn gateway_answers(chain: &MockChain, body: &[u8], height: u64) {
         headers: vec![(model_wire::USAGE_HEADER.into(), usage.to_string())],
         body: body.to_vec(),
     };
-    answer_raw(chain, request.id, Answer::Output(abi::encode(&response)));
+    answer_raw(chain, &request, Answer::Output(abi::encode(&response)));
 }
 
 #[test]
@@ -106,11 +109,11 @@ fn an_ask_the_gateway_never_answers_is_kept_as_a_failed_answer_to_its_turn() {
     set_gateway(chain, vote()).unwrap();
     let thread = kept_outside(chain, world.ada, ADA);
     ask(chain, thread, ADA, 2).unwrap();
-    let (request, _) = open_request(chain);
+    let [request]: [RequestRow; 1] = assigned(chain, SERVICE).try_into().unwrap();
     chain.at(3, 0);
     answer_raw(
         chain,
-        request.id,
+        &request,
         Answer::Failed("the gateway is down".into()),
     );
     let answer = sealed_answer(chain, thread).expect("an unanswered ask keeps an answer");
@@ -180,7 +183,7 @@ fn an_answered_ask_lets_its_sealed_turn_go() {
     set_gateway(chain, vote()).unwrap();
     let thread = kept_outside(chain, world.ada, ADA);
     ask(chain, thread, ADA, 2).unwrap();
-    let (request, _) = open_request(chain);
+    let [request]: [RequestRow; 1] = assigned(chain, SERVICE).try_into().unwrap();
     let Request::Http { body, .. } = &request.request else {
         panic!("a gateway is asked over http");
     };
@@ -240,7 +243,7 @@ fn an_ask_still_waiting_keeps_its_sealed_turn_while_another_is_answered() {
     chain.at(4, 0);
     answer_raw(
         chain,
-        answered_first.id,
+        &answered_first,
         Answer::Output(abi::encode(&response(b"one"))),
     );
     assert!(
@@ -254,7 +257,7 @@ fn an_ask_still_waiting_keeps_its_sealed_turn_while_another_is_answered() {
     chain.at(5, 0);
     answer_raw(
         chain,
-        still_waiting.id,
+        &still_waiting,
         Answer::Output(abi::encode(&response(b"two"))),
     );
     assert!(!harness_holds(chain, waiting_part), "then it is let go too");

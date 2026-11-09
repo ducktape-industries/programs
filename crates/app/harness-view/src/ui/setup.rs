@@ -137,8 +137,8 @@ pub(crate) fn editor(
             "setup-wait",
             &draft.wait,
             "Wait",
-            "Blocks egress waits for the answer; empty: egress's default.",
-            "egress's default",
+            "Blocks model waits for the answer; empty: harness's default.",
+            "harness's default",
         ))
         .child(labelled(
             "Server tools",

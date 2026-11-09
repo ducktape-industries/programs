@@ -1,0 +1,33 @@
+[package]
+name = "model"
+version.workspace = true
+edition.workspace = true
+
+# The model extension's chain side: the accounts each node holds, harness's calls named to a ready
+# account's node, and limited accounts passed over. `program` adds its wasm exports, which only
+# its wasm build turns on.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+# `describe` makes this crate's wasm build the `ducktape.describe` module:
+# the `describe` export alone, no program, no imports.
+describe = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+contract = { package = "halo-extension-model-contract", path = "../contract" }
+describe = { path = "../../sdk/describe" }
+halo-queue = { path = "../../lib/halo-queue" }
+program = { path = "../../sdk/program" }
+programs = { path = "../../system/programs" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+scheduler = { path = "../../system/scheduler" }

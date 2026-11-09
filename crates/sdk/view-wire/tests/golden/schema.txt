@@ -59,7 +59,7 @@ notify.needs None Needs -> ()
 notify.post None Notification -> Delivery
 notify.seen None String -> ()
 op.catalog_put None CatalogPut -> ()
-op.model_accounts None ModelAccountsAsk -> ModelAccountsAnswer
+op.model_seal None ModelSealAsk -> ModelSealAnswer
 op.put None PutBlobs -> Putting
 op.submit Some("P") ProgramOp -> Submitted
 perf.record None () -> bool
@@ -81,10 +81,11 @@ store.list None String -> Vec<String>
 store.secret_get None String -> Option<Vec<u8>>
 store.secret_set None (String, Option<Vec<u8>>) -> ()
 store.set None (String, Option<Vec<u8>>) -> ()
-vault.call None String -> String
+voice.accept None VoiceAccept -> ()
 voice.answer None VoiceAnswer -> ()
 voice.mute None VoiceMute -> ()
 voice.open None VoiceOpen -> VoiceItem
+voice.seal None VoiceSeal -> VoiceSealed
 voice.send None VoiceSend -> ()
 
 # borsh: every definition the methods reach
@@ -115,7 +116,7 @@ BlockRef = Enum { tag_width: 1, variants: [(0, "Height", "BlockRef__Height"), (1
 BlockRef__Height = Struct { fields: UnnamedFields(["u64"]) }
 BlockRef__Id = Struct { fields: UnnamedFields(["[u8; 32]"]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Vault", "Capability__Vault"), (23, "Screen", "Capability__Screen"), (24, "Browse", "Capability__Browse"), (25, "Recipient", "Capability__Recipient"), (26, "Session", "Capability__Session")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Browse = Struct { fields: Empty }
@@ -140,7 +141,6 @@ Capability__Session = Struct { fields: Empty }
 Capability__Socket = Struct { fields: Empty }
 Capability__Sound = Struct { fields: Empty }
 Capability__Store = Struct { fields: Empty }
-Capability__Vault = Struct { fields: Empty }
 Capability__Voice = Struct { fields: Empty }
 Capability__Web = Struct { fields: Empty }
 CarriedView = Struct { fields: NamedFields([("size", "u64"), ("manifest", "Option<Manifest>")]) }
@@ -200,23 +200,17 @@ LiveTrack = Struct { fields: NamedFields([("room", "String"), ("name", "String")
 Located = Struct { fields: NamedFields([("height", "u64"), ("position", "u32"), ("time", "u64"), ("tx", "Tx")]) }
 Manifest = Struct { fields: NamedFields([("wire_id", "String"), ("name", "String"), ("description", "String"), ("capabilities", "Vec<Capability>"), ("min_width", "u32"), ("targets", "Vec<String>"), ("icon", "String"), ("tint", "Tint"), ("width", "Option<u32>")]) }
 Manifested = Struct { fields: NamedFields([("size", "u64"), ("view", "Option<CarriedView>")]) }
-ModelAccount = Struct { fields: NamedFields([("name", "String"), ("service", "String"), ("kind", "String"), ("owner", "Option<u64>"), ("needs_login", "bool")]) }
-ModelAccountsAnswer = Enum { tag_width: 1, variants: [(0, "Held", "ModelAccountsAnswer__Held"), (1, "Begun", "ModelAccountsAnswer__Begun"), (2, "Added", "ModelAccountsAnswer__Added"), (3, "Removed", "ModelAccountsAnswer__Removed"), (4, "MembersAdd", "ModelAccountsAnswer__MembersAdd")] }
-ModelAccountsAnswer__Added = Struct { fields: NamedFields([("name", "String")]) }
-ModelAccountsAnswer__Begun = Struct { fields: NamedFields([("login", "String"), ("url", "String")]) }
-ModelAccountsAnswer__Held = Struct { fields: NamedFields([("accounts", "Vec<ModelAccount>"), ("next", "Option<String>"), ("member", "Option<u64>"), ("members_add", "bool")]) }
-ModelAccountsAnswer__MembersAdd = Struct { fields: NamedFields([("add", "bool")]) }
-ModelAccountsAnswer__Removed = Struct { fields: NamedFields([("name", "String")]) }
-ModelAccountsAsk = Enum { tag_width: 1, variants: [(0, "Held", "ModelAccountsAsk__Held"), (1, "BeginLogin", "ModelAccountsAsk__BeginLogin"), (2, "FinishLogin", "ModelAccountsAsk__FinishLogin"), (3, "AddKey", "ModelAccountsAsk__AddKey"), (4, "Remove", "ModelAccountsAsk__Remove"), (5, "MembersAdd", "ModelAccountsAsk__MembersAdd")] }
-ModelAccountsAsk__AddKey = Struct { fields: NamedFields([("name", "String"), ("service", "String"), ("key", "String")]) }
-ModelAccountsAsk__BeginLogin = Struct { fields: NamedFields([("plan", "ModelPlan"), ("name", "String"), ("service", "String")]) }
-ModelAccountsAsk__FinishLogin = Struct { fields: NamedFields([("login", "String"), ("pasted", "String")]) }
-ModelAccountsAsk__Held = Struct { fields: NamedFields([("after", "Option<String>"), ("limit", "Option<u32>")]) }
-ModelAccountsAsk__MembersAdd = Struct { fields: NamedFields([("add", "bool")]) }
-ModelAccountsAsk__Remove = Struct { fields: NamedFields([("name", "String")]) }
 ModelPlan = Enum { tag_width: 1, variants: [(0, "Claude", "ModelPlan__Claude"), (1, "ChatGpt", "ModelPlan__ChatGpt")] }
 ModelPlan__ChatGpt = Struct { fields: Empty }
 ModelPlan__Claude = Struct { fields: Empty }
+ModelSealAnswer = Enum { tag_width: 1, variants: [(0, "Begun", "ModelSealAnswer__Begun"), (1, "Sealed", "ModelSealAnswer__Sealed")] }
+ModelSealAnswer__Begun = Struct { fields: NamedFields([("login", "String"), ("url", "String")]) }
+ModelSealAnswer__Sealed = Struct { fields: NamedFields([("node", "Vec<u8>"), ("base", "String"), ("sealed", "Vec<u8>")]) }
+ModelSealAsk = Enum { tag_width: 1, variants: [(0, "Begin", "ModelSealAsk__Begin"), (1, "Finish", "ModelSealAsk__Finish"), (2, "Key", "ModelSealAsk__Key")] }
+ModelSealAsk__Begin = Struct { fields: NamedFields([("plan", "ModelPlan")]) }
+ModelSealAsk__Finish = Struct { fields: NamedFields([("login", "String"), ("pasted", "String"), ("to", "ModelTo")]) }
+ModelSealAsk__Key = Struct { fields: NamedFields([("key", "String"), ("to", "ModelTo")]) }
+ModelTo = Struct { fields: NamedFields([("provider", "String"), ("name", "String")]) }
 Namespace = Struct { fields: NamedFields([("namespace", "String"), ("programs", "Vec<String>"), ("keys", "u64"), ("key_bytes", "u64"), ("value_bytes", "u64")]) }
 NamespacePage = Struct { fields: NamedFields([("total", "u64"), ("rows", "Vec<Namespace>"), ("next", "Option<String>")]) }
 Need = Struct { fields: NamedFields([("key", "String"), ("title", "String"), ("body", "String"), ("link", "String"), ("opened_at", "u64"), ("waits_on", "Option<u64>"), ("also_closes", "Vec<u64>")]) }
@@ -371,7 +365,6 @@ Vec<Facts> = Sequence { length_width: 4, length_range: 0..=4294967295, elements:
 Vec<Field> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Field" }
 Vec<HaloRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HaloRow" }
 Vec<HostCalls> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HostCalls" }
-Vec<ModelAccount> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ModelAccount" }
 Vec<Namespace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Namespace" }
 Vec<Need> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Need" }
 Vec<NewBlob> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NewBlob" }
@@ -399,6 +392,7 @@ Vec<[u8; 32]> = Sequence { length_width: 4, length_range: 0..=4294967295, elemen
 Vec<u64> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u64" }
 Vec<u8> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u8" }
 ViewCost = Struct { fields: NamedFields([("seat", "Seat"), ("memory", "Option<u64>"), ("fuel", "Samples"), ("tick_micros", "Samples"), ("frame_bytes", "Samples"), ("events_bytes", "Samples"), ("render_micros", "Samples"), ("host_calls", "Vec<HostCalls>")]) }
+VoiceAccept = Struct { fields: NamedFields([("call", "u64"), ("sealed", "Vec<u8>")]) }
 VoiceAnswer = Struct { fields: NamedFields([("call", "u64"), ("sdp", "String")]) }
 VoiceItem = Enum { tag_width: 1, variants: [(0, "Offer", "VoiceItem__Offer"), (1, "Connected", "VoiceItem__Connected"), (2, "Event", "VoiceItem__Event"), (3, "Microphone", "VoiceItem__Microphone"), (4, "Closed", "VoiceItem__Closed")] }
 VoiceItem__Closed = Struct { fields: NamedFields([("reason", "String")]) }
@@ -408,6 +402,8 @@ VoiceItem__Microphone = Struct { fields: NamedFields([("problem", "String")]) }
 VoiceItem__Offer = Struct { fields: NamedFields([("sdp", "String")]) }
 VoiceMute = Struct { fields: NamedFields([("call", "u64"), ("muted", "bool")]) }
 VoiceOpen = Struct { fields: NamedFields([("call", "u64"), ("input", "Option<String>"), ("output", "Option<String>"), ("channel", "String")]) }
+VoiceSeal = Struct { fields: NamedFields([("call", "u64"), ("node", "Vec<u8>"), ("program", "String")]) }
+VoiceSealed = Struct { fields: NamedFields([("offer", "Vec<u8>"), ("to", "Vec<u8>")]) }
 VoiceSend = Struct { fields: NamedFields([("call", "u64"), ("event", "String")]) }
 Watching = Enum { tag_width: 1, variants: [(0, "Waiting", "Watching__Waiting"), (1, "Announce", "Watching__Announce")] }
 Watching__Announce = Struct { fields: UnnamedFields(["LiveAnnounce"]) }

@@ -35,7 +35,7 @@ fn complete_turn(chain: &MockChain) {
     );
 }
 
-fn summary(world: &World, id: &str) -> RequestRow {
+fn summary(world: &World, id: &str) -> Called {
     world.mention(id, "continue");
     let (request, head) = open_request(&world.chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
@@ -175,7 +175,7 @@ fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
         chain.at(2, 0);
         let (request, _) = open_request(chain);
         let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
-        answer(chain, request.id, Answer::Output(response(200, info)));
+        answer(chain, &request, Answer::Output(response(200, info)));
         chain.answer_reads().unwrap();
         chain.at(3, 0);
         let (request, head) = open_request(chain);
@@ -189,7 +189,7 @@ fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
             "end_turn",
             1000,
         );
-        answer(chain, request.id, Answer::Output(said));
+        answer(chain, &request, Answer::Output(said));
         chain.at(4, 0);
         world.mention("m2", "continue");
         chain.answer_reads().unwrap();
@@ -215,7 +215,7 @@ fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
             "content":[{"type":"compaction","content":"Claude retained the decision","signature":"sig","citations":null}],
             "stop_reason":"compaction", "usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":1500,"output_tokens":276}]}
         });
-        answer(chain, request.id, Answer::Output(response(200, summary)));
+        answer(chain, &request, Answer::Output(response(200, summary)));
         chain.answer_reads().unwrap();
         let (request, head) = open_request(chain);
         assert_eq!(
@@ -229,14 +229,11 @@ fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
     }
 }
 
-fn summary_for(chain: &MockChain, thread: u64) -> RequestRow {
-    assigned(chain, SERVICE)
+fn summary_for(chain: &MockChain, thread: u64) -> Called {
+    called(chain)
         .into_iter()
         .find(|row| {
-            let target = match &row.request {
-                Request::Http { head, .. } => head.target.as_str(),
-                _ => "",
-            };
+            let target = row.ask.head.target.as_str();
             let sent = body(chain, row);
             let expected = thread.to_string();
             target == model_wire::SUMMARY && sent["cache_key"].as_str() == Some(expected.as_str())

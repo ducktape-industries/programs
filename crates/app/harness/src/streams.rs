@@ -5,7 +5,7 @@ use std::task::Poll;
 
 use crate::calls::{Settled, dispatch, show, void_reply};
 use crate::state::{PASSES, THREADS};
-use crate::turns::{bound, converse};
+use crate::turns::converse;
 use crate::{Asking, Event, Flow, Forming, Partial, Said, wire};
 
 pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(), Error> {
@@ -13,11 +13,9 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
 }
 
 pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<(), Error> {
-    let from_egress = ctx.env().sending_program()? == bound(ctx)?;
-    if !from_egress {
-        return Err(unauthorized(
-            "only the program bound to the egress role streams a model's reply",
-        ));
+    let from_model = ctx.env().sending_program()? == model::PROGRAM;
+    if !from_model {
+        return Err(unauthorized("only program model streams a model's reply"));
     }
     let mut remaining = events.as_slice();
     let mut pending = Vec::new();

@@ -228,7 +228,7 @@ fn an_answer_after_its_call_was_reported_lost_is_a_notice_and_no_second_result()
     assert!(result_of(chain, thread, "x1").1, "reported lost");
 
     let out = json!({ "exit_code": 0, "stdout": "deployed", "stderr": "" });
-    answer(chain, request.id, Answer::Output(response(200, out)));
+    answer(chain, &request, Answer::Output(response(200, out)));
     assert_eq!(results(chain, thread, "x1"), 1);
     let notices = notices(chain, thread);
     let late = notices.last().unwrap();
@@ -274,7 +274,7 @@ data: {"exit_code": 0, "stdout": "test result: ok", "stderr": ""}"#;
 
     chain.at(8 + egress::DEFAULT_WAIT + 2, 0);
     assert_eq!(told(chain, thread).len(), 1, "it wakes once");
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 fn resumed(chain: &MockChain, thread: u64) {
@@ -316,15 +316,15 @@ fn a_stream_whose_end_an_update_cut_off_wakes_its_conversation_once_egress_no_lo
     assert_eq!(told(chain, thread).len(), 1, "it wakes once");
 }
 
-fn reply_streams(chain: &MockChain, request: &RequestRow, fixture: &str) {
+fn reply_streams(chain: &MockChain, request: &Called, fixture: &str) {
     for (seq, data) in (0u64..).zip(adapted::adapted(&events(fixture))) {
-        let event = egress::Event {
+        let event = model::Event {
             id: request.id,
             seq,
             data,
         };
-        let op = egress::Op::Events(vec![event]);
-        chain.submit(signed(&NODE), egress::PROGRAM, &op).unwrap();
+        let op = model::Op::Events(vec![event]);
+        chain.submit(signed(&NODE), model::PROGRAM, &op).unwrap();
     }
 }
 
@@ -360,11 +360,11 @@ fn a_reply_that_streams_whole_after_a_switch_is_recorded_as_it_ends() {
     reply_streams(chain, &request, TEXT);
     assert_eq!(turns(chain, thread), 1, "its end records it");
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    let [open]: [RequestRow; 1] = assigned(chain, SERVICE).try_into().unwrap();
+    let [open]: [Called; 1] = called(chain).try_into().unwrap();
     assert_eq!(open.id, request.id, "nothing is asked again");
     chain.at(5, 0);
     assert_eq!(turns(chain, thread), 1, "the switch's wake adds nothing");
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
+    assert_eq!(called(chain).len(), 1);
 }
 
 #[test]
@@ -376,8 +376,8 @@ fn a_call_egress_no_longer_holds_is_asked_again_from_the_first_frame_after_a_swi
     updated(chain, 3);
     chain.cancel_parked(PROGRAM);
     let failed = Answer::Failed("the node restarted".into());
-    answer(chain, request.id, failed);
-    assert!(assigned(chain, SERVICE).is_empty(), "no run hears it");
+    answer(chain, &request, failed);
+    assert!(called(chain).is_empty(), "no run hears it");
     world.mention("m2", "still there?");
     let said = notices(chain, thread);
     let cut = "the model call made at block 2 was cut off: harness's code changed by block 3";
@@ -410,10 +410,10 @@ fn closing_a_conversation_whose_call_a_switch_cut_off_ends_its_turn_and_its_reco
     assert!(!wakes.iter().any(held), "{wakes:?}");
     assert_eq!(partial(chain, thread), None);
     chain.at(6, 0);
-    let its_own = ::egress::Delivery::Batches {
+    let its_own = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
-    let asked: Vec<_> = assigned(chain, SERVICE)
+    let asked: Vec<_> = called(chain)
         .into_iter()
         .filter(|row| row.delivery == its_own)
         .map(|row| row.id)
@@ -517,21 +517,21 @@ fn exhaustion_allows_resume_to_recover_a_cut_off_tool_without_asking_the_model()
         let (model, _) = open_request(chain);
         answer(
             chain,
-            model.id,
+            &model,
             Answer::Failed("model transport unavailable".into()),
         );
         if failure < 4 {
             height += (1u64 << (failure - 1)) + 1;
         }
     }
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     chain.cancel_parked(PROGRAM);
     updated(chain, height + 1);
     chain
         .submit(signed(BO), PROGRAM, &Op::Resume { thread })
         .unwrap();
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "a code swap cannot replenish exhaustion"
     );
     let deadline = request.made + egress::DEFAULT_WAIT;
@@ -541,7 +541,7 @@ fn exhaustion_allows_resume_to_recover_a_cut_off_tool_without_asking_the_model()
         .unwrap();
     assert_eq!(results(chain, thread, "n1"), 1);
     assert!(result_of(chain, thread, "n1").1);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert!(matches!(
         state(chain, thread, "n1"),
         CallState::Done { failed: true, .. }
@@ -609,7 +609,7 @@ fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
     for request in requests {
         answer(
             chain,
-            request.id,
+            &request,
             Answer::Output(response(200, json!({"late":true}))),
         );
     }

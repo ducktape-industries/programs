@@ -6,16 +6,22 @@ WASM_OPT ?= wasm-opt
 # What a program links: abi, program and store build for wasm32 with nothing else.
 PROGRAM_LINKABLE := abi program store
 
-# Every program, system and app: each crate under crates/system or crates/app
-# whose program ABI (the SDK glue, the `alloc`/`call` exports, the `ducktape.*`
+# Every program, system, app and extension: each crate under crates/system or
+# crates/app, and each extension's chain crate (crates/halo-extension-<name>/chain,
+# named <name>), whose program ABI (the SDK glue, the `alloc`/`call` exports, the `ducktape.*`
 # imports) sits behind a `program` feature, which is how this list finds it;
 # founding's build script reads the same. Their views link the same crates with the feature off
 # and name each program by its type (`Query<chat::Chat>`).
 # One cargo invocation per program: forge links chat and identity links
 # programs, and `-p a -p b --features program` in one call would unify
 # `program` into the other's link (two `alloc`/`call`).
-crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' crates/system/*/Cargo.toml crates/app/*/Cargo.toml))))
+EXTENSION_CHAINS := $(wildcard crates/halo-extension-*/chain/Cargo.toml)
+crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' crates/system/*/Cargo.toml crates/app/*/Cargo.toml))) $(patsubst crates/halo-extension-%/chain/Cargo.toml,%,$(shell grep -l '$1' $(EXTENSION_CHAINS))))
 PROGRAMS := $(call crates_with,^program = \[)
+# Each extension's placed code (crates/halo-extension-<name>/halo, its wasm exports behind
+# `program` as a program's are): `wasm-guests` builds it as $(WASM_OUT)/<name>.halo.wasm, and a
+# founding seeds halo with it as <name>'s halo code (founding's HALO_CODES).
+GUESTS := $(patsubst crates/halo-extension-%/halo/Cargo.toml,%,$(wildcard crates/halo-extension-*/halo/Cargo.toml))
 
 # Views are wasm32 cdylibs. A view that ships says so in its Cargo.toml,
 # `ships = true` under `[package.metadata.ducktape]`, and names the program a
@@ -55,7 +61,7 @@ BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 WASM_PROFILE = release
 WASM_OUT = $(BUILD_TARGET)/wasm32-unknown-unknown/$(WASM_PROFILE)
 # The artifacts wasm-modules leaves there (the target dir may hold others).
-ARTIFACTS := $(foreach a,$(PROGRAMS) $(VIEWS),$(subst -,_,$(a)).wasm) $(foreach p,$(PROGRAMS),$(subst -,_,$(p)).describe.wasm) $(foreach p,$(PROGRAMS),$(p).schema $(p).tools) $(foreach v,$(NOTIFIERS),$(subst -,_,$(v)).notify.wasm)
+ARTIFACTS := $(foreach a,$(PROGRAMS) $(VIEWS),$(subst -,_,$(a)).wasm) $(foreach p,$(PROGRAMS),$(subst -,_,$(p)).describe.wasm) $(foreach p,$(PROGRAMS),$(p).schema $(p).tools) $(foreach v,$(NOTIFIERS),$(subst -,_,$(v)).notify.wasm) $(foreach g,$(GUESTS),$(g).halo.wasm)
 
 # A wasm artifact is the same bytes from any checkout on any machine of one
 # host triple: panic locations would otherwise carry this checkout's, cargo's
@@ -161,6 +167,14 @@ $(addprefix wasm-programs/,$(PROGRAMS)): wasm-programs/%:
 	@mkdir -p $(WASM_OUT)
 	+@$(call program_build,$*) && $(call place,$(call program_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).wasm)
 
+## builds every extension's placed code (with `program` on) into $(WASM_OUT)/<name>.halo.wasm.
+wasm-guests: $(addprefix wasm-guests/,$(GUESTS))
+
+.PHONY: wasm-guests $(addprefix wasm-guests/,$(GUESTS))
+$(addprefix wasm-guests/,$(GUESTS)): wasm-guests/%:
+	@mkdir -p $(WASM_OUT)
+	+@$(call program_build,halo-extension-$*-halo) && $(call place,$(call program_artifact,halo-extension-$*-halo),$(WASM_OUT)/$*.halo.wasm)
+
 ## the whole suite; the founding suite runs `make wasm-programs` itself.
 test:
 	$(CARGO) test --workspace
@@ -205,7 +219,7 @@ STAMP = $(if $(SOURCE_COMMIT),--commit $(SOURCE_COMMIT))
 
 ## builds every program, its describe module and schema, every view and every
 ## notifier under $(WASM_OUT)/, unpacked.
-wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-notifiers
+wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-notifiers wasm-guests
 	@cd $(WASM_OUT) && ls -l $(ARTIFACTS)
 
 ## packs what wasm-modules built as a founding (crates/sdk/founding):

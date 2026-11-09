@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use program::schema::{returned, roots};
 
-const NOT_YET_DECLARING_TABLES: [&str; 21] = [
+const NOT_YET_DECLARING_TABLES: [&str; 20] = [
     "access",
     "actions",
     "actions-pods",
@@ -23,10 +23,9 @@ const NOT_YET_DECLARING_TABLES: [&str; 21] = [
     "model-routing",
     "ownership",
     "programs",
-    "resources",
     "scheduler",
+    "speech",
     "valset",
-    "voice",
     "wake",
 ];
 
@@ -41,12 +40,16 @@ fn programs() -> Vec<&'static str> {
 
 fn folder(program: &str) -> PathBuf {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let chain = crates
+        .join(format!("halo-extension-{program}"))
+        .join("chain");
     ["app", "system"]
         .iter()
         .map(|group| crates.join(group).join(program))
+        .chain([chain])
         .find(|folder| folder.is_dir())
         .unwrap_or_else(|| {
-            panic!("{program} has no crate folder under crates/app or crates/system")
+            panic!("{program} has no crate folder under crates/app, crates/system or an extension's chain")
         })
 }
 

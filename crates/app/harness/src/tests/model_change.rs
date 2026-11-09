@@ -63,7 +63,7 @@ fn destination_window(chain: &MockChain, window: u64) {
     assert_eq!(path(&head), model_wire::model_path("claude-next"));
     answer(
         chain,
-        request.id,
+        &request,
         Answer::Output(response(
             200,
             json!({ "type": "model", "id": "claude-next", "max_input_tokens": window }),
@@ -98,7 +98,7 @@ fn existing_history_stays_and_pin_changes_only_after_destination_answers() {
     chain.at(5, 0);
     answer(
         chain,
-        request.id,
+        &request,
         Answer::Output(response(
             200,
             json!({
@@ -249,7 +249,7 @@ fn portable_answer(chain: &MockChain, thread: u64, model: &str, provider: &str) 
     };
     from_node(
         chain,
-        &egress::Op::Events(vec![egress::Event {
+        &model::Op::Events(vec![model::Event {
             id: request.id,
             seq: 0,
             data: model_wire::sse(&model_wire::Event::Reply(reply)).into_bytes(),
@@ -257,13 +257,14 @@ fn portable_answer(chain: &MockChain, thread: u64, model: &str, provider: &str) 
     );
     from_node(
         chain,
-        &egress::Op::EndStream {
+        &model::Op::End {
             id: request.id,
             events: 1,
-            end: egress::StreamEnd::Complete {
+            end: model::End::Complete(abi::encode(&http::Response {
                 status: 200,
                 headers: Vec::new(),
-            },
+                body: Vec::new(),
+            })),
         },
     );
 }
@@ -448,7 +449,7 @@ fn destination_that_still_overflows_cannot_discard_or_recompact_the_same_prefix(
         status(chain, thread).state,
         ModelChangeState::Failed { .. }
     ));
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     assert!(
         frames(chain, thread)
@@ -513,7 +514,7 @@ fn unsupported_route_fails_without_a_model_request_or_history_loss() {
         ModelChangeState::Failed { .. }
     ));
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert!(
         frames(chain, thread)
             .iter()
@@ -538,7 +539,7 @@ fn summary_failure_keeps_the_old_model_and_original_input() {
     let (request, _) = open_request(chain);
     answer(
         chain,
-        request.id,
+        &request,
         Answer::Output(response(
             400,
             json!({"error":{"message":"summary refused"}}),
@@ -600,7 +601,7 @@ fn exhausted_destination_retries_fail_the_transition_and_keep_the_source_pin() {
         let (request, _) = open_request(chain);
         answer(
             chain,
-            request.id,
+            &request,
             Answer::Output(response(
                 429,
                 json!({"type":"error","error":{"type":"rate_limit_error","message":"target unavailable"}}),
@@ -615,7 +616,7 @@ fn exhausted_destination_retries_fail_the_transition_and_keep_the_source_pin() {
         ModelChangeState::Failed { .. }
     ));
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     chain.at(height + 1, 0);
     chain
         .submit(signed(BO), PROGRAM, &Op::Retry { thread })
@@ -631,7 +632,7 @@ fn a_compaction_on_the_source_provider_is_never_sent_as_the_destinations_account
     use super::accounts::{harness_wired, model_read_on, offered_on};
     let mut world = world();
     harness_wired(&world);
-    offered_on(&mut world, model_wire::codex::PROVIDER, SERVICE, &["g"]);
+    offered_on(&mut world, SERVICE, &["g"]);
     let chain = &world.chain;
     let route = Op::SetRoute {
         provider: model_wire::codex::PROVIDER.into(),
@@ -682,12 +683,12 @@ fn a_destination_refused_for_good_gives_its_account_back() {
     let (request, _) = open_request(chain);
     let failure = model_wire::Failure::new(model_wire::Class::Provider, "bad request");
     let body = serde_json::to_value(&failure).unwrap();
-    answer(chain, request.id, Answer::Output(response(400, body)));
+    answer(chain, &request, Answer::Output(response(400, body)));
     assert!(matches!(
         status(chain, thread).state,
         ModelChangeState::Failed { .. }
     ));
-    assert_eq!(super::accounts::offer_busy(chain, "a"), 0);
+    assert!(called(chain).is_empty());
 }
 
 #[test]

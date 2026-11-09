@@ -15,7 +15,7 @@ use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
 
-use abi::role::halo::{Class, Founded, Genesis};
+use abi::role::halo::{Capability, Class, Code, Founded, Genesis};
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use program::schema::roots;
@@ -85,7 +85,7 @@ pub fn files_roots() -> Vec<files::paths::Root> {
 pub fn runner_labels() -> actions_pods::Config {
     actions_pods::Config {
         labels: vec!["pods".into()],
-        services: Vec::new(),
+        wants: Vec::new(),
     }
 }
 
@@ -108,7 +108,43 @@ pub fn halo_lanes() -> Genesis {
                 pinned: false,
             },
         ],
+        codes: Vec::new(),
     }
+}
+
+// Each extension's placed code a founding seeds halo with (`<program>.halo.wasm`, which
+// `make wasm-guests` builds), and the capabilities its hosted calls use.
+pub const HALO_CODES: [(&str, &[Capability]); 4] = [
+    ("compute", &[Capability::Process, Capability::Submit]),
+    (
+        "model",
+        &[Capability::Http, Capability::Secrets, Capability::Submit],
+    ),
+    (
+        "rank",
+        &[Capability::Http, Capability::Secrets, Capability::Submit],
+    ),
+    (
+        "workspace",
+        &[Capability::Process, Capability::Workdir, Capability::Submit],
+    ),
+];
+
+pub fn halo_codes(release: &Path, out: &Path) -> Result<Vec<(String, Code)>> {
+    let mut codes = Vec::new();
+    for (program, grants) in HALO_CODES {
+        let name = format!("{program}.halo.wasm");
+        let bytes = fs::read(release.join(&name))?;
+        let entry = code_entry(&bytes)?;
+        let code = Code {
+            code: entry.id,
+            len: entry.len,
+            grants: grants.to_vec(),
+        };
+        codes.push((program.to_owned(), code));
+        fs::write(out.join(&name), bytes)?;
+    }
+    Ok(codes)
 }
 
 pub fn bundle(
@@ -144,7 +180,11 @@ pub fn bundle(
         fs::write(out.join(format!("{view}.wasm")), bytes)?;
     }
     fs::write(out.join("forge.params"), abi::encode(&forge_bounds()))?;
-    fs::write(out.join("halo.params"), abi::encode(&halo_lanes()))?;
+    let halo = Genesis {
+        codes: halo_codes(release, out)?,
+        ..halo_lanes()
+    };
+    fs::write(out.join("halo.params"), abi::encode(&halo))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
     fs::write(
         out.join("actions-pods.params"),
@@ -200,9 +240,13 @@ pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Ve
 }
 
 pub fn code_id(code: &[u8]) -> Result<abi::BlobId> {
+    Ok(code_entry(code)?.id)
+}
+
+pub fn code_entry(code: &[u8]) -> Result<blob::contract::Entry> {
     let framed = blob::frame(programs::CODE_KIND, code).map_err(|refusal| refusal.sentence)?;
     let entry = blob::contract::Entry::of(&framed).ok_or("the framed code does not parse")?;
-    Ok(entry.id)
+    Ok(entry)
 }
 
 pub struct Parts<'a> {

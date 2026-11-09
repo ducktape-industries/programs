@@ -60,7 +60,7 @@ fn notice_at(chain: &MockChain, thread: u64, seq: u64) -> String {
 
 fn fails(chain: &MockChain) {
     let (request, _) = open_request(chain);
-    answer(chain, request.id, Answer::Output(refused_for_good()));
+    answer(chain, &request, Answer::Output(refused_for_good()));
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn a_busy_answer_asked_again_is_no_final_error() {
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     let overloaded = json!({ "type": "error", "error": { "type": "overloaded_error", "message": "Overloaded" } });
-    answer(chain, request.id, Answer::Output(response(529, overloaded)));
+    answer(chain, &request, Answer::Output(response(529, overloaded)));
     let none = final_errors(&world);
     assert!(none.is_empty(), "{none:?}");
 }
@@ -164,11 +164,11 @@ fn a_model_that_429s_forever_is_listed_and_explicit_retry_preserves_its_context(
     for attempt in 1..=crate::resume::AUTOMATIC_RETRIES + 1 {
         chain.at(height, 0);
         let (request, _) = open_request(chain);
-        answer(chain, request.id, Answer::Output(rate_limited()));
+        answer(chain, &request, Answer::Output(rate_limited()));
         height += (1u64 << (attempt - 1)) + 1;
     }
     chain.at(height, 0);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     let stopped = only(&world);
     assert!(stopped.text.contains("3 automatic retries"));
     chain
@@ -213,7 +213,7 @@ fn model_usage_outcomes_follow_the_actual_failure_decision_not_error_prose() {
             let (request, _) = open_request(chain);
             chain.at(3, 40);
             let error = json!({"type":"error","error":{"type":error_type,"message":message}});
-            answer(chain, request.id, Answer::Output(response(status, error)));
+            answer(chain, &request, Answer::Output(response(status, error)));
             let Reply::Usage(page) = chain
                 .query(
                     PROGRAM,

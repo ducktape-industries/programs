@@ -73,11 +73,7 @@ fn calls_a_turn_kept_no_receipt_for_are_answered_by_what_arrived_or_a_note_in_th
     two_calls(chain);
     let (receipt_ask, _) = open_request(chain);
     let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "refused" } });
-    answer(
-        chain,
-        receipt_ask.id,
-        Answer::Output(response(400, refused)),
-    );
+    answer(chain, &receipt_ask, Answer::Output(response(400, refused)));
     as_code_before_receipts_left_it(chain, thread);
     chain.at(5, 0);
     let_call_run(chain, "toolu_a");
@@ -117,11 +113,7 @@ fn a_read_a_turn_kept_no_receipt_for_answers_its_call_as_a_tool_result_carrying_
     chain.at(4, 0);
     let (receipt_ask, _) = open_request(chain);
     let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "refused" } });
-    answer(
-        chain,
-        receipt_ask.id,
-        Answer::Output(response(400, refused)),
-    );
+    answer(chain, &receipt_ask, Answer::Output(response(400, refused)));
     as_code_before_receipts_left_it(chain, thread);
     chain.at(5, 0);
     let_call_run(chain, "toolu_a");
@@ -136,7 +128,7 @@ fn a_read_a_turn_kept_no_receipt_for_answers_its_call_as_a_tool_result_carrying_
         .expect("the grep's result is a read");
     let (asked, _) = open_request(chain);
     assert!(
-        asked.request.parts().contains(&blob),
+        asked.parts().contains(&blob),
         "the read's blob is its own request part"
     );
     let messages = sent_messages(chain);
@@ -215,7 +207,7 @@ fn a_conversation_sealed_before_pairing_whose_frames_lack_receipts_is_sealed_aga
     let [pods]: [RequestRow; 1] = assigned(chain, "pods").try_into().unwrap();
     answer(
         chain,
-        pods.id,
+        &pods,
         Answer::Output(response(200, json!({ "pods": [] }))),
     );
     chain.at(10, 0);

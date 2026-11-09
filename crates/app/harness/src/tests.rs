@@ -1,6 +1,6 @@
 //! The agents on a `MockChain` with identity, attribution, awaits, scheduler, chat, files, egress,
-//! wake and valset seated: what an agent hears reaches it, its model's node answers as the model
-//! would, whole or streamed; tools write as the agent from their booked run, or in place.
+//! halo, model, wake and valset seated: what an agent hears reaches it, its model account's node
+//! answers as the model would, whole or streamed; tools write as the agent, booked or in place.
 mod accounts;
 mod adapted;
 mod blob_put;
@@ -92,7 +92,8 @@ mod woken;
 mod workspace;
 
 use ::program::{Error, MockChain, Origin, Principal, code};
-use egress::{Answer, Egress, RELAY, Request, RequestRow, http};
+use egress::{Egress, RELAY, Request, RequestRow, http};
+use model::{Answer, Model};
 use serde_json::{Value, json};
 use valset::{Genesis, Member, Valset};
 
@@ -100,12 +101,15 @@ use crate::*;
 use adapted::provider_body;
 
 const NODE: [u8; 32] = [1; 32];
+const BO_NODE: [u8; 32] = [2; 32];
+const ACCOUNT: &str = "team";
 const WINDOW: u64 = 200_000;
 const ELSEWHERE: &str = "acme-harness";
 
 thread_local! {
     static SEATED: std::cell::RefCell<String> = std::cell::RefCell::new(PROGRAM.to_owned());
     static UNLISTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static HOLDERS: std::cell::RefCell<Vec<(String, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn harness() -> String {
@@ -325,6 +329,17 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
+            programs::Query::Program(program) if program == model::PROGRAM => {
+                let holders = HOLDERS.with(|holders| holders.borrow().clone());
+                Ok(programs::Reply::Program {
+                    height: ctx.env().height,
+                    entry: Some(programs::Entry {
+                        program,
+                        code: ::program::BlobId::Sha256([0; 32]),
+                        params: abi::encode(&model::Config { holders }),
+                    }),
+                })
+            }
             programs::Query::Program(program) if program == chat::PROGRAM => {
                 Ok(programs::Reply::Program {
                     height: ctx.env().height,
@@ -354,12 +369,15 @@ fn world_as(id: &str) -> World {
 fn world_founded(id: &str, roles: ::program::Roles) -> World {
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     UNLISTED.with(|unlisted| unlisted.set(false));
+    HOLDERS.with(|holders| holders.borrow_mut().clear());
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat_awaiting::<Egress>(egress::PROGRAM);
+    chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat_awaiting::<Model>(model::PROGRAM);
     chain.seat::<attribution::Attribution>(attribution::PROGRAM);
     chain.seat_awaiting::<Harness>(id);
     chain.seat_awaiting::<wake::Wake>(wake::PROGRAM);
@@ -371,6 +389,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
         "access",
         "valset",
         egress::PROGRAM,
+        model::PROGRAM,
         attribution::PROGRAM,
         id,
         files::PROGRAM,
@@ -409,6 +428,23 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
         number(identity_op(&chain, key, create).unwrap())
     };
     let ada = person(ADA, "Ada");
+    let register = halo::Op::Register { owner: ada };
+    chain
+        .submit(signed(&NODE), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim {
+        node: NODE.to_vec(),
+    };
+    chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
+    let place = halo::Op::Place {
+        node: NODE.to_vec(),
+        program: model::PROGRAM.into(),
+        code: BlobId::Sha256([9; 32]),
+        grants: Vec::new(),
+        folder: None,
+    };
+    chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
+    holds_account(&chain, SERVICE, ACCOUNT, false);
     let register = egress::Op::Register {
         service: SERVICE.into(),
     };
@@ -495,21 +531,206 @@ fn new_thread_retiring_the_current_one(world: &World) {
     world.chain.submit(signed(ADA), PROGRAM, &fresh).unwrap();
 }
 
+fn held_by_ada(chain: &MockChain, provider: &str) {
+    let asked = identity::Query::OfKey { key: ADA.to_vec() };
+    let Ok(identity::Reply::Number(Some(ada))) =
+        chain.query::<_, identity::Reply>(identity::PROGRAM, &asked)
+    else {
+        panic!("Ada acts as an account")
+    };
+    held_by(provider, ada);
+}
+
+fn held_by(provider: &str, account: u64) {
+    HOLDERS.with(|holders| {
+        let mut holders = holders.borrow_mut();
+        if !holders.iter().any(|(held, _)| held == provider) {
+            holders.push((provider.to_owned(), account));
+        }
+    });
+}
+
+fn holds_account(chain: &MockChain, provider: &str, name: &str, remove: bool) {
+    if remove {
+        let op = model::Op::Remove {
+            provider: provider.into(),
+            name: name.into(),
+        };
+        chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
+        return;
+    }
+    held_by_ada(chain, provider);
+    let op = model::Op::Add {
+        node: NODE.to_vec(),
+        provider: provider.into(),
+        name: name.into(),
+        base: "https://api.anthropic.com".into(),
+        kind: model::Kind::Key,
+        sealed: b"sealed".to_vec(),
+    };
+    chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
+    let ready = model::Op::Account {
+        provider: provider.into(),
+        name: name.into(),
+        state: model::State::Ready,
+    };
+    chain.submit(signed(&NODE), model::PROGRAM, &ready).unwrap();
+}
+
+// a model call model named to the test's node, with what harness asked
+#[derive(Clone, Debug, PartialEq)]
+struct Called {
+    id: u64,
+    node: Vec<u8>,
+    delivery: model::Delivery,
+    made: u64,
+    ask: model::Ask,
+}
+
+fn called(chain: &MockChain) -> Vec<Called> {
+    let mut calls = Vec::new();
+    for node in [NODE, BO_NODE] {
+        let asked = model::Query::Pending {
+            node: node.to_vec(),
+            page: store::PageRequest::every(),
+        };
+        let model::Reply::Pending(rows) = chain.query(model::PROGRAM, &asked).unwrap() else {
+            panic!("model answers its calls")
+        };
+        calls.extend(rows.items.into_iter().map(|row| Called {
+            id: row.id,
+            node: row.node,
+            delivery: row.delivery,
+            made: row.assigned,
+            ask: abi::decode(&row.ask).expect("a call's ask is model's"),
+        }));
+    }
+    calls.sort_by_key(|call| call.id);
+    calls
+}
+
+// what the node a call is named to sends model about it
+fn by_node(chain: &MockChain, op: &model::Op) -> Result<Vec<u8>, Error> {
+    let id = match op {
+        model::Op::Answer { id, .. }
+        | model::Op::End { id, .. }
+        | model::Op::Limited { id, .. } => Some(*id),
+        model::Op::Events(events) => events.first().map(|event| event.id),
+        _ => None,
+    };
+    let named = id.and_then(|id| called(chain).into_iter().find(|call| call.id == id));
+    let node = named.map_or(NODE.to_vec(), |call| call.node);
+    chain.submit(Origin::Signed(node), model::PROGRAM, op)
+}
+
 fn assigned(chain: &MockChain, service: &str) -> Vec<RequestRow> {
-    let asked = egress::Query::Assigned { key: NODE.to_vec() };
-    let egress::Reply::Requests(rows) = chain.query(egress::PROGRAM, &asked).unwrap() else {
+    let asked = egress::Query::Assigned {
+        key: NODE.to_vec(),
+        page: store::PageRequest::every(),
+    };
+    let egress::Reply::Assigned(rows) = chain.query(egress::PROGRAM, &asked).unwrap() else {
         panic!()
     };
-    rows.into_iter()
+    rows.items
+        .into_iter()
         .filter(|row| row.request.service() == service)
         .collect()
 }
 
-fn body(chain: &MockChain, row: &RequestRow) -> Value {
-    let host = chain.host(egress::PROGRAM).borrow();
+// what a request's body parts are and which program they were sent to
+trait Sent {
+    fn to(&self) -> &'static str;
+    fn parts(&self) -> Vec<BlobId>;
+    fn target(&self) -> Option<&str>;
+    fn call(&self) -> Option<u64>;
+    fn answered(&self, chain: &MockChain, answer: Answer);
+}
+
+impl<T: Sent> Sent for &T {
+    fn to(&self) -> &'static str {
+        (*self).to()
+    }
+
+    fn parts(&self) -> Vec<BlobId> {
+        (*self).parts()
+    }
+
+    fn target(&self) -> Option<&str> {
+        (*self).target()
+    }
+
+    fn call(&self) -> Option<u64> {
+        (*self).call()
+    }
+
+    fn answered(&self, chain: &MockChain, answer: Answer) {
+        (*self).answered(chain, answer)
+    }
+}
+
+impl Sent for Called {
+    fn to(&self) -> &'static str {
+        model::PROGRAM
+    }
+
+    fn parts(&self) -> Vec<BlobId> {
+        self.ask.body.clone()
+    }
+
+    fn target(&self) -> Option<&str> {
+        Some(self.ask.head.target.as_str())
+    }
+
+    fn call(&self) -> Option<u64> {
+        Some(self.id)
+    }
+
+    fn answered(&self, chain: &MockChain, answer: Answer) {
+        let id = self.id;
+        by_node(chain, &model::Op::Answer { id, answer }).unwrap();
+    }
+}
+
+impl Sent for RequestRow {
+    fn to(&self) -> &'static str {
+        egress::PROGRAM
+    }
+
+    fn parts(&self) -> Vec<BlobId> {
+        self.request.parts().to_vec()
+    }
+
+    fn target(&self) -> Option<&str> {
+        match &self.request {
+            Request::Http { head, .. } => Some(head.target.as_str()),
+            _ => None,
+        }
+    }
+
+    fn call(&self) -> Option<u64> {
+        None
+    }
+
+    fn answered(&self, chain: &MockChain, answer: Answer) {
+        let answer = match answer {
+            Answer::Output(output) => egress::Answer::Output(output),
+            Answer::Failed(failure) => egress::Answer::Failed(failure),
+        };
+        let op = egress::Op::Answer {
+            id: self.id,
+            answer,
+        };
+        chain
+            .submit(Origin::Signed(NODE.to_vec()), egress::PROGRAM, &op)
+            .unwrap();
+    }
+}
+
+fn body(chain: &MockChain, sent: &impl Sent) -> Value {
+    let host = chain.host(sent.to()).borrow();
     let mut bytes = Vec::new();
-    for part in row.request.parts() {
-        bytes.extend(&host.blobs[part].body);
+    for part in sent.parts() {
+        bytes.extend(&host.blobs[&part].body);
     }
     serde_json::from_slice(&bytes).expect("the parts join into one JSON request")
 }
@@ -535,15 +756,11 @@ fn reply(content: Value, stop: &str, input_tokens: u64) -> Vec<u8> {
     response(200, body)
 }
 
-fn open_request(chain: &MockChain) -> (RequestRow, http::Head) {
+fn open_request(chain: &MockChain) -> (Called, http::Head) {
     pictures_looked(chain);
-    let [request] = assigned(chain, SERVICE)
-        .try_into()
-        .expect("one model call open");
-    let Request::Http { head, .. } = request.request.clone() else {
-        panic!("the model is asked over http");
-    };
-    (request, head)
+    let [call] = called(chain).try_into().expect("one model call open");
+    let head = call.ask.head.clone();
+    (call, head)
 }
 
 fn path(head: &http::Head) -> &str {
@@ -557,27 +774,24 @@ fn learn(chain: &MockChain, window: Option<u64>) {
         (http::Method::Get, model_wire::model_path(MODEL).as_str())
     );
     let info = json!({ "type": "model", "id": "claude-test", "max_input_tokens": window });
-    answer(chain, request.id, Answer::Output(response(200, info)));
+    answer(chain, &request, Answer::Output(response(200, info)));
 }
 
-fn answer(chain: &MockChain, id: u64, answer: Answer) {
-    let answer = match answer {
-        Answer::Output(output) => match adapted::adapt(chain, id, output) {
+fn answer(chain: &MockChain, sent: &impl Sent, answer: Answer) {
+    let answer = match (sent.call(), answer) {
+        (Some(id), Answer::Output(output)) => match adapted::adapt(chain, id, output) {
             adapted::Adapted::Whole(output) => Answer::Output(output),
             adapted::Adapted::Streamed { events, headers } => {
                 return adapted::stream_whole(chain, id, events, headers);
             }
         },
-        other => other,
+        (_, other) => other,
     };
-    answer_raw(chain, id, answer);
+    answer_raw(chain, sent, answer);
 }
 
-fn answer_raw(chain: &MockChain, id: u64, answer: Answer) {
-    let op = egress::Op::Answer { id, answer };
-    chain
-        .submit(Origin::Signed(NODE.to_vec()), egress::PROGRAM, &op)
-        .unwrap();
+fn answer_raw(chain: &MockChain, sent: &impl Sent, answer: Answer) {
+    sent.answered(chain, answer);
 }
 
 fn serves_again(chain: &MockChain, services: &[&str]) {
@@ -596,7 +810,7 @@ fn model_says_after(chain: &MockChain, content: Value, stop: &str, input_tokens:
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
     let said = reply(content, stop, input_tokens);
-    answer(chain, request.id, Answer::Output(said));
+    answer(chain, &request, Answer::Output(said));
 }
 
 fn placed_state(chain: &MockChain, call: &str) -> Option<CallState> {
@@ -904,11 +1118,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
 
     world.mention("m2", "still there?");
     assert_eq!(world.threads().len(), 1, "one conversation");
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "one model call at a time"
-    );
+    assert_eq!(called(chain).len(), 1, "one model call at a time");
     assert!(
         matches!(&held(chain, thread)[..], [Body::Post { text, .. }] if text.ends_with("still there?"))
     );
@@ -923,11 +1133,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
         order,
         [Some(Role::User), Some(Role::Assistant), Some(Role::User)]
     );
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "the held mention asks again"
-    );
+    assert_eq!(called(chain).len(), 1, "the held mention asks again");
 }
 
 #[test]
@@ -947,7 +1153,7 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
         told.starts_with("dropped a mention"),
         "Scout does not answer Bo: {told}"
     );
-    assert!(assigned(chain, SERVICE).is_empty(), "a notice asks nothing");
+    assert!(called(chain).is_empty(), "a notice asks nothing");
 
     let open = chat::Op::CreateDmChannel {
         counterpart: world.agent,
@@ -1227,7 +1433,7 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
         chain.preparations().is_empty(),
         "files_write writes in place"
     );
-    let [receipt] = assigned(chain, SERVICE).try_into().unwrap();
+    let [receipt] = called(chain).try_into().unwrap();
     let sent = provider_body(chain, &receipt);
     let results = sent["messages"][2]["content"].as_array().unwrap();
     let content = |call: &str| {
@@ -1257,11 +1463,7 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
         entry["path"], "/shared/note.md",
         "files_write wrote in its own block, before the list ran"
     );
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "its receipt ask is still open"
-    );
+    assert_eq!(called(chain).len(), 1, "its receipt ask is still open");
     let (written, failed) = result_of(chain, thread, "toolu_w");
     assert!(!failed, "{written}");
     let asked = files::Query::Read {
@@ -1299,7 +1501,7 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
         json!([{ "type": "text", "text": "Continuing while tools run." }]),
         "end_turn",
     );
-    let [next] = assigned(chain, SERVICE).try_into().unwrap();
+    let [next] = called(chain).try_into().unwrap();
     let sent = provider_body(chain, &next);
     let messages = sent["messages"].as_array().unwrap();
     assert_eq!(messages[1]["content"][1]["type"], "tool_use");
@@ -1332,7 +1534,7 @@ fn input_and_results_that_arrive_during_the_receipt_ask_follow_their_arrival_ord
         json!([{ "type": "text", "text": "Continuing." }]),
         "end_turn",
     );
-    let [again] = assigned(chain, SERVICE).try_into().unwrap();
+    let [again] = called(chain).try_into().unwrap();
     let sent = provider_body(chain, &again);
     let last = sent["messages"].as_array().unwrap().last().unwrap().clone();
     assert_eq!(last["role"], "user");
@@ -1351,7 +1553,7 @@ fn input_and_results_that_arrive_during_the_receipt_ask_follow_their_arrival_ord
         json!([{ "type": "text", "text": "Done." }]),
         "end_turn",
     );
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     let row = thread_row(chain, thread);
     assert_eq!((row.asking, row.due()), (Asking::Idle, false));
     assert_eq!(chain.frames(), 0);
@@ -1696,9 +1898,9 @@ fn a_failed_model_call_is_noticed_once_and_the_next_input_asks_again() {
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     let overloaded = json!({ "type": "error", "error": { "type": "overloaded_error", "message": "Overloaded" } });
-    answer(chain, request.id, Answer::Output(response(529, overloaded)));
+    answer(chain, &request, Answer::Output(response(529, overloaded)));
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "a failed call is asked again from the next block on"
     );
     let told = notices(chain, thread);
@@ -1726,14 +1928,14 @@ fn a_model_turn_whose_configuration_names_no_wait_waits_a_whole_turn() {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
     chain.at(request.made + egress::DEFAULT_WAIT + 1, 0);
-    let held: Vec<u64> = assigned(chain, SERVICE).iter().map(|row| row.id).collect();
+    let held: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
     assert_eq!(
         held,
         [request.id],
         "a silent turn outlives egress's default wait"
     );
     chain.at(request.made + crate::turns::TURN_WAIT + 1, 0);
-    let held: Vec<u64> = assigned(chain, SERVICE).iter().map(|row| row.id).collect();
+    let held: Vec<u64> = called(chain).iter().map(|row| row.id).collect();
     assert!(
         !held.contains(&request.id),
         "and ends after a whole turn's wait"
@@ -1757,19 +1959,19 @@ fn a_model_call_waits_the_blocks_its_configuration_names_then_ends_with_the_expi
     assert!(notices(chain, thread).is_empty());
     chain.at(request.made + WAIT + 1, 0);
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "an expired call is asked again from the next block on"
     );
     let told = notices(chain, thread);
     let expired = format!("request {} expired after {WAIT} blocks", request.id);
     assert_eq!(told.len(), 1);
     assert!(told[0].contains(&expired), "{}", told[0]);
-    let late = egress::Op::Answer {
+    let late = model::Op::Answer {
         id: request.id,
         answer: Answer::Output(reply(json!([]), "end_turn", 10)),
     };
     let refused = chain
-        .submit(Origin::Signed(NODE.to_vec()), egress::PROGRAM, &late)
+        .submit(Origin::Signed(NODE.to_vec()), model::PROGRAM, &late)
         .unwrap_err();
     assert_eq!(refused.code, code::NOT_FOUND);
     world.mention("m2", "again");
@@ -1791,7 +1993,7 @@ fn too_long() -> Vec<u8> {
 
 fn refused_as_too_long(chain: &MockChain) {
     let (request, _) = open_request(chain);
-    answer(chain, request.id, Answer::Output(too_long()));
+    answer(chain, &request, Answer::Output(too_long()));
 }
 
 fn sent_messages(chain: &MockChain) -> Vec<Value> {
@@ -1816,7 +2018,7 @@ fn summarized(chain: &MockChain, summary: &str) {
             "iterations": [{ "type": "compaction", "input_tokens": 1500, "output_tokens": 276 }],
         },
     });
-    answer(chain, request.id, Answer::Output(response(200, body)));
+    answer(chain, &request, Answer::Output(response(200, body)));
 }
 
 fn lines_of(chain: &MockChain, thread: u64) -> Vec<BlobId> {
@@ -2032,7 +2234,7 @@ fn a_request_the_model_finds_too_long_is_summarized_even_with_no_window_known() 
         "no window, no early summary"
     );
     chain.at(4, 0);
-    answer(chain, request.id, Answer::Output(too_long()));
+    answer(chain, &request, Answer::Output(too_long()));
     assert_eq!(thread_row(chain, thread).context, Context::Overflowed);
     let (request, _) = open_request(chain);
     assert_eq!(
@@ -2051,7 +2253,7 @@ fn a_request_the_model_finds_too_long_is_summarized_even_with_no_window_known() 
         "stop_reason": "model_context_window_exceeded",
         "usage": { "input_tokens": 999_000, "output_tokens": 1000 },
     });
-    answer(chain, request.id, Answer::Output(response(200, cut_short)));
+    answer(chain, &request, Answer::Output(response(200, cut_short)));
     assert!(
         !frames(chain, thread)
             .iter()
@@ -2070,7 +2272,7 @@ fn a_request_the_model_finds_too_long_is_summarized_even_with_no_window_known() 
     chain.at(7, 0);
     refused_as_too_long(chain);
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "with everything new left out and still too long, the thread gives up"
     );
     let told = notices(chain, thread);
@@ -2378,16 +2580,13 @@ fn only_attribution_delivers_and_a_list_leaves_closing_to_the_manager() {
 }
 
 #[test]
-fn with_no_node_serving_the_model_a_mention_says_so() {
+fn with_no_ready_account_of_the_model_a_mention_says_so() {
     let world = world();
     let chain = &world.chain;
-    let stop = egress::Op::Serve {
-        services: Vec::new(),
-    };
-    chain.submit(signed(&NODE), egress::PROGRAM, &stop).unwrap();
+    holds_account(chain, SERVICE, ACCOUNT, true);
     let thread = world.mention("m1", "hello");
     assert!(
-        matches!(&frames(chain, thread)[1], Body::Notice { text } if text.contains("no member node serves"))
+        matches!(&frames(chain, thread)[1], Body::Notice { text } if text.contains("no node holds a ready"))
     );
 }
 

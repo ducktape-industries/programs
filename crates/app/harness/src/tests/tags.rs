@@ -246,7 +246,7 @@ fn retired_wait_ops(chain: &MockChain) -> [Vec<u8>; 6] {
     else {
         panic!("files holds a head")
     };
-    let event = egress::Event {
+    let event = model::Event {
         id: 0,
         seq: 0,
         data: b"event: ended\ndata: {}".to_vec(),

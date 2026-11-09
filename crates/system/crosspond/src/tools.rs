@@ -2,7 +2,9 @@
 //! defined in abi, so markers carry each variant's words and a working value of it.
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Acked, CertificateKind, Foreign, Header, Holder, NetworkId, Op, Query, StateProof};
+use crate::{
+    Acked, CertificateKind, Foreign, Header, Holder, NetworkId, Op, Query, Relay, StateProof,
+};
 
 pub(crate) struct Ops;
 
@@ -144,6 +146,17 @@ impl Described for Ops {
                     },
                 },
             ),
+            op(
+                "Relays",
+                "Name the halos that run this network's crosspond placement for a link, each by its node key and the halo address it is reached at: the other network's relay opens its stream to one of them, and this network's relay takes streams only from the relays the other network names. Sorted, once each by key; an empty list removes them. The validators' vote, or the holder it named.",
+                Op::Relays {
+                    network: NETWORK,
+                    relays: vec![Relay {
+                        key: vec![3; 32],
+                        at: "relay.othernet.example:9100".into(),
+                    }],
+                },
+            ),
         ]
     }
 }
@@ -228,6 +241,19 @@ impl Described for Queries {
                     }
                     .alias(),
                 ),
+            ),
+            query(
+                "Relays",
+                "Each link's relays, by network after `after`, at most `limit` networks (64 if omitted or larger); next names the network to go on after.",
+                Query::Relays {
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
+            query(
+                "Low",
+                "The newest low-water mark this network keeps for a linked network: below it every packet that network sent here has its receipt pruned; null for none yet.",
+                Query::Low { to: NETWORK },
             ),
         ]
     }

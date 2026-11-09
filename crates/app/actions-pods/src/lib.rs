@@ -1,67 +1,67 @@
-//! The `actions-pods` program: an `actions` runner that runs each check it claims as a run of a
-//! compute machine, through egress, hears the run end as a stream, records its outputs, reports the
-//! check and lets the run go; `Sweep` settles the runs a check left (`rules.rs`).
+//! The `actions-pods` program: an `actions` runner that runs each check it claims as one compute
+//! run, hears that run's events, records its outputs, reports the check and lets the run go;
+//! `Sweep` settles the runs a check left (`rules.rs`).
 mod examples;
 mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
 
-pub use abi::role::egress::Event;
+pub use compute::Event;
 pub use program::ActionsPods;
 
-use ::program::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::rules::{CONCURRENT, PODS, PROGRESS, RUNS, WAITING};
 
 pub const PROGRAM: &str = "actions-pods";
-// The egress service the runs go through: routed through resources kind `compute` to a machine
-// offering `runner=landlock`.
-pub const SERVICE: &str = "compute-builds";
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "An actions runner that runs each check it is offered as a run of a compute machine, through egress: it claims the check, hears the run end as a stream, records its outputs as the check's, reports how it ended and lets the run go."
+    "An actions runner that runs each check it is offered as a compute run: it claims the check, hears the run's events, records its outputs as the check's, reports how it ended and lets the run go."
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
     #[tool_op(description = "From actions only: a check offered to this runner, whose run it books for the block after (actions' Register deliver is this tag).", example = crate::examples::offer)]
-    Offer(actions::Offer),
-    #[tool_op(description = "This program's own scheduled run alone: start an offered check as a run of a compute machine, claim it, wait for the run to end, record its outputs, report it and let the run go. A check past the concurrent limit, or whose run no machine started, waits; waiting checks take room oldest first.", example = crate::examples::run)]
-    Run { check: u64 },
-    #[tool_op(description = "From the egress role only: an event of a run's streamed wait; the ended event is kept for the frame that waits on that run, any other event of a check past its job's time limit finishes that check, and an event that reaches code other than the one that waited on its run (a Set of this program cut that frame off) books the check's Resume the block after.", example = crate::examples::heard)]
-    Heard(Event),
-    #[tool_op(description = "Settle every run this runner holds against its check: a run whose check no longer runs is stopped, one an update of this program cut off is taken up again, and waiting checks are tried again. Open to anyone.", example = crate::examples::sweep)]
-    Sweep,
-    #[tool_op(description = "This program's own scheduled run alone, the block after a Sweep, or an event of the run's own wait, found a run an update cut off: wait for that run again and finish its check.", example = crate::examples::resume)]
-    Resume { check: u64 },
+    Offer(actions::Offer) = 0,
+    #[tool_op(description = "This program's own scheduled run alone: claim an offered check and ask compute for its run, which machines whose offer covers the check's want take. A check past the concurrent limit waits; waiting checks take room oldest first.", example = crate::examples::run)]
+    Run { check: u64 } = 1,
+    #[tool_op(description = "From compute only: an event of a check's run. Its alive beats keep how far the check got, and stop a run whose check no longer runs or ran past its job's time limit; its ended or refused event finishes the check.", example = crate::examples::heard)]
+    Heard { check: u64, event: Event } = 2,
+    #[tool_op(description = "Settle every run this runner holds against its check: a run whose check no longer runs is stopped and let go, one a later attempt superseded is retired, and waiting checks are tried again. Open to anyone.", example = crate::examples::sweep)]
+    Sweep = 3,
     #[tool_op(description = "How many runs this runner holds at once (unset: 1), at least 1; a check offered past it waits until one of its runs ends. The validators' vote, or an account holding this program's name in the programs role (programs Owner).", example = crate::examples::set_concurrent)]
-    SetConcurrent { most: u64 },
-    #[tool_op(description = "Register this runner with actions again, under the labels its params in the programs role name now (each of `labels`, and each label `services` maps), as `init` did, since a Set runs no `init`. Open to anyone: it reads the labels from the programs role, never from its sender.", example = crate::examples::register)]
-    Register,
+    SetConcurrent { most: u64 } = 5,
+    #[tool_op(description = "Register this runner with actions again, under the labels its params in the programs role name now (each of `labels`, and each label `wants` maps), as `init` did, since a Set runs no `init`. Open to anyone: it reads the labels from the programs role, never from its sender.", example = crate::examples::register)]
+    Register = 6,
 }
 
-// The tag actions offers checks under, and the one egress streams a wait's events under.
+// The tag actions offers checks under, and the one compute delivers a check's run events under.
 pub fn offered_as() -> Vec<u8> {
     vec![0]
 }
 
-pub fn heard_as() -> Vec<u8> {
-    vec![2]
+pub fn heard_as(check: u64) -> Vec<u8> {
+    let mut tag = vec![2];
+    tag.extend(abi::encode(&check));
+    tag
 }
 
+// The labels it registers under, and the compute want a check whose runs-on holds a label asks;
+// a check no label of `wants` matches asks the default want.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub labels: Vec<String>,
-    pub services: Vec<(String, String)>,
+    pub wants: Vec<(String, compute::Want)>,
 }
 
 impl Config {
     pub fn registered(&self) -> Vec<String> {
         let mut labels = self.labels.clone();
-        for (label, _) in &self.services {
+        for (label, _) in &self.wants {
             if !labels.contains(label) {
                 labels.push(label.clone());
             }
@@ -69,32 +69,30 @@ impl Config {
         labels
     }
 
-    pub fn service_for(&self, runs_on: &[String]) -> String {
-        self.services
+    pub fn want_for(&self, runs_on: &[String]) -> compute::Want {
+        self.wants
             .iter()
             .find(|(label, _)| runs_on.contains(label))
-            .map_or_else(|| SERVICE.to_owned(), |(_, service)| service.clone())
+            .map(|(_, want)| want.clone())
+            .unwrap_or_default()
     }
 }
 
-// A check this runner ran: its run (`pod`), the block time measured between its offer and its run,
-// the trip its run's start took to land, and the seconds between the wait's alive events.
+// A check this runner ran: its compute run once an event named it, the block time measured
+// between its offer and its run, and the seconds between its run's alive beats.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct RunRow {
     pub check: u64,
-    pub pod: Option<String>,
+    pub run: Option<u64>,
     pub block_ms: u64,
-    pub trip_ms: u64,
     pub every: u64,
 }
 
-// A run this runner holds (`pod`), from the moment its machine names it until a frame lets it go,
-// and the code this program ran when it started or took it up (None where the programs role
-// answers nothing): a frame parked on the run ends when that code changes.
+// A run this runner holds, from its claim until a frame lets it go: its compute run once an
+// event named it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PodRow {
-    pub pod: String,
-    pub code: Option<BlobId>,
+    pub run: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -125,15 +123,15 @@ pub enum LogRead {
 pub enum Query {
     #[ask(Reply::Run(Option<RunRow>))]
     #[reads(RUNS)]
-    #[tool_query(description = "A check this runner ran: its run's name, the block time between its offer and its run, the milliseconds its run's start took to land, and the seconds between its wait's alive events; or null.", example = crate::examples::run_of)]
+    #[tool_query(description = "A check this runner ran: its compute run, the block time between its offer and its run, and the seconds between its run's alive beats; or null.", example = crate::examples::run_of)]
     Run { check: u64 },
     #[ask(Reply::Pods(Vec<(u64, PodRow)>))]
     #[reads(PODS)]
-    #[tool_query(description = "Every run this runner holds, by check, each with the code this program ran when it started or took it up.", example = crate::examples::pods)]
+    #[tool_query(description = "Every run this runner holds, by check, each with its compute run once an event named it.", example = crate::examples::pods)]
     Pods,
     #[ask(Reply::Waiting(Vec<u64>))]
     #[reads(WAITING)]
-    #[tool_query(description = "The checks still queued that wait for room in the concurrent limit, or for a run no machine started.", example = crate::examples::waiting)]
+    #[tool_query(description = "The checks still queued that wait for room in the concurrent limit.", example = crate::examples::waiting)]
     Waiting,
     #[ask(Reply::Concurrent(u64))]
     #[reads(CONCURRENT)]
@@ -165,15 +163,14 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Run check {check} on a compute machine"),
             vec![field("check", Value::count(*check))],
         ),
-        Op::Heard(event) => (
-            format!("Hear request {}'s event {}", event.id, event.seq),
-            vec![field("data", Value::count(event.data.len() as u64))],
+        Op::Heard { check, event } => (
+            format!("Hear check {check}'s run {} event {}", event.id, event.seq),
+            vec![
+                field("check", Value::count(*check)),
+                field("data", Value::count(event.data.len() as u64)),
+            ],
         ),
         Op::Sweep => ("Settle the runs of checks".to_owned(), Vec::new()),
-        Op::Resume { check } => (
-            format!("Take up check {check}'s run again"),
-            vec![field("check", Value::count(*check))],
-        ),
         Op::SetConcurrent { most } => (
             format!("Hold at most {most} runs at once"),
             vec![field("most", Value::count(*most))],
@@ -186,29 +183,22 @@ pub fn describe(op: &Op) -> describe::Description {
 describe::export!(Op, describe);
 
 #[test]
-fn op_variants_only_append() {
-    assert_eq!(
-        describe::variants::<Op>(),
-        [
-            "Offer",
-            "Run",
-            "Heard",
-            "Sweep",
-            "Resume",
-            "SetConcurrent",
-            "Register"
-        ]
-    );
-}
-
-#[test]
 fn the_tags_are_the_ops_own() {
     let offer = Op::Offer(actions::Offer { check: 1 });
-    let heard = Op::Heard(Event {
+    let event = Event {
         id: 1,
         seq: 0,
         data: Vec::new(),
-    });
+    };
+    let heard = Op::Heard { check: 9, event };
+    let tags = [
+        Op::Run { check: 1 },
+        Op::Sweep,
+        Op::SetConcurrent { most: 1 },
+        Op::Register,
+    ];
     assert_eq!(abi::encode(&offer)[..1], offered_as());
-    assert_eq!(abi::encode(&heard)[..1], heard_as());
+    assert_eq!(abi::encode(&heard)[..9], heard_as(9));
+    let firsts: Vec<u8> = tags.iter().map(|op| abi::encode(op)[0]).collect();
+    assert_eq!(firsts, [1, 3, 5, 6]);
 }

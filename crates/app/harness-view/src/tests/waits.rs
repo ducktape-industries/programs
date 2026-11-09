@@ -1,10 +1,10 @@
-//! What a conversation and its calls wait on at egress: the request, its node and its block on
-//! the strip and in a relaying call's box, desktop and phone, and a turn no request is open for.
+//! What a conversation and its calls wait on at model: the call, its node and its block on the
+//! strip and in a relaying call's box, desktop and phone, and a turn no call is open for.
 //! A result shows its first line until a press shows it whole.
 use super::*;
 
-const WAITING: &str = "Waiting on egress request 41 since block 9,001 at node abababab";
-const LOST: &str = "No egress request is open for it · it last moved at block 9,003";
+const WAITING: &str = "Waiting on model call 41 since block 9,001 at node abababab";
+const LOST: &str = "No model call is open for it · it last moved at block 9,003";
 
 fn opened(net: Net) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, EDDY);
@@ -18,7 +18,7 @@ fn opened(net: Net) -> (TestAppContext, Shared) {
 }
 
 #[test]
-fn a_turn_says_which_egress_request_it_waits_on() {
+fn a_turn_says_which_model_call_it_waits_on() {
     let (cx, _) = opened(Net::default());
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
     assert!(!cx.has_text(LOST), "{:?}", cx.texts());
@@ -27,7 +27,7 @@ fn a_turn_says_which_egress_request_it_waits_on() {
 #[test]
 fn another_threads_reply_is_not_this_ones_wait() {
     let net = Net {
-        requests: vec![turn_request(41, 9, 9001)],
+        pending: vec![turn_request(41, 9, 9001)],
         ..Net::default()
     };
     let (cx, _) = opened(net);
@@ -38,9 +38,9 @@ fn another_threads_reply_is_not_this_ones_wait() {
 fn a_turn_no_request_is_open_for_says_so_and_a_write_to_its_row_reads_the_waits_again() {
     let (mut cx, shared) = opened(Net::default());
     let changes = cx.host().stream::<Changes<harness::Harness>>();
-    shared.borrow_mut().requests.clear();
+    shared.borrow_mut().pending.clear();
     cx.host()
-        .stream::<Changes<egress::Egress>>()
+        .stream::<Changes<model::Model>>()
         .send(Some(Change {
             height: 10,
             keys: Vec::new(),
@@ -60,19 +60,14 @@ fn a_turn_no_request_is_open_for_says_so_and_a_write_to_its_row_reads_the_waits_
 fn learning_the_window_says_its_request() {
     let mut net = Net::default();
     net.threads[0].asking = Asking::Learning;
-    let head = egress::http::Head {
-        method: egress::http::Method::Get,
+    let head = model::Head {
+        method: abi::role::egress::http::Method::Get,
         target: "/v1/models/claude-sonnet-5-5".into(),
         headers: vec![("anthropic-version".into(), "2023-06-01".into())],
     };
-    let request = egress::Request::Http {
-        service: "anthropic".into(),
-        head,
-        body: Vec::new(),
-    };
-    net.requests = vec![requested(43, request, egress::Delivery::Whole, 9004)];
+    net.pending = vec![requested(43, head, model::Delivery::Whole, 9004)];
     let (cx, _) = opened(net);
-    let words = "Waiting on egress request 43 since block 9,004 at node abababab";
+    let words = "Waiting on model call 43 since block 9,004 at node abababab";
     assert!(cx.has_text(words), "{:?}", cx.texts());
 }
 
@@ -103,7 +98,7 @@ fn a_phone_says_what_the_turn_waits_on_and_when_nothing_is_open() {
     assert!(cx.has_text(WAITING), "{:?}", cx.texts());
 
     let net = Net {
-        requests: Vec::new(),
+        pending: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);

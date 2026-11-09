@@ -40,7 +40,7 @@ fn run() -> Result<(), String> {
     });
     if let Some(offer) = unbuilt {
         return Err(format!(
-            "catalog.toml offers {}, which is no program crate under crates/system or crates/app",
+            "catalog.toml offers {}, which is no program crate under crates/system, crates/app or an extension's chain",
             offer.id
         ));
     }
@@ -51,6 +51,9 @@ fn run() -> Result<(), String> {
         .map_err(|why| format!("interfaces.rs: {why}"))?;
     for group in derive::GROUPS {
         println!("cargo::rerun-if-changed={}", crates.join(group).display());
+    }
+    for (_, chain) in derive::extensions(&crates)? {
+        println!("cargo::rerun-if-changed={}", chain.display());
     }
     for manifest in &found.manifests {
         println!("cargo::rerun-if-changed={}", manifest.display());

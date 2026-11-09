@@ -120,6 +120,10 @@ fn release(dir: &Path) {
     for view in founding::VIEWS {
         fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
     }
+    for (program, _) in founding::HALO_CODES {
+        let guest = format!("{program}.halo");
+        fs::write(dir.join(format!("{guest}.wasm")), module(&guest)).unwrap();
+    }
     let programs = founding::PROGRAMS
         .iter()
         .map(|(program, _)| *program)
@@ -187,7 +191,23 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     assert!(roots.is_namespace_root(&home));
     let params = fs::read(out.path().join("halo.params")).unwrap();
     let lanes = abi::decode::<abi::role::halo::Genesis>(&params).unwrap();
-    assert_eq!(lanes, founding::halo_lanes());
+    assert_eq!(lanes.lanes, founding::halo_lanes().lanes);
+    let seeded: Vec<(String, abi::role::halo::Code)> = founding::HALO_CODES
+        .iter()
+        .map(|(program, grants)| {
+            let guest = module(&format!("{program}.halo"));
+            let shipped = fs::read(out.path().join(format!("{program}.halo.wasm"))).unwrap();
+            assert_eq!(shipped, guest);
+            let entry = founding::code_entry(&guest).unwrap();
+            let code = abi::role::halo::Code {
+                code: entry.id,
+                len: entry.len,
+                grants: grants.to_vec(),
+            };
+            ((*program).to_owned(), code)
+        })
+        .collect();
+    assert_eq!(lanes.codes, seeded);
     let pinned: Vec<(&str, bool)> = lanes
         .lanes
         .iter()
@@ -208,6 +228,11 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     named.push("agent-ready.toml".into());
     named.push("default-agents".into());
     named.push(founding::onboarding::FOLDER.into());
+    named.extend(
+        founding::HALO_CODES
+            .iter()
+            .map(|(program, _)| format!("{program}.halo.wasm")),
+    );
     let founded: Vec<&str> = file["programs"]
         .as_array()
         .unwrap()
@@ -265,7 +290,7 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     assert_eq!(founding::modules("files"), Some((Some("files_view"), None)));
     assert_eq!(founding::modules("egress"), Some((None, None)));
     assert_eq!(
-        founding::modules("resources"),
+        founding::modules("compute"),
         Some((Some("compute_view"), None))
     );
     for program in founding::UNFOUNDED {

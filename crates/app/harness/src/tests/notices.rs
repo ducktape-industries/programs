@@ -76,7 +76,7 @@ fn talk(world: &World, choice: Choice) {
     chain.at(5, 0);
     let done = json!([{ "type": "text", "text": "Posted." }]);
     model_says(chain, done, "end_turn");
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     choose(world, "general", choice);
     world.post(ADA, "general", "p1", PLAIN);
     let mention = format!("<@{}> {MENTIONED}", world.agent);
@@ -116,10 +116,7 @@ fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
             );
         }
         if !delivered.contains(&true) {
-            assert!(
-                assigned(chain, SERVICE).is_empty(),
-                "{choice:?} asks nothing"
-            );
+            assert!(called(chain).is_empty(), "{choice:?} asks nothing");
             continue;
         }
         let (request, _) = open_request(chain);
@@ -174,7 +171,7 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
         .into_iter()
         .any(|body| matches!(body, Body::Post { text, .. } if text.ends_with(THREADED)));
     assert!(as_a_post, "it arrives as a post");
-    assert_eq!(assigned(chain, SERVICE).len(), 1, "and starts a turn");
+    assert_eq!(called(chain).len(), 1, "and starts a turn");
 }
 
 #[test]
@@ -219,7 +216,7 @@ fn a_new_agent_answers_a_stranger_and_a_list_narrows_it() {
     let bo = format!("Bo (account {}) mentioned you", world.bo);
     assert!(from_bo.starts_with(&bo), "{from_bo}");
     assert_eq!(
-        assigned(chain, SERVICE).len(),
+        called(chain).len(),
         1,
         "a stranger's mention asks the model"
     );
@@ -274,9 +271,5 @@ fn a_notice_reaches_the_agent_it_concerns_at_once_and_never_one_that_only_listen
         notice.ends_with("pod mine failed — exit code 1"),
         "{notice}"
     );
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "a notice asks the model at once"
-    );
+    assert_eq!(called(chain).len(), 1, "a notice asks the model at once");
 }

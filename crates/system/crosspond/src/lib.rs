@@ -3,6 +3,7 @@
 //! and the light client that checks each packet another network delivers before it runs.
 #[cfg(feature = "program")]
 mod light;
+pub mod placed;
 mod program;
 mod queries;
 #[cfg(feature = "program")]
@@ -13,13 +14,14 @@ mod tests;
 mod tools;
 
 pub use abi::role::crosspond::{
-    Ack, Acked, CertificateKind, Header, Holder, Link, Op, Packet, Proven, ProvenAck, ProvenLow,
-    Query, RELAY_FRAME_ROOM, Receipt, Reply, Settled, StateProof, Status, commitment_key, low_key,
-    max_packet, settled_key,
+    Ack, Acked, CertificateKind, Header, Holder, Link, MAX_RELAYS_PAGE, Op, Packet, Proven,
+    ProvenAck, ProvenLow, Query, RELAY_FRAME_ROOM, Receipt, Relay, Reply, Settled, StateProof,
+    Status, commitment_key, low_key, max_packet, settled_key,
 };
 pub use abi::role::identity::AccountNumber;
 pub use abi::{Foreign, NetworkId};
 pub use program::Crosspond;
+pub use queries::Relays;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -150,6 +152,16 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Acked { from, acked } => (
             format!("Take {} acks", acked.acks.len()),
             vec![network(from), field("height", Value::count(acked.height))],
+        ),
+        Op::Relays {
+            network: id,
+            relays,
+        } => (
+            "Name a link's relays".to_owned(),
+            vec![
+                network(id),
+                field("relays", Value::count(relays.len() as u64)),
+            ],
         ),
     };
     describe::Description { title, fields }

@@ -1,0 +1,21 @@
+[package]
+name = "halo-extension-rank-halo"
+version.workspace = true
+edition.workspace = true
+
+# The rank extension's placed code: the asks named to this node scored by the jev ranker each names.
+# `program` adds its wasm exports, which only its wasm build turns on.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+contract = { package = "halo-extension-rank-contract", path = "../contract" }
+halo-queue = { path = "../../lib/halo-queue" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }

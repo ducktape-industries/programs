@@ -1,19 +1,16 @@
-// actions-pods on a MockChain with egress, the scheduler and awaits roles and a stand-in for
-// actions, the test playing egress's node and the compute machine behind it: an offer run the
-// block after, the run started, the check claimed, the run waited on as a stream, its outputs
-// recorded, the run let go and the check reported.
+// actions-pods on a MockChain with the scheduler and awaits roles, a stand-in for actions and one
+// for compute, the test playing the machine that claims a run: an offer run the block after, the
+// check claimed, its run asked of compute, the run's events heard and the check reported.
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{
-    BlobId, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code, invalid,
-    wrong_state,
-};
-use abi::role::egress::{
-    Answer, DEFAULT_WAIT, Event, Op as Egress, Request, RequestRow, StreamEnd, http,
+    Awaiting, BlobId, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId,
+    QueryCtx, Reply as Wanted, Scheme, Ticket, code, invalid, not_found, wrong_state,
 };
 use actions::{CheckRow, Input, Job, Need, Offer, Output, OutputsRow, PageResponse, State};
+use borsh::{BorshDeserialize, BorshSerialize};
 use programs::{Entry, Genesis, Programs};
 use serde_json::{Value, json};
-use store::Item;
+use store::{Item, Map};
 use valset::{Genesis as Founding, Member, Valset};
 
 use crate::*;
@@ -23,7 +20,7 @@ const BO: [u8; 32] = [2; 32];
 const OWNER: &[u8] = b"owner-key";
 const STRANGER: &[u8] = b"stranger-key";
 const COMMIT: &str = "1111111111111111111111111111111111111111";
-const PASSED: &str = "run duckpond-7 ended: exit code 0";
+const PASSED: &str = "run 1 ended: exit code 0";
 
 type Report = (u64, State, String, Option<String>);
 
@@ -37,13 +34,17 @@ const BUILT: u64 = 11;
 const STRAYED: u64 = 12;
 const LIMITED: u64 = 16;
 const TRUSTING: u64 = 17;
-const TRUSTED: &str = "compute-trusted";
+const TRUSTED: u64 = 150;
 
 const CLAIMED: Item<Vec<u64>> = Item::new("claimed");
 const REPORTS: Item<Vec<Report>> = Item::new("reports");
 const RERUN: Item<bool> = Item::new("rerun");
 const OUTS: Item<Vec<(u64, Vec<Output>)>> = Item::new("outs");
 const REGISTERED: Item<Vec<Vec<String>>> = Item::new("registered");
+
+const ASKED: Map<u64, Asked> = Map::new("asked/");
+const COUNT: Item<u64> = Item::new("count");
+const CANCELLED: Item<Vec<u64>> = Item::new("cancelled");
 
 struct Stand;
 
@@ -130,6 +131,121 @@ impl Program for Stand {
                 Ok(actions::Reply::TimeLimit((check == LIMITED).then_some(2)))
             }
             _ => Err(invalid("the stand-in answers checks")),
+        }
+    }
+}
+
+// The stand-in for compute: a run asked parks its caller until the test, as the machine that
+// claimed it, ends it, or until it expires or is cancelled unclaimed; its events go to the
+// caller's deliver tag as compute's queue sends them.
+#[derive(Clone, Debug, BorshSerialize, BorshDeserialize)]
+struct Asked {
+    requester: ProgramId,
+    body: Vec<u8>,
+    want: compute::Want,
+    every: u64,
+    keep: String,
+    deliver: Vec<u8>,
+    ticket: Ticket,
+    claimed: bool,
+}
+
+struct Machine;
+
+impl Program for Machine {
+    const NAME: &'static str = compute::PROGRAM;
+    type Op = compute::Op;
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, _: ()) -> Result<(), Error> {
+        Err(invalid("the stand-in answers no query"))
+    }
+}
+
+fn asked(ctx: &QueryCtx, id: u64) -> Result<Asked, Error> {
+    ASKED
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("no open run {id}")))
+}
+
+fn closed(ctx: &ExecCtx, id: u64, answer: Result<Vec<u8>, Error>) -> Result<(), Error> {
+    let run = asked(ctx, id)?;
+    ASKED.remove(ctx, &id);
+    ctx.resolve(run.ticket, answer).map(drop)
+}
+
+impl Awaiting for Machine {
+    async fn execute(ctx: Ctx, op: compute::Op) -> Result<(), Error> {
+        match op {
+            compute::Op::Run {
+                body,
+                want,
+                every,
+                keep,
+                deliver,
+                ..
+            } => {
+                let requester = ctx.env().sending_program()?;
+                let id = COUNT.get(&ctx)?.unwrap_or(0) + 1;
+                COUNT.put(&ctx, &id);
+                let ticket = ctx.defer()?;
+                let run = Asked {
+                    requester,
+                    body,
+                    want,
+                    every,
+                    keep,
+                    deliver,
+                    ticket,
+                    claimed: false,
+                };
+                ASKED.put(&ctx, &id, &run);
+                Ok(())
+            }
+            compute::Op::Claim { id } => {
+                let mut run = asked(&ctx, id)?;
+                run.claimed = true;
+                ASKED.put(&ctx, &id, &run);
+                Ok(())
+            }
+            compute::Op::Cancel { id } => {
+                let run = asked(&ctx, id)?;
+                let mut cancelled = CANCELLED.get(&ctx)?.unwrap_or_default();
+                cancelled.push(id);
+                CANCELLED.put(&ctx, &cancelled);
+                match run.claimed {
+                    true => Ok(()),
+                    false => {
+                        let withdrawn =
+                            Error::new("queue_withdrawn", format!("run {id} was cancelled"));
+                        closed(&ctx, id, Err(withdrawn))
+                    }
+                }
+            }
+            compute::Op::Events(events) => {
+                for event in events {
+                    let run = asked(&ctx, event.id)?;
+                    let mut payload = run.deliver.clone();
+                    payload.extend(abi::encode(&event));
+                    ctx.emit_raw(run.requester, payload, Wanted::Wanted);
+                }
+                Ok(())
+            }
+            compute::Op::End { id, end, .. } => {
+                let answer = match end {
+                    compute::End::Complete(output) => Ok(output),
+                    compute::End::Cut(why) => Err(Error::new("queue_stream_cut", why)),
+                };
+                closed(&ctx, id, answer)
+            }
+            compute::Op::Expire { id } => {
+                let expired = Error::new("queue_expired", format!("request {id} expired"));
+                closed(&ctx, id, Err(expired))
+            }
+            _ => Err(invalid(
+                "the stand-in takes runs, claims, cancels, events and ends",
+            )),
         }
     }
 }
@@ -225,7 +341,7 @@ fn node() -> Node {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
-    chain.seat_awaiting::<egress::Egress>(egress::PROGRAM);
+    chain.seat_awaiting::<Machine>(compute::PROGRAM);
     chain.seat::<Stand>(actions::PROGRAM);
     chain.seat_awaiting::<ActionsPods>(PROGRAM);
     let members = [ADA, BO].map(|key| Member {
@@ -244,32 +360,7 @@ fn node() -> Node {
         scheme: Scheme::Ed25519,
     };
     let owner = Origin::Signed(OWNER.to_vec());
-    chain
-        .submit(owner.clone(), identity::PROGRAM, &create)
-        .unwrap();
-    let register = Egress::Register {
-        service: SERVICE.into(),
-    };
-    let assign = Egress::Assign {
-        service: SERVICE.into(),
-        nodes: vec![ADA.to_vec()],
-    };
-    let serve = Egress::Serve {
-        services: vec![SERVICE.into(), TRUSTED.into()],
-    };
-    let register_trusted = Egress::Register {
-        service: TRUSTED.into(),
-    };
-    let assign_trusted = Egress::Assign {
-        service: TRUSTED.into(),
-        nodes: vec![ADA.to_vec()],
-    };
-    for op in [register, assign, register_trusted, assign_trusted] {
-        chain.submit(owner.clone(), egress::PROGRAM, &op).unwrap();
-    }
-    chain
-        .submit(Origin::Signed(ADA.to_vec()), egress::PROGRAM, &serve)
-        .unwrap();
+    chain.submit(owner, identity::PROGRAM, &create).unwrap();
     chain.init(PROGRAM, &runner_config()).unwrap();
     chain.seat::<Programs>(programs::PROGRAM);
     listed(&chain, b"0");
@@ -292,10 +383,17 @@ fn code(build: &[u8]) -> Vec<u8> {
     code
 }
 
+fn trusted() -> compute::Want {
+    compute::Want {
+        labels: vec!["host=trusted".into()],
+        owners: Some(TRUSTED),
+    }
+}
+
 fn runner_config() -> Config {
     Config {
         labels: vec!["pods".into()],
-        services: vec![("trusted".into(), TRUSTED.into())],
+        wants: vec![("trusted".into(), trusted())],
     }
 }
 
@@ -325,34 +423,17 @@ impl Node {
         self.chain.at(self.height, self.time);
     }
 
-    // A request's whole wait passes unanswered while its node runs: the node signs Serve again
-    // after the request, as a running noded does, so its expiry takes nothing off.
-    fn outwait(&mut self) {
-        self.after(1_000);
-        self.serve_again();
-        for _ in 0..DEFAULT_WAIT {
-            self.after(1_000);
-        }
-    }
-
-    // A request's whole wait passes with its node gone silent: the expiry takes the node off the
-    // service, and what is asked next finds no node serving it.
-    fn outwait_a_silent_node(&mut self) {
-        for _ in 0..=DEFAULT_WAIT {
-            self.after(1_000);
-        }
-    }
-
-    fn serve_again(&self) {
-        self.node(&Egress::Serve {
-            services: vec![SERVICE.into(), TRUSTED.into()],
-        });
-    }
-
     fn offer(&self, check: u64) -> Result<Vec<u8>, Error> {
         let from_actions = Origin::Program(actions::PROGRAM.into());
         self.chain
             .submit(from_actions, PROGRAM, &Op::Offer(Offer { check }))
+    }
+
+    // The check offered and its scheduled run taken, two seconds of blocks apart.
+    fn started(&mut self, check: u64) {
+        self.offer(check).unwrap();
+        self.after(2_000);
+        self.after(0);
     }
 
     fn sweep(&self) {
@@ -360,113 +441,79 @@ impl Node {
         self.chain.submit(anyone, PROGRAM, &Op::Sweep).unwrap();
     }
 
-    fn open(&self) -> Vec<RequestRow> {
-        let asked = egress::Query::Assigned { key: ADA.to_vec() };
-        let egress::Reply::Requests(rows) = self.chain.query(egress::PROGRAM, &asked).unwrap()
-        else {
-            panic!("assigned answers Requests");
-        };
-        rows
+    fn asked(&self) -> Vec<(u64, Asked)> {
+        let machine = self.chain.host(compute::PROGRAM);
+        let read = machine.query(MockHost::env(compute::PROGRAM));
+        ASKED.all(&read).unwrap()
     }
 
-    fn pending(&self) -> RequestRow {
-        let [row] = self.open().try_into().expect("one request in flight");
-        row
+    fn ask(&self) -> (u64, Asked) {
+        let [run] = self.asked().try_into().expect("one run asked");
+        run
     }
 
-    fn pending_to(&self, method: &str, target: &str) -> RequestRow {
-        let rows: Vec<RequestRow> = self
-            .open()
-            .into_iter()
-            .filter(|row| aimed(row) == sent(method, target))
-            .collect();
-        let [row] = rows.try_into().expect("one request so aimed");
-        row
+    fn body(&self) -> Value {
+        serde_json::from_slice(&self.ask().1.body).unwrap()
     }
 
-    fn idle(&self) -> bool {
-        self.open().is_empty()
+    fn cancelled(&self) -> Vec<u64> {
+        let machine = self.chain.host(compute::PROGRAM);
+        let read = machine.query(MockHost::env(compute::PROGRAM));
+        CANCELLED.get(&read).unwrap().unwrap_or_default()
     }
 
-    fn node(&self, op: &Egress) {
+    fn machine(&self, op: &compute::Op) {
         let ada = Origin::Signed(ADA.to_vec());
-        self.chain.submit(ada, egress::PROGRAM, op).unwrap();
+        self.chain.submit(ada, compute::PROGRAM, op).unwrap();
     }
 
-    fn reply(&self, row: &RequestRow, status: u16, body: Value) {
-        let response = http::Response {
-            status,
-            headers: vec![("content-type".into(), "application/json".into())],
-            body: serde_json::to_vec(&body).unwrap(),
-        };
-        let answer = Egress::Answer {
-            id: row.id,
-            answer: Answer::Output(abi::encode(&response)),
-        };
-        self.node(&answer);
+    fn claim(&self, id: u64) {
+        self.machine(&compute::Op::Claim { id });
     }
 
-    fn answer(&mut self, ms: u64, status: u16, body: Value) -> (String, String) {
-        self.after(ms);
-        let row = self.pending();
-        self.reply(&row, status, body);
-        aimed(&row)
-    }
-
-    fn answer_to(&mut self, ms: u64, method: &str, target: &str, status: u16, body: Value) {
-        self.after(ms);
-        let row = self.pending_to(method, target);
-        self.reply(&row, status, body);
-    }
-
-    fn ended(&mut self, wait: &RequestRow, seq: u64, end: Value) {
-        self.after(1_000);
-        let ended = Event {
-            id: wait.id,
+    fn say(&self, id: u64, seq: u64, name: &str, said: Value) {
+        let event = Event {
+            id,
             seq,
-            data: format!("event: ended\ndata: {end}").into_bytes(),
+            data: compute::event(name, &said.to_string()),
         };
-        self.node(&Egress::Events(vec![ended]));
-        let end = StreamEnd::Complete {
-            status: 200,
-            headers: vec![("content-type".into(), "text/event-stream".into())],
-        };
-        let finished = Egress::EndStream {
-            id: wait.id,
-            events: seq + 1,
-            end,
-        };
-        self.node(&finished);
+        self.machine(&compute::Op::Events(vec![event]));
     }
 
-    fn beat(&mut self, wait: &RequestRow, seq: u64, log: Value) {
-        self.after(1_000);
-        let said = json!({"run": "duckpond-7", "log": log});
-        let alive = Event {
-            id: wait.id,
-            seq,
-            data: format!("event: alive\ndata: {said}").into_bytes(),
-        };
-        self.node(&Egress::Events(vec![alive]));
+    fn beat(&self, id: u64, seq: u64, log: Value) {
+        self.say(id, seq, "alive", json!({"run": id, "log": log}));
     }
 
-    fn stopped(&mut self, run: &str, tail: &str) {
-        let said = json!({"run": run, "forgotten": true, "tail": tail});
-        self.answer_to(1_000, "DELETE", &format!("/v1/runs/{run}"), 200, said);
+    fn end_stream(&self, id: u64, events: u64) {
+        let end = compute::End::Complete(compute::stream_end());
+        self.machine(&compute::Op::End { id, events, end });
     }
 
-    fn body(&self, row: &RequestRow) -> Value {
-        let Request::Http { body, .. } = &row.request else {
-            panic!("an http request");
-        };
-        let blob = self.chain.host(PROGRAM).borrow().blobs[&body[0]].clone();
-        serde_json::from_slice(&blob.body).unwrap()
+    fn ended(&self, id: u64, seq: u64, end: Value) {
+        self.say(id, seq, "ended", end);
+        self.end_stream(id, seq + 1);
+    }
+
+    fn refused(&self, id: u64, why: &str) {
+        self.say(id, 0, "refused", json!({"run": id, "error": why}));
+        self.end_stream(id, 1);
     }
 
     fn reports(&self) -> Vec<Report> {
         let stand = self.chain.host(actions::PROGRAM);
         let read = stand.query(MockHost::env(actions::PROGRAM));
         REPORTS.get(&read).unwrap().unwrap_or_default()
+    }
+
+    fn report_by_hand(&self, check: u64) {
+        let report = actions::Op::Report {
+            check,
+            state: State::Passed,
+            summary: "a person ran it".into(),
+            log: None,
+        };
+        let owner = Origin::Signed(OWNER.to_vec());
+        self.chain.submit(owner, actions::PROGRAM, &report).unwrap();
     }
 
     fn registered(&self) -> Vec<Vec<String>> {
@@ -496,15 +543,11 @@ impl Node {
         read
     }
 
-    fn pods(&self) -> Vec<(u64, PodRow)> {
+    fn held(&self) -> Vec<u64> {
         let Reply::Pods(rows) = self.chain.query(PROGRAM, &Query::Pods).unwrap() else {
             panic!("pods answers Pods");
         };
-        rows
-    }
-
-    fn held(&self) -> Vec<u64> {
-        self.pods().into_iter().map(|(check, _)| check).collect()
+        rows.into_iter().map(|(check, _)| check).collect()
     }
 
     fn concurrent(&self, most: u64) -> Result<Vec<u8>, Error> {
@@ -551,98 +594,31 @@ impl Node {
     }
 }
 
-fn aimed(row: &RequestRow) -> (String, String) {
-    let Request::Http { head, .. } = &row.request else {
-        panic!("an http request");
-    };
-    (head.method.as_str().to_owned(), head.target.clone())
-}
-
-fn sent(method: &str, target: &str) -> (String, String) {
-    (method.to_owned(), target.to_owned())
-}
-
-fn run(name: &str) -> Value {
-    json!({"run": {"name": name, "requester": 38, "placement": [1, 1]}})
-}
-
 fn end(outcome: &str, line: &str) -> Value {
-    let kept = json!({"snapshot": "5ae2"});
-    json!({"line": line, "outcome": outcome, "kept": kept, "outputs": [], "tail": "", "run": "duckpond-7"})
+    let kept = json!({"path": kept_at(), "snapshot": {"sha256": "5a".repeat(32)}});
+    json!({"run": 1, "outcome": outcome, "exit_code": 0, "line": line, "tail": "", "kept": kept, "outputs": null})
+}
+
+fn kept_at() -> String {
+    format!("/home/actions-pods/checks/programs/{COMMIT}/gates/gates-1")
 }
 
 fn kept_log() -> String {
-    format!("/home/actions-pods/checks/programs/{COMMIT}/gates/gates-1/log")
+    format!("{}/log", kept_at())
 }
 
 fn passed() -> Vec<Report> {
     vec![(1, State::Passed, PASSED.to_owned(), Some(kept_log()))]
 }
 
-fn waiting_on_its_run(node: &mut Node) -> RequestRow {
-    node.offer(1).unwrap();
-    node.after(2_000);
-    node.after(0);
-    node.answer(500, 201, run("duckpond-7"));
-    let wait = node.pending();
-    let every = sent("GET", "/v1/runs/duckpond-7/wait?every=64");
-    assert_eq!(aimed(&wait), every);
-    wait
-}
-
 fn ran_to_its_end(end: Value) -> Node {
     let mut node = node();
-    node.offer(1).unwrap();
-    node.after(2_000);
-    node.after(0);
-    let made = node.pending();
-    assert_eq!(aimed(&made), sent("POST", "/v1/runs"));
-    let body = node.body(&made);
-    assert_eq!(body["toolchain"], "toolchain");
-    let forged = json!({"path": "programs", "forge": {"repo": "programs", "commit": COMMIT}});
-    assert_eq!(body["inputs"][0], forged);
-    let given =
-        json!({"path": "/work/fixture-input", "files": {"path": "/shared/work/fixture-input"}});
-    assert_eq!(body["inputs"][1], given);
-    assert_eq!(body["env"], json!({"FEATURE_SETS": "forge:program"}));
-    let keep = format!("/home/actions-pods/checks/programs/{COMMIT}/gates/gates-1");
-    assert_eq!(body["keep"], json!({"to": keep, "outputs": "blobs"}));
-    let label = body["label"].as_str().unwrap_or_default();
-    assert!(label.starts_with("check ") && label.ends_with(" programs/gates/gates"));
-    assert_eq!(
-        body["hold"], true,
-        "the run stays until this runner lets it go"
-    );
-    let script = "set -e\nexport NEEDS=\"$WORK/needs\"\ncd \"$WORK\"/'programs'\n\
-                  printf '%s\\n' '$ cargo test --locked'\ncargo test --locked\n";
-    assert_eq!(body["command"], json!(["sh", "-c", script]));
-    node.answer(500, 201, run("duckpond-7"));
-    let wait = node.pending();
-    let every = sent("GET", "/v1/runs/duckpond-7/wait?every=64");
-    assert_eq!(aimed(&wait), every);
-    node.ended(&wait, 0, end);
-    node.stopped("duckpond-7", "");
+    node.started(1);
+    let (id, _) = node.ask();
+    node.claim(id);
+    node.after(1_000);
+    node.ended(id, 0, end);
     node
-}
-
-fn service_of(row: &RequestRow) -> String {
-    let Request::Http { service, .. } = &row.request else {
-        panic!("an http request");
-    };
-    service.clone()
-}
-
-#[test]
-fn a_check_whose_job_runs_on_a_mapped_label_starts_its_run_through_that_service() {
-    for (check, service) in [(TRUSTING, TRUSTED), (1, SERVICE)] {
-        let mut node = node();
-        node.offer(check).unwrap();
-        node.after(2_000);
-        node.after(0);
-        let made = node.pending();
-        assert_eq!(aimed(&made), sent("POST", "/v1/runs"));
-        assert_eq!(service_of(&made), service);
-    }
 }
 
 #[test]
@@ -658,7 +634,43 @@ fn the_runner_registers_every_label_its_params_name_and_register_sends_them_agai
 }
 
 #[test]
-fn an_offered_check_runs_on_a_machine_and_passes_with_the_outputs_it_kept() {
+fn an_offered_check_is_claimed_and_asks_compute_one_run_of_its_job() {
+    let mut node = node();
+    node.started(1);
+    assert!(node.reports().is_empty());
+    assert_eq!(node.held(), [1]);
+    let (_, run) = node.ask();
+    assert_eq!(run.want, compute::Want::default());
+    assert_eq!(run.every, 64_000, "half of a 64-block wait of 2 s blocks");
+    assert_eq!(run.deliver, heard_as(1));
+    assert_eq!(run.keep, kept_at());
+    let body = node.body();
+    assert_eq!(body["toolchain"], "toolchain");
+    let forged = json!({"path": "programs", "forge": {"repo": "programs", "commit": COMMIT}});
+    assert_eq!(body["inputs"][0], forged);
+    let given =
+        json!({"path": "/work/fixture-input", "files": {"path": "/shared/work/fixture-input"}});
+    assert_eq!(body["inputs"][1], given);
+    assert_eq!(body["env"], json!({"FEATURE_SETS": "forge:program"}));
+    assert_eq!(body["keep"], json!({"outputs": "blobs"}));
+    let label = body["label"].as_str().unwrap_or_default();
+    assert!(label.starts_with("check ") && label.ends_with(" programs/gates/gates"));
+    let script = "set -e\nexport NEEDS=\"$WORK/needs\"\ncd \"$WORK\"/'programs'\n\
+                  printf '%s\\n' '$ cargo test --locked'\ncargo test --locked\n";
+    assert_eq!(body["command"], json!(["sh", "-c", script]));
+}
+
+#[test]
+fn a_check_whose_job_runs_on_a_mapped_label_asks_that_labels_want() {
+    for (check, want) in [(TRUSTING, trusted()), (1, compute::Want::default())] {
+        let mut node = node();
+        node.started(check);
+        assert_eq!(node.ask().1.want, want);
+    }
+}
+
+#[test]
+fn a_run_that_ends_passed_passes_the_check_with_the_outputs_it_kept() {
     let mut kept = end("passed", PASSED);
     let blob = "ab".repeat(32);
     kept["outputs"] = json!([{"path": "summary.txt", "blob": {"sha256": blob}, "size": 5}]);
@@ -670,22 +682,18 @@ fn an_offered_check_runs_on_a_machine_and_passes_with_the_outputs_it_kept() {
         size: 5,
     };
     assert_eq!(node.outputs(), [(1, vec![output])]);
-    assert!(node.held().is_empty() && node.idle());
+    assert!(node.held().is_empty() && node.asked().is_empty());
     let row = node.run(1).unwrap();
-    assert_eq!(row.pod.as_deref(), Some("duckpond-7"));
-    assert_eq!((row.block_ms, row.every), (2_000, 64));
+    assert_eq!((row.run, row.block_ms, row.every), (Some(1), 2_000, 64));
 }
 
 #[test]
 fn a_run_that_failed_fails_the_check_and_one_whose_log_was_not_kept_links_none() {
-    let failed = ran_to_its_end(end("failed", "run duckpond-7 ended: exit code 1"));
+    let failed = ran_to_its_end(end("failed", "run 1 ended: exit code 1"));
     let reports = failed.reports();
     assert_eq!(reports[0].1, State::Failed);
     assert_eq!(reports[0].3, Some(kept_log()));
-    let mut unkept = end(
-        "errored",
-        "run duckpond-7 ended: its log and out were not kept",
-    );
+    let mut unkept = end("errored", "run 1 ended: its log and out were not kept");
     unkept["kept"] = Value::Null;
     let errored = ran_to_its_end(unkept);
     let reports = errored.reports();
@@ -716,36 +724,47 @@ fn a_passed_run_whose_outputs_were_not_recorded_errs_its_check_and_says_why() {
 #[test]
 fn a_run_its_machine_refuses_errs_the_check_and_leaves_nothing_to_stop() {
     let mut node = node();
-    node.offer(1).unwrap();
-    node.after(2_000);
-    node.after(0);
-    let refused = json!({"error": "this machine holds no toolchain toolchain"});
-    node.answer(500, 422, refused);
-    node.after(1_000);
-    let why = "/v1/runs answered 422: this machine holds no toolchain toolchain".to_owned();
+    node.started(1);
+    let (id, _) = node.ask();
+    node.claim(id);
+    node.refused(id, "this machine holds no toolchain toolchain");
+    let why = "this machine holds no toolchain toolchain".to_owned();
     assert_eq!(node.reports(), [(1, State::Errored, why, None)]);
-    assert!(node.idle() && node.held().is_empty());
+    assert!(node.held().is_empty() && node.asked().is_empty());
+    assert!(node.cancelled().is_empty());
 }
 
 #[test]
-fn a_claim_refused_for_any_reason_but_its_state_errs_the_check_and_stops_its_run() {
+fn a_run_whose_call_comes_back_refused_unheard_errs_the_check() {
     let mut node = node();
-    node.offer(REFUSED).unwrap();
-    node.after(2_000);
-    node.after(0);
-    node.answer(500, 201, run("duckpond-7"));
-    node.stopped("duckpond-7", "");
+    node.started(1);
+    let (id, _) = node.ask();
+    node.claim(id);
+    node.beat(id, 0, json!({"bytes": 9, "line": "compiling"}));
+    node.machine(&compute::Op::Expire { id });
+    let reports = node.reports();
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert_eq!(reports[0].1, State::Errored);
+    let said = &reports[0].2;
+    assert!(said.starts_with("its run ended unheard: "), "{said}");
+    assert!(node.held().is_empty());
+}
+
+#[test]
+fn a_claim_refused_for_any_reason_but_its_state_errs_the_check_and_asks_no_run() {
+    let mut node = node();
+    node.started(REFUSED);
     let reports = node.reports();
     assert_eq!(reports.len(), 1, "{reports:?}");
     assert_eq!(reports[0].1, State::Errored);
     let said = &reports[0].2;
     assert!(said.starts_with("the claim was refused"), "{said}");
-    assert!(node.held().is_empty());
+    assert!(node.held().is_empty() && node.asked().is_empty());
 }
 
 #[test]
-fn only_actions_offers_only_this_program_runs_and_only_egress_is_heard() {
-    let mut node = node();
+fn only_actions_offers_only_this_program_runs_and_only_compute_is_heard() {
+    let node = node();
     let signed = Origin::Signed(OWNER.to_vec());
     let offer = Op::Offer(Offer { check: 1 });
     let offered = node
@@ -762,279 +781,30 @@ fn only_actions_offers_only_this_program_runs_and_only_egress_is_heard() {
         )
         .unwrap_err();
     assert_eq!(unscheduled.code, code::UNAUTHORIZED);
-    let resumed = node
-        .chain
-        .submit(signed.clone(), PROGRAM, &Op::Resume { check: 1 })
-        .unwrap_err();
-    assert_eq!(resumed.code, code::UNAUTHORIZED);
     let event = Event {
         id: 1,
         seq: 0,
-        data: b"event: ended\ndata: {}".to_vec(),
+        data: compute::event("ended", "{}"),
     };
-    let heard = node
-        .chain
-        .submit(signed, PROGRAM, &Op::Heard(event))
-        .unwrap_err();
-    assert_eq!(heard.code, code::UNAUTHORIZED);
-    node.after(1_000);
-    assert!(node.idle());
-}
-
-#[test]
-fn a_run_no_machine_started_waits_and_the_sweep_it_books_asks_again() {
-    let mut node = node();
-    node.offer(1).unwrap();
-    node.after(2_000);
-    node.after(0);
-    let unstarted = json!({"error": "no machine answered"});
-    node.answer(500, 502, unstarted.clone());
-    assert!(
-        node.reports().is_empty(),
-        "a run not started is not the check's end"
-    );
-    assert_eq!(node.waiting(), [1]);
-    for _ in 1..DEFAULT_WAIT {
-        node.after(1_000);
-    }
-    assert!(node.idle(), "nothing tries again before the booked Sweep");
-    node.after(1_000);
-    node.after(0);
-    node.answer_to(500, "POST", "/v1/runs", 502, unstarted);
-    assert_eq!(
-        node.waiting(),
-        [1],
-        "still waiting, so another Sweep is booked"
-    );
-    for _ in 0..DEFAULT_WAIT {
-        node.after(1_000);
-    }
-    node.after(0);
-    node.answer_to(500, "POST", "/v1/runs", 201, run("duckpond-7"));
-    assert!(node.waiting().is_empty() && node.reports().is_empty());
-    assert_eq!(node.held(), [1]);
-}
-
-#[test]
-fn a_run_request_egress_let_expire_waits_and_the_sweep_it_books_asks_again() {
-    let mut node = node();
-    node.offer(1).unwrap();
-    node.after(2_000);
-    node.after(0);
-    assert_eq!(aimed(&node.pending()), sent("POST", "/v1/runs"));
-    node.outwait_a_silent_node();
-    assert!(
-        node.reports().is_empty(),
-        "a request egress did not carry is not the check's end"
-    );
-    assert_eq!(node.waiting(), [1]);
-    assert!(node.held().is_empty());
-    node.serve_again();
-    let mut blocks = 0;
-    while node.idle() {
-        node.after(1_000);
-        blocks += 1;
-        assert!(blocks <= DEFAULT_WAIT + 2, "the booked Sweep asks again");
-    }
-    node.answer_to(500, "POST", "/v1/runs", 201, run("duckpond-7"));
-    assert!(node.waiting().is_empty() && node.reports().is_empty());
-    assert_eq!(node.held(), [1]);
-}
-
-#[test]
-fn a_run_whose_wait_and_read_both_expire_is_waited_on_again_at_the_block_time_since_the_booking() {
-    let mut node = node();
-    waiting_on_its_run(&mut node);
-    for _ in 0..=DEFAULT_WAIT {
-        node.after(1_100);
-    }
-    assert!(node.reports().is_empty(), "{:?}", node.reports());
-    node.serve_again();
-    let mut blocks = 0;
-    while node.idle() {
-        node.after(1_000);
-        blocks += 1;
-        assert!(blocks <= DEFAULT_WAIT + 2, "the booked Resume waits again");
-    }
-    assert!(node.reports().is_empty(), "{:?}", node.reports());
-    assert_eq!(
-        aimed(&node.pending()),
-        sent("GET", "/v1/runs/duckpond-7/wait?every=32")
-    );
-}
-
-#[test]
-fn a_run_request_its_serving_node_failed_errs_the_check_as_no_blip() {
-    let mut node = node();
-    node.offer(1).unwrap();
-    node.after(2_000);
-    node.after(0);
-    node.after(500);
-    let made = node.pending();
-    assert_eq!(aimed(&made), sent("POST", "/v1/runs"));
-    node.node(&Egress::Answer {
-        id: made.id,
-        answer: Answer::Failed("connection refused".into()),
-    });
-    let reports = node.reports();
-    assert_eq!(reports.len(), 1, "{reports:?}");
-    assert_eq!(reports[0].1, State::Errored);
-    assert!(node.waiting().is_empty() && node.held().is_empty());
-}
-
-fn expire_wait_and_read_run(node: &mut Node) {
-    waiting_on_its_run(node);
-    node.outwait();
-}
-
-#[test]
-fn a_run_that_outlives_its_wait_is_read_and_waited_on_again_at_the_beat_its_blocks_measured() {
-    let mut node = node();
-    expire_wait_and_read_run(&mut node);
-    let running = json!({"event": "note", "data": {"line": "run duckpond-7 is running"}});
-    let read = node.answer(1_000, 200, running);
-    assert_eq!(read, sent("GET", "/v1/runs/duckpond-7"));
-    let again = node.pending();
-    assert_eq!(
-        aimed(&again),
-        sent("GET", "/v1/runs/duckpond-7/wait?every=32")
-    );
-    node.ended(&again, 0, end("passed", PASSED));
-    node.stopped("duckpond-7", "");
-    assert_eq!(node.reports(), passed());
-}
-
-#[test]
-fn a_run_that_ended_while_its_wait_was_broken_reports_how_it_ended() {
-    let mut node = node();
-    expire_wait_and_read_run(&mut node);
-    let line = "run duckpond-7 ended: exit code 2";
-    let ended = json!({"event": "ended", "data": end("failed", line)});
-    let read = node.answer(1_000, 200, ended);
-    assert_eq!(read, sent("GET", "/v1/runs/duckpond-7"));
-    node.stopped("duckpond-7", "");
-    let failed = vec![(1, State::Failed, line.to_owned(), Some(kept_log()))];
-    assert_eq!(node.reports(), failed);
-}
-
-#[test]
-fn a_run_its_machine_no_longer_holds_errs_the_check() {
-    let mut node = node();
-    expire_wait_and_read_run(&mut node);
-    let gone = json!({"error": "run duckpond-7 is not on this machine"});
-    node.answer(1_000, 404, gone);
-    node.stopped("duckpond-7", "");
-    let reports = node.reports();
-    assert_eq!(reports.len(), 1, "{reports:?}");
-    assert_eq!(reports[0].1, State::Errored);
-    assert!(
-        reports[0].2.contains("not on this machine"),
-        "{}",
-        reports[0].2
-    );
-}
-
-fn cut_off_by_an_update(node: &mut Node) -> RequestRow {
-    node.chain.seat::<Programs>(programs::PROGRAM);
-    listed(&node.chain, b"1");
-    let cut = waiting_on_its_run(node);
-    listed(&node.chain, b"2");
-    node.chain.cancel_parked(PROGRAM);
-    cut
-}
-
-fn taken_up_with_no_sweep(node: &mut Node, cut: &RequestRow) -> RequestRow {
-    node.after(2_000);
-    node.after(0);
-    let again: Vec<RequestRow> = node
-        .open()
-        .into_iter()
-        .filter(|row| row.id != cut.id)
-        .collect();
-    let [again] = again
-        .try_into()
-        .expect("one Resume took the run up, with no Sweep sent");
-    assert_eq!(
-        aimed(&again),
-        sent("GET", "/v1/runs/duckpond-7/wait?every=64")
-    );
-    again
-}
-
-#[test]
-fn a_run_an_update_cut_off_is_taken_up_by_a_sweep_and_reports_how_it_ended() {
-    let mut node = node();
-    node.chain.seat::<Programs>(programs::PROGRAM);
-    listed(&node.chain, b"1");
-    waiting_on_its_run(&mut node);
-    let [(1, before)]: [(u64, PodRow); 1] = node.pods().try_into().unwrap() else {
-        panic!("check 1's run is held");
-    };
-    assert!(
-        before.code.is_some(),
-        "the run names the code that started it"
-    );
-    listed(&node.chain, b"2");
-    node.chain.cancel_parked(PROGRAM);
-    node.outwait();
-    assert!(node.idle() && node.reports().is_empty());
-    node.sweep();
-    node.sweep();
-    node.after(2_000);
-    node.after(0);
-    let again = node.pending();
-    assert_eq!(
-        aimed(&again),
-        sent("GET", "/v1/runs/duckpond-7/wait?every=64"),
-        "one Resume, at the block the Sweep measured"
-    );
-    let [(1, after)]: [(u64, PodRow); 1] = node.pods().try_into().unwrap() else {
-        panic!("check 1's run is held");
-    };
-    assert!(after.code.is_some() && after.code != before.code);
-    node.ended(&again, 0, end("passed", PASSED));
-    node.stopped("duckpond-7", "");
-    assert_eq!(node.reports(), passed());
-    assert!(node.held().is_empty());
-}
-
-#[test]
-fn a_run_an_update_cut_off_is_taken_up_by_its_next_beat_with_no_sweep() {
-    let mut node = node();
-    let cut = cut_off_by_an_update(&mut node);
-    node.beat(&cut, 0, json!({"bytes": 3, "line": "ok"}));
-    let again = taken_up_with_no_sweep(&mut node, &cut);
-    node.ended(&cut, 1, end("passed", PASSED));
-    node.ended(&again, 0, end("passed", PASSED));
-    node.stopped("duckpond-7", "");
-    assert_eq!(node.reports(), passed());
-    assert!(node.held().is_empty());
-}
-
-#[test]
-fn a_run_that_ended_after_an_update_cut_off_its_frame_is_taken_up_by_its_end() {
-    let mut node = node();
-    let cut = cut_off_by_an_update(&mut node);
-    node.ended(&cut, 0, end("passed", PASSED));
-    let again = taken_up_with_no_sweep(&mut node, &cut);
-    node.ended(&again, 0, end("passed", PASSED));
-    node.stopped("duckpond-7", "");
-    assert_eq!(node.reports(), passed());
-    assert!(node.held().is_empty());
+    let heard = Op::Heard { check: 1, event };
+    let refused = node.chain.submit(signed, PROGRAM, &heard).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
 }
 
 #[test]
 fn a_rerun_stops_the_earlier_attempts_run_and_reports_it_superseded() {
     let mut node = node();
-    waiting_on_its_run(&mut node);
+    node.started(1);
+    let (first, _) = node.ask();
+    node.claim(first);
+    node.beat(first, 0, json!({"bytes": 9, "line": "compiling"}));
     let rerun = actions::Op::Rerun { check: 1 };
     let owner = Origin::Signed(OWNER.to_vec());
     node.chain.submit(owner, actions::PROGRAM, &rerun).unwrap();
     node.offer(AGAIN).unwrap();
     node.after(1_000);
     node.after(0);
-    node.stopped("duckpond-7", "");
-    node.answer_to(500, "POST", "/v1/runs", 201, run("duckpond-8"));
+    assert_eq!(node.cancelled(), [first]);
     let why = "superseded by check 3 (attempt 2)".to_owned();
     assert_eq!(
         node.reports(),
@@ -1042,7 +812,9 @@ fn a_rerun_stops_the_earlier_attempts_run_and_reports_it_superseded() {
         "a superseded check names where its log is kept"
     );
     assert_eq!(node.held(), [AGAIN]);
-    node.pending_to("GET", "/v1/runs/duckpond-8/wait?every=32");
+    let again = node.asked().into_iter().find(|(id, _)| *id != first);
+    let (_, again) = again.expect("the rerun asks a run of its own");
+    assert_eq!((again.deliver, again.every), (heard_as(AGAIN), 32_000));
 }
 
 #[test]
@@ -1050,29 +822,35 @@ fn a_sweep_stops_the_run_of_a_check_that_ended_and_leaves_a_live_run_alone() {
     let mut node = node();
     node.held_by_owner();
     node.concurrent(2).unwrap();
-    waiting_on_its_run(&mut node);
+    node.started(1);
+    let (first, _) = node.ask();
+    node.claim(first);
+    node.beat(first, 0, json!({"bytes": 9, "line": "compiling"}));
     node.offer(2).unwrap();
     node.after(1_000);
     node.after(0);
-    node.answer_to(500, "POST", "/v1/runs", 201, run("duckpond-8"));
-    node.pending_to("GET", "/v1/runs/duckpond-8/wait?every=32");
-    let report = actions::Op::Report {
-        check: 1,
-        state: State::Passed,
-        summary: "a person ran it".into(),
-        log: None,
-    };
-    let owner = Origin::Signed(OWNER.to_vec());
-    node.chain.submit(owner, actions::PROGRAM, &report).unwrap();
+    let second = first + 1;
+    node.claim(second);
+    node.beat(second, 0, json!({"bytes": 9, "line": "compiling"}));
+    node.report_by_hand(1);
     node.sweep();
-    node.stopped("duckpond-7", "");
+    assert_eq!(node.cancelled(), [first], "check 2's run is left alone");
     assert_eq!(node.held(), [2]);
-    let deletes = node
-        .open()
-        .iter()
-        .filter(|row| aimed(row).0 == "DELETE")
-        .count();
-    assert_eq!(deletes, 0, "check 2's run is left alone");
+}
+
+#[test]
+fn a_check_that_stops_running_before_its_run_is_claimed_has_that_run_stopped_at_its_first_event() {
+    let mut node = node();
+    node.started(1);
+    let (id, _) = node.ask();
+    node.report_by_hand(1);
+    node.sweep();
+    assert!(node.held().is_empty());
+    assert!(node.cancelled().is_empty(), "no event named its run yet");
+    node.claim(id);
+    node.beat(id, 0, json!({"bytes": 9, "line": "compiling"}));
+    assert_eq!(node.cancelled(), [id]);
+    assert_eq!(node.progress(1), None);
 }
 
 #[test]
@@ -1083,19 +861,16 @@ fn a_check_past_the_runners_concurrency_waits_for_one_of_its_runs_to_end() {
     node.offer(2).unwrap();
     node.after(2_000);
     node.after(0);
-    let made = node.pending();
-    assert_eq!(aimed(&made), sent("POST", "/v1/runs"), "one run, not two");
+    let (id, _) = node.ask();
     assert_eq!(node.waiting(), [2]);
-    node.answer(500, 201, run("duckpond-7"));
-    let wait = node.pending();
-    node.ended(&wait, 0, end("passed", PASSED));
-    node.stopped("duckpond-7", "");
+    node.claim(id);
+    node.ended(id, 0, end("passed", PASSED));
     node.after(1_000);
     node.after(0);
-    let next = node.pending();
+    let (next, run) = node.ask();
     assert_eq!(
-        aimed(&next),
-        sent("POST", "/v1/runs"),
+        (next, run.deliver),
+        (id + 1, heard_as(2)),
         "check 2 runs once the first run ends"
     );
     assert!(node.waiting().is_empty());
@@ -1108,12 +883,7 @@ fn a_check_past_the_runners_concurrency_waits_for_one_of_its_runs_to_end() {
     wide.offer(2).unwrap();
     wide.after(2_000);
     wide.after(0);
-    let posts = wide
-        .open()
-        .iter()
-        .filter(|row| aimed(row) == sent("POST", "/v1/runs"))
-        .count();
-    assert_eq!(posts, 2, "two runs at once");
+    assert_eq!(wide.asked().len(), 2, "two runs at once");
     let none = wide.concurrent(0).unwrap_err();
     assert_eq!(none.code, code::INVALID_INPUT);
 }
@@ -1150,42 +920,36 @@ fn only_the_vote_or_an_account_holding_the_name_sets_how_many_runs_it_holds() {
 #[test]
 fn a_check_that_needs_a_job_has_its_outputs_placed_under_needs_in_its_work_tree() {
     let mut node = node();
-    node.offer(NEEDY).unwrap();
-    node.after(2_000);
-    node.after(0);
-    let made = node.pending_to("POST", "/v1/runs");
-    let body = node.body(&made);
+    node.started(NEEDY);
     let blob = json!({"sha256": "ab".repeat(32)});
     let needed = json!({"path": "needs/build/dist/app.tar.gz", "blob": blob});
-    assert_eq!(body["inputs"][2], needed);
+    assert_eq!(node.body()["inputs"][2], needed);
 }
 
 #[test]
-fn a_needed_output_that_would_leave_its_folder_errs_the_check_and_starts_no_run() {
+fn a_needed_output_that_would_leave_its_folder_errs_the_check_and_asks_no_run() {
     let mut node = node();
-    node.offer(ASTRAY).unwrap();
-    node.after(2_000);
-    node.after(0);
-    node.after(1_000);
+    node.started(ASTRAY);
     let why = "check output \"../../etc/passwd\" of `build` would land outside needs/build";
     assert_eq!(
         node.reports(),
         [(ASTRAY, State::Errored, why.to_owned(), None)]
     );
-    assert!(node.idle());
+    assert!(node.asked().is_empty() && node.held().is_empty());
 }
 
 #[test]
 fn a_check_past_its_time_limit_is_stopped_and_fails_naming_the_limit_and_its_tail() {
     let mut node = node();
-    node.offer(LIMITED).unwrap();
-    node.after(2_000);
-    node.after(0);
-    node.answer(500, 201, run("duckpond-7"));
-    let wait = node.pending();
-    node.after(119_000);
-    node.beat(&wait, 0, json!({"bytes": 9, "line": "compiling"}));
-    node.stopped("duckpond-7", "compiling\nstill compiling");
+    node.started(LIMITED);
+    let (id, _) = node.ask();
+    node.claim(id);
+    node.after(120_000);
+    node.beat(id, 0, json!({"bytes": 9, "line": "compiling"}));
+    assert_eq!(node.cancelled(), [id]);
+    let mut stopped = end("cancelled", "run 1 ended: cancelled");
+    stopped["tail"] = json!("compiling\nstill compiling");
+    node.ended(id, 1, stopped);
     let reports = node.reports();
     assert_eq!(reports.len(), 1, "{reports:?}");
     let (check, state, summary, log) = &reports[0];
@@ -1198,19 +962,38 @@ fn a_check_past_its_time_limit_is_stopped_and_fails_naming_the_limit_and_its_tai
 }
 
 #[test]
+fn a_check_whose_run_waits_unclaimed_past_its_time_limit_fails_at_the_sweep() {
+    let mut node = node();
+    node.started(LIMITED);
+    let (id, _) = node.ask();
+    node.after(120_000);
+    node.sweep();
+    let why = "waited 120 s for a machine, past the job's time limit (timeout-minutes = 2)";
+    assert_eq!(
+        node.reports(),
+        [(LIMITED, State::Failed, why.to_owned(), None)]
+    );
+    assert!(node.held().is_empty());
+    node.claim(id);
+    node.beat(id, 0, json!({"bytes": 9, "line": "compiling"}));
+    assert_eq!(node.cancelled(), [id]);
+}
+
+#[test]
 fn each_beat_keeps_the_logs_size_and_last_line_until_the_check_ends() {
     let mut node = node();
-    let wait = waiting_on_its_run(&mut node);
+    node.started(1);
+    let (id, _) = node.ask();
+    node.claim(id);
     assert_eq!(node.progress(1), None);
-    node.beat(&wait, 0, json!({"bytes": 4096, "line": "Compiling app"}));
+    node.beat(id, 0, json!({"bytes": 4096, "line": "Compiling app"}));
     let read = node.progress(1).expect("a beat that reads the log is kept");
     let line = "Compiling app".to_owned();
     assert_eq!(read.log, LogRead::Read { bytes: 4096, line });
-    node.beat(&wait, 1, json!({"error": "No such file or directory"}));
+    node.beat(id, 1, json!({"error": "No such file or directory"}));
     let unread = node.progress(1).unwrap().log;
     assert_eq!(unread, LogRead::Unread("No such file or directory".into()));
-    node.ended(&wait, 2, end("passed", PASSED));
-    node.stopped("duckpond-7", "");
+    node.ended(id, 2, end("passed", PASSED));
     assert_eq!(node.reports(), passed());
     assert_eq!(node.progress(1), None, "an ended check keeps no progress");
 }

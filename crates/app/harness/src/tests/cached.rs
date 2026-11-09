@@ -23,7 +23,7 @@ fn codex_wired(world: &World) {
     configured_as(&world.chain, CONFIG, GPT, SERVICE, codex::PROVIDER);
 }
 
-fn sent_to_codex(chain: &MockChain, row: &RequestRow) -> Value {
+fn sent_to_codex(chain: &MockChain, row: &Called) -> Value {
     let asked: model_wire::Request =
         serde_json::from_value(body(chain, row)).expect("a model call is the harness wire");
     codex::body(&asked)
@@ -124,7 +124,7 @@ fn a_codex_conversations_calls_share_its_cache_key_and_each_opens_with_every_byt
 fn a_codex_call_preferring_the_account_that_answered_sends_that_accounts_sealed_reasoning_back() {
     let mut world = world();
     codex_wired(&world);
-    offered_on(&mut world, codex::PROVIDER, SERVICE, &["a"]);
+    offered_on(&mut world, SERVICE, &["a"]);
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
@@ -149,7 +149,7 @@ fn a_codex_call_preferring_the_account_that_answered_sends_that_accounts_sealed_
 fn a_codex_call_refitted_unpinned_sends_no_sealed_reasoning() {
     let mut world = world();
     codex_wired(&world);
-    offered_on(&mut world, codex::PROVIDER, SERVICE, &["a"]);
+    offered_on(&mut world, SERVICE, &["a"]);
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);

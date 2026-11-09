@@ -265,7 +265,7 @@ fn transcript_queries_do_not_wait_for_service_metadata() {
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     let before = cx.host().requests::<Query<harness::Harness>>().len();
-    cx.host().never::<Query<egress::Egress>>();
+    cx.host().never::<Query<model::Model>>();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     let asked = cx.host().requests::<Query<harness::Harness>>();

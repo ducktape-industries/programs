@@ -76,13 +76,12 @@ mod wire;
 mod woken;
 
 pub use ::program::{BlobId, Principal};
-pub use abi::role::egress::Event;
 pub use abi::role::identity::{AccountNumber, Standing};
 pub use attribution::Change;
 pub use config::{Config, Malformed, Pin, ServerTool, Thinking};
+pub use model::Event;
 pub use program::Harness;
 pub use reading::unescaped as result_text;
-pub use routes::model_spec;
 pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -175,7 +174,7 @@ mod op {
             after: Option<Vec<u8>>,
             limit: u64,
         },
-        #[tool_op(description = "Set every egress service, in order and each with the wire it speaks, that reaches a provider's models: an agent whose configuration names the provider (provider = \"anthropic\") is reached through them. The first account to set a provider's route owns it; after that its owner, or whom the owner lists.", example = examples::set_route)]
+        #[tool_op(description = "Set every name model keeps a provider's accounts under, in order and each with the wire it speaks, that reaches a provider's models: an agent whose configuration names the provider (provider = \"anthropic\") is reached through them. The first account to set a provider's route owns it; after that its owner, or whom the owner lists.", example = examples::set_route)]
         SetRoute {
             provider: String,
             services: Vec<RouteService>,
@@ -246,9 +245,9 @@ mod op {
             description = "Add the usage records saved before the usage stats began to those stats (`UsageStats`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once, and a record changed after it was counted moves its counts."
         )]
         FillUsageStats { limit: u64 },
-        #[tool_op(description = "Keep an egress service for the agents its owner manages (managed_only true), or open it to every agent again (false): through whatever route names it, an agent another account manages asks it no model and is told why. The service's owner in egress only.", example = examples::serve_managed)]
+        #[tool_op(description = "Keep a service (a provider model keeps accounts under) for the agents its holder manages (managed_only true), or open it to every agent again (false): through whatever route names it, an agent another account manages asks it no model and is told why. Its holder in model only.", example = examples::serve_managed)]
         ServeManaged { service: String, managed_only: bool },
-        #[tool_op(description = "Name the accounts, beside the agents its owner manages, that may ask a service its owner keeps (ServeManaged): an agent named, and every agent an account named manages. Replaces the list; an empty list names none. The service's owner in egress only.", example = examples::share_service)]
+        #[tool_op(description = "Name the accounts, beside the agents its holder manages, that may ask a service its holder keeps (ServeManaged): an agent named, and every agent an account named manages. Replaces the list; an empty list names none. Its holder in model only.", example = examples::share_service)]
         ShareService {
             service: String,
             accounts: Vec<AccountNumber>,
@@ -446,7 +445,8 @@ pub struct AgentSetup {
 
 // An agent as a list of agents draws it (`Query::Cards`): its setup with the system prompt left
 // out, its conversations counted, when one last moved, its newest and each open one asking, and
-// how many member nodes serve its model's service (`None` while its configuration names no model).
+// how many of its model's service's accounts model holds ready (`None` while its configuration
+// names no model).
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct AgentCard {
     pub setup: AgentSetup,
@@ -652,9 +652,6 @@ impl Body {
         match self {
             #[allow(deprecated)]
             Body::Light { .. } => false,
-            Body::Arrived {
-                tool, text, failed, ..
-            } if tools::ended_turn(tool, text, *failed) => false,
             _ => self.role() == Some(Role::User),
         }
     }
@@ -1381,7 +1378,7 @@ pub enum Query {
     Cards { page: PageRequest },
     #[ask(Reply::ProviderRoute(Option<ProviderRouteRow>))]
     #[reads(state::PROVIDER_ROUTES)]
-    #[tool_query(description = "A provider's route: the egress services, in order and each with its wire, that reach its models, and who owns it; or null.", example = examples::provider_route)]
+    #[tool_query(description = "A provider's route: the names model keeps its accounts under, in order and each with its wire, that reach its models, and who owns it; or null.", example = examples::provider_route)]
     ProviderRoute { provider: String },
     #[ask(Reply::ProviderRoutes(PageResponse<ProviderRouteRow>))]
     #[reads(state::PROVIDER_ROUTES)]
@@ -1565,8 +1562,8 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Placed(PageResponse<PlacedTurn>))]
-    #[reads(state::PLACED, state::THREADS, state::PICKS)]
-    #[tool_query(description = "The model calls placed now, a page at a time: each one's conversation, agent and place, and the service and account it went to; the account is null for a call that went unpinned, whose service picks it.", example = examples::placed)]
+    #[reads(state::PICKS, state::THREADS)]
+    #[tool_query(description = "The model calls open now, a page at a time: each one's conversation, agent and place, the provider it asked model and the account it named first; the account is null for a call that named none, which model gives the ready account used longest ago.", example = examples::placed)]
     Placed { page: PageRequest },
     #[ask(Reply::UsageHours(PageResponse<UsageHour>))]
     #[reads(usage::hours::BY_MODEL, usage::hours::PROVIDERS)]
@@ -1796,7 +1793,7 @@ pub fn heard_as(watch: u64) -> Vec<u8> {
     deliver
 }
 
-// what one of harness's own egress requests waits for, read back from the request alone: a
+// what one of harness's own model calls waits for, read back from its head and delivery alone: a
 // turn's streamed reply, a model's window, a thread's summary
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Awaited {
@@ -1806,15 +1803,12 @@ pub enum Awaited {
 }
 
 pub fn awaited(
-    request: &abi::role::egress::Request,
-    delivery: &abi::role::egress::Delivery,
+    head: &abi::role::egress::http::Head,
+    delivery: &model::Delivery,
 ) -> Option<Awaited> {
-    use abi::role::egress::{Delivery, Request};
-    match (request, delivery) {
-        (
-            Request::Http { head, .. },
-            Delivery::Events { deliver } | Delivery::Batches { deliver },
-        ) => {
+    use model::Delivery;
+    match delivery {
+        Delivery::Events { deliver } | Delivery::Batches { deliver } => {
             let bytes: [u8; 8] = deliver.get(1..)?.try_into().ok()?;
             let thread = u64::from_le_bytes(bytes);
             let expected = match delivery {
@@ -1826,8 +1820,7 @@ pub fn awaited(
             }
             wire::harness::awaited(head).or(Some(Awaited::Reply { thread }))
         }
-        (Request::Http { head, .. }, Delivery::Whole) => wire::awaited(head),
-        (Request::Relay { .. } | Request::Crosspond { .. }, _) => None,
+        Delivery::Whole => wire::awaited(head),
     }
 }
 
@@ -2297,7 +2290,7 @@ fn the_watch_prefix_decodes_as_heard() {
         data: b"event: alive".to_vec(),
     };
     assert_eq!(
-        abi::decode::<Op>(&event.payload(&heard_as(3))).unwrap(),
+        abi::decode::<Op>(&[heard_as(3), abi::encode(&event)].concat()).unwrap(),
         Op::Heard { watch: 3, event }
     );
 }
@@ -2310,7 +2303,7 @@ fn the_stream_prefix_decodes_as_streamed() {
         data: b"data: {}".to_vec(),
     };
     assert_eq!(
-        abi::decode::<Op>(&event.payload(&streamed_as(9))).unwrap(),
+        abi::decode::<Op>(&[streamed_as(9), abi::encode(&event)].concat()).unwrap(),
         Op::Streamed { thread: 9, event }
     );
 }

@@ -44,11 +44,11 @@ fn texts(messages: &[Value]) -> Vec<String> {
         .collect()
 }
 
-fn asked_for(chain: &MockChain, thread: u64) -> RequestRow {
-    let deliver = egress::Delivery::Batches {
+fn asked_for(chain: &MockChain, thread: u64) -> Called {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
-    assigned(chain, SERVICE)
+    called(chain)
         .into_iter()
         .find(|row| row.delivery == deliver)
         .expect("the thread's model call is open")
@@ -297,14 +297,14 @@ fn a_conversation_superseded_mid_answer_finishes_its_answer_then_closes() {
     let second = renewed(chain, ADA, &Op::NewThread { agent: world.agent }).unwrap();
     assert!(!thread_row(chain, first).closed, "its loop is still asking");
     world.mention("m2", "a fresh start");
-    assert_eq!(assigned(chain, SERVICE).len(), 2);
+    assert_eq!(called(chain).len(), 2);
     chain.at(3, 0);
     let late = reply(
         json!([{ "type": "text", "text": "Long answer." }]),
         "end_turn",
         10,
     );
-    answer(chain, asked_for(chain, first).id, Answer::Output(late));
+    answer(chain, &asked_for(chain, first), Answer::Output(late));
     let old = thread_row(chain, first);
     assert!(old.closed);
     assert!(matches!(
@@ -500,11 +500,7 @@ fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_a
     assert_eq!(current(chain, world.agent), Some(canonical));
     say_in(&world, "j-a", "a1", "list the root");
     say_in(&world, "j-b", "b1", "say hi");
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        2,
-        "both conversations ask at once"
-    );
+    assert_eq!(called(chain).len(), 2, "both conversations ask at once");
     let (to_a, to_b) = (asked_for(chain, a), asked_for(chain, b));
     let manual = provider_body(chain, &to_a)["system"][1]["text"]
         .as_str()
@@ -530,12 +526,12 @@ fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_a
     let call = tool_use("toolu_a", "files_list", json!({ "path": "/" }));
     answer(
         chain,
-        to_a.id,
+        &to_a,
         Answer::Output(reply(json!([call]), "tool_use", 10)),
     );
     answer(
         chain,
-        to_b.id,
+        &to_b,
         Answer::Output(reply(says("Hi."), "end_turn", 20)),
     );
     assert_eq!(calls(chain, a), ["toolu_a"]);
@@ -669,17 +665,13 @@ fn a_message_to_one_running_conversation_is_held_there_and_the_other_never_sees_
     chain.at(4, 0);
     answer(
         chain,
-        to_b.id,
+        &to_b,
         Answer::Output(reply(says("Done with b."), "end_turn", 10)),
     );
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "b has nothing more to ask"
-    );
+    assert_eq!(called(chain).len(), 1, "b has nothing more to ask");
     answer(
         chain,
-        to_a.id,
+        &to_a,
         Answer::Output(reply(says("On a."), "end_turn", 10)),
     );
     let next = asked_for(chain, a);
@@ -750,7 +742,7 @@ fn a_bound_conversation_never_becomes_the_canonical_one_after_a_swap() {
     say_in(&world, "j-a", "a1", "work");
     chain.at(4, 0);
     let done = reply(says("Done."), "end_turn", 10);
-    answer(chain, asked_for(chain, a).id, Answer::Output(done));
+    answer(chain, &asked_for(chain, a), Answer::Output(done));
     let row = thread_row(chain, a);
     assert_eq!((row.asking, row.closed), (Asking::Idle, false));
     assert!(row.last_height > thread_row(chain, canonical).last_height);
@@ -984,11 +976,7 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
         json!({ "ends": true, "channel": "j-b", "text": "note for b" }),
     );
     let handing = reply(json!([note]), "tool_use", 10);
-    answer(
-        chain,
-        asked_for(chain, canonical).id,
-        Answer::Output(handing),
-    );
+    answer(chain, &asked_for(chain, canonical), Answer::Output(handing));
     chain.at(5, 0);
     let_call_run(chain, "toolu_h");
     let (words, refused) = result_of(chain, canonical, "toolu_h");
@@ -1010,7 +998,7 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
         json!({ "ends": true, "channel": "general", "text": "note for all" }),
     );
     let both = reply(json!([mine, general]), "tool_use", 10);
-    answer(chain, asked_for(chain, a).id, Answer::Output(both));
+    answer(chain, &asked_for(chain, a), Answer::Output(both));
     chain.at(7, 0);
     let_call_run(chain, "toolu_m");
     let_call_run(chain, "toolu_g");
@@ -1117,12 +1105,12 @@ fn an_outsiders_renew_a_list_refuses_starts_no_turn() {
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
     let owner = ::program::Ownership::Owner;
     set_list(chain, ADA, PROGRAM, crate::thread_key(a), owner);
-    let asked = assigned(chain, SERVICE).len();
+    let asked = called(chain).len();
     let refused = renewed(chain, BO, &Op::Renew { thread: a }).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
     assert!(!thread_row(chain, a).closed);
     assert_eq!(open_at(&world, "chat/j-a"), [a]);
-    assert_eq!(assigned(chain, SERVICE).len(), asked, "no heir, no turn");
+    assert_eq!(called(chain).len(), asked, "no heir, no turn");
     renew_of(&world, a).unwrap();
     assert!(thread_row(chain, a).closed, "its manager may");
 }

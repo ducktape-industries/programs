@@ -21,11 +21,9 @@ borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
-# the checks it claims and reports, and the requests egress keeps for it
+# the checks it claims and reports, and the compute runs it asks for them
 actions = { path = "../actions" }
-# the merge queues, whose front's Preview a waiting check may be
-forge = { path = "../forge" }
-egress = { path = "../egress" }
+compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 serde_json = { workspace = true }
 # who holds this program's name, which decides SetConcurrent
 programs = { path = "../../system/programs" }

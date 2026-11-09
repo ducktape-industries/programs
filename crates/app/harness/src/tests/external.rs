@@ -164,7 +164,7 @@ fn an_agent_records_its_own_conversation_and_what_it_is_forming() {
     assert_eq!(row(&world, thread).asking, Asking::Idle);
     assert_eq!(tally(&world, thread).usage.input, 20);
     assert!(
-        assigned(&world.chain, SERVICE).is_empty(),
+        called(&world.chain).is_empty(),
         "harness asks no model for it"
     );
 }
@@ -300,7 +300,7 @@ fn harness_never_runs_or_adopts_an_agents_external_conversation() {
     let resume = Op::Resume { thread: outside };
     world.chain.submit(signed(ADA), PROGRAM, &resume).unwrap();
     assert!(
-        assigned(&world.chain, SERVICE).is_empty(),
+        called(&world.chain).is_empty(),
         "neither a recorded post nor Resume asks a model"
     );
     let reached = world.mention("m1", "hello");

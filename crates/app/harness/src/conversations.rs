@@ -267,7 +267,7 @@ pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         row.closed = true;
         crate::sessions::closed(ctx, &row);
         crate::extensions::settled(ctx, row.id)?;
-        crate::routes::released(ctx, row.id)?;
+        crate::routes::released(ctx, row.id);
         crate::unanswered::closing(ctx, id)?;
         crate::turns::let_go(ctx, &mut row)?;
         THREADS.put(ctx, &id, &row);
@@ -714,9 +714,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         }
     }
     crate::pictures::forked(ctx, from.id, row.id, &frames)?;
-    let inputs = frames
-        .iter()
-        .filter(|frame| crate::calls::input(ctx, from.id, &frame.body));
+    let inputs = frames.iter().filter(|frame| frame.body.input());
     let mut stops = frames.iter().filter_map(|frame| match &frame.body {
         Body::Turn { stop, .. } => Some(*stop),
         #[allow(deprecated)]

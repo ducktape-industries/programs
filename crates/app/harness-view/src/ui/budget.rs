@@ -1,21 +1,20 @@
-//! The model budget atop the agents: one row per model account, from its freshest read or its
-//! offer's newer beat, grouped by its provider in the order resources places calls (tier, then name), each with
-//! Pick's next choice, whether it is offered or resting at its stop, its calls, windows and stop.
+//! The model budget atop the agents: one row per model account, from its freshest read or as model
+//! holds it, grouped by its provider, each with whether model holds it ready, limited or spent, its
+//! calls in flight and its windows.
 use harness::{
     AccountBudget, BudgetFact, PlacedTurn, ProviderRouteRow, WHOLE_WINDOW, WindowOutlook,
 };
-use resources::{Choice, OfferState, OfferView, Reach};
+use model::Held;
 use view::design::{Ladder, space, text};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::{caption, fold, opened};
 use crate::Agents;
-use crate::read::{Budgeted, Next, Ranked};
+use crate::read::Budgeted;
 use crate::words::{
-    BUDGET_BACKUP, BUDGET_ORDER, BUDGET_STAYS, BUDGET_UNOFFERED, budget_calls, budget_name,
-    budget_next, budget_percent, budget_provider, budget_resets, budget_stop_label, budget_swapped,
-    budget_turns, budget_via,
+    BUDGET_ORDER, BUDGET_UNHELD, budget_calls, budget_name, budget_percent, budget_provider,
+    budget_resets, budget_swapped, budget_turns, budget_via, budget_window_label,
 };
 
 const PLACE: f32 = 24.;
@@ -42,11 +41,10 @@ pub(crate) fn level(used: u64) -> Level {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AccountState {
-    Next,
-    Resting,
     Ready,
-    Unoffered,
+    Limited,
     Spent,
+    Unheld,
 }
 
 pub(crate) fn ended(window: &WindowOutlook, now: u64) -> bool {
@@ -85,116 +83,40 @@ pub(crate) fn spent(row: &AccountBudget, now: u64) -> bool {
     window_spent || (refused && !renewed_since)
 }
 
-pub(crate) fn offer_of<'a>(offers: &'a [OfferView], row: &AccountBudget) -> Option<&'a OfferView> {
-    offers.iter().find(|view| {
-        let offered = &view.offer.offer;
-        let reached =
-            matches!(&offered.reach, Reach::Egress { service, .. } if *service == row.service);
-        reached && offered.name == row.account
+pub(crate) fn held_of<'a>(held: &'a [Held], row: &AccountBudget) -> Option<&'a Held> {
+    held.iter().find(|held| {
+        let account = &held.account;
+        account.provider == row.service && account.name == row.account
     })
 }
 
-pub(crate) fn resting(offer: Option<&OfferView>) -> bool {
-    offer.is_some_and(|view| matches!(view.offer.state, OfferState::Gone | OfferState::Draining))
-}
-
-pub(crate) fn tier_of(tiers: &[Ranked], offer: &OfferView) -> u32 {
-    let ranked = tiers.iter().find(|ranked| {
-        let provider = ranked.provider == offer.offer.provider;
-        provider && ranked.kind == offer.offer.offer.kind
-    });
-    ranked.map_or(0, |ranked| ranked.tier)
-}
-
-pub(crate) fn rank_of(offers: &[OfferView], tiers: &[Ranked], row: &AccountBudget) -> Option<u32> {
-    let serves = |view: &&OfferView| {
-        let reach = &view.offer.offer.reach;
-        view.admitted && matches!(reach, Reach::Egress { service, .. } if *service == row.service)
-    };
-    let offer = match offer_of(offers, row) {
-        Some(offer) => Some(offer).filter(|view| view.admitted),
-        None => offers.iter().find(serves),
-    };
-    offer.map(|offer| tier_of(tiers, offer))
+pub(crate) fn limited(held: Option<&Held>, now: u64) -> bool {
+    let until = held.and_then(|held| held.limited);
+    until.is_some_and(|until| until > now)
 }
 
 fn taken_first(state: AccountState) -> u8 {
     match state {
-        AccountState::Next => 0,
-        AccountState::Ready => 1,
-        AccountState::Resting => 2,
-        AccountState::Spent => 3,
-        AccountState::Unoffered => 4,
+        AccountState::Ready => 0,
+        AccountState::Limited => 1,
+        AccountState::Spent => 2,
+        AccountState::Unheld => 3,
     }
 }
 
-pub(crate) fn in_order(
-    members: &mut [&AccountBudget],
-    offers: &[OfferView],
-    tiers: &[Ranked],
-    next: &[Next],
-    now: u64,
-) {
+pub(crate) fn in_order(members: &mut [&AccountBudget], held: &[Held], now: u64) {
     members.sort_by_key(|row| {
-        let offer = offer_of(offers, row);
-        let tier = rank_of(offers, tiers, row);
-        let state = account_state(row, offer, picked(next, offer), now);
-        (
-            tier.is_none(),
-            tier,
-            taken_first(state),
-            row.account.clone(),
-        )
+        let state = account_state(row, held_of(held, row), now);
+        (taken_first(state), row.account.clone())
     });
 }
 
-pub(crate) fn stop_of(offers: &[OfferView], offer: &OfferView) -> Option<u64> {
-    let same = offers.iter().filter(|view| {
-        let provider = view.offer.provider == offer.offer.provider;
-        provider && view.offer.offer.kind == offer.offer.offer.kind
-    });
-    let stops = same.filter_map(|view| {
-        let beat = view.beat.as_ref()?;
-        let (_, stop) = beat.readings.iter().find(|(name, _)| name == "stop")?;
-        Some((beat.height, *stop))
-    });
-    stops
-        .max_by_key(|(height, _)| *height)
-        .map(|(_, stop)| stop)
-}
-
-fn held_to_the_stop(window: &str) -> bool {
-    matches!(window, "5h" | "7d")
-}
-
-pub(crate) fn taking(offer: Option<&OfferView>) -> bool {
-    offer.is_some_and(|view| view.admitted && view.offer.state == OfferState::Ready)
-}
-
-pub(crate) fn picked(next: &[Next], offer: Option<&OfferView>) -> bool {
-    let Some(offer) = offer else {
-        return false;
-    };
-    next.iter().any(|next| match &next.choice {
-        Some(Choice::Takes { offer: taken, .. }) => {
-            taken.provider == offer.offer.provider && taken.name == offer.offer.offer.name
-        }
-        _ => false,
-    })
-}
-
-pub(crate) fn account_state(
-    row: &AccountBudget,
-    offer: Option<&OfferView>,
-    next: bool,
-    now: u64,
-) -> AccountState {
-    match (next, resting(offer), spent(row, now), taking(offer)) {
-        (true, ..) => AccountState::Next,
-        (false, true, ..) => AccountState::Resting,
-        (false, false, true, _) => AccountState::Spent,
-        (false, false, false, true) => AccountState::Ready,
-        (false, false, false, false) => AccountState::Unoffered,
+pub(crate) fn account_state(row: &AccountBudget, held: Option<&Held>, now: u64) -> AccountState {
+    match (held.is_some(), limited(held, now), spent(row, now)) {
+        (_, true, _) => AccountState::Limited,
+        (_, false, true) => AccountState::Spent,
+        (true, false, false) => AccountState::Ready,
+        (false, false, false) => AccountState::Unheld,
     }
 }
 
@@ -334,8 +256,8 @@ fn widest(rows: &[&AccountBudget], rem: f32) -> Pixels {
 
 type Line<'a> = (usize, &'a AccountBudget, AccountState);
 
-fn unoffered(line: &Line) -> bool {
-    line.2 == AccountState::Unoffered
+fn unheld(line: &Line) -> bool {
+    line.2 == AccountState::Unheld
 }
 
 fn groups(
@@ -357,16 +279,10 @@ fn groups(
     let widest = widest(rows, view.rem);
     let found = grouped(rows, facts, &read.routes);
     let shown = found.into_iter().map(|(provider, mut members)| {
-        in_order(&mut members, &read.offers, &read.tiers, &read.next, now);
-        let ranked = members
-            .iter()
-            .any(|row| offer_of(&read.offers, row).is_some());
+        in_order(&mut members, &read.held, now);
+        let ranked = members.iter().any(|row| held_of(&read.held, row).is_some());
         let order = ranked.then(|| caption(BUDGET_ORDER, theme));
         let named = provider.as_deref().unwrap_or("other");
-        let next = read
-            .next
-            .iter()
-            .find(|next| Some(next.provider.as_str()) == provider.as_deref());
         let floating = unpinned(&read.placed, provider.as_deref(), &read.routes);
         let head = div()
             .id(SharedString::from(format!("budget-provider-{named}")))
@@ -382,47 +298,34 @@ fn groups(
                     .child(budget_provider(provider.as_deref())),
             )
             .child(caption(members.len().to_string(), theme));
-        let why = budget_next(next).map(|words| {
-            div()
-                .id(SharedString::from(format!("budget-next-{named}")))
-                .text_size(text::CAPTION)
-                .font_weight(FontWeight::MEDIUM)
-                .child(words)
-        });
-        let stays = why.is_some().then(|| caption(BUDGET_STAYS, theme));
         let away = budget_turns(&floating, "unpinned", name).map(|words| caption(words, theme));
         let lines: Vec<Line> = members
             .into_iter()
             .enumerate()
             .map(|(above, row)| {
-                let offer = offer_of(&read.offers, row);
-                let state = account_state(row, offer, picked(&read.next, offer), now);
+                let state = account_state(row, held_of(&read.held, row), now);
                 (above + 1, row, state)
             })
             .collect();
         let line = |(place, row, state): Line| {
-            let offer = offer_of(&read.offers, row);
             let turns = budget_turns(&placed_on(&read.placed, row), "in flight", name);
-            let tier = rank_of(&read.offers, &read.tiers, row);
             let shown = Shown {
                 fact: fact(facts, row),
                 state,
                 near: near_limit(row, now),
                 turns,
                 place,
-                backup: tier.is_some_and(|tier| tier > 0),
-                stop: offer.and_then(|offer| stop_of(&read.offers, offer)),
             };
             account(row, shown, now, theme, ladder)
         };
         let mut rows = Vec::new();
-        for run in lines.chunk_by(|a, b| unoffered(a) == unoffered(b)) {
-            let folded = ranked && unoffered(&run[0]);
-            let key = format!("budget-unoffered-{}", run[0].1.account);
+        for run in lines.chunk_by(|a, b| unheld(a) == unheld(b)) {
+            let folded = ranked && unheld(&run[0]);
+            let key = format!("budget-unheld-{}", run[0].1.account);
             let open = !folded || opened(view, &key, false);
             if folded {
                 let count = Some(run.len().to_string());
-                let label = caption(BUDGET_UNOFFERED, theme);
+                let label = caption(BUDGET_UNHELD, theme);
                 let head = fold(key, open, label, count, cx, theme, ladder);
                 rows.push(head.border_b_1().border_color(theme.border));
             }
@@ -434,21 +337,15 @@ fn groups(
             .flex()
             .flex_col()
             .when(!ladder.touch, |group| group.w_full().max_w(widest));
-        group
-            .child(head)
-            .children(order)
-            .children(why)
-            .children(stays)
-            .children(away)
-            .child(
-                div()
-                    .mt(space::XS)
-                    .flex()
-                    .flex_col()
-                    .border_t_1()
-                    .border_color(theme.border)
-                    .children(rows),
-            )
+        group.child(head).children(order).children(away).child(
+            div()
+                .mt(space::XS)
+                .flex()
+                .flex_col()
+                .border_t_1()
+                .border_color(theme.border)
+                .children(rows),
+        )
     });
     shown.collect()
 }
@@ -459,8 +356,6 @@ struct Shown<'a> {
     near: bool,
     turns: Option<String>,
     place: usize,
-    backup: bool,
-    stop: Option<u64>,
 }
 
 fn account(
@@ -492,8 +387,7 @@ fn account(
             shown
                 .turns
                 .map(|words| caption(words, theme).text_color(theme.foreground)),
-        )
-        .when(shown.backup, |who| who.child(caption(BUDGET_BACKUP, theme)));
+        );
     let place = div()
         .id(SharedString::from(format!("{key}-place")))
         .flex_none()
@@ -501,17 +395,11 @@ fn account(
         .text_size(text::CAPTION)
         .text_color(theme.muted)
         .child(shown.place.to_string());
-    let stop = shown.stop;
-    let windows =
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .gap(space::LG)
-            .children(ordered(row).into_iter().map(|window| {
-                let held = stop.filter(|_| held_to_the_stop(&window.name));
-                bar(&key, window, held, now, ladder, theme)
-            }));
+    let windows = div().flex_1().min_w_0().flex().gap(space::LG).children(
+        ordered(row)
+            .into_iter()
+            .map(|window| bar(&key, window, now, ladder, theme)),
+    );
     let marks = div()
         .flex()
         .flex_col()
@@ -568,11 +456,10 @@ fn account(
 
 fn badge(key: &str, state: AccountState, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let (label, foreground, background) = match state {
-        AccountState::Next => ("Next new", theme.primary_foreground, theme.primary),
-        AccountState::Resting => ("Resting", theme.warning, theme.warning_soft),
         AccountState::Ready => ("Ready", theme.success, theme.success_soft),
-        AccountState::Unoffered => ("Not offered", theme.muted, theme.surface_raised),
+        AccountState::Limited => ("Limited", theme.warning, theme.warning_soft),
         AccountState::Spent => ("Spent", theme.danger, theme.danger_soft),
+        AccountState::Unheld => ("Not held", theme.muted, theme.surface_raised),
     };
     design::badge(
         SharedString::from(format!("{key}-state")),
@@ -583,19 +470,12 @@ fn badge(key: &str, state: AccountState, theme: &Theme, ladder: &Ladder) -> Stat
     )
 }
 
-fn bar(
-    key: &str,
-    window: &WindowOutlook,
-    stop: Option<u64>,
-    now: u64,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> Div {
+fn bar(key: &str, window: &WindowOutlook, now: u64, ladder: &Ladder, theme: &Theme) -> Div {
     let used = shown_used(window, now);
     let full = used.min(WHOLE_WINDOW) as f32 / WHOLE_WINDOW as f32;
     let meter = design::meter(
         format!("{key}-{}", window.name),
-        budget_stop_label(&window.name, stop),
+        budget_window_label(&window.name),
         budget_percent(window, now),
         full,
         ladder,
@@ -606,10 +486,6 @@ fn bar(
         Level::Calm => meter.tone(design::Tone::Good),
         Level::Amber => meter.tone(design::Tone::Warning),
         Level::Red => meter.tone(design::Tone::Danger),
-    };
-    let meter = match stop {
-        Some(stop) => meter.stop(stop.min(100) as f32 / 100.),
-        None => meter,
     };
     div().flex_1().min_w_0().child(meter)
 }

@@ -6,7 +6,7 @@ use base64::Engine;
 use super::*;
 use crate::schema::tests::code_with;
 
-const LOCAL: &str = "harness-extension-local";
+const LOCAL: &str = "shell-host";
 
 const READ: &str = r#"name = "read"
 description = "Read a file on the computer."
@@ -16,7 +16,7 @@ path = { type = "string", description = "an absolute path" }
 offset = { type = "integer", description = "the first line", optional = true }
 
 [[step]]
-service = "harness-extension-local"
+service = "shell-host"
 target = "/v1/read"
 body = { path = "$path", offset = "$offset" }
 as = "read"
@@ -29,7 +29,7 @@ description = "Run a command on the computer."
 command = { type = "string", description = "the shell text" }
 
 [[step]]
-service = "harness-extension-local"
+service = "shell-host"
 target = "/v1/bash"
 body = { command = "$command" }
 stream = true
@@ -140,7 +140,7 @@ fn a_service_step_asks_as_the_agent_leaves_an_absent_optional_input_out_and_bind
                 json!({ "text": "3\tnothing" })
             }
         };
-        answer(chain, row.id, Answer::Output(response(200, out)));
+        answer(chain, &row, Answer::Output(response(200, out)));
     }
     assert_eq!(
         json_result(chain, thread, "r_all"),
@@ -170,20 +170,20 @@ fn a_refusal_reads_in_the_services_words_or_by_its_status_and_media_type() {
             "/off" => raw(530, "text/html; charset=UTF-8", b"<html>error 1033</html>"),
             _ => raw(502, "text/plain", b""),
         };
-        answer(chain, row.id, refused);
+        answer(chain, &row, refused);
     }
     let gone = refusal(chain, thread, "r_gone");
-    let said = "step 1 (service harness-extension-local): harness-extension-local answered 404: no file /nope";
+    let said = "step 1 (service shell-host): shell-host answered 404: no file /nope";
     assert!(
         gone.starts_with(code::NOT_FOUND) && gone.contains(said),
         "{gone}"
     );
     let off = refusal(chain, thread, "r_off");
-    let said = "harness-extension-local answered 530 with a text/html body, not JSON";
+    let said = "shell-host answered 530 with a text/html body, not JSON";
     assert!(off.contains(said) && !off.contains("<html>"), "{off}");
     let empty = refusal(chain, thread, "r_empty");
     assert!(
-        empty.contains("harness-extension-local answered 502 with no body"),
+        empty.contains("shell-host answered 502 with no body"),
         "{empty}"
     );
 }
@@ -227,7 +227,7 @@ fn a_streamed_step_answers_at_once_and_wakes_its_conversation_with_the_streams_e
     event(chain, &row, 2, ended);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("bash call b1 (harness-extension-local /v1/bash) ended: "),
+        woke.starts_with("bash call b1 (shell-host /v1/bash) ended: "),
         "{woke}"
     );
     assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
@@ -246,7 +246,7 @@ fn an_image_answer_is_kept_in_the_agents_home_and_shown_to_the_model_in_its_resu
     chain.at(5, 0);
     let [row]: [RequestRow; 1] = asked(chain).try_into().unwrap();
     let bytes = png(64, 48);
-    answer(chain, row.id, raw(200, "image/png", &bytes));
+    answer(chain, &row, raw(200, "image/png", &bytes));
     let seen = json_result(chain, thread, "i1");
     let path = format!("/home/Scout/seen/{thread}-i1-1.png");
     let read = &seen["read"];
@@ -304,17 +304,14 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
     let chain = &world.chain;
     let early = BASH.replace("name = \"bash\"", "name = \"early\"").replace(
         "stream = true\n",
-        "stream = true\n\n[[step]]\nservice = \"harness-extension-local\"\ntarget = \"/v1/after\"\n",
+        "stream = true\n\n[[step]]\nservice = \"shell-host\"\ntarget = \"/v1/after\"\n",
     );
     let aimless = READ
         .replace("name = \"read\"", "name = \"aimless\"")
         .replace("target = \"/v1/read\"\n", "");
     let reserved = READ
         .replace("name = \"read\"", "name = \"reserved\"")
-        .replace(
-            "service = \"harness-extension-local\"",
-            "service = \"http\"",
-        );
+        .replace("service = \"shell-host\"", "service = \"http\"");
     let verb = READ.replace("name = \"read\"", "name = \"verb\"").replace(
         "target = \"/v1/read\"",
         "method = \"FETCH\"\ntarget = \"/v1/read\"",
@@ -336,7 +333,7 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
         panic!("AgentTools answers AgentTools")
     };
     let said = [
-        "tool streamed: step 1 (service harness-extension-local): keep holds an HTTP answer",
+        "tool streamed: step 1 (service shell-host): keep holds an HTTP answer",
         "tool early: step 1: only the last step streams",
         "tool aimless: step 1: a service step names its target",
         "tool reserved: step 1: http is no egress service's name",
@@ -369,7 +366,7 @@ fn a_refused_stream_wakes_its_conversation_with_the_services_refusal() {
     event(chain, &row, 1, refused);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("bash call b1 (harness-extension-local /v1/bash) ended: {\"refused\":"),
+        woke.starts_with("bash call b1 (shell-host /v1/bash) ended: {\"refused\":"),
         "{woke}"
     );
     assert!(woke.contains("no shell") && woke.contains("500"), "{woke}");
@@ -418,7 +415,7 @@ fn an_image_a_rerun_brings_again_keeps_its_file_and_one_that_changed_is_written_
     let ([same_row], [new_row]) = (&same_rows[..], &new_rows[..]) else {
         panic!("one read of each: {same_rows:?} {new_rows:?}")
     };
-    answer(chain, same_row.id, raw(200, "image/png", &same));
+    answer(chain, &same_row, raw(200, "image/png", &same));
     let again = json_result(chain, thread, "i1");
     assert_eq!(
         again["read"]["snapshot"],
@@ -426,7 +423,7 @@ fn an_image_a_rerun_brings_again_keeps_its_file_and_one_that_changed_is_written_
         "the same bytes keep the file and commit nothing: {again}"
     );
     let newer = png(32, 16);
-    answer(chain, new_row.id, raw(200, "image/png", &newer));
+    answer(chain, &new_row, raw(200, "image/png", &newer));
     let changed = json_result(chain, thread, "i2");
     let snapshot = changed["read"]["snapshot"].as_str().unwrap();
     assert_ne!(snapshot, abi::hex(older.digest()), "{changed}");
@@ -548,7 +545,7 @@ path = { type = "string", description = "the file's path" }
 tag = { type = "string", description = "a query value" }
 
 [[step]]
-service = "harness-extension-local"
+service = "shell-host"
 method = "GET"
 target = "/v1/files$path?tag=$tag"
 as = "file"
@@ -595,10 +592,11 @@ fn a_lost_service_stream_says_what_it_ran_may_still_be_running_on_that_service()
     };
     chain.submit(signed(&NODE), egress::PROGRAM, &end).unwrap();
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let lost = "bash call b1 (harness-extension-local /v1/bash) lost its stream, which closed with status 200 \
+    let lost = "bash call b1 (shell-host /v1/bash) lost its stream, which closed with status 200 \
                 before its end event";
     assert!(woke.starts_with(lost), "{woke}");
-    let said = "what it ran may still be running on harness-extension-local, so check there before running it again";
+    let said =
+        "what it ran may still be running on shell-host, so check there before running it again";
     assert!(woke.contains(said), "{woke}");
     assert!(
         !woke.contains("build.sh") && !woke.contains("pod"),
@@ -694,7 +692,7 @@ fn a_service_steps_request_body_is_held_on_its_call_line_until_its_answer_comes_
     let [row]: [RequestRow; 1] = asked(chain).try_into().unwrap();
     assert_eq!(on_its_line(chain, thread, "h1"), Some(body_part(&row)));
     let out = json!({ "text": "1\tlocalhost" });
-    answer(chain, row.id, Answer::Output(response(200, out.clone())));
+    answer(chain, &row, Answer::Output(response(200, out.clone())));
     assert_eq!(json_result(chain, thread, "h1")["read"], out);
     assert_eq!(on_its_line(chain, thread, "h1"), None);
 }
@@ -739,7 +737,7 @@ fn a_note_on_a_stream_is_told_to_its_conversation_and_the_stream_goes_on_to_its_
     event(chain, &row, 0, &note);
     let noted = told(chain, thread);
     assert_eq!(noted.len(), 1, "{noted:?}");
-    let still = "bash call b1 (harness-extension-local /v1/bash) is still running and notes: ";
+    let still = "bash call b1 (shell-host /v1/bash) is still running and notes: ";
     assert!(
         noted[0].starts_with(still) && noted[0].contains(line),
         "{noted:?}"
@@ -748,7 +746,7 @@ fn a_note_on_a_stream_is_told_to_its_conversation_and_the_stream_goes_on_to_its_
     event(chain, &row, 1, "event: ended\ndata: {\"exit_code\": 0}");
     let woke = told(chain, thread);
     assert_eq!(woke.len(), 2, "{woke:?}");
-    let ended = "bash call b1 (harness-extension-local /v1/bash) ended: ";
+    let ended = "bash call b1 (shell-host /v1/bash) ended: ";
     assert!(woke[1].starts_with(ended), "{woke:?}");
     assert_eq!(on_its_line(chain, thread, "b1"), None);
 }
@@ -760,7 +758,7 @@ description = "Ask and keep the answer."
 to = { type = "string", description = "the folder" }
 
 [[step]]
-service = "harness-extension-local"
+service = "shell-host"
 method = "GET"
 target = "/v1/raw"
 keep = "$to/answer"
@@ -774,7 +772,7 @@ description = "Ask through egress and keep the answer."
 
 [[step]]
 op = "egress"
-body = { request = { request = { http = { service = "harness-extension-local", head = { method = "get", target = "/v1/raw", headers = [["accept", "*/*"]] }, body = [] } }, delivery = "whole" } }
+body = { request = { request = { http = { service = "shell-host", head = { method = "get", target = "/v1/raw", headers = [["accept", "*/*"]] }, body = [] } }, delivery = "whole" } }
 keep = "/home/Scout/kept/asked"
 as = "got"
 "#;
@@ -805,7 +803,7 @@ fn kept_whole(tool: &str, text: &str, input: Value, path: &str) {
     let [row]: [RequestRow; 1] = asked(chain).try_into().unwrap();
     assert_eq!(head_of(&row).method, http::Method::Get);
     let bytes = b"no such file\0\xff".to_vec();
-    answer(chain, row.id, raw(404, "text/plain", &bytes));
+    answer(chain, &row, raw(404, "text/plain", &bytes));
     let result = json_result(chain, thread, "k1");
     let got = &result["got"];
     let head = (&got["path"], &got["status"], &got["size"], &got["headers"]);
@@ -840,12 +838,12 @@ description = "Compose service calls without exposing intermediate replies."
 each = ["a", "b"]
 as = "item"
 [[step.do]]
-service = "harness-extension-local"
+service = "shell-host"
 target = "/first"
 body = { item = "$item" }
 as = "reply"
 [[step.do]]
-service = "harness-extension-local"
+service = "shell-host"
 target = "/second"
 body = { item = "$item", token = "$reply.token" }
 [returns]
@@ -874,7 +872,7 @@ text = "done"
         assert_eq!(body(chain, row), expected);
         answer(
             chain,
-            row.id,
+            &row,
             Answer::Output(response(200, json!({ "token": format!("{item}-token") }))),
         );
     }
@@ -883,4 +881,255 @@ text = "done"
         json_result(chain, thread, "c1"),
         json!({ "ok": true, "text": "done" })
     );
+}
+
+use ::workspace;
+
+const WORKSPACE_NODE: [u8; 32] = [5; 32];
+
+fn workspace_tools(node: &str) -> [(&'static str, String); 2] {
+    let read = format!(
+        "name = \"read\"\ndescription = \"Read a file on the computer.\"\n\n[input]\npath = {{ type = \"string\", description = \"a path\" }}\noffset = {{ type = \"integer\", description = \"the first line\", optional = true }}\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"read\"\nbody = {{ path = \"$path\", offset = \"$offset\" }}\nas = \"read\"\n"
+    );
+    let bash = format!(
+        "name = \"bash\"\ndescription = \"Run a command on the computer.\"\n\n[input]\ncommand = {{ type = \"string\", description = \"the shell text\" }}\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"bash\"\nbody = {{ command = \"$command\" }}\nstream = true\n"
+    );
+    [("read", read), ("bash", bash)]
+}
+
+fn workspaced(mut world: World) -> World {
+    world
+        .chain
+        .seat_awaiting::<workspace_chain::Workspace>(workspace::PROGRAM);
+    let chain = &world.chain;
+    let register = halo::Op::Register { owner: world.ada };
+    chain
+        .submit(signed(&WORKSPACE_NODE), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim {
+        node: WORKSPACE_NODE.to_vec(),
+    };
+    chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
+    let place = halo::Op::Place {
+        node: WORKSPACE_NODE.to_vec(),
+        program: workspace::PROGRAM.into(),
+        code: BlobId::Sha256([9; 32]),
+        grants: Vec::new(),
+        folder: None,
+    };
+    chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
+    let allow = workspace::Op::Allow {
+        node: WORKSPACE_NODE.to_vec(),
+        agents: vec![world.agent],
+    };
+    chain
+        .submit(signed(ADA), workspace::PROGRAM, &allow)
+        .unwrap();
+    for (name, text) in workspace_tools(&abi::hex(&WORKSPACE_NODE)) {
+        commit(chain, ADA, &format!("/home/Scout/tools/{name}.toml"), &text);
+    }
+    world
+}
+
+fn workspace_rows(chain: &MockChain) -> Vec<workspace::Row> {
+    let asked = workspace::Query::Pending {
+        node: WORKSPACE_NODE.to_vec(),
+        page: PageRequest::first(10),
+    };
+    let workspace::Reply::Pending(page) = chain.query(workspace::PROGRAM, &asked).unwrap() else {
+        panic!("Pending answers a page")
+    };
+    page.items
+}
+
+fn as_workspace(chain: &MockChain, op: &workspace::Op) {
+    chain
+        .submit(signed(&WORKSPACE_NODE), workspace::PROGRAM, op)
+        .unwrap();
+}
+
+#[test]
+fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "read it", Some(WINDOW));
+    turn(chain, 3, &[("r1", "read", json!({ "path": "/etc/hosts" }))]);
+    chain.at(5, 0);
+    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
+    assert_eq!(row.requester, harness());
+    assert_eq!(row.delivery, workspace::Delivery::Whole);
+    let call: workspace::Call = abi::decode(&row.ask).unwrap();
+    let read = workspace::Tool::Read {
+        path: "/etc/hosts".into(),
+        offset: None,
+        limit: None,
+        pages: None,
+    };
+    assert_eq!(
+        call,
+        workspace::Call {
+            tool: read,
+            every: None
+        }
+    );
+    let Answer::Output(output) = raw(200, "application/json", br#"{"text":"1\tlocalhost"}"#) else {
+        unreachable!()
+    };
+    let answer = workspace::Op::Answer {
+        id: row.id,
+        answer: workspace::Answer::Output(output),
+    };
+    as_workspace(chain, &answer);
+    assert_eq!(
+        json_result(chain, thread, "r1"),
+        json!({ "ok": true, "read": { "text": "1\tlocalhost" } })
+    );
+}
+
+#[test]
+fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_workspace_sends() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(
+        chain,
+        3,
+        &[("b1", "bash", json!({ "command": "cargo test" }))],
+    );
+    let streams = json_result(chain, thread, "b1");
+    assert_eq!(streams["streaming"], json!(true), "{streams}");
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
+    assert_eq!(
+        row.delivery,
+        workspace::Delivery::Events {
+            deliver: heard_as(1)
+        }
+    );
+    let call: workspace::Call = abi::decode(&row.ask).unwrap();
+    assert_eq!(call.every, Some(32));
+    chain.at(8, 4000);
+    let said = |seq: u64, data: &str| {
+        workspace::Op::Events(vec![workspace::Event {
+            id: row.id,
+            seq,
+            data: data.as_bytes().to_vec(),
+        }])
+    };
+    as_workspace(chain, &said(0, "event: alive\ndata: {\"id\":7}"));
+    assert!(told(chain, thread).is_empty(), "a heartbeat wakes no one");
+    let ended = "event: ended\ndata: {\"id\": 7, \"exit_code\": 0, \"stdout\": \"ok\"}";
+    as_workspace(chain, &said(1, ended));
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    assert!(
+        woke.starts_with("bash call b1 (workspace bash) ended: "),
+        "{woke}"
+    );
+    assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
+}
+
+const COMPUTE_NODE: [u8; 32] = [6; 32];
+
+fn computed(mut world: World) -> World {
+    world
+        .chain
+        .seat_awaiting::<compute_chain::Compute>(compute::PROGRAM);
+    let chain = &world.chain;
+    let register = halo::Op::Register { owner: world.ada };
+    chain
+        .submit(signed(&COMPUTE_NODE), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim {
+        node: COMPUTE_NODE.to_vec(),
+    };
+    chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
+    let place = halo::Op::Place {
+        node: COMPUTE_NODE.to_vec(),
+        program: compute::PROGRAM.into(),
+        code: BlobId::Sha256([9; 32]),
+        grants: Vec::new(),
+        folder: None,
+    };
+    chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
+    let offer = compute::Offer {
+        labels: vec!["host=a".into()],
+        reserved: false,
+        capacity: 1,
+        read: Vec::new(),
+        toolchains: Vec::new(),
+        connect: None,
+        cache_bound: None,
+    };
+    let offered = compute::Op::Offer {
+        node: COMPUTE_NODE.to_vec(),
+        offer: Some(offer),
+    };
+    chain
+        .submit(signed(ADA), compute::PROGRAM, &offered)
+        .unwrap();
+    let build = "name = \"build\"\ndescription = \"Run a build.\"\n\n[input]\ncommand = { type = \"array\", description = \"the command\" }\n\n[[step]]\ncompute = { labels = [\"host=a\"] }\nbody = { command = \"$command\", keep = { to = \"/shared/runs/1\" } }\n";
+    commit(chain, ADA, "/home/Scout/tools/build.toml", build);
+    world
+}
+
+fn as_compute(chain: &MockChain, op: &compute::Op) {
+    chain
+        .submit(signed(&COMPUTE_NODE), compute::PROGRAM, op)
+        .unwrap();
+}
+
+#[test]
+fn a_compute_step_queues_a_paced_run_as_the_agent_and_wakes_with_its_notes_and_end() {
+    let world = computed(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(chain, 3, &[("c1", "build", json!({ "command": ["true"] }))]);
+    let streams = json_result(chain, thread, "c1");
+    assert_eq!(streams["streaming"], json!(true), "{streams}");
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    let query = compute_chain::Query::Run { id: 1 };
+    let compute_chain::Reply::Run(Some(compute_chain::State::Queued(queued))) =
+        chain.query(compute::PROGRAM, &query).unwrap()
+    else {
+        panic!("the run is queued")
+    };
+    assert_eq!(queued.requester, harness());
+    let run: compute::Run = abi::decode(&queued.ask).unwrap();
+    assert_eq!(run.account, world.agent);
+    assert_eq!(run.want.labels, ["host=a"]);
+    assert_eq!(run.every, 32_000);
+    assert_eq!(run.keep, "/shared/runs/1");
+    let body: serde_json::Value = serde_json::from_slice(&run.body).unwrap();
+    assert_eq!(body["command"], json!(["true"]));
+    as_compute(chain, &compute::Op::Claim { id: 1 });
+    chain.at(8, 4000);
+    let note = compute::Event {
+        id: 1,
+        seq: 0,
+        data: compute::event("note", r#"{"line":"run 1 is running"}"#),
+    };
+    as_compute(chain, &compute::Op::Events(vec![note]));
+    let kept = compute::Kept {
+        outcome: compute::Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: "ok".into(),
+        changes: Vec::new(),
+        outputs: Vec::new(),
+    };
+    let sent = compute::Op::Kept {
+        id: 1,
+        events: 1,
+        kept,
+    };
+    as_compute(chain, &sent);
+    let woke = told(chain, thread);
+    let noted = woke.iter().any(|line| line.contains("run 1 is running"));
+    assert!(noted, "{woke:?}");
+    let ended = (woke.iter()).any(|line| line.starts_with("build call c1 (compute run) ended: "));
+    assert!(ended, "{woke:?}");
 }

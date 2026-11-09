@@ -1,0 +1,105 @@
+//! The accounts added to this node and not taken yet: each opened by the host for this placement,
+//! kept in the `accounts` secret and said Ready, or Failed with why; an account the chain no longer
+//! holds on this node leaves the secret, its refreshed grant with it.
+use contract::{Op, Sealed, State};
+use program::{Ctx, Error};
+
+use crate::accounts::{self, ACCOUNTS, Account, Auth};
+use crate::hosted;
+
+pub(crate) fn merged(mut kept: Vec<Account>, taken: Account) -> Vec<Account> {
+    kept.retain(|account| (&account.service, &account.name) != (&taken.service, &taken.name));
+    kept.push(taken);
+    kept
+}
+
+pub(crate) fn reconciled(
+    kept: Vec<Account>,
+    on_node: &[(String, String)],
+) -> (Vec<Account>, Vec<Account>) {
+    kept.into_iter().partition(|account| {
+        let key = (account.service.clone(), account.name.clone());
+        on_node.contains(&key)
+    })
+}
+
+pub(crate) fn checked(sealed: &Sealed, opened: &[u8]) -> Result<Account, String> {
+    let account: Account = serde_json::from_slice(opened)
+        .map_err(|error| format!("the sealed account is not an account: {error}"))?;
+    let named = (&account.service, &account.name) == (&sealed.provider, &sealed.name);
+    match named {
+        true => Ok(account),
+        false => Err(format!(
+            "the sealed account is {} {}, not {} {}",
+            account.service, account.name, sealed.provider, sealed.name
+        )),
+    }
+}
+
+async fn opened(ctx: &Ctx, sealed: &Sealed) -> Result<Account, String> {
+    let value = hosted::opened(ctx, sealed.sealed.clone())
+        .await
+        .map_err(|error| error.message)?;
+    checked(sealed, &value)
+}
+
+async fn forgotten(ctx: &Ctx, account: &Account) -> Result<(), Error> {
+    match account.auth {
+        Auth::Grant(_) => {
+            hosted::keep(ctx, &accounts::grant_secret(&account.name), Vec::new()).await
+        }
+        Auth::None | Auth::Key { .. } => Ok(()),
+    }
+}
+
+pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
+    let node = node.to_vec();
+    let asked = model::WAITING.rows_of(ctx, model::PROGRAM, model::WAITING.prefix_of(&node))?;
+    let mut waiting = Vec::with_capacity(asked.len());
+    for (_, key) in asked {
+        let Some(kept) = model::ACCOUNTS.row_of(ctx, model::PROGRAM, &key)? else {
+            continue;
+        };
+        let sealed = model::SEALED.row_of(ctx, model::PROGRAM, &key)?;
+        waiting.push(Sealed {
+            provider: key.0,
+            name: key.1,
+            owner: kept.owner(),
+            sealed: sealed.unwrap_or_default(),
+        });
+    }
+    let on_node: Vec<(String, String)> = model::ON_NODE
+        .rows_of(ctx, model::PROGRAM, model::ON_NODE.prefix_of(&node))?
+        .into_iter()
+        .map(|(_, key)| key)
+        .collect();
+    let kept = accounts::kept(ctx).await?;
+    let (mut now, gone) = reconciled(kept.clone(), &on_node);
+    for account in &gone {
+        forgotten(ctx, account).await?;
+    }
+    let mut said = Vec::new();
+    for sealed in waiting {
+        let state = match opened(ctx, &sealed).await {
+            Ok(account) => {
+                forgotten(ctx, &account).await?;
+                now = merged(now, account);
+                State::Ready
+            }
+            Err(why) => State::Failed(why),
+        };
+        said.push(Op::Account {
+            provider: sealed.provider,
+            name: sealed.name,
+            state,
+        });
+    }
+    if now != kept {
+        let text = serde_json::to_vec_pretty(&now).unwrap_or_default();
+        hosted::keep(ctx, ACCOUNTS, text).await?;
+    }
+    for op in &said {
+        hosted::submit(ctx, op).await?;
+    }
+    Ok(())
+}

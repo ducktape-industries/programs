@@ -276,18 +276,15 @@ fn services(
             let roster = view.roster.ready();
             let picked = &view.route_draft.services;
             let rows = offers.iter().map(|offer| {
-                let name = offer.row.name.clone();
+                let name = offer.name.clone();
                 let place = picked.iter().position(|(service, _)| *service == name);
-                let owner = roster.map_or_else(
-                    || offer.row.owner.to_string(),
-                    |roster| roster.party(&offer.row.owner),
-                );
+                let owner = crate::words::holder_words(offer.holder, roster);
                 let (now, tone) = serving_words(offer.serving, theme);
                 let below = match place {
                     Some(place) => {
-                        format!("{} · owner {owner}", place_words(place, picked[place].1))
+                        format!("{} · held by {owner}", place_words(place, picked[place].1))
                     }
-                    None => format!("owner {owner}"),
+                    None => format!("held by {owner}"),
                 };
                 crate::ui::pick(format!("service-{name}"), place.is_some(), theme, ladder)
                     .on_click(pressing(Press::Service(name.clone()), cx))
@@ -319,7 +316,7 @@ fn services(
                 .children(rows)
                 .when(offers.is_empty(), |list| {
                     list.child(design::quiet(
-                        "No service is registered: an account registers one in egress, and assigns the nodes that serve it.",
+                        "Model holds no account yet: a node's owner says in model which of a provider's accounts the node holds.",
                         theme,
                     ))
                 })

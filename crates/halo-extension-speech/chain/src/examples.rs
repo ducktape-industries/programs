@@ -1,0 +1,152 @@
+//! A working value of each speech op and query, as `#[tool_op]` and `#[tool_query]` name them: what
+//! an agent edits rather than build one from the schema.
+use crate::{Asked, Endpoint, Op, Query, SEALED};
+
+const SESSION: &str = "talk-1";
+const RING: &str = "callback-1";
+const ROOM: &str = "dm-17-18";
+const PERSON: u64 = 18;
+const AGENT: u64 = 17;
+const NODE: [u8; 32] = [7; 32];
+
+fn sealed() -> Vec<u8> {
+    [SEALED, b"..."].concat()
+}
+
+fn endpoint() -> Endpoint {
+    Endpoint {
+        url: "https://api.openai.com/v1/live/sessions".into(),
+        sealed: sealed(),
+    }
+}
+
+pub(crate) fn open() -> Op {
+    Op::Open {
+        session: SESSION.into(),
+        room: ROOM.into(),
+        with: AGENT,
+        node: NODE.to_vec(),
+        offer: sealed(),
+        to: vec![9; crate::RECIPIENT],
+        answers: None,
+    }
+}
+
+pub(crate) fn serve() -> Op {
+    Op::Serve {
+        node: NODE.to_vec(),
+        endpoint: Some(endpoint()),
+    }
+}
+
+pub(crate) fn relay() -> Op {
+    Op::Relay {
+        node: NODE.to_vec(),
+        asked: Asked {
+            id: SESSION.into(),
+            setup: r#"{"model":"gpt-live-1"}"#.into(),
+            offer: sealed(),
+            to: vec![9; crate::RECIPIENT],
+            endpoint: endpoint(),
+        },
+    }
+}
+
+pub(crate) fn answer() -> Op {
+    Op::Answer {
+        id: 1,
+        answer: halo_queue::Answer::Failed("the service could not be reached".into()),
+    }
+}
+
+pub(crate) fn lapse() -> Op {
+    Op::Lapse { id: 1 }
+}
+
+pub(crate) fn serving() -> Query {
+    Query::Serving {
+        page: crate::PageRequest::first(8),
+    }
+}
+
+pub(crate) fn pending() -> Query {
+    Query::Pending {
+        node: NODE.to_vec(),
+        page: crate::PageRequest::first(8),
+    }
+}
+
+pub(crate) fn close() -> Op {
+    Op::Close {
+        session: SESSION.into(),
+    }
+}
+
+pub(crate) fn ring() -> Op {
+    Op::Ring {
+        ring: RING.into(),
+        to: PERSON,
+        room: ROOM.into(),
+        reason: "The release you asked about is out".into(),
+    }
+}
+
+pub(crate) fn decline() -> Op {
+    Op::Decline { ring: RING.into() }
+}
+
+pub(crate) fn set_setup() -> Op {
+    Op::SetSetup {
+        setup:
+            r#"{"model":"gpt-live-1","instructions":"Be brief.","delegation":{"type":"client"}}"#
+                .into(),
+    }
+}
+
+pub(crate) fn expire() -> Op {
+    Op::Expire { ring: RING.into() }
+}
+
+pub(crate) fn bill() -> Op {
+    Op::Bill {
+        session: SESSION.into(),
+        seconds: 134,
+    }
+}
+
+pub(crate) fn set_budget() -> Op {
+    Op::SetBudget { cents: Some(1000) }
+}
+
+pub(crate) fn set_openers() -> Op {
+    Op::SetOpeners {
+        accounts: vec![PERSON],
+    }
+}
+
+pub(crate) fn openers() -> Query {
+    Query::Openers
+}
+
+pub(crate) fn spending() -> Query {
+    Query::Spending
+}
+
+pub(crate) fn session() -> Query {
+    Query::Session { id: SESSION.into() }
+}
+
+pub(crate) fn ring_of() -> Query {
+    Query::Ring { id: RING.into() }
+}
+
+pub(crate) fn ringing() -> Query {
+    Query::Ringing {
+        account: PERSON,
+        page: crate::PageRequest::first(8),
+    }
+}
+
+pub(crate) fn setup() -> Query {
+    Query::Setup
+}

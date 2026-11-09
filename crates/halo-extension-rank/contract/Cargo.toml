@@ -1,0 +1,13 @@
+[package]
+name = "halo-extension-rank-contract"
+version.workspace = true
+edition.workspace = true
+
+# What a program asks the rank extension, the rankers a node offers and what its placement answers.
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+halo-queue = { path = "../../lib/halo-queue" }
+# `#[derive(Described)]`: each op and query told to agents with an example
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

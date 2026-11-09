@@ -420,7 +420,7 @@ fn egress_round_trips() {
         },
     });
     egress.query(&egress::Query::Services { page: first() });
-    egress.reply(&egress::Reply::Serving(vec![vec![1; 32]]));
+    egress.reply(&egress::Reply::Sender(Some(7)));
     egress.shapes();
 }
 

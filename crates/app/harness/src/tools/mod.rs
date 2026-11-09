@@ -29,7 +29,6 @@ pub(crate) fn noted(ctx: &QueryCtx, tool: &str, input: &Value) -> Option<String>
 use ::program::{
     BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, unexpected_reply,
 };
-use abi::role::egress;
 use abi::role::identity::AccountNumber;
 use serde::de::DeserializeOwned;
 
@@ -80,7 +79,7 @@ pub(crate) enum Run {
         then: Following,
     },
     Paced {
-        request: egress::Request,
+        request: crate::state::Streamed,
         body: Option<String>,
         about: String,
     },
@@ -454,31 +453,3 @@ pub(crate) fn unexpected(program: &str, asked: &str, reply: &impl std::fmt::Debu
 
 #[cfg(test)]
 mod tests;
-
-pub(crate) fn ends_turn(tool: &str, input: &Value) -> bool {
-    if tool == <wait::For as Tool>::NAME {
-        return true;
-    }
-    if tool == <gather::Gather as Tool>::NAME {
-        return serde_json::from_value::<gather::Args>(input.clone())
-            .ok()
-            .is_some_and(|args| {
-                args.calls
-                    .iter()
-                    .any(|call| ends_turn(&call.tool, &call.input))
-            });
-    }
-    false
-}
-
-pub(crate) fn ended_turn(tool: &str, text: &str, failed: bool) -> bool {
-    if tool == <wait::For as Tool>::NAME {
-        return !failed;
-    }
-    if tool == <gather::Gather as Tool>::NAME {
-        return serde_json::from_str::<Value>(text)
-            .ok()
-            .is_some_and(|value| value["ends_turn"] == true);
-    }
-    false
-}

@@ -51,7 +51,7 @@ fn retryable_summary(answered: Answer) {
     let (request, _) = open_request(chain);
     let failed_at = request.made + 1;
     chain.at(failed_at, 0);
-    answer(chain, request.id, answered);
+    answer(chain, &request, answered);
     let waiting = thread_row(chain, thread);
     assert_eq!(
         waiting.seen, before.seen,
@@ -61,10 +61,7 @@ fn retryable_summary(answered: Answer) {
     assert_eq!(waiting.summary, before.summary);
     assert_eq!(waiting.compact_before, before.compact_before);
     assert!(errors(&world).is_empty(), "transient failure is not final");
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "retry is not immediate"
-    );
+    assert!(called(chain).is_empty(), "retry is not immediate");
     chain.at(failed_at + 2, 0);
     let (retry, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
@@ -122,13 +119,13 @@ fn an_expired_summary_reports_once_instead_of_backing_off_and_retrying() {
     assert_eq!(failed.compact_before, before.compact_before);
     assert_eq!(failed.held, 0);
     assert_eq!(failed.seen, failed.last_input);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     let failures = errors(&world);
     assert_eq!(failures.len(), 1, "the failed compaction is visible");
     assert_eq!((failures[0].thread, failures[0].count), (thread, 1));
     chain.at(request.made + 2 * egress::DEFAULT_WAIT + 1, 0);
     assert_eq!(errors(&world), failures);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -144,13 +141,11 @@ fn a_cut_summary_stream_reports_once_without_committing_its_terminal() {
     chain
         .submit(
             signed(&NODE),
-            egress::PROGRAM,
-            &egress::Op::EndStream {
+            model::PROGRAM,
+            &model::Op::End {
                 id: request.id,
                 events: 1,
-                end: egress::StreamEnd::Cut {
-                    reason: "upstream disconnected".into(),
-                },
+                end: model::End::Cut("upstream disconnected".into()),
             },
         )
         .unwrap();
@@ -163,7 +158,7 @@ fn a_cut_summary_stream_reports_once_without_committing_its_terminal() {
     assert_eq!(stopped.seen, stopped.last_input);
     assert_eq!(errors(&world).len(), 1);
     chain.at(request.made + 3, 0);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert_eq!(errors(&world).len(), 1);
 }
 
@@ -172,11 +167,11 @@ fn a_summary_asks_for_event_delivery_so_progress_refreshes_its_wait() {
     let world = world();
     compacting(&world);
     let (request, _) = open_request(&world.chain);
-    assert!(matches!(request.delivery, egress::Delivery::Events { .. }));
+    assert!(matches!(request.delivery, model::Delivery::Events { .. }));
 }
 
-fn event(chain: &MockChain, request: &RequestRow, seq: u64, data: Vec<u8>) {
-    let event = egress::Event {
+fn event(chain: &MockChain, request: &Called, seq: u64, data: Vec<u8>) {
+    let event = model::Event {
         id: request.id,
         seq,
         data,
@@ -184,24 +179,25 @@ fn event(chain: &MockChain, request: &RequestRow, seq: u64, data: Vec<u8>) {
     chain
         .submit(
             signed(&NODE),
-            egress::PROGRAM,
-            &egress::Op::Events(vec![event]),
+            model::PROGRAM,
+            &model::Op::Events(vec![event]),
         )
         .unwrap();
 }
 
-fn finish(chain: &MockChain, request: &RequestRow, events: u64) {
+fn finish(chain: &MockChain, request: &Called, events: u64) {
     chain
         .submit(
             signed(&NODE),
-            egress::PROGRAM,
-            &egress::Op::EndStream {
+            model::PROGRAM,
+            &model::Op::End {
                 id: request.id,
                 events,
-                end: egress::StreamEnd::Complete {
+                end: model::End::Complete(abi::encode(&http::Response {
                     status: 200,
                     headers: vec![("content-type".into(), "text/event-stream".into())],
-                },
+                    body: Vec::new(),
+                })),
             },
         )
         .unwrap();
@@ -269,14 +265,14 @@ fn a_gap_in_a_summary_stream_is_a_final_error_without_a_partial_summary() {
     event(chain, &request, 0, b": progress\n\n".to_vec());
     let gapped = Op::Streamed {
         thread,
-        event: egress::Event {
+        event: model::Event {
             id: request.id,
             seq: 2,
             data: summary("must not commit"),
         },
     };
     chain
-        .submit(Origin::Program(egress::PROGRAM.into()), PROGRAM, &gapped)
+        .submit(Origin::Program(model::PROGRAM.into()), PROGRAM, &gapped)
         .unwrap();
     event(chain, &request, 1, b": missing event\n\n".to_vec());
     event(chain, &request, 2, summary("must not commit"));
@@ -285,7 +281,7 @@ fn a_gap_in_a_summary_stream_is_a_final_error_without_a_partial_summary() {
     assert_eq!((after.summary, after.base), (before.summary, before.base));
     assert_eq!(after.asking, Asking::Idle);
     assert_eq!(errors(&world).len(), 1);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -324,7 +320,7 @@ fn a_completed_stream_without_a_summary_reports_instead_of_retrying() {
     finish(chain, &request, 1);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(errors(&world).len(), 1);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -356,7 +352,7 @@ fn real_summary_overflow_still_backs_off_and_exhaustion_reports_once() {
     refused_as_too_long(chain);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(errors(&world).len(), 1);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -379,7 +375,7 @@ fn a_failed_summary_stream_is_visible_and_a_later_input_can_try_again() {
     finish(chain, &request, 1);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(errors(&world).len(), 1);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     world.mention("retry", "try again now");
     let (next, _) = open_request(chain);
     chain.at(next.made + 1, 0);

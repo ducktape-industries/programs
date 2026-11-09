@@ -1,0 +1,99 @@
+//! What two networks' relays say on a `crosspond/relay` stream: each ask and its answer, framed
+//! as a big-endian u32 length and the borsh bytes, at most a block's bytes.
+use abi::role::crosspond::{Link, Op};
+use abi::role::halo::StreamId;
+use abi::{BLOCK_BYTES, Refusal};
+use borsh::{BorshDeserialize, BorshSerialize};
+use program::{Ctx, Error};
+
+use crate::hosted;
+
+const LENGTH: usize = 4;
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum Ask {
+    Link,
+    Outbound,
+    Land(Box<Op>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum Told {
+    Link(Option<Link>),
+    Outbound(Vec<u64>),
+    Landed(Result<(), Refusal>),
+}
+
+pub fn framed<T: BorshSerialize>(value: &T) -> Vec<u8> {
+    let body = abi::encode(value);
+    let length = u32::try_from(body.len()).unwrap_or(u32::MAX);
+    [length.to_be_bytes().as_slice(), &body].concat()
+}
+
+#[derive(Default)]
+pub struct Frames {
+    buffered: Vec<u8>,
+}
+
+impl Frames {
+    pub fn push(&mut self, bytes: &[u8]) {
+        self.buffered.extend_from_slice(bytes);
+    }
+
+    pub fn next<T: BorshDeserialize>(&mut self) -> Result<Option<T>, Error> {
+        let Some(head) = self.buffered.get(..LENGTH) else {
+            return Ok(None);
+        };
+        let length = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let past_a_block = length > BLOCK_BYTES;
+        if past_a_block {
+            return Err(program::invalid(format!(
+                "a crosspond frame of {length} bytes is past a block's"
+            )));
+        }
+        let Some(body) = self.buffered.get(LENGTH..LENGTH + length) else {
+            return Ok(None);
+        };
+        let value = abi::decode(body).map_err(program::kernel::error_from)?;
+        self.buffered.drain(..LENGTH + length);
+        Ok(Some(value))
+    }
+}
+
+pub struct Stream {
+    pub id: StreamId,
+    frames: Frames,
+}
+
+impl Stream {
+    pub fn new(id: StreamId) -> Stream {
+        Stream {
+            id,
+            frames: Frames::default(),
+        }
+    }
+
+    pub async fn send<T: BorshSerialize>(&self, ctx: &Ctx, value: &T) -> Result<(), Error> {
+        hosted::write(ctx, self.id, framed(value)).await
+    }
+
+    pub async fn next<T: BorshDeserialize>(&mut self, ctx: &Ctx) -> Result<Option<T>, Error> {
+        loop {
+            if let Some(value) = self.frames.next()? {
+                return Ok(Some(value));
+            }
+            let bytes = hosted::read(ctx, self.id).await?;
+            if bytes.is_empty() {
+                return Ok(None);
+            }
+            self.frames.push(&bytes);
+        }
+    }
+
+    pub async fn ask(&mut self, ctx: &Ctx, ask: &Ask) -> Result<Told, Error> {
+        self.send(ctx, ask).await?;
+        self.next(ctx)
+            .await?
+            .ok_or_else(|| program::wrong_state("the other network's relay closed the stream"))
+    }
+}

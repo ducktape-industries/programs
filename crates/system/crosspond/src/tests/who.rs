@@ -1,6 +1,6 @@
 use super::*;
 
-fn votes() -> [Op; 4] {
+fn votes() -> [Op; 5] {
     [
         Op::Open {
             network: THERE,
@@ -20,6 +20,13 @@ fn votes() -> [Op; 4] {
         Op::Port {
             role: PORT.into(),
             from: vec![THERE],
+        },
+        Op::Relays {
+            network: THERE,
+            relays: vec![Relay {
+                key: vec![5; 32],
+                at: "relay.there:9100".into(),
+            }],
         },
     ]
 }

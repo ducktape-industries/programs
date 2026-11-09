@@ -678,7 +678,11 @@ mod tests {
         assert_eq!(order(base), None);
         assert_eq!(order(&format!("{base}\n2\nlater")), Some(2));
         for unreadable in ["0", "2.0", "02", "-2", " 2"] {
-            assert_eq!(order(&format!("{base}\n{unreadable}")), None, "{unreadable}");
+            assert_eq!(
+                order(&format!("{base}\n{unreadable}")),
+                None,
+                "{unreadable}"
+            );
         }
         let manifest = Manifest::parse(&format!("{base}\n2")).unwrap();
         assert_eq!(height(&format!("{base}\n2")), Some(780));

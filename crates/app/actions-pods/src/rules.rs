@@ -1,51 +1,44 @@
-//! A check run on a compute machine: booked when actions offers it, run the block after, the run
-//! started, then the check claimed, the run's end heard as a stream, its outputs recorded, the check
-//! reported and the run let go. No room, or a run not started, leaves the check queued for `Sweep`.
+//! A check run on a compute machine: booked when actions offers it, run the block after, claimed,
+//! and asked of compute as one run whose events `heard` takes alone: it keeps the run's progress,
+//! stops a run whose check no longer runs or ran past its limit, and finishes the check at its end.
 use ::program::{
-    BlobId, Cause, Ctx, Error, HashKind, ProgramId, QueryCtx, code, decoded, invalid, unauthorized,
-    unexpected_reply, wrong_state,
+    BlobId, Cause, Ctx, Error, QueryCtx, code, decoded, invalid, unauthorized, unexpected_reply,
+    wrong_state,
 };
-use abi::role::egress::{DEFAULT_WAIT, Delivery, Event, Op as Egress, Request, http};
-use abi::role::programs as role;
 use actions::{CheckRow, Output, PageRequest, State};
-use borsh::{BorshDeserialize, BorshSerialize};
 use serde_json::{Value, json};
 use store::{Item, Map, Set};
 
-use crate::{Config, LogRead, Op, PROGRAM, PodRow, Progress, RunRow, SERVICE};
+use crate::{Config, Event, LogRead, Op, PROGRAM, PodRow, Progress, RunRow};
 
 pub(crate) const OFFERED: Map<u64, u64> = Map::new("o/");
-pub(crate) const ENDED: Map<String, Vec<u8>> = Map::new("e/");
-pub(crate) const RUNS: Map<u64, RunRow> = Map::new("r/");
-pub(crate) const PODS: Map<u64, PodRow> = Map::new("p/");
+pub(crate) const RUNS: Map<u64, RunRow> = Map::new("runs/");
+pub(crate) const PODS: Map<u64, PodRow> = Map::new("held/");
 pub(crate) const WAITING: Set<u64> = Set::new("w/");
-pub(crate) const MAKING: Set<u64> = Set::new("m/");
 pub(crate) const CONCURRENT: Item<u64> = Item::new("concurrent");
-pub(crate) const ADOPTING: Map<u64, Adopting> = Map::new("a/");
 pub(crate) const SWEEP_AT: Item<u64> = Item::new("sweep-at");
 pub(crate) const STARTED: Map<u64, u64> = Map::new("started/");
 pub(crate) const PROGRESS: Map<u64, Progress> = Map::new("progress/");
-pub(crate) const WAITED: Map<u64, RunRow> = Map::new("waited/");
-pub(crate) const FINISHING: Map<u64, Option<BlobId>> = Map::new("finishing/");
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub(crate) struct Adopting {
-    from: u64,
-    at: u64,
-    time: u64,
-}
 
 struct Ending {
     state: State,
     summary: String,
     log: Option<String>,
-    tail: bool,
 }
 
-enum Made {
-    Pod(String),
-    Unmade,
-    Refused(String),
+impl Ending {
+    fn errored(summary: String) -> Ending {
+        Ending {
+            state: State::Errored,
+            summary,
+            log: None,
+        }
+    }
+}
+
+struct Asked {
+    op: compute::Op,
+    every: u64,
 }
 
 pub(crate) async fn offered(ctx: Ctx, check: u64) -> Result<(), Error> {
@@ -92,52 +85,30 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
         retry_waiting_next_block(&ctx).await;
         return Ok(());
     }
-    let mut kept = RunRow {
-        check,
-        block_ms: ctx.env().time.saturating_sub(offered),
-        ..RunRow::default()
-    };
+    let block_ms = ctx.env().time.saturating_sub(offered);
     settle(&ctx).await?;
     let taken = runs_held(&ctx, &row);
     let free = concurrent(&ctx)?.saturating_sub(taken);
     let ahead = waiting_ahead_of(&ctx, &row)?;
-    let must_wait = ahead.len() as u64 >= free;
-    if must_wait {
+    if ahead.len() as u64 >= free {
         WAITING.insert(&ctx, &check);
         let unbooked = ahead.iter().any(|older| !OFFERED.has(&ctx, older));
-        let room_idles = free > 0 && unbooked;
-        if room_idles {
+        if free > 0 && unbooked {
             book_sweep(&ctx).await;
         }
         return Ok(());
     }
-    let made_at = ctx.env().time;
-    MAKING.insert(&ctx, &check);
-    let made = create_run(&ctx, &row).await;
-    MAKING.remove(&ctx, &check);
-    let pod = match made {
-        Made::Pod(pod) => pod,
-        Made::Unmade => {
-            WAITING.insert(&ctx, &check);
-            book_sweep(&ctx).await;
-            return Ok(());
-        }
-        Made::Refused(why) => {
+    let asked = match asked_run(&ctx, &row, block_ms) {
+        Ok(asked) => asked,
+        Err(why) => {
             report(&ctx, check, Ending::errored(why)).await;
             retry_waiting_next_block(&ctx).await;
             return Ok(());
         }
     };
-    kept.trip_ms = ctx.env().time.saturating_sub(made_at);
-    kept.pod = Some(pod.clone());
-    let held = PodRow {
-        pod: pod.clone(),
-        code: code_at_current_height(&ctx),
-    };
-    PODS.put(&ctx, &check, &held);
+    PODS.put(&ctx, &check, &PodRow { run: None });
     let claim = actions::Op::Claim { check };
     if let Err(refused) = ctx.call_raw(actions::PROGRAM, abi::encode(&claim)).await {
-        delete(&ctx, &pod).await;
         PODS.remove(&ctx, &check);
         if refused.code != code::WRONG_STATE {
             let why = format!("the claim was refused: {}", refused.message);
@@ -147,14 +118,43 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
         return Ok(());
     }
     STARTED.put(&ctx, &check, &ctx.env().time);
+    let kept = RunRow {
+        check,
+        run: None,
+        block_ms,
+        every: asked.every,
+    };
+    RUNS.put(&ctx, &check, &kept);
     if supersede_earlier_attempts(&ctx, &row).await {
         retry_waiting_next_block(&ctx).await;
     }
-    let Some(ending) = wait_for_pod_and_copy_outputs(&ctx, &row, &pod, &mut kept).await else {
-        return Ok(());
-    };
-    finish_pod_and_retry_waiting(&ctx, check, &pod, kept, ending).await;
+    let ran = ctx.call_raw(compute::PROGRAM, abi::encode(&asked.op)).await;
+    if let Err(refused) = ran
+        && PODS.has(&ctx, &check)
+    {
+        let why = format!("its run ended unheard: {}", refused.message);
+        finish(&ctx, check, Ending::errored(why)).await;
+    }
     Ok(())
+}
+
+fn asked_run(ctx: &QueryCtx, check: &CheckRow, block_ms: u64) -> Result<Asked, String> {
+    let needed = needed(ctx, check.id)?;
+    let body = serde_json::to_vec(&run_body(check, needed)).map_err(|error| error.to_string())?;
+    let want = config(ctx)
+        .map_err(|refused| refused.message)?
+        .want_for(&check.job.runs_on);
+    let every = alive_every(block_ms)?;
+    let op = compute::Op::Run {
+        body,
+        want,
+        every: every.saturating_mul(1000),
+        keep: kept_at(ctx, check),
+        deliver: crate::heard_as(check.id),
+        wait: None,
+        unclaimed: None,
+    };
+    Ok(Asked { op, every })
 }
 
 pub(crate) fn concurrent(ctx: &QueryCtx) -> Result<u64, Error> {
@@ -190,10 +190,10 @@ pub(crate) async fn register(ctx: Ctx) -> Result<(), Error> {
 }
 
 pub(crate) async fn set_concurrent(ctx: Ctx, most: u64) -> Result<(), Error> {
-    ::programs::by_the_vote_or_the_names_holder(&ctx, "sets how many pods it holds at once")?;
+    ::programs::by_the_vote_or_the_names_holder(&ctx, "sets how many runs it holds at once")?;
     if most == 0 {
         return Err(invalid(
-            "a runner holds at least one pod at once, or it runs no check",
+            "a runner holds at least one run at once, or it runs no check",
         ));
     }
     CONCURRENT.put(&ctx, &most);
@@ -219,7 +219,6 @@ fn waiting_ahead_of(ctx: &Ctx, check: &CheckRow) -> Result<Vec<u64>, Error> {
 }
 
 fn runs_held(ctx: &QueryCtx, check: &CheckRow) -> u64 {
-    let making = MAKING.all(ctx).map(|making| making.len()).unwrap_or(0);
     let held = PODS
         .all(ctx)
         .unwrap_or_default()
@@ -231,7 +230,7 @@ fn runs_held(ctx: &QueryCtx, check: &CheckRow) -> u64 {
             }
             Err(_) => true,
         });
-    (making + held.count()) as u64
+    held.count() as u64
 }
 
 async fn book_sweep(ctx: &Ctx) {
@@ -240,7 +239,7 @@ async fn book_sweep(ctx: &Ctx) {
     if booked.is_some_and(|at| at > height) {
         return;
     }
-    let at = height.saturating_add(DEFAULT_WAIT);
+    let at = height.saturating_add(compute::DEFAULT_WAIT);
     let own = ctx.env().program.clone();
     if ctx.schedule(at, own, &Op::Sweep).await.is_ok() {
         SWEEP_AT.put(ctx, &at);
@@ -265,10 +264,9 @@ pub(crate) async fn sweep(ctx: Ctx) -> Result<(), Error> {
 }
 
 async fn settle(ctx: &Ctx) -> Result<(), Error> {
-    let now = code_at_current_height(ctx);
     let mut freed = false;
     for (check, held) in PODS.all(ctx)? {
-        freed |= swept(ctx, check, &held, now).await;
+        freed |= swept(ctx, check, &held).await;
     }
     if freed {
         room_changed(ctx).await;
@@ -276,15 +274,29 @@ async fn settle(ctx: &Ctx) -> Result<(), Error> {
     Ok(())
 }
 
-async fn swept(ctx: &Ctx, check: u64, held: &PodRow, now: Option<BlobId>) -> bool {
+async fn swept(ctx: &Ctx, check: u64, held: &PodRow) -> bool {
     let Ok(found) = check_row(ctx, check) else {
         return false;
     };
     if found.state != State::Running {
-        FINISHING.put(ctx, &check, &now);
-        delete(ctx, &held.pod).await;
-        let_go(ctx, check, &held.pod);
-        ADOPTING.remove(ctx, &check);
+        stop(ctx, held).await;
+        let_go(ctx, check);
+        return true;
+    }
+    if held.run.is_none()
+        && let Some((minutes, ran)) = overdue(ctx, check)
+    {
+        let summary = format!(
+            "waited {} s for a machine, past the job's time limit (timeout-minutes = {minutes})",
+            ran / 1000
+        );
+        let ending = Ending {
+            state: State::Failed,
+            summary,
+            log: None,
+        };
+        let_go(ctx, check);
+        report(ctx, check, ending).await;
         return true;
     }
     let newest = checks_of_commit(ctx, &found)
@@ -292,78 +304,13 @@ async fn swept(ctx: &Ctx, check: u64, held: &PodRow, now: Option<BlobId>) -> boo
         .into_iter()
         .filter(|other| same_job(other, &found))
         .max_by_key(|other| other.attempt);
-    if let Some(newest) = newest.filter(|newest| newest.attempt > found.attempt) {
-        retire_superseded_check(ctx, &found, held, &newest).await;
-        return true;
-    }
-    take_up_if_cut_off(ctx, check, held, now).await;
-    false
-}
-
-async fn take_up_if_cut_off(ctx: &Ctx, check: u64, held: &PodRow, now: Option<BlobId>) {
-    let cut_off = matches!((held.code, now), (Some(then), Some(now)) if then != now);
-    let booked = ADOPTING
-        .get(ctx, &check)
-        .ok()
-        .flatten()
-        .is_some_and(|adopting| adopting.at > ctx.env().height);
-    if cut_off && !booked {
-        adopt(ctx, check).await;
-    }
-}
-
-async fn adopt(ctx: &Ctx, check: u64) {
-    let own = ctx.env().program.clone();
-    let (from, time) = (ctx.env().height, ctx.env().time);
-    let at = from + 1;
-    if ctx.schedule(at, own, &Op::Resume { check }).await.is_ok() {
-        ADOPTING.put(ctx, &check, &Adopting { from, at, time });
-    }
-}
-
-// egress carried neither the pod's wait nor its read (no node serving the service, or both
-// expiring): the pod is likely still there, so its wait is taken up again a whole egress wait
-// later, as an update's cut-off run is, rather than the check reported errored. Resume measures
-// the block time over the blocks since the booking.
-async fn wait_again_after_an_egress_wait(ctx: &Ctx, check: u64) {
-    FINISHING.remove(ctx, &check);
-    let own = ctx.env().program.clone();
-    let (from, time) = (ctx.env().height, ctx.env().time);
-    let at = from.saturating_add(DEFAULT_WAIT);
-    if ctx.schedule(at, own, &Op::Resume { check }).await.is_ok() {
-        ADOPTING.put(ctx, &check, &Adopting { from, at, time });
-    }
-}
-
-pub(crate) async fn resume(ctx: Ctx, check: u64) -> Result<(), Error> {
-    scheduled_by_self(&ctx)?;
-    let Some(adopting) = ADOPTING.get(&ctx, &check)? else {
-        return Ok(());
-    };
-    ADOPTING.remove(&ctx, &check);
-    let Some(mut held) = PODS.get(&ctx, &check)? else {
-        return Ok(());
-    };
-    held.code = code_at_current_height(&ctx);
-    PODS.put(&ctx, &check, &held);
-    let mut kept = RunRow {
-        check,
-        pod: Some(held.pod.clone()),
-        block_ms: ctx.env().time.saturating_sub(adopting.time)
-            / ctx.env().height.saturating_sub(adopting.from).max(1),
-        ..RunRow::default()
-    };
-    let ending = match check_row(&ctx, check) {
-        Ok(found) => wait_for_pod_and_copy_outputs(&ctx, &found, &held.pod, &mut kept).await,
-        Err(refused) => {
-            took_the_finish(&ctx, check, &held.pod).then(|| Ending::errored(refused.message))
+    match newest.filter(|newest| newest.attempt > found.attempt) {
+        Some(newest) => {
+            retire_superseded_check(ctx, &found, held, &newest).await;
+            true
         }
-    };
-    let Some(ending) = ending else {
-        return Ok(());
-    };
-    finish_pod_and_retry_waiting(&ctx, check, &held.pod, kept, ending).await;
-    Ok(())
+        None => false,
+    }
 }
 
 async fn supersede_earlier_attempts(ctx: &Ctx, by: &CheckRow) -> bool {
@@ -383,18 +330,15 @@ async fn supersede_earlier_attempts(ctx: &Ctx, by: &CheckRow) -> bool {
 }
 
 async fn retire_superseded_check(ctx: &Ctx, check: &CheckRow, held: &PodRow, by: &CheckRow) {
-    FINISHING.put(ctx, &check.id, &code_at_current_height(ctx));
-    delete(ctx, &held.pod).await;
+    stop(ctx, held).await;
     let log = Some(log_at(ctx, check));
-    let_go(ctx, check.id, &held.pod);
-    ADOPTING.remove(ctx, &check.id);
+    let_go(ctx, check.id);
     if check.state == State::Running {
         let why = format!("superseded by check {} (attempt {})", by.id, by.attempt);
         let superseded = Ending {
             state: State::Superseded,
             summary: why,
             log,
-            tail: false,
         };
         report(ctx, check.id, superseded).await;
     }
@@ -404,53 +348,16 @@ fn same_job(one: &CheckRow, other: &CheckRow) -> bool {
     one.run == other.run && one.job.id == other.job.id
 }
 
-async fn finish_pod_and_retry_waiting(
-    ctx: &Ctx,
-    check: u64,
-    pod: &str,
-    kept: RunRow,
-    mut ending: Ending,
-) {
-    let stopped = stop(ctx, pod).await;
-    if ending.tail {
-        let tail = match stopped {
-            Ok(tail) => format!("the log ends:\n{tail}"),
-            Err(why) => format!("the log's last lines were not read: {why}"),
-        };
-        ending.summary.push_str(&format!("; {tail}"));
-    }
-    let_go(ctx, check, pod);
-    RUNS.put(ctx, &check, &kept);
+async fn finish(ctx: &Ctx, check: u64, ending: Ending) {
+    let_go(ctx, check);
     report(ctx, check, ending).await;
     room_changed(ctx).await;
 }
 
-fn let_go(ctx: &Ctx, check: u64, pod: &str) {
+fn let_go(ctx: &Ctx, check: u64) {
     PODS.remove(ctx, &check);
     STARTED.remove(ctx, &check);
     PROGRESS.remove(ctx, &check);
-    WAITED.remove(ctx, &check);
-    FINISHING.remove(ctx, &check);
-    ENDED.remove(ctx, &pod.to_owned());
-}
-
-fn took_the_finish(ctx: &Ctx, check: u64, pod: &str) -> bool {
-    let now = code_at_current_height(ctx);
-    let holds_the_pod = PODS
-        .get(ctx, &check)
-        .ok()
-        .flatten()
-        .is_some_and(|held| held.pod == pod);
-    let finished_by_running_code = FINISHING
-        .get(ctx, &check)
-        .ok()
-        .flatten()
-        .is_some_and(|by| by == now);
-    let free = holds_the_pod && !finished_by_running_code;
-    if free {
-        FINISHING.put(ctx, &check, &now);
-    }
-    free
 }
 
 async fn room_changed(ctx: &Ctx) {
@@ -477,50 +384,15 @@ async fn retry_waiting_next_block(ctx: &Ctx) {
     }
 }
 
-async fn delete(ctx: &Ctx, run: &str) {
-    let _ = stop(ctx, run).await;
-}
-
-async fn stop(ctx: &Ctx, run: &str) -> Result<String, String> {
-    let target = format!("/v1/runs/{run}");
-    let asked = ask(
-        ctx,
-        http::Method::Delete,
-        target,
-        Vec::new(),
-        Delivery::Whole,
-    );
-    let answer = asked.await.map_err(|refused| refused.message)?;
-    if !(200..300).contains(&answer.status) {
-        return Err(refusal("the run's stop", &answer));
+async fn stop(ctx: &Ctx, held: &PodRow) {
+    if let Some(id) = held.run {
+        stop_run(ctx, id).await;
     }
-    let said: Value = serde_json::from_slice(&answer.body).map_err(|error| error.to_string())?;
-    Ok(said["tail"].as_str().unwrap_or_default().to_owned())
 }
 
-fn code_at_current_height(ctx: &QueryCtx) -> Option<BlobId> {
-    let programs = ctx.env().role(abi::role::PROGRAMS).ok()?.clone();
-    let asked = role::Query::At(ctx.env().height);
-    let entries = match ctx.query(programs, &asked).ok()? {
-        role::Reply::Programs(entries) => entries,
-        _ => return None,
-    };
-    let own = &ctx.env().program;
-    entries
-        .into_iter()
-        .find(|entry| entry.program == *own)
-        .map(|entry| entry.code)
-}
-
-impl Ending {
-    fn errored(summary: String) -> Ending {
-        Ending {
-            state: State::Errored,
-            summary,
-            log: None,
-            tail: false,
-        }
-    }
+async fn stop_run(ctx: &Ctx, id: u64) {
+    let cancel = compute::Op::Cancel { id };
+    let _ = ctx.call_raw(compute::PROGRAM, abi::encode(&cancel)).await;
 }
 
 fn check_row(ctx: &QueryCtx, id: u64) -> Result<CheckRow, Error> {
@@ -544,146 +416,24 @@ fn checks_of_commit(ctx: &QueryCtx, check: &CheckRow) -> Result<Vec<CheckRow>, E
     }
 }
 
-async fn create_run(ctx: &Ctx, check: &CheckRow) -> Made {
-    let needed = match needed(ctx, check.id) {
-        Ok(needed) => needed,
-        Err(why) => return Made::Refused(why),
+async fn ended(ctx: &Ctx, check: u64, ended: &Value) -> Ending {
+    let row = match check_row(ctx, check) {
+        Ok(row) => row,
+        Err(refused) => return Ending::errored(refused.message),
     };
-    let body = run_body(ctx, check, needed);
-    let bytes = match serde_json::to_vec(&body) {
-        Ok(bytes) => bytes,
-        Err(error) => return Made::Refused(error.to_string()),
-    };
-    let part = match ctx.blob_put(HashKind::Sha256, "part", bytes) {
-        Ok(part) => part,
-        Err(refused) => return Made::Refused(refused.message),
-    };
-    let service = match config(ctx) {
-        Ok(config) => config.service_for(&check.job.runs_on),
-        Err(refused) => return Made::Refused(refused.message),
-    };
-    let asked = ask_with(
-        ctx,
-        service,
-        http::Method::Post,
-        "/v1/runs".to_owned(),
-        Vec::new(),
-        vec![part],
-        Delivery::Whole,
-    );
-    let answer = match asked.await {
-        Ok(answer) => answer,
-        Err(refused) if egress_blip(&refused) => return Made::Unmade,
-        Err(refused) => return Made::Refused(refused.message),
-    };
-    if answer.status >= 500 {
-        return Made::Unmade;
-    }
-    if !(200..300).contains(&answer.status) {
-        return Made::Refused(refusal("/v1/runs", &answer));
-    }
-    let created = match serde_json::from_slice::<Value>(&answer.body) {
-        Ok(created) => created,
-        Err(error) => return Made::Refused(error.to_string()),
-    };
-    match created["run"]["name"].as_str() {
-        Some(run) => Made::Pod(run.to_owned()),
-        None => Made::Refused("the machine named no run".to_owned()),
-    }
-}
-
-async fn wait_for_pod_and_copy_outputs(
-    ctx: &Ctx,
-    check: &CheckRow,
-    pod: &str,
-    kept: &mut RunRow,
-) -> Option<Ending> {
-    if !took_the_finish(ctx, check.id, pod) {
-        return None;
-    }
-    match waited_out(ctx, check, pod, kept).await {
-        Ok(ending) => ending,
-        Err(why) => Some(Ending::errored(why)),
-    }
-}
-
-async fn waited_out(
-    ctx: &Ctx,
-    check: &CheckRow,
-    pod: &str,
-    kept: &mut RunRow,
-) -> Result<Option<Ending>, String> {
-    let limit = time_limit(ctx, check.id)?;
-    let started = match STARTED
-        .get(ctx, &check.id)
-        .map_err(|refused| refused.message)?
+    let tail = ended["tail"].as_str().unwrap_or_default();
+    if ended["outcome"] == "cancelled"
+        && let Some((minutes, ran)) = overdue(ctx, check)
     {
-        Some(started) => started,
-        None => {
-            let now = ctx.env().time;
-            STARTED.put(ctx, &check.id, &now);
-            now
-        }
-    };
-    let mut opened = (ctx.env().height, ctx.env().time);
-    loop {
-        let every = alive_every(kept.block_ms)?;
-        kept.every = every;
-        WAITED.put(ctx, &check.id, kept);
-        FINISHING.remove(ctx, &check.id);
-        let wait = format!("/v1/runs/{pod}/wait?every={every}");
-        let events = Delivery::Events {
-            deliver: crate::heard_as(),
-        };
-        let waited = ask(ctx, http::Method::Get, wait, Vec::new(), events).await;
-        if !took_the_finish(ctx, check.id, pod) {
-            return Ok(None);
-        }
-        if let Some(ended) = ENDED
-            .get(ctx, &pod.to_owned())
-            .map_err(|refused| refused.message)?
-        {
-            ENDED.remove(ctx, &pod.to_owned());
-            let ended =
-                serde_json::from_slice::<Value>(&ended).map_err(|error| error.to_string())?;
-            return Ok(Some(pod_ended(ctx, check, ended).await));
-        }
-        let refused = waited.as_ref().ok().filter(|answer| answer.status != 200);
-        if let Some(answer) = refused {
-            return Err(refusal("the wait", answer));
-        }
-        let read = read_pod_ending(ctx, pod).await;
-        let waited_through_a_blip = waited.as_ref().err().is_some_and(egress_blip);
-        let ran = ctx.env().time.saturating_sub(started);
-        let past = limit.filter(|minutes| limit_reached(*minutes, ran));
-        match read {
-            Ok(Some(ended)) => return Ok(Some(pod_ended(ctx, check, ended).await)),
-            Ok(None) => {}
-            Err(unread) if unread.blip && waited_through_a_blip && past.is_none() => {
-                wait_again_after_an_egress_wait(ctx, check.id).await;
-                return Ok(None);
-            }
-            Err(unread) => return Err(unread.why),
-        }
-        if let Some(minutes) = past {
-            return Ok(Some(past_its_limit(ctx, check, minutes, ran)));
-        }
-        let (height, time) = (ctx.env().height, ctx.env().time);
-        if let Some(blocks) = height.checked_sub(opened.0).filter(|blocks| *blocks > 0) {
-            kept.block_ms = time.saturating_sub(opened.1) / blocks;
-        }
-        opened = (height, time);
+        return past_its_limit(ctx, &row, minutes, ran, tail);
     }
-}
-
-async fn pod_ended(ctx: &Ctx, check: &CheckRow, ended: Value) -> Ending {
     let mut state = match ended["outcome"].as_str() {
         Some("passed") => State::Passed,
         Some("failed") => State::Failed,
         _ => State::Errored,
     };
     let mut summary = ended["line"].as_str().unwrap_or_default().to_owned();
-    let log = (!ended["kept"].is_null()).then(|| log_at(ctx, check));
+    let log = (!ended["kept"].is_null()).then(|| log_at(ctx, &row));
     if log.is_none() && state == State::Passed {
         state = State::Errored;
     }
@@ -692,7 +442,7 @@ async fn pod_ended(ctx: &Ctx, check: &CheckRow, ended: Value) -> Ending {
         .map(Vec::as_slice)
         .unwrap_or_default();
     if !outputs.is_empty()
-        && let Err(why) = record(ctx, check.id, outputs).await
+        && let Err(why) = record(ctx, check, outputs).await
     {
         summary.push_str(&format!("; the outputs were not recorded: {why}"));
         if state == State::Passed {
@@ -703,7 +453,6 @@ async fn pod_ended(ctx: &Ctx, check: &CheckRow, ended: Value) -> Ending {
         state,
         summary,
         log,
-        tail: false,
     }
 }
 
@@ -718,30 +467,12 @@ fn overdue(ctx: &QueryCtx, check: u64) -> Option<(u64, u64)> {
     limit_reached(minutes, ran).then_some((minutes, ran))
 }
 
-async fn finish_if_past_its_limit(ctx: &Ctx, check: u64, pod: &str) {
-    let Some((minutes, ran)) = overdue(ctx, check) else {
-        return;
-    };
-    if !took_the_finish(ctx, check, pod) {
-        return;
-    }
-    let ending = match check_row(ctx, check) {
-        Ok(row) => past_its_limit(ctx, &row, minutes, ran),
-        Err(refused) => Ending::errored(refused.message),
-    };
-    let kept = WAITED.get(ctx, &check).ok().flatten().unwrap_or(RunRow {
-        check,
-        pod: Some(pod.to_owned()),
-        ..RunRow::default()
-    });
-    finish_pod_and_retry_waiting(ctx, check, pod, kept, ending).await;
-}
-
 pub(crate) fn alive_every(block_ms: u64) -> Result<u64, String> {
-    let lasts = DEFAULT_WAIT.saturating_mul(block_ms);
+    let wait = compute::DEFAULT_WAIT;
+    let lasts = wait.saturating_mul(block_ms);
     if lasts < 2000 {
         return Err(format!(
-            "a request lasts {lasts} ms ({DEFAULT_WAIT} blocks of {block_ms} ms), under the 2 s two whole-second beats need"
+            "a run's wait lasts {lasts} ms ({wait} blocks of {block_ms} ms), under the 2 s two whole-second beats need"
         ));
     }
     Ok(lasts / 2 / 1000)
@@ -756,55 +487,19 @@ fn time_limit(ctx: &QueryCtx, check: u64) -> Result<Option<u64>, String> {
     }
 }
 
-fn past_its_limit(ctx: &QueryCtx, check: &CheckRow, minutes: u64, ran: u64) -> Ending {
+fn past_its_limit(ctx: &QueryCtx, check: &CheckRow, minutes: u64, ran: u64, tail: &str) -> Ending {
     let summary = format!(
-        "ran {} s, past the job's time limit (timeout-minutes = {minutes})",
+        "ran {} s, past the job's time limit (timeout-minutes = {minutes}); the log ends:\n{tail}",
         ran / 1000
     );
     Ending {
         state: State::Failed,
         summary,
         log: Some(log_at(ctx, check)),
-        tail: true,
     }
 }
 
-// egress not carrying a request at all, and saying so by its code: the request expired with no
-// answer, or no node serves the service (one restarting). Any other refusal (a node's failure,
-// a route refused, a reply that does not decode) is the check's to report.
-fn egress_blip(refused: &Error) -> bool {
-    refused.code == egress::EXPIRED || refused.code == code::NOT_FOUND
-}
-
-// why a pod's read answered nothing, and whether only egress failed to carry it
-struct Unread {
-    why: String,
-    blip: bool,
-}
-
-impl Unread {
-    fn other(why: String) -> Unread {
-        Unread { why, blip: false }
-    }
-}
-
-async fn read_pod_ending(ctx: &Ctx, pod: &str) -> Result<Option<Value>, Unread> {
-    let target = format!("/v1/runs/{pod}");
-    let read = ask(ctx, http::Method::Get, target, Vec::new(), Delivery::Whole)
-        .await
-        .map_err(|refused| Unread {
-            blip: egress_blip(&refused),
-            why: refused.message,
-        })?;
-    if read.status != 200 {
-        return Err(Unread::other(refusal("the run's read", &read)));
-    }
-    let view: Value =
-        serde_json::from_slice(&read.body).map_err(|error| Unread::other(error.to_string()))?;
-    Ok((view["event"] == "ended").then(|| view["data"].clone()))
-}
-
-fn run_body(ctx: &QueryCtx, check: &CheckRow, needed: Vec<Value>) -> Value {
+fn run_body(check: &CheckRow, needed: Vec<Value>) -> Value {
     let mut inputs = vec![json!({
         "path": check.repo,
         "forge": {"repo": check.repo, "commit": check.commit},
@@ -823,8 +518,7 @@ fn run_body(ctx: &QueryCtx, check: &CheckRow, needed: Vec<Value>) -> Value {
         "command": ["sh", "-c", script(&check.repo, &check.job.steps)],
         "env": env,
         "inputs": inputs,
-        "keep": {"to": kept_at(ctx, check), "outputs": "blobs"},
-        "hold": true,
+        "keep": {"outputs": "blobs"},
         "label": label(check),
     })
 }
@@ -867,7 +561,7 @@ fn log_at(ctx: &QueryCtx, check: &CheckRow) -> String {
     format!("{}/log", kept_at(ctx, check))
 }
 
-// Every output the machine put as a blob, recorded on the check by its path under `$OUT`, its blob
+// Every output the run put as a blob, recorded on the check by its path under `$OUT`, its blob
 // and its size, where a check that needs this job finds it (`actions::Query::Outputs`).
 async fn record(ctx: &Ctx, check: u64, outputs: &[Value]) -> Result<(), String> {
     let mut files = Vec::new();
@@ -875,7 +569,7 @@ async fn record(ctx: &Ctx, check: u64, outputs: &[Value]) -> Result<(), String> 
         let path = output["path"].as_str();
         let id = output["blob"]["sha256"].as_str().and_then(blob_of);
         let (Some(path), Some(id), Some(size)) = (path, id, output["size"].as_u64()) else {
-            return Err(format!("the machine answered {output} for an output"));
+            return Err(format!("the run answered {output} for an output"));
         };
         files.push(Output {
             path: path.to_owned(),
@@ -930,7 +624,7 @@ fn placed(job: &str, path: &str) -> Result<String, String> {
     }
 }
 
-// A sha256 blob id from its 64 hex digits, as the machine writes them.
+// A sha256 blob id from its 64 hex digits, as a run's end writes them.
 fn blob_of(hex: &str) -> Option<BlobId> {
     if hex.len() != 64 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
@@ -949,68 +643,6 @@ fn blob_value(blob: &BlobId) -> Value {
     }
 }
 
-fn error_of(answer: &http::Response) -> String {
-    serde_json::from_slice::<Value>(&answer.body)
-        .ok()
-        .and_then(|body| body["error"].as_str().map(str::to_owned))
-        .unwrap_or_else(|| String::from_utf8_lossy(&answer.body).into_owned())
-}
-
-fn refusal(what: &str, answer: &http::Response) -> String {
-    format!("{what} answered {}: {}", answer.status, error_of(answer))
-}
-
-async fn ask(
-    ctx: &Ctx,
-    method: http::Method,
-    target: String,
-    body: Vec<BlobId>,
-    delivery: Delivery,
-) -> Result<http::Response, Error> {
-    ask_with(
-        ctx,
-        SERVICE.to_owned(),
-        method,
-        target,
-        Vec::new(),
-        body,
-        delivery,
-    )
-    .await
-}
-
-async fn ask_with(
-    ctx: &Ctx,
-    service: String,
-    method: http::Method,
-    target: String,
-    mut headers: Vec<(String, String)>,
-    body: Vec<BlobId>,
-    delivery: Delivery,
-) -> Result<http::Response, Error> {
-    let egress = ctx.env().role(abi::role::EGRESS)?.clone();
-    if !body.is_empty() {
-        headers.push(("content-type".to_owned(), "application/json".to_owned()));
-    }
-    let head = http::Head {
-        method,
-        target,
-        headers,
-    };
-    let request = Request::Http {
-        service,
-        head,
-        body,
-    };
-    let asked = Egress::Request {
-        request,
-        delivery,
-        wait: None,
-    };
-    let answer = ctx.call_raw(egress, abi::encode(&asked)).await?;
-    decoded(PROGRAM, "http::Response", &answer)
-}
-
 async fn report(ctx: &Ctx, check: u64, ending: Ending) {
     let report = actions::Op::Report {
         check,
@@ -1021,38 +653,19 @@ async fn report(ctx: &Ctx, check: u64, ending: Ending) {
     let _ = ctx.call_raw(actions::PROGRAM, abi::encode(&report)).await;
 }
 
-pub(crate) async fn heard(ctx: &Ctx, event: Event) -> Result<(), Error> {
-    let egress = ctx.env().role(abi::role::EGRESS)?.clone();
-    if ctx.env().sending_program()? != egress {
-        return Err(unauthorized("a wait's events come from the egress role"));
-    }
-    let pod = pod_named_by_wait(ctx, &egress, event.id)?;
-    let held = PODS.all(ctx)?.into_iter().find(|(_, held)| held.pod == pod);
-    let Some((check, held)) = held else {
-        return Ok(());
-    };
-    let ended = ended_event_data(&event.data);
-    if let Some(data) = &ended {
-        ENDED.put(ctx, &pod, data);
-    }
-    if let Some(log) = alive_event_log(&event.data) {
-        let (height, time) = (ctx.env().height, ctx.env().time);
-        PROGRESS.put(ctx, &check, &Progress { height, time, log });
-    }
-    take_up_if_cut_off(ctx, check, &held, code_at_current_height(ctx)).await;
-    if ended.is_none() {
-        finish_if_past_its_limit(ctx, check, &held.pod).await;
-    }
-    Ok(())
-}
-
-fn ended_event_data(raw: &[u8]) -> Option<Vec<u8>> {
-    let text = std::str::from_utf8(raw).ok()?;
-    let ended = text.lines().any(|line| line == "event: ended");
-    let data = text.lines().find_map(data_field);
-    ended
-        .then(|| data.map(|data| data.as_bytes().to_vec()))
-        .flatten()
+fn said(raw: &[u8]) -> (String, Value) {
+    let text = String::from_utf8_lossy(raw);
+    let name = text
+        .lines()
+        .find_map(|line| line.strip_prefix("event:"))
+        .map(|name| name.trim().to_owned())
+        .unwrap_or_default();
+    let data = text
+        .lines()
+        .find_map(data_field)
+        .and_then(|data| serde_json::from_str(data).ok())
+        .unwrap_or(Value::Null);
+    (name, data)
 }
 
 fn data_field(line: &str) -> Option<&str> {
@@ -1060,13 +673,7 @@ fn data_field(line: &str) -> Option<&str> {
     Some(value.strip_prefix(' ').unwrap_or(value))
 }
 
-fn alive_event_log(raw: &[u8]) -> Option<LogRead> {
-    let text = std::str::from_utf8(raw).ok()?;
-    text.lines()
-        .any(|line| line == "event: alive")
-        .then_some(())?;
-    let data = text.lines().find_map(data_field)?;
-    let said: Value = serde_json::from_str(data).ok()?;
+fn alive_log(said: &Value) -> Option<LogRead> {
     let log = said.get("log")?;
     if let Some(why) = log["error"].as_str() {
         return Some(LogRead::Unread(why.to_owned()));
@@ -1076,21 +683,44 @@ fn alive_event_log(raw: &[u8]) -> Option<LogRead> {
     Some(LogRead::Read { bytes, line })
 }
 
-fn pod_named_by_wait(ctx: &QueryCtx, egress: &ProgramId, id: u64) -> Result<String, Error> {
-    let asked = egress::Query::Request { id };
-    let row = match ctx.query::<egress::Query, egress::Reply>(egress.clone(), &asked)? {
-        egress::Reply::Request(Some(row)) => row,
-        egress::Reply::Request(None) => {
-            return Err(wrong_state(format!("egress holds no request {id}")));
+pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Error> {
+    ctx.env().sent_by(compute::PROGRAM)?;
+    let (name, data) = said(&event.data);
+    let ends = name == "ended" || name == "refused";
+    let held = PODS.get(ctx, &check)?;
+    let Some(mut held) = held.filter(|held| held.run.is_none_or(|run| run == event.id)) else {
+        if !ends {
+            stop_run(ctx, event.id).await;
         }
-        other => return Err(unexpected_reply(egress, "Request", &other)),
+        return Ok(());
     };
-    let Request::Http { head, .. } = row.request else {
-        return Err(wrong_state(format!("request {id} is not a pod's wait")));
-    };
-    head.target
-        .strip_prefix("/v1/runs/")
-        .and_then(|rest| rest.split('/').next())
-        .map(str::to_owned)
-        .ok_or_else(|| wrong_state(format!("request {id} is not a pod's wait")))
+    if held.run.is_none() {
+        held.run = Some(event.id);
+        PODS.put(ctx, &check, &held);
+        if let Some(mut row) = RUNS.get(ctx, &check)? {
+            row.run = Some(event.id);
+            RUNS.put(ctx, &check, &row);
+        }
+    }
+    match name.as_str() {
+        "ended" => {
+            let ending = ended(ctx, check, &data).await;
+            finish(ctx, check, ending).await;
+        }
+        "refused" => {
+            let why = data["error"].as_str().unwrap_or("its run was refused");
+            finish(ctx, check, Ending::errored(why.to_owned())).await;
+        }
+        _ => {
+            if let Some(log) = alive_log(&data) {
+                let (height, time) = (ctx.env().height, ctx.env().time);
+                PROGRESS.put(ctx, &check, &Progress { height, time, log });
+            }
+            let running = check_row(ctx, check).is_ok_and(|row| row.state == State::Running);
+            if !running || overdue(ctx, check).is_some() {
+                stop(ctx, &held).await;
+            }
+        }
+    }
+    Ok(())
 }

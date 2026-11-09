@@ -19,17 +19,6 @@
       }
     ],
     [
-      "(u64, u32)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "u32"
-          ]
-        }
-      }
-    ],
-    [
       "Answer",
       {
         "enum": {
@@ -147,18 +136,18 @@
             ],
             [
               1,
-              "Stream",
-              "Capability__Stream"
+              "Secrets",
+              "Capability__Secrets"
             ],
             [
               2,
-              "Files",
-              "Capability__Files"
+              "Process",
+              "Capability__Process"
             ],
             [
               3,
-              "Chain",
-              "Capability__Chain"
+              "Workdir",
+              "Capability__Workdir"
             ],
             [
               4,
@@ -167,41 +156,28 @@
             ],
             [
               5,
-              "Process",
-              "Capability__Process"
+              "Lane",
+              "Capability__Lane"
             ],
             [
               6,
-              "Secrets",
-              "Capability__Secrets"
-            ],
-            [
-              7,
-              "Workdir",
-              "Capability__Workdir"
+              "Shell",
+              "Capability__Shell"
             ]
           ]
         }
       }
     ],
     [
-      "Capability__Chain",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Capability__Files",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Capability__Http",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Lane",
       {
         "struct": {
           "fields": "empty"
@@ -225,7 +201,7 @@
       }
     ],
     [
-      "Capability__Stream",
+      "Capability__Shell",
       {
         "struct": {
           "fields": "empty"
@@ -324,6 +300,10 @@
               [
                 "needs",
                 "Vec<Capability>"
+              ],
+              [
+                "base",
+                "Option<String>"
               ]
             ]
           }
@@ -578,21 +558,11 @@
             ],
             [
               10,
-              "Route",
-              "Op__Route"
-            ],
-            [
-              11,
-              "Offer",
-              "Op__Offer"
-            ],
-            [
-              12,
               "Endpoint",
               "Op__Endpoint"
             ],
             [
-              13,
+              11,
               "Servers",
               "Op__Servers"
             ]
@@ -731,21 +701,6 @@
       }
     ],
     [
-      "Op__Offer",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "capabilities",
-                "Vec<Capability>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Register",
       {
         "struct": {
@@ -777,25 +732,6 @@
               [
                 "wait",
                 "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Route",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "route",
-                "Option<Route>"
               ]
             ]
           }
@@ -848,26 +784,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Option<(u64, u32)>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "(u64, u32)"
-            ]
-          ]
         }
       }
     ],
@@ -952,26 +868,6 @@
       }
     ],
     [
-      "Option<Route>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Route"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<Servers>",
       {
         "enum": {
@@ -986,6 +882,26 @@
               1,
               "Some",
               "Servers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
             ]
           ]
         }
@@ -1086,6 +1002,52 @@
               [
                 "items",
                 "Vec<RegisteredService>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<RequestRow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<RequestRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<String>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<String>"
               ],
               [
                 "next",
@@ -1228,61 +1190,46 @@
             ],
             [
               2,
-              "Serving",
-              "Query__Serving"
-            ],
-            [
-              3,
               "Request",
               "Query__Request"
             ],
             [
-              4,
+              3,
               "Nodes",
               "Query__Nodes"
             ],
             [
-              5,
+              4,
               "Service",
               "Query__Service"
             ],
             [
-              6,
+              5,
               "Services",
               "Query__Services"
             ],
             [
-              7,
+              6,
               "Sender",
               "Query__Sender"
             ],
             [
-              8,
-              "Route",
-              "Query__Route"
-            ],
-            [
-              9,
-              "Placed",
-              "Query__Placed"
-            ],
-            [
-              10,
+              7,
               "Endpoint",
               "Query__Endpoint"
             ],
             [
-              11,
-              "Capabilities",
-              "Query__Capabilities"
+              8,
+              "Coded",
+              "Query__Coded"
             ],
             [
-              12,
+              9,
               "ServingPage",
               "Query__ServingPage"
             ],
             [
-              13,
+              10,
               "Servers",
               "Query__Servers"
             ]
@@ -1299,6 +1246,10 @@
               [
                 "key",
                 "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1306,14 +1257,18 @@
       }
     ],
     [
-      "Query__Capabilities",
+      "Query__Coded",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "key",
-                "Vec<u8>"
+                "code",
+                "BlobId"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1366,21 +1321,6 @@
       }
     ],
     [
-      "Query__Placed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Request",
       {
         "struct": {
@@ -1389,21 +1329,6 @@
               [
                 "id",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Route",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
               ]
             ]
           }
@@ -1471,21 +1396,6 @@
       }
     ],
     [
-      "Query__Serving",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__ServingPage",
       {
         "struct": {
@@ -1539,8 +1449,8 @@
           "variants": [
             [
               0,
-              "Requests",
-              "Reply__Requests"
+              "Assigned",
+              "Reply__Assigned"
             ],
             [
               1,
@@ -1549,61 +1459,46 @@
             ],
             [
               2,
-              "Serving",
-              "Reply__Serving"
-            ],
-            [
-              3,
               "Request",
               "Reply__Request"
             ],
             [
-              4,
+              3,
               "Nodes",
               "Reply__Nodes"
             ],
             [
-              5,
+              4,
               "Service",
               "Reply__Service"
             ],
             [
-              6,
+              5,
               "Services",
               "Reply__Services"
             ],
             [
-              7,
+              6,
               "Sender",
               "Reply__Sender"
             ],
             [
-              8,
-              "Route",
-              "Reply__Route"
-            ],
-            [
-              9,
-              "Placed",
-              "Reply__Placed"
-            ],
-            [
-              10,
+              7,
               "Endpoint",
               "Reply__Endpoint"
             ],
             [
-              11,
-              "Capabilities",
-              "Reply__Capabilities"
+              8,
+              "Coded",
+              "Reply__Coded"
             ],
             [
-              12,
+              9,
               "ServingPage",
               "Reply__ServingPage"
             ],
             [
-              13,
+              10,
               "Servers",
               "Reply__Servers"
             ]
@@ -1612,12 +1507,24 @@
       }
     ],
     [
-      "Reply__Capabilities",
+      "Reply__Assigned",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<Capability>"
+              "PageResponse<RequestRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Coded",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<String>"
             ]
           }
         }
@@ -1660,48 +1567,12 @@
       }
     ],
     [
-      "Reply__Placed",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<(u64, u32)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Request",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Option<RequestRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Requests",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<RequestRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Route",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Route>"
             ]
           }
         }
@@ -1750,18 +1621,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<RegisteredService>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Serving",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<Vec<u8>>"
             ]
           }
         }
@@ -1902,99 +1761,6 @@
         "struct": {
           "fields": {
             "named_fields": []
-          }
-        }
-      }
-    ],
-    [
-      "Route",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "kind",
-                "String"
-              ],
-              [
-                "class",
-                "String"
-              ],
-              [
-                "segment",
-                "u32"
-              ],
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "labels",
-                "Vec<Selector>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Selector",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Is",
-              "Selector__Is"
-            ],
-            [
-              1,
-              "Has",
-              "Selector__Has"
-            ],
-            [
-              2,
-              "Provider",
-              "Selector__Provider"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Selector__Has",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Selector__Is",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String",
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Selector__Provider",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
           }
         }
       }
@@ -2211,19 +1977,6 @@
       }
     ],
     [
-      "Vec<Selector>",
-      {
-        "sequence": {
-          "elements": "Selector",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<String>",
       {
         "sequence": {
@@ -2292,12 +2045,6 @@
       "u16",
       {
         "primitive": 2
-      }
-    ],
-    [
-      "u32",
-      {
-        "primitive": 4
       }
     ],
     [

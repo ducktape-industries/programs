@@ -137,6 +137,32 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
             .collect()
     }
 
+    pub fn rows_of(
+        &self,
+        ctx: &QueryCtx,
+        program: &str,
+        scan: Range,
+    ) -> Result<Vec<(K, V::Value)>, Error> {
+        placed_rows(ctx, program, scan)?
+            .into_iter()
+            .map(|row| {
+                let key = decode_key(self.prefix, &row.key)?;
+                let value = decode_value::<V>(self.prefix, &row.key, &row.value)?;
+                Ok((key, value))
+            })
+            .collect()
+    }
+
+    pub fn row_of(
+        &self,
+        ctx: &QueryCtx,
+        program: &str,
+        key: &K,
+    ) -> Result<Option<V::Value>, Error> {
+        let rows = self.rows_of(ctx, program, exactly(self.key(key)))?;
+        Ok(rows.into_iter().next().map(|(_, value)| value))
+    }
+
     /// Every row, in key order. Unbounded: a query a client asks answers a
     /// page instead ([`Map::range`]).
     pub fn all(&self, ctx: &QueryCtx) -> Result<Vec<(K, V::Value)>, Error> {
@@ -276,6 +302,19 @@ impl<K: KeyCodec> Set<K> {
         self.scan(ctx, Range::prefix(self.map.prefix))
     }
 
+    pub fn row_of(&self, ctx: &QueryCtx, program: &str, key: &K) -> Result<bool, Error> {
+        Ok(self.map.row_of(ctx, program, key)?.is_some())
+    }
+
+    pub fn rows_of(&self, ctx: &QueryCtx, program: &str, scan: Range) -> Result<Vec<K>, Error> {
+        Ok(self
+            .map
+            .rows_of(ctx, program, scan)?
+            .into_iter()
+            .map(|(k, ())| k)
+            .collect())
+    }
+
     pub fn range(&self, ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<K>, Error> {
         Ok(self.map.range(ctx, page)?.map(|(k, ())| k))
     }
@@ -337,6 +376,13 @@ impl<T: Row> Item<T> {
             .transpose()
     }
 
+    pub fn row_of(&self, ctx: &QueryCtx, program: &str) -> Result<Option<T::Value>, Error> {
+        let rows = placed_rows(ctx, program, exactly(self.key()))?;
+        rows.first()
+            .map(|row| decode_value::<T>(self.key, b"", &row.value))
+            .transpose()
+    }
+
     pub fn put(&self, ctx: &ExecCtx, value: &T::Value) {
         ctx.set_with(self.key.as_bytes().to_vec(), abi::encode(value), T::KIND);
     }
@@ -364,6 +410,38 @@ impl<T: Row> Item<T> {
     /// The one key this item is, as a block's writes list it.
     pub fn key(&self) -> Vec<u8> {
         self.key.as_bytes().to_vec()
+    }
+}
+
+fn exactly(key: Vec<u8>) -> Range {
+    let end = [key.as_slice(), &[0]].concat();
+    Range::new(key, Some(end)).limit(1)
+}
+
+fn placed_rows(
+    ctx: &QueryCtx,
+    program: &str,
+    scan: Range,
+) -> Result<Vec<abi::role::halo::Row>, Error> {
+    let limit = scan.limit;
+    let mut asked = abi::Scan::from(scan);
+    let mut rows = Vec::new();
+    loop {
+        let page: abi::role::halo::Rows = ctx.query(program.to_owned(), &asked)?;
+        rows.extend(page.rows);
+        let filled = limit.is_some_and(|limit| rows.len() as u64 >= limit);
+        match page.next {
+            Some(next) if !filled => match asked.reverse {
+                true => asked.hi = Some(next),
+                false => asked.lo = next,
+            },
+            _ => {
+                if let Some(limit) = limit {
+                    rows.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+                }
+                return Ok(rows);
+            }
+        }
     }
 }
 

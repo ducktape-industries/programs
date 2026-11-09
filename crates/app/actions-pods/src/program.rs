@@ -1,10 +1,11 @@
-//! The program: it registers with actions in `init`, then awaits egress as each check runs.
+//! The program: it registers with actions in `init`, then asks compute for each check's run and
+//! hears its events.
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, Reply as Wanted, decoded};
 
 use crate::rules::{
-    PODS, PROGRESS, RUNS, concurrent, heard, offered, register, resume, run, set_concurrent,
-    still_waiting, sweep,
+    PODS, PROGRESS, RUNS, concurrent, heard, offered, register, run, set_concurrent, still_waiting,
+    sweep,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -46,9 +47,8 @@ impl Awaiting for ActionsPods {
         match op {
             Op::Offer(offer) => offered(ctx, offer.check).await,
             Op::Run { check } => run(ctx, check).await,
-            Op::Heard(event) => heard(&ctx, event).await,
+            Op::Heard { check, event } => heard(&ctx, check, event).await,
             Op::Sweep => sweep(ctx).await,
-            Op::Resume { check } => resume(ctx, check).await,
             Op::SetConcurrent { most } => set_concurrent(ctx, most).await,
             Op::Register => register(ctx).await,
         }

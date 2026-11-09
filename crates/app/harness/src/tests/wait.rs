@@ -20,7 +20,7 @@ fn wakes(chain: &MockChain, thread: u64) -> Vec<String> {
 }
 
 fn asking(chain: &MockChain) -> usize {
-    assigned(chain, SERVICE).len()
+    called(chain).len()
 }
 
 fn wait_row(chain: &MockChain, wait: u64) -> Option<WaitRow> {
@@ -46,7 +46,7 @@ fn height(height: u64) -> Value {
 }
 
 #[test]
-fn a_wait_for_a_height_ends_the_turn_and_wakes_its_conversation_once_at_its_block() {
+fn a_wait_for_a_height_answers_its_turn_and_wakes_its_conversation_once_at_its_block() {
     waits_for_a_height(schemed());
 }
 
@@ -60,7 +60,8 @@ fn waits_for_a_height(world: World) {
     let thread = world.opened("m1", "wake me at block 10", Some(WINDOW));
     turn(&world, 3, &[("w1", "wait_for", height(10))]);
     let wait = waited(chain, thread, "w1");
-    assert_eq!(asking(chain), 0, "the turn that armed a wait ends");
+    assert_eq!(asking(chain), 1, "the wait's answer goes back to the model");
+    settled(chain, 5);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(armed(chain, thread), [wait]);
     assert!(wakes(chain, thread).is_empty());
@@ -130,9 +131,9 @@ fn a_message_wakes_a_waiting_conversation_without_relisting_the_wait_which_stays
     let thread = world.opened("m1", "wake me at block 20", Some(WINDOW));
     turn(&world, 3, &[("w1", "wait_for", height(20))]);
     let wait = waited(chain, thread, "w1");
-    assert_eq!(asking(chain), 0);
+    settled(chain, 5);
 
-    chain.at(6, 0);
+    chain.at(7, 0);
     world.mention("m2", "still there?");
     assert_eq!(asking(chain), 1, "a message wakes it at once");
     let (request, _) = open_request(chain);
@@ -146,7 +147,7 @@ fn a_message_wakes_a_waiting_conversation_without_relisting_the_wait_which_stays
         !input.contains(&listed),
         "the input re-lists the open wait: {input}"
     );
-    chain.at(7, 0);
+    chain.at(8, 0);
     model_says(
         chain,
         json!([{ "type": "text", "text": "Here." }]),
@@ -275,6 +276,12 @@ fn ended_turn(chain: &MockChain, at: u64) {
     model_says(chain, words, "end_turn");
 }
 
+fn settled(chain: &MockChain, at: u64) {
+    ended_turn(chain, at);
+    ended_turn(chain, at + 1);
+    assert_eq!(asking(chain), 0, "the receipt's ask, then the result's");
+}
+
 #[test]
 fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it() {
     let world = schemed();
@@ -284,10 +291,11 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
     let wanted = message("random", json!({ "from": world.bo }));
     turn(&world, 3, &[("w1", "wait_for", wanted)]);
     let wait = waited(chain, thread, "w1");
-    assert_eq!(asking(chain), 0, "the turn that armed a wait ends");
+    assert_eq!(asking(chain), 1, "the wait's answer goes back to the model");
+    settled(chain, 5);
     assert!(watches(chain, world.agent, "random"), "chat tells harness");
 
-    chain.at(5, 0);
+    chain.at(7, 0);
     world.post(BO, "general", "g1", "elsewhere");
     world.post(ADA, "random", "r1", "not Bo");
     assert!(wakes(chain, thread).is_empty(), "nothing else ends it");
@@ -331,8 +339,8 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
         "the wait's watching ends with it"
     );
 
-    ended_turn(chain, 6);
-    chain.at(7, 0);
+    ended_turn(chain, 8);
+    chain.at(9, 0);
     world.post(BO, "random", "r3", "again");
     assert_eq!(wakes(chain, thread).len(), 1, "it wakes once");
     assert_eq!(asking(chain), 0);
@@ -428,10 +436,11 @@ fn a_wait_in_a_room_turned_off_ends_with_its_message_and_nothing_else_arrives() 
     let wanted = message("random", json!({ "from": world.bo }));
     turn(&world, 3, &[("w1", "wait_for", wanted)]);
     let wait = waited(chain, thread, "w1");
+    settled(chain, 5);
     assert!(watches(chain, world.agent, "random"));
     assert_eq!(cut(chain, world.agent, "random"), Some(chat::Notices::Off));
 
-    chain.at(5, 0);
+    chain.at(7, 0);
     let early = format!("<@{}> are you there?", world.agent);
     world.post(ADA, "random", "r1", &early);
     assert!(wakes(chain, thread).is_empty());
@@ -443,8 +452,8 @@ fn a_wait_in_a_room_turned_off_ends_with_its_message_and_nothing_else_arrives() 
     assert!(!watches(chain, world.agent, "random"));
     assert_eq!(cut(chain, world.agent, "random"), Some(chat::Notices::Off));
 
-    ended_turn(chain, 6);
-    chain.at(7, 0);
+    ended_turn(chain, 8);
+    chain.at(9, 0);
     let late = format!("<@{}> and now?", world.agent);
     world.post(ADA, "random", "r3", &late);
     let leaked = frames(chain, thread)
@@ -464,6 +473,7 @@ fn wait_list_names_this_conversations_open_waits_and_every_wait_with_all() {
     let first = world.opened("m1", "wait here", Some(WINDOW));
     turn(&world, 3, &[("w1", "wait_for", height(40))]);
     let inherited = waited(chain, first, "w1");
+    settled(chain, 5);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Close { thread: first })
         .unwrap();
@@ -472,6 +482,7 @@ fn wait_list_names_this_conversations_open_waits_and_every_wait_with_all() {
     assert_ne!(here, first);
     turn(&world, 7, &[("w2", "wait_for", height(12))]);
     let over = waited(chain, here, "w2");
+    settled(chain, 9);
     chain.at(13, 0);
     model_says(
         chain,
@@ -482,11 +493,12 @@ fn wait_list_names_this_conversations_open_waits_and_every_wait_with_all() {
     world.mention("m3", "what do you wait for?");
     turn(&world, 15, &[("w3", "wait_for", height(50))]);
     let open = waited(chain, here, "w3");
-    chain.at(17, 0);
+    settled(chain, 17);
+    chain.at(19, 0);
     world.mention("m4", "list them");
     turn(
         &world,
-        18,
+        20,
         &[
             ("l1", "wait_list", json!({})),
             ("l2", "wait_list", json!({ "all": true })),
@@ -544,7 +556,9 @@ fn undelivered(chain: &MockChain, thread: u64) -> bool {
 fn waiting_in_canonical(world: &World) -> (u64, u64) {
     let thread = world.opened("m1", "wake me at block 20", Some(WINDOW));
     turn(world, 3, &[("w1", "wait_for", height(20))]);
-    (thread, waited(&world.chain, thread, "w1"))
+    let wait = waited(&world.chain, thread, "w1");
+    settled(&world.chain, 5);
+    (thread, wait)
 }
 
 fn closed_waiting_in_ops(world: &World) -> (u64, u64) {
@@ -650,6 +664,12 @@ fn a_wait_the_replaced_conversation_arms_while_it_finishes_its_turn_moves_to_its
     );
     turn(&world, 3, &[("w1", "wait_for", height(20))]);
     let wait = waited(chain, thread, "w1");
+    assert!(
+        !thread_row(chain, thread).closed,
+        "the wait's answer goes back to its model first"
+    );
+    ended_turn(chain, 5);
+    ended_turn(chain, 6);
     assert!(
         thread_row(chain, thread).closed,
         "it closes once its turn ends"

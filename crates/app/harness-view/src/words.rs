@@ -8,10 +8,9 @@ use harness::{
 };
 use identity::{Ownership, Party};
 use program::Writers;
-use resources::{Choice, OfferRule};
 use view::prelude::*;
 
-use crate::read::{Card, Detail, Next, Roster, Transcript, Wait};
+use crate::read::{Card, Detail, Roster, Transcript, Wait};
 use crate::ui::budget::{ended, shown_used};
 use crate::{Agents, State, agent_state, links, thread_state};
 
@@ -100,8 +99,10 @@ pub(crate) fn agent_sentence(card: &Card, roster: &Roster) -> String {
             .configured
             .problem(&card.setup.path)
             .unwrap_or_default(),
-        (State::NoNode, _, Some(model)) => format!("No member node serves {}", model.service),
-        (State::NoNode, _, None) => "No member node serves its model".to_owned(),
+        (State::NoNode, _, Some(model)) => {
+            format!("No node holds a ready {} account", model.service)
+        }
+        (State::NoNode, _, None) => "No node holds a ready account of its model".to_owned(),
         (_, Some(thread), _) => format!(
             "in {} · {}",
             conversation_place(thread, roster),
@@ -349,9 +350,9 @@ pub(crate) fn model_more(setup: &AgentSetup, roster: &Roster) -> Option<String> 
         .iter()
         .map(|entry| format!("{} ({})", entry.service, entry.wire.label()))
         .collect();
-    let nodes = design::plural(serving as u64, "node", "nodes");
+    let ready = design::plural(serving as u64, "account", "accounts");
     Some(format!(
-        " · {} · {}, {nodes} serving",
+        " · {} · {}, {ready} ready",
         reached.provider,
         services.join(", ")
     ))
@@ -359,7 +360,7 @@ pub(crate) fn model_more(setup: &AgentSetup, roster: &Roster) -> Option<String> 
 
 pub(crate) fn wait_words(wait: Option<u64>) -> String {
     wait.map_or_else(
-        || "egress's default".to_owned(),
+        || "harness's default".to_owned(),
         |wait| design::plural(wait, "block", "blocks"),
     )
 }
@@ -710,13 +711,21 @@ pub(crate) fn open_label(program: &str) -> String {
     }
 }
 
+pub(crate) fn holder_words(holder: Option<u64>, roster: Option<&Roster>) -> String {
+    match (holder, roster) {
+        (Some(holder), Some(roster)) => roster.name(holder),
+        (Some(holder), None) => format!("account {holder}"),
+        (None, _) => "no account".to_owned(),
+    }
+}
+
 pub(crate) fn serving_words(serving: usize, theme: &Theme) -> (String, Hsla) {
     match serving {
-        0 => ("no node serves it".to_owned(), theme.danger),
+        0 => ("no account is ready".to_owned(), theme.danger),
         serving => (
             format!(
-                "{} serving",
-                design::plural(serving as u64, "node", "nodes")
+                "{} ready",
+                design::plural(serving as u64, "account", "accounts")
             ),
             theme.success,
         ),
@@ -748,14 +757,14 @@ pub(crate) fn network(chain: &str) -> &str {
 
 pub(crate) fn no_node_words(serving: usize) -> Option<&'static str> {
     (serving == 0).then_some(
-        "The model is not asked; the agent stays silent in chat. An operator assigns a node to the service.",
+        "The model is not asked; the agent stays silent in chat. A node's owner says in model which of the service's accounts the node holds.",
     )
 }
 
 fn request_words(wait: &Wait) -> String {
     let node: String = wait.node.iter().map(|byte| format!("{byte:02x}")).collect();
     format!(
-        "egress request {} since block {} at node {node}",
+        "model call {} since block {} at node {node}",
         wait.id,
         design::grouped(wait.made)
     )
@@ -784,14 +793,14 @@ pub(crate) fn waiting_words(shown: &Transcript) -> Option<(String, bool)> {
     Some(match &open[..] {
         [] => (
             format!(
-                "No egress request is open for it · it last moved at block {}",
+                "No model call is open for it · it last moved at block {}",
                 design::grouped(row.last_height)
             ),
             true,
         ),
         [wait] => (format!("Waiting on {}", request_words(wait)), false),
         some => (
-            format!("Waiting on one of {} egress requests like it", some.len()),
+            format!("Waiting on one of {} model calls like it", some.len()),
             false,
         ),
     })
@@ -842,16 +851,8 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
     }
 }
 
-pub(crate) const BUDGET_ORDER: &str = "Used top to bottom. Each account rests once a window reaches its stop, and comes back after it resets.";
-pub(crate) const BUDGET_BACKUP: &str = "backup: used once the accounts above rest or refuse";
-pub(crate) const BUDGET_UNOFFERED: &str = "Not offered";
-
-pub(crate) fn budget_stop_label(name: &str, stop: Option<u64>) -> String {
-    match stop {
-        Some(stop) => format!("{} · stop {stop}%", budget_window_label(name)),
-        None => budget_window_label(name),
-    }
-}
+pub(crate) const BUDGET_ORDER: &str = "A conversation asks the account that answered it last; a new one asks the ready account used longest ago. A limited account comes back at its reset.";
+pub(crate) const BUDGET_UNHELD: &str = "Not held by model";
 
 pub(crate) fn budget_window_label(name: &str) -> String {
     match name {
@@ -909,35 +910,6 @@ pub(crate) fn budget_calls(report: &BudgetReport, accounts: usize) -> String {
         design::plural(calls, "call", "calls"),
         design::plural(report.turns, "turn", "turns")
     )
-}
-
-pub(crate) fn budget_next(next: Option<&Next>) -> Option<String> {
-    let next = next?;
-    Some(match &next.choice {
-        Some(Choice::Takes { offer, rule }) => {
-            format!(
-                "A new conversation's next ask goes to {} · {}",
-                offer.name,
-                chosen_by(*rule)
-            )
-        }
-        Some(Choice::Refused { .. }) => {
-            "A new conversation's next ask goes unpinned: no account is offered, so its service picks one".to_owned()
-        }
-        None => return None,
-    })
-}
-
-pub(crate) const BUDGET_STAYS: &str = "A conversation that has been answered stays on the account that answered it last while that account is offered.";
-
-fn chosen_by(rule: OfferRule) -> &'static str {
-    match rule {
-        OfferRule::MostRoom => "the most free slots, then free the longest",
-        OfferRule::FreeLongest => "free the longest",
-        OfferRule::Preferred => "it answered the conversation last",
-        OfferRule::Only => "the ask is pinned to it",
-        OfferRule::Took => "its provider took the ask",
-    }
 }
 
 pub(crate) fn budget_turns(

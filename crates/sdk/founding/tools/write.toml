@@ -6,7 +6,6 @@ path = { type = "string", description = "the file's path; a relative one is unde
 content = { type = "string", description = "the file's whole text" }
 
 [[step]]
-service = "harness-extension-local"
-target = "/v1/write"
+tool = "write"
 body = { path = "$path", content = "$content" }
 as = "wrote"

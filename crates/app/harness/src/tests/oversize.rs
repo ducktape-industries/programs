@@ -11,10 +11,10 @@ fn too_large() -> Vec<u8> {
     response(413, error)
 }
 
-fn raw(chain: &MockChain, row: &RequestRow) -> Vec<u8> {
-    let host = chain.host(egress::PROGRAM).borrow();
+fn raw(chain: &MockChain, row: &Called) -> Vec<u8> {
+    let host = chain.host(model::PROGRAM).borrow();
     let mut bytes = Vec::new();
-    for part in row.request.parts() {
+    for part in &row.ask.body {
         bytes.extend(&host.blobs[part].body);
     }
     bytes
@@ -42,7 +42,7 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
     let (refused, _) = open_request(chain);
     let before = raw(chain, &refused);
     chain.at(6, 0);
-    answer(chain, refused.id, Answer::Output(too_large()));
+    answer(chain, &refused, Answer::Output(too_large()));
 
     let (asked, _) = open_request(chain);
     let after = raw(chain, &asked);
@@ -137,9 +137,9 @@ fn a_huge_result_a_give_up_already_moved_past_is_the_one_left_out_not_the_new_in
         "type": "error",
         "error": { "type": "invalid_request_error", "message": "messages: something else" },
     });
-    answer(chain, refused.id, Answer::Output(response(400, error)));
+    answer(chain, &refused, Answer::Output(response(400, error)));
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "the refusal gives the turn up, which moves seen past the result"
     );
     assert!(thread_row(chain, thread).seen >= 5);
@@ -147,7 +147,7 @@ fn a_huge_result_a_give_up_already_moved_past_is_the_one_left_out_not_the_new_in
     world.mention("m2", "again");
     let (refused, _) = open_request(chain);
     chain.at(7, 0);
-    answer(chain, refused.id, Answer::Output(too_large()));
+    answer(chain, &refused, Answer::Output(too_large()));
     let Reply::Withheld(left_out) = chain.query(PROGRAM, &Query::Withheld { thread }).unwrap()
     else {
         panic!()
@@ -176,12 +176,12 @@ fn a_request_still_too_large_with_every_input_left_out_ends_the_turn() {
     let thread = world.opened("m1", "read it", Some(WINDOW));
     chain.at(3, 0);
     let (request, _) = open_request(chain);
-    answer(chain, request.id, Answer::Output(too_large()));
+    answer(chain, &request, Answer::Output(too_large()));
     chain.at(4, 0);
     let (request, _) = open_request(chain);
-    answer(chain, request.id, Answer::Output(too_large()));
+    answer(chain, &request, Answer::Output(too_large()));
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "with every input left out and still too large, the turn ends"
     );
     let told = notices(chain, thread);
@@ -219,7 +219,7 @@ fn a_huge_result_already_sealed_is_left_out_of_its_sealed_part_too() {
     );
     let (refused, _) = open_request(chain);
     chain.at(7, 0);
-    answer(chain, refused.id, Answer::Output(too_large()));
+    answer(chain, &refused, Answer::Output(too_large()));
     let note = sent_result(chain, "toolu_l");
     assert!(
         note.starts_with("left out of your context: frame 5 is"),

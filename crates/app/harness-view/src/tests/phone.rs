@@ -376,7 +376,7 @@ fn no_node_and_a_refused_read_say_so_on_a_phone() {
     tap(&mut cx, &["agent-12"]);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
     assert!(
-        cx.has_text("The model is not asked; the agent stays silent in chat. An operator assigns a node to the service."),
+        cx.has_text("The model is not asked; the agent stays silent in chat. A node's owner says in model which of the service's accounts the node holds."),
         "{:?}",
         cx.texts()
     );
@@ -394,7 +394,7 @@ fn the_routes_open_the_form_that_sets_one_as_its_own_page() {
     cx.host()
         .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
     tap(&mut cx, &["agents-routes"]);
-    for text in ["Routes", "anthropic", "1 node serving", "Ada"] {
+    for text in ["Routes", "anthropic", "1 account ready", "Ada"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     tap(&mut cx, &["routes-set"]);

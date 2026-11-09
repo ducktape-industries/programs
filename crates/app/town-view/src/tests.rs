@@ -43,10 +43,7 @@ pub(super) fn prepare_host(host: &FakeHost) {
         "directory not in this fixture",
     );
     host.refuse::<Query<harness::Harness>>("fixture_unavailable", "directory not in this fixture");
-    host.refuse::<Query<resources::Resources>>(
-        "fixture_unavailable",
-        "directory not in this fixture",
-    );
+    host.refuse::<Query<compute::Compute>>("fixture_unavailable", "directory not in this fixture");
     let next = Rc::new(Cell::new(0));
     host.handle::<SessionSendInput>(move |_| {
         let seq = next.get();

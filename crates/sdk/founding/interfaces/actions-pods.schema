@@ -19,50 +19,6 @@
       }
     ],
     [
-      "BlobId",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Sha256",
-              "BlobId__Sha256"
-            ],
-            [
-              1,
-              "Sha1",
-              "BlobId__Sha1"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "BlobId__Sha1",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "[u8; 20]"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "BlobId__Sha256",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "[u8; 32]"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Event",
       {
         "struct": {
@@ -205,11 +161,6 @@
               "Op__Sweep"
             ],
             [
-              4,
-              "Resume",
-              "Op__Resume"
-            ],
-            [
               5,
               "SetConcurrent",
               "Op__SetConcurrent"
@@ -228,8 +179,15 @@
       {
         "struct": {
           "fields": {
-            "unnamed_fields": [
-              "Event"
+            "named_fields": [
+              [
+                "check",
+                "u64"
+              ],
+              [
+                "event",
+                "Event"
+              ]
             ]
           }
         }
@@ -252,21 +210,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Op__Resume",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -305,26 +248,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Option<BlobId>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "BlobId"
-            ]
-          ]
         }
       }
     ],
@@ -369,7 +292,7 @@
       }
     ],
     [
-      "Option<String>",
+      "Option<u64>",
       {
         "enum": {
           "tag_width": 1,
@@ -382,7 +305,7 @@
             [
               1,
               "Some",
-              "String"
+              "u64"
             ]
           ]
         }
@@ -395,12 +318,8 @@
           "fields": {
             "named_fields": [
               [
-                "pod",
-                "String"
-              ],
-              [
-                "code",
-                "Option<BlobId>"
+                "run",
+                "Option<u64>"
               ]
             ]
           }
@@ -635,15 +554,11 @@
                 "u64"
               ],
               [
-                "pod",
-                "Option<String>"
+                "run",
+                "Option<u64>"
               ],
               [
                 "block_ms",
-                "u64"
-              ],
-              [
-                "trip_ms",
                 "u64"
               ],
               [
@@ -704,32 +619,6 @@
             "start": 0
           },
           "length_width": 4
-        }
-      }
-    ],
-    [
-      "[u8; 20]",
-      {
-        "sequence": {
-          "elements": "u8",
-          "length_range": {
-            "end": 20,
-            "start": 20
-          },
-          "length_width": 0
-        }
-      }
-    ],
-    [
-      "[u8; 32]",
-      {
-        "sequence": {
-          "elements": "u8",
-          "length_range": {
-            "end": 32,
-            "start": 32
-          },
-          "length_width": 0
         }
       }
     ],

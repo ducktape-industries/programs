@@ -1,0 +1,75 @@
+//! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
+//! what an agent edits rather than build one from the schema.
+use crate::{Answer, Call, Delivery, End, Event, Op, PageRequest, Query, Tool};
+
+const NODE: [u8; 32] = [0xab; 32];
+const CALL: u64 = 7;
+
+pub(crate) fn call() -> Op {
+    let tool = Tool::Read {
+        path: "README.md".into(),
+        offset: None,
+        limit: Some(40),
+        pages: None,
+    };
+    Op::Call {
+        node: NODE.to_vec(),
+        call: Call { tool, every: None },
+        delivery: Delivery::Whole,
+        wait: None,
+    }
+}
+
+pub(crate) fn allow() -> Op {
+    Op::Allow {
+        node: NODE.to_vec(),
+        agents: vec![21],
+    }
+}
+
+pub(crate) fn answer() -> Op {
+    Op::Answer {
+        id: CALL,
+        answer: Answer::Output(Vec::new()),
+    }
+}
+
+pub(crate) fn events() -> Op {
+    Op::Events(vec![Event {
+        id: CALL,
+        seq: 0,
+        data: b"event: alive\ndata: {}\n".to_vec(),
+    }])
+}
+
+pub(crate) fn end() -> Op {
+    Op::End {
+        id: CALL,
+        events: 1,
+        end: End::Complete(Vec::new()),
+    }
+}
+
+pub(crate) fn expire() -> Op {
+    Op::Expire { id: CALL }
+}
+
+pub(crate) fn pending() -> Query {
+    Query::Pending {
+        node: NODE.to_vec(),
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}
+
+pub(crate) fn request() -> Query {
+    Query::Request { id: CALL }
+}
+
+pub(crate) fn allowed() -> Query {
+    Query::Allowed {
+        node: NODE.to_vec(),
+    }
+}

@@ -5,7 +5,7 @@ use crate::state::THREADS;
 fn reject(chain: &MockChain) {
     let (request, _) = open_request(chain);
     let error = json!({"type":"error","error":{"type":"invalid_request_error","message":"malformed request"}});
-    answer(chain, request.id, Answer::Output(response(400, error)));
+    answer(chain, &request, Answer::Output(response(400, error)));
 }
 
 fn harness_dm(world: &World) -> String {
@@ -50,7 +50,7 @@ fn a_human_manager_is_sent_nothing_and_final_errors_keeps_the_failure() {
     assert!(page.items[0].text.contains("malformed request"));
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     assert!(crate::state::REPORTS.all(&ctx).unwrap().is_empty());
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn an_agent_manager_hears_exhaustion_and_reporting_does_not_replenish_it() {
         let (request, _) = open_request(chain);
         let error =
             json!({"type":"error","error":{"type":"rate_limit_error","message":"pool rejected"}});
-        answer(chain, request.id, Answer::Output(response(429, error)));
+        answer(chain, &request, Answer::Output(response(429, error)));
         height += (1u64 << (attempt - 1)) + 1;
     }
     chain.at(height, 0);
@@ -121,7 +121,7 @@ fn an_agent_manager_hears_exhaustion_and_reporting_does_not_replenish_it() {
         panic!()
     };
     assert_eq!(page.items[0].thread, thread);
-    let requests = assigned(chain, SERVICE);
+    let requests = called(chain);
     assert_eq!(
         requests.len(),
         1,
@@ -190,5 +190,5 @@ fn refused_manager_delivery_is_rebooked_after_chat_recovers() {
     let host = chain.host(PROGRAM);
     let ctx = host.exec(chain.env(PROGRAM));
     assert!(crate::state::DROPPED.all(&ctx).unwrap().is_empty());
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }

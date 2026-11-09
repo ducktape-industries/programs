@@ -1,4 +1,4 @@
-//! Coalesced per-domain subscriptions; resource beats never enumerate conversations.
+//! Coalesced per-domain subscriptions; compute writes never enumerate conversations.
 use crate::{Town, village_data as data};
 use view::prelude::*;
 
@@ -23,11 +23,9 @@ fn harness_affects_directory(key: &[u8]) -> bool {
     }
 }
 
-// These are the namespaces read by the resource snapshot's Offers/offer_view.
-fn resource_affects_directory(key: &[u8]) -> bool {
-    [b"kind-offer/".as_slice(), b"offer/", b"beat/", b"admitted/"]
-        .iter()
-        .any(|prefix| key.starts_with(prefix))
+// The namespace compute's Offers reads.
+fn compute_affects_directory(key: &[u8]) -> bool {
+    key.starts_with(b"offer/")
 }
 
 struct Domain<T> {
@@ -85,13 +83,7 @@ impl Live {
             None => parts.push("Agents not yet loaded".into()),
         }
         match &self.objects.value {
-            Some(rows) => parts.push(format!(
-                "{} compute offers",
-                rows.objects
-                    .iter()
-                    .filter(|o| o.status != data::ObjectStatus::Gone)
-                    .count()
-            )),
+            Some(rows) => parts.push(format!("{} compute offers", rows.objects.len())),
             None => parts.push("Compute not yet loaded".into()),
         }
         if self
@@ -189,8 +181,8 @@ impl Town {
                 read_village_agents
             ),
             follow!(
-                resources::Resources,
-                |key| resource_affects_directory(key),
+                compute::Compute,
+                |key| compute_affects_directory(key),
                 read_village_objects
             ),
             // No public identity Written classifier: rare writes stay
@@ -320,19 +312,10 @@ mod invalidation_tests {
     use super::*;
 
     #[test]
-    fn resource_rows_and_heartbeats_refresh_but_usage_and_queue_do_not() {
-        for key in [
-            "kind-offer/compute",
-            "offer/provider",
-            "beat/provider",
-            "admitted/provider",
-        ] {
-            assert!(resource_affects_directory(key.as_bytes()), "{key}");
-        }
-        for key in [
-            "usage/a", "run/a", "queue/a", "policy/a", "beat", "xoffer/a",
-        ] {
-            assert!(!resource_affects_directory(key.as_bytes()), "{key}");
+    fn offer_rows_refresh_but_runs_and_the_queue_do_not() {
+        assert!(compute_affects_directory(b"offer/node"));
+        for key in ["stopping/a", "run/a", "queue/a", "offer", "xoffer/a"] {
+            assert!(!compute_affects_directory(key.as_bytes()), "{key}");
         }
     }
 

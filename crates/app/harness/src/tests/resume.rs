@@ -24,9 +24,9 @@ fn hello() -> Value {
     json!([{ "type": "text", "text": "hello back" }])
 }
 
-fn fail(chain: &MockChain, request: &RequestRow) {
+fn fail(chain: &MockChain, request: &Called) {
     let failed = Answer::Failed("this node does not serve ccs".into());
-    answer(chain, request.id, failed);
+    answer(chain, &request, failed);
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn failed_call_is_asked_again_once(world: World) {
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     fail(chain, &request);
-    assert!(assigned(chain, SERVICE).is_empty(), "not at once");
+    assert!(called(chain).is_empty(), "not at once");
     let row = thread_row(chain, thread);
     assert_eq!(
         (row.asking, row.seen, row.last_stop),
@@ -55,10 +55,7 @@ fn failed_call_is_asked_again_once(world: World) {
     let again = "harness asks the model again at block 4 (attempt 1)";
     assert!(told.ends_with(again), "{told}");
     chain.at(4, 0);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "the wake runs as 4 ends"
-    );
+    assert!(called(chain).is_empty(), "the wake runs as 4 ends");
     chain.at(5, 0);
     model_says(chain, hello(), "end_turn");
     let row = thread_row(chain, thread);
@@ -68,7 +65,7 @@ fn failed_call_is_asked_again_once(world: World) {
     );
     assert_eq!(turns(chain, thread), 1);
     assert_eq!(notices(chain, thread).len(), 1);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -84,10 +81,7 @@ fn a_retry_its_suspended_agent_cannot_take_is_spent_and_leaves_no_wake() {
     identity_op(chain, ADA, suspend).unwrap();
     chain.at(4, 0);
     chain.at(5, 0);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "a suspended agent is not asked"
-    );
+    assert!(called(chain).is_empty(), "a suspended agent is not asked");
     let Reply::Wakes(wakes) = chain.query(&harness(), &Query::Wakes { thread }).unwrap() else {
         panic!()
     };
@@ -129,7 +123,7 @@ fn the_wait_doubles_with_each_attempt_and_a_new_input_asks_at_once() {
     assert_eq!(turns(chain, thread), 1);
     chain.at(8, 0);
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "the old wake finds nothing to ask"
     );
 }
@@ -144,7 +138,7 @@ fn a_call_the_model_refused_is_not_asked_again_and_held_input_asks_next() {
     let (request, _) = open_request(chain);
     let invalid =
         json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad" } });
-    answer(chain, request.id, Answer::Output(response(400, invalid)));
+    answer(chain, &request, Answer::Output(response(400, invalid)));
     let [told]: [String; 1] = notices(chain, thread).try_into().unwrap();
     assert!(!told.contains("asks the model again"), "{told}");
     let (request, _) = open_request(chain);
@@ -192,9 +186,9 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_its_call_runs_once() {
     let (request, _) = open_request(chain);
     for (seq, data) in (0u64..).zip(adapted::adapted(&read_tool())) {
         let id = request.id;
-        let event = egress::Event { id, seq, data };
-        let op = egress::Op::Events(vec![event]);
-        chain.submit(signed(&NODE), egress::PROGRAM, &op).unwrap();
+        let event = model::Event { id, seq, data };
+        let op = model::Op::Events(vec![event]);
+        chain.submit(signed(&NODE), model::PROGRAM, &op).unwrap();
     }
     let [call]: [CallRow; 1] = calls(chain, thread).try_into().unwrap();
     assert_eq!(call.state, CallState::Relaying);
@@ -263,7 +257,7 @@ fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_one_post()
         THREADS.put(&ctx, &id, &managed);
     }
     chain.at(3, 0);
-    let cut = assigned(chain, SERVICE);
+    let cut = called(chain);
     assert_eq!(cut.len(), 2);
     for request in &cut {
         fail(chain, request);
@@ -337,7 +331,7 @@ fn a_manager_who_is_no_running_agent_is_not_concerned_by_the_rooms_notice() {
     };
     THREADS.put(&ctx, &bound, &managed);
     chain.at(3, 0);
-    let [cut]: [RequestRow; 1] = assigned(chain, SERVICE).try_into().unwrap();
+    let [cut]: [Called; 1] = called(chain).try_into().unwrap();
     fail(chain, &cut);
     chain.at(5, 0);
     let message_id = format!("harness-resume-{bound}-3");
@@ -363,7 +357,7 @@ fn a_mention_from_someone_the_agent_does_not_answer_leaves_a_notice() {
         told.ends_with("this agent doesn't answer it (identity: Answers)"),
         "{told}"
     );
-    assert!(assigned(chain, SERVICE).is_empty(), "a notice asks nothing");
+    assert!(called(chain).is_empty(), "a notice asks nothing");
 }
 
 pub(super) fn limited_until(chain: &MockChain, reset: &str) {
@@ -381,7 +375,7 @@ pub(super) fn limited_until(chain: &MockChain, reset: &str) {
         ],
         body: limited.to_string().into_bytes(),
     };
-    answer(chain, request.id, Answer::Output(abi::encode(&busy)));
+    answer(chain, &request, Answer::Output(abi::encode(&busy)));
 }
 
 #[test]
@@ -406,11 +400,11 @@ fn a_429_holds_until_the_usage_window_resets_or_an_input_comes_and_the_window_is
         "the window is kept: {windows:?}"
     );
     chain.at(4, 1_010_000);
-    assert!(assigned(chain, SERVICE).is_empty(), "held for the reset");
+    assert!(called(chain).is_empty(), "held for the reset");
     chain.at(5, 1_020_000);
     world.mention("m2", "still there?");
     assert_eq!(
-        assigned(chain, SERVICE).len(),
+        called(chain).len(),
         1,
         "a new input ends the wait for the reset"
     );
@@ -424,12 +418,12 @@ fn a_resume_someone_sends_ends_a_429s_wait_for_the_reset() {
     chain.at(3, 1_000_000);
     limited_until(chain, "1100");
     chain.at(5, 1_020_000);
-    assert!(assigned(chain, SERVICE).is_empty(), "held for the reset");
+    assert!(called(chain).is_empty(), "held for the reset");
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
     assert_eq!(
-        assigned(chain, SERVICE).len(),
+        called(chain).len(),
         1,
         "a resume ends the wait for the reset"
     );
@@ -443,17 +437,17 @@ fn a_429s_wait_ends_by_itself_at_the_reset() {
     chain.at(3, 1_000_000);
     limited_until(chain, "1100");
     chain.at(4, 1_010_000);
-    assert!(assigned(chain, SERVICE).is_empty(), "held for the reset");
+    assert!(called(chain).is_empty(), "held for the reset");
     chain.at(13, 1_100_000);
     chain.at(14, 1_100_000);
-    assert_eq!(assigned(chain, SERVICE).len(), 1, "asked at the reset");
+    assert_eq!(called(chain).len(), 1, "asked at the reset");
 }
 
 fn refused(chain: &MockChain) {
     let (request, _) = open_request(chain);
     let invalid =
         json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad" } });
-    answer(chain, request.id, Answer::Output(response(400, invalid)));
+    answer(chain, &request, Answer::Output(response(400, invalid)));
 }
 
 #[test]
@@ -463,10 +457,7 @@ fn a_resume_someone_sends_asks_again_about_the_input_a_turn_gave_up_on() {
     let thread = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
     refused(chain);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "a refusal ends the turn"
-    );
+    assert!(called(chain).is_empty(), "a refusal ends the turn");
     chain.at(4, 0);
     let resume = Op::Resume { thread };
     chain.submit(signed(ADA), PROGRAM, &resume).unwrap();
@@ -483,7 +474,7 @@ fn a_resume_someone_sends_asks_again_about_the_input_a_turn_gave_up_on() {
     chain.at(6, 0);
     chain.submit(signed(ADA), PROGRAM, &resume).unwrap();
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "an answered input is not asked again"
     );
     assert_eq!(notices(chain, thread).len(), told.len());
@@ -498,10 +489,7 @@ fn harness_own_wakes_never_ask_again_about_input_a_turn_gave_up_on() {
     refused(chain);
     let told = notices(chain, thread).len();
     chain.at(3 + egress::DEFAULT_WAIT + 3, 0);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "the watch asks nothing"
-    );
+    assert!(called(chain).is_empty(), "the watch asks nothing");
     assert_eq!(notices(chain, thread).len(), told);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 }

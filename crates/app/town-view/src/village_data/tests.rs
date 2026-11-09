@@ -91,30 +91,17 @@ fn agent_rows(agent: u64) -> AgentRows {
     }
 }
 
-fn offered(provider: u64, name: &str, state: resources::OfferState) -> resources::OfferView {
-    resources::OfferView {
-        offer: resources::OfferRow {
-            provider,
-            offer: resources::Offer {
-                name: name.into(),
-                kind: "compute".into(),
-                labels: vec![("runner".into(), "landlock".into())],
-                capacity: 4,
-                reach: resources::Reach::Direct,
-                terms: resources::Terms {
-                    serves: None,
-                    notarizes: false,
-                },
-                isolation: resources::Isolation::Landlock { abi: 6 },
-            },
-            state,
-            busy: 2,
-            idle_since: None,
-            since: 10,
-        },
-        beat: None,
-        admitted: true,
-    }
+fn offered(node: u8) -> (Vec<u8>, compute::Offer) {
+    let offer = compute::Offer {
+        labels: vec!["landlock".into()],
+        reserved: false,
+        capacity: 4,
+        read: vec![],
+        toolchains: vec![],
+        connect: None,
+        cache_bound: None,
+    };
+    (vec![node; 4], offer)
 }
 
 #[test]
@@ -255,55 +242,19 @@ fn missing_or_non_agent_identity_is_not_a_phantom_npc() {
 }
 
 #[test]
-fn resources_preserve_reported_state_without_fabricated_health() {
-    let states = [
-        resources::OfferState::Ready,
-        resources::OfferState::Missed,
-        resources::OfferState::Lapsed,
-        resources::OfferState::Draining,
-        resources::OfferState::Gone,
-    ];
-    let mut offers: Vec<_> = states
-        .into_iter()
-        .enumerate()
-        .map(|(i, s)| offered(i as u64 + 1, "machine", s))
-        .collect();
-    offers[0].beat = Some(resources::BeatRow {
-        height: 5,
-        free: 7,
-        readings: vec![],
-    });
-    offers[0].admitted = false;
-    let mut not_compute = offered(100, "model", resources::OfferState::Ready);
-    not_compute.offer.offer.kind = "model".into();
-    offers.push(not_compute);
+fn compute_offers_keep_what_each_node_advertises() {
+    let mut reserved = offered(2);
+    reserved.1.reserved = true;
     let result = Snapshot::from_rows(Rows {
-        offers,
+        offers: vec![offered(1), reserved],
         ..Rows::default()
     });
-    assert_eq!(result.objects.len(), 5);
-    assert_eq!(
-        result.objects.iter().map(|o| o.status).collect::<Vec<_>>(),
-        [
-            ObjectStatus::Ready,
-            ObjectStatus::Missed,
-            ObjectStatus::Lapsed,
-            ObjectStatus::Draining,
-            ObjectStatus::Gone
-        ]
-    );
-    assert_eq!(
-        result.objects[0].last_beat,
-        Some(Beat {
-            height: 5,
-            reported_free: 7
-        })
-    );
-    assert!(!result.objects[0].admitted);
-    assert_eq!(result.objects[1].last_beat, None);
+    assert_eq!(result.objects.len(), 2);
     assert_eq!(result.objects[0].capacity, 4);
-    assert_eq!(result.objects[0].busy, 2);
-    assert_ne!(result.objects[0].id, result.objects[1].id);
+    assert_eq!(result.objects[0].labels, ["landlock"]);
+    assert!(!result.objects[0].reserved);
+    assert!(result.objects[1].reserved);
+    assert_ne!(result.objects[0].node, result.objects[1].node);
 }
 
 #[test]
@@ -419,12 +370,11 @@ fn net() -> TestAppContext {
         });
     cx.host().handle::<Query<harness::Harness>>(harness_pages);
     cx.host()
-        .handle::<Query<resources::Resources>>(|query| match query {
-            resources::Query::Offers { kind, page } => {
-                assert_eq!(kind, "compute");
-                let provider = if page.after.is_none() { 104 } else { 105 };
-                Ok(resources::Reply::Offers(paged(
-                    vec![offered(provider, "machine", resources::OfferState::Ready)],
+        .handle::<Query<compute::Compute>>(|query| match query {
+            compute::Query::Offers { page } => {
+                let node = if page.after.is_none() { 104 } else { 105 };
+                Ok(compute::Reply::Offers(paged(
+                    vec![offered(node)],
                     page.after.is_none(),
                 )))
             }
@@ -455,12 +405,9 @@ fn async_reader_traverses_all_pages_of_every_listing() {
 fn failure_on_second_offer_page_does_not_return_a_partial_village() {
     let cx = net();
     cx.host()
-        .handle::<Query<resources::Resources>>(|query| match query {
-            resources::Query::Offers { page, .. } if page.after.is_none() => {
-                Ok(resources::Reply::Offers(paged(
-                    vec![offered(104, "machine", resources::OfferState::Ready)],
-                    true,
-                )))
+        .handle::<Query<compute::Compute>>(|query| match query {
+            compute::Query::Offers { page } if page.after.is_none() => {
+                Ok(compute::Reply::Offers(paged(vec![offered(104)], true)))
             }
             _ => Err(Error::new("forbidden", "second page refused")),
         });
@@ -491,9 +438,8 @@ fn successful_empty_listings_are_a_real_empty_snapshot() {
     });
     cx.host()
         .handle::<Query<harness::Harness>>(|_| Ok(harness::Reply::Cards(paged(vec![], false))));
-    cx.host().handle::<Query<resources::Resources>>(|_| {
-        Ok(resources::Reply::Offers(paged(vec![], false)))
-    });
+    cx.host()
+        .handle::<Query<compute::Compute>>(|_| Ok(compute::Reply::Offers(paged(vec![], false))));
     assert_eq!(run(cx).unwrap(), Snapshot::default());
 }
 
@@ -502,23 +448,17 @@ fn stale_cursor_restart_discards_the_abandoned_offer_page() {
     let cx = net();
     let mut attempt = 0;
     cx.host()
-        .handle::<Query<resources::Resources>>(move |query| match query {
-            resources::Query::Offers { page, .. } => {
+        .handle::<Query<compute::Compute>>(move |query| match query {
+            compute::Query::Offers { page } => {
                 if page.after.is_none() {
                     attempt += 1;
-                    let provider = if attempt == 1 { 999 } else { 104 };
-                    return Ok(resources::Reply::Offers(paged(
-                        vec![offered(provider, "machine", resources::OfferState::Ready)],
-                        true,
-                    )));
+                    let node = if attempt == 1 { 99 } else { 104 };
+                    return Ok(compute::Reply::Offers(paged(vec![offered(node)], true)));
                 }
                 if attempt == 1 {
                     return Err(Error::new("stale", "listing changed"));
                 }
-                Ok(resources::Reply::Offers(paged(
-                    vec![offered(105, "machine", resources::OfferState::Ready)],
-                    false,
-                )))
+                Ok(compute::Reply::Offers(paged(vec![offered(105)], false)))
             }
             _ => panic!("unexpected query: {query:?}"),
         });
@@ -527,9 +467,9 @@ fn stale_cursor_restart_discards_the_abandoned_offer_page() {
         result
             .objects
             .iter()
-            .map(|o| o.id.provider)
+            .map(|o| o.node.clone())
             .collect::<Vec<_>>(),
-        [104, 105]
+        [vec![104; 4], vec![105; 4]]
     );
 }
 
@@ -578,18 +518,16 @@ fn duplicate_agent_and_offer_rows_are_not_duplicate_scene_identities() {
     let result = Snapshot::from_rows(Rows {
         accounts: vec![account(21, "tech", false)],
         agents: vec![agent_rows(21), agent_rows(21)],
-        offers: vec![
-            offered(104, "machine", resources::OfferState::Ready),
-            offered(104, "machine", resources::OfferState::Lapsed),
-        ],
+        offers: vec![offered(104), offered(104)],
     });
     assert_eq!(result.agents.len(), 1);
     assert_eq!(result.objects.len(), 1);
     assert!(result.warnings.contains(&Warning::DuplicateAgent(21)));
-    assert!(result.warnings.contains(&Warning::DuplicateOffer(ObjectId {
-        provider: 104,
-        name: "machine".into()
-    })));
+    assert!(
+        result
+            .warnings
+            .contains(&Warning::DuplicateOffer(vec![104; 4]))
+    );
 }
 
 macro_rules! domain_probe {
@@ -642,19 +580,21 @@ fn run_objects(mut cx: TestAppContext) -> Result<ObjectSnapshot, ReadError> {
 }
 
 #[test]
-fn resource_only_refresh_never_reads_harness() {
+fn compute_only_refresh_never_reads_harness_or_identity() {
     let cx = net();
     cx.host()
-        .handle::<Query<harness::Harness>>(|_| panic!("a resource heartbeat read harness"));
+        .handle::<Query<harness::Harness>>(|_| panic!("a compute write read harness"));
+    cx.host()
+        .handle::<Query<identity::Identity>>(|_| panic!("a compute write read identity"));
     let result = run_objects(cx).unwrap();
     assert_eq!(result.objects.len(), 2);
 }
 
 #[test]
-fn agent_only_refresh_never_reads_resources() {
+fn agent_only_refresh_never_reads_compute() {
     let cx = net();
     cx.host()
-        .handle::<Query<resources::Resources>>(|_| panic!("an agent update read resources"));
+        .handle::<Query<compute::Compute>>(|_| panic!("an agent update read compute"));
     let result = run_agents(cx).unwrap();
     assert_eq!(result.agents[0].conversations.len(), 2);
     assert_eq!(result.people.len(), 1);
@@ -670,12 +610,9 @@ fn full_read_equals_independent_domains_and_keeps_warnings_stable() {
 fn independent_domain_failures_are_errors_not_empty_replacements() {
     let cx = net();
     cx.host()
-        .handle::<Query<resources::Resources>>(|query| match query {
-            resources::Query::Offers { page, .. } if page.after.is_none() => {
-                Ok(resources::Reply::Offers(paged(
-                    vec![offered(104, "machine", resources::OfferState::Ready)],
-                    true,
-                )))
+        .handle::<Query<compute::Compute>>(|query| match query {
+            compute::Query::Offers { page } if page.after.is_none() => {
+                Ok(compute::Reply::Offers(paged(vec![offered(104)], true)))
             }
             _ => Err(Error::new("forbidden", "second object page refused")),
         });

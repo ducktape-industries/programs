@@ -1,6 +1,6 @@
-//! Founding's program lists, from the crates' own folders: a crate under crates/system or crates/app
-//! with a `program` feature is a program, and a view that ships says so in its Cargo.toml
-//! (`[package.metadata.ducktape]`: `ships = true`, and `rides = "<program>"` it packs into).
+//! Founding's program lists, from the crates' own folders: a crate under crates/system, crates/app
+//! or an extension's chain (crates/halo-extension-<name>/chain, named <name>) with a `program`
+//! feature is a program; a view that ships says so (`[package.metadata.ducktape]` ships, rides).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 pub const GROUPS: [&str; 2] = ["system", "app"];
+pub const EXTENSION: &str = "halo-extension-";
 
 #[derive(Debug, Default)]
 pub struct Crates {
@@ -40,16 +41,39 @@ pub fn read(crates: &Path) -> Result<Crates, String> {
         folders.sort();
         for folder in folders {
             let manifest = folder.join("Cargo.toml");
-            if manifest.is_file() {
-                found.add(&folder, &manifest)?;
+            let named = folder.file_name().and_then(|folder| folder.to_str());
+            if let (true, Some(named)) = (manifest.is_file(), named) {
+                found.add(named, &manifest, "make names a crate by its folder")?;
             }
         }
+    }
+    for (extension, chain) in extensions(crates)? {
+        let why = "an extension's chain crate is named by its extension";
+        found.add(&extension, &chain.join("Cargo.toml"), why)?;
     }
     Ok(found)
 }
 
+pub fn extensions(crates: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let entries = fs::read_dir(crates).map_err(|why| format!("{}: {why}", crates.display()))?;
+    let mut found: Vec<(String, PathBuf)> = entries
+        .filter_map(|entry| {
+            let folder = entry.ok()?.path();
+            let name = folder
+                .file_name()?
+                .to_str()?
+                .strip_prefix(EXTENSION)?
+                .to_owned();
+            let chain = folder.join("chain");
+            chain.join("Cargo.toml").is_file().then_some((name, chain))
+        })
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
 impl Crates {
-    fn add(&mut self, folder: &Path, manifest: &Path) -> Result<(), String> {
+    fn add(&mut self, named: &str, manifest: &Path, rule: &str) -> Result<(), String> {
         let at = |why: String| format!("{}: {why}", manifest.display());
         let text = fs::read_to_string(manifest).map_err(|why| at(why.to_string()))?;
         let table: Table = toml::from_str(&text).map_err(|why| at(why.to_string()))?;
@@ -59,10 +83,8 @@ impl Crates {
             .and_then(Value::as_str)
             .ok_or_else(|| at("no package name".to_owned()))?
             .to_owned();
-        if folder.file_name().and_then(|folder| folder.to_str()) != Some(name.as_str()) {
-            return Err(at(format!(
-                "{name} sits in another folder; make names a crate by its folder"
-            )));
+        if named != name {
+            return Err(at(format!("{name} sits in another folder; {rule}")));
         }
         let features = table.get("features").and_then(Value::as_table);
         let feature =
@@ -123,7 +145,7 @@ pub fn lists(crates: &Crates, founded: &[String]) -> Result<Lists, String> {
     for (view, program) in &crates.rides {
         if !crates.programs.contains(program) {
             return Err(format!(
-                "{view} rides {program}, which is no program: no crate under crates/system or crates/app of that name has a `program` feature"
+                "{view} rides {program}, which is no program: no crate of that name under crates/system, crates/app or an extension's chain has a `program` feature"
             ));
         }
         if let Some(other) = view_of.insert(program, view) {
@@ -361,6 +383,39 @@ mod tests {
         write(root.path(), "app/odd", "even", "");
         let refused = read(root.path()).unwrap_err();
         let why = "even sits in another folder; make names a crate by its folder";
+        assert!(refused.ends_with(why), "{refused}");
+    }
+
+    #[test]
+    fn an_extensions_chain_is_a_program_named_by_its_extension() {
+        let root = tree();
+        write(root.path(), "halo-extension-run/chain", "run", PROGRAM);
+        write(
+            root.path(),
+            "halo-extension-run/contract",
+            "run-contract",
+            "",
+        );
+        write(
+            root.path(),
+            "halo-extension-peek/halo",
+            "peek-halo",
+            PROGRAM,
+        );
+        let crates = read(root.path()).unwrap();
+        assert!(crates.programs.contains("run"));
+        assert!(
+            !crates.programs.contains("peek-halo") && !crates.programs.contains("run-contract")
+        );
+        assert_eq!(derived(root.path()).unwrap().unfounded, ["lone", "run"]);
+        write(
+            root.path(),
+            "halo-extension-odd/chain",
+            "halo-extension-odd",
+            PROGRAM,
+        );
+        let refused = read(root.path()).unwrap_err();
+        let why = "halo-extension-odd sits in another folder; an extension's chain crate is named by its extension";
         assert!(refused.ends_with(why), "{refused}");
     }
 

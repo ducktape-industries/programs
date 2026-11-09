@@ -54,7 +54,7 @@ fn learn_next(chain: &MockChain) {
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::model_path(NEXT));
     let info = json!({ "type": "model", "id": NEXT, "max_input_tokens": WINDOW });
-    answer(chain, request.id, Answer::Output(response(200, info)));
+    answer(chain, &request, Answer::Output(response(200, info)));
 }
 
 pub(super) fn done(chain: &MockChain) {

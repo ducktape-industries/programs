@@ -19,7 +19,7 @@ fn reject(chain: &MockChain) {
     let (request, _) = open_request(chain);
     let failure =
         json!({"type":"error","error":{"type":"rate_limit_error","message":"pool rejected"}});
-    answer(chain, request.id, Answer::Output(response(429, failure)));
+    answer(chain, &request, Answer::Output(response(429, failure)));
 }
 
 fn exhaust(world: &World) -> (u64, u64) {
@@ -56,7 +56,7 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_at_the_ceiling_with_no_per
         panic!()
     };
     assert_eq!(activity.items[0].state, ActivityState::Retrying);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     let listed = errors(&world);
     let [failure] = listed.as_slice() else {
         panic!("one durable failure: {listed:?}")
@@ -80,10 +80,7 @@ fn spent_retries_keep_a_durable_failure_and_ask_again_at_the_ceiling_with_no_per
     assert!(page.items.iter().any(|frame| matches!(&frame.body, Body::Post { text, .. } if text.contains("preserve this input"))));
     let told = notices(chain, thread).len();
     chain.at(height + egress::DEFAULT_WAIT - 1, 0);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "nothing before the ceiling"
-    );
+    assert!(called(chain).is_empty(), "nothing before the ceiling");
     let ceiling = height + egress::DEFAULT_WAIT + 1;
     chain.at(ceiling, 0);
     reject(chain);
@@ -112,12 +109,12 @@ fn resume_and_new_notifications_do_not_ask_spent_work_before_the_ceiling() {
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "Resume is also used by background programs"
     );
     world.mention("m2", "a later notification must remain available");
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "ordinary notifications do not replenish retries"
     );
     assert!(!errors(&world).is_empty());
@@ -146,10 +143,7 @@ fn a_successful_turn_resets_the_allowance_for_the_next_turn() {
         }
     }
     chain.at(height + 1, 0);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "fresh allowance also ends"
-    );
+    assert!(called(chain).is_empty(), "fresh allowance also ends");
     assert_eq!(errors(&world)[0].thread, thread);
 }
 
@@ -176,7 +170,7 @@ fn explicit_retry_keeps_old_and_new_input_and_gets_a_fresh_allowance() {
         }
     }
     chain.at(height + 1, 0);
-    assert!(assigned(chain, SERVICE).is_empty(), "pickup is bounded too");
+    assert!(called(chain).is_empty(), "pickup is bounded too");
     chain
         .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
         .unwrap();
@@ -253,7 +247,7 @@ fn a_real_booked_resume_and_its_result_do_not_replenish_exhaustion() {
             .iter()
             .any(|body| matches!(body, Body::Post { text, .. } if text.contains("ran as you")))
     );
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert_eq!(errors(&world), old);
 }
 
@@ -305,10 +299,10 @@ fn explicit_retry_cannot_reopen_a_closed_conversation_or_bypass_an_inactive_agen
     chain
         .submit(signed(ADA), PROGRAM, &Op::Close { thread })
         .unwrap();
-    let before = assigned(chain, SERVICE);
+    let before = called(chain);
     assert!(
         before.iter().all(|request| request.delivery
-            != egress::Delivery::Batches {
+            != model::Delivery::Batches {
                 deliver: crate::streamed_batch_as(thread)
             }),
         "the closed conversation asks nothing; its unanswered input goes to an heir"
@@ -322,7 +316,7 @@ fn explicit_retry_cannot_reopen_a_closed_conversation_or_bypass_an_inactive_agen
     );
     assert!(thread_row(chain, thread).closed);
     assert_eq!(
-        assigned(chain, SERVICE),
+        called(chain),
         before,
         "Retry cannot alter the heir or reopen the closed thread"
     );
@@ -346,15 +340,15 @@ fn transport_errors_and_5xx_share_the_same_allowance_and_ceiling() {
                     json!({"error":{"type":"overloaded_error","message":"service unavailable"}}),
                 ))
             };
-            answer(chain, request.id, answer_value);
+            answer(chain, &request, answer_value);
             if failure <= RETRIES {
                 height += (1u64 << (failure - 1)) + 1;
             }
         }
         chain.at(height + egress::DEFAULT_WAIT - 1, 0);
-        assert!(assigned(chain, SERVICE).is_empty());
+        assert!(called(chain).is_empty());
         assert!(errors(&world)[0].text.contains("3 automatic retries"));
         chain.at(height + egress::DEFAULT_WAIT + 1, 0);
-        assert_eq!(assigned(chain, SERVICE).len(), 1);
+        assert_eq!(called(chain).len(), 1);
     }
 }

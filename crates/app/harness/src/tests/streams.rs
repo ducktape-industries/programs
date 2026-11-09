@@ -1,45 +1,46 @@
 use super::*;
 use crate::wire::tests::{CUT_OFF, ERROR, FORGE_COMMIT, TEXT, events, pieces};
 
-fn node(chain: &MockChain, op: &egress::Op) -> Result<Vec<u8>, Error> {
-    chain.submit(signed(&NODE), egress::PROGRAM, op)
+fn node(chain: &MockChain, op: &model::Op) -> Result<Vec<u8>, Error> {
+    by_node(chain, op)
 }
 
-fn stream(chain: &MockChain, request: &RequestRow, events: &[Vec<u8>], seqs: &[u64]) {
+fn stream(chain: &MockChain, request: &Called, events: &[Vec<u8>], seqs: &[u64]) {
     let events = adapted::adapted(events);
     for &seq in seqs {
-        let event = egress::Event {
+        let event = model::Event {
             id: request.id,
             seq,
             data: events[seq as usize].clone(),
         };
-        node(chain, &egress::Op::Events(vec![event])).unwrap();
+        node(chain, &model::Op::Events(vec![event])).unwrap();
     }
 }
 
-fn handed(chain: &MockChain, thread: u64, request: &RequestRow, events: &[Vec<u8>], seqs: &[u64]) {
+fn handed(chain: &MockChain, thread: u64, request: &Called, events: &[Vec<u8>], seqs: &[u64]) {
     let events = adapted::adapted(events);
     for &seq in seqs {
-        let event = egress::Event {
+        let event = model::Event {
             id: request.id,
             seq,
             data: events[seq as usize].clone(),
         };
         let streamed = Op::Streamed { thread, event };
         chain
-            .submit(Origin::Program(egress::PROGRAM.into()), PROGRAM, &streamed)
+            .submit(Origin::Program(model::PROGRAM.into()), PROGRAM, &streamed)
             .unwrap();
     }
 }
 
-fn end(chain: &MockChain, request: &RequestRow, events: u64) {
-    let ended = egress::Op::EndStream {
+fn end(chain: &MockChain, request: &Called, events: u64) {
+    let ended = model::Op::End {
         id: request.id,
         events,
-        end: egress::StreamEnd::Complete {
+        end: model::End::Complete(abi::encode(&http::Response {
             status: 200,
             headers: vec![("content-type".into(), "text/event-stream".into())],
-        },
+            body: Vec::new(),
+        })),
     };
     node(chain, &ended).unwrap();
 }
@@ -58,7 +59,7 @@ fn turns(chain: &MockChain, thread: u64) -> Vec<Body> {
         .collect()
 }
 
-fn asked(world: &World) -> (u64, RequestRow) {
+fn asked(world: &World) -> (u64, Called) {
     let thread = world.opened("m1", "hello", Some(WINDOW));
     world.chain.at(3, 0);
     let (request, _) = open_request(&world.chain);
@@ -71,7 +72,7 @@ fn a_turn_asks_for_a_streamed_reply_delivered_as_its_threads_streamed_op() {
     let (thread, request) = asked(&world);
     assert_eq!(
         request.delivery,
-        egress::Delivery::Batches {
+        model::Delivery::Batches {
             deliver: crate::streamed_batch_as(thread)
         }
     );
@@ -113,11 +114,7 @@ fn the_reply_grows_event_by_event_and_its_turn_is_the_whole_replys() {
             "cache_read_input_tokens": 0
         },
     });
-    answer(
-        &whole.chain,
-        request.id,
-        Answer::Output(response(200, said)),
-    );
+    answer(&whole.chain, &request, Answer::Output(response(200, said)));
     let [turn] = turns(chain, thread).try_into().unwrap();
     assert_eq!(turns(&whole.chain, other), [turn]);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
@@ -167,7 +164,7 @@ fn a_gap_in_the_stream_is_noticed_once_and_the_thread_goes_idle() {
     );
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(partial(chain, thread), None);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -222,7 +219,7 @@ fn a_whole_reply_to_a_streamed_request_is_read_as_today() {
     let (thread, request) = asked(&world);
     let limited =
         json!({ "type": "error", "error": { "type": "rate_limit_error", "message": "Slow down" } });
-    answer(chain, request.id, Answer::Output(response(429, limited)));
+    answer(chain, &request, Answer::Output(response(429, limited)));
     assert_eq!(
         notices(chain, thread),
         [
@@ -250,7 +247,7 @@ fn only_the_egress_role_streams_and_only_into_a_thread_waiting_on_its_model() {
     let world = world();
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let event = egress::Event {
+    let event = model::Event {
         id: request.id,
         seq: 0,
         data: events(TEXT)[0].clone(),
@@ -271,7 +268,7 @@ fn only_the_egress_role_streams_and_only_into_a_thread_waiting_on_its_model() {
         event,
     };
     let idle = chain
-        .submit(Origin::Program(egress::PROGRAM.into()), PROGRAM, &elsewhere)
+        .submit(Origin::Program(model::PROGRAM.into()), PROGRAM, &elsewhere)
         .unwrap_err();
     assert_eq!(idle.code, code::WRONG_STATE);
 }
@@ -342,9 +339,7 @@ fn a_reply_that_ran_server_tools_measures_its_context_from_its_last_pass() {
     let world = world();
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let Request::Http { head, .. } = request.request.clone() else {
-        panic!("the model is asked over http");
-    };
+    let head = request.ask.head.clone();
     let delta = json!({
         "type": "message_delta",
         "delta": { "stop_reason": "end_turn", "stop_sequence": null },

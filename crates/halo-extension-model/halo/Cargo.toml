@@ -1,0 +1,23 @@
+[package]
+name = "halo-extension-model-halo"
+version.workspace = true
+edition.workspace = true
+
+# The model extension's placed code: harness's calls answered as the accounts this node holds.
+# `program` adds its wasm exports, which only its wasm build turns on.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+contract = { package = "halo-extension-model-contract", path = "../contract" }
+halo-queue = { path = "../../lib/halo-queue" }
+model = { path = "../chain" }
+model-wire = { path = "../../lib/model-wire" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -24,8 +24,8 @@ fn noded(chain: &MockChain) {
 fn sent(chain: &MockChain, row: &RequestRow) -> Vec<u8> {
     let host = chain.host(egress::PROGRAM).borrow();
     let mut bytes = Vec::new();
-    for part in row.request.parts() {
-        bytes.extend(&host.blobs[part].body);
+    for part in row.parts() {
+        bytes.extend(&host.blobs[&part].body);
     }
     bytes
 }
@@ -36,7 +36,7 @@ fn node_says(chain: &MockChain, row: &RequestRow, status: u16, body: Vec<u8>) {
         headers: Vec::new(),
         body,
     };
-    answer(chain, row.id, Answer::Output(abi::encode(&response)));
+    answer(chain, &row, Answer::Output(abi::encode(&response)));
 }
 
 fn listed() -> Vec<u8> {

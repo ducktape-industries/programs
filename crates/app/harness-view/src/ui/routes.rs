@@ -162,7 +162,7 @@ pub(crate) const PROVIDER_HINT: &str =
 pub(crate) const KEPT_PROVIDER: &str =
     "A route keeps its provider: set another provider for another route.";
 pub(crate) const WIRE_HINT: &str = "The API the next service you pick speaks.";
-pub(crate) const SERVICES_HINT: &str = "The egress services that reach its models, in the order harness tries them, each with the wire picked when it was. A press picks one or drops it.";
+pub(crate) const SERVICES_HINT: &str = "The model providers that reach its models, in the order harness tries them, each with the wire picked when it was. A press picks one or drops it.";
 
 pub(crate) fn wires(
     view: &Agents,
@@ -282,27 +282,20 @@ fn services(
             let roster = view.roster.ready();
             let picked = &view.route_draft.services;
             let rows = offers.iter().map(|offer| {
-                let name = offer.row.name.clone();
+                let name = offer.name.clone();
                 let place = picked.iter().position(|(service, _)| *service == name);
-                let owner = roster.map_or_else(
-                    || offer.row.owner.to_string(),
-                    |roster| roster.party(&offer.row.owner),
-                );
+                let owner = crate::words::holder_words(offer.holder, roster);
                 let now = match offer.serving {
-                    0 => "no member node serves it now".to_owned(),
-                    serving => format!("{serving} serving now"),
+                    0 => "no account is ready now".to_owned(),
+                    serving => format!("{serving} ready now"),
                 };
                 let placed = place.map(|place| place_words(place, picked[place].1));
                 pickable(format!("service-{name}"), place.is_some(), theme)
                     .on_click(pressing(Press::Service(name.clone()), cx))
                     .child(design::mono(name).w(px(160.)))
-                    .child(div().w(px(160.)).child(format!("owner {owner}")))
+                    .child(div().w(px(160.)).child(format!("held by {owner}")))
                     .child(caption(
-                        design::plural(
-                            offer.row.nodes.len() as u64,
-                            "node assigned",
-                            "nodes assigned",
-                        ),
+                        design::plural(offer.accounts as u64, "account", "accounts"),
                         theme,
                     ))
                     .child(
@@ -322,7 +315,7 @@ fn services(
                 .children(rows)
                 .when(offers.is_empty(), |list| {
                     list.child(design::quiet(
-                        "No service is registered: an account registers one in egress, and assigns the nodes that serve it.",
+                        "Model holds no account yet: a node's owner says in model which of a provider's accounts the node holds.",
                         theme,
                     ))
                 })

@@ -305,22 +305,20 @@ struct Net {
     contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
     serving: Vec<(String, usize)>,
-    services: Vec<egress::RegisteredService>,
+    // the accounts model's node holds; Ada holds each provider any of them is of
+    models: Vec<model::Held>,
     answers: Vec<(u64, identity::Ownership)>,
     /// chat's rooms: (channel id, name)
     rooms: Vec<(String, String)>,
     /// each thread's topic, as its agent set it
     topics: Vec<(u64, String)>,
     bound: Vec<u64>,
-    // egress's open requests, each at its node
-    requests: Vec<egress::RequestRow>,
+    // model's calls not answered yet, each named to its node
+    pending: Vec<model::Row>,
     // each thread's open settle window
     budget: harness::BudgetReport,
     facts: Vec<harness::BudgetFact>,
-    offers: Vec<resources::OfferView>,
-    ranks: Vec<(u64, u32)>,
-    choice: resources::Choice,
-    runs_no_resources: bool,
+    runs_no_model: bool,
     placed: Vec<harness::PlacedTurn>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
@@ -330,47 +328,59 @@ struct Net {
     kept: Vec<harness::ConversationModel>,
 }
 
-// The one node the fake egress lists.
+// The one node model's accounts are held on.
 const NODE_KEY: [u8; 4] = [0xab; 4];
 
-// One of harness's egress requests, open at the node since block `made`.
-fn requested(
-    id: u64,
-    request: egress::Request,
-    delivery: egress::Delivery,
-    made: u64,
-) -> egress::RequestRow {
-    egress::RequestRow {
+// An account model holds on that node, limited until `limited` when it is.
+fn model_account(provider: &str, name: &str, limited: Option<u64>) -> model::Held {
+    model::Held {
+        account: model::Account {
+            provider: provider.into(),
+            name: name.into(),
+            node: NODE_KEY.to_vec(),
+            base: "https://api.anthropic.com".into(),
+            kind: model::Kind::Key,
+            owner: None,
+            state: model::State::Ready,
+        },
+        limited,
+    }
+}
+
+// One of harness's model calls, named to the node since block `made`.
+fn requested(id: u64, head: model::Head, delivery: model::Delivery, made: u64) -> model::Row {
+    let ask = model::Ask {
+        account: "team".into(),
+        provider: ANTHROPIC.into(),
+        head,
+        body: Vec::new(),
+    };
+    model::Row {
         id,
         requester: harness::PROGRAM.into(),
-        request,
-        delivery,
+        ask: abi::encode(&ask),
         node: NODE_KEY.to_vec(),
-        made,
+        delivery,
+        assigned: made,
         expiry: 0,
     }
 }
 
 // Thread `thread`'s turn, asking for its reply as events.
-fn turn_request(id: u64, thread: u64, made: u64) -> egress::RequestRow {
-    let head = egress::http::Head {
-        method: egress::http::Method::Post,
+fn turn_request(id: u64, thread: u64, made: u64) -> model::Row {
+    let head = model::Head {
+        method: abi::role::egress::http::Method::Post,
         target: "/v1/messages".into(),
         headers: Vec::new(),
     };
-    let request = egress::Request::Http {
-        service: "anthropic".into(),
-        head,
-        body: Vec::new(),
-    };
     let deliver = harness::streamed_as(thread);
-    requested(id, request, egress::Delivery::Events { deliver }, made)
+    requested(id, head, model::Delivery::Events { deliver }, made)
 }
 
 impl Default for Net {
     // Eddy manages Scout (working in #general, a closed thread in #release) and Pager
     // (no script hands it to harness yet); Ada manages Atlas (idle) and the route
-    // anthropic. One node serves anthropic.
+    // anthropic. model holds one anthropic account, on one node.
     fn default() -> Self {
         let mut general = thread(7, SCOUT, EDDY, "chat/general");
         general.asking = Asking::Asked { upto: 3 };
@@ -460,32 +470,22 @@ impl Default for Net {
             contexts: Vec::new(),
             partials: Vec::new(),
             serving: vec![("anthropic".into(), 1)],
-            services: vec![egress::RegisteredService {
-                name: "anthropic".into(),
-                owner: ownership::Party::Account(ADA),
-                nodes: vec![vec![1], vec![2]],
-                registered: 5,
-            }],
+            models: vec![model_account(ANTHROPIC, "team", None)],
             answers: vec![(SCOUT, identity::Ownership::Owner)],
             rooms: ["general", "release", "deploys"]
                 .map(|room| (room.to_owned(), room.to_owned()))
                 .into(),
             topics: Vec::new(),
             bound: Vec::new(),
-            requests: vec![turn_request(41, 7, 9001)],
+            pending: vec![turn_request(41, 7, 9001)],
             budget: harness::BudgetReport::default(),
             facts: Vec::new(),
-            offers: Vec::new(),
-            ranks: Vec::new(),
-            choice: resources::Choice::Refused {
-                waiting: Vec::new(),
-            },
             placed: Vec::new(),
             armed: Vec::new(),
             files: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
-            runs_no_resources: false,
+            runs_no_model: false,
         }
     }
 }
@@ -595,15 +595,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     });
     // an id or a link copied, which `requests` then lists
     cx.host().handle::<ClipboardWrite>(|_| Ok(()));
-    // the connected node's model accounts: none yet, asked by its operator
-    cx.host().handle::<view::methods::OpModelAccounts>(|_| {
-        Ok(view::methods::ModelAccountsAnswer::Held {
-            accounts: Vec::new(),
-            next: None,
-            member: None,
-            members_add: false,
-        })
-    });
     // each card's picture, as the node holds it: a PNG's first bytes
     cx.host()
         .handle::<view::methods::BlobGet>(|_| Ok(Some(b"\x89PNG\r\n\x1a\nface".to_vec())));
@@ -995,37 +986,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         };
         Ok(applied(output))
     });
-    let shared = net.clone();
-    cx.host()
-        .handle::<Query<resources::Resources>>(move |query| {
-            let net = shared.borrow();
-            if net.runs_no_resources {
-                return Err(view::host::Error::new(
-                    program::code::UNKNOWN_PROGRAM,
-                    resources::PROGRAM,
-                ));
-            }
-            Ok(match query {
-                resources::Query::Offers { .. } => {
-                    resources::Reply::Offers(page(net.offers.clone()))
-                }
-                resources::Query::Choice { .. } => resources::Reply::Choice(net.choice.clone()),
-                resources::Query::Admission { provider, .. } => {
-                    let ranked = net.ranks.iter().find(|(held, _)| held == &provider);
-                    resources::Reply::Admission(ranked.map(|(provider, tier)| {
-                        resources::Admission {
-                            admitted: resources::AdmittedRow {
-                                provider: *provider,
-                                by: 21,
-                                height: 1,
-                            },
-                            tier: *tier,
-                        }
-                    }))
-                }
-                other => panic!("unexpected resources query: {other:?}"),
-            })
-        });
     cx.host().handle::<Query<programs::Programs>>(|query| {
         Ok(match query {
             programs::Query::Roles => {
@@ -1035,31 +995,40 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         })
     });
     let shared = net.clone();
-    cx.host().handle::<Query<egress::Egress>>(move |query| {
+    cx.host().handle::<Query<model::Model>>(move |query| {
         let net = shared.borrow();
+        if net.runs_no_model {
+            return Err(view::host::Error::new(
+                program::code::UNKNOWN_PROGRAM,
+                model::PROGRAM,
+            ));
+        }
         Ok(match query {
-            egress::Query::Serving { service } => {
+            model::Query::Accounts { .. } => model::Reply::Accounts(page(net.models.clone())),
+            model::Query::Provider { name } => {
+                let held = net.models.iter().any(|held| held.account.provider == name);
+                model::Reply::Provider(held.then_some(ADA))
+            }
+            model::Query::Ready { provider } => {
                 let count = net
                     .serving
                     .iter()
-                    .find(|(name, _)| *name == service)
+                    .find(|(name, _)| *name == provider)
                     .map_or(0, |(_, count)| *count);
-                egress::Reply::Serving(vec![vec![1]; count])
+                model::Reply::Ready(count as u64)
             }
-            egress::Query::Services { .. } => egress::Reply::Services(page(net.services.clone())),
-            egress::Query::Nodes { .. } => egress::Reply::Nodes(page(vec![egress::NodeRow {
-                key: NODE_KEY.to_vec(),
-                services: vec!["anthropic".into()],
-                since: 1,
-            }])),
-            egress::Query::Assigned { key } => egress::Reply::Requests(
-                net.requests
+            model::Query::Members { .. } => model::Reply::Members(model::Adds {
+                owner: ADA,
+                members: false,
+            }),
+            model::Query::Pending { node, .. } => model::Reply::Pending(page(
+                net.pending
                     .iter()
-                    .filter(|row| row.node == key)
+                    .filter(|row| row.node == node)
                     .cloned()
                     .collect(),
-            ),
-            other => panic!("unexpected query: {other:?}"),
+            )),
+            other => panic!("unexpected model query: {other:?}"),
         })
     });
     let shared = net.clone();
@@ -1164,7 +1133,7 @@ fn no_node_shows_on_the_agent_and_in_the_thread() {
     let (mut cx, _) = seated(net, EDDY);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
     assert!(
-        cx.has_text("No member node serves anthropic"),
+        cx.has_text("No node holds a ready anthropic account"),
         "{:?}",
         cx.texts()
     );
@@ -1172,10 +1141,10 @@ fn no_node_shows_on_the_agent_and_in_the_thread() {
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
-    let missing = "No member node serves anthropic. The model is not asked, and the agent stays silent in chat.";
+    let missing = "No node holds a ready anthropic account. The model is not asked, and the agent stays silent in chat.";
     assert!(cx.has_text(missing), "{:?}", cx.texts());
     assert!(
-        cx.has_text("1. The service owner registers anthropic and assigns node keys to it."),
+        cx.has_text("1. Places model on the node and writes the anthropic accounts into its accounts secret."),
         "{:?}",
         cx.texts()
     );
@@ -1619,7 +1588,7 @@ fn the_create_flow_sends_its_ops_in_order() {
     files_take(&cx);
     cx.simulate_click("agents-create");
     cx.run_until_parked();
-    assert!(cx.has_text("1 node serving"), "{:?}", cx.texts());
+    assert!(cx.has_text("1 account ready"), "{:?}", cx.texts());
     assert!(
         cx.has_text("anthropic (Anthropic Messages)"),
         "{:?}",
@@ -2032,10 +2001,10 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
     for text in [
         "read at each model call · snapshot abababababab",
         "claude-sonnet-5-5",
-        " · anthropic · anthropic (Anthropic Messages), 1 node serving",
+        " · anthropic · anthropic (Anthropic Messages), 1 account ready",
         "200,000 tokens",
         "4,096 tokens",
-        "egress's default",
+        "harness's default",
         "Its manager only",
         "/home/Eddy/agents/scout.md",
         " · only Eddy may change it",
@@ -2375,35 +2344,6 @@ fn budget_fact(service: &str, account: &str, identity: Option<&str>) -> harness:
     }
 }
 
-fn offered(service: &str, name: &str, busy: u64) -> resources::OfferView {
-    resources::OfferView {
-        admitted: true,
-        beat: None,
-        offer: resources::OfferRow {
-            provider: 39,
-            offer: resources::Offer {
-                name: name.into(),
-                kind: "model.anthropic".into(),
-                labels: Vec::new(),
-                capacity: 1,
-                reach: resources::Reach::Egress {
-                    service: service.into(),
-                    node: Vec::new(),
-                },
-                terms: resources::Terms {
-                    serves: None,
-                    notarizes: false,
-                },
-                isolation: resources::Isolation::None,
-            },
-            state: resources::OfferState::Ready,
-            busy,
-            since: 1,
-            idle_since: None,
-        },
-    }
-}
-
 fn budgeted() -> Net {
     fn window(name: &str, used: u64, hours: u64, runs_out: Option<u64>) -> harness::WindowOutlook {
         let status = if used >= 1_000_000 {
@@ -2542,17 +2482,12 @@ fn budgeted() -> Net {
                 ..budget_fact("zk-claude", "zk-dev-codex", None)
             },
         ],
-        offers: vec![
-            offered("zk-claude", "zk-dev-1", 4),
-            offered("zk-claude", "zk-dev-2", 4),
+        models: vec![
+            model_account("models", "anthropic1-eph", None),
+            model_account("models", "jesse.claude.ext.5", None),
+            model_account("zk-claude", "zk-dev-1", None),
+            model_account("zk-claude", "zk-dev-2", Some(NOW + 2 * hour)),
         ],
-        choice: resources::Choice::Takes {
-            offer: resources::OfferId {
-                provider: 39,
-                name: "zk-dev-1".into(),
-            },
-            rule: resources::OfferRule::MostRoom,
-        },
         placed: vec![
             placed(1, SCOUT, "zk-claude", Some("zk-dev-1")),
             placed(2, SCOUT, "zk-claude", Some("zk-dev-1")),

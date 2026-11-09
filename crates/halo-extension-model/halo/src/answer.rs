@@ -1,0 +1,354 @@
+//! One call answered: harness's ask read from its parts, spelled in the provider's wire with
+//! model-wire's adapt steps, sent as the account model named, and its answer read back, a streamed
+//! one's events sent as they fold; an account its provider limits goes back to model to hand on.
+use abi::role::egress::http::{Head, Method, Opened, Response};
+use contract::{Ask, Op};
+use model_wire::adapt::{self, Ask as Asked, Folding, Provider};
+use model_wire::{
+    Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, SummaryEvent, TURN, Target,
+    event_data, sse, summary_sse,
+};
+use program::{Ctx, Error};
+
+use crate::accounts::{self, Account};
+use crate::hosted;
+use crate::reply::Replying;
+use crate::split::Splitter;
+
+const EVENT_STREAM: &str = "text/event-stream";
+const JSON: &str = "application/json";
+const UNAUTHORIZED: u16 = 401;
+const LIMITED: u16 = 429;
+const UNRELAYED: [&str; 5] = [
+    "content-length",
+    "content-type",
+    "content-encoding",
+    "transfer-encoding",
+    "connection",
+];
+
+pub(crate) struct Asking {
+    pub(crate) provider: Provider,
+    pub(crate) ask: Asked,
+    pub(crate) request: Request,
+    pub(crate) events: bool,
+}
+
+impl Asking {
+    pub(crate) fn of(name: &str, head: &Head, body: &[u8]) -> Result<Asking, Failure> {
+        let word = name.split('.').next().unwrap_or(name);
+        let Some(provider) = Provider::named(word) else {
+            let words = format!("{name} is named for no provider the harness wire is adapted to");
+            return Err(Failure::new(Class::Wire, words));
+        };
+        let path = head.target.split('?').next().unwrap_or_default();
+        let ask = match (path, path.strip_prefix(MODELS)) {
+            (TURN, _) => Asked::Turn,
+            (SUMMARY, _) => Asked::Summary,
+            (LISTED, _) => Asked::Models,
+            (_, Some(model)) => Asked::Model {
+                name: model.to_owned(),
+            },
+            (_, None) => {
+                let words = format!("nothing answers {path} in the harness wire");
+                return Err(Failure::new(Class::Wire, words));
+            }
+        };
+        let asks_a_prompt = matches!(ask, Asked::Turn | Asked::Summary);
+        let request = match asks_a_prompt {
+            true => serde_json::from_slice(body).map_err(|error| {
+                let words = format!("the request is not the harness wire: {error}");
+                Failure::new(Class::Wire, words)
+            })?,
+            false => Request::default(),
+        };
+        if ask == Asked::Summary {
+            adapt::unblank(&request)?;
+        }
+        let events = head.headers.iter().any(|(name, value)| {
+            let accepts = name.eq_ignore_ascii_case("accept");
+            accepts && value.contains(EVENT_STREAM)
+        });
+        Ok(Asking {
+            provider,
+            ask,
+            request,
+            events,
+        })
+    }
+}
+
+fn response(
+    status: u16,
+    mut headers: Vec<(String, String)>,
+    kind: &str,
+    body: Vec<u8>,
+) -> Response {
+    headers.push(("content-type".to_owned(), kind.to_owned()));
+    Response {
+        status,
+        headers,
+        body,
+    }
+}
+
+fn parts(ctx: &Ctx, ask: &Ask) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    for part in &ask.body {
+        let Some(blob) = ctx.blob_get(*part) else {
+            return Err(format!(
+                "part {} is not held on this node",
+                abi::hex(part.digest())
+            ));
+        };
+        bytes.extend(blob.body);
+    }
+    Ok(bytes)
+}
+
+pub(crate) fn reset_of(provider: Provider, headers: &[(String, String)]) -> Option<u64> {
+    let budget = model_wire::budget_of(provider.word(), headers);
+    let spent = budget.windows.into_iter().filter(|window| {
+        let used: Option<f64> = window.used.parse().ok();
+        used.is_some_and(|used| used >= 1.0)
+    });
+    spent.map(|window| window.reset.saturating_mul(1000)).max()
+}
+
+pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) -> Result<(), Error> {
+    let failed = |failure: &Failure| response(400, Vec::new(), JSON, adapt::failed(failure));
+    let body = match parts(ctx, ask) {
+        Ok(body) => body,
+        Err(why) => {
+            return replying
+                .respond(ctx, failed(&Failure::new(Class::Wire, why)))
+                .await;
+        }
+    };
+    let mut asking = match Asking::of(&ask.provider, &ask.head, &body) {
+        Ok(asking) => asking,
+        Err(failure) => return replying.respond(ctx, failed(&failure)).await,
+    };
+    if let Some(model) = adapt::known(asking.provider, &asking.ask) {
+        let body = serde_json::to_vec(&model).unwrap_or_default();
+        return replying
+            .respond(ctx, response(200, Vec::new(), JSON, body))
+            .await;
+    }
+    asking.request.target = Target::Pinned {
+        service: ask.provider.clone(),
+        account: ask.account.clone(),
+    };
+    let spelled = match adapt::spell(asking.provider, &asking.ask, &asking.request) {
+        Ok(spelled) => spelled,
+        Err(failure) => return replying.respond(ctx, failed(&failure)).await,
+    };
+    let Some(account) = accounts::named(ctx, &ask.provider, &ask.account).await? else {
+        let why = format!(
+            "this node holds no {} account {} in its accounts secret",
+            ask.provider, ask.account
+        );
+        return replying.failed(ctx, why).await;
+    };
+    let mut opened = sent(ctx, &account, &spelled, false).await?;
+    if opened.status == UNAUTHORIZED {
+        opened = sent(ctx, &account, &spelled, true).await?;
+    }
+    if opened.status == LIMITED
+        && let Some(until) = reset_of(asking.provider, &opened.headers)
+    {
+        let limited = Op::Limited {
+            id,
+            until: Some(until),
+        };
+        return hosted::submit(ctx, &limited).await;
+    }
+    let streams = spelled.head.streams;
+    answered(ctx, replying, &asking, opened, streams, &account.name).await
+}
+
+async fn sent(
+    ctx: &Ctx,
+    account: &Account,
+    spelled: &adapt::Spelled,
+    stale: bool,
+) -> Result<Opened, Error> {
+    let credential = accounts::reached(ctx, account, stale).await?;
+    let method = match spelled.head.method.as_str() {
+        "GET" => Method::Get,
+        _ => Method::Post,
+    };
+    let base = account.base.trim_end_matches('/');
+    let target = format!("{base}{}", spelled.head.target);
+    let identity = ("accept-encoding".to_owned(), "identity".to_owned());
+    let asked = spelled
+        .head
+        .headers
+        .iter()
+        .cloned()
+        .chain([identity])
+        .collect();
+    let headers = merged_into(asked, credential);
+    let head = Head {
+        method,
+        target,
+        headers,
+    };
+    hosted::open(ctx, &head, spelled.body.clone()).await
+}
+
+pub(crate) fn merged_into(
+    mut headers: Vec<(String, String)>,
+    added: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    for (name, value) in added {
+        let same = headers
+            .iter_mut()
+            .find(|(held, _)| held.eq_ignore_ascii_case(&name));
+        match same {
+            Some((_, held)) => *held = format!("{held}, {value}"),
+            None => headers.push((name, value)),
+        }
+    }
+    headers
+}
+
+async fn answered(
+    ctx: &Ctx,
+    mut replying: Replying,
+    asking: &Asking,
+    opened: Opened,
+    streams: bool,
+    account: &str,
+) -> Result<(), Error> {
+    let budget = adapt::budget(
+        asking.provider,
+        &opened.headers,
+        Some(account.to_owned()),
+        None,
+    );
+    let headers: Vec<(String, String)> = opened
+        .headers
+        .iter()
+        .filter(|(name, _)| {
+            !UNRELAYED
+                .iter()
+                .any(|unrelayed| name.eq_ignore_ascii_case(unrelayed))
+        })
+        .cloned()
+        .chain(budget)
+        .collect();
+    let streamed = opened.status == 200 && streams;
+    if !streamed {
+        let bytes = hosted::whole(ctx, opened.stream).await?;
+        let now = ctx.env().time / 1000;
+        let read = adapt::read(
+            asking.provider,
+            &asking.ask,
+            &asking.request.model,
+            opened.status,
+            &opened.headers,
+            &bytes,
+            now,
+        );
+        return replying
+            .respond(ctx, response(read.status, headers, JSON, read.body))
+            .await;
+    }
+    let summary = asking.ask == Asked::Summary;
+    let mut folded = Folded {
+        folding: Folding::new(asking.provider, &asking.request.model),
+        summary,
+        quiet: summary && !asking.events,
+        ended: None,
+    };
+    let mut split = Splitter::default();
+    while let Some(chunk) = hosted::next(ctx, opened.stream).await? {
+        for event in split.push(&chunk) {
+            folded.heard(&mut replying, &event);
+        }
+        replying.flush(ctx).await?;
+    }
+    for event in split.finish() {
+        folded.heard(&mut replying, &event);
+    }
+    if folded.quiet {
+        let read = adapt::summary_of(folded.ending(), folded.folding.reported_usage());
+        let said = match read {
+            Ok(summarized) => {
+                let body = serde_json::to_vec(&summarized).unwrap_or_default();
+                response(200, headers, JSON, body)
+            }
+            Err(failure) => response(502, headers, JSON, adapt::failed(&failure)),
+        };
+        return replying.respond(ctx, said).await;
+    }
+    folded.last(&mut replying);
+    replying
+        .respond(ctx, response(200, headers, EVENT_STREAM, Vec::new()))
+        .await
+}
+
+struct Folded {
+    folding: Folding,
+    summary: bool,
+    quiet: bool,
+    ended: Option<Event>,
+}
+
+impl Folded {
+    fn heard(&mut self, replying: &mut Replying, event: &[u8]) {
+        let folded = event_data(event)
+            .map(|data| self.folding.event(&data))
+            .unwrap_or_default();
+        let mut said = false;
+        for event in folded {
+            if self.ended.is_some() {
+                break;
+            }
+            let ends = event.ends();
+            if !self.summary {
+                replying.event(&sse(&event));
+                said = true;
+            }
+            if ends {
+                self.ended = Some(event);
+            }
+        }
+        let silent = !said && self.ended.is_none() && !self.quiet;
+        if silent {
+            replying.event(&format!(": {}\n\n", named(event)));
+        }
+    }
+
+    fn ending(&mut self) -> Option<Event> {
+        if self.ended.is_none() {
+            self.ended = self.folding.end();
+        }
+        self.ended.clone()
+    }
+
+    fn last(&mut self, replying: &mut Replying) {
+        let unended = self.ended.is_none();
+        let ending = self.ending();
+        let ends_now = !self.summary && unended;
+        if let (true, Some(event)) = (ends_now, ending.as_ref()) {
+            replying.event(&sse(event));
+        }
+        if self.summary {
+            let read = adapt::summary_of(self.ended.take(), self.folding.reported_usage());
+            let lines = summary_sse(&SummaryEvent::from(read)).unwrap_or_default();
+            replying.event(&lines);
+        }
+    }
+}
+
+pub(crate) fn named(event: &[u8]) -> String {
+    let text = String::from_utf8_lossy(event);
+    let name = text
+        .split(['\n', '\r'])
+        .find_map(|line| line.strip_prefix("event:"))
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    name.unwrap_or("event").to_owned()
+}

@@ -13,19 +13,19 @@ pub(crate) fn run() -> Op {
 }
 
 pub(crate) fn heard() -> Op {
-    Op::Heard(Event {
+    let event = Event {
         id: 7,
         seq: 0,
-        data: b"event: ended\ndata: {}\n".to_vec(),
-    })
+        data: b"event: alive\ndata: {\"run\": 7}\n".to_vec(),
+    };
+    Op::Heard {
+        check: CHECK,
+        event,
+    }
 }
 
 pub(crate) fn sweep() -> Op {
     Op::Sweep
-}
-
-pub(crate) fn resume() -> Op {
-    Op::Resume { check: CHECK }
 }
 
 pub(crate) fn set_concurrent() -> Op {

@@ -1,0 +1,33 @@
+[package]
+name = "rank"
+version.workspace = true
+edition.workspace = true
+
+# The rank extension's chain side: a program's ask over its items, named to a placed node its
+# params' owner policy admits that offers its ranker. `program` adds its wasm exports, which only its wasm build turns on.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+# `describe` makes this crate's wasm build the `ducktape.describe` module:
+# the `describe` export alone, no program, no imports.
+describe = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+contract = { package = "halo-extension-rank-contract", path = "../contract" }
+describe = { path = "../../sdk/describe" }
+halo-queue = { path = "../../lib/halo-queue" }
+program = { path = "../../sdk/program" }
+programs = { path = "../../system/programs" }
+store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
+scheduler = { path = "../../system/scheduler" }

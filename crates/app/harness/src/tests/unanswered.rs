@@ -108,7 +108,7 @@ fn a_post_in_its_place_answers_it_and_one_elsewhere_does_not() {
     chain.at(6, 0);
     ends(chain, "Posted.");
     chain.at(7, 0);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     let general = posts(chain, first)
         .into_iter()
         .find(|text| text.ends_with("answer me in general"))
@@ -167,7 +167,7 @@ fn a_turn_given_up_keeps_its_input_in_its_own_conversation() {
     let first = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
     let (request, _) = open_request(chain);
-    answer(chain, request.id, Answer::Output(refused_for_good()));
+    answer(chain, &request, Answer::Output(refused_for_good()));
     let after = posts(chain, first);
     let [said] = &after[..] else {
         panic!("{after:?}")

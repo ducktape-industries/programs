@@ -242,28 +242,22 @@ an empty one clearing it, one `preferred-services/` row per manager and provider
 { manager, provider }` reads it): it reaches only the sender's own agents, so anyone may, and a
 service down or passed over falls back to the route, as a member's own model account on a node
 (`anthropic.<account>`, kept with `ServeManaged`) falls back to everyone's.
-Before each model call harness places it with resources `Pick` on the kind `model.<provider>`,
-as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answered the
-conversation. Each offer is one account a model gateway holds, reached through an egress
-service: the call goes to that service pinned to the offer's account (model-wire `pinned`), so
-the gateway neither falls over nor hides that account's 429.
+Each model call goes to program `model` as a `Request` for the first service of the provider
+route that a ready account of model's answers (model `Ready`), naming as `prefer` the account
+that last answered the conversation. model gives the call to that account while it is ready,
+else to the provider's ready account used least recently, and assigns it to that account's node.
 A service of wire `harness` speaks the harness wire (programs `docs/harness-wire.md`) and adapts
 it to its provider itself, with model-wire's `adapt` steps: harness sends every model the same
 request and folds the same events, whoever serves it. The wire `adapted` is retired: `SetRoute`
 refuses it, and a frame or summary stored under it still reads as the harness wire it carried.
-harness ends the placement with the call: an answer passes it, a 429 reports it `Missed` so
-resources passes that account over until its gateway beats it ready, and any other failure
-fails it. A failed call is asked again at the next block, placed again: after a 429 on another
-account with room, never waiting while one has room. Where resources places nothing (no such
-kind, or no admitted ready offer), the call goes unpinned to the first served service of the
-provider route and its service chooses the account; a 429 there waits for the reported reset,
-and an answer on any service of the route, for its provider, pulls a waiting conversation in
-at the next block. No service from front matter or a kept model pins a call.
-`Query::Placed { page }` lists the calls placed now, each with its conversation, agent, place,
-service and account (none for an unpinned call), and `model_spec(provider, preferred)` is the
-spec harness picks with: asked of resources `Choice` with no preferred offer, it names the account
-a new conversation's next call goes to, by the same choice `Pick` makes. A placement and its end
-write `placed/`, which `written` reads as a budget write.
+An answer makes the account it names (`x-harness-account`) the conversation's preferred one. A
+429 or a spent allowance drops the preference: where model holds another ready account for the
+service, the call is asked again at the next block and goes to it, never waiting while one has
+room; else it waits for the reported reset, and an answer on any service of the route, for its
+provider, pulls a waiting conversation in at the next block. No service from front matter or a
+kept model pins a call.
+`Query::Placed { page }` lists the calls asked now, each with its conversation, agent, place,
+service and account (none until an answer names it).
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
 that allowance across account and service moves and ordinary Resume calls. A failure that moves
 the call and is not a 429 (a 5xx, a broken stream, an unreached service) passes its service over
@@ -455,13 +449,12 @@ separate. A restarted parent suppresses the batch result and prevents children t
 have not started from running; already-issued writes keep their ordinary lost-answer
 semantics. Ordinary calls no longer open a timed or one-block result window. The old
 `Settle`/`Settling` wire tags are retired; no timing window, booking or compatibility route remains.
-A successful nested `wait_for` still ends the turn (`ends_turn: true` in the aggregate);
-a refused wait resumes normally, and unrelated incoming messages can still wake the conversation.
+A `wait_for` is a call like any other, nested or not: its registration is its result, and when
+the model is asked again is the agent's `tool_continuation`.
 
 Read children retain their result blobs and snapshot heights. A completed batch containing
 reads is projected through the same `$reads` worker into one blob-backed aggregate;
-the recording frame does not decode the child payloads. A successful nested wait stops
-a same-turn continuation without dropping the aggregate from the next fresh input.
+the recording frame does not decode the child payloads.
 If projection itself fails, the failed aggregate still contains every completed outcome;
 read outcomes identify their held `blob` and `read_at`, alongside the projection `error`,
 rather than rerunning child tools or silently discarding successful siblings.
@@ -594,8 +587,7 @@ line, its frame, line number and offsets) and `thread_read` (a frame, whole or a
 range), so neither a left-out input nor what a summary covers is lost to it. A failed
 model call is told to the thread as a notice and not repeated until new input arrives.
 `Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
-will ask the model with, so not the results of a turn that ended on a wait until the wait ends, a
-turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
+will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
 a streamed tool call, a booked run); none means nothing will. A streamed tool call whose
 listening run a harness update cut off is still heard through its events; once egress no
 longer holds its stream (checked on new code's first run and at the stream's deadline,

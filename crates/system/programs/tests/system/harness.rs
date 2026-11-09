@@ -1,8 +1,9 @@
-//! Harness model turns, streamed replies and agent-authored tool writes over elected nodes.
+//! Harness model turns, streamed replies and agent-authored tool writes, each model call answered
+//! by the node model is placed on.
 use super::*;
 
 use abi::role::reads;
-use egress::{Answer, RELAY, Request, RequestRow, http};
+use egress::{RELAY, RequestRow, http};
 use harness::{Body, Flow, Op, Partial, Query, Reply, Said, ThreadRow};
 use serde_json::{Value, json};
 
@@ -15,6 +16,7 @@ const CONFIG: &str = "/home/Ada/agents/scout.md";
 fn apps() -> Vec<Founding> {
     [
         ("egress", "egress"),
+        (model::PROGRAM, "model"),
         (attribution::PROGRAM, "attribution"),
         ("harness", "harness"),
         ("files", "files"),
@@ -150,18 +152,40 @@ impl Net {
     }
 
     async fn assigned(&self, service: &str) -> Vec<RequestRow> {
-        let asked = egress::Query::Assigned { key: public(NODE) };
-        let egress::Reply::Requests(rows) = self.ask(egress::PROGRAM, &asked).await else {
+        let asked = egress::Query::Assigned {
+            key: public(NODE),
+            page: PageRequest::every(),
+        };
+        let egress::Reply::Assigned(rows) = self.ask(egress::PROGRAM, &asked).await else {
             panic!()
         };
-        rows.into_iter()
+        rows.items
+            .into_iter()
             .filter(|row| row.request.service() == service)
             .collect()
     }
 
-    async fn joined(&self, row: &RequestRow) -> Value {
+    async fn called(&self) -> Vec<Called> {
+        let asked = model::Query::Pending {
+            node: public(NODE),
+            page: PageRequest::every(),
+        };
+        let model::Reply::Pending(rows) = self.ask(model::PROGRAM, &asked).await else {
+            panic!()
+        };
+        rows.items
+            .into_iter()
+            .map(|row| Called {
+                id: row.id,
+                delivery: row.delivery,
+                ask: abi::decode(&row.ask).expect("a call's ask is model's"),
+            })
+            .collect()
+    }
+
+    async fn joined(&self, call: &Called) -> Value {
         let mut body = Vec::new();
-        for part in row.request.parts() {
+        for part in &call.ask.body {
             let framed = self.blob(part).await.expect("a part is on the network");
             let start = framed.iter().position(|byte| *byte == 0).unwrap() + 1;
             body.extend(&framed[start..]);
@@ -170,9 +194,17 @@ impl Net {
     }
 
     async fn answer(&mut self, id: u64, output: Vec<u8>) {
+        let op = model::Op::Answer {
+            id,
+            answer: model::Answer::Output(output),
+        };
+        self.apply(&public(NODE), model::PROGRAM, &op).await;
+    }
+
+    async fn relay_answer(&mut self, id: u64, output: Vec<u8>) {
         let op = egress::Op::Answer {
             id,
-            answer: Answer::Output(output),
+            answer: egress::Answer::Output(output),
         };
         self.apply(&public(NODE), egress::PROGRAM, &op).await;
     }
@@ -182,27 +214,29 @@ impl Net {
             .map(|seq| {
                 let event = &events[seq];
                 let data = format!("event: {}\ndata: {event}", event["type"].as_str().unwrap());
-                egress::Event {
+                model::Event {
                     id,
                     seq: seq as u64,
                     data: data.into_bytes(),
                 }
             })
             .collect();
-        self.apply(&public(NODE), egress::PROGRAM, &egress::Op::Events(frame))
+        self.apply(&public(NODE), model::PROGRAM, &model::Op::Events(frame))
             .await;
     }
 
     async fn end_stream(&mut self, id: u64, events: u64) {
-        let op = egress::Op::EndStream {
+        let end = http::Response {
+            status: 200,
+            headers: vec![("content-type".into(), "text/event-stream".into())],
+            body: Vec::new(),
+        };
+        let op = model::Op::End {
             id,
             events,
-            end: egress::StreamEnd::Complete {
-                status: 200,
-                headers: vec![("content-type".into(), "text/event-stream".into())],
-            },
+            end: model::End::Complete(abi::encode(&end)),
         };
-        self.apply(&public(NODE), egress::PROGRAM, &op).await;
+        self.apply(&public(NODE), model::PROGRAM, &op).await;
     }
 
     async fn partial(&self, thread: u64) -> Option<Partial> {
@@ -305,11 +339,18 @@ async fn kept(net: &mut Net, key: &[u8]) {
     net.apply(key, access::PROGRAM, &owner_only).await;
 }
 
+#[derive(Debug)]
+struct Called {
+    id: u64,
+    delivery: model::Delivery,
+    ask: model::Ask,
+}
+
 struct Scout {
     agent: u64,
     snapshot: BlobId,
     thread: ThreadRow,
-    asked: RequestRow,
+    asked: Called,
 }
 
 #[derive(Clone, Copy)]
@@ -325,7 +366,7 @@ async fn mentioned(net: &mut Net) -> Scout {
 
 async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into()],
+        services: vec![RELAY.into()],
     };
     net.apply(&public(NODE), egress::PROGRAM, &serve).await;
     let create = identity::Op::Create {
@@ -333,15 +374,34 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         scheme: Scheme::Ed25519,
     };
     let ada: u64 = abi::decode(&net.apply(&public(ADA), identity::PROGRAM, &create).await).unwrap();
-    let register = egress::Op::Register {
-        service: SERVICE.into(),
+    let register = halo::Op::Register { owner: ada };
+    net.apply(&public(NODE), halo::PROGRAM, &register).await;
+    let claim = halo::Op::Claim { node: public(NODE) };
+    net.apply(&public(ADA), halo::PROGRAM, &claim).await;
+    let place = halo::Op::Place {
+        node: public(NODE),
+        program: model::PROGRAM.into(),
+        code: BlobId::Sha256([9; 32]),
+        grants: Vec::new(),
+        folder: None,
     };
-    net.apply(&public(ADA), egress::PROGRAM, &register).await;
-    let assign = egress::Op::Assign {
-        service: SERVICE.into(),
-        nodes: vec![public(NODE)],
+    net.apply(&public(ADA), halo::PROGRAM, &place).await;
+    let provider = format!("{SERVICE}.{ada}");
+    let add = model::Op::Add {
+        node: public(NODE),
+        provider: provider.clone(),
+        name: "ada".into(),
+        base: "https://api.anthropic.com".into(),
+        kind: model::Kind::Key,
+        sealed: b"sealed".to_vec(),
     };
-    net.apply(&public(ADA), egress::PROGRAM, &assign).await;
+    net.apply(&public(ADA), model::PROGRAM, &add).await;
+    let ready = model::Op::Account {
+        provider: provider.clone(),
+        name: "ada".into(),
+        state: model::State::Ready,
+    };
+    net.apply(&public(NODE), model::PROGRAM, &ready).await;
     let create = identity::Op::CreateAgent {
         name: "Scout".into(),
     };
@@ -377,7 +437,7 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     let route = Op::SetRoute {
         provider: "anthropic".into(),
         services: vec![harness::RouteService {
-            service: SERVICE.into(),
+            service: provider,
             wire: harness::Wire::AnthropicMessages,
         }],
     };
@@ -416,11 +476,8 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     net.apply(&public(ADA), chat::PROGRAM, &mention).await;
 
     let [thread] = net.threads(agent).await.try_into().unwrap();
-    let [models] = net.assigned(SERVICE).await.try_into().unwrap();
-    let Request::Http { head, .. } = &models.request else {
-        panic!("the model is asked over http");
-    };
-    assert_eq!(head.target, "/v1/models/claude-test");
+    let [models] = net.called().await.try_into().unwrap();
+    assert_eq!(models.ask.head.target, "/v1/models/claude-test");
     let info = json!({ "type": "model", "id": "claude-test", "max_input_tokens": 200_000 });
     let window = abi::encode(&http::Response {
         status: 200,
@@ -428,7 +485,7 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         body: info.to_string().into_bytes(),
     });
     net.answer(models.id, window).await;
-    let [asked] = net.assigned(SERVICE).await.try_into().unwrap();
+    let [asked] = net.called().await.try_into().unwrap();
     Scout {
         agent,
         snapshot,
@@ -569,10 +626,13 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         }]);
         net.answer(asked.id, model_reply(write, "tool_use")).await;
         let frames = net.frames(thread.id).await;
+        let [Body::Post { .. }, Body::Turn { config, .. }, Body::Receipt { call, .. }] =
+            frames.as_slice()
+        else {
+            panic!("the write is called after its turn: {frames:?}");
+        };
+        let held = net.held(thread.id).await;
         let [
-            Body::Post { .. },
-            Body::Turn { config, .. },
-            Body::Receipt { call, .. },
             Body::Arrived {
                 call: arrived,
                 tool,
@@ -580,16 +640,16 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
                 failed: false,
                 ..
             },
-        ] = frames.as_slice()
+        ] = held.as_slice()
         else {
-            panic!("the write completes after its turn and receipt: {frames:?}");
+            panic!("the write's result waits for the follow-up turn: {held:?}");
         };
         assert_eq!(*config, snapshot);
         assert_eq!(call, "toolu_1");
         assert_eq!(arrived, call);
         assert_eq!(tool, "files_write");
         assert!(net.assigned(RELAY).await.is_empty());
-        let [next] = net.assigned(SERVICE).await.try_into().unwrap();
+        let [next] = net.called().await.try_into().unwrap();
         assert_eq!(net.parked(), 1, "the thread waits for its model reply");
         let rows = net
             .host
@@ -617,7 +677,7 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
             "the agent is the writer"
         );
 
-        let [asking] = net.assigned(SERVICE).await.try_into().unwrap();
+        let [asking] = net.called().await.try_into().unwrap();
         assert_eq!(asking.id, next.id, "the write has one follow-up ask");
         let results = net.results(thread.id).await;
         assert!(
@@ -636,8 +696,8 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         );
         assert_eq!(
             answered["content"],
-            json!(result),
-            "the completed write answers its call in place"
+            json!(Body::receipt("toolu_1")),
+            "the follow-up ask went out while the write awaited, so it carries the receipt"
         );
         assert_eq!(messages[2]["content"].as_array().unwrap().len(), 1);
         assert_eq!(
@@ -706,9 +766,27 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         assert_eq!(said, &[Said::Text("Noted.".into())]);
         assert_eq!((usage.input, usage.output), (1, 2));
 
+        assert!(
+            net.held(thread.id).await.is_empty(),
+            "the turn's end lets the write's result in"
+        );
+        let delivered = net.frames(thread.id).await;
+        assert!(
+            delivered.iter().any(
+                |body| matches!(body, Body::Arrived { call, text, .. } if call == "toolu_1" && text == result)
+            ),
+            "{delivered:?}"
+        );
+        let snapshot: Value = serde_json::from_str(result).unwrap();
+        let snapshot = snapshot["snapshot"].as_str().unwrap().to_owned();
+        let [last] = net.called().await.try_into().unwrap();
+        let told = net.joined(&last).await["messages"].to_string();
+        assert!(told.contains(&snapshot), "the next turn reads the write's result: {told}");
+        let done = json!([{ "type": "text", "text": "Done." }]);
+        net.answer(last.id, model_reply(done, "end_turn")).await;
         assert!(net.held(thread.id).await.is_empty());
         assert_eq!(net.partial(thread.id).await, None);
-        assert!(net.assigned(SERVICE).await.is_empty());
+        assert!(net.called().await.is_empty());
         assert_eq!(net.parked(), 0, "the loop finished");
     });
 }
@@ -739,7 +817,7 @@ fn an_agent_queries_and_calls_a_program_through_the_schema_its_code_carries() {
         ]);
         net.answer(asked.id, model_reply(calls, "tool_use")).await;
         for relay in net.assigned(RELAY).await {
-            net.answer(relay.id, Vec::new()).await;
+            net.relay_answer(relay.id, Vec::new()).await;
         }
         net.answer_reads().await;
         let results = net.results(thread.id).await;

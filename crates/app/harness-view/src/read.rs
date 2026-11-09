@@ -5,7 +5,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
-use egress::RegisteredService;
 use harness::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
     Partial, ProviderModel, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow,
@@ -49,7 +48,7 @@ pub(crate) struct Card {
     // each open conversation asking, newest first
     pub asking: Vec<Spoken>,
     pub failing: Vec<u64>,
-    // member nodes that serve its model's service, once its configuration names a model
+    // ready accounts of its model's service, once its configuration names a model
     pub serving: Option<usize>,
     // "suspended" or "revoked", for an agent that is
     pub note: Option<&'static str>,
@@ -189,50 +188,12 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
 pub(crate) struct Budgeted {
     pub report: harness::BudgetFactsReport,
     pub routes: Vec<ProviderRouteRow>,
-    pub offers: Vec<resources::OfferView>,
-    pub next: Vec<Next>,
+    pub held: Vec<model::Held>,
     pub placed: Vec<harness::PlacedTurn>,
-    pub tiers: Vec<Ranked>,
     pub offered: Vec<harness::AccountBudget>,
 }
 
-#[derive(PartialEq)]
-pub(crate) struct Ranked {
-    pub kind: String,
-    pub provider: u64,
-    pub tier: u32,
-}
-
-#[derive(PartialEq)]
-pub(crate) struct Next {
-    pub provider: String,
-    pub choice: Option<resources::Choice>,
-}
-
-pub(crate) fn askers<'a>(
-    agents: impl IntoIterator<Item = (&'a AgentSetup, u64)>,
-) -> Vec<(String, u64)> {
-    let mut newest: Vec<(String, u64, u64)> = Vec::new();
-    for (setup, moved) in agents {
-        let harness::Configured::Routed { provider, .. } = &setup.configured else {
-            continue;
-        };
-        match newest.iter_mut().find(|(held, _, _)| held == provider) {
-            Some(held) if held.2 < moved => *held = (provider.clone(), setup.agent, moved),
-            Some(_) => {}
-            None => newest.push((provider.clone(), setup.agent, moved)),
-        }
-    }
-    newest
-        .into_iter()
-        .map(|(provider, agent, _)| (provider, agent))
-        .collect()
-}
-
-pub(crate) async fn budget(
-    host: &Host,
-    askers_known: Option<Vec<(String, u64)>>,
-) -> Result<Budgeted, Error> {
+pub(crate) async fn budget(host: &Host) -> Result<Budgeted, Error> {
     let report = host.query(harness::ask::BudgetFacts).await?;
     let routes = host
         .query_all(|after| harness::ask::ProviderRoutes { page: page(after) })
@@ -240,155 +201,66 @@ pub(crate) async fn budget(
     let placed = host
         .query_all(|after| harness::ask::Placed { page: page(after) })
         .await?;
-    let askers = match askers_known {
-        Some(askers) => askers,
-        None => {
-            let cards = host
-                .query_all(|after| harness::ask::Cards { page: page(after) })
-                .await?;
-            askers(cards.iter().map(|card| (&card.setup, card.last_time)))
-        }
+    let routed = |held: &model::Held| {
+        let mut services = routes.iter().flat_map(|route| route.services.iter());
+        services.any(|named| named.service == held.account.provider)
     };
-    let mut offers = Vec::new();
-    let mut next = Vec::new();
-    let mut tiers = Vec::new();
-    for route in &routes {
-        let spec = harness::model_spec(&route.provider, None);
-        let kind = spec.kind.clone();
-        let offered = match host
-            .query_all(|after| resources::ask::Offers {
-                kind: kind.clone(),
-                page: page(after),
-            })
-            .await
-        {
-            Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
-            read => read?,
-        };
-        let mut providers: Vec<u64> = offered.iter().map(|view| view.offer.provider).collect();
-        providers.sort_unstable();
-        providers.dedup();
-        for provider in providers {
-            let asked = resources::ask::Admission {
-                kind: kind.clone(),
-                provider,
-            };
-            let admission = host.query(asked).await?;
-            tiers.push(Ranked {
-                kind: kind.clone(),
-                provider,
-                tier: admission.map_or(0, |admission| admission.tier),
-            });
-        }
-        offers.extend(offered);
-        let asker = askers
-            .iter()
-            .find(|(provider, _)| *provider == route.provider);
-        let Some((_, by)) = asker else {
-            continue;
-        };
-        let choice = host
-            .query(resources::ask::Choice { spec, by: *by })
-            .await
-            .ok();
-        next.push(Next {
-            provider: route.provider.clone(),
-            choice,
-        });
-    }
+    let held: Vec<model::Held> = held_accounts(host)
+        .await?
+        .into_iter()
+        .filter(routed)
+        .collect();
     Ok(Budgeted {
-        offered: offered_rows(&report.budget.accounts, &offers),
+        offered: offered_rows(&report.budget.accounts, &held),
         report,
         routes,
-        offers,
-        next,
+        held,
         placed,
-        tiers,
     })
+}
+
+async fn held_accounts(host: &Host) -> Result<Vec<model::Held>, Error> {
+    let read = host
+        .query_all(|after| model::ask::Accounts { page: page(after) })
+        .await;
+    match read {
+        Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Ok(Vec::new()),
+        read => read,
+    }
 }
 
 pub(crate) fn offered_rows(
     read: &[harness::AccountBudget],
-    offers: &[resources::OfferView],
+    held: &[model::Held],
 ) -> Vec<harness::AccountBudget> {
-    let mut rows: Vec<harness::AccountBudget> = Vec::new();
-    let mut taking_first: Vec<&resources::OfferView> = offers.iter().collect();
-    taking_first
-        .sort_by_key(|view| !(view.admitted && view.offer.state == resources::OfferState::Ready));
-    for view in taking_first {
-        let offered = &view.offer.offer;
-        let resources::Reach::Egress { service, .. } = &offered.reach else {
-            continue;
+    let unread = held.iter().filter(|held| {
+        let account = &held.account;
+        let named = |row: &harness::AccountBudget| {
+            row.service == account.provider && row.account == account.name
         };
-        if rows.iter().any(|row| row.account == offered.name) {
-            continue;
-        }
-        let newest = read
-            .iter()
-            .filter(|row| row.account == offered.name)
-            .max_by_key(|row| row.time);
-        let beat = view.beat.as_ref();
-        let windows = beat.map(beaten).unwrap_or_default();
-        let height = beat.map_or(0, |beat| beat.height);
-        let resets_read = !windows.is_empty() && windows.iter().all(|window| window.reset != 0);
-        let row = match newest {
-            None => harness::AccountBudget {
-                service: service.clone(),
-                account: offered.name.clone(),
-                label: Some(offered.name.clone()),
-                organization: None,
-                status: None,
-                fallback: None,
-                error: None,
-                height,
-                time: 0,
-                windows,
-            },
-            Some(row) if row.service == *service && height > row.height && resets_read => {
-                harness::AccountBudget {
-                    status: None,
-                    fallback: None,
-                    error: None,
-                    height,
-                    windows,
-                    ..row.clone()
-                }
-            }
-            Some(_) => continue,
-        };
-        rows.push(row);
-    }
-    rows
-}
-
-fn beaten(beat: &resources::BeatRow) -> Vec<harness::WindowOutlook> {
-    let reading = |name: &str| {
-        let found = beat.readings.iter().find(|(read, _)| read == name);
-        found.map(|(_, value)| *value)
-    };
-    let windows = [("five_hour", "5h"), ("weekly", "7d")];
-    let shown = windows.into_iter().filter_map(|(read, name)| {
-        let percent = reading(read)?.min(100);
-        let reset = reading(&format!("{read}_resets")).unwrap_or(0);
-        Some(harness::WindowOutlook {
-            name: name.to_owned(),
-            utilization: format!("{}", percent as f64 / 100.),
-            used: percent * (harness::WHOLE_WINDOW / 100),
-            reset,
-            status: None,
-            since: 0,
-            runs_out: None,
-        })
+        !read.iter().any(named)
     });
-    shown.collect()
+    let row = |held: &model::Held| harness::AccountBudget {
+        service: held.account.provider.clone(),
+        account: held.account.name.clone(),
+        label: Some(held.account.name.clone()),
+        organization: None,
+        status: None,
+        fallback: None,
+        error: None,
+        height: 0,
+        time: 0,
+        windows: Vec::new(),
+    };
+    unread.map(row).collect()
 }
 
-/// How many member nodes the chain would elect for `service` now.
+/// How many of `service`'s accounts model holds ready on a node it is placed on.
 async fn served(host: &Host, service: &str) -> Result<usize, Error> {
-    let asked = egress::ask::Serving {
-        service: service.to_owned(),
+    let asked = model::ask::Ready {
+        provider: service.to_owned(),
     };
-    Ok(host.query(asked).await?.len())
+    Ok(host.query(asked).await? as usize)
 }
 
 /// The line `thread`'s agent last set with `thread_topic`, if it set one.
@@ -649,12 +521,12 @@ pub(crate) struct Transcript {
     /// the frames left out of the model's view, which it reads in parts
     pub withheld: Vec<WithheldFrame>,
     pub setup: Option<AgentSetup>,
-    /// member nodes that serve the agent's model's service, once it names one
+    /// ready accounts of the agent's model's service, once it names one
     pub serving: Option<usize>,
     pub partial: Option<Partial>,
     pub topic: Option<String>,
     pub tally: Tally,
-    // harness's egress requests still open that the conversation waits on
+    // harness's model calls still open that the conversation waits on
     pub waits: Vec<Wait>,
     // the window its general input waits out before a turn, while one is open
     // what its agent waits for (`wait_for`), each until it is over
@@ -917,7 +789,7 @@ pub(crate) async fn delta(
     touched: Touched,
 ) -> Result<Delta, Error> {
     let thread = host.query(harness::ask::Thread { thread: id }).await?;
-    // a wait starts or ends only with a write to the row or to a call: egress's blocks alone
+    // a wait starts or ends only with a write to the row or to a call: model's writes alone
     // move none
     let moved = touched.row || !touched.calls.is_empty();
     let waits = match (&thread, moved) {
@@ -997,7 +869,7 @@ pub(crate) async fn earlier(
 #[derive(PartialEq)]
 pub(crate) struct Route {
     pub row: ProviderRouteRow,
-    // the member nodes serving each of its services, in its order
+    // the ready accounts of each of its services, in its order
     pub nodes: Vec<usize>,
     // whose it is and its policy, as ownership says, for the reader
     pub standing: policy_view::Standing,
@@ -1067,21 +939,36 @@ pub(crate) async fn routes(host: Host, me: Option<u64>) -> Result<Vec<Route>, Er
     Ok(routes)
 }
 
-// a service the routes form offers, with how many member nodes serve it now.
+// a provider name model holds accounts under, which the routes form offers: its holder, how many
+// accounts it holds and how many of them are ready now
 #[derive(PartialEq)]
 pub(crate) struct Offer {
-    pub row: RegisteredService,
+    pub name: String,
+    pub holder: Option<u64>,
+    pub accounts: usize,
     pub serving: usize,
 }
 
 pub(crate) async fn offers(host: Host) -> Result<Vec<Offer>, Error> {
-    let rows = host
-        .query_all(|after| egress::ask::Services { page: page(after) })
-        .await?;
-    let mut offers = Vec::new();
-    for row in rows {
-        let serving = served(&host, &row.name).await?;
-        offers.push(Offer { row, serving });
+    let mut offers: Vec<Offer> = Vec::new();
+    for held in held_accounts(&host).await? {
+        let name = held.account.provider;
+        match offers.iter_mut().find(|offer| offer.name == name) {
+            Some(offer) => offer.accounts += 1,
+            None => offers.push(Offer {
+                name,
+                holder: None,
+                accounts: 1,
+                serving: 0,
+            }),
+        }
+    }
+    for offer in &mut offers {
+        let asked = model::ask::Provider {
+            name: offer.name.clone(),
+        };
+        offer.holder = host.query(asked).await?;
+        offer.serving = served(&host, &offer.name).await?;
     }
     Ok(offers)
 }
@@ -1125,7 +1012,7 @@ pub(crate) async fn thread_at(host: Host, agent: u64, place: String) -> Result<O
     Ok(host.query(asked).await?.map(|thread| thread.id))
 }
 
-// one of harness's egress requests still open: what it waits for, at which node, since when
+// one of harness's model calls still open: what it waits for, at which node, since when
 #[derive(PartialEq)]
 pub(crate) struct Wait {
     pub id: u64,
@@ -1134,24 +1021,35 @@ pub(crate) struct Wait {
     pub on: Awaited,
 }
 
-// what `thread` and its calls wait on at egress, read only while it waits: every node's
-// assigned requests, harness's kept, another thread's reply left out
+// what `thread` waits on at model, read only while it waits: the calls named to every node that
+// holds an account, harness's kept, another thread's reply left out
 pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, Error> {
     let idle = thread.asking == Asking::Idle && thread.open_calls == 0;
     if thread.closed || idle {
         return Ok(Vec::new());
     }
-    let nodes = host
-        .query_all(|after| egress::ask::Nodes { page: page(after) })
-        .await?;
+    let mut nodes: Vec<Vec<u8>> = Vec::new();
+    for held in held_accounts(host).await? {
+        if !nodes.contains(&held.account.node) {
+            nodes.push(held.account.node);
+        }
+    }
     let mut waits = Vec::new();
     for node in nodes {
-        let assigned = host.query(egress::ask::Assigned { key: node.key }).await?;
-        for row in assigned {
+        let pending = host
+            .query_all(|after| model::ask::Pending {
+                node: node.clone(),
+                page: page(after),
+            })
+            .await?;
+        for row in pending {
             if row.requester != harness::PROGRAM {
                 continue;
             }
-            let Some(on) = harness::awaited(&row.request, &row.delivery) else {
+            let Ok(ask) = abi::decode::<model::Ask>(&row.ask) else {
+                continue;
+            };
+            let Some(on) = harness::awaited(&ask.head, &row.delivery) else {
                 continue;
             };
             let theirs = match &on {
@@ -1162,7 +1060,7 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
                 waits.push(Wait {
                     id: row.id,
                     node: row.node,
-                    made: row.made,
+                    made: row.assigned,
                     on,
                 });
             }

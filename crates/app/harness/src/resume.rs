@@ -456,7 +456,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     MODEL_FAILURES.put(ctx, &id, &attempt);
     let spent = attempt > AUTOMATIC_RETRIES;
     let until = failure.wait.and_then(|wait| wait.until(now));
-    let settled = (failure.moves || spent) && routes::failed(ctx, id, failure.limited)?;
+    let settled = (failure.limited || spent) && routes::failed(ctx, id)?;
     let passed = match failure.moves && !failure.limited {
         true => routes::pass_over(ctx, id)?,
         false => None,
@@ -495,7 +495,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
             format!("at block {at} on the next service of its route, past {service}")
         }
         (None, None) if moved => {
-            format!("at block {at}, placed again on the account with most room")
+            format!("at block {at}, on the ready account used longest ago")
         }
         (None, None) => format!("at block {at}"),
     };
@@ -652,7 +652,7 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
 
 fn still_streaming(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     if matches!(row.asking, Asking::Compacting { .. }) {
-        return held_by_egress(ctx, row.id);
+        return held_by_model(ctx, row.id);
     }
     let asked = matches!(row.asking, Asking::Asked { .. });
     let whole = PARTIALS
@@ -661,21 +661,30 @@ fn still_streaming(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     if row.closed || !asked || whole {
         return Ok(false);
     }
-    held_by_egress(ctx, row.id)
+    held_by_model(ctx, row.id)
 }
 
-fn held_by_egress(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    delivered(
-        ctx,
-        &[
-            egress::Delivery::Events {
-                deliver: streamed_as(id),
-            },
-            egress::Delivery::Batches {
-                deliver: crate::streamed_batch_as(id),
-            },
-        ],
-    )
+fn held_by_model(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    let deliveries = [
+        model::Delivery::Events {
+            deliver: streamed_as(id),
+        },
+        model::Delivery::Batches {
+            deliver: crate::streamed_batch_as(id),
+        },
+    ];
+    for delivery in deliveries {
+        let asked = model::Query::Delivering {
+            requester: ctx.env().program.clone(),
+            delivery,
+        };
+        match ctx.query(model::PROGRAM, &asked)? {
+            model::Reply::Delivering(true) => return Ok(true),
+            model::Reply::Delivering(false) => {}
+            other => return Err(unexpected_reply(model::PROGRAM, "Delivering", &other)),
+        }
+    }
+    Ok(false)
 }
 
 fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Error> {
@@ -687,14 +696,25 @@ fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Er
     };
     let program = bound(ctx)?;
     for member in members {
-        let asked = egress::Query::Assigned { key: member.key };
-        let rows = match ctx.query(&program, &asked)? {
-            egress::Reply::Requests(rows) => rows,
-            other => return Err(unexpected_reply(&program, "Assigned", &other)),
-        };
-        let held = rows.iter().any(|row| deliveries.contains(&row.delivery));
-        if held {
-            return Ok(true);
+        let mut after = None;
+        loop {
+            let asked = egress::Query::Assigned {
+                key: member.key.clone(),
+                after,
+                limit: None,
+            };
+            let (rows, next) = match ctx.query(&program, &asked)? {
+                egress::Reply::Assigned { rows, next, .. } => (rows, next),
+                other => return Err(unexpected_reply(&program, "Assigned", &other)),
+            };
+            let held = rows.iter().any(|row| deliveries.contains(&row.delivery));
+            if held {
+                return Ok(true);
+            }
+            match next {
+                Some(next) => after = Some(next),
+                None => break,
+            }
         }
     }
     Ok(false)

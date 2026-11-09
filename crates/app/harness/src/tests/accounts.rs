@@ -1,5 +1,5 @@
-//! What harness shows of the accounts a model's service answers from: the budget row each answer
-//! writes, the account a conversation stays on, and a wait for a reset that another answer ends.
+//! What harness shows of the accounts model answers a service from: the budget row each answer
+//! writes, the account a conversation names first, and a wait for a reset that another answer ends.
 use super::*;
 use model_wire::{Block, Class, Event, Lane, Stop};
 
@@ -16,114 +16,27 @@ pub(super) fn harness_wired(world: &World) {
     world.chain.submit(signed(ADA), PROGRAM, &route).unwrap();
 }
 
-pub(super) const GATEWAY: &[u8] = b"gateway-key";
-
 pub(super) fn offered(world: &mut World, accounts: &[&str]) {
-    offered_on(world, PROVIDER, SERVICE, accounts);
+    offered_on(world, SERVICE, accounts);
 }
 
-pub(super) fn offered_on(world: &mut World, provider: &str, service: &str, accounts: &[&str]) {
-    world.chain.seat::<resources::Resources>(resources::PROGRAM);
+pub(super) fn offered_on(world: &mut World, service: &str, accounts: &[&str]) {
     world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    let chain = &world.chain;
-    let create = identity::Op::Create {
-        name: format!("Gateway {provider}"),
-        scheme: ::program::Scheme::Ed25519,
-    };
-    let gateway = number(identity_op(chain, GATEWAY, create).unwrap());
-    let kind = format!("model.{provider}");
-    let spec = resources::KindSpec {
-        meters: Vec::new(),
-        slot: "one call".into(),
-        lapse: None,
-        notary: None,
-        walk: 4,
-    };
-    let register = resources::Op::RegisterKind {
-        name: kind.clone(),
-        spec,
-    };
-    let admit = resources::Op::Admit {
-        kind: kind.clone(),
-        provider: gateway,
-    };
-    for op in [register, admit] {
-        chain.submit(signed(ADA), resources::PROGRAM, &op).unwrap();
-    }
     for account in accounts {
-        let offer = resources::Offer {
-            name: (*account).into(),
-            kind: kind.clone(),
-            labels: Vec::new(),
-            capacity: 1,
-            reach: resources::Reach::Egress {
-                service: service.into(),
-                node: Vec::new(),
-            },
-            terms: resources::Terms {
-                serves: None,
-                notarizes: false,
-            },
-            isolation: resources::Isolation::None,
-        };
-        let op = resources::Op::Offer { offer };
-        chain
-            .submit(signed(GATEWAY), resources::PROGRAM, &op)
-            .unwrap();
+        holds_account(&world.chain, service, account, false);
+    }
+    if service == SERVICE {
+        holds_account(&world.chain, SERVICE, ACCOUNT, true);
     }
 }
 
-pub(super) fn offer_state(chain: &MockChain, account: &str) -> resources::OfferState {
-    offer_view(chain, account).offer.state
+pub(super) fn from_node(chain: &MockChain, op: &model::Op) {
+    by_node(chain, op).unwrap();
 }
 
-pub(super) fn offer_busy(chain: &MockChain, account: &str) -> u64 {
-    offer_view(chain, account).offer.busy
-}
-
-fn offer_view(chain: &MockChain, account: &str) -> resources::OfferView {
-    let Some((provider, _)) = resources_offer(chain, account) else {
-        panic!("{account} is offered")
-    };
-    let asked = resources::Query::Offer {
-        offer: resources::OfferId {
-            provider,
-            name: account.into(),
-        },
-    };
-    let resources::Reply::Offer(Some(view)) = chain.query(resources::PROGRAM, &asked).unwrap()
-    else {
-        panic!("{account} is offered")
-    };
-    view
-}
-
-fn resources_offer(chain: &MockChain, account: &str) -> Option<(AccountNumber, String)> {
-    let providers = [PROVIDER, model_wire::codex::PROVIDER];
-    providers.into_iter().find_map(|provider| {
-        let asked = resources::Query::Offers {
-            kind: format!("model.{provider}"),
-            page: PageRequest::first(20),
-        };
-        let reply = chain.query(resources::PROGRAM, &asked).ok()?;
-        let resources::Reply::Offers(page) = reply else {
-            return None;
-        };
-        let found = page
-            .items
-            .into_iter()
-            .find(|view| view.offer.offer.name == account);
-        found.map(|view| (view.offer.provider, view.offer.offer.name))
-    })
-}
-
-pub(super) fn from_node(chain: &MockChain, op: &egress::Op) {
-    chain.submit(signed(&NODE), egress::PROGRAM, op).unwrap();
-}
-
-fn asked_at(chain: &MockChain, service: &str, target: &str) -> Vec<RequestRow> {
-    let at = |row: &RequestRow| matches!(&row.request, Request::Http { head, .. } if head.target == target);
-    assigned(chain, service).into_iter().filter(at).collect()
+fn asked_at(chain: &MockChain, service: &str, target: &str) -> Vec<Called> {
+    let at = |call: &Called| call.ask.provider == service && call.ask.head.target == target;
+    called(chain).into_iter().filter(at).collect()
 }
 
 pub(super) fn model_read(chain: &MockChain) {
@@ -132,7 +45,7 @@ pub(super) fn model_read(chain: &MockChain) {
 
 pub(super) fn model_read_on(chain: &MockChain, service: &str, name: &str, provider: &str) {
     let path = model_wire::model_path(name);
-    let [request]: [RequestRow; 1] = asked_at(chain, service, &path)
+    let [request]: [Called; 1] = asked_at(chain, service, &path)
         .try_into()
         .expect("one model read open");
     let model = model_wire::Model {
@@ -141,52 +54,50 @@ pub(super) fn model_read_on(chain: &MockChain, service: &str, name: &str, provid
         pictures: None,
     };
     let body = serde_json::to_value(&model).unwrap();
-    answer(chain, request.id, Answer::Output(response(200, body)));
+    answer(chain, &request, Answer::Output(response(200, body)));
 }
 
-pub(super) fn turns_open(chain: &MockChain, thread: u64) -> Vec<RequestRow> {
+pub(super) fn turns_open(chain: &MockChain, thread: u64) -> Vec<Called> {
     turns_open_on(chain, SERVICE, thread)
 }
 
-fn turns_open_on(chain: &MockChain, service: &str, thread: u64) -> Vec<RequestRow> {
-    let deliver = egress::Delivery::Batches {
+fn turns_open_on(chain: &MockChain, service: &str, thread: u64) -> Vec<Called> {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
     let open = asked_at(chain, service, model_wire::TURN).into_iter();
     open.filter(|row| row.delivery == deliver).collect()
 }
 
-pub(super) fn turn_open(chain: &MockChain, thread: u64) -> (RequestRow, Option<String>) {
+pub(super) fn turn_open(chain: &MockChain, thread: u64) -> (Called, Option<String>) {
     turn_open_on(chain, SERVICE, thread)
 }
 
-fn turn_open_on(chain: &MockChain, service: &str, thread: u64) -> (RequestRow, Option<String>) {
+fn turn_open_on(chain: &MockChain, service: &str, thread: u64) -> (Called, Option<String>) {
     let open = turns_open_on(chain, service, thread);
     let count = open.len();
-    let Ok([row]) = <[RequestRow; 1]>::try_from(open) else {
+    let Ok([row]) = <[Called; 1]>::try_from(open) else {
         panic!("{count} turns open for conversation {thread} on {service}");
     };
     let pinned = pinned_to(chain, &row);
     (row, pinned)
 }
 
-pub(super) fn pinned_to(chain: &MockChain, row: &RequestRow) -> Option<String> {
-    let Request::Http { head, .. } = &row.request else {
-        return None;
-    };
+pub(super) fn pinned_to(chain: &MockChain, row: &Called) -> Option<String> {
+    let head = &row.ask.head;
     let unnamed = head.headers.iter().all(|(key, _)| key == "content-type");
     assert!(
         unnamed,
         "a call names its account only in its body: {:?}",
         head.headers
     );
-    if row.request.parts().is_empty() {
+    if row.ask.body.is_empty() {
         return None;
     }
     let target = body(chain, row)["target"].clone();
     match target["kind"].as_str() {
         Some("pinned") => {
-            assert_eq!(target["service"], row.request.service(), "{target}");
+            assert_eq!(target["service"], row.ask.provider, "{target}");
             target["account"].as_str().map(str::to_owned)
         }
         Some("unpinned") => None,
@@ -216,7 +127,7 @@ pub(super) fn limited_headers(account: &str) -> Vec<(String, String)> {
 
 pub(super) fn replied(
     chain: &MockChain,
-    request: &RequestRow,
+    request: &Called,
     said: Vec<Block>,
     usage: model_wire::Usage,
     headers: Vec<(String, String)>,
@@ -231,20 +142,21 @@ pub(super) fn replied(
         context: None,
         stop_details: None,
     };
-    let event = egress::Event {
+    let event = model::Event {
         id: request.id,
         seq: 0,
         data: model_wire::sse(&Event::Reply(reply)).into_bytes(),
     };
-    from_node(chain, &egress::Op::Events(vec![event]));
-    let end = egress::StreamEnd::Complete {
+    from_node(chain, &model::Op::Events(vec![event]));
+    let end = http::Response {
         status: 200,
         headers,
+        body: Vec::new(),
     };
-    let ended = egress::Op::EndStream {
+    let ended = model::Op::End {
         id: request.id,
         events: 1,
-        end,
+        end: model::End::Complete(abi::encode(&end)),
     };
     from_node(chain, &ended);
 }
@@ -285,7 +197,7 @@ fn limited_on(chain: &MockChain, service: &str, thread: u64, account: &str) {
         headers: limited_headers(account),
         body: serde_json::to_vec(&failure).unwrap(),
     };
-    answer(chain, request.id, Answer::Output(abi::encode(&limited)));
+    answer(chain, &request, Answer::Output(abi::encode(&limited)));
 }
 
 fn budget_now(chain: &MockChain) -> BudgetReport {
@@ -368,20 +280,7 @@ pub(super) fn on(account: &str) -> Option<(String, Option<String>)> {
 
 fn second_service(world: &World) {
     let chain = &world.chain;
-    let register = egress::Op::Register {
-        service: TWO.into(),
-    };
-    let assign = egress::Op::Assign {
-        service: TWO.into(),
-        nodes: vec![NODE.to_vec()],
-    };
-    for op in [register, assign] {
-        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
-    }
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into(), TWO.into()],
-    };
-    from_node(chain, &serve);
+    holds_account(chain, TWO, "second", false);
     let both = set_route(&[(SERVICE, Wire::Harness), (TWO, Wire::Harness)]);
     chain.submit(signed(ADA), PROGRAM, &both).unwrap();
     let openai = Op::SetRoute {
@@ -539,66 +438,59 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
     chain.at(2, 0);
     model_read(chain);
     chain.at(3, 0);
-    let (_, pinned) = turn_open(chain, thread);
-    assert_eq!(pinned.as_deref(), Some("a"), "the account with most room");
-    says_as(chain, thread, "a", "0.25");
-    assert_eq!(route_now(chain, thread), on("a"));
+    let (call, pinned) = turn_open(chain, thread);
+    assert_eq!(pinned, None, "a first call names no account");
+    assert_eq!(
+        call.ask.account, "b",
+        "model gives the account used longest ago: the model read had a"
+    );
+    says_as(chain, thread, "b", "0.25");
+    assert_eq!(route_now(chain, thread), on("b"));
     world.mention("m2", "and now?");
     chain.at(4, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
         pinned.as_deref(),
-        Some("a"),
+        Some("b"),
         "it prefers the account that answered it"
     );
-    limited_as(chain, thread, "a");
+    limited_as(chain, thread, "b");
     assert!(
         !held_for_the_reset(chain, thread),
         "another account has room"
     );
     assert_eq!(
         route_now(chain, thread),
-        on("a"),
+        on("b"),
         "a refusal moves no route"
     );
     chain.at(5, 0);
     chain.at(6, 0);
-    let (_, pinned) = turn_open(chain, thread);
-    assert_eq!(
-        pinned.as_deref(),
-        Some("b"),
-        "the next block asks another account"
-    );
-    says_as(chain, thread, "b", "0.1");
-    assert_eq!(route_now(chain, thread), on("b"));
-    let routed = (thread, SERVICE.to_owned(), Some("b".to_owned()));
+    let (call, pinned) = turn_open(chain, thread);
+    assert_eq!(pinned, None, "a refusal drops the account it named");
+    assert_eq!(call.ask.account, "a", "the next block asks another account");
+    says_as(chain, thread, "a", "0.1");
+    assert_eq!(route_now(chain, thread), on("a"));
+    let routed = (thread, SERVICE.to_owned(), Some("a".to_owned()));
     assert_eq!(routes_now(chain), [routed]);
     assert_eq!(
         answerers_now(chain, thread),
-        [by("b", true), by("a", false)]
+        [by("a", true), by("b", false)]
     );
     let accounts = budget_now(chain).accounts.into_iter();
     let used: Vec<(String, u64)> = accounts
         .map(|row| (row.account, row.windows[0].used))
         .collect();
-    let read = [("a".to_owned(), 1_000_000), ("b".to_owned(), 100_000)];
+    let read = [("a".to_owned(), 100_000), ("b".to_owned(), 1_000_000)];
     assert_eq!(used, read);
     world.mention("m4", "and again");
     chain.at(7, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
         pinned.as_deref(),
-        Some("b"),
+        Some("a"),
         "then the one that answered it last"
     );
-}
-
-fn next_pick(world: &World) -> resources::Reply {
-    let asked = resources::Query::Choice {
-        spec: crate::model_spec(PROVIDER, None),
-        by: world.agent,
-    };
-    world.chain.query(resources::PROGRAM, &asked).unwrap()
 }
 
 fn placed_now(chain: &MockChain) -> Vec<(u64, AccountNumber, Option<String>, Option<String>)> {
@@ -615,30 +507,35 @@ fn placed_now(chain: &MockChain) -> Vec<(u64, AccountNumber, Option<String>, Opt
 }
 
 #[test]
-fn choice_names_the_account_the_next_call_takes_and_placed_lists_the_call_there() {
+fn placed_lists_each_open_call_with_the_account_it_names_first() {
     let mut world = world();
     harness_wired(&world);
     offered(&mut world, &["a", "b"]);
-    let resources::Reply::Choice(resources::Choice::Takes { offer, .. }) = next_pick(&world) else {
-        panic!("an offer takes the next call");
-    };
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     model_read(chain);
     chain.at(3, 0);
-    let (_, pinned) = turn_open(chain, thread);
+    let (call, _) = turn_open(chain, thread);
+    assert_eq!(call.ask.account, "b");
+    let unnamed = (thread, world.agent, Some(SERVICE.to_owned()), None);
     assert_eq!(
-        pinned.as_deref(),
-        Some(offer.name.as_str()),
-        "where Choice said"
+        placed_now(chain),
+        [unnamed],
+        "a first call names no account"
     );
-    let on = (thread, world.agent, Some(SERVICE.to_owned()), pinned);
-    assert_eq!(placed_now(chain), [on]);
-    let placement = crate::state::PLACED.key(&thread);
-    assert_eq!(written(&placement), Some(Written::Budget));
-    says_as(chain, thread, &offer.name, "0.25");
-    assert!(placed_now(chain).is_empty(), "an answer ends the placement");
+    says_as(chain, thread, "b", "0.25");
+    assert!(placed_now(chain).is_empty(), "an answered call is not open");
+    world.mention("m2", "and now?");
+    chain.at(4, 0);
+    turn_open(chain, thread);
+    let named = (
+        thread,
+        world.agent,
+        Some(SERVICE.to_owned()),
+        Some("b".to_owned()),
+    );
+    assert_eq!(placed_now(chain), [named]);
 }
 
 #[test]
@@ -714,7 +611,7 @@ fn a_conversation_waiting_out_its_backoff_asks_again_once_a_turn_on_its_service_
         let (request, _) = turn_open(chain, waiting);
         answer(
             chain,
-            request.id,
+            &request,
             Answer::Failed("the service is down".into()),
         );
     }

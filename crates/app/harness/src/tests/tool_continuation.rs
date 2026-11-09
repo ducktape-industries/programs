@@ -16,7 +16,7 @@ fn configure(chain: &MockChain, mode: ToolContinuation) {
 fn assert_waiting(chain: &MockChain, thread: u64, open: u32) {
     assert_eq!(thread_row(chain, thread).open_calls, open);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 fn sent(chain: &MockChain) -> String {
@@ -106,7 +106,7 @@ fn sync_waits_for_every_result_without_serializing_calls_or_steering() {
     assert_waiting(chain, thread, 1);
     answer(
         chain,
-        request.id,
+        &request,
         Answer::Output(response(200, json!({"pods":["finished"]}))),
     );
     chain.at(7, 0);
@@ -121,6 +121,33 @@ fn sync_waits_for_every_result_without_serializing_calls_or_steering() {
     );
     assert_eq!(in_place(chain, "fast")["is_error"], json!(false));
     assert_eq!(thread_row(chain, thread).open_calls, 0);
+}
+
+#[test]
+fn sync_answers_a_native_write_in_place_with_no_receipt() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    configure(chain, ToolContinuation::Sync);
+    let thread = world.opened("m1", "write it down", Some(WINDOW));
+    chain.at(3, 0);
+    let write = json!({"path":"/shared/sync.md","content":"held in place","message":"sync"});
+    model_says(
+        chain,
+        json!([tool_use("w", "files_write", write)]),
+        "tool_use",
+    );
+    assert_eq!(
+        thread_row(chain, thread).open_calls,
+        0,
+        "the write lands in its frame"
+    );
+    chain.at(4, 0);
+    let block = in_place(chain, "w");
+    assert_eq!(block["is_error"], false, "{block}");
+    assert!(
+        !sent(chain).contains("Accepted as call w"),
+        "no receipt stands in for it"
+    );
 }
 
 #[test]
@@ -263,8 +290,8 @@ fn a_cut_off_whole_stream_records_its_calls_and_waits_for_their_results() {
         chain
             .submit(
                 signed(&NODE),
-                egress::PROGRAM,
-                &egress::Op::Events(vec![egress::Event {
+                model::PROGRAM,
+                &model::Op::Events(vec![model::Event {
                     id: request.id,
                     seq,
                     data,
@@ -326,7 +353,7 @@ fn cut_off_writes_finish_failed_once_and_do_not_orphan_the_sync_wait() {
     chain.at(6, 0);
     answer(
         chain,
-        request.id,
+        &request,
         Answer::Output(response(200, json!({"pods":[]}))),
     );
     let results = frames(chain, thread)
@@ -484,7 +511,7 @@ fn result_arrives_with_its_receipt(chain: &MockChain, calls: Value) {
     chain.at(5, 0);
     answer(
         chain,
-        request.id,
+        &request,
         Answer::Output(response(200, json!({"pods":["finished"]}))),
     );
     chain.at(6, 0);

@@ -1,6 +1,6 @@
 //! Tools written as files: a TOML file in an agent's `/home/<name>/tools/` or in `/shared/tools/`
-//! names its input and the queries, ops and egress service calls it sends, `$` naming the input
-//! and earlier steps' results; checked against the programs' live schemas each time it's read.
+//! names its input and the queries, ops, egress service calls and workspace tool calls it sends, `$`
+//! naming the input and earlier steps' results; checked against the live schemas each time read.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
@@ -18,6 +18,7 @@ use crate::agents::read;
 use crate::calls::refusal;
 use crate::pictures::{self, Format, Picture};
 use crate::schema::{Interface, Keeps, schema_of};
+use crate::state::Streamed;
 
 mod flow;
 
@@ -61,6 +62,9 @@ struct Step {
     query: Option<String>,
     op: Option<String>,
     service: Option<String>,
+    workspace: Option<String>,
+    compute: Option<Wanted>,
+    tool: Option<String>,
     method: Option<String>,
     target: Option<String>,
     stream: Option<bool>,
@@ -68,6 +72,14 @@ struct Step {
     keep: Option<String>,
     #[serde(rename = "as")]
     bind: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Wanted {
+    #[serde(default)]
+    labels: Vec<String>,
+    owners: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -126,6 +138,13 @@ enum Sends {
         target: String,
         stream: bool,
     },
+    Workspace {
+        node: Vec<u8>,
+        stream: bool,
+    },
+    Compute {
+        want: compute::Want,
+    },
 }
 
 struct Checked {
@@ -142,12 +161,19 @@ impl Checked {
             Sends::Query(_) => "query",
             Sends::Op(_) => "op",
             Sends::Service { .. } => "service",
+            Sends::Workspace { .. } => "workspace",
+            Sends::Compute { .. } => "compute",
         };
         format!("step {n} ({sends} {})", self.program)
     }
 
     fn streams(&self) -> bool {
-        matches!(self.sends, Sends::Service { stream: true, .. })
+        matches!(
+            self.sends,
+            Sends::Service { stream: true, .. }
+                | Sends::Workspace { stream: true, .. }
+                | Sends::Compute { .. }
+        )
     }
 }
 
@@ -571,6 +597,68 @@ fn service_sends(
     })
 }
 
+fn node_key(n: usize, node: &str) -> Result<Vec<u8>, String> {
+    let unread =
+        || format!("step {n}: workspace = \"{node}\" is no node key: the halo node's key as hex");
+    let even = node.len().is_multiple_of(2) & !node.is_empty();
+    if !even {
+        return Err(unread());
+    }
+    (0..node.len())
+        .step_by(2)
+        .map(|at| {
+            let pair = node.get(at..at + 2).ok_or_else(unread)?;
+            u8::from_str_radix(pair, 16).map_err(|_| unread())
+        })
+        .collect()
+}
+
+fn workspace_sends(
+    n: usize,
+    last: bool,
+    node: &str,
+    tool: Option<String>,
+    stream: Option<bool>,
+) -> Result<(Sends, String), String> {
+    let node = node_key(n, node)?;
+    let Some(tool) = tool else {
+        return Err(format!(
+            "step {n}: a workspace step names its tool, as tool = \"bash\""
+        ));
+    };
+    let stream = stream.unwrap_or(false);
+    if stream && !last {
+        return Err(format!(
+            "step {n}: only the last step streams, since a stream's end is the call's result"
+        ));
+    }
+    Ok((Sends::Workspace { node, stream }, tool))
+}
+
+fn compute_sends(
+    n: usize,
+    last: bool,
+    wanted: Wanted,
+    stream: Option<bool>,
+    bodied: bool,
+) -> Result<(Sends, String), String> {
+    if stream == Some(false) || !last {
+        return Err(format!(
+            "step {n}: a compute step streams its run, so it is the last step"
+        ));
+    }
+    if !bodied {
+        return Err(format!(
+            "step {n}: a compute step's body is the run: its command, inputs and keep"
+        ));
+    }
+    let want = compute::Want {
+        labels: wanted.labels,
+        owners: wanted.owners,
+    };
+    Ok((Sends::Compute { want }, compute::PROGRAM.to_owned()))
+}
+
 fn step_checked(
     ctx: &dyn Keeps,
     n: usize,
@@ -586,6 +674,20 @@ fn step_checked(
             "step {n}: method, target and stream belong to a service step"
         ));
     }
+    let addressed = step.method.is_some() || step.target.is_some();
+    if step.workspace.is_some() && addressed {
+        return Err(format!(
+            "step {n}: a workspace step names its tool, not a method or target"
+        ));
+    }
+    if step.compute.is_some() && addressed {
+        return Err(format!(
+            "step {n}: a compute step names what it wants of an offer, not a method or target"
+        ));
+    }
+    if step.tool.is_some() && step.workspace.is_none() {
+        return Err(format!("step {n}: tool belongs to a workspace step"));
+    }
     if program_step && step.body.is_none() {
         return Err(format!("step {n}: a query or op step has a body"));
     }
@@ -594,16 +696,33 @@ fn step_checked(
             .of(ctx, program)
             .map_err(|why| format!("step {n}: {why}"))
     };
-    let (sends, program) = match (step.query, step.op, step.service) {
-        (Some(program), None, None) => (Sends::Query(interface(&program, schemas)?), program),
-        (None, Some(program), None) => (Sends::Op(interface(&program, schemas)?), program),
-        (None, None, Some(service)) => {
+    let named = (
+        step.query,
+        step.op,
+        step.service,
+        step.workspace,
+        step.compute,
+    );
+    let (sends, program) = match named {
+        (Some(program), None, None, None, None) => {
+            (Sends::Query(interface(&program, schemas)?), program)
+        }
+        (None, Some(program), None, None, None) => {
+            (Sends::Op(interface(&program, schemas)?), program)
+        }
+        (None, None, Some(service), None, None) => {
             let sends = service_sends(n, last, &service, step.method, step.target, step.stream)?;
             (sends, service)
         }
+        (None, None, None, Some(node), None) => {
+            workspace_sends(n, last, &node, step.tool, step.stream)?
+        }
+        (None, None, None, None, Some(wanted)) => {
+            compute_sends(n, last, wanted, step.stream, step.body.is_some())?
+        }
         _ => {
             return Err(format!(
-                "step {n}: a step names one program or service, as query = \"<program>\", op = \"<program>\" or service = \"<egress service>\""
+                "step {n}: a step names one program, service, node or run, as query = \"<program>\", op = \"<program>\", service = \"<egress service>\", workspace = \"<node key>\" or compute = {{ labels = [...] }}"
             ));
         }
     };
@@ -972,7 +1091,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     };
                     let body = body.map(|body| body.to_string());
                     return Ok(Run::Paced {
-                        request,
+                        request: Streamed::Egress(request),
                         body,
                         about,
                     });
@@ -1005,6 +1124,74 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     step,
                     writes,
                     then: Box::new(then),
+                });
+            }
+            Sends::Workspace { node, stream } => {
+                let tool = step.program.clone();
+                let mut named = Map::new();
+                named.insert(tool.clone(), body.unwrap_or_else(|| json!({})));
+                let asked: workspace::Tool = serde_json::from_value(Value::Object(named))
+                    .map_err(|fault| invalid(format!("{label}: {fault}")))?;
+                let call = workspace::Call {
+                    tool: asked,
+                    every: None,
+                };
+                let about = format!("workspace {tool}");
+                if *stream {
+                    let request = Streamed::Workspace {
+                        node: node.clone(),
+                        call,
+                    };
+                    return Ok(Run::Paced {
+                        request,
+                        body: None,
+                        about,
+                    });
+                }
+                let op = workspace::Op::Call {
+                    node: node.clone(),
+                    call,
+                    delivery: workspace::Delivery::Whole,
+                    wait: None,
+                };
+                let writes = vec![Write {
+                    target: workspace::PROGRAM.into(),
+                    payload: abi::encode(&op),
+                    rollback: false,
+                }];
+                let step = Some(label.clone());
+                let then = move |ctx: &ExecCtx, output: &[u8]| {
+                    if let Some(path) = keep {
+                        let response = answered(output).map_err(|error| labelled(&label, error))?;
+                        return kept(ctx, walk, index, label, path, response);
+                    }
+                    let answer = served(&about, output).map_err(|error| labelled(&label, error))?;
+                    heard_back(ctx, walk, index, label, answer)
+                };
+                return Ok(Run::Step {
+                    step,
+                    writes,
+                    then: Box::new(then),
+                });
+            }
+            Sends::Compute { want } => {
+                let mut body = body.unwrap_or_else(|| json!({}));
+                let keep = (body["keep"].as_object_mut()).and_then(|keep| keep.remove("to"));
+                let Some(Value::String(keep)) = keep else {
+                    return Err(invalid(format!(
+                        "{label}: a compute run keeps to a files folder its body names, keep = {{ to = \"...\" }}"
+                    )));
+                };
+                let request = Streamed::Compute {
+                    body: body.to_string().into_bytes(),
+                    want: want.clone(),
+                    keep,
+                    every: None,
+                };
+                return Ok(Run::Paced {
+                    request,
+                    body: None,
+                    about: "compute run".to_owned(),
                 });
             }
         }

@@ -3,7 +3,7 @@
 # founding.toml does not found, the roles it fills and its params file. founding.toml's programs
 # are the default pick, and their roles and params are founding.toml's. A founding founds them,
 # and a later add sets them, in this order: each after what its init calls. A program whose
-# params only a network can name (voice: its service and owner) is not offered.
+# params only a network can name (speech: its service and owner) is not offered.
 
 [[programs]]
 id = "programs"
@@ -77,6 +77,27 @@ title = "Egress"
 summary = "calls to the world outside"
 
 [[programs]]
+id = "compute"
+title = "Compute"
+summary = "confined runs on members' machines, each claimed by a node that offers it"
+
+[[programs]]
+id = "model"
+title = "Models"
+summary = "model calls answered by the nodes that hold a provider's accounts"
+
+[[programs]]
+id = "rank"
+title = "Rank"
+summary = "items ranked against a question by the rankers members' nodes offer"
+
+[[programs]]
+id = "workspace"
+title = "Workspace"
+summary = "agents' tools run on a member's computer by its node's workspace placement"
+needs = ["harness"]
+
+[[programs]]
 id = "crosspond"
 title = "Crosspond"
 summary = "links to other networks"
@@ -102,20 +123,20 @@ needs = [
     "ducktape-industries/wake",
     "ducktape-industries/attribution",
     "model-routing",
-    "ducktape-industries/resources",
+    "model",
 ]
 
 [[programs]]
 id = "actions"
 title = "Actions"
 summary = "checks run on forge pushes and changes"
-needs = ["forge", "actions-pods", "ducktape-industries/resources"]
+needs = ["forge", "actions-pods"]
 
 [[programs]]
 id = "actions-pods"
 title = "Actions runner"
 summary = "runs each check on a compute machine"
-needs = ["actions", "ducktape-industries/resources"]
+needs = ["actions", "compute"]
 params = "actions-pods.params"
 
 [[programs]]
@@ -128,11 +149,6 @@ needs = ["forge", "chat"]
 id = "model-routing"
 title = "Model routing"
 summary = "which gateway account each conversation calls on"
-
-[[programs]]
-id = "ducktape-industries/resources"
-title = "Resources"
-summary = "compute offers, this node's own among them, and where each run goes"
 
 [[programs]]
 id = "ducktape-industries/secrets"

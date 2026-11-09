@@ -15,6 +15,7 @@ Links this network to other ducktape networks, so an account here can run an op 
 | `DeliverProven { from, epoch, low, packets }` | anyone: each packet's proof and the low-water mark's decide |
 | `Hold { holder }` | the validators' vote alone. Names who, beside the vote, sends `Open`, `Repin`, `Close` and `Port`: `Vote` (the vote alone, as before any `Hold`), `Account(n)`, or `Accounts([..])`, any of which acts. The vote can always name another holder; an empty `Accounts` is refused `invalid_input`. The holder chooses which validator set speaks for a network id, as the vote does; the light client still checks every header and packet. `Query::Holder` answers it |
 | `Acked { from, acked }` | anyone: each ack's proof decides |
+| `Relays { network, relays }` | the validators' vote, or an account the holder lists. The halos that run this network's crosspond placement for a link, each a node key and the address it is reached at, kept sorted by key and once each; an empty list removes them. The placement carries what the link is owed to the other network's relays, and serves only the relays the other network names here |
 
 ## Sending
 A send commits the packet as this program's state at `commitment_key(destination, seq)` (the `out/` table's key for that pair), records its status `Pending`, and tells of it with a `Changed { to, seq, status }` event. The packet names its sender's account and the name identity holds for it. A packet whose encoding is past `max_packet` of the link's network name is refused `capacity`: that is the node's block size less what a relay frame to that network carries besides the packet (its envelopes, the network's name, a crosspond program id at its longest, the fields of a `DeliverProven` with no low-water proof and the longest op proof). Sequence numbers count from 1 per link.
@@ -49,7 +50,7 @@ A receipt settles once, when its result is final: crosspond then writes the pack
 ## Queries
 | Query | Answer |
 |---|---|
-| `Link { network }` | the link's row, or none: its name, epoch length, trusted epoch, the height its header proves, `next_in`, `next_out`, `refused` (why an earlier build's scheduled relay last failed; no op writes it now), whether it is closed, and `validators`, the keys of the set it trusts, which the relay dials and admits |
+| `Link { network }` | the link's row, or none: its name, epoch length, trusted epoch, the height its header proves, `next_in`, `next_out`, `refused` (why an earlier build's scheduled relay last failed; no op writes it now), whether it is closed, and `validators`, the keys of the set it trusts |
 | `Outbound { to, after }` | the packets owed to `to` after a sequence number, in order |
 | `Receipts { from, after }` | the receipts kept for `from` after a sequence number, in order; a receipt whose run has not replied holds no result |
 | `Status { to, seq }` | a sent packet's status |
@@ -58,6 +59,8 @@ A receipt settles once, when its result is final: crosspond then writes the pack
 | `Named { network, name }` | the foreign accounts of a network last heard under a name |
 | `Home` | this network's id |
 | `Linked { name }` | the ids of every link whose last `Open` named it so, closed ones too |
+| `Relays { after, limit }` | each link's relays, by network after `after`, at most `limit` (64 if none, `MAX_RELAYS_PAGE`), with the network to read on from |
+| `Low { to }` | the newest acks' low-water mark kept for packets to `to`, which a delivery proves |
 
 ## This network's id
 Packets name networks by the digest of their genesis block. At founding, init with no params takes this network's own from its name and genesis time; params naming another id are refused. Published later, crosspond takes the id as its params, and init refuses none.

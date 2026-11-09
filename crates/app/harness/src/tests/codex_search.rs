@@ -1,4 +1,5 @@
-//! Codex search evidence through the harness turn, persistence and unpinned continuation.
+//! Codex search evidence through the harness turn, persistence, and a continuation that another
+//! account answers.
 use super::accounts::{answer_headers, from_node, harness_wired, model_read_on, turn_open};
 use super::*;
 use model_wire::{Block, Event, Lane, Message, Stop, codex};
@@ -77,7 +78,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     chain.at(3, 0);
     from_node(
         chain,
-        &egress::Op::Events(vec![egress::Event {
+        &model::Op::Events(vec![model::Event {
             id: row.id,
             seq: 0,
             data: model_wire::sse(&Event::Reply(reply)).into_bytes(),
@@ -85,13 +86,14 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     );
     from_node(
         chain,
-        &egress::Op::EndStream {
+        &model::Op::End {
             id: row.id,
             events: 1,
-            end: egress::StreamEnd::Complete {
+            end: model::End::Complete(abi::encode(&http::Response {
                 status: 200,
                 headers: answer_headers("a", "1", "rejected"),
-            },
+                body: Vec::new(),
+            })),
         },
     );
     assert!(
@@ -115,8 +117,20 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     world.mention("search-2", "Continue from that source");
     let (next, _) = turn_open(chain, thread);
     let asked: model_wire::Request = serde_json::from_value(body(chain, &next)).unwrap();
-    assert_eq!(asked.target, model_wire::Target::Unpinned);
-    let history = asked
+    let preferred = model_wire::Target::Pinned {
+        service: SERVICE.into(),
+        account: "a".into(),
+    };
+    assert_eq!(
+        asked.target, preferred,
+        "it prefers the account that answered it"
+    );
+    let mut moved = asked.clone();
+    moved.target = model_wire::Target::Pinned {
+        service: SERVICE.into(),
+        account: "b".into(),
+    };
+    let history = model_wire::fit::fit(&moved, codex::PROVIDER)
         .messages
         .iter()
         .filter_map(|message| match message {
@@ -144,8 +158,8 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     );
     assert!(!history.contains("secret-search-state"), "{history}");
     for sent in [
-        codex::body(&asked),
-        model_wire::anthropic::body(&asked, model_wire::anthropic::Ask::Turn),
+        codex::body(&moved),
+        model_wire::anthropic::body(&moved, model_wire::anthropic::Ask::Turn),
     ] {
         let sent = sent.to_string();
         assert!(sent.contains("Ducktape source"));

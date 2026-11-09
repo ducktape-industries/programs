@@ -3,9 +3,9 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    answer, assign, assigned, capabilities, end_stream, endpoint, events, expire, migrate, node,
-    nodes, offer, register, request, request_row, sender, serve, servers, service, services,
-    serving, set_endpoint, set_servers, unregister,
+    answer, assign, assigned, coded, end_stream, endpoint, events, expire, migrate, node, nodes,
+    register, request, request_row, sender, serve, servers, service, services, serving,
+    set_endpoint, set_servers, unregister,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -39,24 +39,19 @@ impl Program for Egress {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
-            Query::Assigned { key } => Ok(Reply::Requests(assigned(ctx, &key)?)),
+            Query::Assigned { key, page } => Ok(Reply::Assigned(assigned(ctx, &key, &page)?)),
             Query::Node { key } => Ok(Reply::Node(node(ctx, &key)?)),
             Query::Request { id } => Ok(Reply::Request(request_row(ctx, id)?)),
             Query::Nodes { page } => Ok(Reply::Nodes(nodes(ctx, &page)?)),
             Query::Service { name } => Ok(Reply::Service(service(ctx, &name)?)),
             Query::Services { page } => Ok(Reply::Services(services(ctx, &page)?)),
-            Query::Serving { service: name } => Ok(Reply::Serving(
-                serving(ctx, &name, &crate::PageRequest::default())?.items,
-            )),
             Query::ServingPage {
                 service: name,
                 page,
             } => Ok(Reply::ServingPage(serving(ctx, &name, &page)?)),
             Query::Sender { id } => Ok(Reply::Sender(sender(ctx, id)?)),
-            Query::Route { service: name } => Ok(Reply::Route(crate::routes::of(ctx, &name)?)),
-            Query::Placed { id } => Ok(Reply::Placed(crate::routes::placed(ctx, id)?)),
             Query::Endpoint { service: name } => Ok(Reply::Endpoint(endpoint(ctx, &name)?)),
-            Query::Capabilities { key } => Ok(Reply::Capabilities(capabilities(ctx, &key)?)),
+            Query::Coded { code, page } => Ok(Reply::Coded(coded(ctx, code, &page)?)),
             Query::Servers { service: name } => Ok(Reply::Servers(servers(ctx, &name)?)),
         }
     }
@@ -86,13 +81,6 @@ impl Awaiting for Egress {
                 first,
                 last,
             } => migrate(&ctx, height, first, last),
-            Op::Route {
-                service: name,
-                route,
-            } => crate::routes::set(&ctx, name, route),
-            Op::Offer {
-                capabilities: offered,
-            } => offer(&ctx, offered),
             Op::Endpoint {
                 service: name,
                 endpoint: set,

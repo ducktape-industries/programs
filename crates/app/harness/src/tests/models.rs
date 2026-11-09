@@ -47,11 +47,7 @@ fn a_providers_listed_models_replace_the_list_asked_before() {
             .iter()
             .map(|(id, name)| json!({ "id": id, "name": name }))
             .collect();
-        answer_raw(
-            chain,
-            request.id,
-            Answer::Output(response(200, json!(rows))),
-        );
+        answer_raw(chain, &request, Answer::Output(response(200, json!(rows))));
         let expected: Vec<(String, String)> = offered
             .iter()
             .map(|(id, name)| (id.to_string(), name.to_string()))

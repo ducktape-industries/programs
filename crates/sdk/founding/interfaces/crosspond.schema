@@ -19,6 +19,17 @@
       }
     ],
     [
+      "([u8; 32], Vec<Relay>)",
+      {
+        "tuple": {
+          "elements": [
+            "[u8; 32]",
+            "Vec<Relay>"
+          ]
+        }
+      }
+    ],
+    [
       "(u32, ProgramRoot)",
       {
         "tuple": {
@@ -332,6 +343,11 @@
               11,
               "Acked",
               "Op__Acked"
+            ],
+            [
+              12,
+              "Relays",
+              "Op__Relays"
             ]
           ]
         }
@@ -484,6 +500,25 @@
               [
                 "from",
                 "Vec<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Relays",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "relays",
+                "Vec<Relay>"
               ]
             ]
           }
@@ -716,6 +751,46 @@
       }
     ],
     [
+      "Option<[u8; 32]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 32]"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -926,6 +1001,16 @@
               10,
               "Alias",
               "Query__Alias"
+            ],
+            [
+              11,
+              "Relays",
+              "Query__Relays"
+            ],
+            [
+              12,
+              "Low",
+              "Query__Low"
             ]
           ]
         }
@@ -983,6 +1068,21 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Low",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "[u8; 32]"
               ]
             ]
           }
@@ -1067,6 +1167,25 @@
       }
     ],
     [
+      "Query__Relays",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Status",
       {
         "struct": {
@@ -1116,6 +1235,25 @@
               ],
               [
                 "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Relay",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "at",
                 "String"
               ]
             ]
@@ -1183,6 +1321,16 @@
               10,
               "Alias",
               "Reply__Alias"
+            ],
+            [
+              11,
+              "Relays",
+              "Reply__Relays"
+            ],
+            [
+              12,
+              "Low",
+              "Reply__Low"
             ]
           ]
         }
@@ -1249,6 +1397,18 @@
       }
     ],
     [
+      "Reply__Low",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Name",
       {
         "struct": {
@@ -1303,6 +1463,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Receipt>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Relays",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "relays",
+                "Vec<([u8; 32], Vec<Relay>)>"
+              ],
+              [
+                "next",
+                "Option<[u8; 32]>"
+              ]
             ]
           }
         }
@@ -1495,6 +1674,19 @@
       }
     ],
     [
+      "Vec<([u8; 32], Vec<Relay>)>",
+      {
+        "sequence": {
+          "elements": "([u8; 32], Vec<Relay>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u32, ProgramRoot)>",
       {
         "sequence": {
@@ -1551,6 +1743,19 @@
       {
         "sequence": {
           "elements": "Receipt",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Relay>",
+      {
+        "sequence": {
+          "elements": "Relay",
           "length_range": {
             "end": 4294967295,
             "start": 0

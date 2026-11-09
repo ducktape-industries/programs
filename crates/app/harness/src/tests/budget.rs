@@ -38,7 +38,7 @@ fn answered_with(chain: &MockChain, account: &str, used: &str, reset: &str, more
             .collect(),
         body: body.to_string().into_bytes(),
     };
-    answer(chain, request.id, Answer::Output(abi::encode(&response)));
+    answer(chain, &request, Answer::Output(abi::encode(&response)));
 }
 
 fn account<'a>(report: &'a BudgetReport, account: &str) -> &'a AccountBudget {

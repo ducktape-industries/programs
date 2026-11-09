@@ -123,7 +123,7 @@ fn said_on_one_account(chain: &MockChain, content: Value, stop: &str, input_toke
     let said = reply(content, stop, input_tokens);
     let mut said: http::Response = abi::decode(&said).unwrap();
     said.headers.push(("x-ccs-account".into(), "a".into()));
-    answer(chain, request.id, Answer::Output(abi::encode(&said)));
+    answer(chain, &request, Answer::Output(abi::encode(&said)));
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn a_search_and_a_fetch_are_kept_as_sent_never_run_and_sent_back_whole_to_their_
     };
     assert!(calls.items.is_empty(), "{:?}", calls.items);
     assert!(assigned(chain, RELAY).is_empty(), "nothing relays");
-    assert!(assigned(chain, SERVICE).is_empty(), "no request runs them");
+    assert!(called(chain).is_empty(), "no request runs them");
     let Some(Body::Turn { said, .. }) = frames(chain, thread).pop() else {
         panic!("the reply is the last frame");
     };
@@ -245,7 +245,7 @@ fn continuation_refused(chain: &MockChain) {
         "type": "error",
         "error": { "type": "invalid_request_error", "message": "continuation refused" },
     });
-    answer(chain, request.id, Answer::Output(response(400, refused)));
+    answer(chain, &request, Answer::Output(response(400, refused)));
 }
 
 #[test]
@@ -409,7 +409,7 @@ fn exhausted_paused_continuation_keeps_its_tool_use_and_held_input_for_explicit_
         let (request, _) = open_request(chain);
         answer(
             chain,
-            request.id,
+            &request,
             Answer::Output(response(
                 429,
                 json!({"error":{"type":"rate_limit_error","message":"pool rejected"}}),
@@ -424,7 +424,7 @@ fn exhausted_paused_continuation_keeps_its_tool_use_and_held_input_for_explicit_
     chain
         .submit(signed(BO), PROGRAM, &Op::Resume { thread })
         .unwrap();
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     chain
         .submit(signed(BO), PROGRAM, &Op::Retry { thread })
         .unwrap();
@@ -495,7 +495,7 @@ fn refused_once(chain: &MockChain) {
         "type": "error",
         "error": { "type": "invalid_request_error", "message": "refused" },
     });
-    answer(chain, request.id, Answer::Output(response(400, refused)));
+    answer(chain, &request, Answer::Output(response(400, refused)));
 }
 
 fn both_calls_arrive(chain: &MockChain, at: u64) {
@@ -670,7 +670,7 @@ fn a_part_sealed_with_a_deferred_search_ahead_of_text_is_sealed_again_once_witho
         "{messages:?}"
     );
     every_call_answered_first(&messages);
-    let parts = request.request.parts();
+    let parts = request.parts();
     assert!(
         old.is_none_or(|old| !parts.contains(&old)),
         "the old part is not sent"
@@ -685,7 +685,7 @@ fn a_part_sealed_with_a_deferred_search_ahead_of_text_is_sealed_again_once_witho
     world.mention("m2", "and now?");
     let (request, _) = open_request(chain);
     assert!(
-        request.request.parts().contains(&marked),
+        request.parts().contains(&marked),
         "a later ask seals nothing again"
     );
     let messages = sent_messages(chain);

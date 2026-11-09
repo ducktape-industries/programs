@@ -2,12 +2,7 @@ use super::*;
 
 fn with_a_second_service() -> Net {
     let mut net = Net::default();
-    net.services.push(egress::RegisteredService {
-        name: "models-b".into(),
-        owner: ownership::Party::Account(ADA),
-        nodes: vec![vec![3]],
-        registered: 6,
-    });
+    net.models.push(model_account("models-b", "b-1", None));
     net.serving.push(("models-b".into(), 1));
     net
 }
@@ -46,7 +41,7 @@ fn the_routes_page_lists_each_providers_route_and_sets_one_after_a_yes() {
         "Routes",
         "anthropic",
         "anthropic (Anthropic Messages) · ",
-        "1 node serving",
+        "1 account ready",
         "Ada",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());

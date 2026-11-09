@@ -12,11 +12,11 @@ use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
     ALIASES, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, PRUNED,
-    Parked, RECEIPTS, REPLIES, SETTLED, STATUSES, Trusted,
+    Parked, RECEIPTS, RELAYS, REPLIES, SETTLED, STATUSES, Trusted,
 };
 use crate::{
     AccountNumber, Acked, CertificateKind, Changed, Foreign, Header, NetworkId, Packet, Proven,
-    ProvenLow, Settled, Status, max_packet,
+    ProvenLow, Relay, Settled, Status, max_packet,
 };
 
 fn hex(id: &NetworkId) -> String {
@@ -171,6 +171,29 @@ pub(crate) fn close(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
     let mut row = link(ctx, &network)?;
     row.closed = true;
     LINKS.put(ctx, &network, &row);
+    Ok(())
+}
+
+pub(crate) fn relays(
+    ctx: &ExecCtx,
+    network: NetworkId,
+    mut relays: Vec<Relay>,
+) -> Result<(), Error> {
+    steward(ctx)?;
+    let unkeyed = relays.iter().any(|relay| relay.key.len() != 32);
+    if unkeyed {
+        return Err(invalid("a relay's key is a 32-byte ed25519 node key"));
+    }
+    let unaddressed = relays.iter().any(|relay| relay.at.is_empty());
+    if unaddressed {
+        return Err(invalid("a relay names the halo address it is reached at"));
+    }
+    relays.sort_by(|one, other| one.key.cmp(&other.key));
+    relays.dedup_by(|one, other| one.key == other.key);
+    match relays.is_empty() {
+        true => RELAYS.remove(ctx, &network),
+        false => RELAYS.put(ctx, &network, &relays),
+    }
     Ok(())
 }
 

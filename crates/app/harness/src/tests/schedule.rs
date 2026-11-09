@@ -59,6 +59,14 @@ pub(super) fn turn_timed(world: &World, at: u64, time: u64, calls: &[(&str, &str
     }
 }
 
+pub(super) fn rested(world: &World, at: u64) {
+    for at in [at, at + 1] {
+        world.chain.at(at, 0);
+        let words = json!([{ "type": "text", "text": "Waiting." }]);
+        model_says(&world.chain, words, "end_turn");
+    }
+}
+
 pub(super) fn answered(chain: &MockChain, thread: u64, call: &str) -> Value {
     let (text, failed) = result_of(chain, thread, call);
     assert!(!failed, "{call}: {text}");
@@ -183,11 +191,7 @@ fn booked_run_posts_as_the_agent(world: World) {
     assert!(!ran.failed, "{}", ran.text);
     let [report] = reports(chain, thread).try_into().expect("one report");
     assert!(report.contains("ran as you"), "{report}");
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "the report asks the model"
-    );
+    assert_eq!(called(chain).len(), 1, "the report asks the model");
 }
 
 fn at(height: u64, mut run: Value) -> Value {
@@ -603,17 +607,10 @@ pub(super) fn asked_after_a_long_wait(chain: &MockChain) {
     chain.at(3, 1_000_000);
     super::resume::limited_until(chain, "1100");
     chain.at(4, 1_010_000);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "the model waits out its limit"
-    );
+    assert!(called(chain).is_empty(), "the model waits out its limit");
     chain.at(13, 1_100_000);
     chain.at(14, 1_100_000);
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "asked again at the reset"
-    );
+    assert_eq!(called(chain).len(), 1, "asked again at the reset");
 }
 
 fn within(blocks: u64, mut run: Value) -> Value {

@@ -7,24 +7,13 @@ use super::*;
 
 const PIN: &str = "x-ccs-account";
 
-fn open_row(chain: &MockChain, id: u64) -> Option<RequestRow> {
-    let asked = egress::Query::Assigned { key: NODE.to_vec() };
-    let egress::Reply::Requests(rows) = chain.query(egress::PROGRAM, &asked).unwrap() else {
-        panic!("egress answers its requests")
-    };
-    rows.into_iter().find(|row| row.id == id)
+fn open_row(chain: &MockChain, id: u64) -> Option<Called> {
+    called(chain).into_iter().find(|call| call.id == id)
 }
 
-fn target(row: &RequestRow) -> Option<&str> {
-    match &row.request {
-        Request::Http { head, .. } => Some(head.target.as_str()),
-        _ => None,
-    }
-}
-
-pub(super) fn provider_body(chain: &MockChain, row: &RequestRow) -> Value {
+pub(super) fn provider_body(chain: &MockChain, row: &impl Sent) -> Value {
     let wired = body(chain, row);
-    let ask = match target(row) {
+    let ask = match row.target() {
         Some(model_wire::TURN) => Ask::Turn,
         Some(model_wire::SUMMARY) => Ask::Summary,
         _ => return wired,
@@ -132,8 +121,8 @@ pub(super) fn adapted(events: &[Vec<u8>]) -> Vec<Vec<u8>> {
     each.collect()
 }
 
-fn from_node(chain: &MockChain, op: &egress::Op) {
-    chain.submit(signed(&NODE), egress::PROGRAM, op).unwrap();
+fn from_node(chain: &MockChain, op: &model::Op) {
+    by_node(chain, op).unwrap();
 }
 
 pub(super) enum Adapted {
@@ -152,21 +141,22 @@ pub(super) fn stream_whole(
 ) {
     let count = events.len() as u64;
     let each = (0u64..).zip(events);
-    let events = each.map(|(seq, data)| egress::Event { id, seq, data });
-    from_node(chain, &egress::Op::Events(events.collect()));
-    let end = egress::StreamEnd::Complete {
+    let events = each.map(|(seq, data)| model::Event { id, seq, data });
+    from_node(chain, &model::Op::Events(events.collect()));
+    let ended = http::Response {
         status: 200,
         headers,
+        body: Vec::new(),
     };
-    let ended = egress::Op::EndStream {
+    let ended = model::Op::End {
         id,
         events: count,
-        end,
+        end: model::End::Complete(abi::encode(&ended)),
     };
     from_node(chain, &ended);
 }
 
-fn asked_model(chain: &MockChain, row: &RequestRow) -> String {
+fn asked_model(chain: &MockChain, row: &Called) -> String {
     let asked = body(chain, row)["model"].as_str().map(str::to_owned);
     asked.unwrap_or_else(|| MODEL.to_owned())
 }
@@ -185,7 +175,7 @@ fn turn(response: http::Response, output: Vec<u8>) -> Adapted {
     Adapted::Streamed { events, headers }
 }
 
-fn summary(chain: &MockChain, row: &RequestRow, response: http::Response) -> Adapted {
+fn summary(chain: &MockChain, row: &Called, response: http::Response) -> Adapted {
     let headers = budgeted(response.headers);
     let asked = asked_model(chain, row);
     let read = adapter::summarized(&asked, response.status, &headers, &response.body, 0);
@@ -223,7 +213,7 @@ pub(super) fn adapt(chain: &MockChain, id: u64, output: Vec<u8>) -> Adapted {
     if ours {
         return Adapted::Whole(output);
     }
-    let asked = target(&row).unwrap_or_default();
+    let asked = row.target().unwrap_or_default();
     match asked {
         model_wire::TURN => turn(response, output),
         model_wire::SUMMARY => summary(chain, &row, response),

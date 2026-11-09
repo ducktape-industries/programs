@@ -1,0 +1,18 @@
+[package]
+name = "halo-extension-egress-halo"
+version.workspace = true
+edition.workspace = true
+
+# Egress's placed code: what a node's egress placement runs for the services whose endpoint it is.
+# `program` adds its wasm exports, which only its wasm build turns on.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+
+[dependencies]
+abi = { workspace = true }
+egress = { path = "../../app/egress" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

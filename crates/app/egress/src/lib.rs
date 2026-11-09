@@ -2,7 +2,6 @@
 //! registered service or the public internet, answered whole or as `text/event-stream` events by
 //! the elected node, or expired by its own scheduled run. Its first queries are the role's.
 mod program;
-mod routes;
 mod rules;
 mod state;
 #[cfg(test)]
@@ -11,12 +10,13 @@ mod tools;
 
 pub use ::program::{BlobId, ProgramId};
 pub use abi::role::egress::{
-    Answer, CROSSPOND, Capability, DEFAULT_WAIT, Delivery, Endpoint, Event, HTTP, NodeRow, RELAY,
-    RESERVED, Request, RequestRow, ServiceRow, StreamEnd, http,
+    Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Endpoint, Event, HTTP, NodeRow, RELAY, RESERVED,
+    Request, RequestRow, ServiceRow, StreamEnd, http,
 };
+pub use abi::role::halo::Capability;
 pub use abi::role::identity::AccountNumber;
 pub use program::Egress;
-pub use rules::service_key;
+pub use rules::{placed_assigned, placed_coded, placed_endpoint, service_key};
 pub use store::{PageRequest, PageResponse};
 
 // The table of the services egress claims, for what reads its owned kinds.
@@ -60,8 +60,8 @@ pub fn box_key(service: &str) -> Option<Vec<u8>> {
 pub fn names_a_key(service: &str) -> bool {
     box_key(service).is_some()
 }
-pub const EXPIRED: &str = "egress_expired";
-pub const STREAM_CUT: &str = "egress_stream_cut";
+pub const EXPIRED: &str = halo_queue::EXPIRED;
+pub const STREAM_CUT: &str = halo_queue::CUT;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Op {
@@ -101,13 +101,6 @@ pub enum Op {
         first: Option<u64>,
         last: Option<u64>,
     },
-    Route {
-        service: String,
-        route: Option<Route>,
-    },
-    Offer {
-        capabilities: Vec<Capability>,
-    },
     Endpoint {
         service: String,
         endpoint: Option<Endpoint>,
@@ -125,15 +118,6 @@ pub enum Servers {
     Policy(ownership::PolicyId),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Route {
-    pub kind: String,
-    pub class: String,
-    pub segment: u32,
-    pub account: AccountNumber,
-    pub labels: Vec<resources::Selector>,
-}
-
 #[derive(
     Clone,
     Debug,
@@ -147,26 +131,14 @@ pub struct Route {
 )]
 #[ask(Egress)]
 pub enum Query {
-    #[ask(Reply::Requests(Vec<RequestRow>))]
-    #[reads(state::ASSIGNED, state::REQUESTS)]
-    #[tool_query(description = "The open requests elected to a node, by its key.", example = crate::tools::assigned)]
-    Assigned { key: Vec<u8> },
+    #[ask(Reply::Assigned(PageResponse<RequestRow>))]
+    #[tool_query(description = "The open requests elected to a node, by its key, a page at a time in the order they were made.", example = crate::tools::assigned)]
+    Assigned { key: Vec<u8>, page: PageRequest },
     #[ask(Reply::Node(Option<NodeRow>))]
     #[reads(state::NODES)]
     #[tool_query(description = "A node's row, by its key: the services it serves and the block it began, or null.", example = crate::tools::node)]
     Node { key: Vec<u8> },
-    #[ask(Reply::Serving(Vec<Vec<u8>>))]
-    #[reads(
-        state::SERVING,
-        state::SERVICES,
-        state::RESERVED_NODES,
-        state::ENDPOINTS,
-        state::CAPABILITIES
-    )]
-    #[tool_query(description = "The first page of ServingPage, without its cursor: the role's shape before ServingPage.", example = crate::tools::serving)]
-    Serving { service: String },
     #[ask(Reply::Request(Option<RequestRow>))]
-    #[reads(state::REQUESTS)]
     #[tool_query(description = "One open request, or null once it is answered or expired.", example = crate::tools::request)]
     Request { id: u64 },
     #[ask(Reply::Nodes(PageResponse<NodeRow>))]
@@ -182,34 +154,24 @@ pub enum Query {
     #[tool_query(description = "Every registered service, a page at a time.", example = crate::tools::services)]
     Services { page: PageRequest },
     #[ask(Reply::Sender(Option<AccountNumber>))]
-    #[reads(state::SENDERS)]
     #[tool_query(description = "The account an open request was sent as, or null.", example = crate::tools::sender)]
     Sender { id: u64 },
-    #[ask(Reply::Route(Option<Route>))]
-    #[reads(state::ROUTES)]
-    #[tool_query(description = "A registered service's route through a resources kind, or null where it isn't routed.", example = crate::tools::route)]
-    Route { service: String },
-    #[ask(Reply::Placed(Option<(u64, u32)>))]
-    #[reads(state::PICKED)]
-    #[tool_query(description = "The resources placement (request, attempt) an open request to a routed service was picked as, or null: what its provider reads while it handles the request, to report the run's end.", example = crate::tools::placed)]
-    Placed { id: u64 },
     #[ask(Reply::Endpoint(Option<Endpoint>))]
     #[reads(state::ENDPOINTS)]
     #[tool_query(description = "A registered service's endpoint: the code id of the wasm a serving host runs for it and the capabilities it needs, or null where its host forwards to the base its operator gives it.", example = crate::tools::endpoint)]
     Endpoint { service: String },
-    #[ask(Reply::Capabilities(Vec<Capability>))]
-    #[reads(state::CAPABILITIES)]
-    #[tool_query(description = "What a key's host offers, by its key: the capabilities its last Offer named, empty for none.", example = crate::tools::capabilities)]
-    Capabilities { key: Vec<u8> },
+    #[ask(Reply::Coded(PageResponse<String>))]
+    #[reads(state::CODED)]
+    #[tool_query(description = "The services whose endpoint is the code a blob id names, a page at a time: what a node's egress placement of that code serves (it signs Serve with them).", example = crate::tools::coded)]
+    Coded { code: BlobId, page: PageRequest },
     #[ask(Reply::ServingPage(PageResponse<Vec<u8>>))]
     #[reads(
         state::SERVING,
         state::SERVICES,
         state::RESERVED_NODES,
-        state::ENDPOINTS,
-        state::CAPABILITIES
+        state::ENDPOINTS
     )]
-    #[tool_query(description = "The keys that may serve a service now, a page at a time: serving it, admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and offering every capability its endpoint needs; box-<key> by that key alone. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
+    #[tool_query(description = "The keys that may serve a service now, a page at a time: serving it, admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and with an egress placement on halo running its endpoint with every grant it needs; box-<key> by that key alone. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
     ServingPage { service: String, page: PageRequest },
     #[ask(Reply::Servers(Option<Servers>))]
     #[reads(state::SERVERS, state::SERVICES, state::RESERVED_NODES)]
@@ -219,18 +181,15 @@ pub enum Query {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
-    Requests(Vec<RequestRow>),
+    Assigned(PageResponse<RequestRow>),
     Node(Option<NodeRow>),
-    Serving(Vec<Vec<u8>>),
     Request(Option<RequestRow>),
     Nodes(PageResponse<NodeRow>),
     Service(Option<RegisteredService>),
     Services(PageResponse<RegisteredService>),
     Sender(Option<AccountNumber>),
-    Route(Option<Route>),
-    Placed(Option<(u64, u32)>),
     Endpoint(Option<Endpoint>),
-    Capabilities(Vec<Capability>),
+    Coded(PageResponse<String>),
     ServingPage(PageResponse<Vec<u8>>),
     Servers(Option<Servers>),
 }
@@ -248,13 +207,6 @@ pub fn describe(op: &Op) -> describe::Description {
     let names = |names: &[String]| Value::List(names.iter().map(Value::text).collect());
     let (title, fields) = match op {
         Op::Register { service } => (format!("Register service {service}"), Vec::new()),
-        Op::Route { service, route } => (
-            format!("Route service {service}"),
-            vec![field(
-                "kind",
-                Value::text(route.as_ref().map_or("none", |route| route.kind.as_str())),
-            )],
-        ),
         Op::Assign { service, nodes } => (
             format!("Assign service {service}"),
             vec![field("nodes", Value::count(nodes.len() as u64))],
@@ -265,18 +217,6 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Serve { services } if services.is_empty() => ("Stop serving".to_owned(), Vec::new()),
         Op::Serve { services } => ("Serve".to_owned(), vec![field("services", names(services))]),
-        Op::Offer { capabilities } => (
-            "Offer".to_owned(),
-            vec![field(
-                "capabilities",
-                Value::List(
-                    capabilities
-                        .iter()
-                        .map(|capability| Value::text(capability.as_str()))
-                        .collect(),
-                ),
-            )],
-        ),
         Op::Endpoint {
             service,
             endpoint: None,
@@ -406,24 +346,19 @@ fn the_roles_queries_lead_and_encode_as_the_role_asks() {
     let key = vec![7];
     let pairs = [
         (
-            abi::encode(&Query::Assigned { key: key.clone() }),
-            abi::encode(&role::Query::Assigned { key: key.clone() }),
+            abi::encode(&Query::Assigned {
+                key: key.clone(),
+                page: PageRequest::first(2),
+            }),
+            abi::encode(&role::Query::Assigned {
+                key: key.clone(),
+                after: None,
+                limit: Some(2),
+            }),
         ),
         (
             abi::encode(&Query::Node { key: key.clone() }),
             abi::encode(&role::Query::Node { key: key.clone() }),
-        ),
-        (
-            abi::encode(&Query::Serving {
-                service: "s".into(),
-            }),
-            abi::encode(&role::Query::Serving {
-                service: "s".into(),
-            }),
-        ),
-        (
-            abi::encode(&Reply::Serving(Vec::new())),
-            abi::encode(&role::Reply::Serving(Vec::new())),
         ),
         (
             abi::encode(&Query::ServingPage {
@@ -449,8 +384,16 @@ fn the_roles_queries_lead_and_encode_as_the_role_asks() {
             }),
         ),
         (
-            abi::encode(&Reply::Requests(Vec::new())),
-            abi::encode(&role::Reply::Requests(Vec::new())),
+            abi::encode(&Reply::Assigned(PageResponse {
+                height: 3,
+                items: Vec::new(),
+                next: Some(vec![4]),
+            })),
+            abi::encode(&role::Reply::Assigned {
+                height: 3,
+                rows: Vec::new(),
+                next: Some(vec![4]),
+            }),
         ),
         (
             abi::encode(&Reply::Node(None)),
@@ -465,16 +408,8 @@ fn the_roles_queries_lead_and_encode_as_the_role_asks() {
             }),
         ),
         (
-            abi::encode(&Query::Capabilities { key: vec![7] }),
-            abi::encode(&role::Query::Capabilities { key: vec![7] }),
-        ),
-        (
             abi::encode(&Reply::Endpoint(None)),
             abi::encode(&role::Reply::Endpoint(None)),
-        ),
-        (
-            abi::encode(&Reply::Capabilities(vec![Capability::Files])),
-            abi::encode(&role::Reply::Capabilities(vec![Capability::Files])),
         ),
     ];
     for (ours, roles) in pairs {
@@ -497,8 +432,6 @@ fn op_variants_follow_the_roles_order() {
             "Expire",
             "Unregister",
             "Migrate",
-            "Route",
-            "Offer",
             "Endpoint",
             "Servers"
         ]
@@ -517,8 +450,7 @@ fn every_op_of_the_egress_role_meets_egresss_own_at_one_tag() {
         | role::Op::Events(_)
         | role::Op::EndStream { .. }
         | role::Op::Expire { .. }
-        | role::Op::Unregister { .. }
-        | role::Op::Offer { .. } => {}
+        | role::Op::Unregister { .. } => {}
     };
     let request = Request::Relay {
         note: b"ping".to_vec(),
@@ -603,14 +535,6 @@ fn every_op_of_the_egress_role_meets_egresss_own_at_one_tag() {
             },
             Op::Unregister {
                 service: "s".into(),
-            },
-        ),
-        (
-            role::Op::Offer {
-                capabilities: vec![Capability::Http],
-            },
-            Op::Offer {
-                capabilities: vec![Capability::Http],
             },
         ),
     ];

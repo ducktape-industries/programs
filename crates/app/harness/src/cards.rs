@@ -2,7 +2,6 @@
 //! its system prompt, its conversations counted, its newest and each open one asking with their
 //! topics, and how many member nodes serve its model's service.
 use ::program::{Error, QueryCtx, not_found, unexpected_reply};
-use abi::role::egress;
 use abi::role::identity::{self, AccountNumber};
 use store::{PageRequest, PageResponse};
 
@@ -68,7 +67,7 @@ fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error>
         .map(spoken)
         .collect::<Result<Vec<_>, _>>()?;
     let serving = match setup.configured.reached() {
-        Some(reached) => Some(serving(ctx, reached.service)?),
+        Some(reached) => Some(crate::turns::ready(ctx, reached.service)?),
         None => None,
     };
     Ok(AgentCard {
@@ -80,16 +79,4 @@ fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error>
         serving,
         setup,
     })
-}
-
-// how many member nodes the egress role elects for `service` now
-fn serving(ctx: &QueryCtx, service: &str) -> Result<u64, Error> {
-    let program = crate::turns::bound(ctx)?;
-    let asked = egress::Query::Serving {
-        service: service.into(),
-    };
-    match ctx.query(program.clone(), &asked)? {
-        egress::Reply::Serving(keys) => Ok(keys.len() as u64),
-        other => Err(unexpected_reply(&program, "Serving", &other)),
-    }
 }

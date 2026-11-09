@@ -17,7 +17,6 @@ struct ChildOutcome {
     text: String,
     read: Option<(BlobId, u64)>,
     failed: bool,
-    ends_turn: bool,
 }
 
 #[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
@@ -105,7 +104,6 @@ pub(crate) async fn run(
                 text: problem,
                 read: None,
                 failed: true,
-                ends_turn: false,
             }),
             Placed::Refused(_) => unreachable!(),
         };
@@ -151,7 +149,6 @@ pub(crate) async fn finished(
     call: &str,
     body: &Body,
     failed: bool,
-    ends_turn: bool,
 ) -> Result<Option<Settled>, Error> {
     let Some((parent, index)) = PARENTS.get(ctx, &(id, call.to_owned()))? else {
         return Ok(None);
@@ -169,12 +166,7 @@ pub(crate) async fn finished(
         Body::Read { blob, at, .. } => (String::new(), Some((*blob, *at))),
         _ => return Err(::program::wrong_state("a gather child has no result")),
     };
-    child.outcome = Some(ChildOutcome {
-        text,
-        read,
-        failed,
-        ends_turn,
-    });
+    child.outcome = Some(ChildOutcome { text, read, failed });
     GROUPS.put(ctx, &key, &group);
     for picture in crate::pictures::taken(ctx, id, call)? {
         crate::pictures::added(ctx, id, &parent, picture)?;
@@ -213,25 +205,19 @@ async fn deliver(ctx: &Ctx, id: u64, parent: &str) -> Result<Settled, Error> {
         return calls::run_read(ctx, id, group.index, parent.to_owned()).await;
     }
     let text = answer(ctx, id, parent)?.to_string();
-    let (failed, _) = effects(ctx, id, parent)?;
+    let failed = failed(ctx, id, parent)?;
     calls::finish(ctx, id, group.index, parent, text, failed).await
 }
 
-pub(crate) fn effects(ctx: &QueryCtx, id: u64, call: &str) -> Result<(bool, bool), Error> {
+pub(crate) fn failed(ctx: &QueryCtx, id: u64, call: &str) -> Result<bool, Error> {
     let Some(group) = GROUPS.get(ctx, &(id, call.to_owned()))? else {
-        return Ok((false, false));
+        return Ok(false);
     };
     let failed = group
         .children
         .iter()
         .any(|child| child.outcome.as_ref().is_some_and(|outcome| outcome.failed));
-    let ends_turn = group.children.iter().any(|child| {
-        child
-            .outcome
-            .as_ref()
-            .is_some_and(|outcome| outcome.ends_turn)
-    });
-    Ok((failed, ends_turn))
+    Ok(failed)
 }
 
 pub(crate) fn failed_projection(
@@ -278,9 +264,8 @@ pub(crate) fn failed_projection(
         };
         results.push(result);
     }
-    let (_, ends_turn) = effects(ctx, id, call)?;
     Ok(Some(
-        serde_json::json!({"results":results,"ends_turn":ends_turn,"error":error}).to_string(),
+        serde_json::json!({"results":results,"error":error}).to_string(),
     ))
 }
 
@@ -305,8 +290,7 @@ pub(crate) fn answer(ctx: &QueryCtx, id: u64, call: &str) -> Result<serde_json::
         };
         results.push(serde_json::json!({"tool":child.tool,"text":text,"failed":outcome.failed}));
     }
-    let (_, ends_turn) = effects(ctx, id, call)?;
-    Ok(serde_json::json!({"results":results,"ends_turn":ends_turn}))
+    Ok(serde_json::json!({ "results": results }))
 }
 
 pub(crate) fn children(

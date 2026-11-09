@@ -344,7 +344,7 @@ fn a_request_refused_over_its_images_is_asked_once_more_with_them_as_words() {
     assert_eq!(images(&last_content(chain)).len(), 1);
     let (request, _) = open_request(chain);
     chain.at(3, 0);
-    answer(chain, request.id, Answer::Output(refused_over_images()));
+    answer(chain, &request, Answer::Output(refused_over_images()));
 
     let content = last_content(chain);
     assert!(images(&content).is_empty(), "{content:?}");
@@ -365,9 +365,9 @@ fn a_request_refused_over_its_images_is_asked_once_more_with_them_as_words() {
 
     let (request, _) = open_request(chain);
     chain.at(4, 0);
-    answer(chain, request.id, Answer::Output(refused_over_images()));
+    answer(chain, &request, Answer::Output(refused_over_images()));
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "with no image left to hide, the refusal ends the turn"
     );
     let told = notices(chain, thread);
@@ -394,16 +394,13 @@ fn a_picture_is_read_and_scaled_off_the_block_path_before_the_request_that_first
         panic!("one picture asked of $reads");
     };
     assert!(
-        assigned(chain, SERVICE).is_empty(),
+        called(chain).is_empty(),
         "the model is not asked before the picture is read"
     );
 
     said_again(&world, "m2", 3);
     assert_eq!(looks(), [look], "a Look still out holds the turn");
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "nothing asks the model"
-    );
+    assert!(called(chain).is_empty(), "nothing asks the model");
 
     chain.answer_read(look).unwrap();
     for chunk in bytes.chunks(files::CHUNK_SIZE as usize) {

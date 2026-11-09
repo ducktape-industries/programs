@@ -623,7 +623,7 @@ pub(super) fn pods_answer(chain: &MockChain, target: &str, output: Vec<u8>) {
     };
     let rows = assigned(chain, PODS);
     let row = rows.iter().find(|row| asked(row)).expect("pods is asked");
-    answer(chain, row.id, Answer::Output(output));
+    answer(chain, &row, Answer::Output(output));
 }
 
 pub(super) fn http_answer(status: u16, content_type: &str, body: &[u8]) -> Vec<u8> {

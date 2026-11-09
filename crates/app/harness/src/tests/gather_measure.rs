@@ -47,7 +47,7 @@ fn measure(separate: bool, sync: bool, single: bool) {
         let later_result = separate && i > 0;
         if later_result {
             chain.at(10, 0);
-            if !assigned(chain, SERVICE).is_empty() {
+            if !called(chain).is_empty() {
                 calls += 1;
                 model_says(
                     chain,
@@ -58,12 +58,12 @@ fn measure(separate: bool, sync: bool, single: bool) {
         }
         answer(
             chain,
-            request.id,
+            &request,
             Answer::Output(response(200, json!({"done":true}))),
         );
     }
     chain.at(12, 0);
-    while !assigned(chain, SERVICE).is_empty() {
+    while !called(chain).is_empty() {
         calls += 1;
         model_says(
             chain,

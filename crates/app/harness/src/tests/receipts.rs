@@ -9,9 +9,7 @@ fn pods_request(chain: &MockChain) -> RequestRow {
 }
 
 fn last_message(chain: &MockChain) -> Value {
-    let [asked]: [RequestRow; 1] = assigned(chain, SERVICE)
-        .try_into()
-        .expect("the model is asked");
+    let [asked]: [Called; 1] = called(chain).try_into().expect("the model is asked");
     let sent = provider_body(chain, &asked);
     sent["messages"].as_array().unwrap().last().unwrap().clone()
 }
@@ -49,7 +47,7 @@ fn all_calls_are_acked_before_any_runs_and_every_result_arrives_as_new_input() {
     let_call_run(chain, "n1");
     let_call_run(chain, "l1");
     let request = pods_request(chain);
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
+    assert_eq!(called(chain).len(), 1);
     let landed = held(chain, thread);
     assert!(
         landed
@@ -75,7 +73,7 @@ fn all_calls_are_acked_before_any_runs_and_every_result_arrives_as_new_input() {
         json!([{ "type": "text", "text": "Waiting on the pods." }]),
         "end_turn",
     );
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
+    assert_eq!(called(chain).len(), 1);
     assert_eq!(
         thread_row(chain, thread).asking,
         Asking::Asked {
@@ -87,7 +85,7 @@ fn all_calls_are_acked_before_any_runs_and_every_result_arrives_as_new_input() {
 
     chain.at(6, 0);
     let out = json!({ "pods": ["duckpond-7"] });
-    answer(chain, request.id, Answer::Output(response(200, out)));
+    answer(chain, &request, Answer::Output(response(200, out)));
     assert!(
         held(chain, thread)
             .iter()
@@ -171,21 +169,17 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
         json!([{ "type":"text", "text":"My independent work is finished." }]),
         "end_turn",
     );
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(open_calls(chain, thread), 1);
 
     chain.at(7, 0);
     answer(
         chain,
-        request.id,
+        &request,
         Answer::Output(response(200, json!({"pods":["duckpond-7"]}))),
     );
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "an idle result resumes immediately"
-    );
+    assert_eq!(called(chain).len(), 1, "an idle result resumes immediately");
     chain.at(9, 0);
     assert!(
         last_message(chain)
@@ -204,7 +198,7 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
 }
 
 #[test]
-fn a_wait_ends_on_its_acknowledgement_without_waiting_for_its_own_result() {
+fn a_wait_for_answers_its_turn_like_any_call_and_wakes_it_later() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "wake at block ten", Some(WINDOW));
@@ -214,23 +208,28 @@ fn a_wait_ends_on_its_acknowledgement_without_waiting_for_its_own_result() {
         json!([tool_use("w1", "wait_for", json!({"event":{"height":10}}))]),
         "tool_use",
     );
-    assert!(assigned(chain, SERVICE).is_empty());
-    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    assert!(
-        frames(chain, thread)
-            .iter()
-            .any(|body| matches!(body, Body::Receipt { call, .. } if call == "w1"))
-    );
-    assert_eq!(open_calls(chain, thread), 1);
-
     chain.at(4, 0);
     let_call_run(chain, "w1");
-    assert!(!result_of(chain, thread, "w1").1);
-    assert!(assigned(chain, SERVICE).is_empty());
+    let (text, failed) = result_of(chain, thread, "w1");
+    assert!(!failed, "{text}");
     assert_eq!(open_calls(chain, thread), 0);
+    assert_eq!(called(chain).len(), 1, "its answer goes back to the model");
+    for at in [5, 6] {
+        chain.at(at, 0);
+        model_says(
+            chain,
+            json!([{ "type": "text", "text": "Waiting." }]),
+            "end_turn",
+        );
+    }
+    assert!(
+        called(chain).is_empty(),
+        "its receipt's ask, then its result's"
+    );
+    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 
     chain.at(11, 0);
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
+    assert_eq!(called(chain).len(), 1, "the wait wakes it at its block");
 }
 
 #[test]
@@ -260,17 +259,17 @@ fn ordinary_results_resume_immediately_and_hold_only_behind_a_model_reply() {
     chain.at(5, 0);
     answer(
         chain,
-        requests[0].id,
+        &requests[0],
         Answer::Output(response(200, json!({"first":true}))),
     );
     assert!(last_message(chain).to_string().contains("first"));
     answer(
         chain,
-        requests[1].id,
+        &requests[1],
         Answer::Output(response(200, json!({"second":true}))),
     );
     assert_eq!(
-        assigned(chain, SERVICE).len(),
+        called(chain).len(),
         1,
         "the second result waits only for the active reply"
     );
@@ -287,6 +286,6 @@ fn ordinary_results_resume_immediately_and_hold_only_behind_a_model_reply() {
         json!([{"type":"text","text":"Both arrived."}]),
         "end_turn",
     );
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert_eq!(open_calls(chain, thread), 0);
 }

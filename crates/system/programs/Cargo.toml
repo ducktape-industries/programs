@@ -38,6 +38,7 @@ chat = { path = "../../app/chat" }
 files = { path = "../../app/files" }
 attribution = { path = "../../app/attribution" }
 harness = { path = "../../app/harness" }
+model = { path = "../../halo-extension-model/chain" }
 egress = { path = "../../app/egress" }
 crosspond = { path = "../crosspond" }
 node = { workspace = true }

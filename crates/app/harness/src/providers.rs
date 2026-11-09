@@ -1,6 +1,6 @@
-//! Routes per provider: the egress services, in order and each with its wire, that reach a
-//! provider's models, owned by the first account to set one, after any services an agent's manager
-//! prefers for it; an agent's window is learned per provider and vendor's name.
+//! Routes per provider: the names model keeps accounts under, in order and each with its wire, that
+//! reach a provider's models, owned by the first account to set one, after any services an agent's
+//! manager prefers for it; an agent's window is learned per provider and vendor's name.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, unexpected_reply};
 use store::{PageRequest, PageResponse};
 
@@ -94,10 +94,9 @@ fn checked(provider: &str, services: Vec<RouteService>) -> Result<Vec<RouteServi
     let anthropic = provider == model_wire::anthropic::PROVIDER;
     let mut listed: Vec<RouteService> = Vec::new();
     for entry in services {
-        let reserved = abi::role::egress::RESERVED.contains(&entry.service.as_str());
-        if !lowercase_name(&entry.service) || reserved {
+        if !lowercase_name(&entry.service) {
             return Err(invalid(
-                "a provider is reached through registered egress services, not http or relay",
+                "a provider is reached through names model keeps accounts under: lowercase letters, digits, -, _ and .",
             ));
         }
         let retired = entry.wire == Wire::Adapted;
@@ -143,13 +142,12 @@ pub(crate) fn set_route(
 }
 
 fn service_owner(ctx: &QueryCtx, service: &str) -> Result<Option<ownership::Party>, Error> {
-    let program = crate::turns::bound(ctx)?;
-    let asked = egress::Query::Service {
+    let asked = model::Query::Provider {
         name: service.into(),
     };
-    match ctx.query(program.clone(), &asked)? {
-        egress::Reply::Service(row) => Ok(row.map(|row| row.owner)),
-        other => Err(unexpected_reply(&program, "Service", &other)),
+    match ctx.query(model::PROGRAM, &asked)? {
+        model::Reply::Provider(holder) => Ok(holder.map(ownership::Party::Account)),
+        other => Err(unexpected_reply(model::PROGRAM, "Provider", &other)),
     }
 }
 
@@ -187,7 +185,7 @@ pub(crate) fn refused_to<'a>(
 
 fn owned_by_sender(ctx: &ExecCtx, service: &str, only: &str) -> Result<(), Error> {
     let Some(owner) = service_owner(ctx, service)? else {
-        return Err(not_found(format!("no egress service {service}")));
+        return Err(not_found(format!("model holds no {service} account")));
     };
     let sender = ctx.sender_account()?;
     let senders_own = ownership::acts_for(ctx, &owner, sender)?;

@@ -41,7 +41,7 @@ fn a_message_tagging_two_agents_wakes_the_first_and_the_second_gets_it_with_the_
     chain.at(4, 0);
     let asked = format!("<@{}> <@{ranger}> who builds it?", world.agent);
     world.post(ADA, "general", "q1", &asked);
-    assert_eq!(assigned(chain, SERVICE).len(), 1, "one agent wakes");
+    assert_eq!(called(chain).len(), 1, "one agent wakes");
     let told = posts(chain, scout);
     let first = told.last().expect("the first agent tagged hears it");
     assert!(first.contains("who builds it?"), "{first}");
@@ -57,7 +57,7 @@ fn a_message_tagging_two_agents_wakes_the_first_and_the_second_gets_it_with_the_
     chain.at(6, 0);
     let_call_run(chain, "toolu_a");
     assert_eq!(
-        assigned(chain, SERVICE).len(),
+        called(chain).len(),
         2,
         "the handoff wakes the second beside the first's going turn"
     );
@@ -90,7 +90,7 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
     let_call_run(chain, "toolu_r");
     chain.at(6, 0);
     model_says(chain, says("Said."), "end_turn");
-    assert!(assigned(chain, SERVICE).is_empty(), "no turn follows");
+    assert!(called(chain).is_empty(), "no turn follows");
     let unheard = posts(chain, scout)
         .iter()
         .all(|text| !text.contains("over to whoever"));
@@ -146,11 +146,7 @@ fn a_persons_reply_in_a_thread_harness_kept_no_floor_for_wakes_the_first_agent_i
         thread: Some(1),
     };
     chain.submit(signed(ADA), chat::PROGRAM, &reply).unwrap();
-    assert_eq!(
-        assigned(chain, SERVICE).len(),
-        1,
-        "the reply wakes the agent"
-    );
+    assert_eq!(called(chain).len(), 1, "the reply wakes the agent");
     let last = posts(chain, scout).pop().unwrap_or_default();
     assert!(last.ends_with("and then?"), "{last}");
 }
@@ -189,7 +185,7 @@ fn a_recipient_that_drops_a_reply_claims_no_empty_floor_and_the_one_told_wakes()
     }
     let untagged = in_thread("a3", "and then?".into());
     chain.submit(signed(ADA), chat::PROGRAM, &untagged).unwrap();
-    assert_eq!(assigned(chain, SERVICE).len(), 1, "the agent told wakes");
+    assert_eq!(called(chain).len(), 1, "the agent told wakes");
     let last = posts(chain, only_thread(chain, ranger))
         .pop()
         .unwrap_or_default();

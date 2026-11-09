@@ -12,7 +12,7 @@ use super::{Checked, Keeps, Schemas, filled, ident, references, step_checked};
 pub(super) enum Step {
     If(Branch),
     Each(Each),
-    Send(super::Step),
+    Send(Box<super::Step>),
 }
 
 #[derive(Deserialize)]
@@ -60,7 +60,7 @@ pub(super) fn checked(
         let node = match step {
             Step::Send(step) => {
                 let at = leaves.len();
-                leaves.push(step_checked(ctx, at + 1, terminal, step, known, schemas)?);
+                leaves.push(step_checked(ctx, at + 1, terminal, *step, known, schemas)?);
                 Node::Send(at)
             }
             Step::If(branch) => {

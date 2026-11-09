@@ -119,7 +119,7 @@ fn gave_up(world: &mut World) -> u64 {
     let (request, _) = turn_open(chain, thread);
     let invalid =
         json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad" } });
-    answer(chain, request.id, Answer::Output(response(400, invalid)));
+    answer(chain, &request, Answer::Output(response(400, invalid)));
     assert!(
         turns_open(chain, thread).is_empty(),
         "a refusal ends the turn"

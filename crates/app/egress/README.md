@@ -11,8 +11,11 @@ each is asked only as its own `Request` variant (`Http`, `Relay`,
 
 ## Request failures
 
-Expiry resolves a request with error code `egress::EXPIRED` (`egress_expired`).
-`EndStream::Cut` resolves it with `egress::STREAM_CUT` (`egress_stream_cut`).
+A request's lifecycle is halo-queue's (`crates/lib/halo-queue`): egress elects its node,
+hands a declined one on and evicts a deaf node; the queue parks the call, orders its events
+and expires it. Expiry resolves a request with error code `egress::EXPIRED`
+(`queue_expired`); `EndStream::Cut` resolves it with `egress::STREAM_CUT` (`queue_stream_cut`).
+A request's row says `made` as the height its node was given it, a handoff's included.
 `Answer::Failed` keeps `wrong_state`; it reports the serving node's failure,
 not an expiry or a cut. Callers classify these by code, never by message text.
 
@@ -32,21 +35,11 @@ expiry takes nothing off; nor does the expiry of a request older than the node's
 a node that stopped answering stays out.
 HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 
-## Routed services
-
-A registered service with a `Route { kind, class, segment, account, labels }` stands for every provider that `resources` admits for `kind` whose offer meets every selector of `labels` (resources `Selector`: `Has(key)` or `Is(key, value)`). Callers keep calling it by its name; egress picks the provider itself. It picks as `account`, a program account the service's owner makes whose script calls egress (identity `CreateAgent` and `SetScript`), so the routed service's own account is the requester resources serves, groups and counts; a request routed through an account egress doesn't run is refused `unauthorized`. A route stored before routes carried labels reads as one with none until its owner routes the service again.
-
-- **No run named:** a request with nothing at path segment `segment` (counted from 0, without the empty ones; `/v1/pods` for `segment: 2`) is placed by resources `Pick` (class `class`, one unit, needing `labels`, as `account`) in the request's own frame. It goes to the picked offer's `Reach::Egress` service and is elected and answered there like any request to that service.
-- **A run named:** a request naming `<label>-<tag>-<seq>` at that segment goes to the offer of that tag (resources `Tagged`, the second dash segment from the end). It is refused `not_found` when no offer holds the tag.
-- **Placements end:** a picked request answered with no 2xx status, or failed, ends its placement with resources `Count` (`Failed` or `Errored`). One that expires is reported `Missed`. Either is sent only while resources still holds the placement live (`Assigned`, `Claimed` or `Stopping`): a placement its provider already reported, or that lapsed, is left as it is, so the request still closes and its caller hears. A 2xx leaves the placement to its provider, which ends it with `Report` when the run ends.
-
-While a picked request is open, `Placed { id }` answers its placement (request, attempt): the provider reads it while it handles the request (its `ducktape-request` number), keeps it with the run, and ends it with `Report` when the run ends. A request whose frame fails takes its pick back with it. The provider's own refusal, such as a 503 when it is full, is the asker's answer: egress never retries or queues.
-
 ## Who may call each op
 
 | Op | Who may call it |
 |---|---|
-| `Register { service }` | any account for a new name; it owns the service from then on. Who owns it is ownership's record of its row (`service/<name>`), so an ownership `Transfer` hands it on: `Service`/`Services` report that owner as a party (`RegisteredService.owner`), and `Assign`, `Route` and `Unregister` are its; a row ownership never recorded (no ownership program runs, or the vote registered it) is its registrant's. For a service owned by a group or the vote, access names no owner for `services/<name>` (the lists set there decide), and `Unregister` is refused `wrong_state`, since an unregistered name stays reserved to one account: transfer it to an account first. An unregistered name stays reserved to its last owner: that owner or the validators’ vote may register it again, retaining that owner. `box-<key>` (`box-` and 64 lowercase hex) is never registered: it is the box with that key |
+| `Register { service }` | any account for a new name; it owns the service from then on. Who owns it is ownership's record of its row (`service/<name>`), so an ownership `Transfer` hands it on: `Service`/`Services` report that owner as a party (`RegisteredService.owner`), and `Assign`, `Endpoint` and `Unregister` are its; a row ownership never recorded (no ownership program runs, or the vote registered it) is its registrant's. For a service owned by a group or the vote, access names no owner for `services/<name>` (the lists set there decide), and `Unregister` is refused `wrong_state`, since an unregistered name stays reserved to one account: transfer it to an account first. An unregistered name stays reserved to its last owner: that owner or the validators’ vote may register it again, retaining that owner. `box-<key>` (`box-` and 64 lowercase hex) is never registered: it is the box with that key |
 | `Assign { service, nodes }` | the service's owner, or whom the access list on `services/<name>` names; for `http`, `relay` and `crosspond`, the validators' vote. A non-empty list admits only the keys it names to serve the service; an empty one admits nobody. Either replaces the service's `Servers` |
 | `Servers { service, servers }` | the same write as `Assign`. `Nobody` (where `Register` starts a service), `Anyone`, or `Policy(id)`: a key is elected only when identity names its account (`OfKey`) and ownership `Admits` that account under the policy, asked at each election, so an edit of the policy counts from the next request and a key it no longer admits is passed over until it admits it again. An election asks `Admits` of the serving keys in turn from where the last one left off, so it costs one ask per serving key the policy passes over. A key with no acting account is never admitted, so a capability its `Offer` claims counts only as far as the policy's admission of its account vouches for it. A retired or unknown policy is refused. Replaces the `Assign` list; the `Servers` query answers it (null while a key list decides). `http`, `relay` and `crosspond` serve anyone until the vote sets them, as does a service registered before `Servers` whose `Assign` list is empty |
 | `Serve { services }` | any key, signed by its own key, for any service, member or not: egress is permissionless. A registered service is elected only to the keys its `Servers` or `Assign` admits. `box-<key>` is served by the key it names and refused to any other, with nothing registered or assigned: a box on someone's computer is reached by its own key, so two boxes never share a name. A key with no node of its own serves through a member's node (core's halo node). An empty list stops its serving |
@@ -57,7 +50,6 @@ While a picked request is open, `Placed { id }` answers its placement (request, 
 | `Expire { id }` | egress's own scheduled run for that request |
 | `Migrate { height, first, last }` | anyone: rewrites each open request's `requester` by the programs role's `Renames(height)` (a height already reached), over the requests `first..=last` by id. Its renames come from the role, never from the sender, so a second run changes nothing |
 | `Unregister { service }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Its `Assign` list goes with it. Removes it from `Service`/`Services`, keeping its last owner under `retired/<name>`. Open requests do not block it and remain answerable by their elected node until they expire; new requests are refused |
-| `Route { service, route }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Routes a registered service through a resources kind (`route: Some`), or stops routing it (`None`). `Unregister` drops the route with the service, and a routed request to a name no longer registered is refused like any other. See Routed services |
 
 Every query is answered for anyone. `Sender { id }` answers the account an open
 request was sent as: the agent's when a program sends it as an agent (harness for
@@ -92,9 +84,9 @@ the stream's end (`EndStream`). `Delivery::Batches { deliver }` instead receives
 contiguous request group in the delivered frame, including events whose gap just
 filled. Empty groups emit nothing. This adds no timer or wait for later frames.
 Both streaming modes answer `Complete` as an encoded `http::Response` with the
-stream status and headers and an empty body, and a cut as a refusal (`egress::STREAM_CUT`, `egress_stream_cut`);
+stream status and headers and an empty body, and a cut as a refusal (`egress::STREAM_CUT`, `queue_stream_cut`);
 `Answer::Failed` keeps `wrong_state`, and expiry uses `egress::EXPIRED`
-(`egress_expired`). Each event moves its expiry `wait` blocks on, and any other reply comes whole. An event's `seq` counts from 0 per call the node
+(`queue_expired`). Each event moves its expiry `wait` blocks on, and any other reply comes whole. An event's `seq` counts from 0 per call the node
 makes: a repeated `seq` is a repeat, and a `seq` back at 0 is the node calling the
 service again (it restarted), which voids what came before; egress passes `seq` through
 in order, retaining early events until their gap fills and dropping repeats. A relay is answered whole, and asking one with

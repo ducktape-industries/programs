@@ -9,9 +9,9 @@ use ::program::{
 };
 use ::state::{Commitment, Slot};
 use abi::role;
-use abi::{ProgramRoot, Root};
 use abi::role::egress::Answer;
 use abi::role::identity::{Kind, Profile};
+use abi::{ProgramRoot, Root};
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_codec::Encode as _;
 use commonware_consensus::simplex::scheme::ed25519::Scheme as Simplex;
@@ -598,9 +598,12 @@ pub(super) fn serve(chain: &MockChain, node: [u8; 32]) {
 }
 
 pub(super) fn assigned(chain: &MockChain, node: [u8; 32]) -> Vec<egress::RequestRow> {
-    let asked = egress::Query::Assigned { key: node.to_vec() };
+    let asked = egress::Query::Assigned {
+        key: node.to_vec(),
+        page: store::PageRequest::every(),
+    };
     match chain.query(egress::PROGRAM, &asked).unwrap() {
-        egress::Reply::Requests(rows) => rows,
+        egress::Reply::Assigned(rows) => rows.items,
         _ => panic!("egress answered another reply"),
     }
 }

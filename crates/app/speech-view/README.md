@@ -1,0 +1,49 @@
+# speech-view
+
+The `speech` program's view: a person talks to an agent by voice. The voice
+model (the program's setup, gpt-live-1 on duckpond) answers what it can
+itself and hands the rest to the agent, whose reply it speaks.
+Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
+`src/ui.rs`; notifier: `src/notifier.rs`.
+
+## A call
+
+- **Where:** the view's route names the direct room (`dm-<a>-<b>`) and,
+  optionally, the ring it answers (`<room>/<ring>`). With no route, it lists
+  the direct rooms the reader writes in (chat `PostedIn`) whose other account
+  is an agent (identity `Profile`: a program account of the agent category).
+  A room with a person offers no Talk, and speech `Open` refuses a `with` that
+  isn't an agent. A refused read says so, with Try again, rather than an empty
+  list.
+- **Talk** (a press) opens `voice.open` on the app's voice I/O with the data
+  channel `oai-events`. On the host's offer the view reads the first node
+  speech `Serving` names and asks `voice.seal` for the offer sealed to that
+  node for speech, with the call's one-time key; both go to speech `Open {
+  session, room, with: agent, node, offer, to, answers }`. The session id is
+  `<account>.<random hex>`. The view follows the session's row and hands its
+  sealed answer to `voice.accept`, which the host opens with that key. A row
+  opened before sealing ends the call.
+- **Connected:** the view posts a call header in the room, and each ask goes
+  into that header's thread.
+- **Delegation:** the model's `session.delegation.created` carries no task
+  text (OpenAI's live delegation guide). The view cuts the ask from the
+  person's transcript fragments since the last delegation, up to the
+  delegation's `offset_ms`, with the last `RECENT_TURNS` turns as context. It
+  posts that as a "Voice ask" asking for a short spoken first paragraph.
+- **Reply:** the agent's next reply in the thread answers every delegation
+  still open. Its first paragraph is spoken (`session.commentary.append` for
+  the newest delegation, `session.thinking.append` for older ones), and the
+  rest stays in chat.
+- **Ending:** Hang up, the model's `session.closed`, or the speech session's
+  row reading `Closed` all end the call. The agent may close the session (it
+  is the session's `with`) when the person asked it to end the call, and
+  then rings them back with speech `Ring`.
+
+## Rings
+
+The notifier follows speech and posts each ring that rings the reader as a
+`NoticeKind::Call` notice. Its link opens this view in the ring's room
+answering that ring, and the notice is withdrawn once speech says the ring
+ended. A host that carries many accounts' notices runs it once for all of
+them (`recipient`): each account's reader reads only on a speech change that
+touches its own ringing.

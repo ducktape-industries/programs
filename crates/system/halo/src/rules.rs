@@ -2,7 +2,9 @@
 //! name, and its id is never handed out again; the 256 ids a lane byte holds are all there are.
 //! A lane the founding pins is served for the network's life: no vote pauses or closes it.
 
-use ::program::{Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found};
+use ::program::{
+    Error, ExecCtx, QueryCtx, already_exists, capacity, invalid, not_found, unauthorized,
+};
 use store::{Item, Map};
 
 use crate::{Class, Founded, Genesis, Lane, LaneId, MAX_NAME};
@@ -14,7 +16,24 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) -> Result<(), Error> {
     for Founded { name, cap, pinned } in genesis.lanes {
         list(ctx, name, cap, pinned, 0)?;
     }
-    Ok(())
+    crate::placements::seed(ctx, genesis.codes)
+}
+
+pub(crate) fn admit_lane_writer(ctx: &ExecCtx, name: &str) -> Result<(), Error> {
+    let env = ctx.env();
+    if env.authority().is_ok() {
+        return Ok(());
+    }
+    let program = env.sending_program()?;
+    let in_its_namespace = name
+        .strip_prefix(program.as_str())
+        .is_some_and(|rest| rest.starts_with('/'));
+    if in_its_namespace {
+        return Ok(());
+    }
+    Err(unauthorized(format!(
+        "{program} changes only the lanes named {program}/…, not {name}; any other is the validators' vote"
+    )))
 }
 
 pub(crate) fn open(ctx: &ExecCtx, name: String, cap: Class) -> Result<(), Error> {

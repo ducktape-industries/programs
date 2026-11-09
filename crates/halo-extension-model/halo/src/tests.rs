@@ -1,0 +1,224 @@
+use abi::role::egress::http::{Head, Method};
+use model_wire::adapt::{Ask, Provider};
+
+use crate::accounts::{self, Account, Auth, Grant};
+use crate::answer::{Asking, merged_into, named, reset_of};
+use crate::split::Splitter;
+use crate::taking;
+
+fn grant(form: bool) -> Grant {
+    Grant {
+        header: "authorization".to_owned(),
+        prefix: "Bearer ".to_owned(),
+        access: "old".to_owned(),
+        expires_at: 100_000,
+        refresh: "r t".to_owned(),
+        token_url: "https://auth.example/token".to_owned(),
+        client_id: "client".to_owned(),
+        scopes: vec!["a".to_owned(), "b".to_owned()],
+        form,
+    }
+}
+
+fn head(target: &str, accept: &str) -> Head {
+    Head {
+        method: Method::Post,
+        target: target.to_owned(),
+        headers: vec![("Accept".to_owned(), accept.to_owned())],
+    }
+}
+
+#[test]
+fn a_limited_account_waits_for_its_spent_windows_reset_and_none_spent_names_no_reset() {
+    let window = |name: &str, used: &str, reset: u64| {
+        [
+            (
+                format!("anthropic-ratelimit-unified-{name}-utilization"),
+                used.to_owned(),
+            ),
+            (
+                format!("anthropic-ratelimit-unified-{name}-reset"),
+                reset.to_string(),
+            ),
+        ]
+    };
+    let spent: Vec<(String, String)> =
+        [window("5h", "1.0", 1_000), window("7d", "0.4", 9_000)].concat();
+    assert_eq!(reset_of(Provider::Anthropic, &spent), Some(1_000_000));
+    let unspent: Vec<(String, String)> = window("5h", "0.9", 1_000).to_vec();
+    assert_eq!(reset_of(Provider::Anthropic, &unspent), None);
+    assert_eq!(reset_of(Provider::Anthropic, &[]), None);
+}
+
+#[test]
+fn a_grant_expires_a_minute_early() {
+    let grant = grant(false);
+    assert!(!accounts::expiring(&grant, 39_999));
+    assert!(accounts::expiring(&grant, 40_000));
+}
+
+#[test]
+fn a_form_refresh_is_percent_encoded_and_a_json_one_is_an_object() {
+    let (kind, body) = accounts::refresh_body(&grant(true));
+    assert_eq!(kind, "application/x-www-form-urlencoded");
+    let text = String::from_utf8(body).unwrap();
+    assert_eq!(
+        text,
+        "grant_type=refresh_token&refresh_token=r%20t&client_id=client&scope=a%20b"
+    );
+    let (kind, body) = accounts::refresh_body(&grant(false));
+    assert_eq!(kind, "application/json");
+    let object: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(object["refresh_token"], "r t");
+    assert_eq!(object["scope"], "a b");
+}
+
+#[test]
+fn renewed_tokens_replace_the_access_and_keep_an_unsent_refresh() {
+    let answered = br#"{"access_token":"new","expires_in":60}"#;
+    let renewed = accounts::renewed(&grant(false), answered, 1_000).unwrap();
+    assert_eq!(renewed.access, "new");
+    assert_eq!(renewed.refresh, "r t");
+    assert_eq!(renewed.expires_at, 61_000);
+    let rotated = br#"{"access_token":"new","refresh_token":"next"}"#;
+    let renewed = accounts::renewed(&grant(false), rotated, 0).unwrap();
+    assert_eq!(renewed.refresh, "next");
+    assert_eq!(renewed.expires_at, 3_600_000);
+    assert!(accounts::renewed(&grant(false), b"no", 0).is_err());
+}
+
+#[test]
+fn each_account_keeps_its_grant_in_a_secret_of_its_own() {
+    assert_eq!(accounts::grant_secret("claude-1"), "grant-claude-1");
+    assert_eq!(accounts::grant_secret("a@b.c_d"), "grant-a_40b_2ec_5fd");
+    assert_ne!(accounts::grant_secret("a_40"), accounts::grant_secret("a@"));
+    let seeded = grant(false);
+    let refreshed = Grant {
+        access: "new".to_owned(),
+        expires_at: 200_000,
+        ..grant(false)
+    };
+    assert_eq!(accounts::current(seeded.clone(), None), seeded);
+    let kept = accounts::current(seeded.clone(), Some(refreshed.clone()));
+    assert_eq!(kept, refreshed);
+    let reseeded = Grant {
+        expires_at: 300_000,
+        ..grant(false)
+    };
+    assert_eq!(
+        accounts::current(reseeded.clone(), Some(refreshed)),
+        reseeded
+    );
+}
+
+#[test]
+fn the_accounts_secret_reads_as_model_accounts_json() {
+    let text = r#"[{"name":"a","service":"anthropic.models","base":"https://x",
+        "auth":{"grant":{"header":"authorization","prefix":"Bearer ","access":"t",
+        "expires_at":5,"refresh":"r","token_url":"https://x/t","client_id":"c"}}}]"#;
+    let read: Vec<Account> = serde_json::from_str(text).unwrap();
+    let Auth::Grant(grant) = &read[0].auth else {
+        panic!("not a grant");
+    };
+    assert!(!grant.form);
+    assert!(grant.scopes.is_empty());
+}
+
+#[test]
+fn the_splitter_yields_each_event_across_chunks_and_line_endings() {
+    let mut split = Splitter::default();
+    assert!(split.push(b"event: a\ndata: 1").is_empty());
+    let events = split.push(b"\n\r\nevent: b\r");
+    assert_eq!(events, [b"event: a\ndata: 1\n".to_vec()]);
+    assert!(split.push(b"\n").is_empty());
+    let events = split.push(b"\ndata: tail");
+    assert_eq!(events, [b"event: b\r\n".to_vec()]);
+    assert_eq!(split.finish(), Vec::<Vec<u8>>::new());
+}
+
+#[test]
+fn a_quiet_event_is_named_for_its_event_line() {
+    assert_eq!(named(b"event: ping\ndata: {}\n"), "ping");
+    assert_eq!(named(b"data: {}\n"), "event");
+}
+
+#[test]
+fn a_credential_header_joins_one_already_asked() {
+    let asked = vec![("Anthropic-Beta".to_owned(), "x".to_owned())];
+    let added = vec![
+        ("anthropic-beta".to_owned(), "y".to_owned()),
+        ("authorization".to_owned(), "Bearer t".to_owned()),
+    ];
+    let merged = merged_into(asked, added);
+    assert_eq!(merged[0].1, "x, y");
+    assert_eq!(merged[1].0, "authorization");
+}
+
+#[test]
+fn an_ask_reads_its_provider_path_and_accept() {
+    let body = br#"{"model":"m","max_tokens":8,"messages":[]}"#;
+    let turn = head("/turn", "text/event-stream");
+    let asking = Asking::of("anthropic.models", &turn, body);
+    let Ok(asking) = asking else {
+        panic!("a turn did not read");
+    };
+    assert_eq!(asking.provider, Provider::Anthropic);
+    assert_eq!(asking.ask, Ask::Turn);
+    assert!(asking.events);
+    let unnamed = Asking::of("nobody", &turn, body);
+    assert!(unnamed.is_err());
+    let elsewhere = Asking::of("anthropic", &head("/v1/else", "*/*"), body);
+    assert!(elsewhere.is_err());
+}
+
+fn account(service: &str, name: &str) -> Account {
+    Account {
+        name: name.to_owned(),
+        service: service.to_owned(),
+        base: "https://api.anthropic.com".to_owned(),
+        auth: Auth::Key {
+            header: "x-api-key".to_owned(),
+            value: name.to_owned(),
+        },
+        headers: Vec::new(),
+    }
+}
+
+fn sealed(provider: &str, name: &str) -> contract::Sealed {
+    contract::Sealed {
+        provider: provider.to_owned(),
+        name: name.to_owned(),
+        owner: None,
+        sealed: Vec::new(),
+    }
+}
+
+#[test]
+fn a_taken_account_replaces_the_one_it_names_and_one_the_chain_dropped_leaves() {
+    let kept = vec![account("anthropic", "team"), account("openai", "team")];
+    let renewed = Account {
+        base: "https://other.example".to_owned(),
+        ..account("anthropic", "team")
+    };
+    let merged = taking::merged(kept.clone(), renewed.clone());
+    assert_eq!(merged, vec![account("openai", "team"), renewed]);
+    let on_node = [("openai".to_owned(), "team".to_owned())];
+    let (left, gone) = taking::reconciled(kept, &on_node);
+    assert_eq!(left, vec![account("openai", "team")]);
+    assert_eq!(gone, vec![account("anthropic", "team")]);
+}
+
+#[test]
+fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as() {
+    let opened = serde_json::to_vec(&account("anthropic", "team")).unwrap();
+    assert_eq!(
+        taking::checked(&sealed("anthropic", "team"), &opened),
+        Ok(account("anthropic", "team"))
+    );
+    let elsewhere = taking::checked(&sealed("anthropic", "other"), &opened).unwrap_err();
+    assert!(elsewhere.contains("not anthropic other"), "{elsewhere}");
+    let garbled = taking::checked(&sealed("anthropic", "team"), b"{").unwrap_err();
+    assert!(garbled.contains("not an account"), "{garbled}");
+    assert!(accounts::lapses(400) && accounts::lapses(401));
+    assert!(!accounts::lapses(500) && !accounts::lapses(429));
+}

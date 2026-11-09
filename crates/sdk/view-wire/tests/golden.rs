@@ -688,13 +688,27 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::VoiceSealOffer>(
+            methods::VoiceSeal {
+                call: 1,
+                node: vec![7; 32],
+                program: "ducktape-industries/speech".into(),
+            },
+            methods::VoiceSealed {
+                offer: b"age-encryption.org/v1\n".to_vec(),
+                to: vec![9; 32],
+            },
+        ),
+        exchange::<methods::VoiceAcceptAnswer>(
+            methods::VoiceAccept {
+                call: 1,
+                sealed: b"age-encryption.org/v1\n".to_vec(),
+            },
+            (),
+        ),
         exchange::<methods::HostRandom>(4, vec![9, 8, 7, 6]),
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),
         exchange::<methods::StoreSecretSet>(("dc/2".into(), Some(vec![1, 2, 3])), ()),
-        exchange::<methods::VaultCall>(
-            r#"{"route":"shared"}"#.into(),
-            r#"{"items":[],"next":null}"#.into(),
-        ),
         exchange::<methods::HostDebug>((), true),
         exchange::<methods::PerfViews>(methods::PerfAsk::default(), methods::PerfPage::default()),
         exchange::<methods::PerfViews>(
@@ -1189,76 +1203,52 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
-        exchange::<methods::OpModelAccounts>(
-            methods::ModelAccountsAsk::Held {
-                after: Some("claude-15-1".into()),
-                limit: Some(20),
-            },
-            methods::ModelAccountsAnswer::Held {
-                accounts: vec![methods::ModelAccount {
-                    name: "claude-31-1".into(),
-                    service: "anthropic.31".into(),
-                    kind: "grant".into(),
-                    owner: Some(31),
-                    needs_login: true,
-                }],
-                next: None,
-                member: Some(31),
-                members_add: true,
-            },
-        ),
-        exchange::<methods::OpModelAccounts>(
-            methods::ModelAccountsAsk::BeginLogin {
+        exchange::<methods::OpModelSeal>(
+            methods::ModelSealAsk::Begin {
                 plan: methods::ModelPlan::Claude,
-                name: "claude-31-1".into(),
-                service: "anthropic.31".into(),
             },
-            methods::ModelAccountsAnswer::Begun {
+            methods::ModelSealAnswer::Begun {
                 login: "l".into(),
                 url: "https://claude.ai/oauth/authorize".into(),
             },
         ),
-        exchange::<methods::OpModelAccounts>(
-            methods::ModelAccountsAsk::BeginLogin {
+        exchange::<methods::OpModelSeal>(
+            methods::ModelSealAsk::Begin {
                 plan: methods::ModelPlan::ChatGpt,
-                name: "chatgpt-31-1".into(),
-                service: "openai".into(),
             },
-            methods::ModelAccountsAnswer::Begun {
+            methods::ModelSealAnswer::Begun {
                 login: "m".into(),
                 url: "https://auth.openai.com/oauth/authorize".into(),
             },
         ),
-        exchange::<methods::OpModelAccounts>(
-            methods::ModelAccountsAsk::FinishLogin {
+        exchange::<methods::OpModelSeal>(
+            methods::ModelSealAsk::Finish {
                 login: "l".into(),
                 pasted: "code#state".into(),
+                to: methods::ModelTo {
+                    provider: "anthropic.31".into(),
+                    name: "claude-31-1".into(),
+                },
             },
-            methods::ModelAccountsAnswer::Added {
-                name: "claude-31-1".into(),
+            methods::ModelSealAnswer::Sealed {
+                node: vec![1; 32],
+                base: "https://api.anthropic.com".into(),
+                sealed: b"age".to_vec(),
             },
         ),
-        exchange::<methods::OpModelAccounts>(
-            methods::ModelAccountsAsk::AddKey {
-                name: "anthropic-key-31-1".into(),
-                service: "anthropic.31".into(),
+        exchange::<methods::OpModelSeal>(
+            methods::ModelSealAsk::Key {
                 key: "sk-ant".into(),
+                to: methods::ModelTo {
+                    provider: "anthropic".into(),
+                    name: "anthropic-key-15-1".into(),
+                },
             },
-            methods::ModelAccountsAnswer::Added {
-                name: "anthropic-key-31-1".into(),
+            methods::ModelSealAnswer::Sealed {
+                node: vec![2; 32],
+                base: "https://api.anthropic.com".into(),
+                sealed: b"age".to_vec(),
             },
-        ),
-        exchange::<methods::OpModelAccounts>(
-            methods::ModelAccountsAsk::Remove {
-                name: "claude-31-1".into(),
-            },
-            methods::ModelAccountsAnswer::Removed {
-                name: "claude-31-1".into(),
-            },
-        ),
-        exchange::<methods::OpModelAccounts>(
-            methods::ModelAccountsAsk::MembersAdd { add: true },
-            methods::ModelAccountsAnswer::MembersAdd { add: true },
         ),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),

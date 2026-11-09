@@ -17,7 +17,6 @@ mod failover;
 mod keyed;
 mod order;
 mod owned;
-mod routes;
 mod servers;
 mod unregister;
 
@@ -168,6 +167,7 @@ fn chain_with(roles: Roles) -> MockChain {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
+    chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat_awaiting::<Egress>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
     let members = [ADA, BO].map(|key| Member {
@@ -191,6 +191,66 @@ fn chain_with(roles: Roles) -> MockChain {
             .unwrap();
     }
     chain
+}
+
+fn owner_account(chain: &MockChain) -> AccountNumber {
+    let asked = identity::Query::OfKey {
+        key: OWNER.to_vec(),
+    };
+    let identity::Reply::Number(Some(owner)) = chain.query(identity::PROGRAM, &asked).unwrap()
+    else {
+        panic!("the owner key has an account")
+    };
+    owner
+}
+
+fn register_node(chain: &MockChain, node: [u8; 32]) {
+    let register = halo::Op::Register {
+        owner: owner_account(chain),
+    };
+    chain
+        .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim {
+        node: node.to_vec(),
+    };
+    chain
+        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &claim)
+        .unwrap();
+}
+
+fn place(chain: &MockChain, node: [u8; 32], code: BlobId, grants: Vec<crate::Capability>) {
+    let place = halo::Op::Place {
+        node: node.to_vec(),
+        program: PROGRAM.into(),
+        code,
+        grants,
+        folder: None,
+    };
+    chain
+        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &place)
+        .unwrap();
+}
+
+fn unplace(chain: &MockChain, id: u64) {
+    chain
+        .submit(
+            Origin::Signed(OWNER.to_vec()),
+            halo::PROGRAM,
+            &halo::Op::Unplace { id },
+        )
+        .unwrap();
+}
+
+fn coded(chain: &MockChain, code: BlobId) -> Vec<String> {
+    let asked = Query::Coded {
+        code,
+        page: PageRequest::first(10),
+    };
+    let Reply::Coded(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    page.items
 }
 
 fn submit(chain: &MockChain, key: &[u8], op: &Op) -> Result<Vec<u8>, Error> {
@@ -250,11 +310,14 @@ fn request_row(chain: &MockChain, id: u64) -> Option<RequestRow> {
 }
 
 fn assigned(chain: &MockChain, key: [u8; 32]) -> Vec<RequestRow> {
-    let asked = Query::Assigned { key: key.to_vec() };
-    let Reply::Requests(rows) = chain.query(PROGRAM, &asked).unwrap() else {
+    let asked = Query::Assigned {
+        key: key.to_vec(),
+        page: PageRequest::every(),
+    };
+    let Reply::Assigned(rows) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
     };
-    rows
+    rows.items
 }
 
 fn answer(chain: &MockChain, key: [u8; 32], id: u64, answer: Answer) -> Result<Vec<u8>, Error> {
@@ -328,7 +391,7 @@ fn the_election_takes_turns_and_only_the_elected_node_answers() {
         (failed.code.as_str(), failed.message.as_str()),
         (
             code::WRONG_STATE,
-            "the http service failed: upstream timed out"
+            "node 0101010101010101010101010101010101010101010101010101010101010101 failed request 4: upstream timed out"
         )
     );
     assert!(assigned(&chain, BO).is_empty());
@@ -490,7 +553,7 @@ fn an_assign_list_admits_only_the_keys_it_names() {
 }
 
 #[test]
-fn an_open_service_takes_any_key_whose_offer_covers_its_endpoint() {
+fn an_open_service_takes_any_key_placed_with_its_endpoint_and_grants() {
     use crate::{Capability, Endpoint};
     let chain = chain();
     let register = Op::Register {
@@ -514,6 +577,7 @@ fn an_open_service_takes_any_key_whose_offer_covers_its_endpoint() {
         endpoint: Some(Endpoint {
             code: wasm_id,
             needs: vec![Capability::Process, Capability::Http],
+            base: None,
         }),
     };
     assert_eq!(
@@ -529,10 +593,17 @@ fn an_open_service_takes_any_key_whose_offer_covers_its_endpoint() {
     );
     submit(&chain, OWNER, &endpoint).unwrap();
     assert!(serving(&chain, SERVICE).is_empty());
-    let offer = Op::Offer {
-        capabilities: vec![Capability::Http, Capability::Process, Capability::Http],
-    };
-    submit(&chain, &STRANGER, &offer).unwrap();
+    assert_eq!(coded(&chain, wasm_id), [SERVICE]);
+    register_node(&chain, STRANGER);
+    place(&chain, STRANGER, wasm_id, vec![Capability::Http]);
+    assert!(serving(&chain, SERVICE).is_empty());
+    unplace(&chain, 0);
+    place(
+        &chain,
+        STRANGER,
+        wasm_id,
+        vec![Capability::Http, Capability::Process],
+    );
     assert_eq!(serving(&chain, SERVICE), [STRANGER.to_vec()]);
     let forward = Op::Endpoint {
         service: SERVICE.into(),
@@ -544,6 +615,7 @@ fn an_open_service_takes_any_key_whose_offer_covers_its_endpoint() {
     );
     submit(&chain, OWNER, &forward).unwrap();
     assert_eq!(serving(&chain, SERVICE), both);
+    assert!(coded(&chain, wasm_id).is_empty());
 }
 
 #[test]
@@ -834,30 +906,6 @@ fn events_in_one_frame_are_heard_in_its_order_and_move_the_expiry_once() {
     let moved = request_row(&chain, 1).unwrap().expiry;
     assert_eq!(entry(&chain, before), None);
     assert_eq!(entry(&chain, moved).unwrap().height, 3 + 5);
-}
-
-#[test]
-fn a_moved_expiry_leaves_the_stored_request_as_it_was_made() {
-    let chain = chain();
-    serve(&chain, ADA, &[HTTP]).unwrap();
-    stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), Some(5));
-    let stored = |chain: &MockChain| {
-        let ctx = chain.host(PROGRAM).query(MockHost::env(PROGRAM));
-        crate::state::REQUESTS.get(&ctx, &1).unwrap().unwrap()
-    };
-    let made = stored(&chain);
-    for height in [3, 4] {
-        chain.at(height, 0);
-        let event = Event {
-            id: 1,
-            seq: height - 3,
-            data: b"a".to_vec(),
-        };
-        submit(&chain, &ADA, &Op::Events(vec![event])).unwrap();
-        assert_eq!(stored(&chain), made);
-        let moved = request_row(&chain, 1).unwrap().expiry;
-        assert_eq!(entry(&chain, moved).unwrap().height, height + 5);
-    }
 }
 
 #[test]

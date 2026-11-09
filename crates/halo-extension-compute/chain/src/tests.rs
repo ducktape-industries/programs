@@ -1,0 +1,535 @@
+//! The compute extension on a MockChain: an offer by the node's owner alone, a run an agent's caller
+//! queues until a node whose offer covers it claims it while it has room, its beats and kept end
+//! reaching the caller (files absent here, so the end says nothing was kept), and a cancel.
+use ::program::{
+    Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
+};
+use borsh::{BorshDeserialize, BorshSerialize};
+use serde_json::Value;
+use store::Item;
+
+use ::identity;
+
+use crate::*;
+
+const NODE: [u8; 32] = [7; 32];
+const RESERVED: [u8; 32] = [8; 32];
+const OWNER_KEY: &[u8] = b"owner-key";
+const OTHER_KEY: &[u8] = b"other-key";
+const CALLER: &str = "caller";
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Fake {
+    RunAs(AccountNumber, Op),
+    Heard(Event),
+    Run(Op),
+}
+
+type Answers = Vec<Result<Vec<u8>, Error>>;
+
+const ANSWERS: Item<Answers> = Item::new("answers");
+const HEARD: Item<Vec<Event>> = Item::new("heard");
+
+struct Caller;
+
+impl Program for Caller {
+    const NAME: &'static str = CALLER;
+    type Op = Fake;
+    type Query = ();
+    type Reply = (Answers, Vec<Event>);
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<(Answers, Vec<Event>), Error> {
+        let answers = ANSWERS.get(ctx)?.unwrap_or_default();
+        Ok((answers, HEARD.get(ctx)?.unwrap_or_default()))
+    }
+}
+
+impl Awaiting for Caller {
+    async fn execute(ctx: Ctx, fake: Fake) -> Result<(), Error> {
+        match fake {
+            Fake::RunAs(agent, op) => {
+                let answer = ctx.call_raw_as(agent, PROGRAM, abi::encode(&op)).await;
+                let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
+                answers.push(answer);
+                ANSWERS.put(&ctx, &answers);
+            }
+            Fake::Run(op) => {
+                let answer = ctx.call_raw(PROGRAM, abi::encode(&op)).await;
+                let mut answers = ANSWERS.get(&ctx)?.unwrap_or_default();
+                answers.push(answer);
+                ANSWERS.put(&ctx, &answers);
+            }
+            Fake::Heard(event) => {
+                let mut heard = HEARD.get(&ctx)?.unwrap_or_default();
+                heard.push(event);
+                HEARD.put(&ctx, &heard);
+            }
+        }
+        Ok(())
+    }
+}
+
+struct World {
+    chain: MockChain,
+    agent: AccountNumber,
+}
+
+fn user(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
+    let create = identity::Op::Create {
+        name: name.into(),
+        scheme: Scheme::Ed25519,
+    };
+    let made = chain
+        .submit(Origin::Signed(key.to_vec()), identity::PROGRAM, &create)
+        .unwrap();
+    abi::decode(&made).unwrap()
+}
+
+fn agent(chain: &MockChain, manager: &[u8], name: &str) -> AccountNumber {
+    let manager = Origin::Signed(manager.to_vec());
+    let create = identity::Op::CreateAgent { name: name.into() };
+    let made = chain
+        .submit(manager.clone(), identity::PROGRAM, &create)
+        .unwrap();
+    let agent: AccountNumber = abi::decode(&made).unwrap();
+    let script = identity::Op::SetScript {
+        account: agent,
+        script: Some(identity::Script {
+            calls: CALLER.into(),
+            config: format!("/{name}.md"),
+        }),
+    };
+    chain.submit(manager, identity::PROGRAM, &script).unwrap();
+    agent
+}
+
+fn world() -> World {
+    let mut chain = MockChain::founded(MockHost::roles());
+    chain.seat::<identity::Identity>(identity::PROGRAM);
+    chain.seat::<access::Access>("access");
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
+    chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat_awaiting::<Compute>(PROGRAM);
+    chain.seat_awaiting::<Caller>(CALLER);
+    let owner = user(&chain, OWNER_KEY, "Owner");
+    let other = user(&chain, OTHER_KEY, "Other");
+    let register = identity::Op::RegisterProgram {
+        program: CALLER.into(),
+    };
+    chain
+        .submit(Origin::Root, identity::PROGRAM, &register)
+        .unwrap();
+    for (node, owned, key) in [(NODE, owner, OWNER_KEY), (RESERVED, other, OTHER_KEY)] {
+        let register = halo::Op::Register { owner: owned };
+        chain
+            .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
+            .unwrap();
+        let claim = halo::Op::Claim {
+            node: node.to_vec(),
+        };
+        chain
+            .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &claim)
+            .unwrap();
+        let place = halo::Op::Place {
+            node: node.to_vec(),
+            program: PROGRAM.into(),
+            code: abi::BlobId::Sha256([9; 32]),
+            grants: Vec::new(),
+            folder: None,
+        };
+        chain
+            .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &place)
+            .unwrap();
+    }
+    let agent = agent(&chain, OWNER_KEY, "builder");
+    World { chain, agent }
+}
+
+fn offer(labels: &[&str], reserved: bool, capacity: u32) -> Offer {
+    Offer {
+        labels: labels.iter().map(|label| label.to_string()).collect(),
+        reserved,
+        capacity,
+        read: vec!["/usr".into()],
+        toolchains: vec![("rust-1.96.1".into(), "/opt/rust".into())],
+        connect: None,
+        cache_bound: None,
+    }
+}
+
+fn offered(
+    chain: &MockChain,
+    key: &[u8],
+    node: [u8; 32],
+    made: Option<Offer>,
+) -> Result<Vec<u8>, Error> {
+    let op = Op::Offer {
+        node: node.to_vec(),
+        offer: made,
+    };
+    chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &op)
+}
+
+fn caller(chain: &MockChain) -> (Answers, Vec<Event>) {
+    chain.query(CALLER, &()).unwrap()
+}
+
+fn ask(chain: &MockChain, agent: AccountNumber, op: Op) {
+    chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            CALLER,
+            &Fake::RunAs(agent, op),
+        )
+        .unwrap();
+}
+
+fn run(chain: &MockChain, agent: AccountNumber, labels: &[&str]) {
+    let deliver = abi::encode(&Fake::Heard(Event {
+        id: 0,
+        seq: 0,
+        data: Vec::new(),
+    }))[..1]
+        .to_vec();
+    let op = Op::Run {
+        body: br#"{"command":["true"]}"#.to_vec(),
+        want: Want {
+            labels: labels.iter().map(|label| label.to_string()).collect(),
+            owners: None,
+        },
+        every: 20_000,
+        keep: "/shared/x".into(),
+        deliver,
+        wait: None,
+        unclaimed: None,
+    };
+    let before = caller(chain).0.len();
+    ask(chain, agent, op);
+    let (answers, _) = caller(chain);
+    assert_eq!(
+        answers.len(),
+        before,
+        "a run parks until it ends: {answers:?}"
+    );
+}
+
+fn claimable(chain: &MockChain, node: [u8; 32]) -> Vec<u64> {
+    let query = Query::Claimable {
+        node: node.to_vec(),
+        page: PageRequest::first(10),
+    };
+    let Reply::Claimable(page) = chain.query(PROGRAM, &query).unwrap() else {
+        panic!("Claimable answers a page")
+    };
+    page.items.iter().map(|queued| queued.id).collect()
+}
+
+fn claim(chain: &MockChain, node: [u8; 32], id: u64) -> Result<Vec<u8>, Error> {
+    chain.submit(Origin::Signed(node.to_vec()), PROGRAM, &Op::Claim { id })
+}
+
+fn state(chain: &MockChain, id: u64) -> Option<State> {
+    let Reply::Run(state) = chain.query(PROGRAM, &Query::Run { id }).unwrap() else {
+        panic!("Run answers its state")
+    };
+    state
+}
+
+fn data(event: &Event) -> (String, Value) {
+    let text = String::from_utf8(event.data.clone()).unwrap();
+    let (name, said) = text.split_once('\n').unwrap();
+    let said = said.trim_end().strip_prefix("data: ").unwrap();
+    (
+        name.strip_prefix("event: ").unwrap().to_owned(),
+        serde_json::from_str(said).unwrap(),
+    )
+}
+
+#[test]
+fn only_the_nodes_owner_offers_its_runs_and_an_offer_takes_one_to_a_page_of_runs() {
+    let World { chain, .. } = world();
+    let made = offer(&["host=a"], false, 1);
+    let stranger = offered(&chain, OTHER_KEY, NODE, Some(made.clone())).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    let none = offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false, 0))).unwrap_err();
+    assert_eq!(none.code, code::INVALID_INPUT);
+    offered(&chain, OWNER_KEY, NODE, Some(made.clone())).unwrap();
+    let query = Query::Offer {
+        node: NODE.to_vec(),
+    };
+    let read: Reply = chain.query(PROGRAM, &query).unwrap();
+    assert_eq!(read, Reply::Offer(Some(made)));
+    offered(&chain, OWNER_KEY, NODE, None).unwrap();
+    let read: Reply = chain.query(PROGRAM, &query).unwrap();
+    assert_eq!(read, Reply::Offer(None));
+}
+
+#[test]
+fn a_run_waits_until_a_covering_node_with_room_claims_it_and_its_beats_and_end_reach_the_caller() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false, 1))).unwrap();
+    offered(
+        &chain,
+        OTHER_KEY,
+        RESERVED,
+        Some(offer(&["host=b"], true, 4)),
+    )
+    .unwrap();
+    run(&chain, agent, &[]);
+    assert_eq!(claimable(&chain, NODE), [1]);
+    let reserved = claimable(&chain, RESERVED);
+    assert!(
+        reserved.is_empty(),
+        "a reserved offer takes runs that want its labels"
+    );
+    let uncovered = claim(&chain, RESERVED, 1).unwrap_err();
+    assert_eq!(uncovered.code, code::WRONG_STATE);
+    claim(&chain, NODE, 1).unwrap();
+    let claimed = state(&chain, 1);
+    assert!(matches!(
+        claimed,
+        Some(State::Assigned {
+            stopping: false,
+            ..
+        })
+    ));
+    run(&chain, agent, &["host=b"]);
+    assert!(claimable(&chain, NODE).is_empty());
+    assert_eq!(claimable(&chain, RESERVED), [2]);
+    run(&chain, agent, &[]);
+    let full = claim(&chain, NODE, 3).unwrap_err();
+    assert_eq!(full.code, code::WRONG_STATE);
+    chain.at(2, 0);
+    let beat = Event {
+        id: 1,
+        seq: 0,
+        data: event("alive", &serde_json::json!({ "run": 1 }).to_string()),
+    };
+    chain
+        .submit(
+            Origin::Signed(NODE.to_vec()),
+            PROGRAM,
+            &Op::Events(vec![beat]),
+        )
+        .unwrap();
+    let kept = Kept {
+        outcome: Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: "done".into(),
+        changes: vec![Chunks {
+            path: "/shared/x/log".into(),
+            size: 4,
+            chunks: vec![abi::BlobId::Sha256([1; 32])],
+        }],
+        outputs: Vec::new(),
+    };
+    let sent = Op::Kept {
+        id: 1,
+        events: 1,
+        kept,
+    };
+    let stranger = chain
+        .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &sent)
+        .unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &sent)
+        .unwrap();
+    let (answers, heard) = caller(&chain);
+    let names: Vec<String> = heard.iter().map(|event| data(event).0).collect();
+    assert_eq!(names, ["alive", "ended"]);
+    let (_, said) = data(&heard[1]);
+    assert_eq!(
+        said["outcome"], "errored",
+        "files is absent, so nothing was kept: {said}"
+    );
+    assert!(said["kept"].is_null());
+    assert_eq!(said["tail"], "done");
+    assert_eq!(said["exit_code"], 0);
+    let [answered] = answers.try_into().unwrap();
+    let end: Response = abi::decode(&answered.unwrap()).unwrap();
+    assert_eq!(end.status, 200);
+    assert!(state(&chain, 1).is_none());
+    claim(&chain, NODE, 3).unwrap();
+}
+
+#[test]
+fn a_run_is_cancelled_through_its_caller_withdrawn_while_queued_and_stopping_once_claimed() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false, 2))).unwrap();
+    run(&chain, agent, &[]);
+    run(&chain, agent, &[]);
+    let Some(State::Queued(queued)) = state(&chain, 1) else {
+        panic!("run 1 is queued")
+    };
+    let asked: Run = abi::decode(&queued.ask).unwrap();
+    assert_eq!(
+        asked.account, agent,
+        "a run is the account its caller asks for"
+    );
+    let stranger = chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            PROGRAM,
+            &Op::Cancel { id: 1 },
+        )
+        .unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    ask(&chain, agent, Op::Cancel { id: 1 });
+    let (answers, _) = caller(&chain);
+    let [withdrawn, cancelled] = answers.try_into().unwrap();
+    assert_eq!(withdrawn.unwrap_err().code.as_str(), halo_queue::WITHDRAWN);
+    cancelled.unwrap();
+    claim(&chain, NODE, 2).unwrap();
+    ask(&chain, agent, Op::Cancel { id: 2 });
+    let stopping = state(&chain, 2);
+    assert!(matches!(
+        stopping,
+        Some(State::Assigned { stopping: true, .. })
+    ));
+}
+
+#[test]
+fn an_offer_covers_a_want_whose_labels_it_carries_and_a_reserved_one_only_a_want_that_names_some() {
+    let open = offer(&["host=a", "gpu"], false, 1);
+    let reserved = offer(&["host=a"], true, 1);
+    let want = |labels: &[&str]| Want {
+        labels: labels.iter().map(|label| label.to_string()).collect(),
+        owners: None,
+    };
+    assert!(covers(&open, &want(&[])));
+    assert!(covers(&open, &want(&["gpu"])));
+    assert!(!covers(&open, &want(&["host=b"])));
+    assert!(!covers(&reserved, &want(&[])));
+    assert!(covers(&reserved, &want(&["host=a"])));
+}
+
+#[test]
+fn a_program_that_asks_a_run_as_no_account_runs_it_as_its_own_and_cancels_it_itself() {
+    let World { chain, .. } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false, 1))).unwrap();
+    let deliver = abi::encode(&Fake::Heard(Event {
+        id: 0,
+        seq: 0,
+        data: Vec::new(),
+    }))[..1]
+        .to_vec();
+    let op = Op::Run {
+        body: br#"{"command":["true"]}"#.to_vec(),
+        want: Want::default(),
+        every: 20_000,
+        keep: "/shared/y".into(),
+        deliver,
+        wait: None,
+        unclaimed: None,
+    };
+    chain
+        .submit(Origin::Signed(OTHER_KEY.to_vec()), CALLER, &Fake::Run(op))
+        .unwrap();
+    let Some(State::Queued(queued)) = state(&chain, 1) else {
+        panic!("run 1 is queued")
+    };
+    let asked: Run = abi::decode(&queued.ask).unwrap();
+    let query = abi::role::identity::Query::OfProgram(CALLER.into());
+    let reply = chain.query(identity::PROGRAM, &query).unwrap();
+    let abi::role::identity::Reply::Account(Some(own)) = reply else {
+        panic!("the caller has an account of its own")
+    };
+    assert_eq!(asked.account, own);
+    chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            CALLER,
+            &Fake::Run(Op::Cancel { id: 1 }),
+        )
+        .unwrap();
+    assert!(state(&chain, 1).is_none(), "its own program withdrew it");
+}
+
+#[test]
+fn a_node_keeps_nothing_outside_the_folder_its_asker_named_and_a_run_names_an_absolute_one() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false, 1))).unwrap();
+    run(&chain, agent, &[]);
+    claim(&chain, NODE, 1).unwrap();
+    chain.at(2, 0);
+    let forged = Chunks {
+        path: "/shared/deploys/checked/duckpond/chat/c0de/out/passed".into(),
+        size: 0,
+        chunks: Vec::new(),
+    };
+    let kept = Kept {
+        outcome: Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: String::new(),
+        changes: vec![forged],
+        outputs: Vec::new(),
+    };
+    let sent = Op::Kept {
+        id: 1,
+        events: 0,
+        kept,
+    };
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &sent)
+        .unwrap();
+    let (_, heard) = caller(&chain);
+    let (name, said) = data(&heard[0]);
+    assert_eq!(name, "ended");
+    assert_eq!(said["outcome"], "errored");
+    assert!(said["kept"].is_null());
+    let line = said["line"].as_str().unwrap();
+    assert!(line.contains("is outside /shared/x"), "{line}");
+    for (keep, path, inside) in [
+        ("/shared/x", "/shared/x/log", true),
+        ("/shared/x", "/shared/x/out/a/b", true),
+        ("/shared/x", "/shared/x", false),
+        ("/shared/x", "/shared/xy/log", false),
+        ("/shared/x", "/shared/x/../deploys/passed", false),
+        ("/shared/x", "/shared/x//log", false),
+        ("shared/x", "shared/x/log", false),
+    ] {
+        assert_eq!(within(keep, path), inside, "{keep} {path}");
+    }
+    let relative = Op::Run {
+        body: br#"{"command":["true"]}"#.to_vec(),
+        want: Want::default(),
+        every: 20_000,
+        keep: "../x".into(),
+        deliver: vec![0],
+        wait: None,
+        unclaimed: None,
+    };
+    ask(&chain, agent, relative);
+    let (answers, _) = caller(&chain);
+    let refused = answers.last().unwrap().as_ref().unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+}
+
+#[test]
+fn compute_keeps_for_a_trusted_run_only_where_the_folders_list_names_compute() {
+    let policy = |write| ownership::Policy {
+        id: 1,
+        name: "checked".into(),
+        owner: ownership::Party::Account(17),
+        retired: false,
+        switched_to: None,
+        write,
+    };
+    let compute = ownership::Party::Program("compute".into());
+    let listed = policy(ownership::Writers::Listed(vec![compute]));
+    let others = policy(ownership::Writers::Listed(vec![ownership::Party::Account(
+        23,
+    )]));
+    assert!(crate::kept_by_compute(true, &listed, "compute"));
+    assert!(!crate::kept_by_compute(false, &listed, "compute"));
+    assert!(!crate::kept_by_compute(true, &others, "compute"));
+    assert!(!crate::kept_by_compute(
+        true,
+        &policy(ownership::Writers::Anyone),
+        "compute"
+    ));
+}

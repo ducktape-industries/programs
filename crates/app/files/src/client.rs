@@ -1,9 +1,14 @@
 //! Reads another program makes of files: the snapshot a name or the head names, what is at a
-//! path, every byte of a file and every entry beneath a prefix, each over files' own queries.
-use ::program::{BlobId, Error, QueryCtx, invalid, unexpected_reply};
+//! path, every byte of a file and every entry beneath a prefix, each over files' own queries;
+//! and what a placed program reads at a path, from files' rows and the tree blobs they name.
+use ::program::{BlobId, Error, QueryCtx, invalid, not_found, unexpected_reply};
 use store::PageRequest;
 
-use crate::{EntryInfo, PROGRAM, Query, Reply};
+use crate::objects::{At, digest};
+use crate::paths::segments;
+use crate::state::{HEAD, HISTORY, SNAPSHOTS, newest_first};
+use crate::tree::{Followed, follow};
+use crate::{EntryInfo, Node, PROGRAM, Query, Reply};
 
 pub const PATCH_SIDE_BYTES: u64 = 262_144;
 
@@ -57,6 +62,36 @@ pub fn stat(ctx: &QueryCtx, path: &str, at: Option<&BlobId>) -> Result<Option<En
         Reply::Stat { entry, .. } => Ok(entry),
         other => Err(unexpected_reply(PROGRAM, "Stat", &other)),
     }
+}
+
+pub fn placed_node(ctx: &QueryCtx, path: &str, at: Option<&BlobId>) -> Result<Option<Node>, Error> {
+    let segments = segments(path)?;
+    let (row, age) = match at {
+        None => (HEAD.row_of(ctx, PROGRAM)?, At::Head),
+        Some(id) => {
+            let unknown = || {
+                not_found(format!(
+                    "files minted no snapshot {}",
+                    abi::hex(id.digest())
+                ))
+            };
+            let seq = SNAPSHOTS
+                .row_of(ctx, PROGRAM, &digest(id)?)?
+                .ok_or_else(unknown)?;
+            let row = HISTORY
+                .row_of(ctx, PROGRAM, &newest_first(seq))?
+                .ok_or_else(unknown)?;
+            (Some(row), At::Older)
+        }
+    };
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(match follow(ctx, &row.root, &segments, age)? {
+        Followed::Reached { node, .. } => Some(node),
+        Followed::Dangling { target, .. } => Some(Node::Symlink { target }),
+        Followed::Missing => None,
+    })
 }
 
 // Every byte of the file at `path` in the snapshot `at`: files answers a read as far as it

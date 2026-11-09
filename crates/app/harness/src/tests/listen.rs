@@ -48,7 +48,7 @@ fn listening(world: &World) -> u64 {
     let thread = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
     model_says(chain, says("Hi."), "end_turn");
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     thread
 }
 
@@ -59,7 +59,7 @@ fn a_listened_message_starts_a_turn_at_once() {
     listening(&world);
     block(chain, 4);
     world.post(ADA, "general", "g1", "right away");
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
+    assert_eq!(called(chain).len(), 1);
     assert!(last_said(chain).ends_with("right away"));
 }
 
@@ -115,7 +115,7 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
     assert!(page.items.is_empty(), "{:?}", page.items);
     world.post(BO, "general", "g9", "after it stopped");
     assert_eq!(posts(chain, thread).len(), 3);
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 fn listened_to(chain: &MockChain, agent: AccountNumber) -> Vec<String> {
@@ -232,7 +232,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         .submit_foreign(CHIEF, chat::PROGRAM, &from_there)
         .unwrap();
     assert_eq!(
-        assigned(chain, SERVICE).len(),
+        called(chain).len(),
         0,
         "an untagged post from there wakes no one"
     );
@@ -245,7 +245,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         },
     };
     chain.submit_foreign(CHIEF, chat::PROGRAM, &tagged).unwrap();
-    assert_eq!(assigned(chain, SERVICE).len(), 1, "the post woke the agent");
+    assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = format!(
         "chief@there (18@there) mentioned you in chat channel general, message 3 (reply_to 3 \
          to answer in its thread):\n<@{}> anyone here?",
@@ -292,7 +292,7 @@ fn a_post_by_a_user_of_another_network_crosspond_has_no_name_for_reads_as_their_
     chain
         .submit_foreign(unheard, chat::PROGRAM, &from_there)
         .unwrap();
-    assert_eq!(assigned(chain, SERVICE).len(), 1, "the post woke the agent");
+    assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = format!(
         "19@there mentioned you in chat channel general, message 2 (reply_to 2 to answer in \
          its thread):\n<@{}> hello from someone",
@@ -340,23 +340,20 @@ fn a_thread_reply_reaches_only_an_agent_in_the_thread_and_a_follow_up_wakes_whom
     };
     block(chain, 6);
     reply("r1", "an aside");
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "an untagged reply starts no turn"
-    );
+    assert!(called(chain).is_empty(), "an untagged reply starts no turn");
     assert_eq!(
         told("an aside"),
         None,
         "a listener outside the thread hears nothing"
     );
     reply("r2", &format!("<@{}> your view?", world.agent));
-    assert_eq!(assigned(chain, SERVICE).len(), 1, "a mention starts one");
+    assert_eq!(called(chain).len(), 1, "a mention starts one");
     block(chain, 7);
     model_says(chain, says("Mine."), "end_turn");
     block(chain, 8);
     reply("r3", "thanks");
     assert_eq!(
-        assigned(chain, SERVICE).len(),
+        called(chain).len(),
         1,
         "the follow-up answers the agent the message before it tagged"
     );

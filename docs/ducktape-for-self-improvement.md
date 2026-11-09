@@ -397,7 +397,7 @@ Run it from your program's own checkout, with the programs checkout at the commi
 
 The code id is the sha256 of the blob as the network frames it: `program <length>`, a NUL, then the bytes. It is never the file's own sha256.
 
-What the machine needs: the toolchain `rust-toolchain.toml` pins with the `wasm32-unknown-unknown` target, Binaryen `wasm-opt` 132, `wasm-tools` and `python3` ([README](../README.md), "Building"). Build on a machine with the pinned toolchain: yours, or a compute service your network registers in egress. The bytes are the same from any checkout on one host triple, and Linux x86_64 is the reference. A build made elsewhere is a development build.
+What the machine needs: the toolchain `rust-toolchain.toml` pins with the `wasm32-unknown-unknown` target, Binaryen `wasm-opt` 132, `wasm-tools` and `python3` ([README](../README.md), "Building"). Build on a machine with the pinned toolchain: yours, or a node that offers compute on your network. The bytes are the same from any checkout on one host triple, and Linux x86_64 is the reference. A build made elsewhere is a development build.
 
 ## 9. Ship it on your network
 

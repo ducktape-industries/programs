@@ -1,16 +1,17 @@
-//! The `halo` program: the lanes halo carries between members, as chain state. Each lane is a
-//! name with a wire id, the class its streams are served at most, whether it is served, and
-//! whether the founding pinned it (no vote pauses or closes a pinned lane). Names come from
-//! the founding and from the validators' vote; the program knows none itself. An id is handed
-//! out once, in order from 0, and never again.
-//! Types, rules and [`Halo`] always build; `program` adds the wasm exports.
+//! The `halo` program: the lanes halo carries, the nodes that list themselves, and the program
+//! code placed on each node, which is all a halo runs. `program` adds the wasm exports.
+mod placements;
 mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
 mod tools;
 
-pub use abi::role::halo::{Class, Founded, Genesis, Lane, LaneId, MAX_NAME, Op, Query, Reply};
+pub use abi::role::halo::{
+    Capability, Class, Code, Founded, Genesis, Lane, LaneId, MAX_NAME, MAX_PAGE, Node, Op,
+    Placement, PlacementId, Query, Reply,
+};
+pub use placements::NODES;
 pub use program::Halo;
 
 pub const PROGRAM: &str = "halo";
@@ -32,6 +33,41 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Close { name } => (format!("Close lane · {name}"), vec![]),
+        Op::Register { owner } => (
+            "Register node".to_owned(),
+            vec![field("asks", Value::text(owner.to_string()))],
+        ),
+        Op::Claim { node } => (
+            "Claim node".to_owned(),
+            vec![field("node", Value::text(abi::hex(node)))],
+        ),
+        Op::Leave => ("Leave as a node".to_owned(), vec![]),
+        Op::Place {
+            program, grants, ..
+        } => (
+            format!("Place · {program}"),
+            vec![field(
+                "grants",
+                Value::text(
+                    grants
+                        .iter()
+                        .map(|grant| grant.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ),
+            )],
+        ),
+        Op::Unplace { id } => (format!("Unplace · {id}"), vec![]),
+        Op::Code { program, code } => (
+            format!("Halo code · {program}"),
+            vec![field(
+                "code",
+                Value::text(match code {
+                    Some(code) => abi::hex(code.code.digest()),
+                    None => "none".to_owned(),
+                }),
+            )],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -40,5 +76,10 @@ describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["Open", "Set", "Close"]);
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Open", "Set", "Close", "Register", "Leave", "Place", "Unplace", "Code", "Claim"
+        ]
+    );
 }

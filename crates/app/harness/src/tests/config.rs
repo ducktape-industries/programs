@@ -88,7 +88,7 @@ fn a_missing_or_malformed_configuration_or_an_unknown_model_is_noticed_once_and_
         "{}",
         unread[0]
     );
-    assert!(assigned(chain, SERVICE).is_empty(), "no model is asked");
+    assert!(called(chain).is_empty(), "no model is asked");
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert!(matches!(
         setup(chain, world.agent).unwrap().configured,
@@ -104,7 +104,7 @@ fn a_missing_or_malformed_configuration_or_an_unknown_model_is_noticed_once_and_
         "{}",
         told[1]
     );
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 
     commit(
         chain,
@@ -120,7 +120,7 @@ fn a_missing_or_malformed_configuration_or_an_unknown_model_is_noticed_once_and_
         "{}",
         told[2]
     );
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     assert!(matches!(
         setup(chain, world.agent).unwrap().configured,
         Configured::Unprovided { config, .. } if config == scout()

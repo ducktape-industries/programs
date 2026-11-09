@@ -1,8 +1,7 @@
-//! Placement on the account resources picks, preferring the one that answered, a 429 moving the
-//! call to another account, account history, and the unplaced route through the harness wire.
+//! The account a call names first, the one that answered it, a 429 dropping it for the ready
+//! account used longest ago, account history, and a route's services passed over in order.
 use super::accounts::{
-    answer_headers, from_node, harness_wired, limited_headers, offer_busy, offer_state, offered,
-    pinned_to, replied,
+    answer_headers, harness_wired, limited_headers, offered, pinned_to, replied,
 };
 use super::*;
 use model_wire::{Block, Class, Usage};
@@ -11,35 +10,22 @@ const TWO: &str = "models-two";
 
 fn two_services(world: &World) {
     let chain = &world.chain;
-    let register = egress::Op::Register {
-        service: TWO.into(),
-    };
-    let assign = egress::Op::Assign {
-        service: TWO.into(),
-        nodes: vec![NODE.to_vec()],
-    };
-    for op in [register, assign] {
-        chain.submit(signed(ADA), egress::PROGRAM, &op).unwrap();
-    }
-    let serve = egress::Op::Serve {
-        services: vec![SERVICE.into(), RELAY.into(), TWO.into()],
-    };
-    from_node(chain, &serve);
+    holds_account(chain, TWO, "second", false);
     let both = [(SERVICE, Wire::Harness), (TWO, Wire::Harness)];
     chain
         .submit(signed(ADA), PROGRAM, &set_route(&both))
         .unwrap();
 }
 
-fn requests_at(chain: &MockChain, service: &str, target: &str) -> Vec<RequestRow> {
-    let at = |row: &RequestRow| matches!(&row.request, Request::Http { head, .. } if head.target == target);
-    assigned(chain, service).into_iter().filter(at).collect()
+fn requests_at(chain: &MockChain, service: &str, target: &str) -> Vec<Called> {
+    let at = |call: &Called| call.ask.provider == service && call.ask.head.target == target;
+    called(chain).into_iter().filter(at).collect()
 }
 
-fn open(chain: &MockChain, service: &str, target: &str) -> (RequestRow, Option<String>) {
+fn open(chain: &MockChain, service: &str, target: &str) -> (Called, Option<String>) {
     let rows = requests_at(chain, service, target);
     let count = rows.len();
-    let Ok([row]) = <[RequestRow; 1]>::try_from(rows) else {
+    let Ok([row]) = <[Called; 1]>::try_from(rows) else {
         panic!("{count} requests open on {service} at {target}");
     };
     let pinned = pinned_to(chain, &row);
@@ -59,7 +45,7 @@ fn learned(chain: &MockChain, service: &str) {
         pictures: None,
     };
     let body = serde_json::to_value(&model).unwrap();
-    answer(chain, request.id, Answer::Output(response(200, body)));
+    answer(chain, &request, Answer::Output(response(200, body)));
 }
 
 struct Says {
@@ -90,7 +76,7 @@ fn says(chain: &MockChain, service: &str, pinned: Option<&str>, account: &str, s
             headers: limited_headers(account),
             body: serde_json::to_vec(&failure).unwrap(),
         };
-        return answer(chain, request.id, Answer::Output(abi::encode(&limited)));
+        return answer(chain, &request, Answer::Output(abi::encode(&limited)));
     }
     let text = Block::Text {
         text: "hello back".into(),
@@ -111,7 +97,7 @@ fn refused(chain: &MockChain, pinned: Option<&str>, message: &str) {
     assert_eq!(sent.as_deref(), pinned, "the account the call names");
     let failure = model_wire::Failure::new(Class::Provider, message);
     let body = serde_json::to_value(&failure).unwrap();
-    answer(chain, request.id, Answer::Output(response(400, body)));
+    answer(chain, &request, Answer::Output(response(400, body)));
 }
 
 fn route(chain: &MockChain, thread: u64) -> Option<(String, Option<String>)> {
@@ -151,39 +137,8 @@ fn configured(chain: &MockChain, more: &str) {
     commit(chain, ADA, CONFIG, &text);
 }
 
-fn budget_answer(chain: &MockChain, pool: &str, used: &str, status: &str, reset: u64) {
-    let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned, None);
-    let mut headers = answer_headers("a", used, status);
-    for (name, value) in &mut headers {
-        if name == "x-harness-window-5h-reset" {
-            *value = reset.to_string();
-        }
-    }
-    headers.push(("x-harness-pool".into(), pool.into()));
-    replied(chain, &request, vec![], Usage::default(), headers);
-}
-
 #[test]
-fn an_unread_member_keeps_a_mixed_pool_eligible() {
-    let world = world();
-    let chain = &world.chain;
-    two_services(&world);
-    world.mention("m1", "hello");
-    chain.at(6, 0);
-    learned(chain, SERVICE);
-    chain.at(7, 0);
-    budget_answer(chain, "a,b", "1", "rejected", 100);
-    world.mention("m2", "again");
-    let (_, account) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(
-        account, None,
-        "ccs chooses the eligible member, not the last answerer"
-    );
-}
-
-#[test]
-fn a_call_goes_to_the_account_with_most_room_and_the_next_prefers_the_one_that_answered() {
+fn a_call_goes_to_the_account_used_longest_ago_and_the_next_prefers_the_one_that_answered() {
     let mut world = world();
     harness_wired(&world);
     offered(&mut world, &["a", "b"]);
@@ -192,11 +147,11 @@ fn a_call_goes_to_the_account_with_most_room_and_the_next_prefers_the_one_that_a
     chain.at(4, 0);
     learned(chain, SERVICE);
     chain.at(5, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
-    assert_eq!(route(chain, thread), on(SERVICE, "a"));
+    says(chain, SERVICE, None, "b", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "b"));
     world.mention("m2", "again");
     chain.at(6, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
+    says(chain, SERVICE, Some("b"), "b", FINE);
     let moved: Vec<bool> = answerers(chain, thread)
         .iter()
         .map(|row| row.moved)
@@ -206,12 +161,12 @@ fn a_call_goes_to_the_account_with_most_room_and_the_next_prefers_the_one_that_a
     let second = world.mention("m3", "a new one");
     assert_ne!(second, thread);
     chain.at(7, 0);
-    says(chain, SERVICE, Some("b"), "b", FINE);
-    assert_eq!(route(chain, second), on(SERVICE, "b"));
+    says(chain, SERVICE, None, "a", FINE);
+    assert_eq!(route(chain, second), on(SERVICE, "a"));
 }
 
 #[test]
-fn with_no_model_kind_a_call_goes_unpinned_to_the_routes_first_service_and_a_429_waits() {
+fn with_one_ready_account_a_call_goes_to_the_routes_first_service_and_a_429_waits() {
     let world = world();
     let chain = &world.chain;
     two_services(&world);
@@ -219,10 +174,10 @@ fn with_no_model_kind_a_call_goes_unpinned_to_the_routes_first_service_and_a_429
     chain.at(6, 0);
     learned(chain, SERVICE);
     chain.at(7, 0);
-    says(chain, SERVICE, None, "a", FINE);
+    says(chain, SERVICE, None, ACCOUNT, FINE);
     world.mention("m2", "again");
     chain.at(8, 0);
-    says(chain, SERVICE, None, "a", LIMITED);
+    says(chain, SERVICE, Some(ACCOUNT), ACCOUNT, LIMITED);
     let told = notices(chain, thread);
     let waits = "harness asks the model again once the model's wait ends at 4000000000 (seconds since the epoch) (attempt 1)";
     assert!(told.last().unwrap().ends_with(waits), "{told:?}");
@@ -243,27 +198,26 @@ fn a_429_on_the_threads_account_asks_again_next_block_on_another_and_passes_the_
         cache_write,
         ..FINE
     };
-    says(chain, SERVICE, Some("a"), "a", written(1000));
+    says(chain, SERVICE, None, "b", written(1000));
     world.mention("m2", "and now?");
     chain.at(6, 0);
-    says(chain, SERVICE, Some("a"), "a", LIMITED);
+    says(chain, SERVICE, Some("b"), "b", LIMITED);
     let told = notices(chain, thread);
-    let again = "harness asks the model again at block 7, placed again on the account with most room (attempt 1)";
+    let again = "harness asks the model again at block 7, on the ready account used longest ago (attempt 1)";
     assert!(told.last().unwrap().ends_with(again), "{told:?}");
-    assert_eq!(offer_state(chain, "a"), resources::OfferState::Missed);
     chain.at(7, 0);
     chain.at(8, 0);
-    says(chain, SERVICE, Some("b"), "b", written(1200));
-    assert_eq!(route(chain, thread), on(SERVICE, "b"));
+    says(chain, SERVICE, None, "a", written(1200));
+    assert_eq!(route(chain, thread), on(SERVICE, "a"));
     world.mention("m3", "once more");
     chain.at(9, 0);
-    says(chain, SERVICE, Some("b"), "b", written(0));
+    says(chain, SERVICE, Some("a"), "a", written(0));
     let rows: Vec<(Option<String>, bool)> = answerers(chain, thread)
         .into_iter()
         .map(|row| (row.account, row.moved))
         .collect();
     let on = |account: &str, moved| (Some(account.to_owned()), moved);
-    assert_eq!(rows, [on("b", false), on("b", true), on("a", false)]);
+    assert_eq!(rows, [on("a", false), on("a", true), on("b", false)]);
     assert_eq!(cache_writes(chain, thread), [1000, 1200, 0]);
 }
 
@@ -277,10 +231,10 @@ fn a_provider_refusal_is_final_without_an_account_fallback() {
     chain.at(4, 0);
     learned(chain, SERVICE);
     chain.at(5, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
+    says(chain, SERVICE, None, "b", FINE);
     world.mention("m2", "and now?");
     chain.at(6, 0);
-    refused(chain, Some("a"), "bad request");
+    refused(chain, Some("b"), "bad request");
     chain.at(7, 0);
     chain.at(8, 0);
     assert!(none_open(chain, SERVICE, model_wire::TURN));
@@ -300,21 +254,20 @@ fn a_failed_answer_asks_again_preferring_the_account_that_answered() {
     chain.at(4, 0);
     learned(chain, SERVICE);
     chain.at(5, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
+    says(chain, SERVICE, None, "b", FINE);
     world.mention("m2", "and now?");
     chain.at(6, 0);
     let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned.as_deref(), Some("a"));
+    assert_eq!(pinned.as_deref(), Some("b"));
     answer(
         chain,
-        request.id,
+        &request,
         Answer::Failed("the service is down".into()),
     );
-    assert_eq!(offer_state(chain, "a"), resources::OfferState::Ready);
     chain.at(7, 0);
     chain.at(8, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
-    assert_eq!(route(chain, thread), on(SERVICE, "a"));
+    says(chain, SERVICE, Some("b"), "b", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "b"));
 }
 
 #[test]
@@ -356,7 +309,7 @@ fn the_anthropic_wire_names_no_account_even_once_one_answered_and_sends_its_sear
     chain.at(2, 0);
     let (request, _) = open_request(chain);
     let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
-    answer_raw(chain, request.id, Answer::Output(response(200, info)));
+    answer_raw(chain, &request, Answer::Output(response(200, info)));
     chain.at(3, 0);
     let (request, _) = open_request(chain);
     let searched = json!([
@@ -371,7 +324,7 @@ fn the_anthropic_wire_names_no_account_even_once_one_answered_and_sends_its_sear
     let said = reply(searched, "end_turn", 10);
     let mut said: http::Response = abi::decode(&said).unwrap();
     said.headers = answer_headers("a", "0.5", "allowed");
-    answer_raw(chain, request.id, Answer::Output(abi::encode(&said)));
+    answer_raw(chain, &request, Answer::Output(abi::encode(&said)));
     assert_eq!(route(chain, thread), on(SERVICE, "a"));
     world.mention("m2", "and now?");
     chain.at(4, 0);
@@ -395,11 +348,11 @@ fn an_answer_naming_no_account_records_none_though_the_call_preferred_one() {
     chain.at(4, 0);
     learned(chain, SERVICE);
     chain.at(5, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
+    says(chain, SERVICE, None, "b", FINE);
     world.mention("m2", "and now?");
     chain.at(6, 0);
     let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned.as_deref(), Some("a"));
+    assert_eq!(pinned.as_deref(), Some("b"));
     let text = Block::Text {
         text: "hello back".into(),
         citations: Vec::new(),
@@ -422,8 +375,8 @@ fn a_call_moved_near_the_threshold_does_not_compact_on_the_account_it_moves_to()
     says(
         chain,
         SERVICE,
-        Some("a"),
-        "a",
+        None,
+        "b",
         Says {
             cache_write: 1000,
             ..FINE
@@ -432,20 +385,20 @@ fn a_call_moved_near_the_threshold_does_not_compact_on_the_account_it_moves_to()
     assert_eq!(thread_row(chain, thread).context, Context::Measured(1015));
     world.mention("m2", "and now?");
     chain.at(6, 0);
-    says(chain, SERVICE, Some("a"), "a", LIMITED);
+    says(chain, SERVICE, Some("b"), "b", LIMITED);
     chain.at(7, 0);
     chain.at(8, 0);
     assert!(
         none_open(chain, SERVICE, model_wire::SUMMARY),
         "a turn, not a summary"
     );
-    says(chain, SERVICE, Some("b"), "b", FINE);
-    assert_eq!(route(chain, thread), on(SERVICE, "b"));
+    says(chain, SERVICE, None, "a", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "a"));
     world.mention("m3", "back again");
     let (_, pinned) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(
         pinned.as_deref(),
-        Some("b"),
+        Some("a"),
         "the next call prefers the account that answered last"
     );
 }
@@ -575,13 +528,13 @@ fn a_search_goes_whole_to_the_account_that_answered_it_and_as_plain_text_once_a_
     chain.at(4, 0);
     learned(chain, SERVICE);
     chain.at(5, 0);
-    searched(chain, SERVICE, "a");
+    searched(chain, SERVICE, "b");
     world.mention("m2", "and now?");
     chain.at(6, 0);
     let (own, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned.as_deref(), Some("a"));
+    assert_eq!(pinned.as_deref(), Some("b"));
     let sent = body(chain, &own);
-    let lane = json!({ "provider": PROVIDER, "model": MODEL, "service": SERVICE, "account": "a" });
+    let lane = json!({ "provider": PROVIDER, "model": MODEL, "service": SERVICE, "account": "b" });
     assert_eq!(
         assistant_lanes(&sent),
         std::slice::from_ref(&lane),
@@ -594,19 +547,19 @@ fn a_search_goes_whole_to_the_account_that_answered_it_and_as_plain_text_once_a_
             "{minted} goes back to its account: {text}"
         );
     }
-    says(chain, SERVICE, Some("a"), "a", LIMITED);
+    says(chain, SERVICE, Some("b"), "b", LIMITED);
     chain.at(7, 0);
     chain.at(8, 0);
     let (moved, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned.as_deref(), Some("b"));
+    assert_eq!(pinned, None);
     let sent = body(chain, &moved);
     assert_eq!(assistant_lanes(&sent), [lane]);
     minted_absent(&sent.to_string());
-    says(chain, SERVICE, Some("b"), "b", FINE);
-    assert_eq!(route(chain, thread), on(SERVICE, "b"));
+    says(chain, SERVICE, None, "a", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "a"));
     world.mention("m3", "back again");
     let (next, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned.as_deref(), Some("b"));
+    assert_eq!(pinned.as_deref(), Some("a"));
     minted_absent(&body(chain, &next).to_string());
 }
 
@@ -621,7 +574,7 @@ fn service_edits_pin_neither_existing_nor_new_conversations() {
     chain.at(6, 0);
     learned(chain, SERVICE);
     chain.at(7, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
+    says(chain, SERVICE, None, "b", FINE);
     configured(chain, &format!("service = \"{TWO}\"\n"));
     world.mention("m2", "and now?");
     chain.at(8, 0);
@@ -629,31 +582,12 @@ fn service_edits_pin_neither_existing_nor_new_conversations() {
         none_open(chain, TWO, model_wire::TURN),
         "the provider route determines placement"
     );
-    says(chain, SERVICE, Some("a"), "a", FINE);
+    says(chain, SERVICE, Some("b"), "b", FINE);
     new_thread_retiring_the_current_one(&world);
     let fresh = world.mention("m3", "a new one");
     assert_ne!(fresh, thread);
     chain.at(9, 0);
-    says(chain, SERVICE, Some("b"), "b", FINE);
-}
-
-#[test]
-fn closing_a_conversation_gives_its_account_back() {
-    let mut world = world();
-    harness_wired(&world);
-    offered(&mut world, &["a"]);
-    let chain = &world.chain;
-    let thread = world.mention("m1", "hello");
-    chain.at(4, 0);
-    learned(chain, SERVICE);
-    chain.at(5, 0);
-    let (_, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned.as_deref(), Some("a"));
-    assert_eq!(offer_busy(chain, "a"), 1);
-    chain
-        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
-        .unwrap();
-    assert_eq!(offer_busy(chain, "a"), 0);
+    says(chain, SERVICE, None, "a", FINE);
 }
 
 #[test]
@@ -667,8 +601,8 @@ fn the_fourth_429_spends_the_allowance_and_still_passes_its_account_over() {
     learned(chain, SERVICE);
     let mut height = 5;
     chain.at(height, 0);
-    for account in ["a", "b", "c", "d"] {
-        says(chain, SERVICE, Some(account), account, LIMITED);
+    for account in ["b", "c", "d", "a"] {
+        says(chain, SERVICE, None, account, LIMITED);
         height += 2;
         chain.at(height - 1, 0);
         chain.at(height, 0);
@@ -676,24 +610,6 @@ fn the_fourth_429_spends_the_allowance_and_still_passes_its_account_over() {
     let told = notices(chain, thread);
     let spent = told.last().unwrap();
     assert!(spent.contains("automatic retries are spent"), "{told:?}");
-    for account in ["a", "b", "c", "d"] {
-        assert_eq!(offer_state(chain, account), resources::OfferState::Missed);
-    }
-}
-
-#[test]
-fn a_placed_call_speaks_the_harness_wire_whatever_wire_the_route_lists_for_its_service() {
-    let mut world = world();
-    let route = set_route(&[(SERVICE, Wire::AnthropicMessages)]);
-    world.chain.submit(signed(ADA), PROGRAM, &route).unwrap();
-    offered(&mut world, &["a"]);
-    let chain = &world.chain;
-    world.mention("m1", "hello");
-    chain.at(4, 0);
-    learned(chain, SERVICE);
-    chain.at(5, 0);
-    let (_, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned.as_deref(), Some("a"));
 }
 
 #[test]
@@ -706,23 +622,23 @@ fn a_service_that_fails_to_connect_is_passed_over_for_the_routes_next_until_an_a
     chain.at(10, 0);
     learned(chain, SERVICE);
     chain.at(11, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
+    says(chain, SERVICE, None, "a", FINE);
     world.mention("m2", "and now?");
     chain.at(12, 0);
     let (request, _) = open(chain, SERVICE, model_wire::TURN);
     let message = "reaching ccs: Connection refused";
     let refused = json!({"error": {"type": "api_error", "message": message}});
-    answer(chain, request.id, Answer::Output(response(502, refused)));
+    answer(chain, &request, Answer::Output(response(502, refused)));
     let told = notices(chain, thread);
     let again = format!("at block 13 on the next service of its route, past {SERVICE} (attempt 1)");
     assert!(told.last().unwrap().ends_with(&again), "{told:?}");
     chain.at(13, 0);
     chain.at(14, 0);
     assert!(none_open(chain, SERVICE, model_wire::TURN));
-    says(chain, TWO, None, "z", FINE);
-    assert_eq!(route(chain, thread), on(TWO, "z"));
+    says(chain, TWO, None, "second", FINE);
+    assert_eq!(route(chain, thread), on(TWO, "second"));
     world.mention("m3", "once more");
     chain.at(15, 0);
-    says(chain, SERVICE, Some("a"), "a", FINE);
+    says(chain, SERVICE, None, "a", FINE);
     assert_eq!(route(chain, thread), on(SERVICE, "a"));
 }

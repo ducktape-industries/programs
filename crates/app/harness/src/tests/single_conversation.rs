@@ -190,8 +190,5 @@ fn a_direct_message_from_an_author_it_does_not_answer_reaches_its_manager_with_i
     let detail = &page.items[0].notice().unwrap().detail;
     assert!(detail.contains("the key is in the drawer"), "{detail}");
     assert!(detail.contains(&direct), "{detail}");
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "a dropped message asks no model"
-    );
+    assert!(called(chain).is_empty(), "a dropped message asks no model");
 }

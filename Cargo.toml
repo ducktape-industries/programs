@@ -18,9 +18,8 @@
 #                   rules always, the wasm exports behind the `program`
 #                   feature), chat-view and forge-view (which link their
 #                   program crate with the feature off) and the system views
-#   crates/endpoint/ endpoint wasms egress runs on a serving node for a service
-#                   (no state, no ops, not founded): model-endpoint and
-#                   harness-extension-local
+#   crates/halo-extension-*/ an extension each: its `contract`, its program
+#                   (`chain`) and the code its halo placements run (`halo`)
 #   crates/lib/     libraries a program links: gitcore (git objects, packs,
 #                   walks, diffs, the wire's server side), borsh-json (a
 #                   program's values as JSON by the borsh schema it carries),
@@ -42,8 +41,8 @@ members = [
     "crates/sdk/*",
     "crates/system/*",
     "crates/app/*",
-    "crates/endpoint/*",
     "crates/lib/*",
+    "crates/halo-extension-*/*",
 ]
 # Third-party crates taken whole (crates/vendor/<crate>/README.ducktape.md
 # says from where and what differs). Path dependencies, not members: the
@@ -60,19 +59,19 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "eb9af7072a051320626cd09f1462359231d8b514" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the host the founding suite runs the boot set on and
 # the key schemes it signs with, and the probe fixture it seats
 # (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "eb9af7072a051320626cd09f1462359231d8b514" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "eb9af7072a051320626cd09f1462359231d8b514" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "eb9af7072a051320626cd09f1462359231d8b514" }
-light = { git = "duck://duckpond-725bcad1/forge/core", rev = "eb9af7072a051320626cd09f1462359231d8b514" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "eb9af7072a051320626cd09f1462359231d8b514" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "eb9af7072a051320626cd09f1462359231d8b514" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "eb9af7072a051320626cd09f1462359231d8b514" }
+host = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
+light = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
+fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
 consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
 
 # ---- external

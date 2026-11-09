@@ -1,0 +1,502 @@
+//! The queue on a MockChain: a call parks until the placed node it names or claims answers, hears
+//! its events in order and their end (open as delivering until then), expires by its own run or is
+//! withdrawn; a queued call expires from when it was made unless a node claims it first; another
+//! key, a claim by an unplaced node and an expire not from its own run are refused, and an expiry
+//! clears what its stream kept.
+use ::program::{
+    Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, ProgramId, QueryCtx, code,
+};
+use borsh::{BorshDeserialize, BorshSerialize};
+use store::{Item, PageRequest, PageResponse};
+
+use crate::*;
+
+const WORKER: &str = "worker";
+const ASKER: &str = "asker";
+const NODE: [u8; 32] = [7; 32];
+const UNPLACED: [u8; 32] = [8; 32];
+const OTHER: [u8; 32] = [6; 32];
+const OWNER_KEY: [u8; 32] = [30; 32];
+const OWNER: u64 = 40;
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Work {
+    Ask(Asked),
+    Answer { id: u64, answer: Answer },
+    Events(Vec<Event>),
+    End { id: u64, events: u64, end: End },
+    Expire { id: u64 },
+    Queue(Queue),
+    Claim { id: u64 },
+    Withdraw { id: u64 },
+    Hand { id: u64, node: Vec<u8> },
+}
+
+struct Worker;
+
+type Look = (PageRequest, Option<(ProgramId, Delivery)>);
+
+impl Program for Worker {
+    const NAME: &'static str = WORKER;
+    type Op = Work;
+    type Query = Look;
+    type Reply = (PageResponse<Row>, bool);
+
+    fn query(ctx: &QueryCtx, (page, open): Look) -> Result<(PageResponse<Row>, bool), Error> {
+        let open = match open {
+            Some((requester, delivery)) => delivering(ctx, &requester, &delivery)?,
+            None => false,
+        };
+        Ok((pending(ctx, &NODE, &page)?, open))
+    }
+}
+
+impl Awaiting for Worker {
+    async fn execute(ctx: Ctx, work: Work) -> Result<(), Error> {
+        let expiring = |id| Work::Expire { id };
+        match work {
+            Work::Ask(asked) => request(&ctx, asked, expiring).await.map(drop),
+            Work::Answer { id, answer: given } => answer(&ctx, id, given).await,
+            Work::Events(given) => events(&ctx, given, expiring).await,
+            Work::End {
+                id,
+                events: count,
+                end: given,
+            } => end(&ctx, id, count, given).await,
+            Work::Expire { id } => expire(&ctx, id),
+            Work::Queue(queued) => queue(&ctx, queued, expiring).await.map(drop),
+            Work::Claim { id } => claim(&ctx, id, expiring).await.map(drop),
+            Work::Withdraw { id } => withdraw(&ctx, id, "withdrawn".into()).await,
+            Work::Hand { id, node } => hand(&ctx, id, node, b"handed".to_vec()).map(drop),
+        }
+    }
+}
+
+#[derive(Debug, BorshSerialize, BorshDeserialize)]
+enum Ask {
+    Call(Asked),
+    Heard(Event),
+    Batch(Vec<Event>),
+    Queue(Queue),
+}
+
+type Answers = Vec<Result<Vec<u8>, Error>>;
+
+const ANSWERS: Item<Answers> = Item::new("answers");
+const HEARD: Item<Vec<Event>> = Item::new("heard");
+
+struct Asker;
+
+impl Program for Asker {
+    const NAME: &'static str = ASKER;
+    type Op = Ask;
+    type Query = ();
+    type Reply = (Answers, Vec<Event>);
+
+    fn query(ctx: &QueryCtx, (): ()) -> Result<(Answers, Vec<Event>), Error> {
+        let answers = ANSWERS.get(ctx)?.unwrap_or_default();
+        Ok((answers, HEARD.get(ctx)?.unwrap_or_default()))
+    }
+}
+
+impl Awaiting for Asker {
+    async fn execute(ctx: Ctx, ask: Ask) -> Result<(), Error> {
+        let heard = match ask {
+            Ask::Call(asked) => return called(&ctx, Work::Ask(asked)).await,
+            Ask::Queue(queued) => return called(&ctx, Work::Queue(queued)).await,
+            Ask::Heard(event) => vec![event],
+            Ask::Batch(events) => events,
+        };
+        if ctx.env().sending_program()? != WORKER {
+            return Err(::program::unauthorized("events come from the worker"));
+        }
+        let mut kept = HEARD.get(&ctx)?.unwrap_or_default();
+        kept.extend(heard);
+        HEARD.put(&ctx, &kept);
+        Ok(())
+    }
+}
+
+async fn called(ctx: &Ctx, work: Work) -> Result<(), Error> {
+    let answer = ctx.call_raw(WORKER, abi::encode(&work)).await;
+    let mut answers = ANSWERS.get(ctx)?.unwrap_or_default();
+    answers.push(answer);
+    ANSWERS.put(ctx, &answers);
+    Ok(())
+}
+
+fn tag(ask: &Ask) -> Vec<u8> {
+    abi::encode(ask)[..1].to_vec()
+}
+
+fn chain() -> MockChain {
+    let mut chain = MockChain::founded(MockHost::roles());
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
+    chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat_awaiting::<Worker>(WORKER);
+    chain.seat_awaiting::<Asker>(ASKER);
+    chain.hold(OWNER_KEY.to_vec(), OWNER);
+    for node in [NODE, UNPLACED] {
+        let register = halo::Op::Register { owner: OWNER };
+        chain
+            .submit(Origin::Signed(node.to_vec()), halo::PROGRAM, &register)
+            .unwrap();
+        let claim = halo::Op::Claim {
+            node: node.to_vec(),
+        };
+        chain
+            .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
+            .unwrap();
+    }
+    let place = halo::Op::Place {
+        node: NODE.to_vec(),
+        program: WORKER.into(),
+        code: abi::BlobId::Sha256([9; 32]),
+        grants: Vec::new(),
+        folder: None,
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)
+        .unwrap();
+    chain
+}
+
+fn asked(node: [u8; 32], delivery: Delivery, wait: Option<u64>) -> Asked {
+    Asked {
+        ask: b"work".to_vec(),
+        node: node.to_vec(),
+        delivery,
+        wait,
+    }
+}
+
+fn ask(chain: &MockChain, asked: Asked) {
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), ASKER, &Ask::Call(asked))
+        .unwrap();
+}
+
+fn work(chain: &MockChain, key: [u8; 32], work: &Work) -> Result<Vec<u8>, Error> {
+    chain.submit(Origin::Signed(key.to_vec()), WORKER, work)
+}
+
+fn asker(chain: &MockChain) -> (Answers, Vec<Event>) {
+    chain.query(ASKER, &()).unwrap()
+}
+
+fn pending_rows(chain: &MockChain) -> Vec<Row> {
+    let look: Look = (PageRequest::first(10), None);
+    let (page, _): (PageResponse<Row>, bool) = chain.query(WORKER, &look).unwrap();
+    page.items
+}
+
+fn pending_ids(chain: &MockChain) -> Vec<u64> {
+    pending_rows(chain).iter().map(|row| row.id).collect()
+}
+
+fn open(chain: &MockChain, requester: &ProgramId, delivery: &Delivery) -> bool {
+    let look: Look = (
+        PageRequest::first(1),
+        Some((requester.clone(), delivery.clone())),
+    );
+    let (_, open): (PageResponse<Row>, bool) = chain.query(WORKER, &look).unwrap();
+    open
+}
+
+fn event(seq: u64, data: &[u8]) -> Event {
+    Event {
+        id: 1,
+        seq,
+        data: data.to_vec(),
+    }
+}
+
+#[test]
+fn a_call_parks_until_its_placed_node_answers_and_another_key_is_refused() {
+    let chain = chain();
+    ask(&chain, asked(NODE, Delivery::Whole, None));
+    assert_eq!(pending_ids(&chain), [1]);
+    let done = Work::Answer {
+        id: 1,
+        answer: Answer::Output(b"done".to_vec()),
+    };
+    let same_block = work(&chain, NODE, &done).unwrap_err();
+    assert_eq!(same_block.code, code::WRONG_STATE);
+    chain.at(2, 0);
+    let stranger = work(&chain, UNPLACED, &done).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    assert!(asker(&chain).0.is_empty());
+    work(&chain, NODE, &done).unwrap();
+    let [answered] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(answered.unwrap(), b"done");
+    assert!(pending_ids(&chain).is_empty());
+    let late = work(&chain, NODE, &done).unwrap_err();
+    assert_eq!(late.code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_request_goes_to_the_node_its_caller_elected() {
+    let chain = chain();
+    ask(&chain, asked(UNPLACED, Delivery::Whole, None));
+    assert!(asker(&chain).0.is_empty());
+    chain.at(2, 0);
+    let done = Work::Answer {
+        id: 1,
+        answer: Answer::Output(b"done".to_vec()),
+    };
+    work(&chain, UNPLACED, &done).unwrap();
+    let [answered] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(answered.unwrap(), b"done");
+}
+
+#[test]
+fn an_expiry_while_events_wait_clears_the_stream_and_what_came_early() {
+    let chain = chain();
+    let deliver = tag(&Ask::Heard(event(0, b"")));
+    ask(&chain, asked(NODE, Delivery::Events { deliver }, Some(3)));
+    chain.at(2, 0);
+    work(
+        &chain,
+        NODE,
+        &Work::Events(vec![event(1, b"b"), event(2, b"c")]),
+    )
+    .unwrap();
+    let kept = |chain: &MockChain| {
+        let ctx = chain.host(WORKER).query(chain.env(WORKER));
+        let early = state::EARLY
+            .scan(&ctx, state::EARLY.prefix_of(&1u64))
+            .unwrap();
+        (heard(&ctx, 1).unwrap(), early.len())
+    };
+    assert_eq!(kept(&chain), (true, 2));
+    chain.at(2 + 3 + 1, 0);
+    let [expired] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
+    assert_eq!(kept(&chain), (false, 0));
+}
+
+#[test]
+fn events_reach_the_asker_in_order_and_their_end_answers_the_call() {
+    let chain = chain();
+    let deliver = tag(&Ask::Heard(event(0, b"")));
+    let delivery = Delivery::Events { deliver };
+    ask(&chain, asked(NODE, delivery.clone(), None));
+    let requester = pending_rows(&chain)[0].requester.clone();
+    assert!(open(&chain, &requester, &delivery));
+    let other = Delivery::Events { deliver: vec![9] };
+    assert!(
+        !open(&chain, &requester, &other),
+        "another delivery is not open"
+    );
+    chain.at(2, 0);
+    let early = Work::Events(vec![event(1, b"b"), event(0, b"a")]);
+    work(&chain, NODE, &early).unwrap();
+    let ended = Work::End {
+        id: 1,
+        events: 3,
+        end: End::Complete(b"ok".to_vec()),
+    };
+    work(&chain, NODE, &ended).unwrap();
+    assert!(asker(&chain).0.is_empty());
+    work(&chain, NODE, &Work::Events(vec![event(2, b"c")])).unwrap();
+    let (answers, heard) = asker(&chain);
+    let data: Vec<&[u8]> = heard.iter().map(|event| event.data.as_slice()).collect();
+    assert_eq!(data, [b"a".as_slice(), b"b", b"c"]);
+    let [answered] = answers.try_into().unwrap();
+    assert_eq!(answered.unwrap(), b"ok");
+    assert!(
+        !open(&chain, &requester, &delivery),
+        "its end closes the delivery"
+    );
+}
+
+#[test]
+fn a_batch_delivery_hands_the_asker_each_ready_run_at_once() {
+    let chain = chain();
+    let deliver = tag(&Ask::Batch(Vec::new()));
+    ask(&chain, asked(NODE, Delivery::Batches { deliver }, None));
+    chain.at(2, 0);
+    let batch = Work::Events(vec![event(0, b"a"), event(1, b"b")]);
+    work(&chain, NODE, &batch).unwrap();
+    assert_eq!(asker(&chain).1.len(), 2);
+    let cut = Work::End {
+        id: 1,
+        events: 2,
+        end: End::Cut("the process died".into()),
+    };
+    work(&chain, NODE, &cut).unwrap();
+    let [answered] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(answered.unwrap_err().code.as_str(), CUT);
+}
+
+#[test]
+fn an_unanswered_request_expires_by_its_own_run_alone() {
+    let chain = chain();
+    ask(&chain, asked(NODE, Delivery::Whole, Some(3)));
+    let signed = work(&chain, OWNER_KEY, &Work::Expire { id: 1 }).unwrap_err();
+    assert_eq!(signed.code, code::UNAUTHORIZED);
+    chain.at(4, 0);
+    assert!(asker(&chain).0.is_empty());
+    chain.at(5, 0);
+    let [expired] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
+    assert!(pending_ids(&chain).is_empty());
+}
+
+fn queued(chain: &MockChain, wait: Option<u64>, unclaimed: Option<u64>) {
+    let queued = Queue {
+        ask: b"work".to_vec(),
+        delivery: Delivery::Whole,
+        wait,
+        unclaimed,
+    };
+    chain
+        .submit(
+            Origin::Signed(OWNER_KEY.to_vec()),
+            ASKER,
+            &Ask::Queue(queued),
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_queued_request_waits_for_a_placed_node_to_claim_it_and_expires_from_the_claim() {
+    let chain = chain();
+    queued(&chain, Some(3), Some(3));
+    assert!(pending_ids(&chain).is_empty());
+    let claim = Work::Claim { id: 1 };
+    let unplaced = work(&chain, UNPLACED, &claim).unwrap_err();
+    assert_eq!(unplaced.code, code::NOT_FOUND);
+    chain.at(3, 0);
+    work(&chain, NODE, &claim).unwrap();
+    assert_eq!(pending_ids(&chain), [1]);
+    let again = work(&chain, NODE, &claim).unwrap_err();
+    assert_eq!(again.code, code::NOT_FOUND);
+    let done = Work::Answer {
+        id: 1,
+        answer: Answer::Output(b"done".to_vec()),
+    };
+    let same_block = work(&chain, NODE, &done).unwrap_err();
+    assert_eq!(same_block.code, code::WRONG_STATE);
+    chain.at(6, 0);
+    assert!(
+        asker(&chain).0.is_empty(),
+        "the claim cancelled the queued expiry"
+    );
+    chain.at(7, 0);
+    let [expired] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
+}
+
+#[test]
+fn a_queued_request_no_node_claims_expires_from_when_it_was_made() {
+    let chain = chain();
+    queued(&chain, Some(3), Some(3));
+    chain.at(4, 0);
+    assert!(asker(&chain).0.is_empty());
+    chain.at(5, 0);
+    let [expired] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
+    let gone = work(&chain, NODE, &Work::Claim { id: 1 }).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_queued_request_with_no_unclaimed_bound_waits_past_the_unheard_wait_for_a_claim() {
+    let chain = chain();
+    queued(&chain, Some(3), None);
+    chain.at(80, 0);
+    assert!(asker(&chain).0.is_empty(), "nothing expired it unclaimed");
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    assert_eq!(pending_ids(&chain), [1]);
+}
+
+#[test]
+fn an_unclaimed_request_is_withdrawn_and_then_no_node_claims_it() {
+    let chain = chain();
+    queued(&chain, None, None);
+    work(&chain, OWNER_KEY, &Work::Withdraw { id: 1 }).unwrap();
+    let [withdrawn] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(withdrawn.unwrap_err().code.as_str(), WITHDRAWN);
+    let gone = work(&chain, NODE, &Work::Claim { id: 1 }).unwrap_err();
+    assert_eq!(gone.code, code::NOT_FOUND);
+    chain.at(80, 0);
+    assert_eq!(asker(&chain).0.len(), 1, "its expiry went with it");
+}
+
+fn placed_other(chain: &MockChain) {
+    let register = halo::Op::Register { owner: OWNER };
+    chain
+        .submit(Origin::Signed(OTHER.to_vec()), halo::PROGRAM, &register)
+        .unwrap();
+    let claim = halo::Op::Claim {
+        node: OTHER.to_vec(),
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
+        .unwrap();
+    let place = halo::Op::Place {
+        node: OTHER.to_vec(),
+        program: WORKER.into(),
+        code: abi::BlobId::Sha256([9; 32]),
+        grants: Vec::new(),
+        folder: None,
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)
+        .unwrap();
+}
+
+#[test]
+fn a_node_hands_a_request_it_has_not_streamed_to_another_placed_node_which_answers_it() {
+    let chain = chain();
+    placed_other(&chain);
+    ask(&chain, asked(NODE, Delivery::Whole, None));
+    chain.at(2, 0);
+    let to = |node: [u8; 32]| Work::Hand {
+        id: 1,
+        node: node.to_vec(),
+    };
+    let stranger = work(&chain, OTHER, &to(OTHER)).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    work(&chain, NODE, &to(OTHER)).unwrap();
+    assert!(pending_ids(&chain).is_empty());
+    let done = Work::Answer {
+        id: 1,
+        answer: Answer::Output(b"done".to_vec()),
+    };
+    assert_eq!(
+        work(&chain, OTHER, &done).unwrap_err().code,
+        code::WRONG_STATE
+    );
+    chain.at(3, 0);
+    assert_eq!(
+        work(&chain, NODE, &done).unwrap_err().code,
+        code::UNAUTHORIZED
+    );
+    work(&chain, OTHER, &done).unwrap();
+    let [answered] = asker(&chain).0.try_into().unwrap();
+    assert_eq!(answered.unwrap(), b"done");
+}
+
+#[test]
+fn a_request_that_delivered_events_is_not_handed_on() {
+    let chain = chain();
+    placed_other(&chain);
+    let deliver = Delivery::Events {
+        deliver: tag(&Ask::Heard(event(0, b""))),
+    };
+    ask(&chain, asked(NODE, deliver, None));
+    chain.at(2, 0);
+    work(&chain, NODE, &Work::Events(vec![event(0, b"a")])).unwrap();
+    let hand = Work::Hand {
+        id: 1,
+        node: OTHER.to_vec(),
+    };
+    assert_eq!(
+        work(&chain, NODE, &hand).unwrap_err().code,
+        code::WRONG_STATE
+    );
+    assert_eq!(pending_ids(&chain), [1]);
+}

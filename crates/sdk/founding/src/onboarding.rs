@@ -31,10 +31,10 @@ pub fn named(source: &Path, manifest: &toml::Value) -> crate::Result<Vec<PathBuf
             .ok_or("an onboarding member names no prompt")?;
         paths.push(PathBuf::from(prompt));
     }
-    let tools = (manifest.get("local"))
-        .and_then(|local| local.get("tools"))
+    let tools = (manifest.get("workspace"))
+        .and_then(|workspace| workspace.get("tools"))
         .and_then(toml::Value::as_str)
-        .ok_or("onboarding.toml names no folder of local tools")?;
+        .ok_or("onboarding.toml names no folder of workspace tools")?;
     let mut listed = Vec::new();
     for entry in fs::read_dir(source.join(tools))? {
         let name = entry?.file_name();
@@ -50,7 +50,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_onboarding_names_each_prompt_and_every_local_tool() {
+    fn the_onboarding_names_each_prompt_and_every_workspace_tool() {
         let source = Path::new(env!("CARGO_MANIFEST_DIR"));
         let text = fs::read_to_string(source.join(FILE)).unwrap();
         let paths = named(source, &toml::from_str(&text).unwrap()).unwrap();
@@ -62,23 +62,21 @@ mod tests {
     }
 
     #[test]
-    fn every_local_tool_calls_the_service_the_onboarding_names() {
+    fn every_workspace_tool_names_a_workspace_tool_and_leaves_the_node_to_start() {
         let source = Path::new(env!("CARGO_MANIFEST_DIR"));
         let text = fs::read_to_string(source.join(FILE)).unwrap();
         let manifest: toml::Value = toml::from_str(&text).unwrap();
-        let service = manifest["local"]["service"].as_str().unwrap();
-        let tools = manifest["local"]["tools"].as_str().unwrap();
+        let tools = manifest["workspace"]["tools"].as_str().unwrap();
+        let known = ["bash", "stop", "read", "write", "edit", "grep", "glob"];
         for entry in fs::read_dir(source.join(tools)).unwrap() {
             let path = entry.unwrap().path();
             let text = fs::read_to_string(&path).unwrap();
             let tool: toml::Value = toml::from_str(&text).unwrap();
-            let steps = tool["step"].as_array().unwrap();
-            let mut called = steps.iter().map(|step| step["service"].as_str());
-            assert!(
-                called.all(|called| called == Some(service)),
-                "{} calls another service than {service}",
-                path.display()
-            );
+            for step in tool["step"].as_array().unwrap() {
+                let named = step["tool"].as_str().unwrap();
+                assert!(known.contains(&named), "{} names {named}", path.display());
+                assert!(step.get("workspace").is_none() && step.get("service").is_none());
+            }
         }
     }
 

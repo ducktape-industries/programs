@@ -65,7 +65,11 @@ fn the_stats_tab_sums_every_agent_and_lists_the_conversations_failing_now() {
 
 #[test]
 fn the_phone_root_has_agents_model_budget_and_stats_tabs() {
-    let (mut cx, _) = seated(Net::default(), EDDY);
+    let unread = Net {
+        models: Vec::new(),
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(unread, EDDY);
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();

@@ -17,10 +17,10 @@ view = { path = "../../sdk/view" }
 # The programs with `program` off: their types and the programs this view
 # names them by, no host import.
 harness = { path = "../harness" }
-# the offers harness places model calls on, and the account its next pick takes
-resources = { path = "../resources" }
+# the model accounts each node holds and the calls named to them
+model = { path = "../../halo-extension-model/chain" }
+abi.workspace = true
 identity = { path = "../../system/identity" }
-egress = { path = "../egress" }
 # an agent's configuration is a file in files: the form commits it
 files = { path = "../files" }
 access = { path = "../../system/access" }
@@ -38,8 +38,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-# what a test answers for the roster's roles and ownership's new policy id
-abi.workspace = true
+# what a test answers for the roster's roles
 programs = { path = "../../system/programs" }
 
 [package.metadata.ducktape]

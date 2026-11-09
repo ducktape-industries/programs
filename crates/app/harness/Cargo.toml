@@ -17,7 +17,13 @@ describe = []
 
 [dependencies]
 egress = { path = "../egress" }
-resources = { path = "../resources" }
+# a tool file's `workspace` step: a tool call on a node's workspace placement
+workspace = { package = "halo-extension-workspace-contract", path = "../../halo-extension-workspace/contract" }
+rank = { package = "halo-extension-rank-contract", path = "../../halo-extension-rank/contract" }
+# a tool file's `compute` step: a confined run any covering compute offer claims
+compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
+# a model call: harness asks a provider, model names a ready account's node
+model = { path = "../../halo-extension-model/chain" }
 ownership = { path = "../../system/ownership" }
 access = { path = "../../system/access" }
 abi = { workspace = true }
@@ -60,6 +66,8 @@ criterion = "=0.8.2"
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 blobs = { path = "../../system/blobs" }
 halo = { path = "../../system/halo" }
+workspace-chain = { package = "workspace", path = "../../halo-extension-workspace/chain" }
+compute-chain = { package = "compute", path = "../../halo-extension-compute/chain" }
 awaits = { path = "../../system/awaits" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }

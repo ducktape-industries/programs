@@ -1,0 +1,59 @@
+//! The host calls the relay makes: its lane's streams (`lane`), proofs of this network's rows
+//! (`prove`) and the node's own ops (`submit`).
+use abi::prove::{Prove, Proved};
+use abi::role;
+use abi::role::crosspond::Op;
+use abi::role::halo::{LANE as LANE_TARGET, LaneAsk, PROVE, SUBMIT, StreamId};
+use borsh::BorshDeserialize;
+use program::{Ctx, Error};
+
+use crate::LANE;
+
+fn decoded<T: BorshDeserialize>(bytes: &[u8]) -> Result<T, Error> {
+    abi::decode(bytes).map_err(program::kernel::error_from)
+}
+
+pub(crate) fn crosspond(ctx: &Ctx) -> Result<String, Error> {
+    let env = ctx.env();
+    let bound = env
+        .roles
+        .bound(role::CROSSPOND)
+        .map_err(program::kernel::error_from)?;
+    Ok(bound.clone())
+}
+
+async fn lane(ctx: &Ctx, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
+    ctx.call_raw(LANE_TARGET, abi::encode(ask)).await
+}
+
+pub(crate) async fn open(ctx: &Ctx, to: &[u8], at: &str, meta: &[u8]) -> Result<StreamId, Error> {
+    let ask = LaneAsk::Open {
+        lane: LANE.to_owned(),
+        to: to.to_vec(),
+        at: Some(at.to_owned()),
+        meta: meta.to_vec(),
+    };
+    decoded(&lane(ctx, &ask).await?)
+}
+
+pub(crate) async fn read(ctx: &Ctx, stream: StreamId) -> Result<Vec<u8>, Error> {
+    lane(ctx, &LaneAsk::Read { stream }).await
+}
+
+pub(crate) async fn write(ctx: &Ctx, stream: StreamId, bytes: Vec<u8>) -> Result<(), Error> {
+    lane(ctx, &LaneAsk::Write { stream, bytes }).await.map(drop)
+}
+
+pub(crate) async fn finish(ctx: &Ctx, stream: StreamId) -> Result<(), Error> {
+    lane(ctx, &LaneAsk::Finish { stream }).await.map(drop)
+}
+
+pub(crate) async fn prove(ctx: &Ctx, asked: &Prove) -> Result<(u64, Proved), Error> {
+    let answer = ctx.call_raw(PROVE, abi::encode(asked)).await?;
+    decoded(&answer)
+}
+
+pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
+    let asked = (crosspond(ctx)?, abi::encode(op));
+    ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
+}

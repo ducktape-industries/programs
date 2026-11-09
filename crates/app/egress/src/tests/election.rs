@@ -108,17 +108,10 @@ fn serving_answers_a_page_and_its_next_resumes_it() {
     assert_eq!(first.items, [ADA.to_vec(), BO.to_vec()]);
     let rest = page(PageRequest::resume(first.next, 2));
     assert_eq!((rest.items, rest.next), (vec![STRANGER.to_vec()], None));
-    let asked = Query::Serving {
-        service: RELAY.into(),
-    };
-    let Reply::Serving(first) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!()
-    };
-    assert_eq!(first, [ADA.to_vec(), BO.to_vec(), STRANGER.to_vec()]);
 }
 
 #[test]
-fn an_endpoint_election_finds_the_one_covering_key_among_many_that_do_not() {
+fn an_endpoint_service_is_served_and_elected_only_where_its_code_is_placed_with_its_grants() {
     use crate::{Capability, Endpoint};
     let chain = chain();
     let register = Op::Register {
@@ -139,49 +132,42 @@ fn an_endpoint_election_finds_the_one_covering_key_among_many_that_do_not() {
             body: wasm,
         },
     );
-    let endpoint = Op::Endpoint {
+    let endpoint = |base: &str| Op::Endpoint {
         service: SERVICE.into(),
         endpoint: Some(Endpoint {
             code,
             needs: vec![Capability::Http],
+            base: Some(base.into()),
         }),
     };
-    submit(&chain, OWNER, &endpoint).unwrap();
-    for key in 10u8..35 {
-        serve(&chain, [key; 32], &[SERVICE]).unwrap();
+    for unfit in [
+        "https://pods.example/?q=1",
+        "pods.example",
+        "ftp://pods.example",
+    ] {
+        let refused = submit(&chain, OWNER, &endpoint(unfit)).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "{unfit}");
     }
-    let covering = [200u8; 32];
-    serve(&chain, covering, &[SERVICE]).unwrap();
-    let http = Op::Offer {
-        capabilities: vec![Capability::Http, Capability::Chain],
-    };
-    submit(&chain, &covering, &http).unwrap();
+    submit(&chain, OWNER, &endpoint("https://pods.example/api")).unwrap();
+    let unplaced = serve(&chain, [10u8; 32], &[SERVICE]).unwrap_err();
+    assert_eq!(unplaced.code, code::UNAUTHORIZED);
+    let placed = [200u8; 32];
+    register_node(&chain, placed);
+    place(&chain, placed, code, vec![Capability::Process]);
+    let ungranted = serve(&chain, placed, &[SERVICE]).unwrap_err();
+    assert_eq!(ungranted.code, code::UNAUTHORIZED);
+    unplace(&chain, 0);
+    place(&chain, placed, code, vec![Capability::Http]);
+    serve(&chain, placed, &[SERVICE]).unwrap();
     for _ in 0..4 {
         ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     }
-    assert_eq!(assigned(&chain, covering).len(), 4);
-    let nothing = Op::Offer {
-        capabilities: Vec::new(),
-    };
-    submit(&chain, &covering, &nothing).unwrap();
+    assert_eq!(assigned(&chain, placed).len(), 4);
+    unplace(&chain, 1);
     ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
     let [unserved] = answers(&chain).try_into().unwrap();
     assert_eq!(unserved.unwrap_err().code, code::NOT_FOUND);
-    submit(&chain, &covering, &http).unwrap();
+    place(&chain, placed, code, vec![Capability::Http]);
     ask(&chain, http_request(SERVICE, "/v1/messages", Vec::new()));
-    assert_eq!(assigned(&chain, covering).len(), 5);
-}
-
-#[test]
-fn every_capability_the_abi_decodes_has_a_bit_of_its_own_and_is_listed() {
-    use crate::Capability;
-    let decoded: Vec<Capability> = (0..=u8::MAX)
-        .filter_map(|tag| abi::decode::<Capability>(&[tag]).ok())
-        .collect();
-    assert_eq!(decoded, Capability::ALL);
-    let mut bits: Vec<u32> = decoded.iter().map(crate::rules::bit).collect();
-    assert!(bits.iter().all(|bit| bit.count_ones() == 1));
-    bits.sort_unstable();
-    bits.dedup();
-    assert_eq!(bits.len(), Capability::ALL.len());
+    assert_eq!(assigned(&chain, placed).len(), 5);
 }

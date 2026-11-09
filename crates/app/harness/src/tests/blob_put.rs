@@ -111,7 +111,7 @@ fn the_agents_text_is_put_as_a_part_and_an_egress_request_names_it_as_its_body()
 
     chain.at(7, 0);
     let created = response(201, json!({ "pod": { "name": "duckpond-1" } }));
-    answer(chain, row.id, Answer::Output(created));
+    answer(chain, &row, Answer::Output(created));
     let returned = json!({
         "ok": true,
         "status": 201,

@@ -123,7 +123,7 @@ mod screens {
     use crate::{Board, Releases};
 
     const NOW: u64 = 1_793_458_438_000;
-    const PROGRAMS: [&str; 3] = ["chat", "harness", "resources"];
+    const PROGRAMS: [&str; 3] = ["chat", "harness", "compute"];
 
     fn release(at: u64) -> Release {
         let kind = match at % 5 {

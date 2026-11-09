@@ -15,7 +15,7 @@ fn declined(service: &str) -> Answer {
 }
 
 #[test]
-fn a_declined_request_goes_to_the_next_node_serving_it_under_the_same_expiry() {
+fn a_declined_request_goes_to_the_next_node_serving_it_under_the_same_expiry_from_its_handoff() {
     let chain = chain();
     serve(&chain, ADA, &[HTTP, RELAY]).unwrap();
     serve(&chain, BO, &[RELAY]).unwrap();
@@ -27,7 +27,7 @@ fn a_declined_request_goes_to_the_next_node_serving_it_under_the_same_expiry() {
     let handed = request_row(&chain, 1).expect("the request is still open");
     assert_eq!(
         (handed.node.as_slice(), handed.made, handed.expiry),
-        (BO.as_slice(), made.made, made.expiry)
+        (BO.as_slice(), 2, made.expiry)
     );
     assert!(entry(&chain, made.expiry).is_some());
     assert!(assigned(&chain, ADA).is_empty());
@@ -36,6 +36,7 @@ fn a_declined_request_goes_to_the_next_node_serving_it_under_the_same_expiry() {
     assert!(answers(&chain).is_empty());
     let again = answer(&chain, ADA, 1, Answer::Output(Vec::new())).unwrap_err();
     assert_eq!(again.code, code::UNAUTHORIZED);
+    chain.at(3, 0);
     answer(&chain, BO, 1, Answer::Output(b"pong".to_vec())).unwrap();
     let [pong] = answers(&chain).try_into().unwrap();
     assert_eq!(pong.unwrap(), b"pong");
@@ -55,7 +56,7 @@ fn a_declined_request_no_other_node_serves_fails_and_cancels_its_expiry() {
         (refused.code.as_str(), refused.message.as_str()),
         (
             code::WRONG_STATE,
-            "the relay service failed: this node does not serve relay"
+            "node 0101010101010101010101010101010101010101010101010101010101010101 failed request 1: this node does not serve relay"
         )
     );
     assert_eq!(request_row(&chain, 1), None);

@@ -1,10 +1,10 @@
 # secrets
 
-The refs of the secrets kept in the network's vault, and who may use each. A secret is `secret/<owner>/<name>`: its value (or, for a key, its private key) lives only in the vault, OpenBao behind the secrets gateway (services `secrets/`), and never on chain. This program holds what the gateway judges each request by: the secret's kind and label, and the ownership policy each of its three permissions follows.
+The refs of a network's secrets, and who may use each. A secret is `secret/<owner>/<name>`: its value (or, for a key, its private key) is never on chain, and no service holds values yet. This program holds what a vault judges each request by: the secret's kind and label, and the ownership policy each of its three permissions follows.
 
 ## Params
 
-The program reads none. A network names its vault gateway's public URL there, as UTF-8 (`programs` `Program`'s `params`), and a host sends a view's `store.secret_*` and the Secrets view's `vault.call` to that gateway; with none named, a host refuses them `no_secret_store`.
+The program reads none.
 
 ## Rows
 
@@ -13,9 +13,9 @@ The program reads none. A network names its vault gateway's public URL there, as
 
 ## Permissions
 
-`Access { read, sign, inject }` names an ownership policy id for each, or null for the owner alone. The gateway admits a caller when ownership's policy admits them (its owner, or a listed party, or anyone):
+`Access { read, sign, inject }` names an ownership policy id for each, or null for the owner alone. A caller is admitted when ownership's policy admits them (its owner, or a listed party, or anyone):
 
-- `read`: the value itself, over a direct connection to the gateway only.
+- `read`: the value itself.
 - `sign`: a signature by a `Key` secret; the key never leaves the vault.
 - `inject`: a value put into one run by an executor. Both the executor and the account that asked for the run must be admitted.
 
@@ -27,7 +27,7 @@ Every op acts on the sender's own secret, keyed by `sender_account`: anyone may 
 
 - `Create { name, kind, label, access }`: anyone. A blank name, or one the sender already holds, is refused.
 - `SetAccess { name, access }`, `Relabel { name, label }`: the owner of the secret. Unchanged writes nothing.
-- `Remove { name }`: the owner. Drops the ref and every offer of it; the gateway's `/v1/destroy` then deletes the value.
+- `Remove { name }`: the owner. Drops the ref and every offer of it.
 - `Offer { name, accounts }`: the owner of an existing secret. `Withdraw { name, accounts }`: the owner.
 
 ## Queries

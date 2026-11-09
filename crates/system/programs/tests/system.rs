@@ -204,7 +204,10 @@ impl Net {
                 filling(
                     abi::role::HALO,
                     Founding {
-                        params: abi::encode(&halo::Genesis { lanes: Vec::new() }),
+                        params: abi::encode(&halo::Genesis {
+                            lanes: Vec::new(),
+                            codes: Vec::new(),
+                        }),
                         ..founding(halo::PROGRAM, &program("halo"))
                     },
                 ),

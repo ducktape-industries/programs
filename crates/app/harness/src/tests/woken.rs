@@ -39,16 +39,16 @@ fn says(text: &str) -> Value {
 }
 
 fn ends_for(chain: &MockChain, thread: u64, text: &str) {
-    let deliver = egress::Delivery::Batches {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
-    let row = assigned(chain, SERVICE)
+    let row = called(chain)
         .into_iter()
         .find(|row| row.delivery == deliver)
         .expect("the conversation asks");
     answer(
         chain,
-        row.id,
+        &row,
         Answer::Output(reply(says(text), "end_turn", 10)),
     );
 }
@@ -106,7 +106,7 @@ fn armed_in_bound(world: &World) -> (u64, u64) {
     world.chain.at(7, 0);
     model_says(&world.chain, says("It is armed."), "end_turn");
     assert!(
-        assigned(&world.chain, SERVICE).is_empty(),
+        called(&world.chain).is_empty(),
         "both conversations are idle"
     );
     (first, thread)
@@ -132,7 +132,7 @@ fn the_conversation_whose_turn_armed_a_wake_hears_it_end_and_turns_at_once() {
         "the canonical conversation hears nothing of it"
     );
     let (request, _) = open_request(chain);
-    let deliver = egress::Delivery::Batches {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
     assert_eq!(
@@ -157,12 +157,10 @@ fn a_wake_that_ends_after_its_conversation_closed_is_left_there_as_not_delivered
     let undelivered = "Not delivered, as this conversation is closed: Wake 1 is over: block 10";
     assert!(text.starts_with(undelivered), "{text}");
     assert!(told(chain, first).is_empty());
-    let its_own = ::egress::Delivery::Batches {
+    let its_own = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
-    let asking = assigned(chain, SERVICE)
-        .into_iter()
-        .any(|row| row.delivery == its_own);
+    let asking = called(chain).into_iter().any(|row| row.delivery == its_own);
     assert!(!asking, "the closed conversation asks nothing");
 }
 
@@ -197,7 +195,7 @@ fn a_wake_harness_never_saw_armed_reaches_the_canonical_conversation() {
     );
     assert!(told(chain, thread).is_empty());
     let (request, _) = open_request(chain);
-    let deliver = egress::Delivery::Batches {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(first),
     };
     assert_eq!(
@@ -232,7 +230,7 @@ fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_con
     chain.at(6, 0);
     model_says(chain, says("Armed."), "end_turn");
     let (request, _) = open_request(chain);
-    let deliver = egress::Delivery::Batches {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
     assert_eq!(request.delivery, deliver);
@@ -244,7 +242,7 @@ fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_con
     );
     chain.at(7, 0);
     model_says(chain, says("Seen."), "end_turn");
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
 }
 
 #[test]
@@ -274,7 +272,7 @@ fn a_wake_end_held_while_a_wake_on_was_in_flight_reaches_the_canonical_conversat
         "held while a WakeOn is in flight"
     );
     assert!(told(chain, thread).is_empty());
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     world.post(
         ADA,
         "ops",
@@ -296,12 +294,10 @@ fn a_wake_end_held_while_a_wake_on_was_in_flight_reaches_the_canonical_conversat
         "{text}"
     );
     assert!(told(chain, thread).is_empty());
-    let deliver = egress::Delivery::Batches {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(first),
     };
-    let asked = assigned(chain, SERVICE)
-        .into_iter()
-        .any(|row| row.delivery == deliver);
+    let asked = called(chain).into_iter().any(|row| row.delivery == deliver);
     assert!(asked, "the canonical conversation asks at once");
 }
 
@@ -324,13 +320,11 @@ fn limited(chain: &MockChain) {
         )],
         body: b"{}".to_vec(),
     };
-    answer(chain, request.id, Answer::Output(abi::encode(&limited)));
+    answer(chain, &request, Answer::Output(abi::encode(&limited)));
 }
 
-fn named_account(row: &RequestRow) -> Option<String> {
-    let Request::Http { head, .. } = &row.request else {
-        return None;
-    };
+fn named_account(row: &Called) -> Option<String> {
+    let head = &row.ask.head;
     let named = head.headers.iter().find(|(key, _)| key == "x-ccs-account");
     named.map(|(_, account)| account.clone())
 }
@@ -353,7 +347,7 @@ fn a_wake_end_given_to_a_conversation_held_for_its_reset_asks_at_once_unpinned()
     ends_for(chain, thread, "Reported.");
     limited(chain);
     assert!(held_for_the_reset(chain, first), "held for its reset");
-    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(called(chain).is_empty());
     {
         let host = chain.host(PROGRAM);
         let ctx = host.exec(chain.env(PROGRAM));
@@ -376,10 +370,10 @@ fn a_wake_end_given_to_a_conversation_held_for_its_reset_asks_at_once_unpinned()
         !held_for_the_reset(chain, first),
         "a new input ends the hold"
     );
-    let deliver = egress::Delivery::Batches {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(first),
     };
-    let asked: Vec<RequestRow> = assigned(chain, SERVICE)
+    let asked: Vec<Called> = called(chain)
         .into_iter()
         .filter(|row| row.delivery == deliver)
         .collect();
@@ -426,7 +420,7 @@ fn a_wake_end_held_for_a_conversation_that_closes_mid_arming_reaches_the_canonic
         "{text}"
     );
     let (request, _) = open_request(chain);
-    let deliver = egress::Delivery::Batches {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(first),
     };
     assert_eq!(
@@ -482,11 +476,9 @@ fn a_wake_end_held_behind_an_arming_an_update_cut_off_reaches_the_canonical_conv
         text.starts_with("Wake 1 is over: block 20 has come."),
         "{text}"
     );
-    let deliver = egress::Delivery::Batches {
+    let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(first),
     };
-    let asked = assigned(chain, SERVICE)
-        .into_iter()
-        .any(|row| row.delivery == deliver);
+    let asked = called(chain).into_iter().any(|row| row.delivery == deliver);
     assert!(asked, "the canonical conversation asks at once");
 }

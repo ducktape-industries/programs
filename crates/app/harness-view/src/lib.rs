@@ -375,9 +375,9 @@ impl View for Agents {
             Err(refusal) => cx.log_refused("identity's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<egress::Egress>>((), |view, change, cx| match change {
+        cx.follow::<Changes<model::Model>>((), |view, change, cx| match change {
             Ok(_) => view.elsewhere(cx),
-            Err(refusal) => cx.log_refused("egress's live heads", &refusal),
+            Err(refusal) => cx.log_refused("model's live heads", &refusal),
         })
         .detach();
         cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
@@ -525,13 +525,9 @@ impl Agents {
         cx.reread(
             self,
             |view| &mut view.budget,
-            |view, cx| {
+            |_, cx| {
                 let host = cx.host();
-                let askers = view.roster.ready().map(|roster| {
-                    let agents = roster.agents.iter();
-                    read::askers(agents.map(|card| (&card.setup, card.last_time.unwrap_or(0))))
-                });
-                async move { read::budget(&host, askers).await }
+                async move { read::budget(&host).await }
             },
             Self::read_budget,
         );

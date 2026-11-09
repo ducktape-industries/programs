@@ -94,6 +94,7 @@ fn waiting_is_real_and_close_clears_the_display() {
         3,
         &[("wait", "wait_for", json!({"event": {"height": 100}}))],
     );
+    super::schedule::rested(&world, 5);
     assert_eq!(shown(&world.chain)[0].state, ActivityState::Waiting);
     assert!(shown(&world.chain)[0].tools.items.is_empty());
     let Reply::ActivityTools(tools) = world
@@ -432,6 +433,7 @@ fn settled_wait_tools_do_not_reappear_when_the_wait_wakes() {
         3,
         &[("wait", "wait_for", json!({"event":{"height":100}}))],
     );
+    super::schedule::rested(&world, 5);
     world.chain.at(100, 0);
     world
         .chain
@@ -634,6 +636,7 @@ fn reviewer750_legacy_wait_tools_do_not_revive_on_wake() {
         3,
         &[("wait", "wait_for", json!({"event":{"height":100}}))],
     );
+    super::schedule::rested(&world, 5);
     world.chain.at(99, 0);
     let host = world.chain.host(PROGRAM);
     let ctx = host.exec(world.chain.env(PROGRAM));
@@ -801,6 +804,7 @@ fn activity_continuation_reaches_preparing_thread_after_waiting_channel() {
         3,
         &[("wait", "wait_for", json!({"event": {"height": 100}}))],
     );
+    super::schedule::rested(&world, 5);
     let second: u64 = abi::decode(
         &world
             .chain
@@ -1078,6 +1082,7 @@ fn failed_post_never_attaches_and_wait_clears_a_successful_post() {
         7,
         &[("wait", "wait_for", json!({"event":{"height":100}}))],
     );
+    super::schedule::rested(&world, 9);
     assert!(
         posted_work(&world.chain)
             .items
@@ -1373,6 +1378,7 @@ fn canonical_scheduled_wake_keeps_its_public_origin() {
         3,
         &[("wait", "wait_for", json!({"event":{"height":10}}))],
     );
+    super::schedule::rested(&world, 5);
     assert!(posted_work(&world.chain).items.is_empty());
     world.chain.at(11, 0);
     assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
@@ -1396,6 +1402,7 @@ fn canonical_public_notice_ending_a_wait_uses_its_actual_pane() {
                 json!({"event":{"message":{"channel":"general"}}}),
             )],
         );
+        super::schedule::rested(&world, 5);
         let chat::Reply::Message(Some(root)) = world
             .chain
             .query(

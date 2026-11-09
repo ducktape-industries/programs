@@ -4,7 +4,10 @@
 use ::program::{Error, MockChain, Origin, code};
 use valset::{Member, Motion, Valset, Voted};
 
-use crate::{Class, Founded, Genesis, Halo, Lane, LaneId, MAX_NAME, Op, PROGRAM, Query, Reply};
+use crate::{
+    Capability, Class, Code, Founded, Genesis, Halo, Lane, LaneId, MAX_NAME, Node, Op, PROGRAM,
+    Placement, PlacementId, Query, Reply,
+};
 
 const VALIDATORS: [u8; 2] = [1, 2];
 
@@ -43,9 +46,18 @@ fn chain() -> MockChain {
             founding("blobs", Class::Critical, true),
             founding("live", Class::Client, false),
         ],
+        codes: vec![("compute".into(), founded_code())],
     };
     chain.init(PROGRAM, &lanes).unwrap();
     chain
+}
+
+fn founded_code() -> Code {
+    Code {
+        code: abi::BlobId::Sha256([9; 32]),
+        len: 900,
+        grants: vec![Capability::Process, Capability::Workdir],
+    }
 }
 
 fn lane(name: &str, id: LaneId, cap: Class, since: u64) -> Lane {
@@ -130,6 +142,7 @@ fn founding_refuses_a_repeated_name() {
             founding("blobs", Class::Critical, true),
             founding("blobs", Class::Client, false),
         ],
+        codes: Vec::new(),
     };
     let refused = chain.init(PROGRAM, &repeated).unwrap_err();
     assert_eq!(refused.code, code::ALREADY_EXISTS);
@@ -347,4 +360,463 @@ fn an_op_is_described_by_its_lane() {
         titles,
         ["Open lane · chat", "Set lane · chat", "Close lane · chat"]
     );
+}
+
+const PLACER: u64 = 40;
+const STRANGER: u64 = 41;
+
+fn as_key(n: u8) -> Origin {
+    Origin::Signed(key(n))
+}
+
+fn owner_key(owner: u64) -> u8 {
+    u8::try_from(owner - 10).unwrap()
+}
+
+fn asking(chain: &MockChain, n: u8, owner: u64) {
+    chain
+        .submit(as_key(n), PROGRAM, &Op::Register { owner })
+        .unwrap();
+}
+
+fn claimed(chain: &MockChain, n: u8, by: u64) -> Result<(), Error> {
+    chain.hold(key(owner_key(by)), by);
+    let claim = Op::Claim { node: key(n) };
+    chain
+        .submit(as_key(owner_key(by)), PROGRAM, &claim)
+        .map(drop)
+}
+
+fn owned_by(chain: &MockChain, n: u8, owner: u64) {
+    asking(chain, n, owner);
+    claimed(chain, n, owner).unwrap();
+}
+
+fn listed(chain: &MockChain, n: u8) -> Option<Node> {
+    let asked = Query::Node { key: key(n) };
+    let Reply::Node(listed) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Node answers Node");
+    };
+    listed
+}
+
+fn registered(chain: &MockChain, n: u8) {
+    owned_by(chain, n, PLACER);
+}
+
+fn place_on(chain: &MockChain, node: u8, by: u8) -> Result<(), Error> {
+    place_as(chain, node, by, "compute")
+}
+
+fn place_as(chain: &MockChain, node: u8, by: u8, program: &str) -> Result<(), Error> {
+    let op = Op::Place {
+        node: key(node),
+        program: program.into(),
+        code: abi::BlobId::Sha256([9; 32]),
+        grants: vec![Capability::Submit, Capability::Process, Capability::Submit],
+        folder: None,
+    };
+    chain.submit(as_key(by), PROGRAM, &op).map(drop)
+}
+
+fn placements_on(
+    chain: &MockChain,
+    node: u8,
+    after: Option<PlacementId>,
+    limit: u32,
+) -> (Vec<Placement>, Option<PlacementId>) {
+    let asked = Query::Placements {
+        node: key(node),
+        after,
+        limit: Some(limit),
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Placements {
+            placements, next, ..
+        } => (placements, next),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn placed_chain() -> MockChain {
+    let chain = chain();
+    chain.hold(key(30), PLACER);
+    chain.hold(key(31), STRANGER);
+    chain
+}
+
+#[test]
+fn a_node_lists_itself_once_by_its_own_key() {
+    let chain = chain();
+    chain.at(5, 0);
+    registered(&chain, 20);
+    chain.at(6, 0);
+    owned_by(&chain, 20, STRANGER);
+    assert_eq!(
+        listed(&chain, 20),
+        Some(Node {
+            key: key(20),
+            owner: Some(STRANGER),
+            asks: None,
+            since: 5
+        })
+    );
+    let register = Op::Register { owner: PLACER };
+    let by_a_program = chain.submit(Origin::Program("chat".into()), PROGRAM, &register);
+    assert_eq!(by_a_program.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn nodes_page_in_key_order_and_resume_after_next() {
+    let chain = chain();
+    for n in [24, 21, 23, 22] {
+        registered(&chain, n);
+    }
+    let page = |after: Option<Vec<u8>>| match chain
+        .query(
+            PROGRAM,
+            &Query::Nodes {
+                after,
+                limit: Some(3),
+            },
+        )
+        .unwrap()
+    {
+        Reply::Nodes { nodes, next, .. } => (nodes, next),
+        other => panic!("{other:?}"),
+    };
+    let (first, next) = page(None);
+    let keys: Vec<Vec<u8>> = first.iter().map(|node| node.key.clone()).collect();
+    assert_eq!(keys, [key(21), key(22), key(23)]);
+    assert_eq!(next, Some(key(23)));
+    let (rest, end) = page(next);
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0].key, key(24));
+    assert_eq!(end, None);
+}
+
+#[test]
+fn a_programs_halo_code_is_the_votes_and_starts_as_founded() {
+    let chain = chain();
+    let asked = |program: &str| match chain
+        .query(
+            PROGRAM,
+            &Query::Code {
+                program: program.into(),
+            },
+        )
+        .unwrap()
+    {
+        Reply::Code(code) => code,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(asked("compute"), Some(founded_code()));
+    assert_eq!(asked("model"), None);
+    let code = Code {
+        code: abi::BlobId::Sha256([3; 32]),
+        len: 300,
+        grants: vec![Capability::Secrets, Capability::Http, Capability::Http],
+    };
+    let set = Op::Code {
+        program: "model".into(),
+        code: Some(code.clone()),
+    };
+    let by_a_key = chain.submit(as_key(20), PROGRAM, &set);
+    assert_eq!(by_a_key.unwrap_err().code, code::UNAUTHORIZED);
+    enacted(&chain, &set).unwrap();
+    let mut kept = code.grants.clone();
+    kept.sort();
+    kept.dedup();
+    assert_eq!(asked("model").map(|code| code.grants), Some(kept));
+    let clear = Op::Code {
+        program: "model".into(),
+        code: None,
+    };
+    enacted(&chain, &clear).unwrap();
+    assert_eq!(asked("model"), None);
+}
+
+#[test]
+fn an_owners_nodes_follow_each_register_and_leave() {
+    let chain = chain();
+    chain.at(4, 0);
+    for n in [22, 21, 23] {
+        registered(&chain, n);
+    }
+    owned_by(&chain, 23, STRANGER);
+    let page = |owner: u64, after: Option<Vec<u8>>| match chain
+        .query(
+            PROGRAM,
+            &Query::NodesOf {
+                owner,
+                after,
+                limit: Some(1),
+            },
+        )
+        .unwrap()
+    {
+        Reply::Nodes { nodes, next, .. } => (nodes, next),
+        other => panic!("{other:?}"),
+    };
+    let (first, next) = page(PLACER, None);
+    let node = Node {
+        key: key(21),
+        owner: Some(PLACER),
+        asks: None,
+        since: 4,
+    };
+    assert_eq!(first, [node]);
+    assert_eq!(next, Some(key(21)));
+    let (rest, end) = page(PLACER, next);
+    assert_eq!(
+        rest.iter().map(|node| node.key.clone()).collect::<Vec<_>>(),
+        [key(22)]
+    );
+    assert_eq!(end, None);
+    let (theirs, _) = page(STRANGER, None);
+    assert_eq!(
+        theirs
+            .iter()
+            .map(|node| node.key.clone())
+            .collect::<Vec<_>>(),
+        [key(23)]
+    );
+    chain.submit(as_key(21), PROGRAM, &Op::Leave).unwrap();
+    let (left, _) = page(PLACER, None);
+    assert_eq!(
+        left.iter().map(|node| node.key.clone()).collect::<Vec<_>>(),
+        [key(22)]
+    );
+}
+
+#[test]
+fn its_owner_places_on_a_listed_node_and_grants_are_kept_sorted_once() {
+    let chain = placed_chain();
+    let unlisted = place_on(&chain, 20, 30).unwrap_err();
+    assert_eq!(unlisted.code, code::NOT_FOUND);
+    registered(&chain, 20);
+    chain.at(9, 0);
+    place_on(&chain, 20, 30).unwrap();
+    let (placed, next) = placements_on(&chain, 20, None, 10);
+    assert_eq!(next, None);
+    assert_eq!(
+        placed,
+        [Placement {
+            id: 0,
+            node: key(20),
+            program: "compute".into(),
+            code: abi::BlobId::Sha256([9; 32]),
+            grants: vec![Capability::Process, Capability::Submit],
+            folder: None,
+            by: PLACER,
+            since: 9,
+        }]
+    );
+    let Reply::Placement(one) = chain.query(PROGRAM, &Query::Placement { id: 0 }).unwrap() else {
+        panic!("Placement answers Placement");
+    };
+    assert_eq!(one.as_ref(), placed.first());
+}
+
+#[test]
+fn only_a_nodes_owner_or_the_vote_places_on_it() {
+    let chain = placed_chain();
+    registered(&chain, 20);
+    let by_a_stranger = place_on(&chain, 20, 31).unwrap_err();
+    assert_eq!(by_a_stranger.code, code::UNAUTHORIZED);
+    let by_the_node_itself = place_on(&chain, 20, 20).unwrap_err();
+    assert_eq!(by_the_node_itself.code, code::UNAUTHORIZED);
+    chain.register(valset::PROGRAM, 50);
+    let voted = Op::Place {
+        node: key(20),
+        program: "compute".into(),
+        code: abi::BlobId::Sha256([9; 32]),
+        grants: vec![],
+        folder: Some("/srv/compute".into()),
+    };
+    enacted(&chain, &voted).unwrap();
+    asking(&chain, 20, STRANGER);
+    let still_placed = claimed(&chain, 20, STRANGER).unwrap_err();
+    assert_eq!(still_placed.code, code::WRONG_STATE);
+    let [voted] = placements_on(&chain, 20, None, 10).0.try_into().unwrap();
+    chain
+        .submit(as_key(20), PROGRAM, &Op::Unplace { id: voted.id })
+        .unwrap();
+    claimed(&chain, 20, STRANGER).unwrap();
+    place_on(&chain, 20, 31).unwrap();
+    let [placed] = placements_on(&chain, 20, None, 10).0.try_into().unwrap();
+    assert_eq!((placed.id, placed.by), (1, STRANGER));
+}
+
+#[test]
+fn a_register_only_asks_and_the_asked_accounts_claim_binds_the_node() {
+    let chain = placed_chain();
+    chain.at(3, 0);
+    asking(&chain, 20, PLACER);
+    let asked = Node {
+        key: key(20),
+        owner: None,
+        asks: Some(PLACER),
+        since: 3,
+    };
+    assert_eq!(listed(&chain, 20), Some(asked));
+    let unclaimed = place_on(&chain, 20, 30).unwrap_err();
+    assert_eq!(unclaimed.code, code::UNAUTHORIZED);
+    let by_another = claimed(&chain, 20, STRANGER).unwrap_err();
+    assert_eq!(by_another.code, code::UNAUTHORIZED);
+    claimed(&chain, 20, PLACER).unwrap();
+    place_on(&chain, 20, 30).unwrap();
+    let owned = Node {
+        key: key(20),
+        owner: Some(PLACER),
+        asks: None,
+        since: 3,
+    };
+    assert_eq!(listed(&chain, 20), Some(owned));
+    let again = claimed(&chain, 20, PLACER).unwrap_err();
+    assert_eq!(
+        again.code,
+        code::UNAUTHORIZED,
+        "a claim answers one Register"
+    );
+}
+
+#[test]
+fn a_node_asking_another_owner_keeps_its_owner_and_placements_until_that_owner_claims_it() {
+    let chain = placed_chain();
+    owned_by(&chain, 20, PLACER);
+    place_on(&chain, 20, 30).unwrap();
+    asking(&chain, 20, STRANGER);
+    let owner = listed(&chain, 20).and_then(|node| node.owner);
+    assert_eq!(owner, Some(PLACER), "a Register alone binds no one");
+    let by_the_asked = place_on(&chain, 20, 31).unwrap_err();
+    assert_eq!(by_the_asked.code, code::UNAUTHORIZED);
+    let over_placements = claimed(&chain, 20, STRANGER).unwrap_err();
+    assert_eq!(over_placements.code, code::WRONG_STATE);
+    assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 1);
+    chain
+        .submit(as_key(20), PROGRAM, &Op::Unplace { id: 0 })
+        .unwrap();
+    claimed(&chain, 20, STRANGER).unwrap();
+    let nodes_of = |owner: u64| match chain
+        .query(
+            PROGRAM,
+            &Query::NodesOf {
+                owner,
+                after: None,
+                limit: None,
+            },
+        )
+        .unwrap()
+    {
+        Reply::Nodes { nodes, .. } => nodes.len(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((nodes_of(PLACER), nodes_of(STRANGER)), (0, 1));
+}
+
+#[test]
+fn a_second_place_of_a_program_on_a_node_replaces_the_first_under_a_new_id() {
+    let chain = placed_chain();
+    registered(&chain, 20);
+    place_on(&chain, 20, 30).unwrap();
+    place_as(&chain, 20, 30, "model").unwrap();
+    place_on(&chain, 20, 30).unwrap();
+    let ids = |chain: &MockChain| -> Vec<PlacementId> {
+        let placed = placements_on(chain, 20, None, 10).0;
+        placed.iter().map(|placed| placed.id).collect()
+    };
+    assert_eq!(ids(&chain), [1, 2]);
+    let Reply::Placement(replaced) = chain.query(PROGRAM, &Query::Placement { id: 0 }).unwrap()
+    else {
+        panic!("Placement answers Placement");
+    };
+    assert_eq!(replaced, None);
+    chain
+        .submit(as_key(30), PROGRAM, &Op::Unplace { id: 2 })
+        .unwrap();
+    place_on(&chain, 20, 30).unwrap();
+    assert_eq!(ids(&chain), [1, 3]);
+}
+
+#[test]
+fn placements_page_by_id_on_their_node_alone() {
+    let chain = placed_chain();
+    registered(&chain, 20);
+    registered(&chain, 21);
+    for (node, program) in [(20, "a"), (21, "b"), (20, "c"), (20, "d")] {
+        place_as(&chain, node, 30, program).unwrap();
+    }
+    let (first, next) = placements_on(&chain, 20, None, 2);
+    let ids: Vec<PlacementId> = first.iter().map(|placed| placed.id).collect();
+    assert_eq!(ids, [0, 2]);
+    assert_eq!(next, Some(2));
+    let (rest, end) = placements_on(&chain, 20, next, 2);
+    assert_eq!(rest.iter().map(|placed| placed.id).collect::<Vec<_>>(), [3]);
+    assert_eq!(end, None);
+    assert_eq!(placements_on(&chain, 21, None, 10).0.len(), 1);
+}
+
+#[test]
+fn a_placement_is_taken_away_by_its_placer_its_node_or_the_vote_alone() {
+    let chain = placed_chain();
+    registered(&chain, 20);
+    for program in ["a", "b", "c"] {
+        place_as(&chain, 20, 30, program).unwrap();
+    }
+    let by_a_stranger = chain.submit(as_key(31), PROGRAM, &Op::Unplace { id: 0 });
+    assert_eq!(by_a_stranger.unwrap_err().code, code::UNAUTHORIZED);
+    chain
+        .submit(as_key(30), PROGRAM, &Op::Unplace { id: 0 })
+        .unwrap();
+    chain
+        .submit(as_key(20), PROGRAM, &Op::Unplace { id: 1 })
+        .unwrap();
+    enacted(&chain, &Op::Unplace { id: 2 }).unwrap();
+    assert!(placements_on(&chain, 20, None, 10).0.is_empty());
+    let gone = chain.submit(as_key(30), PROGRAM, &Op::Unplace { id: 0 });
+    assert_eq!(gone.unwrap_err().code, code::NOT_FOUND);
+}
+
+#[test]
+fn a_node_leaves_only_once_nothing_is_placed_on_it() {
+    let chain = placed_chain();
+    registered(&chain, 20);
+    place_on(&chain, 20, 30).unwrap();
+    let still_placed = chain.submit(as_key(20), PROGRAM, &Op::Leave);
+    assert_eq!(still_placed.unwrap_err().code, code::INVALID_INPUT);
+    chain
+        .submit(as_key(20), PROGRAM, &Op::Unplace { id: 0 })
+        .unwrap();
+    chain.submit(as_key(20), PROGRAM, &Op::Leave).unwrap();
+    let Reply::Node(gone) = chain.query(PROGRAM, &Query::Node { key: key(20) }).unwrap() else {
+        panic!("Node answers Node");
+    };
+    assert_eq!(gone, None);
+}
+
+#[test]
+fn a_program_changes_the_lanes_named_under_it_and_no_other() {
+    let chain = chain();
+    let huddle = Origin::Program("huddle".into());
+    chain
+        .submit(huddle.clone(), PROGRAM, &open("huddle/live", Class::Client))
+        .unwrap();
+    let set = Op::Set {
+        name: "huddle/live".into(),
+        cap: Class::Member,
+        enabled: false,
+    };
+    chain.submit(huddle.clone(), PROGRAM, &set).unwrap();
+    for foreign in ["blobs", "huddlex/live", "chat/live"] {
+        let refused = chain
+            .submit(huddle.clone(), PROGRAM, &open(foreign, Class::Client))
+            .unwrap_err();
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{foreign}");
+    }
+    let close = Op::Close {
+        name: "huddle/live".into(),
+    };
+    chain.submit(huddle, PROGRAM, &close).unwrap();
+    assert_eq!(lanes(&chain), founded());
 }

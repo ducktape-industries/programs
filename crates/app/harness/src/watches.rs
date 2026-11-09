@@ -2,12 +2,15 @@
 //! is answered at once, harness's own scheduled run (`Op::Watch`) sends the stream's request at a
 //! heartbeat it measures, each event is `Op::Heard`, and the conversation hears each note and the end.
 use ::program::{Cause, Ctx, Error, ExecCtx, HashKind, unauthorized};
-use abi::role::egress::{self, DEFAULT_WAIT, Event, http};
+use abi::role::egress::{self, DEFAULT_WAIT, http};
+use model::Event;
 use serde_json::{Value, json};
 
 use crate::bookings::tell;
 use crate::calls::refusal;
-use crate::state::{CLOCK, Clock, HEARTBEATS, Heartbeat, Tick, WATCH_COUNT, WATCHES, Watching};
+use crate::state::{
+    CLOCK, Clock, HEARTBEATS, Heartbeat, Streamed, Tick, WATCH_COUNT, WATCHES, Watching,
+};
 use crate::turns::bound;
 use crate::{Op, PART, ThreadRow, heard_as, tools};
 
@@ -56,7 +59,7 @@ pub(crate) async fn open(
     thread: &ThreadRow,
     call: &str,
     tool: &str,
-    request: egress::Request,
+    request: Streamed,
     about: String,
 ) -> Result<Value, Error> {
     let watch = WATCH_COUNT.get(ctx)?.unwrap_or(0) + 1;
@@ -86,7 +89,7 @@ pub(crate) async fn open_paced(
     thread: &ThreadRow,
     call: &str,
     tool: &str,
-    request: egress::Request,
+    request: Streamed,
     body: Option<String>,
     about: String,
 ) -> Result<Value, Error> {
@@ -101,11 +104,7 @@ pub(crate) async fn open_paced(
     Ok(opened)
 }
 
-fn paced(
-    ctx: &ExecCtx,
-    row: &Watching,
-    beat: &Heartbeat,
-) -> Result<Option<egress::Request>, String> {
+fn paced(ctx: &ExecCtx, row: &Watching, beat: &Heartbeat) -> Result<Option<Streamed>, String> {
     let opened = Tick {
         height: beat.height,
         time: beat.time,
@@ -113,8 +112,27 @@ fn paced(
     let Some(every) = alive_every(ctx, opened)? else {
         return Ok(None);
     };
-    let egress::Request::Http { service, head, .. } = &row.request else {
-        return Err("a paced stream is an HTTP request".to_owned());
+    let (service, head) = match &row.request {
+        Streamed::Workspace { node, call } => {
+            let call = workspace::Call {
+                every: Some(every),
+                ..call.clone()
+            };
+            let node = node.clone();
+            return Ok(Some(Streamed::Workspace { node, call }));
+        }
+        Streamed::Compute {
+            body, want, keep, ..
+        } => {
+            return Ok(Some(Streamed::Compute {
+                body: body.clone(),
+                want: want.clone(),
+                keep: keep.clone(),
+                every: Some(every),
+            }));
+        }
+        Streamed::Egress(egress::Request::Http { service, head, .. }) => (service, head),
+        Streamed::Egress(_) => return Err("a paced stream is an HTTP request".to_owned()),
     };
     let mut head = head.clone();
     head.headers.push(("every".to_owned(), every.to_string()));
@@ -126,11 +144,54 @@ fn paced(
         }
         None => Vec::new(),
     };
-    Ok(Some(egress::Request::Http {
+    Ok(Some(Streamed::Egress(egress::Request::Http {
         service: service.clone(),
         head,
         body,
-    }))
+    })))
+}
+
+fn streamed_op(ctx: &ExecCtx, request: &Streamed, watch: u64) -> Result<(String, Vec<u8>), Error> {
+    let deliver = heard_as(watch);
+    match request {
+        Streamed::Egress(request) => {
+            let op = egress::Op::Request {
+                request: request.clone(),
+                delivery: egress::Delivery::Events { deliver },
+                wait: None,
+            };
+            Ok((bound(ctx)?, abi::encode(&op)))
+        }
+        Streamed::Workspace { node, call } => {
+            let op = workspace::Op::Call {
+                node: node.clone(),
+                call: call.clone(),
+                delivery: workspace::Delivery::Events { deliver },
+                wait: None,
+            };
+            Ok((workspace::PROGRAM.to_owned(), abi::encode(&op)))
+        }
+        Streamed::Compute {
+            body,
+            want,
+            keep,
+            every,
+        } => {
+            let every = every.ok_or_else(|| {
+                ::program::invalid("a compute run opens paced, with the beat its watch keeps")
+            })?;
+            let op = compute::Op::Run {
+                body: body.clone(),
+                want: want.clone(),
+                every: every.saturating_mul(1000),
+                keep: keep.clone(),
+                deliver,
+                wait: None,
+                unclaimed: None,
+            };
+            Ok((compute::PROGRAM.to_owned(), abi::encode(&op)))
+        }
+    }
 }
 
 pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
@@ -180,26 +241,13 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
             }
         }
     };
-    let op = egress::Op::Request {
-        request: row.request.clone(),
-        delivery: egress::Delivery::Events {
-            deliver: heard_as(watch),
-        },
-        wait: None,
-    };
+    let (target, op) = streamed_op(&ctx, &row.request, watch)?;
     crate::resume::listening(&ctx, row.thread, watch).await;
     let started = ctx.env().time;
-    let answered = ctx
-        .call_raw_as(row.agent, bound(&ctx)?, abi::encode(&op))
-        .await;
-    crate::usage::egress::called(
-        &ctx,
-        row.thread,
-        &row.call,
-        &row.request,
-        started,
-        &answered,
-    )?;
+    let answered = ctx.call_raw_as(row.agent, target, op).await;
+    if let Streamed::Egress(request) = &row.request {
+        crate::usage::egress::called(&ctx, row.thread, &row.call, request, started, &answered)?;
+    }
     crate::resume::unlistened(&ctx, row.thread, watch);
     if !WATCHES.has(&ctx, &watch) {
         return Ok(());
@@ -222,7 +270,7 @@ async fn next_block(ctx: &Ctx, thread: u64, watch: u64) -> Result<(), Error> {
 pub(crate) fn lost(row: &Watching) -> String {
     format!(
         "this is not its result: what it ran may still be running on {}, so check there before running it again",
-        row.request.service()
+        row.request.place()
     )
 }
 
@@ -253,19 +301,23 @@ fn unheard(answered: Result<Vec<u8>, Error>, lost: &str) -> String {
 }
 
 pub(crate) async fn heard(ctx: &Ctx, watch: u64, event: Event) -> Result<(), Error> {
-    let egress = bound(ctx)?;
-    let from_egress = ctx
-        .env()
-        .sending_program()
-        .is_ok_and(|program| program == egress);
-    if !from_egress {
-        return Err(unauthorized(
-            "only the program bound to the egress role hands a watch its events",
-        ));
-    }
     let Some(row) = WATCHES.get(ctx, &watch)? else {
         return Ok(());
     };
+    let streams = match &row.request {
+        Streamed::Egress(_) => bound(ctx)?,
+        Streamed::Workspace { .. } => workspace::PROGRAM.to_owned(),
+        Streamed::Compute { .. } => compute::PROGRAM.to_owned(),
+    };
+    let from_it = ctx
+        .env()
+        .sending_program()
+        .is_ok_and(|program| program == streams);
+    if !from_it {
+        return Err(unauthorized(format!(
+            "only {streams}, which this watch streams from, hands it its events"
+        )));
+    }
     crate::resume::stream_moved(ctx, row.thread, watch)?;
     if let Some(said) = tools::file::noted(&event.data) {
         let text = format!(

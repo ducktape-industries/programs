@@ -142,8 +142,8 @@ fn read_of(chain: &MockChain, thread: u64) -> (BlobId, u64, u64) {
         .expect("the grep's result is a read")
 }
 
-fn sends(row: &RequestRow, blob: &BlobId) -> bool {
-    row.request.parts().iter().any(|part| part == blob)
+fn sends(row: &Called, blob: &BlobId) -> bool {
+    row.parts().iter().any(|part| part == blob)
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn a_read_result_a_request_is_too_large_with_is_left_out_as_a_note_and_its_blob_
     let (refused, _) = open_request(chain);
     assert!(sends(&refused, &blob));
     chain.at(5, 0);
-    answer(chain, refused.id, Answer::Output(too_large()));
+    answer(chain, &refused, Answer::Output(too_large()));
     let (asked, _) = open_request(chain);
     assert!(
         !sends(&asked, &blob),
@@ -407,7 +407,7 @@ fn a_receipted_read_arrives_as_blob_backed_new_input_not_a_second_tool_result() 
     chain.at(6, 0);
     chain.ready_read(ticket).unwrap();
     assert_eq!(
-        assigned(chain, SERVICE).len(),
+        called(chain).len(),
         1,
         "a read arriving while idle starts the next ask without a settle window"
     );

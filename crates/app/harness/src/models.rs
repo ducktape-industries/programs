@@ -2,7 +2,7 @@
 //! the first service of the route that answers it, and kept per provider, replacing the list asked
 //! before.
 use ::program::{Ctx, Error, QueryCtx, not_found, wrong_state};
-use abi::role::egress::{self, http};
+use abi::role::egress::http;
 use model_wire::{LISTED, Offered};
 use store::{PageRequest, PageResponse};
 
@@ -44,25 +44,19 @@ pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
 }
 
 async fn asked(ctx: &Ctx, service: &str) -> Result<Vec<Offered>, String> {
-    let request = egress::Op::Request {
-        request: egress::Request::Http {
-            service: service.to_owned(),
-            head: http::Head {
-                method: http::Method::Get,
-                target: LISTED.to_owned(),
-                headers: Vec::new(),
-            },
-            body: Vec::new(),
+    let request = model::Op::Request {
+        provider: service.to_owned(),
+        prefer: None,
+        head: http::Head {
+            method: http::Method::Get,
+            target: LISTED.to_owned(),
+            headers: Vec::new(),
         },
-        delivery: egress::Delivery::Whole,
+        body: Vec::new(),
+        delivery: model::Delivery::Whole,
         wait: None,
     };
-    let env = ctx.env();
-    let role = env
-        .role(abi::role::EGRESS)
-        .map_err(|error| error.to_string())?
-        .clone();
-    let answer = ctx.call_raw(role, abi::encode(&request)).await;
+    let answer = ctx.call_raw(model::PROGRAM, abi::encode(&request)).await;
     let answer = answer.map_err(|error| error.to_string())?;
     let response: http::Response = abi::decode(&answer).map_err(|error| error.to_string())?;
     if response.status != 200 {
