@@ -48,6 +48,7 @@ link.pane None String -> ()
 link.press None String -> Pressed
 link.read None LinkAsk -> LinkContent
 link.window None String -> ()
+link.write None LinkPut -> LinkWritten
 live.publish None LivePublish -> Publishing
 live.send None LiveSend -> ()
 live.subscribe None LiveSubscribe -> LiveItem
@@ -181,6 +182,8 @@ HttpCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u
 Invite = Struct { fields: NamedFields([("invite", "String"), ("notes", "Vec<Error>")]) }
 LinkAsk = Struct { fields: NamedFields([("link", "String"), ("offset", "u64"), ("limit", "u64")]) }
 LinkContent = Struct { fields: NamedFields([("status", "u16"), ("content_type", "Option<String>"), ("total", "Option<u64>"), ("body", "Vec<u8>"), ("next", "Option<u64>")]) }
+LinkPut = Struct { fields: NamedFields([("link", "String"), ("body", "Vec<u8>")]) }
+LinkWritten = Struct { fields: NamedFields([("status", "u16")]) }
 LiveAnnounce = Struct { fields: NamedFields([("name", "String"), ("by", "u64"), ("mode", "LiveMode"), ("up", "bool")]) }
 LiveItem = Enum { tag_width: 1, variants: [(0, "Waiting", "LiveItem__Waiting"), (1, "Opened", "LiveItem__Opened"), (2, "Object", "LiveItem__Object"), (3, "GroupEnd", "LiveItem__GroupEnd")] }
 LiveItem__GroupEnd = Struct { fields: NamedFields([("group", "u64"), ("complete", "bool")]) }

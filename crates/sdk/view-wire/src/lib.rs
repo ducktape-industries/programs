@@ -71,7 +71,7 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 35: `op.model_accounts`. Level 36: the one way a node's pan drags.
 // Level 37: `op.model_seal` in `op.model_accounts`' place. Level 38: `voice.seal`
 // and `voice.accept`, a call's offer and answer sealed.
-pub const WIRE_LEVEL: u32 = 38;
+pub const WIRE_LEVEL: u32 = 39;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

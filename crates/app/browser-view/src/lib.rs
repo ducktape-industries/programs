@@ -143,6 +143,7 @@ impl View for Browser {
         Capability::Store,
         Capability::Program,
         Capability::Op,
+        Capability::Link,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 

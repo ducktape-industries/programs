@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 view = { path = "../../sdk/view" }
 serde.workspace = true
 borsh.workspace = true
-# the sync between this account's devices: its sealed file in files, the folder's guard in
+# the sync between this account's devices: its devices file in files, the folder's guard in
 # ownership, the account's name in identity, and the seals
 files = { path = "../files" }
 ownership = { path = "../../system/ownership" }
