@@ -7,7 +7,7 @@
   const held = new Set(), sources = new Map();
   const padButtons = [...document.querySelectorAll('#walkpad [data-direction]')];
   const reconnect = document.querySelector('#reconnect');
-  const NO_VIEW = 'No Town view connection. This page alone is a visual preview; walking and chief conversation need the app’s Rust bridge.';
+  const NO_VIEW = 'No Town view connection. This page alone is a visual preview; walking and conversations need the app’s Rust bridge.';
   const status = document.querySelector('#status');
   const dialogue = document.querySelector('#dialogue');
   const choices = document.querySelector('#choices');
@@ -77,7 +77,8 @@
       let next;
       try { next = JSON.parse(event.data); } catch { return; }
       if (next.kind !== 'scene' || next.version !== 1 || typeof next.scope !== 'string'
-          || !Array.isArray(next.players) || next.players.length > 256) return;
+          || !Array.isArray(next.players) || next.players.length > 256
+          || !Array.isArray(next.residents) || next.residents.length > 256) return;
       if (state?.scope !== next.scope || !next.ready) clearHeld();
       state = next;
       hostReady = true;
@@ -86,8 +87,8 @@
       document.body.classList.toggle('touch-controls', Boolean(state.touch));
       reconnect.hidden = state.ready || !state.retry;
       reconnect.textContent = 'Reconnect to Town';
-      document.querySelector('#controls-help').textContent = state.touch ? 'Hold a direction · tap Talk near chief' : 'WASD / arrows · E talk · Esc dismiss';
-      status.textContent = state.ready ? (state.touch ? 'Hold a direction to walk · approach chief' : 'WASD / arrows to walk · approach chief') : state.status;
+      document.querySelector('#controls-help').textContent = state.touch ? 'Hold a direction · tap Talk near an agent' : 'WASD / arrows · E talk · Esc dismiss';
+      status.textContent = state.ready ? (state.touch ? 'Hold a direction to walk · approach an agent' : 'WASD / arrows to walk · approach an agent') : state.status;
       scene?.project(state);
       drawDialogue();
     };
@@ -106,7 +107,7 @@
     if (!d) return;
     document.querySelector('#speaker').textContent = d.name;
     document.querySelector('#speech').textContent = d.text;
-    document.querySelector('#portrait').style.backgroundImage = `url(${art.chief})`;
+    document.querySelector('#portrait').style.backgroundImage = `url(${art.resident})`;
     for (const [index, choice] of d.choices.entries()) {
       const button = document.createElement('button');
       button.textContent = index === 0 ? `${choice.label}  [E]` : choice.label;
@@ -169,7 +170,7 @@
       this.cache.tilemap.add('village', {format: Phaser.Tilemaps.Formats.TILED_JSON, data: art.map});
       for (const tiles of art.tilesets) this.load.image(tiles.name, tiles.image);
       this.load.spritesheet('walker', art.walker, {frameWidth: 16, frameHeight: 16});
-      this.load.spritesheet('chief', art.chief, {frameWidth: 16, frameHeight: 16});
+      this.load.spritesheet('resident', art.resident, {frameWidth: 16, frameHeight: 16});
     }
     create() {
       const map = this.make.tilemap({key: 'village'});
@@ -186,9 +187,7 @@
       this.cameras.main.setBounds(0, 0, 1920, 1280).setRoundPixels(true);
       this.cameras.main.centerOn(960, 640);
       this.actors = new Map();
-      this.chief = this.add.sprite(0, 0, 'chief', 0).setOrigin(0.5, 1).setScale(scale).setVisible(false);
-      this.chiefName = this.add.text(0, 0, '', {fontFamily: 'system-ui', fontSize: '13px', color: '#fff6de',
-        backgroundColor: '#25342edb', padding: {x: 9, y: 4}}).setOrigin(0.5, 1).setVisible(false);
+      this.residents = new Map();
       scene = this;
       if (state) this.project(state);
     }
@@ -213,12 +212,26 @@
       for (const [id, actor] of this.actors) {
         if (!live.has(id)) { actor.destroy(); this.actors.delete(id); }
       }
-      this.chief.setVisible(Boolean(packet.chief));
-      this.chiefName.setVisible(Boolean(packet.chief));
-      if (packet.chief) {
-        const c = packet.chief;
-        this.chief.setPosition(c.x, c.y).setDepth(c.y);
-        this.chiefName.setPosition(c.x, c.y - 66).setText(c.name).setDepth(c.y + 0.1);
+      // Every resident Rust projects; Rust alone decides who is near and answers.
+      const placed = new Set();
+      for (const r of packet.residents) {
+        if (typeof r.id !== 'string' || typeof r.name !== 'string'
+            || !Number.isFinite(r.x) || !Number.isFinite(r.y)) continue;
+        placed.add(r.id);
+        let figure = this.residents.get(r.id);
+        if (!figure) {
+          figure = {
+            sprite: this.add.sprite(0, 0, 'resident', 0).setOrigin(0.5, 1).setScale(4),
+            label: this.add.text(0, 0, '', {fontFamily: 'system-ui', fontSize: '13px', color: '#fff6de',
+              backgroundColor: '#25342edb', padding: {x: 9, y: 4}}).setOrigin(0.5, 1),
+          };
+          this.residents.set(r.id, figure);
+        }
+        figure.sprite.setPosition(r.x, r.y).setDepth(r.y);
+        figure.label.setPosition(r.x, r.y - 66).setText(r.name).setDepth(r.y + 0.1);
+      }
+      for (const [id, figure] of this.residents) {
+        if (!placed.has(id)) { figure.sprite.destroy(); figure.label.destroy(); this.residents.delete(id); }
       }
     }
   }

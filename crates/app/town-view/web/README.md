@@ -1,8 +1,8 @@
 # Town page
 
 Phaser renders Rust poses and sends scoped intents. It does not own movement,
-time, identity, or navigation authority. The first slice paints one chief;
-the authenticated roster handle identifies that agent, not a fixed account ID.
+time, identity, or navigation authority. It paints every resident
+Rust projects; Rust decides which one is near and receives a choice.
 
 The crate's normal Cargo build requires Python 3. `build.rs` runs `web/build.py`
 offline from the checked-in map, art, game code and pinned Phaser distribution.

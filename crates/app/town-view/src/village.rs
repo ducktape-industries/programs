@@ -181,20 +181,6 @@ mod tests {
         assert_eq!(near.selected(), Some(&Key::Agent(17)));
     }
     #[test]
-    fn a_family_stays_dismissed_until_leaving_every_painted_member() {
-        let mut near = Proximity::default();
-        let targets = [agent(17, 0, 0), agent(17, 200, 0)];
-        near.update(Some(Point::new(0, 0)), &targets);
-        near.dismiss();
-        for x in [100, 200, 300, 344] {
-            near.update(Some(Point::new(x, 0)), &targets);
-            assert_eq!(near.selected(), None);
-        }
-        near.update(Some(Point::new(345, 0)), &targets);
-        near.update(Some(Point::new(300, 0)), &targets);
-        assert_eq!(near.selected(), Some(&Key::Agent(17)));
-    }
-    #[test]
     fn dismiss_does_not_suppress_other_targets() {
         let mut near = Proximity::default();
         near.update(Some(Point::new(0, 0)), &[agent(17, 0, 0)]);

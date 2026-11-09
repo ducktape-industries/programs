@@ -8,8 +8,6 @@ use view::prelude::*;
 pub(crate) const SOCKET: &str = "wss://town.ducktape.invalid/presentation/v1";
 // Before wire 26 a socket event decodes with Some(0), not a usable input clock.
 const SOCKET_CLOCK_LEVEL: u32 = 26;
-// The first slice follows the authenticated agent handle `chief`, never a
-// duckpond account number transplanted into another network.
 
 #[derive(Default)]
 pub(crate) struct Bridge {
@@ -21,6 +19,8 @@ pub(crate) struct Bridge {
     ready: bool,
     sent: String,
     menu: Vec<(String, Talk)>,
+    /// The resident the menu was made for; a choice goes to it alone.
+    menu_key: Option<Key>,
     menu_scope: String,
     menu_generation: u64,
 }
@@ -73,7 +73,8 @@ struct Actor {
     moving: bool,
 }
 #[derive(Serialize)]
-struct Chief {
+struct Figure {
+    id: String,
     x: i32,
     y: i32,
     name: String,
@@ -101,7 +102,7 @@ struct Scene {
     me: Option<String>,
     world: [u32; 2],
     players: Vec<Actor>,
-    chief: Option<Chief>,
+    residents: Vec<Figure>,
     dialogue: Option<Dialogue>,
 }
 
@@ -140,22 +141,30 @@ impl Town {
     fn phaser_scene(&mut self) -> Scene {
         let scope = self.phaser_scope();
         let ready = self.phaser_ready();
-        let resident =
-            self.runtime.residents.iter().find(|r| {
-                r.is_chief() && !r.offsets.is_empty() && !self.resident_is_walking(&r.key)
-            });
-        let chief = resident.map(|r| Chief {
-            x: r.feet.x,
-            y: r.feet.y,
-            name: r.name.clone(),
-        });
-        let chief_account = resident.map(|r| match &r.key {
-            Key::Agent(a) => *a,
-        });
-        let nearby =
-            ready && resident.is_some_and(|r| self.runtime.proximity.selected() == Some(&r.key));
-        let menu = resident
-            .filter(|_| nearby)
+        let painted = self
+            .runtime
+            .residents
+            .iter()
+            .filter(|r| !self.resident_is_walking(&r.key))
+            .collect::<Vec<_>>();
+        let residents = painted
+            .iter()
+            .map(|r| Figure {
+                id: match &r.key {
+                    Key::Agent(a) => a.to_string(),
+                },
+                x: r.feet.x,
+                y: r.feet.y,
+                name: r.name.clone(),
+            })
+            .collect();
+        // Proximity picks who answers, never roster order or a name.
+        let selected = ready
+            .then(|| self.runtime.proximity.selected())
+            .flatten()
+            .and_then(|key| painted.iter().find(|r| &r.key == key))
+            .copied();
+        let menu = selected
             .map(|r| {
                 r.actions
                     .iter()
@@ -168,22 +177,29 @@ impl Town {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let menu_key = selected.map(|r| r.key.clone());
+        // Owner-authored text only; this is never presented as a live reply.
+        let text = selected.map(|r| {
+            let Key::Agent(account) = &r.key;
+            self.runtime
+                .resident_metadata
+                .metadata(*account)
+                .and_then(|m| m.greeting.clone())
+                .unwrap_or_else(|| format!("Open your conversation with {}.", r.name))
+        });
         let bridge = &mut self.runtime.phaser;
-        if bridge.menu_scope != scope || bridge.menu != menu {
+        if bridge.menu_scope != scope || bridge.menu != menu || bridge.menu_key != menu_key {
             bridge.menu_generation = bridge
                 .menu_generation
                 .checked_add(1)
                 .expect("menu generation exhausted");
             bridge.menu_scope = scope.clone();
             bridge.menu = menu;
+            bridge.menu_key = menu_key;
         }
-        let dialogue = resident.filter(|_| nearby).map(|r| Dialogue {
+        let dialogue = selected.zip(text).map(|(r, text)| Dialogue {
             name: r.name.clone(),
-            // Owner-authored text only; this is never presented as a live reply.
-            text: chief_account
-                .and_then(|account| self.runtime.resident_metadata.metadata(account))
-                .and_then(|m| m.greeting.clone())
-                .unwrap_or_else(|| "Open your conversation with chief.".into()),
+            text,
             choices: bridge
                 .menu
                 .iter()
@@ -234,7 +250,7 @@ impl Town {
                     moving: p.moving,
                 })
                 .collect(),
-            chief,
+            residents,
             dialogue,
         }
     }
@@ -340,19 +356,12 @@ impl Town {
                     .iter()
                     .enumerate()
                     .find(|(i, _)| action == format!("{}:{i}", bridge.menu_generation))
-                    .map(|(_, (_, action))| action.clone());
-                if let Some(action) = chosen {
+                    .map(|(_, (_, action))| action.clone())
+                    .zip(bridge.menu_key.clone());
+                if let Some((action, key)) = chosen {
                     // talk_to revalidates current scope, proximity and exact
                     // roster action, STOPs, then invokes the host LinkOpen.
-                    if let Some(key) = self
-                        .runtime
-                        .residents
-                        .iter()
-                        .find(|r| r.is_chief())
-                        .map(|r| r.key.clone())
-                    {
-                        self.talk_to(&key, &action, window, cx);
-                    }
+                    self.talk_to(&key, &action, window, cx);
                 }
             }
             Input::Dismiss { .. } => {
@@ -455,43 +464,43 @@ mod tests {
     }
 
     #[test]
-    fn chief_handle_selects_the_current_account_not_a_network_constant() {
+    fn proximity_not_roster_order_picks_who_answers_and_a_stale_choice_dies() {
         let (mut cx, town) = joined(26);
-        crate::tests::chief_nearby(&mut cx, &town);
-        cx.update(&town, |town, _, cx| {
-            let chief = &mut town.runtime.residents[0];
-            chief.key = Key::Agent(42);
-            chief.name = "chief · #42".into();
-            chief.actions = vec![("Talk".into(), Talk::Direct(42))];
-            town.refresh_proximity();
-            cx.notify();
+        crate::tests::residents_at(&mut cx, &town, &[(21, 960, 900), (42, 960, 700)]);
+        cx.update(&town, |town, _, _| {
+            let scene = town.phaser_scene();
+            let ids: Vec<_> = scene.residents.iter().map(|r| r.id.as_str()).collect();
+            assert_eq!(ids, ["21", "42"], "every resident is painted");
+            assert_eq!(scene.dialogue.unwrap().name, "agent · #42");
         });
-        cx.run_until_parked();
         let scope = town.read(Town::phaser_scope);
+        let stale = town.read(|town| format!("{}:0", town.runtime.phaser.menu_generation));
+        crate::tests::residents_at(&mut cx, &town, &[(21, 960, 700), (42, 960, 900)]);
+        page(
+            &mut cx,
+            serde_json::json!({"kind":"talk", "scope":scope, "action":stale}),
+            8_000,
+        );
+        assert!(
+            cx.host().requests::<LinkOpen>().is_empty(),
+            "a choice made for 42 cannot open 21"
+        );
         let action = town.read(|town| format!("{}:0", town.runtime.phaser.menu_generation));
         page(
             &mut cx,
             serde_json::json!({"kind":"talk", "scope":scope, "action":action}),
-            8_000,
+            9_000,
         );
         assert_eq!(
             cx.host().requests::<LinkOpen>(),
-            vec!["duck://duckpond-725bcad1/chat/dm-42-98".to_owned()]
+            vec!["duck://duckpond-725bcad1/chat/dm-21-98".to_owned()]
         );
-        cx.update(&town, |town, _, cx| {
-            town.runtime.residents[0].account_name = Some("another-agent".into());
-            town.refresh_proximity();
-            let scene = town.phaser_scene();
-            assert!(scene.chief.is_none());
-            assert!(scene.dialogue.is_none());
-            cx.notify();
-        });
     }
 
     #[test]
-    fn chief_page_choice_opens_own_conversation_only_while_current() {
+    fn page_choice_opens_own_conversation_only_while_current() {
         let (mut cx, town) = joined(26);
-        crate::tests::chief_nearby(&mut cx, &town);
+        crate::tests::residents_at(&mut cx, &town, &[(17, 960, 700)]);
         assert!(
             cx.host().requests::<LinkOpen>().is_empty(),
             "approach is not navigation"
@@ -535,11 +544,11 @@ mod tests {
     }
 
     #[test]
-    fn touch_uses_the_same_session_clock_and_chief_boundary() {
+    fn touch_uses_the_same_session_clock_and_resident_boundary() {
         let (mut cx, town) = joined(26);
         cx.simulate_touch(true);
         cx.run_until_parked();
-        crate::tests::chief_nearby(&mut cx, &town);
+        crate::tests::residents_at(&mut cx, &town, &[(17, 960, 700)]);
         cx.update(&town, |town, _, _| {
             let scene = town.phaser_scene();
             assert!(scene.ready && scene.touch);
@@ -662,12 +671,12 @@ mod tests {
         assert!(!walk_key("control-w"));
     }
     #[test]
-    fn projection_does_not_make_up_a_player_or_chief() {
+    fn projection_does_not_make_up_players_or_residents() {
         let mut town = Town::default();
         let scene = town.phaser_scene();
         assert!(!scene.ready);
         assert!(scene.players.is_empty());
-        assert!(scene.chief.is_none());
+        assert!(scene.residents.is_empty());
         assert!(scene.dialogue.is_none());
     }
 }

@@ -57,17 +57,18 @@ pub(super) fn prepare_host(host: &FakeHost) {
         })
     });
 }
-pub(super) fn chief_nearby(cx: &mut TestAppContext, town: &Entity<Town>) {
+/// Seat agents at chosen feet, as assemble_village seats the live roster.
+pub(super) fn residents_at(cx: &mut TestAppContext, town: &Entity<Town>, at: &[(u64, i32, i32)]) {
     cx.update(town, |this, _, cx| {
-        let feet = village::Point::new(960, 700);
-        this.runtime.residents = vec![village_ui::Resident {
-            key: village::Key::Agent(17),
-            feet,
-            name: "chief".into(),
-            account_name: Some("chief".into()),
-            actions: vec![("Talk".into(), navigation::Talk::Direct(17))],
-            offsets: vec![village::Point::new(0, 0)],
-        }];
+        this.runtime.residents = at
+            .iter()
+            .map(|&(account, x, y)| village_ui::Resident {
+                key: village::Key::Agent(account),
+                feet: village::Point::new(x, y),
+                name: format!("agent · #{account}"),
+                actions: vec![("Talk".into(), navigation::Talk::Direct(account))],
+            })
+            .collect();
         cx.notify();
     });
     cx.run_until_parked();

@@ -1,11 +1,11 @@
 //! Navigation is an explicit user action. These functions only construct a
-//! route; arriving near an NPC never creates a room or posts a message.
+//! route; arriving near a resident never creates a room or posts a message.
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Talk {
-    /// Personal conversation with a singleton or an explicitly chosen family.
+    /// The caller's own DM with this agent.
     Direct(u64),
-    /// Exact place of one open conversation, selected from a crowd's chooser.
+    /// Exact chat place of one of the agent's bound open conversations.
     Place(String),
 }
 

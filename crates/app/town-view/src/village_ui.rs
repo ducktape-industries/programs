@@ -11,20 +11,13 @@ pub(crate) struct Resident {
     pub key: Key,
     pub feet: Point,
     pub name: String,
-    /// Authenticated identity handle, separate from the display label.
-    pub account_name: Option<String>,
     pub actions: Vec<(String, Talk)>,
-    /// Presentation clone positions only; semantic count stays in detail.
-    pub offsets: Vec<Point>,
 }
 impl Resident {
-    pub fn is_chief(&self) -> bool {
-        self.account_name.as_deref() == Some("chief")
-    }
-    pub fn target(&self, offset: Point) -> Target {
+    pub fn target(&self) -> Target {
         Target {
             key: self.key.clone(),
-            feet: Point::new(self.feet.x + offset.x, self.feet.y + offset.y),
+            feet: self.feet,
         }
     }
 }
@@ -67,8 +60,8 @@ impl Town {
             .runtime
             .residents
             .iter()
-            .filter(|r| r.is_chief() && !self.resident_is_walking(&r.key))
-            .flat_map(|r| r.offsets.iter().map(|offset| r.target(*offset)))
+            .filter(|r| !self.resident_is_walking(&r.key))
+            .map(Resident::target)
             .collect::<Vec<_>>();
         self.runtime.proximity.update(feet, &targets);
     }

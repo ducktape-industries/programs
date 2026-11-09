@@ -1,6 +1,6 @@
 # Town: Phaser commons
 
-The playable slice is walking through the commons and approaching chief to open the current user's real conversation. Rust owns the model, session and prediction; Phaser draws the bundled map/stock sprites and forwards input. Custom appearance generation/persistence and resource objects are not part of this slice.
+The playable slice is walking through the commons and approaching any agent to open the current user's real conversation with it. Rust owns the model, session and prediction; Phaser draws the bundled map/stock sprites and forwards input. Custom appearance generation/persistence and resource objects are not part of this slice.
 
 ## Active interface
 
@@ -12,7 +12,7 @@ The shared town model and town-session-client controller remain authoritative. S
 
 Cargo runs web/build.py offline, deriving the framed artifact blob ID from the bundled source. The view embeds its current-network blob URL; supporting hosts verify the content hash once per page load. Publish that artifact on the target network before installing the view, as web/README.md describes. A standalone page explicitly reports that it is disconnected; it does not simulate a local player.
 
-Chief is found by the authenticated roster handle, not a network account constant. Resident metadata is read at a pinned files snapshot after identity, path, owner and owner-only guard checks. Its bounded plain-text greeting and deterministic placement are used; image descriptors are schema data only. No resident PNG is fetched or decoded. The scoped cache coalesces invalidations, bounds reads and rejects stale completions. The page uses bundled stock artwork, not approved owner appearance.
+Every placed, non-revoked agent of the verified roster is painted; proximity, not roster order or a name, picks who answers. A dialogue offers the DM and at most the three most recently active bound conversations. Resident metadata is read at a pinned files snapshot after identity, path, owner and owner-only guard checks. Its bounded plain-text greeting and deterministic placement are used; image descriptors are schema data only. No resident PNG is fetched or decoded. The scoped cache coalesces invalidations, bounds reads and rejects stale completions. The page uses bundled stock artwork, not approved owner appearance.
 
 ## Source checks
 

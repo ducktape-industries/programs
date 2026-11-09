@@ -15,7 +15,7 @@ assert hashlib.sha256(phaser).hexdigest() == 'e92ddef111ba42e92d316979c732311757
 world = json.loads((source / 'commons.tmj').read_text())
 assert (world['width'], world['height'], world['tilewidth'], world['tileheight']) == (30, 20, 16, 16)
 art = {'map': world, 'tilesets': [{'name': 'ground', 'image': image('ground.png', (352, 417))}],
-       'walker': image('walker.png', (64, 112)), 'chief': image('chief.png', (64, 112))}
+       'walker': image('walker.png', (64, 112)), 'resident': image('resident.png', (64, 112))}
 html = (source / 'index.html').read_text()
 html = html.replace('/* ART_JSON */', json.dumps(art, separators=(',', ':')).replace('<', '\\u003c'))
 html = html.replace('/* PHASER_JS */', phaser.decode().replace('</script', '<\\/script'))

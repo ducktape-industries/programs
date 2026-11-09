@@ -11,7 +11,6 @@ fn harness_affects_directory(key: &[u8]) -> bool {
             b"open-by-agent/",
             b"place/",
             b"bound/",
-            b"opener/",
             b"external-agent/",
         ]
         .iter()
@@ -376,7 +375,6 @@ mod invalidation_tests {
             b"open-by-agent/",
             b"place/",
             b"bound/",
-            b"opener/",
             b"external-agent/",
         ] {
             let mut key = prefix.to_vec();
