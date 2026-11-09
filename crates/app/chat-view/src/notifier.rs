@@ -80,6 +80,14 @@ pub(crate) struct Reader {
     asked: asks::Asked,
     at_screen: bool,
     in_app_since: Option<BTreeMap<String, u64>>,
+    begun: Option<BTreeMap<String, u64>>,
+}
+
+fn heads(rooms: &[ChannelInfo]) -> BTreeMap<String, u64> {
+    rooms
+        .iter()
+        .map(|info| (info.channel.id.clone(), info.head_seq))
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -482,6 +490,7 @@ impl Reader {
             whole: true,
             ..Self::default()
         };
+        self.begun = self.rooms.as_deref().map(|rooms| heads(rooms));
         if !self.session.connected || self.session.signer.is_empty() {
             return self.settle_badge(cx);
         }
@@ -508,6 +517,9 @@ impl Reader {
     ) {
         let archived = archived_since(self.rooms.as_deref(), &rooms);
         self.whole |= whole || self.rooms.is_none();
+        if self.begun.is_none() {
+            self.begun = Some(heads(&rooms));
+        }
         self.rooms = Some(rooms);
         self.dirty.extend(dirty);
         for (room, head) in archived {
@@ -693,15 +705,20 @@ impl Reader {
             let (room, head) = (info.channel.id.clone(), info.head_seq);
             seen.insert(room.clone());
             let kept = reads.get(&room).copied();
-            let was = match announced.get(&room) {
-                Some(&was) => was,
-                None => {
-                    let was = if first { head } else { 0 };
-                    announced.insert(room.clone(), was);
-                    self.unsaved = true;
-                    was
-                }
+            let held = announced.get(&room).copied();
+            let counted_from = match (held, first) {
+                (Some(was), _) => was,
+                (None, true) => head,
+                (None, false) => 0,
             };
+            let floor = (self.begun.as_ref())
+                .and_then(|begun| begun.get(&room).copied())
+                .unwrap_or(0);
+            let was = counted_from.max(floor);
+            if held != Some(was) {
+                announced.insert(room.clone(), was);
+                self.unsaved = true;
+            }
             let start = match kept {
                 Some(cursor) => {
                     since_moved |= since.remove(&room).is_some();
@@ -710,9 +727,9 @@ impl Reader {
                 None => match since.get(&room) {
                     Some(&start) => start,
                     None => {
-                        since.insert(room.clone(), was);
+                        since.insert(room.clone(), counted_from);
                         since_moved = true;
-                        was
+                        counted_from
                     }
                 },
             };

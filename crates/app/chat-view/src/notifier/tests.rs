@@ -485,7 +485,7 @@ fn a_mention_with_no_pane_open_is_one_notice_and_the_badge_until_read() {
 }
 
 #[test]
-fn what_came_while_closed_is_announced_once() {
+fn what_came_while_closed_stays_unread_and_only_what_comes_after_is_announced() {
     let world = World::default();
     world.keep("notified/0102", &BTreeMap::from([("general".into(), 1)]));
     world.keep(
@@ -511,21 +511,17 @@ fn what_came_while_closed_is_announced_once() {
 
     notifier.host().stream::<HostSession>().send(session());
     notifier.run_until_parked();
-    let mut posted: Vec<String> = posts(&notifier).into_iter().map(|post| post.link).collect();
-    posted.sort();
-    assert_eq!(
-        posted,
-        [
-            "duck://testnet-0a1b2c3d/chat/dm-7-8/1",
-            "duck://testnet-0a1b2c3d/chat/general/2"
-        ]
-    );
+    assert!(posts(&notifier).is_empty(), "{:?}", posts(&notifier));
     assert_eq!(meant(&mut notifier), 2);
+
+    world.post(&mut notifier, vec![mention("general", 4)]);
+    let posted: Vec<String> = posts(&notifier).into_iter().map(|post| post.link).collect();
+    assert_eq!(posted, ["duck://testnet-0a1b2c3d/chat/general/4"]);
 
     let mut relaunched = world.notifier();
     world.start(&mut relaunched);
-    assert!(posts(&relaunched).is_empty(), "announced once");
-    assert_eq!(meant(&mut relaunched), 2);
+    assert!(posts(&relaunched).is_empty(), "{:?}", posts(&relaunched));
+    assert_eq!(meant(&mut relaunched), 3);
 }
 
 #[test]
@@ -553,7 +549,7 @@ fn a_room_on_screen_gets_no_notice() {
 }
 
 #[test]
-fn a_catch_up_announces_every_room_once() {
+fn a_start_announces_no_room_from_before_it_and_tells_what_comes_after() {
     let world = World::default();
     let ids: Vec<String> = (0..20).map(|n| format!("c{n}")).collect();
     *world.rooms.borrow_mut() = ids.iter().map(|id| room(id, id, 1)).collect();
@@ -567,18 +563,12 @@ fn a_catch_up_announces_every_room_once() {
     );
     let mut notifier = world.notifier();
     world.start(&mut notifier);
-
-    let mut announced = 0;
-    for (key, value) in notifier.host().requests::<StoreSet>() {
-        if key != "notified/0102" {
-            continue;
-        }
-        let kept: BTreeMap<String, u64> = methods::decode(&value.unwrap()).unwrap();
-        announced = kept.values().filter(|seq| **seq == 1).count();
-    }
-    assert_eq!(announced, ids.len());
-    assert_eq!(posts(&notifier).len(), ids.len());
+    assert!(posts(&notifier).is_empty(), "{:?}", posts(&notifier));
     assert_eq!(meant(&mut notifier), ids.len() as i64);
+
+    world.post(&mut notifier, vec![mention("c0", 2)]);
+    let posted: Vec<String> = posts(&notifier).into_iter().map(|post| post.link).collect();
+    assert_eq!(posted, ["duck://testnet-0a1b2c3d/chat/c0/2"]);
 }
 
 fn titles(notifier: &TestNotifier<ChatNotices>) -> Vec<String> {
@@ -713,7 +703,7 @@ fn a_mention_waits_for_where_i_am_and_is_told_once_the_read_is_whole() {
 }
 
 #[test]
-fn a_read_whose_where_i_am_fails_leaves_a_followed_reply_to_the_next_run() {
+fn a_read_whose_where_i_am_fails_leaves_a_followed_reply_to_the_next_head() {
     let world = World::default();
     *world.rooms.borrow_mut() = vec![room("general", "General", 1)];
     (world.rows.borrow_mut()).push(row("general", 1, 7, said("ship it?", vec![])));
@@ -732,9 +722,12 @@ fn a_read_whose_where_i_am_fails_leaves_a_followed_reply_to_the_next_run() {
     assert!(posts(&notifier).is_empty(), "{:?}", titles(&notifier));
 
     world.refuse_followed.set(false);
+    world.post(&mut notifier, vec![row("general", 3, 8, say_hi())]);
+    assert_eq!(titles(&notifier), ["reviewer replied in a thread"]);
+
     let mut relaunched = world.notifier();
     world.start(&mut relaunched);
-    assert_eq!(titles(&relaunched), ["reviewer replied in a thread"]);
+    assert!(posts(&relaunched).is_empty(), "{:?}", titles(&relaunched));
 }
 
 #[test]
@@ -898,7 +891,7 @@ fn a_message_meant_for_no_one_here_reads_no_message() {
 }
 
 #[test]
-fn a_read_that_fails_leaves_its_notice_to_the_next_head_and_the_next_run() {
+fn a_read_that_fails_leaves_its_notice_to_the_next_head() {
     let world = World::default();
     *world.rooms.borrow_mut() = vec![room("general", "General", 0)];
     let mut notifier = world.notifier();
@@ -908,38 +901,33 @@ fn a_read_that_fails_leaves_its_notice_to_the_next_head_and_the_next_run() {
     assert!(posts(&notifier).is_empty(), "{:?}", posts(&notifier));
 
     world.refuse_messages.set(false);
-    let mut relaunched = world.notifier();
-    world.start(&mut relaunched);
-    assert_eq!(titles(&relaunched), ["reviewer mentioned you"]);
-
+    world.post(&mut notifier, vec![mention("general", 2)]);
     world.refuse_messages.set(true);
-    world.post(&mut relaunched, vec![mention("general", 2)]);
+    world.post(&mut notifier, vec![mention("general", 3)]);
     world.refuse_messages.set(false);
-    world.post(&mut relaunched, vec![mention("general", 3)]);
-    let links: Vec<String> = posts(&relaunched)
-        .into_iter()
-        .map(|post| post.link)
-        .collect();
+    world.post(&mut notifier, vec![mention("general", 4)]);
+    let links: Vec<String> = posts(&notifier).into_iter().map(|post| post.link).collect();
     assert_eq!(
         links,
         [
             "duck://testnet-0a1b2c3d/chat/general/1",
             "duck://testnet-0a1b2c3d/chat/general/2",
-            "duck://testnet-0a1b2c3d/chat/general/3"
+            "duck://testnet-0a1b2c3d/chat/general/3",
+            "duck://testnet-0a1b2c3d/chat/general/4"
         ]
     );
 }
 
 #[test]
-fn a_run_that_ends_while_it_reads_leaves_the_read_to_the_next_run() {
+fn a_reconnect_starts_from_the_present_and_leaves_the_cut_read_unread() {
     let world = World::default();
     world.keep("notified/0102", &BTreeMap::from([("general".into(), 0)]));
-    *world.rooms.borrow_mut() = vec![room("general", "General", 1)];
-    world.rows.borrow_mut().push(mention("general", 1));
+    *world.rooms.borrow_mut() = vec![room("general", "General", 0)];
     let mut notifier = world.notifier();
     let host = notifier.host();
-    host.never::<Ask<chat::Chat>>();
     world.start(&mut notifier);
+    host.never::<Ask<chat::Chat>>();
+    world.post(&mut notifier, vec![mention("general", 1)]);
     let reading = |host: &FakeHost| {
         (host.requests::<Ask<chat::Chat>>().iter())
             .any(|query| matches!(query, Query::MessagesAround { .. }))
@@ -968,7 +956,58 @@ fn a_run_that_ends_while_it_reads_leaves_the_read_to_the_next_run() {
     notifier.run_until_parked();
     feed.send(session());
     notifier.run_until_parked();
-    assert_eq!(titles(&notifier), ["reviewer mentioned you"]);
+    assert!(posts(&notifier).is_empty(), "{:?}", titles(&notifier));
+    assert_eq!(meant(&mut notifier), 1);
+}
+
+#[test]
+fn what_arrives_while_disconnected_stays_unread_and_is_not_announced() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 0)];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let feed = notifier.host().stream::<HostSession>();
+    feed.send(Session {
+        connected: false,
+        ..session()
+    });
+    notifier.run_until_parked();
+    world.post(
+        &mut notifier,
+        (1..=5).map(|seq| mention("general", seq)).collect(),
+    );
+    feed.send(session());
+    notifier.run_until_parked();
+    assert!(posts(&notifier).is_empty(), "{:?}", titles(&notifier));
+    assert_eq!(meant(&mut notifier), 5);
+
+    world.post(&mut notifier, vec![mention("general", 6)]);
+    let posted: Vec<String> = posts(&notifier).into_iter().map(|post| post.link).collect();
+    assert_eq!(posted, ["duck://testnet-0a1b2c3d/chat/general/6"]);
+}
+
+#[test]
+fn a_seat_signed_back_into_starts_from_the_present() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 0)];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    world.post(&mut notifier, vec![mention("general", 1)]);
+    assert_eq!(posts(&notifier).len(), 1);
+
+    let feed = notifier.host().stream::<HostSession>();
+    feed.send(Session {
+        account: None,
+        ..session()
+    });
+    notifier.run_until_parked();
+    world.post(&mut notifier, vec![mention("general", 2)]);
+    feed.send(session());
+    notifier.run_until_parked();
+    assert_eq!(posts(&notifier).len(), 1, "{:?}", titles(&notifier));
+
+    world.post(&mut notifier, vec![mention("general", 3)]);
+    assert_eq!(posts(&notifier).len(), 2, "{:?}", titles(&notifier));
 }
 
 #[test]
@@ -1060,7 +1099,7 @@ fn a_thread_route_suppresses_only_that_threads_replies() {
 }
 
 #[test]
-fn a_read_timeline_does_not_hide_a_thread_reply_pending_at_relaunch() {
+fn a_thread_reply_from_before_the_start_stays_counted_and_is_not_announced() {
     let world = World::default();
     *world.rooms.borrow_mut() = vec![room("general", "General", 3)];
     world.rows.borrow_mut().extend([
@@ -1084,7 +1123,7 @@ fn a_read_timeline_does_not_hide_a_thread_reply_pending_at_relaunch() {
     );
     let mut notifier = world.notifier();
     world.start(&mut notifier);
-    assert_eq!(titles(&notifier), ["reviewer replied in a thread"]);
+    assert!(posts(&notifier).is_empty(), "{:?}", titles(&notifier));
     assert_eq!(meant(&mut notifier), 1);
 }
 
