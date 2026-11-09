@@ -704,3 +704,51 @@ fn indexing_rooms_fills_in_changes_mirrored_before_they_were_kept_a_page_a_block
         .unwrap_err();
     assert_eq!(refused.code, code::INVALID_INPUT);
 }
+
+#[test]
+fn a_branch_is_answered_the_open_room_its_rule_names() {
+    let chain = world();
+    let room_of = |branch: &str| {
+        let asked = Query::BranchRoom {
+            branch: branch.into(),
+        };
+        let Reply::BranchRoom(room) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("BranchRoom answers a room");
+        };
+        room
+    };
+    assert_eq!(room_of("j-7/teach"), Some("j-7".into()));
+    assert_eq!(room_of("j-8/teach"), None, "j-8 is members-only");
+    assert_eq!(room_of("j-9/teach"), None, "j-9 is archived");
+    assert_eq!(room_of("j-6/teach"), None, "chat holds no j-6");
+    assert_eq!(room_of("dev"), None, "no rule matches dev");
+}
+
+#[test]
+fn a_status_is_answered_the_room_it_is_told_in() {
+    let chain = world();
+    tell(&chain, opened(1, branch("j-7/teach"))).unwrap();
+    let room_of = |commit: char, reporter: u64| {
+        let asked = Query::StatusRoom {
+            repo: "project".into(),
+            commit: commit.to_string().repeat(40),
+            reporter: Principal::Account(reporter),
+        };
+        let Reply::StatusRoom(room) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("StatusRoom answers a room");
+        };
+        room
+    };
+    assert_eq!(room_of('1', BO_ACCOUNT), None, "no reporter is named yet");
+    let reporters = Op::SetReporters {
+        reporters: vec![Principal::Account(BO_ACCOUNT)],
+    };
+    chain
+        .submit(Origin::Signed(ADA.to_vec()), PROGRAM, &reporters)
+        .unwrap();
+    assert_eq!(room_of('1', BO_ACCOUNT), Some("j-7".into()));
+    assert_eq!(room_of('1', ADA_ACCOUNT), None, "ada is not a reporter");
+    assert_eq!(room_of('4', BO_ACCOUNT), None, "no mirrored change is at 4");
+    archive(&chain, "j-7");
+    assert_eq!(room_of('1', BO_ACCOUNT), None, "j-7 is archived");
+}

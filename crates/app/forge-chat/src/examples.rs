@@ -71,3 +71,17 @@ pub(crate) fn change_of_room() -> Query {
         room: "forge:project:7".into(),
     }
 }
+
+pub(crate) fn branch_room() -> Query {
+    Query::BranchRoom {
+        branch: "j-7/fix".into(),
+    }
+}
+
+pub(crate) fn status_room() -> Query {
+    Query::StatusRoom {
+        repo: "project".into(),
+        commit: "1".repeat(40),
+        reporter: ::program::Principal::Account(37),
+    }
+}

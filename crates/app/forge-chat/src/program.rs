@@ -5,7 +5,10 @@ use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, Reply as Wanted};
 
 use crate::rooms::{index, room_changes};
-use crate::rules::{mirrored, reporters_of, room_of, rules_of, set_reporters, set_rules, watched};
+use crate::rules::{
+    branch_room, mirrored, reporters_of, room_of, rules_of, set_reporters, set_rules, status_room,
+    watched,
+};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct ForgeChat;
@@ -59,6 +62,12 @@ impl Program for ForgeChat {
             Query::ChangeOfRoom { room } => {
                 Reply::ChangeOfRoom(crate::own::change_of_room(ctx, &room)?)
             }
+            Query::BranchRoom { branch } => Reply::BranchRoom(branch_room(ctx, &branch)?),
+            Query::StatusRoom {
+                repo,
+                commit,
+                reporter,
+            } => Reply::StatusRoom(status_room(ctx, &repo, &commit, &reporter)?),
         })
     }
 }

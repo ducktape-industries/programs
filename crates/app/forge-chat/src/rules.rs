@@ -59,6 +59,13 @@ pub(crate) fn room_for(rules: &[Rule], branch: &str) -> Option<String> {
     rules.iter().find_map(|rule| matched(rule, branch))
 }
 
+pub(crate) fn branch_room(ctx: &QueryCtx, branch: &str) -> Result<Option<String>, Error> {
+    let Some(room) = room_for(&rules_of(ctx)?, branch) else {
+        return Ok(None);
+    };
+    Ok(open(ctx, &room)?.then_some(room))
+}
+
 fn matched(rule: &Rule, branch: &str) -> Option<String> {
     let Some((before, after)) = rule.branch.split_once(CAPTURE) else {
         return branch.starts_with(&rule.branch).then(|| rule.room.clone());
@@ -173,12 +180,9 @@ fn checked(ctx: &ExecCtx, repo: &str, commit: &str, status: &CommitStatus) -> Re
         CheckState::Failed => ("failed", Status::Failed),
         CheckState::Errored => ("errored", Status::Failed),
     };
-    let Some((n, room)) = COMMITS.get(ctx, &(repo.to_owned(), commit.to_owned()))? else {
+    let Some((n, room)) = told_at(ctx, repo, commit, &status.reporter)? else {
         return Ok(());
     };
-    if !reporters_of(ctx)?.contains(&status.reporter) {
-        return Ok(());
-    }
     let change = change(ctx, repo, n)?;
     let short = commit.get(..12).unwrap_or(commit);
     let context = &status.context;
@@ -192,6 +196,30 @@ fn checked(ctx: &ExecCtx, repo: &str, commit: &str, status: &CommitStatus) -> Re
         concerns: change.author.account().into_iter().collect(),
         link: status.url.clone(),
     })
+}
+
+pub(crate) fn status_room(
+    ctx: &QueryCtx,
+    repo: &str,
+    commit: &str,
+    reporter: &Principal,
+) -> Result<Option<String>, Error> {
+    Ok(told_at(ctx, repo, commit, reporter)?.map(|(_, room)| room))
+}
+
+fn told_at(
+    ctx: &QueryCtx,
+    repo: &str,
+    commit: &str,
+    reporter: &Principal,
+) -> Result<Option<(u64, String)>, Error> {
+    if !reporters_of(ctx)?.contains(reporter) {
+        return Ok(None);
+    }
+    let Some((n, room)) = COMMITS.get(ctx, &(repo.to_owned(), commit.to_owned()))? else {
+        return Ok(None);
+    };
+    Ok(open(ctx, &room)?.then_some((n, room)))
 }
 
 fn opened(

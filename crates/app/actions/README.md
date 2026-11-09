@@ -41,6 +41,10 @@ A check of a push or dispatch run that ends failed or errored, in a workflow who
 status Failed, detail `<failed|errored> at <commit>: check <check> (job <job>, attempt <n>).
 <summary>`, link the check's log (a whole link as it is, a files path as `files/<path>` on the
 reader's chain), and concerns the account that pushed or dispatched, so only they are told.
+A push to a branch forge-chat's rules map to a room open to post (its `BranchRoom`) is told in
+that room instead, unless forge-chat tells the check's status there itself (its `StatusRoom` for
+the commit and actions' own account: a mirrored change's commit, with actions among its
+reporters), so it is told once.
 Such a run that errs before it queues any check (a dispatch payload that is not text) is the
 same notice as `actions-run-<run>`, group `run <run>`, detail
 `errored at <commit>: run <run>, before it queued a check. <why>`, with no link. A workflow file
@@ -86,7 +90,8 @@ its failure had skipped); a runner records what a running check produced with `O
 (files by blob id, read back with `Query::Outputs`), and `Query::Needs` names, for each
 job a check needs, the passed check that met it, so a runner places a check's inputs
 from the network alone; and a red check of a push or a dispatch, or such a run that errs
-before it queues a check, is told in the workflow's channel (a workflow file that does
+before it queues a check, is told in the workflow's channel, or a push's in the room forge-chat's rules give its branch
+(a workflow file that does
 not parse names none). `Runs { repo, event, page }` lists a repository's runs of one
 event, oldest first: a branch's pushes (`Push`), historical Preview records or the
 runs triggered by hand (`Manual`); runs recorded before actions kept that index are not

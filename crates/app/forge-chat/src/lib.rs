@@ -131,6 +131,22 @@ pub enum Query {
         example = crate::examples::change_of_room
     )]
     ChangeOfRoom { room: String },
+    #[ask(Reply::BranchRoom(Option<String>))]
+    #[tool_query(
+        description = "The room the network's rules give branch (a name under refs/heads/, like j-7/fix), or null: no rule matches it, or chat holds that room archived, members-only or not at all.",
+        example = crate::examples::branch_room
+    )]
+    BranchRoom { branch: String },
+    #[ask(Reply::StatusRoom(Option<String>))]
+    #[tool_query(
+        description = "The room a status of reporter on commit of repo is told in, or null: reporter is not among the reporters, no mirrored change opened at, was pushed to or merged as commit, or chat holds its room archived, members-only or not at all.",
+        example = crate::examples::status_room
+    )]
+    StatusRoom {
+        repo: String,
+        commit: String,
+        reporter: ::program::Principal,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -142,6 +158,8 @@ pub enum Reply {
     RoomChanges(store::PageResponse<Mirror>),
     OwnRoom(String),
     ChangeOfRoom(Option<(String, u64)>),
+    BranchRoom(Option<String>),
+    StatusRoom(Option<String>),
 }
 
 pub fn watching() -> Vec<u8> {
@@ -211,7 +229,9 @@ fn query_variants_only_append() {
             "Reporters",
             "RoomChanges",
             "OwnRoom",
-            "ChangeOfRoom"
+            "ChangeOfRoom",
+            "BranchRoom",
+            "StatusRoom"
         ]
     );
 }

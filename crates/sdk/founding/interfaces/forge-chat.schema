@@ -506,8 +506,33 @@
               6,
               "ChangeOfRoom",
               "Query__ChangeOfRoom"
+            ],
+            [
+              7,
+              "BranchRoom",
+              "Query__BranchRoom"
+            ],
+            [
+              8,
+              "StatusRoom",
+              "Query__StatusRoom"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__BranchRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "branch",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -615,6 +640,29 @@
       }
     ],
     [
+      "Query__StatusRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "reporter",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -654,8 +702,30 @@
               6,
               "ChangeOfRoom",
               "Reply__ChangeOfRoom"
+            ],
+            [
+              7,
+              "BranchRoom",
+              "Reply__BranchRoom"
+            ],
+            [
+              8,
+              "StatusRoom",
+              "Reply__StatusRoom"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__BranchRoom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
+            ]
+          }
         }
       }
     ],
@@ -738,6 +808,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Rule>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__StatusRoom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<String>"
             ]
           }
         }

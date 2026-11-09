@@ -53,6 +53,7 @@ dependencies = [
  "describe",
  "ducklink",
  "forge",
+ "forge-chat",
  "gitcore",
  "ownership",
  "program",

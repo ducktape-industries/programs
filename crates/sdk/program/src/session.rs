@@ -37,7 +37,7 @@ pub fn declare(
     Ok(())
 }
 
-fn own_account(ctx: &ExecCtx) -> Result<u64, Error> {
+pub fn own_account(ctx: &ExecCtx) -> Result<u64, Error> {
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = identity::Query::OfProgram(ctx.env().program.clone());
     match ctx.query::<identity::Query, identity::Reply>(role.clone(), &asked)? {
