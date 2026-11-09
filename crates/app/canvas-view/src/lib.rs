@@ -69,6 +69,7 @@ pub struct Canvas {
 
 impl View for Canvas {
     const NAME: &'static str = "Canvas";
+    const ICON: &'static str = "icons/pen-tool.svg";
     const ORDER: Option<u32> = Some(7);
     const DESCRIPTION: &'static str =
         "A shared Grida canvas, each room's document kept as a file in files.";
