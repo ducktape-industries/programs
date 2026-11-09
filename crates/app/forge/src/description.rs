@@ -285,6 +285,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("kind", Value::text(kind))],
             };
         }
+        Op::HandRooms { .. } => {
+            return Description {
+                title: "Hand forge's old change rooms to forge-chat".into(),
+                fields: Vec::new(),
+            };
+        }
         Op::Migrate {
             height,
             first,

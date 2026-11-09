@@ -2284,6 +2284,11 @@
               33,
               "Tool",
               "Op__Tool"
+            ],
+            [
+              34,
+              "HandRooms",
+              "Op__HandRooms"
             ]
           ]
         }
@@ -2682,6 +2687,25 @@
               [
                 "at",
                 "Revision"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__HandRooms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }

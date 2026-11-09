@@ -503,6 +503,14 @@ its new heads too.
 `ListInvolved` (tag 26) and `ArchiveEndedRooms` (tag 32) walked the rooms forge kept for its
 changes. Both are gone: their tags are kept, and an op sent with either is refused.
 
+`HandRooms { after, limit }` (tag 34, anyone's, one-time) hands forge-chat the rooms forge
+opened for its changes before forge-chat kept them (`forge:<repo>:<n>`): ownership still records
+each as forge's own account's, on its built-in Only me, so forge-chat could neither rename nor
+archive them. It sends itself the op as forge's own account, then transfers to forge-chat each item
+of that Only me that ownership records as forge's own `chat.channel`, `limit` items a block,
+booking the next page with the scheduler role until the last. A second walk finds none and
+changes nothing. It goes once duckpond has run it.
+
 ### Watchers
 
 A program that sends `Watch { deliver }` (a program only: `sending_program`) hears each

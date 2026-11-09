@@ -40,6 +40,7 @@ mod objects;
 mod ops;
 mod queries;
 mod reads;
+mod rooms;
 mod state;
 pub mod tool;
 mod watchers;
@@ -105,6 +106,7 @@ fn op_variants_only_append() {
             "RequireStatus",
             "-",
             "Tool",
+            "HandRooms",
         ]
     );
 }

@@ -404,6 +404,9 @@ pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
         Op::AdoptOwners { kind, after, limit } => {
             crate::adopt::adopt_owners(ctx, &kind, after, limit).map(|()| None)
         }
+        Op::HandRooms { after, limit } => {
+            crate::rooms::hand_rooms(ctx, after, limit).map(|()| None)
+        }
         Op::Migrate {
             height,
             first,

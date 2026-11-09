@@ -212,6 +212,8 @@ pub enum Op {
     },
     #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json) and the number of the change it acted on (number).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
     Tool(crate::tool::ToolOp) = 33,
+    #[tool_op(description = "One-time: hand forge-chat every chat room forge's own account still owns (the change rooms forge opened before forge-chat kept them), so forge-chat renames and archives them as its own. It sends itself the op as forge's own account and walks on by itself, limit items a block from after. Anyone may.", example = crate::examples::hand_rooms)]
+    HandRooms { after: Option<Vec<u8>>, limit: u64 } = 34,
 }
 
 impl Op {
@@ -238,9 +240,11 @@ impl Op {
             | Op::Archive { repo, .. }
             | Op::Dispatch { repo, .. } => Some(repo),
             Op::Tool(tool) => Some(tool.repo()),
-            Op::Watch { .. } | Op::AdoptOwners { .. } | Op::Migrate { .. } | Op::Collect { .. } => {
-                None
-            }
+            Op::Watch { .. }
+            | Op::AdoptOwners { .. }
+            | Op::HandRooms { .. }
+            | Op::Migrate { .. }
+            | Op::Collect { .. } => None,
         }
     }
 }

@@ -190,6 +190,13 @@ pub(crate) fn adopt() -> Op {
     }
 }
 
+pub(crate) fn hand_rooms() -> Op {
+    Op::HandRooms {
+        after: None,
+        limit: 100,
+    }
+}
+
 pub(crate) fn migrate() -> Op {
     Op::Migrate {
         height: 300_000,
