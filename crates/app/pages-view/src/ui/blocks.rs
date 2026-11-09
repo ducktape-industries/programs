@@ -111,7 +111,11 @@ fn block(
     if let Some(lead) = lead(view, row, cx, k) {
         line = line.child(lead);
     }
-    line = line.child(body(view, row, cx, k));
+    let words = body(view, row, cx, k);
+    line = match todo_drop(&row.block.kind, &k.ladder) {
+        Some(drop) => line.child(div().flex_1().min_w_0().pt(drop).child(words)),
+        None => line.child(words),
+    };
     if let Some((count, first)) = counts.get(&id).copied() {
         let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
             view.open_note(first, window, cx)
@@ -216,7 +220,7 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
             let check =
                 cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.check(id, cx));
             Some(
-                design::checkbox(
+                design::tick_box(
                     ElementId::Name(format!("pages-check-{id}").into()),
                     words::TODO,
                     *done,
@@ -282,11 +286,13 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         Kind::Image { url } => picture(view, row, url, k),
         kind => {
             let area = field(view, row, cx, k);
+            let area = match kind_type(kind, &k.ladder) {
+                Some(role) => area.text_type(role),
+                None => area,
+            };
             let styled = match kind {
-                Kind::Title => area.text_size(rem(32.)).font_weight(FontWeight::BOLD),
-                Kind::Heading(1) => area.text_size(rem(26.)).font_weight(FontWeight::SEMIBOLD),
-                Kind::Heading(2) => area.text_size(rem(21.)).font_weight(FontWeight::SEMIBOLD),
-                Kind::Heading(_) => area.text_size(rem(17.)).font_weight(FontWeight::SEMIBOLD),
+                Kind::Title => area.font_weight(FontWeight::BOLD),
+                Kind::Heading(_) => area.font_weight(FontWeight::SEMIBOLD),
                 Kind::Code { .. } | Kind::Raw => area
                     .font_family(design::fonts::FAMILY_MONO)
                     .text_size(design::text::MONO),
@@ -316,6 +322,30 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
             .into_any_element()
         }
     }
+}
+
+fn todo_drop(kind: &Kind, ladder: &design::Ladder) -> Option<view::Rems> {
+    let Kind::Todo { .. } = kind else {
+        return None;
+    };
+    let line = ladder.body.line?;
+    (ladder.hit.0 > line.0).then(|| view::Rems((ladder.hit.0 - line.0) / 2.))
+}
+
+fn kind_type(kind: &Kind, ladder: &design::Ladder) -> Option<design::Type> {
+    let touch = ladder.touch;
+    let role = match kind {
+        Kind::Title if touch => ladder.big_title,
+        Kind::Title => design::Type::size(rem(32.)),
+        Kind::Heading(1) if touch => ladder.heading,
+        Kind::Heading(1) => design::Type::size(rem(26.)),
+        Kind::Heading(2) if touch => ladder.title,
+        Kind::Heading(2) => design::Type::size(rem(21.)),
+        Kind::Heading(_) if touch => ladder.body,
+        Kind::Heading(_) => design::Type::size(rem(17.)),
+        _ => return None,
+    };
+    Some(role)
 }
 
 fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
@@ -587,4 +617,41 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             )
         })
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn under_a_finger_every_sized_kind_carries_its_own_line() {
+        for kind in [
+            Kind::Title,
+            Kind::Heading(1),
+            Kind::Heading(2),
+            Kind::Heading(3),
+        ] {
+            let role = kind_type(&kind, &design::TOUCH).expect("a sized kind");
+            assert!(role.line.is_some(), "{kind:?}");
+        }
+        assert_eq!(
+            kind_type(&Kind::Title, &design::POINTER),
+            Some(design::Type::size(rem(32.)))
+        );
+        assert_eq!(kind_type(&Kind::Paragraph, &design::TOUCH), None);
+    }
+
+    #[test]
+    fn under_a_finger_a_todos_first_line_sits_centred_in_its_boxs_hit() {
+        let todo = Kind::Todo {
+            indent: 0,
+            done: false,
+        };
+        let ladder = design::TOUCH;
+        let drop = todo_drop(&todo, &ladder).expect("the hit is taller than a line");
+        let line = ladder.body.line.expect("a finger's body has a line");
+        assert_eq!(drop.0 * 2. + line.0, ladder.hit.0);
+        assert_eq!(todo_drop(&todo, &design::POINTER), None);
+        assert_eq!(todo_drop(&Kind::Paragraph, &ladder), None);
+    }
 }

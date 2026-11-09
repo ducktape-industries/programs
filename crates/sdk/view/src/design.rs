@@ -2461,6 +2461,36 @@ pub fn checkbox(
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     let label = label.into();
+    let element = check_target(id, label.clone(), on, ladder, theme)
+        .gap(space::SM)
+        .text_type(ladder.label)
+        .child(div().min_w_0().truncate().child(label));
+    pressed_check(element, enabled, theme, toggle)
+}
+
+/// A [`checkbox`] whose label is only spoken: the box alone, centred in its hit.
+pub fn tick_box(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    enabled: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let element = check_target(id, label.into(), on, ladder, theme)
+        .min_w(ladder.hit)
+        .justify_center();
+    pressed_check(element, enabled, theme, toggle)
+}
+
+fn check_target(
+    id: impl Into<ElementId>,
+    label: SharedString,
+    on: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
     let tick = div()
         .size(rem(16.))
         .flex_none()
@@ -2476,18 +2506,23 @@ pub fn checkbox(
                 .child(icon("check", rem(12.)).text_color(theme.primary_foreground)),
             false => tick.bg(theme.background).border_color(theme.border_strong),
         });
-    let element = div()
+    div()
         .id(id)
         .min_h(ladder.hit)
         .flex()
         .items_center()
-        .gap(space::SM)
-        .text_type(ladder.label)
         .role(Role::CheckBox)
-        .aria_label(label.clone())
+        .aria_label(label)
         .aria_toggled(on.into())
         .child(tick)
-        .child(div().min_w_0().truncate().child(label));
+}
+
+fn pressed_check(
+    element: Stateful<Div>,
+    enabled: bool,
+    theme: &Theme,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     match enabled {
         true => focus_shown(
             element.cursor_pointer().focusable().on_click(toggle),
