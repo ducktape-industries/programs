@@ -562,6 +562,9 @@ A direct room between two people, or a members-only room of people, can be seale
 
 What came before `Seal` stays plaintext in every block anyone kept.
 
+The protocol that replaces this scheme, MLS (RFC 9420) with chat as its Delivery Service, is
+specified and not yet built: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
+
 ## Repository overview
 
 the reference app program: `chat` is one crate whose types, rules and `Chat` program are
