@@ -174,6 +174,8 @@ impl View for Compute {
     }
 }
 
+export_view!(Compute);
+
 impl Compute {
     fn reread(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.unnamed) {
