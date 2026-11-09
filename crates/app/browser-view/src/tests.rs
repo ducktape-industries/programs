@@ -49,11 +49,11 @@ fn a_bare_host_opens_as_https_and_words_search_google() {
     assert_eq!(classify("http://127.0.0.1/"), open("http://127.0.0.1/"));
     assert_eq!(
         classify("http://neverssl.com/"),
-        Address::NotHttps("http://neverssl.com/".into())
+        open("http://neverssl.com/")
     );
     assert_eq!(
-        classify("http://127.example.com/"),
-        Address::NotHttps("http://127.example.com/".into())
+        classify("HTTP://127.example.com/A"),
+        open("http://127.example.com/A")
     );
     for words in ["rust borrow checker", "example", "a..b", "me@example.com"] {
         assert_eq!(classify(words), open(&search(words)), "{words}");
@@ -99,19 +99,18 @@ fn an_address_no_page_opens_says_why() {
     let mut cx = opened();
     typed(&mut cx, "ftp://example.com");
     assert!(cx.has_text("Can't open this address"), "{:?}", cx.texts());
-    typed(&mut cx, "http://neverssl.com/");
-    assert!(
-        cx.has_text("Only https pages open here"),
-        "{:?}",
-        cx.texts()
-    );
     typed(&mut cx, "example.com");
-    assert!(
-        !cx.has_text("Only https pages open here"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(!cx.has_text("Can't open this address"), "{:?}", cx.texts());
     assert_eq!(page_at(&cx, "page-0"), "https://example.com");
+    assert!(!cx.has_text("Not secure"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_plain_http_page_opens_marked_not_secure() {
+    let mut cx = opened();
+    typed(&mut cx, "http://neverssl.com/");
+    assert_eq!(page_at(&cx, "page-0"), "http://neverssl.com/");
+    assert!(cx.has_text("Not secure"), "{:?}", cx.texts());
 }
 
 #[test]

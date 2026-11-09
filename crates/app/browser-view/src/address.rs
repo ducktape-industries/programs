@@ -1,6 +1,5 @@
-//! What the address bar makes of what is typed: an address a page opens (https, a duck link, or
-//! http on this machine), an http one off this machine, which no page opens, a typed address with a
-//! user name in it, or words, which Google searches.
+//! What the address bar makes of what is typed: an address a page opens (http, https or a duck
+//! link), a typed address with a user name in it, or words, which Google searches.
 use serde::{Deserialize, Serialize};
 
 const SEARCH: &str = "https://www.google.com/search?q=";
@@ -8,10 +7,8 @@ const SEARCH: &str = "https://www.google.com/search?q=";
 /// What typed text is to the address bar.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Address {
-    /// An address a page opens: https, a duck link, http on this machine, or a Google search.
+    /// An address a page opens: http, https, a duck link, or a Google search.
     Open(String),
-    /// An http address off this machine, which no page opens.
-    NotHttps(String),
     /// An address with a user name or password in it, or one of a scheme no page opens.
     NotAnAddress(String),
 }
@@ -23,13 +20,6 @@ pub fn classify(typed: &str) -> Address {
     if spaced {
         return Address::Open(search(typed));
     }
-    if let Some(rest) = lower.strip_prefix("http://") {
-        return match (names_a_user(rest), on_this_machine(rest)) {
-            (true, _) => Address::NotAnAddress(typed.to_owned()),
-            (false, true) => Address::Open(typed.to_owned()),
-            (false, false) => Address::NotHttps(typed.to_owned()),
-        };
-    }
     if let Some(rest) = lower.strip_prefix("duck://") {
         let names_a_network = !host_part(rest).is_empty();
         return match (names_a_user(rest), names_a_network) {
@@ -37,10 +27,14 @@ pub fn classify(typed: &str) -> Address {
             _ => Address::NotAnAddress(typed.to_owned()),
         };
     }
-    if let Some(rest) = lower.strip_prefix("https://") {
+    let web = ["https://", "http://"]
+        .into_iter()
+        .find(|scheme| lower.starts_with(scheme));
+    if let Some(scheme) = web {
+        let rest = &typed[scheme.len()..];
         return match names_a_user(rest) {
             true => Address::NotAnAddress(typed.to_owned()),
-            false => Address::Open(typed.to_owned()),
+            false => Address::Open(format!("{scheme}{rest}")),
         };
     }
     if lower.contains("://") {
@@ -87,21 +81,6 @@ fn host_part(rest: &str) -> &str {
 
 fn names_a_user(rest: &str) -> bool {
     host_part(rest).contains('@')
-}
-
-fn on_this_machine(rest: &str) -> bool {
-    let host = host_part(rest);
-    let name = match host.strip_prefix('[') {
-        Some(bracketed) => bracketed.split(']').next().unwrap_or_default(),
-        None => host.split(':').next().unwrap_or_default(),
-    };
-    let octets: Vec<&str> = name.split('.').collect();
-    let numeric = octets.len() == 4
-        && octets
-            .iter()
-            .all(|octet| !octet.is_empty() && octet.bytes().all(|byte| byte.is_ascii_digit()));
-    let loopback_v4 = numeric && octets.first() == Some(&"127");
-    matches!(name, "localhost" | "::1") || loopback_v4
 }
 
 fn names_a_host(typed: &str) -> bool {

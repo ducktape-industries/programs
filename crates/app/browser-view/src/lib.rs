@@ -832,15 +832,6 @@ impl Browser {
         let tab = self.shown()?;
         let content = match &tab.notice {
             _ if self.suggesting() => self.suggestion_list(ladder, theme, cx).into_any_element(),
-            Some(Address::NotHttps(url)) => design::empty_state(
-                "not-https",
-                "shield",
-                "Only https pages open here",
-                format!("{url} isn't https, so it stays closed."),
-                ladder,
-                theme,
-            )
-            .into_any_element(),
             Some(_) => design::empty_state(
                 "refused",
                 "link-2-off",
@@ -1059,10 +1050,7 @@ impl Browser {
     }
 
     fn bar(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let field = div()
-            .flex_1()
-            .min_w_0()
-            .child(self.field(ladder, theme, cx));
+        let field = self.address_field(ladder, theme, cx);
         div()
             .flex_none()
             .flex()
@@ -1136,9 +1124,9 @@ impl Browser {
     }
 
     fn field(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let secure = self
-            .shown()
-            .is_some_and(|tab| tab.url.starts_with("https://"));
+        let shown_url = self.shown().map(|tab| tab.url.as_str()).unwrap_or_default();
+        let secure = shown_url.starts_with("https://");
+        let not_secure = shown_url.starts_with("http://");
         let input = Input::new("address", &self.address, "Address")
             .placeholder("Address")
             .virtual_keyboard(VirtualKeyboard::Url)
@@ -1180,16 +1168,31 @@ impl Browser {
             .mono()
             .small()
             .when(secure, |field| field.lead("lock"))
+            .when(not_secure, |field| field.lead("lock-open"))
+    }
+
+    fn address_field(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let not_secure = self
+            .shown()
+            .is_some_and(|tab| tab.url.starts_with("http://"));
+        let field = div()
+            .flex_1()
+            .min_w_0()
+            .child(self.field(ladder, theme, cx));
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .when(not_secure, |row| row.child(not_secure_mark(ladder, theme)))
+            .child(field)
     }
 
     fn header(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let typing = self.editing || self.shown().is_none_or(|tab| tab.url.is_empty());
         let address = match typing {
-            true => div()
-                .flex_1()
-                .min_w_0()
-                .child(self.field(ladder, theme, cx))
-                .into_any_element(),
+            true => self.address_field(ladder, theme, cx).into_any_element(),
             false => self.chip(ladder, theme, cx).into_any_element(),
         };
         let address_clear_of_the_capsule = div()
@@ -1213,6 +1216,7 @@ impl Browser {
     fn chip(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let url = self.shown().map(|tab| tab.url.clone()).unwrap_or_default();
         let secure = url.starts_with("https://");
+        let not_secure = url.starts_with("http://");
         let edit =
             cx.listener(|view: &mut Browser, _: &ClickEvent, window, cx| view.edit(window, cx));
         let host = div()
@@ -1237,7 +1241,15 @@ impl Browser {
             .when(secure, |face| {
                 face.child(design::icon("lock", ladder.icon_row).text_color(theme.muted))
             })
+            .when(not_secure, |face| {
+                face.child(design::icon("lock-open", ladder.icon_row).text_color(theme.muted))
+                    .child(not_secure_mark(ladder, theme))
+            })
             .child(host);
+        let named = match not_secure {
+            true => "Address, not secure",
+            false => "Address",
+        };
         div()
             .id("address-shown")
             .flex_1()
@@ -1246,7 +1258,7 @@ impl Browser {
             .flex()
             .items_center()
             .role(Role::Button)
-            .aria_label("Address")
+            .aria_label(named)
             .focusable()
             .cursor_pointer()
             .on_click(edit)
@@ -1361,6 +1373,14 @@ impl Browser {
             .child(head)
             .child(listed)
     }
+}
+
+fn not_secure_mark(ladder: &Ladder, theme: &Theme) -> Div {
+    div()
+        .flex_none()
+        .text_type(ladder.secondary)
+        .text_color(theme.muted)
+        .child("Not secure")
 }
 
 export_view!(Browser);
