@@ -327,10 +327,16 @@ async fn is_live(host: &Host, device: &Device, me: u64) -> Result<bool, Error> {
     Ok(mine.iter().any(|row| row.key == device.public))
 }
 
-async fn publish(host: &Host, device: &Device, me: u64, chain: &str) -> Result<(), Error> {
+pub(crate) fn network_of_chain(chain_id: &str) -> String {
+    chain_id
+        .parse::<ducklink::ChainId>()
+        .map_or_else(|_| chain_id.to_owned(), |chain| chain.label)
+}
+
+async fn publish(host: &Host, device: &Device, me: u64, network: &str) -> Result<(), Error> {
     let signing = Signing {
         purpose: chat::DEVICE_PURPOSE.into(),
-        message: chat::device_message(chain.as_bytes(), me, &device.public),
+        message: chat::device_message(network.as_bytes(), me, &device.public),
     };
     let sig = host.ask::<KeySign>(signing).await?;
     submit(
@@ -828,11 +834,11 @@ impl Chat {
         let Some(me) = self.my_account() else {
             return;
         };
-        let chain = self.session.chain_id.clone();
+        let network = network_of_chain(&self.session.chain_id);
         self.seals.publication = Publication::Asking(device);
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let live = publish(&host, &device, me, &chain).await.map(|()| true);
+            let live = publish(&host, &device, me, &network).await.map(|()| true);
             let _ = this.update(cx, |chat, cx| chat.device_read(me, Some(device), live, cx));
         })
         .detach();

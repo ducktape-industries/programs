@@ -290,8 +290,16 @@ fn the_app_publishes_this_devices_key_at_the_first_click_that_opens_a_room_not_a
     assert_eq!(signed[0].purpose, chat::DEVICE_PURPOSE);
     assert_eq!(
         signed[0].message,
-        chat::device_message(b"testnet#0a1b2c3d", 7, &mine().public)
+        chat::device_message(b"testnet", 7, &mine().public)
     );
+}
+
+#[test]
+fn the_device_statement_names_the_network_frames_carry_not_the_sessions_salted_chain_id() {
+    assert_eq!(sealing::network_of_chain("duckpond#725bcad1"), "duckpond");
+    assert_eq!(sealing::network_of_chain("my-net#0a1b2c3d"), "my-net");
+    assert_eq!(sealing::network_of_chain("local"), "local");
+    assert_eq!(sealing::network_of_chain("my-net"), "my-net");
 }
 
 #[test]
