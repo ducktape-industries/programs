@@ -143,3 +143,42 @@ fn a_link_still_opens_an_archived_channel_read_only() {
     assert!(cx.find("draft-old/editor").is_none(), "read-only");
     assert!(cx.find("chat-sidebar-channel-old").is_none());
 }
+
+#[test]
+fn an_archived_rooms_thread_draws_the_rooms_strip_with_its_unarchive_and_margin() {
+    let (mut cx, view) = opened();
+    message::hover(&mut cx, &view, 1);
+    cx.simulate_click("chat-message-m1-thread");
+    cx.run_until_parked();
+    assert!(cx.find("draft-general/1/editor").is_some());
+    cx.update(&view, |chat, _, cx| {
+        let rooms = chat.channels.ready_mut().expect("the rooms are read");
+        let general = rooms
+            .iter_mut()
+            .find(|info| info.channel.id == "general")
+            .expect("general is listed");
+        general.channel.archived = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-thread-pane").is_some());
+    assert!(cx.find("draft-general/1/editor").is_none(), "read-only");
+    let margin = |cx: &TestAppContext, id: &str| {
+        let Some(wire::Node::Container(node)) = cx.find(id) else {
+            panic!("{id} must be drawn");
+        };
+        cx.styles()[node.style].margin.clone()
+    };
+    assert_eq!(
+        margin(&cx, "chat-thread-write-refusal"),
+        margin(&cx, "chat-room-write-refusal")
+    );
+    cx.simulate_click("chat-thread-unarchive");
+    assert!(matches!(
+        cx.host().requests::<Submit<::chat::Chat>>().pop(),
+        Some(Op::SetChannelArchived {
+            archived: false,
+            ..
+        })
+    ));
+}

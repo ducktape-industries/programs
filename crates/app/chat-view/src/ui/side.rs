@@ -62,7 +62,15 @@ pub fn thread(
                     .child("Loading replies…"),
             );
         }
-        if chat.may_write() {
+        if let Some(gate) = chat.write_gate() {
+            pane = pane.child(room::write_gate(
+                gate,
+                crate::Pane::Thread,
+                cx,
+                theme,
+                ladder,
+            ));
+        } else {
             let target = crate::composer::Target::Post {
                 channel: room.id.clone(),
                 thread: Some(thread_state.root),

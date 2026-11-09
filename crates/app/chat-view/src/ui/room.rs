@@ -192,7 +192,7 @@ fn compose(
     ladder: &Ladder,
 ) -> AnyElement {
     if let Some(gate) = chat.write_gate() {
-        return write_gate(gate, cx, theme, ladder).into_any_element();
+        return write_gate(gate, Pane::Timeline, cx, theme, ladder);
     }
     let target = Target::Post {
         channel: room.id.clone(),
@@ -577,10 +577,28 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
         .into_any_element()
 }
 
-fn write_gate(gate: Gate, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+pub fn write_gate(
+    gate: Gate,
+    pane: Pane,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let why = words::gate(gate);
+    let (refusal_id, unarchive_id, unlock_id) = match pane {
+        Pane::Timeline => (
+            "chat-room-write-refusal",
+            "chat-room-unarchive",
+            "chat-room-unlock",
+        ),
+        Pane::Thread => (
+            "chat-thread-write-refusal",
+            "chat-thread-unarchive",
+            "chat-thread-unlock",
+        ),
+    };
     let mut notice = div()
-        .id("chat-room-write-refusal")
+        .id(refusal_id)
         .mx_3()
         .my_2()
         .p_3()
@@ -599,7 +617,7 @@ fn write_gate(gate: Gate, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder
             chat.set_archived(false, cx);
         });
         notice = notice.child(button(
-            "chat-room-unarchive",
+            unarchive_id,
             words::UNARCHIVE,
             ladder,
             theme,
@@ -611,7 +629,7 @@ fn write_gate(gate: Gate, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder
             cx.host().notify::<HostShow>(Place::Account);
         });
         notice = notice.child(button(
-            "chat-room-unlock",
+            unlock_id,
             words::UNLOCK,
             ladder,
             theme,
