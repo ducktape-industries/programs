@@ -1,9 +1,11 @@
-//! Stickers: what a sticker message draws, and the picker's recent stickers and installed sets, each
-//! set read when its tab is chosen; a sticker sends as the document it is.
+//! Stickers: what a sticker message draws, and the picker's recent stickers and installed sets as
+//! one list, a set read when its rows are drawn or its tab chosen; a sticker sends as its document.
 use crate::{Telegram, auth::decode, rpc::Rpc};
 use grammers_tl_types::{self as tl, Serializable};
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use view::prelude::*;
+use view::{ListOffset, ListScrollEvent};
 
 #[derive(Clone)]
 pub(crate) struct Sticker {
@@ -42,20 +44,125 @@ pub(crate) struct Set {
     pub(crate) title: String,
 }
 
-#[derive(Default)]
+/// One row of the picker's list.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Row {
+    /// A section's name.
+    Heading(Tab),
+    /// A section still being read.
+    Reading(Tab),
+    /// The section's stickers on its nth row.
+    Stickers(Tab, usize),
+}
+
+impl Row {
+    fn tab(self) -> Tab {
+        match self {
+            Row::Heading(tab) | Row::Reading(tab) | Row::Stickers(tab, _) => tab,
+        }
+    }
+}
+
+const OVERDRAW: f32 = 300.;
+
 pub(crate) struct Picker {
     pub(crate) tab: Tab,
     pub(crate) recent: Option<Vec<Sticker>>,
     pub(crate) sets: Option<Vec<Set>>,
     pub(crate) shown: BTreeMap<i64, Vec<Sticker>>,
+    pub(crate) width: Option<f32>,
+    rows: ListState,
+    drawn: RefCell<Vec<Row>>,
+    reveal: Cell<Option<Tab>>,
+}
+
+impl Default for Picker {
+    fn default() -> Self {
+        Self {
+            tab: Tab::Recent,
+            recent: None,
+            sets: None,
+            shown: BTreeMap::new(),
+            width: None,
+            rows: ListState::new(0, ListAlignment::Top, px(OVERDRAW)),
+            drawn: RefCell::default(),
+            reveal: Cell::new(None),
+        }
+    }
 }
 
 impl Picker {
-    pub(crate) fn stickers(&self) -> Option<&[Sticker]> {
-        match self.tab {
+    fn section(&self, tab: Tab) -> Option<&[Sticker]> {
+        match tab {
             Tab::Recent => self.recent.as_deref(),
             Tab::Set(id) => self.shown.get(&id).map(Vec::as_slice),
         }
+    }
+
+    pub(crate) fn rows(&self, columns: usize) -> Vec<Row> {
+        let columns = columns.max(1);
+        let recent_shown = self.recent.as_ref().is_none_or(|recent| !recent.is_empty());
+        let sections = recent_shown
+            .then_some(Tab::Recent)
+            .into_iter()
+            .chain(self.sets.iter().flatten().map(|set| Tab::Set(set.id)));
+        sections
+            .flat_map(|tab| {
+                let body: Vec<Row> = match self.section(tab) {
+                    None => vec![Row::Reading(tab)],
+                    Some(stickers) => (0..stickers.len().div_ceil(columns))
+                        .map(|at| Row::Stickers(tab, at))
+                        .collect(),
+                };
+                std::iter::once(Row::Heading(tab)).chain(body)
+            })
+            .collect()
+    }
+
+    pub(crate) fn row_stickers(&self, row: Row, columns: usize) -> &[Sticker] {
+        let Row::Stickers(tab, at) = row else {
+            return &[];
+        };
+        let stickers = self.section(tab).unwrap_or_default();
+        let start = (at * columns).min(stickers.len());
+        let end = (start + columns).min(stickers.len());
+        &stickers[start..end]
+    }
+
+    pub(crate) fn drawn(&self, keys: Vec<Row>) -> ListState {
+        let mut drawn = self.drawn.borrow_mut();
+        if *drawn != keys {
+            let start = drawn
+                .iter()
+                .zip(&keys)
+                .take_while(|(old, new)| old == new)
+                .count();
+            let end = drawn[start..]
+                .iter()
+                .rev()
+                .zip(keys[start..].iter().rev())
+                .take_while(|(old, new)| old == new)
+                .count();
+            self.rows
+                .splice(start..drawn.len() - end, keys.len() - start - end);
+            *drawn = keys;
+        }
+        let revealed = self
+            .reveal
+            .get()
+            .and_then(|tab| drawn.iter().position(|row| *row == Row::Heading(tab)));
+        if let Some(item_ix) = revealed {
+            self.reveal.set(None);
+            self.rows.scroll_to(ListOffset {
+                item_ix,
+                offset_in_item: px(0.),
+            });
+        }
+        self.rows.clone()
+    }
+
+    fn tab_at(&self, index: usize) -> Option<Tab> {
+        self.drawn.borrow().get(index).map(|row| row.tab())
     }
 }
 
@@ -119,6 +226,41 @@ impl Telegram {
         self.pick_sticker_tab(tab, cx);
     }
 
+    pub(crate) fn sticker_body_measured(&mut self, width: f32, cx: &mut Context<Self>) {
+        if self.stickers.width != Some(width) {
+            self.stickers.width = Some(width);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn sticker_rows_scrolled(
+        &mut self,
+        event: &ListScrollEvent,
+        cx: &mut Context<Self>,
+    ) {
+        let on_top = self.stickers.tab_at(event.visible_range.start);
+        if let Some(tab) = on_top.filter(|tab| *tab != self.stickers.tab) {
+            self.stickers.tab = tab;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn sticker_row_drawn(&mut self, row: Row, columns: usize, cx: &mut Context<Self>) {
+        match row {
+            Row::Heading(_) => {}
+            Row::Reading(tab) => self.read_sticker_set(tab, cx),
+            Row::Stickers(..) => {
+                let shown = self.stickers.row_stickers(row, columns).to_vec();
+                for sticker in shown {
+                    if let Some(size) = sticker.small() {
+                        let size = size.to_owned();
+                        self.want_sticker(&sticker, &size, cx);
+                    }
+                }
+            }
+        }
+    }
+
     pub(crate) fn picking_stickers(&self) -> bool {
         self.history.as_ref().is_some_and(|history| history.picking)
     }
@@ -132,6 +274,12 @@ impl Telegram {
 
     pub(crate) fn pick_sticker_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.stickers.tab = tab;
+        self.stickers.reveal.set(Some(tab));
+        self.read_sticker_set(tab, cx);
+        cx.notify();
+    }
+
+    fn read_sticker_set(&mut self, tab: Tab, cx: &mut Context<Self>) {
         let unread_set = match tab {
             Tab::Set(id) if !self.stickers.shown.contains_key(&id) => self
                 .stickers
@@ -159,9 +307,8 @@ impl Telegram {
                 };
                 self.call(Rpc::StickerSet(set.id), body.to_bytes(), cx);
             }
-            _ => self.want_shown_stickers(cx),
+            _ => {}
         }
-        cx.notify();
     }
 
     pub(crate) fn send_sticker(&mut self, sticker: Sticker, cx: &mut Context<Self>) {
@@ -201,7 +348,6 @@ impl Telegram {
             _ => Vec::new(),
         };
         self.stickers.recent = Some(recent);
-        self.want_shown_stickers(cx);
         cx.notify();
         Ok(())
     }
@@ -243,7 +389,6 @@ impl Telegram {
             _ => Vec::new(),
         };
         self.stickers.shown.insert(id, shown);
-        self.want_shown_stickers(cx);
         cx.notify();
         Ok(())
     }
@@ -262,18 +407,5 @@ impl Telegram {
             _ => {}
         }
         cx.notify();
-    }
-
-    fn want_shown_stickers(&mut self, cx: &mut Context<Self>) {
-        if !self.picking_stickers() {
-            return;
-        }
-        let shown: Vec<Sticker> = self.stickers.stickers().unwrap_or_default().to_vec();
-        for sticker in shown {
-            if let Some(size) = sticker.small() {
-                let size = size.to_owned();
-                self.want_sticker(&sticker, &size, cx);
-            }
-        }
     }
 }

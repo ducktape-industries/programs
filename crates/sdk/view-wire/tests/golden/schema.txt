@@ -938,6 +938,7 @@ Interactivity struct
   page: Option(U32)
   on_file_drop: Option(U32)
   file_drag_over: Option(U32)
+  pans: Option(TypeName("Pans"))
 Invalid enum
   0 true: Unit
   1 grammar: Unit
@@ -1329,6 +1330,9 @@ NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit
   1 vertical: Unit
+Pans enum
+  0 Left: Unit
+  1 Right: Unit
 Patch enum
   0 Replace struct
     path: Seq(U32)

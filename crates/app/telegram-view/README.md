@@ -26,13 +26,17 @@ a gap or reconnect, including a channel's separate update counter. On connect
 the open chat's latest messages are read beside that catch-up, not after it.
 Coming back to the view (the app brought to the front) reconnects at once
 rather than waiting out a reconnect delay or a socket that died out of sight.
-On a phone a chat or a forum's topics slide in over the list and the edge swipe
-drags them back, and the composer is one row: attach, the field, stickers, Send.
+On a phone a chat or a forum's topics slide in over the list and a swipe right
+from anywhere, a message or a chat's row included, drags them back, and the
+composer is one row: attach, the field, stickers, Send.
 A chat's row dragged left opens on Archive and Delete (Leave for a group or
 channel, and Delete asks first); archived chats, which Telegram lists with the
 rest, sit last under Archived, where the row offers Unarchive. A message dragged
 left becomes the reply target of the next text, sticker or upload, shown over
-the composer with a cancel.
+the composer with a cancel. The sticker picker is one list: recent stickers,
+then each installed set under its name, as many to a row as the sheet's width
+holds; a set is read as its rows come into the list, the tab of the set at the
+list's top is lit, and a tab jumps to its set.
 
 `keys` in the OS key store holds every DC's auth key, salt and clock offset.
 `account`, `updates` and `peers` in the plain device store hold the home DC,

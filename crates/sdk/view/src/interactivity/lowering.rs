@@ -166,6 +166,7 @@ impl Interactions {
                 .on_back
                 .map(|listener| lowering.route(Kind::Back, listener)),
             page: self.page,
+            pans: self.pans,
         })
     }
 }

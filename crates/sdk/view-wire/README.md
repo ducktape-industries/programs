@@ -42,6 +42,12 @@ one, from 1. A host below 30 takes none of these commands and tells neither.
 `InputOptions.caret_only` (wire level 22) asks the host to show a focused
 field by its caret alone, with no ring around it, as a document's blocks are.
 
+`Interactivity.pans` (wire level 36) says the one way a node that hears the
+wheel drags with a finger's sideways pan, `Left` or `Right`. A swipe of the
+host's own that begins over the node the other way is the host's: on a phone,
+a rightward swipe over a row that drags left is Back. Absent, the node takes a
+sideways pan either way, and no swipe of the host's begins over it.
+
 `file.preview` (wire level 8) opens an ordered native file/image preview, starting
 at `PreviewFiles.selected` (zero-based). Its `files` are existing `SaveFile`
 entries: original names and network-held SHA-256 chunks, not local device bytes.

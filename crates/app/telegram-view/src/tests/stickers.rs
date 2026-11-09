@@ -164,7 +164,7 @@ fn the_picker_shows_recent_stickers_reads_a_set_on_its_tab_and_sends_the_one_pre
         documents: vec![document(6, "image/webp")],
     };
     server.reply(&mut cx, set, reply.boxed());
-    cx.simulate_click("sticker-6");
+    cx.simulate_click("sticker-70-6");
     server.pump(&mut cx);
     let (_, request) = server.take::<tl::functions::messages::SendMedia>();
     let tl::enums::InputMedia::Document(media) = request.media else {
@@ -178,7 +178,10 @@ fn the_picker_shows_recent_stickers_reads_a_set_on_its_tab_and_sends_the_one_pre
             file_reference: vec![1],
         })
     );
-    assert!(cx.find("sticker-6").is_none(), "the picker closes on send");
+    assert!(
+        cx.find("sticker-70-6").is_none(),
+        "the picker closes on send"
+    );
 }
 
 #[test]
@@ -211,15 +214,15 @@ fn every_open_reads_the_lists_again_and_a_refused_read_keeps_what_is_held() {
         sets: vec![],
     };
     server.reply(&mut cx, sets, reply.boxed());
-    assert!(cx.find("sticker-5").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("sticker-recent-5").is_some(), "{:?}", cx.texts());
     cx.simulate_dismiss("sticker-sheet");
-    assert!(cx.find("sticker-5").is_none());
+    assert!(cx.find("sticker-recent-5").is_none());
     cx.simulate_click("stickers");
     server.pump(&mut cx);
     let (recent, _) = server.take::<tl::functions::messages::GetRecentStickers>();
     server.take::<tl::functions::messages::GetAllStickers>();
     assert!(
-        cx.find("sticker-5").is_some(),
+        cx.find("sticker-recent-5").is_some(),
         "the held list shows while it is read again"
     );
     let refused = tl::types::RpcError {
@@ -227,5 +230,75 @@ fn every_open_reads_the_lists_again_and_a_refused_read_keeps_what_is_held() {
         error_message: "FLOOD_WAIT_3".into(),
     };
     server.reply(&mut cx, recent, refused.boxed());
-    assert!(cx.find("sticker-5").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("sticker-recent-5").is_some(), "{:?}", cx.texts());
+}
+
+fn sticker_set(id: i64) -> tl::types::StickerSet {
+    tl::types::StickerSet {
+        archived: false,
+        official: false,
+        masks: false,
+        emojis: false,
+        text_color: false,
+        channel_emoji_status: false,
+        creator: false,
+        installed_date: None,
+        id,
+        access_hash: id * 10,
+        title: "Ducks".into(),
+        short_name: "ducks".into(),
+        thumbs: None,
+        thumb_dc_id: None,
+        thumb_version: None,
+        thumb_document_id: None,
+        count: 1,
+        hash: 0,
+    }
+}
+
+#[test]
+fn the_grid_fills_the_sheets_width_and_a_set_is_read_as_its_rows_come_into_the_list() {
+    let (mut cx, mut server) = opened();
+    cx.simulate_click("stickers");
+    server.pump(&mut cx);
+    let (recent, _) = server.take::<tl::functions::messages::GetRecentStickers>();
+    let (sets, _) = server.take::<tl::functions::messages::GetAllStickers>();
+    let reply = tl::types::messages::RecentStickers {
+        hash: 0,
+        packs: vec![],
+        stickers: (1..=7).map(|id| document(id, "image/webp")).collect(),
+        dates: vec![0; 7],
+    };
+    server.reply(&mut cx, recent, reply.boxed());
+    let reply = tl::types::messages::AllStickers {
+        hash: 0,
+        sets: vec![tl::enums::StickerSet::Set(sticker_set(70))],
+    };
+    server.reply(&mut cx, sets, reply.boxed());
+    cx.simulate_bounds("sticker-body", (0., 0.), (360., 320.));
+    assert!(
+        cx.find("sticker-row-recent-1").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.find("sticker-row-recent-2").is_none(),
+        "five a row at 360 points"
+    );
+    cx.simulate_bounds("sticker-body", (0., 0.), (216., 320.));
+    assert!(
+        cx.find("sticker-row-recent-2").is_some(),
+        "three a row at 216 points"
+    );
+    assert!(cx.find("sticker-heading-70").is_some());
+    server.pump(&mut cx);
+    let (_, request) = server.take::<tl::functions::messages::GetStickerSet>();
+    assert_eq!(
+        request.stickerset,
+        tl::enums::InputStickerSet::Id(tl::types::InputStickerSetId {
+            id: 70,
+            access_hash: 700
+        }),
+        "the set's rows came into the list with no tab pressed"
+    );
 }

@@ -121,6 +121,8 @@ pub struct Interactivity {
     pub on_file_drop: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_drag_over: Option<StyleId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pans: Option<Pans>,
 }
 
 crate::codec::sparse!(Interactivity);
@@ -159,6 +161,15 @@ pub(crate) mod optional {
 pub struct GroupRefinement {
     pub group: SharedString,
     pub style: StyleId,
+}
+
+/// The one way a node's sideways pan (`on_scroll_wheel`) drags: a host swipe the other way is the host's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pans {
+    /// Toward the left: a rightward swipe begun over the node is the host's.
+    Left,
+    /// Toward the right: a leftward swipe begun over the node is the host's.
+    Right,
 }
 
 impl Interactivity {

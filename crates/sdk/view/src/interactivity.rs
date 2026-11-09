@@ -101,6 +101,7 @@ pub(crate) struct Interactions {
     block_mouse_except_scroll: bool,
     pub(crate) dense: bool,
     pub(crate) page: Option<u32>,
+    pans: Option<wire::Pans>,
 }
 
 /// Add GPUI's stateless and stateful interactivity declarations to an element.
@@ -747,6 +748,10 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     }
     fn page_depth(mut self, depth: u32) -> Self {
         self.interactivity().interactions().page = Some(depth);
+        self
+    }
+    fn pans(mut self, way: wire::Pans) -> Self {
+        self.interactivity().interactions().pans = Some(way);
         self
     }
     fn hover_listener_mode(mut self, mode: gpui::HoverListenerMode) -> Self {

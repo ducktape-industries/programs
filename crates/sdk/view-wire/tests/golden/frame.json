@@ -1338,7 +1338,8 @@
                 "on_back": 81,
                 "page": 2,
                 "on_file_drop": 82,
-                "file_drag_over": 0
+                "file_drag_over": 0,
+                "pans": "Left"
               },
               "children": [
                 {
@@ -3664,6 +3665,10 @@
       "Clip",
       "Hidden",
       "Scroll"
+    ],
+    "Pans": [
+      "Left",
+      "Right"
     ],
     "Playback": [
       "Idle",

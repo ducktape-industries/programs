@@ -6,6 +6,7 @@ use super::{
 use crate::words;
 use grammers_tl_types as tl;
 use std::time::Duration;
+use view::wire::Pans;
 use view::wire::interactivity::{ScrollWheel, TouchPhase};
 use view::wire::mouse::ScrollDelta;
 
@@ -74,6 +75,20 @@ fn a_chat_swiped_past_half_its_actions_archives_into_the_archived_section() {
     assert!(cx.find(words::ARCHIVED).is_some());
     drag(&mut cx, "chat-u8-swipe", -1000.);
     assert!(cx.has_text(words::UNARCHIVE));
+}
+
+#[test]
+fn a_message_and_a_shut_chat_row_drag_only_left_so_a_swipe_right_over_them_is_back() {
+    let (cx, _server) = opened();
+    assert_eq!(cx.interactivity("swipe-10").pans, Some(Pans::Left));
+    let (mut cx, _server) = listed();
+    assert_eq!(cx.interactivity("chat-u8-swipe").pans, Some(Pans::Left));
+    drag(&mut cx, "chat-u8-swipe", -1000.);
+    assert_eq!(
+        cx.interactivity("chat-u8-swipe").pans,
+        None,
+        "an open row closes with a rightward drag"
+    );
 }
 
 #[test]

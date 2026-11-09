@@ -5,6 +5,7 @@ use crate::chats::{Dialog, Peer};
 use crate::swipe::{self, Row};
 use crate::words;
 use view::prelude::*;
+use view::wire::Pans;
 use view::{Div, FontWeight, Stateful};
 
 pub(super) fn chat_row(
@@ -32,6 +33,7 @@ pub(super) fn chat_row(
         .flex_none()
         .overflow_hidden()
         .on_scroll_wheel(panned)
+        .when(offset >= 0., |shut| shut.pans(Pans::Left))
         .when(offset < 0., |swiped| {
             swiped.child(chat_actions(dialog, reach, ladder, theme, cx))
         })
@@ -183,11 +185,13 @@ pub(super) fn message_row(
         })
         .child(div().relative().left(px(pulled)).children(bubble));
     match replies {
-        true => row.on_scroll_wheel(cx.listener(
-            move |view: &mut Telegram, event: &ScrollWheelEvent, window, cx| {
-                view.message_panned(id, event, window, cx)
-            },
-        )),
+        true => row
+            .on_scroll_wheel(cx.listener(
+                move |view: &mut Telegram, event: &ScrollWheelEvent, window, cx| {
+                    view.message_panned(id, event, window, cx)
+                },
+            ))
+            .pans(Pans::Left),
         false => row,
     }
 }

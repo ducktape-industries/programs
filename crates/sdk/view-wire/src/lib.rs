@@ -69,7 +69,7 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 29: `Node::Field`'s `conceal`. Level 31: `link.press`. Level 32: `Node::Video`.
 // Level 33: the manifest's `height` line. Level 34: the manifest's `order` line.
 // Level 35: `op.model_accounts`.
-pub const WIRE_LEVEL: u32 = 35;
+pub const WIRE_LEVEL: u32 = 36;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -104,7 +104,7 @@ mod element_id;
 pub use element_id::{ElementIdAtom, ElementIdWire, MAX_ELEMENT_ID_DEPTH};
 mod style;
 mod style_sanitize;
-pub use style::{GroupRefinement, Interactivity};
+pub use style::{GroupRefinement, Interactivity, Pans};
 mod styles;
 pub use styles::{Interner, Style, StyleId, Styles, entry_fields};
 

@@ -195,6 +195,7 @@ fn full_interactivity() -> Interactivity {
         page: Some(2),
         on_file_drop: Some(82),
         file_drag_over: Some(style()),
+        pans: Some(view_wire::Pans::Left),
     }
 }
 

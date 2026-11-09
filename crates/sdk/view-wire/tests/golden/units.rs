@@ -52,6 +52,7 @@ pub struct Units {
     named: Vec<keyboard::Named>,
     native_code: Vec<keyboard::NativeCode>,
     overflow: Vec<gpui::Overflow>,
+    pans: Vec<view_wire::Pans>,
     playback: Vec<Playback>,
     position: Vec<gpui::Position>,
     pressure_stage: Vec<interactivity::PressureStage>,
