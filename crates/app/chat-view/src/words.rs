@@ -183,6 +183,9 @@ pub(crate) fn gate(gate: Gate) -> &'static str {
         Gate::NoAccount => {
             "To send messages, create or join an account in Account. You can read this channel without an account."
         }
+        Gate::Locked => {
+            "This device's key is locked. Unlock it to send messages. You can read this channel meanwhile."
+        }
     }
 }
 
@@ -274,6 +277,7 @@ pub(crate) const NO_MEMBERS: &str = "No members added. An open channel needs non
 pub(crate) const ARCHIVE_CHANNEL: &str = "Archive channel";
 pub(crate) const UNARCHIVE_CHANNEL: &str = "Unarchive channel";
 pub(crate) const UNARCHIVE: &str = "Unarchive";
+pub(crate) const UNLOCK: &str = "Unlock";
 pub(crate) const RENAME_CHANNEL: &str = "Rename channel";
 pub(crate) const ACCOUNT_NUMBER: &str = "Account number";
 pub(crate) const RULES: &str = "Agent instructions";

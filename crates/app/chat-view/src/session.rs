@@ -13,6 +13,8 @@ use crate::queries::{channels, ownerships, roster};
 pub(crate) enum Gate {
     /// every write is an account's: a key that holds none only reads
     NoAccount,
+    /// no key is seated on this device: it reads until the host unlocks one
+    Locked,
     Archived,
     /// members-only, and they are not on the roster
     NotMember,
@@ -300,7 +302,11 @@ impl Chat {
     /// Why the reader may not write in the open room; none when they may.
     pub(crate) fn write_gate(&self) -> Option<Gate> {
         if !self.holds_account() {
-            return Some(Gate::NoAccount);
+            let key_seated = !self.session.signer.is_empty();
+            return Some(match key_seated {
+                true => Gate::NoAccount,
+                false => Gate::Locked,
+            });
         }
         let info = self.room_info()?;
         if info.channel.archived {

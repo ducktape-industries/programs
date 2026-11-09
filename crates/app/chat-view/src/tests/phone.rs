@@ -600,6 +600,26 @@ fn the_first_unread_message_opens_under_new() {
 }
 
 #[test]
+fn a_locked_key_strip_offers_the_unlock() {
+    let (mut cx, _view) = phone();
+    cx.host().stream::<HostSession>().send(Session {
+        signer: String::new(),
+        account: None,
+        ..session()
+    });
+    cx.run_until_parked();
+    cx.simulate_click("chat-rooms-channel-general");
+    cx.run_until_parked();
+    assert!(cx.find("draft-general/editor").is_none());
+    cx.simulate_click("chat-room-unlock");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::HostShow>(),
+        [view::methods::Place::Account]
+    );
+}
+
+#[test]
 fn each_write_gate_takes_the_composers_place_with_its_strip() {
     let (mut cx, view) = in_general();
     assert!(cx.find("draft-general/editor").is_some());

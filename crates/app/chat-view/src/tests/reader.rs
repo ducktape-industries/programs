@@ -25,6 +25,30 @@ fn an_account_gained_later_re_enables_create_channel() {
     view.read(|chat| assert_eq!(chat.my_account(), Some(7)));
 }
 
+#[test]
+fn a_reader_with_no_key_seated_is_offered_the_unlock_not_an_account() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let props = cx.host().stream::<HostSession>();
+    let view = cx.open::<Chat>();
+    props.send(Session {
+        signer: String::new(),
+        account: None,
+        ..session()
+    });
+    cx.host().stream::<HostVisible>().send(true);
+    cx.run_until_parked();
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.write_gate(), Some(crate::session::Gate::Locked)));
+    cx.simulate_click("chat-room-unlock");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::HostShow>(),
+        [view::methods::Place::Account]
+    );
+}
+
 fn answer_by_account(cx: &TestAppContext) {
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
         Ok(match query {

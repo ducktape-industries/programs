@@ -11,6 +11,7 @@ use crate::ui::{badge, button, empty_state, quiet};
 use crate::words;
 use crate::{Chat, Hits, Pane, Room};
 use view::design::Ladder;
+use view::methods::{HostShow, Place};
 
 pub fn render(
     chat: &Chat,
@@ -585,7 +586,7 @@ fn write_gate(gate: Gate, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder
         .p_3()
         .bg(match gate {
             Gate::Archived => theme.surface,
-            Gate::NotMember | Gate::NoAccount => theme.warning_soft,
+            Gate::NotMember | Gate::NoAccount | Gate::Locked => theme.warning_soft,
         })
         .text_color(theme.muted)
         .flex()
@@ -603,6 +604,18 @@ fn write_gate(gate: Gate, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder
             ladder,
             theme,
             reopen,
+        ));
+    }
+    if gate == Gate::Locked {
+        let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
+            cx.host().notify::<HostShow>(Place::Account);
+        });
+        notice = notice.child(button(
+            "chat-room-unlock",
+            words::UNLOCK,
+            ladder,
+            theme,
+            unlock,
         ));
     }
     notice.into_any_element()

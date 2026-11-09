@@ -12,6 +12,7 @@ use crate::session::Gate;
 use crate::words;
 use view::FontWeight;
 use view::design::Ladder;
+use view::methods::{HostShow, Place};
 
 pub(super) const HAIRLINE: Pixels = px(1.);
 const NOTICE_ICON: Rems = design::rem(18.);
@@ -240,6 +241,7 @@ pub(super) fn gate_strip(
         Gate::Archived => (NoticeKind::Warning, None),
         Gate::NotMember => (NoticeKind::Quiet, Some("lock")),
         Gate::NoAccount => (NoticeKind::Quiet, None),
+        Gate::Locked => (NoticeKind::Quiet, Some("lock")),
     };
     let unarchive = (gate == Gate::Archived && chat.may_change_room()).then(|| {
         let unarchive = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -248,12 +250,18 @@ pub(super) fn gate_strip(
         });
         notice_action("chat-room-unarchive", words::UNARCHIVE, ladder, unarchive)
     });
+    let unlock = (gate == Gate::Locked).then(|| {
+        let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
+            cx.host().notify::<HostShow>(Place::Account);
+        });
+        notice_action("chat-room-unlock", words::UNLOCK, ladder, unlock)
+    });
     notice(
         "chat-room-write-refusal",
         kind,
         icon,
         words::gate(gate),
-        unarchive,
+        unarchive.or(unlock),
         theme,
         ladder,
     )
