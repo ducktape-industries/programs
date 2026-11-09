@@ -932,7 +932,7 @@ fn the_actions_open_each_link_of_the_message_in_a_new_pane() {
         "see [#old](duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3) and [one](https://one.example)";
     rows_are(&mut cx, &view, vec![parsed_row(1, 7, text)]);
     long_press(&mut cx, "chat-message-m1-row");
-    assert!(cx.has_text("Open in new pane"), "{:?}", cx.texts());
+    assert!(cx.has_text("Open separately"), "{:?}", cx.texts());
     assert!(cx.has_text("#Review web#3"), "{:?}", cx.texts());
     cx.simulate_click("chat-actions-open-pane-1");
     cx.run_until_parked();

@@ -32,7 +32,7 @@ fn a_plain_press_previews_the_link_and_only_open_leaves_the_room() {
     );
     assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
     assert!(cx.has_text("docs.example"), "{:?}", cx.texts());
-    assert!(cx.has_text("Open in new pane"));
+    assert!(cx.has_text("Open separately"));
     cx.simulate_click("chat-peek-open");
     cx.run_until_parked();
     assert_eq!(

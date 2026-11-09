@@ -577,7 +577,7 @@ them through `chat::document`, as the Inbox does, so mentions read as names and 
 code keep their shape. The whole card is at most a third of the pane tall; a longer body is
 clipped, and Open shows it whole. A program without that query, or a web link, shows its label
 and address. Open (or a press on
-the preview's head) opens the link as `link.open` does; Open in new pane and Copy link are
+the preview's head) opens the link as `link.open` does; Open separately and Copy link are
 beside it; Escape, a press outside and the phone's Back close it. Mentions still open their
 profile, and cards (code, quotes, canvases) keep their own Open.
 

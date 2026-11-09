@@ -410,7 +410,7 @@ fn verbs(touch: bool, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
     let pane = (!touch).then(|| {
         design::button(
             "chat-peek-pane",
-            words::OPEN_IN_NEW_PANE,
+            words::OPEN_SEPARATELY,
             ladder,
             theme,
             pane,

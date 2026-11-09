@@ -1,5 +1,5 @@
 //! What a pressed message offers (Expo `Actions.tsx`, design §4.4): who wrote it, quick reactions,
-//! Reply in thread, Copy text and link, each link in a new pane, Who can edit, Edit or Delete where
+//! Reply in thread, Copy text and link, each link opened separately, Who can edit, Edit or Delete where
 //! the reader may; the `Dialog` a delete asks first; and who chose a reaction.
 use view::Rems;
 use view::prelude::*;
@@ -302,7 +302,7 @@ fn rows(
             });
             let id = format!("chat-actions-open-pane-{at}");
             rows.push(
-                design::sheet_row(id, words::OPEN_IN_NEW_PANE, ladder, theme, open)
+                design::sheet_row(id, words::OPEN_SEPARATELY, ladder, theme, open)
                     .icon("panel-right")
                     .hint(label)
                     .into_any_element(),
