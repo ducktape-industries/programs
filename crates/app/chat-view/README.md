@@ -192,7 +192,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
 - Dialogs: new channel, new direct message (`ui/dialogs.rs`, phone pages).
 - Who can edit (`policies.rs`, through `policy-view`'s `item`): a row in the
   channel's details, and "Who can edit" in a message's menu, each opening a
-  sheet with Change policy… and Transfer… for the item's owner.
+  sheet with its policy's page for anyone, and Change policy… and Transfer…
+  for the item's owner.
 
 ## Channel description and agent instructions
 Channel details show Description separately from Agent instructions on desktop and phone,

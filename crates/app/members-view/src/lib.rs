@@ -26,6 +26,7 @@
 //! kept across a snapshot, an account's kind and its valset seat as their
 //! borsh bytes (`view::borsh_bytes`).
 mod activity;
+mod owned;
 mod status;
 mod ui;
 mod words;
@@ -100,6 +101,8 @@ pub struct Members {
     // each card's picture, read once per blob as a face first draws it
     #[serde(skip)]
     pictures: Option<Entity<view::pictures::Pictures>>,
+    #[serde(skip)]
+    owned: owned::Owned,
 }
 
 impl Default for Members {
@@ -123,6 +126,7 @@ impl Default for Members {
             touch: false,
             list: None,
             pictures: None,
+            owned: owned::Owned::default(),
         }
     }
 }
@@ -134,6 +138,10 @@ pub enum Page {
     Roster,
     /// one account, by its number
     Member(u64),
+    // one ownership group, by its id
+    Group(u64),
+    // one ownership policy, by its id
+    Policy(u64),
 }
 
 /// What the roster has to show.
@@ -331,6 +339,16 @@ fn refused(
     design::refused("members", design::sentence(refusal), ladder, theme, retry)
 }
 
+fn routed(route: &str) -> Option<Page> {
+    let parts: Vec<&str> = route.split('/').collect();
+    match parts.as_slice() {
+        [number] => number.parse().ok().map(Page::Member),
+        ["group", id] => id.parse().ok().map(Page::Group),
+        ["policy", id] => id.parse().ok().map(Page::Policy),
+        _ => None,
+    }
+}
+
 /// A press that opens `link` through the host.
 fn opens(link: String) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     move |_, _, cx| cx.host().open_link(&link)
@@ -401,8 +419,8 @@ impl View for Members {
         .detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => {
-                if let Ok(number) = route.parse::<u64>() {
-                    view.select(number, cx);
+                if let Some(page) = routed(&route) {
+                    view.go(page, cx);
                 }
             }
             Err(refusal) => cx.log_refused("the link", &refusal),
@@ -422,9 +440,15 @@ impl View for Members {
             Err(refusal) => cx.log_refused("valset's live heads", &refusal),
         })
         .detach();
+        cx.follow::<Changes<ownership::Ownership>>((), |view, change, cx| match change {
+            Ok(change) => view.ownership_moved(change, cx),
+            Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
+        })
+        .detach();
         self.read(cx);
         self.read_activity(cx);
         self.read_status(cx);
+        self.show_owned(cx);
     }
 }
 
@@ -537,17 +561,33 @@ impl Members {
 
     /// The page moved: read what the member shown signed lately.
     fn moved(&mut self, cx: &mut Context<Self>) {
+        self.show_owned(cx);
         self.read_status(cx);
         self.activity = Loadable::Idle;
         self.read_activity(cx);
         cx.notify();
     }
 
+    fn go(&mut self, page: Page, cx: &mut Context<Self>) {
+        match (page, *self.pages.top()) {
+            (Page::Member(number), Page::Roster | Page::Member(_)) => self.select(number, cx),
+            _ => self.open_page(page, cx),
+        }
+    }
+
+    fn shows_detail(&self) -> bool {
+        match *self.pages.top() {
+            Page::Roster => false,
+            Page::Member(_) => self.selected_row().is_some(),
+            Page::Group(_) | Page::Policy(_) => true,
+        }
+    }
+
     /// The account the top page shows, if it is a member's.
     fn selected(&self) -> Option<u64> {
         match *self.pages.top() {
             Page::Member(number) => Some(number),
-            Page::Roster => None,
+            Page::Roster | Page::Group(_) | Page::Policy(_) => None,
         }
     }
 

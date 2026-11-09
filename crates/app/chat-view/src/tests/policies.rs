@@ -101,7 +101,15 @@ fn a_message_its_policy_opens_to_anyone_offers_its_edit_and_says_whose_it_is() {
     cx.simulate_click("chat-menu-who-can-edit");
     cx.run_until_parked();
     assert!(cx.find("chat-message-policy/sheet").is_some());
-    for line in ["Owner: reviewer", "Policy: Open", "Can edit: Anyone"] {
+    for line in [
+        "Owner",
+        "reviewer",
+        "Open · #1",
+        "Can edit",
+        "Anyone",
+        "In use",
+        "Under this policy",
+    ] {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
     assert!(

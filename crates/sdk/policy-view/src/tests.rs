@@ -171,3 +171,75 @@ fn the_narrower_of_two_lists_lets_write_only_whom_both_let() {
     assert_eq!(narrower(listed(&[2, 3]), listed(&[3, 4])), listed(&[3]));
     assert_eq!(narrower(listed(&[2]), listed(&[4])), List::Owner);
 }
+
+#[test]
+fn a_policy_page_names_its_editors_owner_first_and_links_each_to_members() {
+    use crate::page::{editors, label, party_link, policy_link};
+    use ownership::{Party, Policy, Writers};
+    let chain = "testnet#0a1b2c3d";
+    let policy = Policy {
+        id: 150,
+        name: "trusted".into(),
+        owner: Party::Account(21),
+        retired: false,
+        switched_to: None,
+        write: Writers::Listed(vec![
+            Party::Account(140),
+            Party::Account(21),
+            Party::Group(4),
+        ]),
+    };
+    assert_eq!(
+        editors(&policy),
+        Some(vec![
+            Party::Account(21),
+            Party::Account(140),
+            Party::Group(4)
+        ])
+    );
+    let anyone = Policy {
+        write: Writers::Anyone,
+        ..policy.clone()
+    };
+    assert_eq!(editors(&anyone), None);
+    assert_eq!(
+        party_link(chain, &Party::Group(4)).as_deref(),
+        Some("duck://testnet-0a1b2c3d/identity/group/4")
+    );
+    assert_eq!(
+        party_link(chain, &Party::Account(21)).as_deref(),
+        Some("duck://testnet-0a1b2c3d/identity/21")
+    );
+    assert_eq!(party_link(chain, &Party::Vote), None);
+    assert_eq!(
+        policy_link(chain, 150).as_deref(),
+        Some("duck://testnet-0a1b2c3d/identity/policy/150")
+    );
+    assert_eq!(label(b"channel/alerts\0\0"), "channel/alerts");
+    assert_eq!(label(&[0, 0, 0, 1]), "00000001");
+}
+
+#[test]
+fn a_policy_governs_the_items_of_every_policy_switched_into_it_and_its_items_page_on() {
+    use crate::page::{cursor, split, switched_into};
+    use ownership::{Party, Policy, Writers};
+    let policy = |id: u64, switched_to: Option<u64>| Policy {
+        id,
+        name: format!("#{id}"),
+        owner: Party::Account(21),
+        retired: switched_to.is_some(),
+        switched_to,
+        write: Writers::Owner,
+    };
+    let owned = [
+        policy(30, None),
+        policy(31, Some(30)),
+        policy(32, Some(31)),
+        policy(33, Some(40)),
+        policy(40, None),
+    ];
+    assert_eq!(switched_into(30, &owned), [30, 31, 32]);
+    assert_eq!(switched_into(40, &owned), [40, 33]);
+    assert_eq!(split(&cursor(2, b"next")), (2, Some(b"next".to_vec())));
+    assert_eq!(split(&cursor(1, &[])), (1, None));
+}

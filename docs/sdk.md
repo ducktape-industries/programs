@@ -30,7 +30,7 @@ than writing it twice.
   `divider`, `eyebrow`, `segmented`, and how keys, bytes, times and accounts read to a person
   (`short_hex`, `fingerprint`, `day`, `plural`, `initial`).
 - `view-wire`: every method a view may ask of the host (`view_wire::methods`).
-- `policy-view`: "Who can edit" on an item, and a policy, a party and a scope in words.
+- `policy-view`: "Who can edit" on an item, one policy's page, and a policy, a party and a scope in words.
 - `ducklink`: the `duck://` link's one grammar (`duck://<chain>/<id>/<tail>`, an `owner/name` id
   written `@<owner>/<name>`), and a path on the reader's own chain (`path`, `on_chain`) for a
   program, which can't name its chain. Its [README](../crates/sdk/ducklink/README.md) is its

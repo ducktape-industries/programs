@@ -1,9 +1,9 @@
 # policy-view
 
 What a view shows of the `ownership` program's policies, written once for every
-view that links it (settings-view's Policies pane; chat-view's, forge-view's
-and harness-view's "Who can edit" rows). It links `ownership` and `identity`
-with `program` off, and `view`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
+view that links it (settings-view's Policies pane; chat-view's, files-view's, forge-view's
+and harness-view's "Who can edit" rows; members-view's policy pages). It links
+`ownership`, `identity` and `store` with `program` off, `view` and `ducklink`; its writes are the item sheets' `Relink` and `Transfer`, and `link`'s
 `Create`, `Relink` and access `Set`.
 
 - `KINDS`: every kind of owned item (`chat.channel`, `chat.message`,
@@ -37,14 +37,32 @@ with `program` off, and `view`; its writes are the item sheets' `Relink` and `Tr
   before the read lands and for an item with no record, where the view keeps
   the rule it had before policies. `item::row` draws "Who can edit" with who
   may write it, said once ("Only you", "You and Ada"), the row growing with its
-  words (a press for the owner), and `item::sheet` the sheet over the view: its
-  owner, its policy and who may write it, a line each, then for the owner Change
+  words (a press for its owner and, once a policy governs it, for anyone), and
+  `item::sheet(editing, id, chain, ..)` the sheet over the view: the governing
+  policy's `page`, then for the owner Change
   policy… (`Relink`, among their live policies) and Transfer… (an account found
   by name or `#number`, then a plain confirm that names it). An item with no
   record reads "Open (from before policies)". `item::find` is that lookup.
   `item::row_titled` is the row under another title (harness-view's "Who can
   start its conversations"), and `item::about(standing, reader)` what a
   `Standing` read with `item::standing` says, for a list that reads one per row.
+- `page` (`PolicyPage`): one policy read for a page of its own, in Members and
+  in every item's sheet. `page::open(view, lens, shows, cx)` reads the policy
+  `Shows` names: `Policy` by its number (Members), or `Effective` for an item
+  (the sheet), so a relink or a switch moves the sheet's page with the item. It
+  reads identity's name for each account and ownership's `Group` name for each
+  group the policy names, and the policies whose items it governs: itself and
+  each of its owner's policies whose `switched_to` leads to it (switch keeps
+  `Linked` at the old policy and needs both to share an owner, so the owner's
+  `Policies` say it), none once it is switched away. It pages `Linked` of each
+  of them in turn as Show more asks (a `Paged`, at the program's own page size).
+  `page::moved` reads again on an ownership block that touched them. `page::render(page, id, chain, ..)` draws its owner, its name, who can
+  edit (each account or group a link to its Members page,
+  `duck://<chain>/identity/<n>` or `.../identity/group/<id>`), whether it is in
+  use, retired or replaced (a link to `.../identity/policy/<id>`), and the items
+  under it by their key's text, each from a switched policy marked with it; a
+  switched policy's page says its items follow the one it was switched to. A policy a program names in its own settings
+  (an egress route) links no item, and the empty list says so.
 - `link`: who writes an item, set to what a person picked ("Only me", a list,
   anyone). `link::link(host, item, owner, write)` relinks it to one of its
   owner's live policies whose writers are exactly `write` (`link::same`), made
@@ -62,5 +80,6 @@ what a view shows of the ownership role's policies, once for every view: each ki
 owned item and what a person calls it (held to the kinds the programs' owned tables
 claim by a test), a policy, a party and a default's scope in words, and one owner's
 policies, open policy and defaults read whole (`holdings`), with `items` counting the
-items on one policy, and `item`: "Who can edit" on one item (its row, and for its owner
-the Relink and Transfer sheets), generic over the view
+items on one policy, `item`: "Who can edit" on one item (its row, its policy's page,
+and for its owner the Relink and Transfer sheets), generic over the view, and `page`:
+one policy's page, each person and group in it a link to Members

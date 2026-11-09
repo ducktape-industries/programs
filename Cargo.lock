@@ -3586,6 +3586,8 @@ dependencies = [
  "chat",
  "ducklink",
  "identity",
+ "ownership",
+ "policy-view",
  "program",
  "programs",
  "serde",
@@ -4290,6 +4292,7 @@ version = "0.1.0"
 dependencies = [
  "access",
  "chat",
+ "ducklink",
  "egress",
  "files",
  "forge",
@@ -4299,6 +4302,7 @@ dependencies = [
  "program",
  "programs",
  "serde",
+ "store",
  "view",
 ]
 

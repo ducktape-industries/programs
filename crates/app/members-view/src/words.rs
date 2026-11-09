@@ -102,3 +102,21 @@ pub(crate) fn sized(program: &str, size: u64) -> String {
 pub(crate) fn added(at: u64) -> String {
     format!("added {}", design::day(at))
 }
+
+pub(crate) const POLICIES: &str = "Policies";
+pub(crate) const READING_POLICIES: &str = "Reading its policies…";
+pub(crate) const NO_POLICIES: &str = "Owns no policies.";
+pub(crate) const RETIRED: &str = "Retired";
+pub(crate) const GROUP_MEMBERS: &str = "Members";
+pub(crate) const NO_GROUP_MEMBERS: &str = "No one is in this group.";
+pub(crate) const READING_GROUP: &str = "Reading the group…";
+pub(crate) const NO_GROUP: &str = "Ownership holds no group by this number.";
+pub(crate) const MANAGER: &str = "Managed by";
+
+pub(crate) fn group_title(id: u64) -> String {
+    format!("Group #{id}")
+}
+
+pub(crate) fn policy_title(id: u64) -> String {
+    format!("Policy #{id}")
+}

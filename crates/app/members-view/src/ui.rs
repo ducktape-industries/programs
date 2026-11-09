@@ -12,7 +12,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::{
-    Group, Members, Roster, Row, explorer_account, explorer_tx, name, name_or_number, opens,
+    Group, Members, Page, Roster, Row, explorer_account, explorer_tx, name, name_or_number, opens,
     refused, standing_badge, valset_badge, words,
 };
 use view::design::Ladder;
@@ -44,7 +44,7 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> impl IntoElem
         .text_color(theme.foreground)
         .text_size(text::BODY)
         .child(list_pane(view, docked.then_some(list), cx, &theme, ladder));
-    match (docked, view.selected_row().is_some()) {
+    match (docked, view.shows_detail()) {
         (true, _) => screen
             .child(design::divider(
                 "members-list-resize",
@@ -376,6 +376,11 @@ fn detail(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    match *view.pages.top() {
+        Page::Group(group) => return crate::owned::group_page(view, group, cx, ladder, theme),
+        Page::Policy(id) => return crate::owned::policy_page_of(view, id, cx, ladder, theme),
+        Page::Roster | Page::Member(_) => {}
+    }
     let (Some(rows), Some(row)) = (view.rows.ready(), view.selected_row()) else {
         return div()
             .id("members-none")
@@ -394,6 +399,15 @@ fn detail(
     if !managed.is_empty() {
         detail = detail.child(manages(view, &managed, cx, theme, ladder));
     }
+    let (count, policies) = crate::owned::policy_rows(view, cx, ladder, theme);
+    detail = detail.child(section(
+        "members-policies",
+        words::POLICIES,
+        count,
+        policies,
+        ladder,
+        theme,
+    ));
     if !row.devices.is_empty() {
         detail = detail.child(activity(view, theme, ladder));
     }

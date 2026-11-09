@@ -17,7 +17,8 @@ wire and the rules), and `ownership` and `policy-view` for who can edit.
 - Who can edit (`policies.rs`): a repository's Settings tab (both designs) and a
   change's details (the desktop sidebar, the phone's Details tab) carry
   policy-view's "Who can edit" row for its `CUSTODY` and `AUTHORSHIP` keys, and
-  its owner relinks or transfers it from the row's sheet. A repository whose
+  the row's sheet shows its policy's page to anyone, and its owner relinks or
+  transfers it there. A repository whose
   settings have a record of their own (`SETTINGS_CUSTODY`, kind `forge.settings`)
   also carries a "Who can change settings" row for it on the Settings tab.
 

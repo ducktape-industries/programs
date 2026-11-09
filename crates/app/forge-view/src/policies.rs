@@ -222,16 +222,28 @@ pub(crate) fn sheet(
     item::sheet(
         &forge.change_policy,
         CHANGE,
+        &forge.session.chain_id,
         change_policy,
         cx,
         ladder,
         theme,
     )
-    .or_else(|| item::sheet(&forge.repo_policy, REPO, repo_policy, cx, ladder, theme))
+    .or_else(|| {
+        item::sheet(
+            &forge.repo_policy,
+            REPO,
+            &forge.session.chain_id,
+            repo_policy,
+            cx,
+            ladder,
+            theme,
+        )
+    })
     .or_else(|| {
         item::sheet(
             &forge.settings_policy,
             SETTINGS,
+            &forge.session.chain_id,
             settings_policy,
             cx,
             ladder,

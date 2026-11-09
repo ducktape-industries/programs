@@ -50,6 +50,16 @@ fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Polic
                 ownership::Query::Open { .. } => {
                     ownership::Reply::Open(policies.first().map(|policy| policy.id))
                 }
+                ownership::Query::Policy { id } => ownership::Reply::Policy(
+                    records
+                        .iter()
+                        .map(|(.., policy)| policy)
+                        .chain(policies.iter())
+                        .find(|policy| policy.id == id)
+                        .cloned(),
+                ),
+                ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
+                ownership::Query::Group { .. } => ownership::Reply::Group(None),
                 query => panic!("unexpected ownership query: {query:?}"),
             })
         });
@@ -151,8 +161,17 @@ fn a_route_on_record_says_whose_it_is_in_its_row_and_its_form() {
     assert!(cx.find("route-policy").is_some());
     assert!(cx.has_text("Who can edit"), "{:?}", cx.texts());
     assert!(
-        cx.interactivity("route-policy").on_click.is_none(),
-        "only its owner presses the row"
+        cx.interactivity("route-policy").on_click.is_some(),
+        "anyone opens the policy that governs it"
+    );
+    cx.simulate_click("route-policy");
+    cx.run_until_parked();
+    for text in ["Owner", "Open · #3", "Anyone", "In use"] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    assert!(
+        cx.find("route-policy/relink").is_none(),
+        "only its owner relinks it"
     );
 }
 

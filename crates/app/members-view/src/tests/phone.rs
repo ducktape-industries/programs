@@ -350,6 +350,7 @@ fn a_member_page_with_no_such_account_says_so() {
 fn ada_before_the_roster(answer: impl FnOnce(&mut TestAppContext)) -> TestAppContext {
     let mut cx = TestAppContext::new();
     answer(&mut cx);
+    cx.host().never::<Query<ownership::Ownership>>();
     let view = cx.open::<Members>();
     on_a_phone(&mut cx);
     cx.update(&view, |members, _, cx| members.open(11, cx));

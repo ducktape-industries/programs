@@ -13,6 +13,10 @@ ownership = { path = "../../system/ownership" }
 # `link`: access's own list, set beside a policy while programs' Roles still binds access
 access = { path = "../../system/access" }
 program = { path = "../program" }
+# the links a policy's page mints to Members
+ducklink = { path = "../ducklink" }
+# an item's key read back as its text
+store = { path = "../store" }
 programs = { path = "../../system/programs" }
 serde.workspace = true
 view = { path = "../view" }

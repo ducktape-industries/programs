@@ -48,6 +48,7 @@ pub(super) fn page(
     if !managed.is_empty() {
         body = body.children(manages(view, &managed, cx, ladder, theme));
     }
+    body = body.children(crate::owned::policies(view, cx, ladder, theme));
     if !row.devices.is_empty() {
         body = body.children(activity(view, ladder, theme));
     }

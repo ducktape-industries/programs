@@ -402,6 +402,11 @@ fn owned(
             ownership::Query::Open { .. } => {
                 ownership::Reply::Open(policies.first().map(|policy| policy.id))
             }
+            ownership::Query::Policy { id } => {
+                ownership::Reply::Policy((id == policy.id).then(|| policy.clone()))
+            }
+            ownership::Query::Linked { .. } => ownership::Reply::Linked(page(Vec::new())),
+            ownership::Query::Group { .. } => ownership::Reply::Group(None),
             query => panic!("unexpected ownership query: {query:?}"),
         })
     });

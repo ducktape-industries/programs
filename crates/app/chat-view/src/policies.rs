@@ -135,10 +135,21 @@ pub(crate) fn sheet(
     item::sheet(
         &chat.message_policy,
         MESSAGE,
+        &chat.session.chain_id,
         message_policy,
         cx,
         ladder,
         theme,
     )
-    .or_else(|| item::sheet(&chat.room_policy, ROOM, room_policy, cx, ladder, theme))
+    .or_else(|| {
+        item::sheet(
+            &chat.room_policy,
+            ROOM,
+            &chat.session.chain_id,
+            room_policy,
+            cx,
+            ladder,
+            theme,
+        )
+    })
 }

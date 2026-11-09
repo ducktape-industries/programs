@@ -68,6 +68,22 @@ fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Polic
                 ownership::Query::Open { .. } => {
                     ownership::Reply::Open(policies.first().map(|policy| policy.id))
                 }
+                ownership::Query::Policy { id } => ownership::Reply::Policy(
+                    records
+                        .iter()
+                        .map(|(.., policy)| policy)
+                        .chain(policies.iter())
+                        .find(|policy| policy.id == id)
+                        .cloned(),
+                ),
+                ownership::Query::Linked { .. } => {
+                    ownership::Reply::Linked(ownership::PageResponse {
+                        height: 1,
+                        items: Vec::new(),
+                        next: None,
+                    })
+                }
+                ownership::Query::Group { .. } => ownership::Reply::Group(None),
                 query => panic!("unexpected ownership query: {query:?}"),
             })
         });

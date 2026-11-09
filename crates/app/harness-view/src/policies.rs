@@ -201,11 +201,22 @@ pub(crate) fn sheet(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    item::sheet(&view.route_policy, ROUTE, route_policy, cx, ladder, theme).or_else(|| {
+    let chain = view.chain.as_str();
+    item::sheet(
+        &view.route_policy,
+        ROUTE,
+        chain,
+        route_policy,
+        cx,
+        ladder,
+        theme,
+    )
+    .or_else(|| {
         let editing = &view.conversations_policy;
         item::sheet(
             editing,
             CONVERSATIONS,
+            chain,
             conversations_policy,
             cx,
             ladder,

@@ -25,6 +25,14 @@ pub(crate) fn render(view: &Members, cx: &mut Context<Members>) -> Stateful<Div>
     let (page, back) = match *view.pages.top() {
         Page::Roster => (members::page(view, cx, ladder, &theme), false),
         Page::Member(number) => (member::page(view, number, cx, ladder, &theme), true),
+        Page::Group(group) => (
+            crate::owned::group_page(view, group, cx, ladder, &theme),
+            true,
+        ),
+        Page::Policy(id) => (
+            crate::owned::policy_page_of(view, id, cx, ladder, &theme),
+            true,
+        ),
     };
     div()
         .id("members")

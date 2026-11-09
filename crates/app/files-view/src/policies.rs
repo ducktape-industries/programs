@@ -181,5 +181,13 @@ pub(crate) fn sheet(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Option<AnyElement> {
-    item::sheet(&view.path_policy, ROW, path_policy, cx, ladder, theme)
+    item::sheet(
+        &view.path_policy,
+        ROW,
+        &view.chain,
+        path_policy,
+        cx,
+        ladder,
+        theme,
+    )
 }

@@ -17,6 +17,10 @@ identity = { path = "../../system/identity" }
 activity = { path = "../activity" }
 valset = { path = "../../system/valset" }
 programs = { path = "../../system/programs" }
+# the policies an account or a group owns, a group and its members
+ownership = { path = "../../system/ownership" }
+# one policy's page, alike in every view
+policy-view = { path = "../../sdk/policy-view" }
 serde.workspace = true
 # `dm_channel_id`: the room Open DM opens
 chat = { path = "../chat" }

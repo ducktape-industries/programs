@@ -10,6 +10,7 @@ use view::methods::Change;
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::page::{self, PolicyPage};
 use crate::{Holdings, holdings, party, writers};
 
 // The row's title, and the menu item a view opens its sheet from.
@@ -79,6 +80,7 @@ pub struct Editing {
     pub found: Option<(Party, String)>,
     pub busy: bool,
     pub problem: Option<String>,
+    pub page: PolicyPage,
 }
 
 pub type Lens<V> = fn(&mut V) -> &mut Editing;
@@ -179,6 +181,7 @@ pub fn moved<V: 'static>(
             read_holdings(view, lens, cx);
         }
     }
+    page::moved(view, move |view: &mut V| &mut lens(view).page, change, cx);
 }
 
 // What ownership says of `item`, for `reader`.
@@ -329,6 +332,16 @@ pub fn open_sheet<V: 'static>(view: &mut V, lens: Lens<V>, sheet: Sheet, cx: &mu
     if sheet == Sheet::Relink {
         read_holdings(view, lens, cx);
     }
+    let about = sheet == Sheet::About;
+    let governed = governed(lens(view));
+    let item = lens(view).item.clone();
+    if let Some(item) = item.filter(|_| about && governed) {
+        let shows = page::Shows::Governing {
+            program: item.program,
+            key: item.key,
+        };
+        page::open(view, move |view: &mut V| &mut lens(view).page, shows, cx);
+    }
     cx.notify();
 }
 
@@ -337,6 +350,7 @@ pub fn close_sheet<V: 'static>(view: &mut V, lens: Lens<V>, cx: &mut Context<V>)
     let editing = lens(view);
     editing.sheet = None;
     editing.found = None;
+    editing.page = PolicyPage::default();
     if !editing.busy {
         editing.problem = None;
     }
@@ -474,7 +488,8 @@ pub fn row_titled<V: 'static>(
                 theme,
             )),
         );
-    if !editing.owns() {
+    let opens = editing.owns() || governed(editing);
+    if !opens {
         return Some(row);
     }
     let press = cx.listener(move |view: &mut V, _: &ClickEvent, _, cx| {
@@ -486,6 +501,13 @@ pub fn row_titled<V: 'static>(
             .on_click(press)
             .child(design::chevron(ladder, theme)),
     )
+}
+
+fn governed(editing: &Editing) -> bool {
+    editing
+        .standing
+        .ready()
+        .is_some_and(|standing| standing.policy.is_some())
 }
 
 pub(crate) fn said(editing: &Editing) -> String {
@@ -529,6 +551,31 @@ fn told(editing: &Editing) -> Vec<String> {
     }
 }
 
+fn about_body(
+    editing: &Editing,
+    id: &str,
+    chain: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    if editing.page.shows.is_some() {
+        return page::render(&editing.page, id, chain, ladder, theme).into_any_element();
+    }
+    div()
+        .id(format!("{id}/about"))
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .px(SHEET_INSET)
+        .py(design::space::LG)
+        .children(
+            told(editing)
+                .into_iter()
+                .map(|line| note(line, theme.foreground, ladder)),
+        )
+        .into_any_element()
+}
+
 fn caption(text: String, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .text_type(ladder.caption)
@@ -548,6 +595,7 @@ fn title(sheet: Sheet, item: &Item) -> String {
 pub fn sheet<V: 'static>(
     editing: &Editing,
     id: &str,
+    chain: &str,
     lens: Lens<V>,
     cx: &mut Context<V>,
     ladder: &Ladder,
@@ -563,7 +611,7 @@ pub fn sheet<V: 'static>(
         ),
         _ => (
             Sheet::About,
-            about_sheet(editing, item, id, lens, cx, ladder, theme),
+            about_sheet(editing, id, chain, lens, cx, ladder, theme),
         ),
     };
     let close = cx.listener(move |view: &mut V, _: &(), _, cx| close_sheet(view, lens, cx));
@@ -575,8 +623,8 @@ pub fn sheet<V: 'static>(
 
 fn about_sheet<V: 'static>(
     editing: &Editing,
-    item: &Item,
     id: &str,
+    chain: &str,
     lens: Lens<V>,
     cx: &mut Context<V>,
     ladder: &Ladder,
@@ -606,24 +654,15 @@ fn about_sheet<V: 'static>(
         .flex_col()
         .child(design::sheet_title(
             format!("{id}/head"),
-            title(Sheet::About, item),
+            editing
+                .item
+                .as_ref()
+                .map(|item| title(Sheet::About, item))
+                .unwrap_or_default(),
             ladder,
             theme,
         ))
-        .child(
-            div()
-                .id(format!("{id}/about"))
-                .flex()
-                .flex_col()
-                .gap(design::space::XXS)
-                .px(SHEET_INSET)
-                .py(design::space::LG)
-                .children(
-                    told(editing)
-                        .into_iter()
-                        .map(|line| note(line, theme.foreground, ladder)),
-                ),
-        )
+        .child(about_body(editing, id, chain, ladder, theme))
         .when(editing.owns(), |column| {
             column.child(relink).child(transfer)
         })

@@ -12,6 +12,7 @@ use view::wire::{ContainerNode, Node};
 use view::{Hsla, StyleRefinement, Styled, Theme};
 
 mod faces;
+mod owned;
 mod phone;
 mod screens;
 mod status;
@@ -205,6 +206,7 @@ fn respond(cx: &mut TestAppContext) {
             role: valset::Role::Validator,
         }])))
     });
+    owned::owned(cx);
     chain(
         cx,
         vec![
@@ -491,6 +493,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     let mut restored = TestAppContext::new();
     restored.host().never::<Query<Identity>>();
     restored.host().never::<ChainBlocks>();
+    restored.host().never::<Query<ownership::Ownership>>();
     let view = restored.restore::<Members>(&bytes).unwrap();
     restored.run_until_parked();
     assert!(restored.has_text("scout's bio"));
