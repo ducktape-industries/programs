@@ -676,7 +676,7 @@ fn a_post_on_its_way_shows_faded_until_it_lands() {
     let (mut cx, view) = in_general();
     cx.host().never::<Submit<::chat::Chat>>();
     cx.simulate_input("draft-general/editor", "on its way");
-    cx.simulate_field_key("draft-general/editor", "enter");
+    cx.simulate_click("send");
     cx.run_until_parked();
     assert!(cx.has_text("on its way"));
     view.read(|chat| assert!(chat.messages(Pane::Timeline).iter().any(|m| m.pending)));
@@ -1799,7 +1799,7 @@ fn a_refusal_on_a_phone_reads_whole_on_a_tap_and_its_cross_lets_it_go() {
         .refuse::<Submit<::chat::Chat>>("unauthorized", "not a member");
     cx.simulate_focus("draft-general/editor");
     cx.simulate_input("draft-general/editor", "turned away");
-    cx.simulate_field_key("draft-general/editor", "enter");
+    cx.simulate_click("send");
     cx.run_until_parked();
     assert!(
         cx.has_text("That didn’t go through: not a member"),

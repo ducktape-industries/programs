@@ -370,6 +370,21 @@ fn the_mention_menu_is_a_list_box_of_reachable_options() {
 }
 
 #[test]
+fn under_a_finger_return_is_the_keyboards_newline_unless_it_picks_a_mention() {
+    let enter = bare(Named::Enter);
+    assert!(!caret("hello", 5).claims(&roster(), true).contains(&enter));
+    assert!(caret("@A", 2).claims(&roster(), true).contains(&enter));
+    assert!(caret("hello", 5).claims(&roster(), false).contains(&enter));
+    let shut = caret("hello", 5);
+    assert_eq!(shut.key_tag(&key("enter"), false, &roster(), true), None);
+    assert_eq!(
+        shut.key_tag(&key("enter"), false, &roster(), false)
+            .as_deref(),
+        Some("send")
+    );
+}
+
+#[test]
 fn the_arrows_are_claimed_only_while_the_menu_is_open() {
     let closed = claimed(&caret("hello", 5));
     for key in [Named::ArrowUp, Named::ArrowDown, Named::Escape] {
@@ -454,14 +469,18 @@ fn a_colon_and_one_letter_is_sent_and_two_letters_offer_emoji() {
     for face in ["sounds good :d", "sounds good :D", "sounds good :3"] {
         let draft = caret(face, face.len());
         assert_eq!(
-            draft.key_tag(&key("enter"), false, &choices).as_deref(),
+            draft
+                .key_tag(&key("enter"), false, &choices, false)
+                .as_deref(),
             Some("send"),
             "{face}"
         );
     }
     let draft = caret("sounds good :du", 15);
     assert_eq!(
-        draft.key_tag(&key("enter"), false, &choices).as_deref(),
+        draft
+            .key_tag(&key("enter"), false, &choices, false)
+            .as_deref(),
         Some("mention")
     );
 }
@@ -494,7 +513,7 @@ fn menu_navigation_then_enter_picks_a_stable_identity_and_escape_leaves_enter_to
     ];
     let mut draft = caret("@A", 2);
     let press = |draft: &mut Draft, keystroke: &'static str, repeat: bool| {
-        let tag = draft.key_tag(&key(keystroke), repeat, &choices)?;
+        let tag = draft.key_tag(&key(keystroke), repeat, &choices, false)?;
         Some(draft.act(&tag, "c/editor", &choices))
     };
     press(&mut draft, "down", false).unwrap();

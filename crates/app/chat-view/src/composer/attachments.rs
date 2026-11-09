@@ -397,8 +397,11 @@ mod tests {
         let mut draft = Draft::from_body("hi you", &[]);
         let keystroke = view::Keystroke::parse("cmd-v").unwrap();
         let paste = wire::keyboard::KeyState::from(&keystroke);
-        assert_eq!(draft.key_tag(&paste, false, &[]).as_deref(), Some("paste"));
-        assert!(draft.claims(&[]).iter().any(|claim| {
+        assert_eq!(
+            draft.key_tag(&paste, false, &[], false).as_deref(),
+            Some("paste")
+        );
+        assert!(draft.claims(&[], false).iter().any(|claim| {
             claim.command && claim.key == wire::keyboard::Key::Character("v".into())
         }));
         let (asks, outcome) = draft.act("paste", "c/editor", &[]);

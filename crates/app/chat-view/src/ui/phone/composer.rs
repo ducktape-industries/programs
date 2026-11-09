@@ -71,6 +71,7 @@ pub(super) fn band(
         placeholder,
         editable,
         &choices,
+        true,
         &handle,
         cx,
     );

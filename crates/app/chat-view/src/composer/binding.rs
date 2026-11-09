@@ -57,7 +57,7 @@ impl Draft {
                     false => Outcome::Updated,
                 };
             }
-            Event::Key(key, repeat) => match self.key_tag(&key, repeat, choices) {
+            Event::Key(key, repeat) => match self.key_tag(&key, repeat, choices, window.touch()) {
                 Some(tag) => tag,
                 None => return Outcome::Unchanged,
             },
@@ -342,6 +342,7 @@ pub(crate) fn editor<V: 'static>(
     placeholder: &str,
     editable: bool,
     choices: &[MentionChoice],
+    touch: bool,
     handle: &Handle<V>,
     cx: &Context<V>,
 ) -> Textarea {
@@ -357,12 +358,12 @@ pub(crate) fn editor<V: 'static>(
             }),
         );
     if editable {
-        area = area.claims(draft.claims(choices)).on_key(cx.listener(
-            move |view, key: &KeyDownEvent, window, cx| {
+        area = area
+            .claims(draft.claims(choices, touch))
+            .on_key(cx.listener(move |view, key: &KeyDownEvent, window, cx| {
                 let state = wire::keyboard::KeyState::from(&key.keystroke);
                 keyed(view, Event::Key(state, key.is_held), window, cx);
-            },
-        ));
+            }));
     }
     area.w_full().whitespace_normal()
 }
@@ -505,7 +506,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let handle: Handle<V> = Rc::new(handle);
     let editor_id = super::draft::editor_id(key);
     let editor = editor(
-        draft, &editor_id, label, hint, editable, choices, &handle, cx,
+        draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
     )
     .min_h(px(40.))
     .max_h(px(200.))

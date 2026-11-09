@@ -46,7 +46,7 @@ pub(super) fn pane(
         )
         .child(match view.open_topic_row().filter(|topic| topic.closed) {
             Some(topic) => super::topics::closed_bar(view, topic, ladder, theme, cx),
-            None => composer(view, history.peer, alone || touch, ladder, theme, cx),
+            None => composer(view, history.peer, alone || touch, touch, ladder, theme, cx),
         })
 }
 
@@ -411,6 +411,7 @@ fn composer(
     view: &Telegram,
     peer: Peer,
     narrow: bool,
+    touch: bool,
     ladder: &design::Ladder,
     theme: &Theme,
     cx: &mut Context<Telegram>,
@@ -506,7 +507,10 @@ fn composer(
         .quiet()
         .placeholder(words::MESSAGE)
         .read_only(!can_send)
-        .claims([enter, paste])
+        .claims(match touch {
+            true => vec![paste],
+            false => vec![enter, paste],
+        })
         .on_key(
             cx.listener(|view: &mut Telegram, key: &KeyDownEvent, _, cx| {
                 match key.keystroke.key.as_str() {

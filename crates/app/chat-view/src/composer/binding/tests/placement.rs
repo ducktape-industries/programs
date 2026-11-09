@@ -111,7 +111,7 @@ fn the_arrows_reach_the_last_match_and_bring_it_into_view() {
     let mut draft = typed_at(COMPOSER);
     let press = |draft: &mut Draft, keystroke: &'static str| {
         let tag = draft
-            .key_tag(&key(keystroke), false, &choices)
+            .key_tag(&key(keystroke), false, &choices, false)
             .expect("the open menu claims the arrows");
         draft.act(&tag, "c/editor", &choices);
     };

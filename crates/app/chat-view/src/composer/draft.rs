@@ -470,10 +470,10 @@ impl Draft {
         Some((matches, selected))
     }
 
-    /// The keys the composer hears instead of the engine: Enter to send or
-    /// to pick a mention, the arrows and Escape while the menu is open, and
-    /// the formatting chords.
-    pub(super) fn claims(&self, choices: &[MentionChoice]) -> Vec<wire::KeyClaim> {
+    /// The keys the composer hears instead of the engine: Enter to send (a
+    /// finger's Return is the keyboard's newline) or to pick a mention, the
+    /// arrows and Escape while the menu is open, and the formatting chords.
+    pub(super) fn claims(&self, choices: &[MentionChoice], touch: bool) -> Vec<wire::KeyClaim> {
         let bare = |key| wire::KeyClaim {
             key: Key::Named(key),
             modifiers: Modifiers::default(),
@@ -487,8 +487,12 @@ impl Draft {
             },
             command: true,
         };
-        let mut claims = vec![bare(Named::Enter)];
-        if self.menu_open(choices) {
+        let menu_open = self.menu_open(choices);
+        let mut claims = Vec::new();
+        if menu_open | !touch {
+            claims.push(bare(Named::Enter));
+        }
+        if menu_open {
             claims.extend([Named::ArrowUp, Named::ArrowDown, Named::Escape].map(bare));
         }
         claims.extend(
@@ -527,6 +531,7 @@ impl Draft {
         key: &wire::keyboard::KeyState,
         repeat: bool,
         choices: &[MentionChoice],
+        touch: bool,
     ) -> Option<String> {
         if key.modifiers.control || key.modifiers.platform {
             return match (&key.key, key.modifiers.shift) {
@@ -541,12 +546,12 @@ impl Draft {
             };
         }
         match &key.key {
-            // a name no choice matches is text: Enter sends it
+            // a name no choice matches is text: Enter sends it (not under a finger)
             Key::Named(Named::Enter) => match self.menu(choices) {
                 Some((matches, selected)) if matches.get(selected).is_some() => {
                     Some("mention".into())
                 }
-                _ if repeat => None,
+                _ if repeat | touch => None,
                 _ => Some(self.on_enter().into()),
             },
             // the arrows and Escape are claimed only while the menu is open;
