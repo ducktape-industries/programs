@@ -8152,6 +8152,30 @@
       }
     ],
     [
+      "ReadsALongerRow<GroupHead>",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "GroupHead"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ReadsALongerRow<WatchHead>",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WatchHead"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reason",
       {
         "enum": {
@@ -10732,7 +10756,7 @@
               ],
               [
                 "watch/",
-                "WatchHead"
+                "ReadsALongerRow<WatchHead>"
               ],
               [
                 "watch-count",
@@ -10852,7 +10876,7 @@
               ],
               [
                 "gather/",
-                "GroupHead"
+                "ReadsALongerRow<GroupHead>"
               ],
               [
                 "gather-parent/",

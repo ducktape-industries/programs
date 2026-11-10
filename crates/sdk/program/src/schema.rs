@@ -59,6 +59,16 @@ pub const fn table<T: BorshSchema>(name: &'static str) -> Table {
     }
 }
 
+#[derive(BorshSchema)]
+pub struct ReadsALongerRow<T>(pub T);
+
+pub const fn longer_table<T: BorshSchema>(name: &'static str) -> Table {
+    Table {
+        name,
+        of: declared::<ReadsALongerRow<T>>,
+    }
+}
+
 // A struct with a field per op variant `P::RETURNS` names, of the type that op returns.
 pub struct Returns<P>(PhantomData<P>);
 

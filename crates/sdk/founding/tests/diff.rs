@@ -305,6 +305,60 @@ fn a_table_declared_or_no_longer_declared_reads_no_old_row_otherwise() {
     assert!(diff(&untabled, &ops).is_empty());
 }
 
+mod longer {
+    use borsh::BorshSchema;
+
+    #[derive(BorshSchema)]
+    pub struct Row {
+        pub at: u64,
+        pub text: String,
+        pub op: super::before::Op,
+    }
+
+    #[derive(BorshSchema)]
+    pub struct Head {
+        pub at: u64,
+        pub text: String,
+    }
+
+    #[derive(BorshSchema)]
+    pub struct Renamed {
+        pub at: u64,
+        pub body: String,
+    }
+
+    #[derive(BorshSchema)]
+    pub struct Rows<R> {
+        pub rows: R,
+    }
+}
+
+#[test]
+fn a_table_that_reads_a_longer_row_leaves_the_fields_gone_from_its_end_unread() {
+    use program::schema::ReadsALongerRow;
+    let old = keeping::<before::Op, longer::Rows<longer::Row>>();
+    let head = keeping::<before::Op, longer::Rows<ReadsALongerRow<longer::Head>>>();
+    assert_eq!(
+        diff(&old, &head),
+        ["- tables::rows: field op is left unread: the table reads a longer row"]
+    );
+    assert!(diff(&head, &head).is_empty());
+    let plain = keeping::<before::Op, longer::Rows<longer::Head>>();
+    assert_eq!(diff(&old, &plain), ["! tables::rows: field op is gone"]);
+    assert_eq!(
+        diff(&head, &plain),
+        ["! tables::rows: the table no longer reads a longer row"]
+    );
+    let renamed = keeping::<before::Op, longer::Rows<ReadsALongerRow<longer::Renamed>>>();
+    assert_eq!(
+        diff(&old, &renamed),
+        [
+            "- tables::rows: field op is left unread: the table reads a longer row",
+            "! tables::rows: field 1 was text, is body",
+        ]
+    );
+}
+
 mod asks {
     use borsh::BorshSchema;
 

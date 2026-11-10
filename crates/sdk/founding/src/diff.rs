@@ -339,7 +339,7 @@ impl Walk<'_> {
             .unwrap_or_default();
         for (name, of) in &old_tables {
             match new_tables.iter().find(|(table, _)| table == name) {
-                Some((_, now)) => self.types(&format!("tables::{name}"), of, now),
+                Some((_, now)) => self.rows(&format!("tables::{name}"), of, now),
                 None => {
                     let what =
                         format!("table {name} is no longer declared, so nothing reads its rows");
@@ -355,6 +355,46 @@ impl Walk<'_> {
             let what = format!("table {name} of {of} declared");
             self.note("tables", Change::Appended, what);
         }
+    }
+
+    fn rows(&mut self, at: &str, was: &str, is: &str) {
+        let (old, new) = (self.old, self.new);
+        let wrapped = longer_row(old, was);
+        let was = wrapped.unwrap_or(was);
+        let Some(head) = longer_row(new, is) else {
+            if wrapped.is_some() {
+                let what = "the table no longer reads a longer row".to_owned();
+                self.note(at, Change::Breaking, what);
+            }
+            return self.types(at, was, is);
+        };
+        let (Some(Definition::Struct { fields: a }), Some(Definition::Struct { fields: b })) =
+            (old.get_definition(was), new.get_definition(head))
+        else {
+            return self.types(at, was, head);
+        };
+        let (mut a, b) = (listed(a), listed(b));
+        for (index, (name, _)) in a.iter().enumerate().skip(b.len()) {
+            let what = format!(
+                "field {} is left unread: the table reads a longer row",
+                label(index, *name)
+            );
+            self.note(at, Change::Retired, what);
+        }
+        a.truncate(b.len());
+        self.fields(at, a, b);
+    }
+}
+
+fn longer_row<'s>(schema: &'s BorshSchemaContainer, of: &str) -> Option<&'s str> {
+    if !of.starts_with("ReadsALongerRow<") {
+        return None;
+    }
+    match schema.get_definition(of)? {
+        Definition::Struct {
+            fields: Fields::UnnamedFields(fields),
+        } if fields.len() == 1 => Some(fields[0].as_str()),
+        _ => None,
     }
 }
 

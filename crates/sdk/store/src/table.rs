@@ -74,7 +74,11 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
     where
         V::Value: BorshSchema,
     {
-        program::schema::table::<V::Value>(self.prefix)
+        if V::READS_A_LONGER_ROW {
+            program::schema::longer_table::<V::Value>(self.prefix)
+        } else {
+            program::schema::table::<V::Value>(self.prefix)
+        }
     }
 
     pub const fn table_of<T: BorshSchema>(&self) -> program::schema::Table {
@@ -366,7 +370,11 @@ impl<T: Row> Item<T> {
     where
         T::Value: BorshSchema,
     {
-        program::schema::table::<T::Value>(self.key)
+        if T::READS_A_LONGER_ROW {
+            program::schema::longer_table::<T::Value>(self.key)
+        } else {
+            program::schema::table::<T::Value>(self.key)
+        }
     }
 
     /// The value, if one was put.
