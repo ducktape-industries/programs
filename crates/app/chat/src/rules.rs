@@ -140,11 +140,12 @@ pub(crate) fn notice(ctx: &QueryCtx, notice: &Notice) -> Result<(), Error> {
 
 pub(crate) fn handle(ctx: &QueryCtx, principal: &Principal) -> String {
     match principal {
-        Principal::Account(account) => format!("acct:{account}"),
-        Principal::Root => "system".to_string(),
-        Principal::Foreign(foreign) => match crate::foreign_name(ctx, *foreign) {
-            Ok(named) => named.handle(),
-            Err(_) => crate::view::unnamed(principal),
+        Principal::Account(account) => match crate::linked::foreign_of(ctx, *account) {
+            Ok(Some((link, theirs))) => {
+                format!("acct:{account} (account {theirs} over link {link})")
+            }
+            Ok(None) | Err(_) => format!("acct:{account}"),
         },
+        Principal::Root => "system".to_string(),
     }
 }

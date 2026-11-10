@@ -1,9 +1,11 @@
+use abi::role::identity::{FOREIGN, Kind, Profile};
+
 use super::*;
 
 fn linked() -> MockChain {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
-    open_port(&chain, PORT, vec![THERE]);
+    open_port(&chain, PORT, vec![LINK]);
     chain
 }
 
@@ -23,7 +25,7 @@ fn headed(packets: Vec<Packet>) -> (MockChain, Vec<Proven>) {
 fn lowered(packets: Vec<Packet>, n: u64) -> (MockChain, Built) {
     let chain = linked();
     let epoch = Epoch {
-        lows: vec![(HERE, n)],
+        lows: vec![(THERE_LINK, n)],
         ..Epoch::seated(&[1, 2, 3, 4], packets)
     };
     let built = there(vec![epoch]).pop().expect("one epoch was built");
@@ -32,7 +34,7 @@ fn lowered(packets: Vec<Packet>, n: u64) -> (MockChain, Built) {
 }
 
 fn next_in(chain: &MockChain) -> Option<u64> {
-    link_of(chain, THERE).map(|link| link.next_in)
+    link_of(chain, LINK).map(|link| link.next_in)
 }
 
 fn taken(seq: u64, result: Result<Vec<u8>, abi::Refusal>) -> Receipt {
@@ -49,46 +51,30 @@ fn refusal_code(receipt: &Receipt) -> Option<&str> {
     }
 }
 
-fn foreign_sender() -> Option<Principal> {
-    let foreign = Foreign {
-        network: THERE,
-        account: SENDER,
-    };
-    Some(Principal::Foreign(foreign.into()))
+fn sender_here(chain: &MockChain) -> Option<Principal> {
+    foreign(chain, SENDER).map(Principal::Account)
 }
 
-fn named(chain: &MockChain, name: &str) -> Vec<AccountNumber> {
-    let query = Query::Named {
-        network: THERE,
-        name: name.into(),
-    };
-    ask(chain, &query, |reply| match reply {
-        Reply::Named(accounts) => Some(accounts),
-        _ => None,
-    })
-}
-
-fn name_of(chain: &MockChain) -> Option<String> {
-    let foreign = Foreign {
-        network: THERE,
-        account: SENDER,
-    };
-    ask(chain, &Query::Name(foreign), |reply| match reply {
-        Reply::Name(name) => Some(name),
-        _ => None,
-    })
+fn profile_of(chain: &MockChain, number: AccountNumber) -> Option<Profile> {
+    let asked = ::identity::Query::Profile { number };
+    match chain.query(::identity::PROGRAM, &asked).unwrap() {
+        ::identity::Reply::Profile(profile) => profile,
+        other => panic!("identity answered {other:?}"),
+    }
 }
 
 #[test]
-fn packets_delivered_in_order_run_as_their_foreign_senders() {
+fn packets_delivered_in_order_run_as_the_accounts_identity_issues_their_senders() {
     let (chain, proven) = headed(vec![post(1), post(2)]);
     deliver(&chain, 1, proven).unwrap();
+    let issued = foreign(&chain, SENDER).expect("identity issued the sender an account");
+    assert_eq!(issued, FOREIGN | 1);
     let expected = vec![
-        (foreign_sender(), "post 1".to_owned()),
-        (foreign_sender(), "post 2".to_owned()),
+        (Some(Principal::Account(issued)), "post 1".to_owned()),
+        (Some(Principal::Account(issued)), "post 2".to_owned()),
     ];
     assert_eq!(posts(&chain), expected);
-    let receipts = receipts(&chain, THERE, 0);
+    let receipts = receipts(&chain, LINK, 0);
     assert_eq!(
         receipts,
         [
@@ -97,20 +83,16 @@ fn packets_delivered_in_order_run_as_their_foreign_senders() {
         ]
     );
     assert_eq!(next_in(&chain), Some(3));
-    assert_eq!(name_of(&chain), Some("chief".into()));
-    assert_eq!(named(&chain, "chief"), [SENDER]);
-    let sender = Foreign {
-        network: THERE,
-        account: SENDER,
+    let profile = Profile {
+        number: issued,
+        name: "chief".into(),
+        kind: Kind::Foreign {
+            link: LINK,
+            account: SENDER,
+        },
     };
-    let alias = |account| {
-        ask(&chain, &Query::Alias(account), |reply| match reply {
-            Reply::Alias(foreign) => Some(foreign),
-            _ => None,
-        })
-    };
-    assert_eq!(alias(sender.alias()), Some(sender));
-    assert_eq!(alias(SENDER), None);
+    assert_eq!(profile_of(&chain, issued), Some(profile));
+    assert_eq!(foreign(&chain, SENDER + 1), None);
 }
 
 #[test]
@@ -121,9 +103,11 @@ fn the_latest_name_heard_is_the_one_kept() {
     };
     let (chain, proven) = headed(vec![post(1), renamed]);
     deliver(&chain, 1, proven).unwrap();
-    assert_eq!(name_of(&chain), Some("boss".into()));
-    assert!(named(&chain, "chief").is_empty());
-    assert_eq!(named(&chain, "boss"), [SENDER]);
+    let issued = foreign(&chain, SENDER).expect("one account for the sender");
+    assert_eq!(
+        profile_of(&chain, issued).map(|p| p.name),
+        Some("boss".into())
+    );
 }
 
 #[test]
@@ -133,7 +117,7 @@ fn a_packet_taken_already_runs_once_and_once_pruned_is_a_duplicate() {
     deliver(&chain, 1, proven.clone()).unwrap();
     deliver(&chain, 1, proven.clone()).unwrap();
     assert_eq!(posts(&chain).len(), 2);
-    assert_eq!(receipts(&chain, THERE, 0).len(), 2);
+    assert_eq!(receipts(&chain, LINK, 0).len(), 2);
     deliver_low(&chain, 1, built.lows.first().cloned(), Vec::new()).unwrap();
     let pruned = deliver_low(&chain, 1, None, proven[..1].to_vec());
     assert_eq!(code_of(pruned), code::DUPLICATE);
@@ -169,21 +153,21 @@ fn a_packet_past_its_deadline_is_stale_and_the_link_moves_on() {
     let (chain, proven) = headed(vec![late, post(2)]);
     chain.at(2, 6);
     deliver(&chain, 1, proven).unwrap();
-    let receipts = receipts(&chain, THERE, 0);
+    let receipts = receipts(&chain, LINK, 0);
     assert_eq!(refusal_code(&receipts[0]), Some(code::STALE));
-    assert_eq!(posts(&chain), [(foreign_sender(), "post 2".to_owned())]);
+    assert_eq!(posts(&chain), [(sender_here(&chain), "post 2".to_owned())]);
     assert_eq!(next_in(&chain), Some(3));
 }
 
 #[test]
-fn a_port_that_does_not_take_the_network_refuses_its_packets() {
+fn a_port_that_does_not_take_the_link_refuses_its_packets() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
-    open_port(&chain, PORT, vec![ELSEWHERE]);
+    open_port(&chain, PORT, vec![LINK + 1]);
     let built = epoch_with(vec![post(1)]);
     header(&chain, &built).unwrap();
     deliver(&chain, 1, built.proven).unwrap();
-    let receipts = receipts(&chain, THERE, 0);
+    let receipts = receipts(&chain, LINK, 0);
     assert_eq!(refusal_code(&receipts[0]), Some(code::UNAUTHORIZED));
     assert!(posts(&chain).is_empty());
     assert_eq!(next_in(&chain), Some(2));
@@ -196,9 +180,9 @@ fn a_port_whose_role_no_program_fills_is_unsupported() {
         ..post(1)
     };
     let (chain, proven) = headed(vec![forge]);
-    open_port(&chain, "forge", vec![THERE]);
+    open_port(&chain, "forge", vec![LINK]);
     deliver(&chain, 1, proven).unwrap();
-    let receipts = receipts(&chain, THERE, 0);
+    let receipts = receipts(&chain, LINK, 0);
     assert_eq!(refusal_code(&receipts[0]), Some(code::UNSUPPORTED));
 }
 
@@ -214,14 +198,14 @@ fn a_bad_proof_refuses_the_whole_frame() {
     proven[1].proof.location += 1;
     assert_eq!(code_of(deliver(&chain, 1, proven)), code::INVALID_INPUT);
     assert_eq!(next_in(&chain), Some(1));
-    assert!(receipts(&chain, THERE, 0).is_empty());
+    assert!(receipts(&chain, LINK, 0).is_empty());
     assert!(posts(&chain).is_empty());
 }
 
 #[test]
-fn a_packet_for_another_network_is_refused() {
+fn a_packet_for_another_link_is_refused() {
     let astray = Packet {
-        destination: ELSEWHERE,
+        destination: LINK + 1,
         ..post(1)
     };
     let (chain, proven) = headed(vec![astray]);
@@ -238,7 +222,7 @@ fn an_op_the_target_cannot_decode_or_refuses_is_that_packets_receipt() {
     let refused = packet(2, &Note::Refuse);
     let (chain, proven) = headed(vec![garbled, refused, post(3)]);
     deliver(&chain, 1, proven).unwrap();
-    let receipts = receipts(&chain, THERE, 0);
+    let receipts = receipts(&chain, LINK, 0);
     assert_eq!(refusal_code(&receipts[0]), Some(code::INVALID_INPUT));
     assert_eq!(refusal_code(&receipts[1]), Some(code::INVALID_INPUT));
     assert_eq!(receipts[2], taken(3, Ok(b"post 3".to_vec())));
@@ -250,11 +234,11 @@ fn an_op_the_target_cannot_decode_or_refuses_is_that_packets_receipt() {
 fn receipts_below_a_proven_low_water_mark_are_pruned() {
     let (chain, built) = lowered(vec![post(1), post(2), post(3)], 3);
     deliver(&chain, 1, built.proven).unwrap();
-    assert_eq!(receipts(&chain, THERE, 0).len(), 3);
+    assert_eq!(receipts(&chain, LINK, 0).len(), 3);
     deliver_low(&chain, 1, built.lows.first().cloned(), Vec::new()).unwrap();
-    let kept: Vec<u64> = receipts(&chain, THERE, 0).iter().map(|r| r.seq).collect();
+    let kept: Vec<u64> = receipts(&chain, LINK, 0).iter().map(|r| r.seq).collect();
     assert_eq!(kept, [3]);
-    let after: Vec<u64> = receipts(&chain, THERE, 2).iter().map(|r| r.seq).collect();
+    let after: Vec<u64> = receipts(&chain, LINK, 2).iter().map(|r| r.seq).collect();
     assert_eq!(after, [3]);
 }
 
@@ -275,4 +259,15 @@ fn a_delivery_for_no_link_is_not_found() {
     let chain = chain();
     let built = epoch_with(vec![post(1)]);
     assert_eq!(code_of(deliver(&chain, 1, built.proven)), code::NOT_FOUND);
+}
+
+#[test]
+fn a_link_not_confirmed_yet_takes_no_delivery() {
+    let chain = chain();
+    vote(&chain, &opening(&[1, 2, 3, 4], None)).unwrap();
+    open_port(&chain, PORT, vec![LINK]);
+    let built = epoch_with(vec![post(1)]);
+    header(&chain, &built).unwrap();
+    assert_eq!(code_of(deliver(&chain, 1, built.proven)), code::NOT_YET);
+    assert!(posts(&chain).is_empty());
 }

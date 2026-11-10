@@ -1,3 +1,5 @@
+use crate::state::LINKS;
+
 use super::*;
 
 fn trusting(trusted: &[u64]) -> MockChain {
@@ -13,10 +15,14 @@ fn epoch_of(seated: &[u64]) -> Built {
 }
 
 fn trust(chain: &MockChain) -> Option<(u64, Option<u64>)> {
-    link_of(chain, THERE).map(|link| {
+    link_of(chain, LINK).map(|link| {
         let epoch_of_block = |height: u64| (height + 1) / EPOCH_LENGTH;
         (link.trusted, link.header.map(epoch_of_block))
     })
+}
+
+fn next_in(chain: &MockChain) -> Option<u64> {
+    link_of(chain, LINK).map(|link| link.next_in)
 }
 
 #[test]
@@ -33,14 +39,14 @@ fn a_real_header_is_taken_and_moves_the_trust_to_its_epoch() {
 fn a_header_of_a_certificate_kind_this_network_does_not_name_is_refused_and_leaves_the_link() {
     let chain = trusting(&[1, 2, 3, 4]);
     let built = epoch_of(&[1, 2, 3, 4]);
-    let link = [b"link/".as_slice(), &THERE].concat();
+    let link = LINKS.key(&LINK);
     let before = raw(&chain, &link);
     let op = Op::Header {
-        from: THERE,
+        link: LINK,
         header: built.header.clone(),
     };
     let mut bytes = abi::encode(&op);
-    let kind = 1 + THERE.len();
+    let kind = 1 + std::mem::size_of::<LinkId>();
     assert_eq!(bytes[kind], CertificateKind::Ed25519SimplexFinalize as u8);
     bytes[kind] = 1;
     let refused = chain.submit_raw(Origin::Signed(STRANGER.to_vec()), PROGRAM, &bytes);
@@ -172,7 +178,7 @@ fn a_stalled_link_moves_again_once_the_vote_repins_it() {
     let rotated = epoch_of(&[5, 6, 7, 8]);
     assert_eq!(code_of(header(&chain, &rotated)), code::NOT_YET);
     let repin = Op::Repin {
-        network: THERE,
+        link: LINK,
         epoch: 0,
         kind: CertificateKind::Ed25519SimplexFinalize,
         validators: seat_keys(&[5, 6, 7, 8]),
@@ -185,14 +191,8 @@ fn a_stalled_link_moves_again_once_the_vote_repins_it() {
 #[test]
 fn a_block_outside_its_certificates_epoch_is_refused() {
     let chain = chain();
-    let open = Op::Open {
-        network: THERE,
-        name: THERE_NAME.into(),
-        epoch_length: EPOCH_LENGTH + 1,
-        epoch: 0,
-        kind: CertificateKind::Ed25519SimplexFinalize,
-        validators: seat_keys(&[1, 2, 3, 4]),
-    };
+    let keys = seat_keys(&[1, 2, 3, 4]);
+    let open = open_op(THERE, THERE_NAME, EPOCH_LENGTH + 1, keys, Some(THERE_LINK));
     vote(&chain, &open).unwrap();
     let built = epoch_of(&[1, 2, 3, 4]);
     assert_eq!(code_of(header(&chain, &built)), code::INVALID_INPUT);
@@ -202,14 +202,8 @@ fn a_block_outside_its_certificates_epoch_is_refused() {
 #[test]
 fn a_certificate_from_a_network_of_another_name_is_refused() {
     let chain = chain();
-    let open = Op::Open {
-        network: THERE,
-        name: "elsewhere".into(),
-        epoch_length: EPOCH_LENGTH,
-        epoch: 0,
-        kind: CertificateKind::Ed25519SimplexFinalize,
-        validators: seat_keys(&[1, 2, 3, 4]),
-    };
+    let keys = seat_keys(&[1, 2, 3, 4]);
+    let open = open_op(THERE, "elsewhere", EPOCH_LENGTH, keys, Some(THERE_LINK));
     vote(&chain, &open).unwrap();
     let built = epoch_of(&[1, 2, 3, 4]);
     assert_eq!(code_of(header(&chain, &built)), code::INVALID_INPUT);
@@ -224,7 +218,7 @@ fn inside(at: u64) -> Built {
 }
 
 fn held(chain: &MockChain) -> Option<u64> {
-    link_of(chain, THERE).and_then(|link| link.header)
+    link_of(chain, LINK).and_then(|link| link.header)
 }
 
 #[test]
@@ -249,7 +243,7 @@ fn packets_prove_at_a_block_inside_an_epoch() {
     let unlanded = deliver_at(&chain, opening_of(1), None, later.proven.clone());
     assert_eq!(code_of(unlanded), code::STALE);
     deliver_at(&chain, later.height, None, later.proven).unwrap();
-    assert_eq!(link_of(&chain, THERE).map(|link| link.next_in), Some(2));
+    assert_eq!(next_in(&chain), Some(2));
 }
 
 #[test]
@@ -271,7 +265,7 @@ fn a_delivery_carrying_its_header_proves_after_a_later_header_landed() {
     let bare = deliver_at(&chain, relayed.height, None, relayed.proven.clone());
     assert_eq!(code_of(bare), code::STALE);
     deliver_carrying(&chain, &relayed, None, relayed.proven.clone()).unwrap();
-    assert_eq!(link_of(&chain, THERE).map(|link| link.next_in), Some(2));
+    assert_eq!(next_in(&chain), Some(2));
     assert_eq!(
         held(&chain),
         Some(raced.height),
@@ -288,7 +282,7 @@ fn an_empty_delivery_at_a_later_header_leaves_an_earlier_carried_one_provable() 
     header(&chain, &raced).unwrap();
     deliver_at(&chain, raced.height, None, Vec::new()).unwrap();
     deliver_carrying(&chain, &relayed, None, relayed.proven.clone()).unwrap();
-    assert_eq!(link_of(&chain, THERE).map(|link| link.next_in), Some(2));
+    assert_eq!(next_in(&chain), Some(2));
 }
 
 #[test]

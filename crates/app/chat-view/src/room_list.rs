@@ -11,7 +11,7 @@ use view::prelude::*;
 use view::wire;
 
 use crate::Chat;
-use crate::names::direct_peer_of;
+use crate::names::{NO_NAMES, direct_of_mine, direct_peer_of};
 use crate::queries;
 
 #[derive(BorshSerialize, BorshDeserialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -595,6 +595,7 @@ impl Chat {
 
     fn held_rooms(&self) -> RoomList<'_> {
         let mine = self.my_account();
+        let names = self.names.ready().unwrap_or(&NO_NAMES);
         let mut list = RoomList {
             channels: Vec::new(),
             dms: Vec::new(),
@@ -612,7 +613,7 @@ impl Chat {
                 continue;
             }
             list.dms.extend(
-                mine.and_then(|mine| direct_peer_of(mine, id))
+                mine.and_then(|mine| direct_peer_of(names, mine, id))
                     .map(|peer| DmEntry { info, peer }),
             );
         }
@@ -631,7 +632,7 @@ impl Chat {
             .ready()
             .into_iter()
             .flatten()
-            .filter(|info| direct_peer_of(mine, &info.channel.id).is_some())
+            .filter(|info| direct_of_mine(mine, &info.channel.id))
             .map(|info| (info.channel.id.clone(), info.head_seq))
             .collect();
         self.dm_heads
@@ -669,7 +670,7 @@ impl Chat {
         let accounts = (names.people())
             .filter(|peer| *peer != mine)
             .map(Principal::Account);
-        let foreigners = names.foreigners().map(Principal::Foreign);
+        let foreigners = names.foreigners().map(Principal::Account);
         let peers = view::keyed(accounts.chain(foreigners), crate::names::peer_key);
         let mut choices: Vec<DmChoice> = peers
             .map(|(_, peer)| DmChoice {
@@ -691,8 +692,9 @@ impl Chat {
     }
 
     pub(crate) fn open_dm(&mut self, peer: Principal, cx: &mut Context<Self>) {
+        let names = self.names.ready().unwrap_or(&NO_NAMES);
         let Some(room) =
-            (self.my_account()).and_then(|mine| crate::names::direct_room(mine, &peer))
+            (self.my_account()).and_then(|mine| crate::names::direct_room(names, mine, &peer))
         else {
             return;
         };

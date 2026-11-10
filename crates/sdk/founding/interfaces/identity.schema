@@ -182,8 +182,32 @@
               2,
               "System",
               "Control__System"
+            ],
+            [
+              3,
+              "Foreign",
+              "Control__Foreign"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Control__Foreign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -238,25 +262,6 @@
               [
                 "keys",
                 "Vec<Key>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Foreign",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "network",
-                "[u8; 32]"
-              ],
-              [
-                "account",
-                "u64"
               ]
             ]
           }
@@ -337,8 +342,32 @@
               2,
               "System",
               "Kind__System"
+            ],
+            [
+              3,
+              "Foreign",
+              "Kind__Foreign"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Kind__Foreign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -552,6 +581,11 @@
               18,
               "Index",
               "Op__Index"
+            ],
+            [
+              19,
+              "Foreign",
+              "Op__Foreign"
             ]
           ]
         }
@@ -632,6 +666,29 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Foreign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ],
               [
                 "name",
                 "String"
@@ -1246,11 +1303,6 @@
               1,
               "Program",
               "Party__Program"
-            ],
-            [
-              2,
-              "Foreign",
-              "Party__Foreign"
             ]
           ]
         }
@@ -1263,18 +1315,6 @@
           "fields": {
             "unnamed_fields": [
               "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Foreign",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Foreign"
             ]
           }
         }
@@ -1405,6 +1445,16 @@
               16,
               "ReaderKeys",
               "Query__ReaderKeys"
+            ],
+            [
+              17,
+              "OfForeign",
+              "Query__OfForeign"
+            ],
+            [
+              18,
+              "ForeignNamed",
+              "Query__ForeignNamed"
             ]
           ]
         }
@@ -1419,6 +1469,33 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ForeignNamed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -1517,6 +1594,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__OfForeign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -1853,6 +1949,11 @@
               12,
               "ReaderKeys",
               "Reply__ReaderKeys"
+            ],
+            [
+              13,
+              "Numbers",
+              "Reply__Numbers"
             ]
           ]
         }
@@ -1937,6 +2038,25 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Numbers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "numbers",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -2038,6 +2158,10 @@
               [
                 "Index",
                 "bool"
+              ],
+              [
+                "Foreign",
+                "u64"
               ]
             ]
           }

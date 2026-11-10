@@ -437,9 +437,8 @@ pub(crate) fn next(next: &Option<Vec<u8>>) -> Value {
 
 pub(crate) fn principal(ctx: &QueryCtx, principal: &Principal) -> Value {
     match principal {
-        Principal::Account(number) => json!(format!("account {number}")),
+        Principal::Account(number) => json!(crate::agents::account_words(ctx, *number)),
         Principal::Root => json!("the network"),
-        Principal::Foreign(foreign) => json!(crate::agents::foreign_handle(ctx, *foreign)),
     }
 }
 

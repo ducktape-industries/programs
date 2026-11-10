@@ -2,7 +2,7 @@ use super::*;
 
 fn send(chain: &MockChain, text: &str) -> u64 {
     let send = Op::Send {
-        to: THERE,
+        to: LINK,
         port: PORT.into(),
         op: abi::encode(&Note::Post(text.into())),
         deadline: None,
@@ -17,7 +17,7 @@ fn owing(texts: &[&str]) -> (MockChain, Vec<Packet>) {
         send(&chain, text);
     }
     chain.at(3, 0);
-    let owed = outbound(&chain, THERE, 0);
+    let owed = outbound(&chain, LINK, 0);
     (chain, owed)
 }
 
@@ -37,10 +37,10 @@ fn posted(packet: &Packet) -> Settled {
 }
 
 fn owed_still(chain: &MockChain, seqs: &[u64]) {
-    let owed: Vec<u64> = outbound(chain, THERE, 0).iter().map(|p| p.seq).collect();
+    let owed: Vec<u64> = outbound(chain, LINK, 0).iter().map(|p| p.seq).collect();
     assert_eq!(owed, seqs);
     for seq in seqs {
-        assert_eq!(status_of(chain, THERE, *seq), Some(Status::Pending));
+        assert_eq!(status_of(chain, LINK, *seq), Some(Status::Pending));
     }
 }
 
@@ -50,8 +50,24 @@ fn refused(answer: Result<Vec<u8>, Error>) -> String {
 
 fn low_rows(chain: &MockChain) -> Vec<u64> {
     (1..=8)
-        .filter(|n| raw(chain, &low_key(&THERE, *n)).is_some())
+        .filter(|n| raw(chain, &low_key(LINK, *n)).is_some())
         .collect()
+}
+
+fn sent_for(chain: &MockChain, told: Vec<u8>) -> Vec<Packet> {
+    let send = Op::SendFor {
+        to: LINK,
+        port: PORT.into(),
+        op: abi::encode(&Note::Post("hi".into())),
+        deadline: None,
+        account: ALICE,
+        told: Some(told),
+    };
+    chain
+        .submit(Origin::Program(BOARD.into()), PROGRAM, &send)
+        .unwrap();
+    chain.at(3, 0);
+    outbound(chain, LINK, 0)
 }
 
 #[test]
@@ -60,16 +76,41 @@ fn a_proven_ack_settles_its_packet_exactly_once() {
     let built = one(acking(vec![posted(&owed[0])]));
     ack(&chain, acked(1, Some(&built.header), built.acks.clone())).unwrap();
     let done = Status::Done(Ok(b"posted".to_vec()));
-    assert_eq!(status_of(&chain, THERE, 1), Some(done.clone()));
+    assert_eq!(status_of(&chain, LINK, 1), Some(done.clone()));
     owed_still(&chain, &[2]);
     assert_eq!(
-        link_of(&chain, THERE).and_then(|link| link.header),
+        link_of(&chain, LINK).and_then(|link| link.header),
         Some(opening_of(1))
     );
     ack(&chain, acked(1, None, built.acks)).unwrap();
-    assert_eq!(status_of(&chain, THERE, 1), Some(done));
+    assert_eq!(status_of(&chain, LINK, 1), Some(done));
     owed_still(&chain, &[2]);
-    assert_eq!(link_of(&chain, THERE).and_then(|link| link.refused), None);
+    assert_eq!(link_of(&chain, LINK).and_then(|link| link.refused), None);
+}
+
+#[test]
+fn an_ack_sends_the_told_op_to_the_program_that_sent_the_packet_with_its_delivery() {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    let owed = sent_for(&chain, vec![2]);
+    let built = one(acking(vec![posted(&owed[0])]));
+    ack(&chain, acked(1, Some(&built.header), built.acks.clone())).unwrap();
+    let texts: Vec<String> = posts(&chain).into_iter().map(|(_, text)| text).collect();
+    assert_eq!(texts, ["delivered 1 true"]);
+    ack(&chain, acked(1, None, built.acks)).unwrap();
+    assert_eq!(posts(&chain).len(), 1);
+}
+
+#[test]
+fn a_told_op_its_program_refuses_leaves_the_ack_standing() {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    let owed = sent_for(&chain, vec![1]);
+    let built = one(acking(vec![posted(&owed[0])]));
+    ack(&chain, acked(1, Some(&built.header), built.acks)).unwrap();
+    let done = Status::Done(Ok(b"posted".to_vec()));
+    assert_eq!(status_of(&chain, LINK, 1), Some(done));
+    assert!(posts(&chain).is_empty());
 }
 
 #[test]
@@ -95,8 +136,8 @@ fn an_ack_whose_result_was_flipped_is_refused_and_the_genuine_one_lands() {
     owed_still(&chain, &[1]);
     ack(&chain, acked(1, Some(&built.header), built.acks)).unwrap();
     let done = Status::Done(Ok(b"posted".to_vec()));
-    assert_eq!(status_of(&chain, THERE, 1), Some(done));
-    assert!(outbound(&chain, THERE, 0).is_empty());
+    assert_eq!(status_of(&chain, LINK, 1), Some(done));
+    assert!(outbound(&chain, LINK, 0).is_empty());
 }
 
 #[test]
@@ -125,7 +166,7 @@ fn an_ack_at_a_header_the_link_does_not_trust_is_refused() {
         acked(1, Some(&untrusted.header), untrusted.acks.clone()),
     ));
     owed_still(&chain, &[1]);
-    assert_eq!(link_of(&chain, THERE).and_then(|link| link.header), None);
+    assert_eq!(link_of(&chain, LINK).and_then(|link| link.header), None);
     let mut forged = one(acking(vec![posted(&owed[0])]));
     let last = forged.header.certificate.len() - 1;
     forged.header.certificate[last] ^= 1;
@@ -144,18 +185,18 @@ fn a_genuine_settled_row_of_another_packet_or_link_is_refused_as_this_packets_ac
         op: abi::encode(&Note::Post("another".into())),
         ..packet.clone()
     };
-    let another_link = Settled {
-        destination: ELSEWHERE,
+    let taken_elsewhere = Settled {
+        destination: THERE_LINK + 1,
         ..posted(packet)
     };
-    let another_source = Settled {
-        source: ELSEWHERE,
+    let sent_elsewhere = Settled {
+        source: LINK + 1,
         ..posted(packet)
     };
     let cases = [
         (posted(&another_packet), "another packet"),
-        (another_link, "sent to another network"),
-        (another_source, "another network sent"),
+        (taken_elsewhere, "taken over another link"),
+        (sent_elsewhere, "sent over another link"),
         (posted(packet), ""),
     ];
     let built = there(
@@ -169,7 +210,7 @@ fn a_genuine_settled_row_of_another_packet_or_link_is_refused_as_this_packets_ac
             panic!("each epoch proves one row");
         };
         let proof = &genuine.proof;
-        let key = settled_key(&genuine.settled.source, genuine.settled.seq);
+        let key = settled_key(genuine.settled.destination, genuine.settled.seq);
         let root = built.header.roots[1].1.root.0;
         let value = abi::encode(&genuine.settled);
         assert!(state_proof::holds(
@@ -191,7 +232,7 @@ fn a_genuine_settled_row_of_another_packet_or_link_is_refused_as_this_packets_ac
         owed_still(&chain, &[1]);
         assert!(refusal.contains(why), "{why}: {refusal}");
     }
-    assert!(outbound(&chain, THERE, 0).is_empty());
+    assert!(outbound(&chain, LINK, 0).is_empty());
 }
 
 #[test]
@@ -212,5 +253,5 @@ fn the_low_water_row_rises_once_each_time_the_lowest_owed_packet_does() {
         rows.push(low_rows(&chain));
     }
     assert_eq!(rows, [vec![], vec![3], vec![4]]);
-    assert!(outbound(&chain, THERE, 0).is_empty());
+    assert!(outbound(&chain, LINK, 0).is_empty());
 }

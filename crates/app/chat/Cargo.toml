@@ -31,6 +31,8 @@ attribution = { path = "../attribution" }
 files = { path = "../files" }
 describe = { path = "../../sdk/describe" }
 identity = { path = "../../system/identity" }
+# `crosspond::ask::Link`: the name of the link a user of another network comes over
+crosspond = { path = "../../system/crosspond" }
 markdown = { path = "../../sdk/markdown", optional = true }
 borsh = { workspace = true }
 program = { path = "../../sdk/program", features = ["serde"] }

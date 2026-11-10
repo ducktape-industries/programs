@@ -1915,10 +1915,7 @@ fn a_page_another_network_sends_draws_as_its_card_and_ours_as_the_page() {
     };
     let theirs = MsgRow {
         blocks: vec![html(4)],
-        author: Principal::Foreign(chat::Foreign {
-            network: [0x22; 32],
-            account: 8,
-        }),
+        author: Principal::Account(chat::FOREIGN | 8),
         ..row(4, 8, "")
     };
     cx.host()
@@ -2087,10 +2084,7 @@ fn a_site_zip_another_network_sends_keeps_its_card_and_draws_no_page() {
     };
     let theirs = MsgRow {
         blocks: vec![zip_file(4, "site.zip", size)],
-        author: Principal::Foreign(chat::Foreign {
-            network: [0x22; 32],
-            account: 8,
-        }),
+        author: Principal::Account(chat::FOREIGN | 8),
         ..row(4, 8, "")
     };
     cx.host()

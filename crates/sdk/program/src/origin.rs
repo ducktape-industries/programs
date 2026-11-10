@@ -7,7 +7,6 @@ impl Env {
     pub fn actor(&self) -> Vec<Party> {
         let sender = match &self.sender {
             Some(Principal::Account(number)) => Some(Party::Account(*number)),
-            Some(Principal::Foreign(foreign)) => Some(Party::Foreign((*foreign).into())),
             Some(Principal::Root) | None => None,
         };
         let program = match &self.origin {

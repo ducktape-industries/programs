@@ -73,6 +73,10 @@ fn control(kind: &Kind, keys: Vec<::identity::Key>) -> ::identity::Control {
         Kind::System(program) => Control::System {
             program: program.clone(),
         },
+        Kind::Foreign { link, account } => Control::Foreign {
+            link: *link,
+            account: *account,
+        },
     }
 }
 

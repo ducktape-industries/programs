@@ -337,7 +337,7 @@ Every sealed room runs this protocol. The seal scheme stays only to read what it
 ## 10. Rooms across networks (M11, pending eddy, written at its default)
 
 Today a sealed room's readers are its home network's accounts: chat refuses a user of another
-network (`Principal::Foreign`) as a reader. The default for when that changes: the home network's
+network (an account identity issued for a link, `Kind::Foreign`) as a reader. The default for when that changes: the home network's
 chain is the room's Delivery Service for every reader, wherever their account lives. A reader of a
 linked network sends its device, KeyPackages, commits and posts to the home chat through crosspond,
 and the members check its device against its own network's `DeviceKeys`, as section 5 already allows

@@ -1,33 +1,35 @@
+use crate::state::PRUNED;
+
 use super::*;
 
 fn linked() -> MockChain {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
-    open_port(&chain, PORT, vec![THERE]);
-    open_port(&chain, PARK, vec![THERE]);
+    open_port(&chain, PORT, vec![LINK]);
+    open_port(&chain, PARK, vec![LINK]);
     serve(&chain, ADA);
     chain
 }
 
 fn lowering(packets: Vec<Packet>, lows: &[u64]) -> Epoch {
     Epoch {
-        lows: lows.iter().map(|n| (HERE, *n)).collect(),
+        lows: lows.iter().map(|n| (THERE_LINK, *n)).collect(),
         ..Epoch::seated(&[1, 2, 3, 4], packets)
     }
 }
 
 fn kept(chain: &MockChain) -> Vec<u64> {
-    receipts(chain, THERE, 0).iter().map(|r| r.seq).collect()
+    receipts(chain, LINK, 0).iter().map(|r| r.seq).collect()
 }
 
 fn settled_seqs(chain: &MockChain) -> Vec<u64> {
     (1..=8)
-        .filter(|seq| settled_row(chain, THERE, *seq).is_some())
+        .filter(|seq| settled_row(chain, LINK, *seq).is_some())
         .collect()
 }
 
 fn mark(chain: &MockChain) -> Option<u64> {
-    raw(chain, &[b"pruned/".as_slice(), &THERE].concat()).map(|bytes| abi::decode(&bytes).unwrap())
+    raw(chain, &PRUNED.key(&LINK)).map(|bytes| abi::decode(&bytes).unwrap())
 }
 
 fn low_of(built: &Built, n: u64) -> ProvenLow {
@@ -62,7 +64,7 @@ fn a_frame_at_retired_tag_8_does_not_decode_and_prunes_nothing() {
     let (chain, _) = taken(vec![post(1), post(2), post(3)], &[]);
     let retired = [
         [8u8].as_slice(),
-        &THERE,
+        &LINK.to_le_bytes(),
         &1u64.to_le_bytes(),
         &u64::MAX.to_le_bytes(),
         &0u32.to_le_bytes(),
@@ -107,7 +109,7 @@ fn the_pruned_mark_only_rises_and_an_older_proof_prunes_nothing_new() {
     assert_eq!(kept(&chain), [2, 4]);
     assert_eq!(mark(&chain), Some(4));
     answer_next(&chain, Answer::Output(Vec::new())).unwrap();
-    assert!(settled_row(&chain, THERE, 2).is_some());
+    assert!(settled_row(&chain, LINK, 2).is_some());
     deliver_low(&chain, 1, Some(low_of(&built, 2)), Vec::new()).unwrap();
     deliver_low(&chain, 1, Some(low_of(&built, 4)), Vec::new()).unwrap();
     assert_eq!(mark(&chain), Some(4));
@@ -131,33 +133,33 @@ fn the_pruned_mark_only_rises_and_an_older_proof_prunes_nothing_new() {
 #[test]
 fn a_parked_receipt_is_never_pruned_before_its_result_is_written() {
     let (chain, built) = taken(vec![post(1), parked(2), post(3)], &[4]);
-    assert_eq!(receipts(&chain, THERE, 1)[0].result, None);
+    assert_eq!(receipts(&chain, LINK, 1)[0].result, None);
     deliver_low(&chain, 1, Some(low_of(&built, 4)), Vec::new()).unwrap();
     assert_eq!(kept(&chain), [2]);
     assert_eq!(settled_seqs(&chain), Vec::<u64>::new());
     answer_next(&chain, Answer::Output(Vec::new())).unwrap();
-    assert_eq!(receipts(&chain, THERE, 1)[0].result, Some(Ok(Vec::new())));
-    let settled = settled_row(&chain, THERE, 2).expect("the result settles");
+    assert_eq!(receipts(&chain, LINK, 1)[0].result, Some(Ok(Vec::new())));
+    let settled = settled_row(&chain, LINK, 2).expect("the result settles");
     assert_eq!(settled, settled_of(&parked(2), Ok(Vec::new())));
 }
 
 #[test]
-fn a_low_water_proof_for_another_network_or_under_another_header_is_refused() {
+fn a_low_water_proof_for_another_link_or_under_another_header_is_refused() {
     let chain = linked();
     let built = there(vec![
         Epoch {
-            lows: vec![(ELSEWHERE, 3), (HERE, 3)],
+            lows: vec![(THERE_LINK + 1, 3), (THERE_LINK, 3)],
             ..Epoch::seated(&[1, 2, 3, 4], vec![post(1), post(2), post(3)])
         },
         lowering(vec![post(4)], &[]),
     ]);
     header(&chain, &built[0]).unwrap();
     deliver_low(&chain, 1, None, built[0].proven.clone()).unwrap();
-    let for_elsewhere = ProvenLow {
+    let for_another_link = ProvenLow {
         n: 3,
         proof: built[0].lows[0].proof.clone(),
     };
-    let refused = deliver_low(&chain, 1, Some(for_elsewhere), Vec::new());
+    let refused = deliver_low(&chain, 1, Some(for_another_link), Vec::new());
     assert_eq!(code_of(refused), code::INVALID_INPUT);
     assert_eq!(kept(&chain), [1, 2, 3]);
     header(&chain, &built[1]).unwrap();
@@ -168,11 +170,11 @@ fn a_low_water_proof_for_another_network_or_under_another_header_is_refused() {
     assert_eq!(code_of(another_root), code::INVALID_INPUT);
     assert_eq!(kept(&chain), [1, 2, 3]);
     assert_eq!(mark(&chain), None);
-    let for_here = ProvenLow {
+    let for_this_link = ProvenLow {
         n: 3,
         proof: built[0].lows[1].proof.clone(),
     };
-    let earlier_epoch = deliver_carrying(&chain, &built[0], Some(for_here), Vec::new());
+    let earlier_epoch = deliver_carrying(&chain, &built[0], Some(for_this_link), Vec::new());
     assert_eq!(
         code_of(earlier_epoch),
         code::STALE,
@@ -203,18 +205,18 @@ fn a_frame_proves_its_low_water_mark_at_the_header_its_packets_are_proven_under(
 #[test]
 fn a_settled_row_is_written_once_and_a_second_write_is_refused() {
     let (chain, built) = taken(vec![post(1)], &[]);
-    let first = settled_row(&chain, THERE, 1).expect("packet 1 is settled");
+    let first = settled_row(&chain, LINK, 1).expect("packet 1 is settled");
     assert_eq!(first, settled_of(&post(1), Ok(b"post 1".to_vec())));
     deliver_low(&chain, 1, None, built.proven.clone()).unwrap();
-    assert_eq!(settled_row(&chain, THERE, 1), Some(first.clone()));
+    assert_eq!(settled_row(&chain, LINK, 1), Some(first.clone()));
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let again = crate::rules::settle(
         &ctx,
-        &(THERE, 1),
-        &HERE,
+        &(LINK, 1),
+        THERE_LINK,
         first.packet,
         Err(abi::Refusal::new(code::STALE, "late")),
     );
     assert_eq!(code_of(again.map(|()| Vec::new())), code::WRONG_STATE);
-    assert_eq!(settled_row(&chain, THERE, 1), Some(first));
+    assert_eq!(settled_row(&chain, LINK, 1), Some(first));
 }

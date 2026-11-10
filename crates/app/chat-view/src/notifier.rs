@@ -237,13 +237,7 @@ impl ChatNotices {
     fn chat_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
         self.moved.heard(change);
         self.load_rooms(cx);
-        let foreigners = chat::ask::Foreigners {
-            page: PageRequest::every(),
-        };
-        let met_another_network =
-            change.is_some_and(|change| change.touches::<chat::Chat, _>(&foreigners));
-        let read_names = self.names.is_none() || met_another_network;
-        if read_names {
+        if self.names.is_none() {
             self.load_names(cx);
         }
         let fanned = self.fanned;
@@ -304,9 +298,8 @@ impl ChatNotices {
             return;
         }
         self.reading_names = true;
-        let (host, foreigners) = (cx.host(), cx.host());
-        let names =
-            ::chat::view::roster(move |ask| host.query(ask), move |ask| foreigners.query(ask));
+        let (host, links) = (cx.host(), cx.host());
+        let names = ::chat::view::roster(move |ask| host.query(ask), move |ask| links.query(ask));
         self.load(
             names,
             |notices, names, cx| {
@@ -1130,7 +1123,7 @@ fn notice(row: &MsgRow, why: Why, me: u64, name: &str, chain: &str, names: &Name
 }
 
 pub(crate) fn tag(me: u64, room: &str, name: &str, names: &Names) -> String {
-    match direct_peer_of(me, room) {
+    match direct_peer_of(names, me, room) {
         Some(peer) => format!("@{}", names.author(&peer)),
         None => format!("#{name}"),
     }

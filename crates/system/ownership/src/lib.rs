@@ -40,14 +40,15 @@ pub type GroupId = u64;
     BorshDeserialize,
     BorshSchema,
 )]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Party {
-    Account(AccountNumber),
-    Program(ProgramId),
-    Foreign(abi::Foreign),
+    Account(AccountNumber) = 0,
+    Program(ProgramId) = 1,
     // any account the group lists
-    Group(GroupId),
+    Group(GroupId) = 3,
     // the validators' vote, which acts as every party
-    Vote,
+    Vote = 4,
 }
 
 impl fmt::Display for Party {
@@ -55,7 +56,6 @@ impl fmt::Display for Party {
         match self {
             Party::Account(number) => write!(f, "account {number}"),
             Party::Program(program) => write!(f, "program {program}"),
-            Party::Foreign(foreign) => write!(f, "{}", ::program::Foreign::from(*foreign)),
             Party::Group(group) => write!(f, "group #{group}"),
             Party::Vote => write!(f, "the validators' vote"),
         }
@@ -444,9 +444,7 @@ fn party(party: &Party) -> describe::Value {
     match party {
         Party::Account(number) => describe::Value::Account(*number),
         Party::Program(program) => describe::Value::Program(program.clone()),
-        Party::Foreign(_) | Party::Group(_) | Party::Vote => {
-            describe::Value::text(party.to_string())
-        }
+        Party::Group(_) | Party::Vote => describe::Value::text(party.to_string()),
     }
 }
 

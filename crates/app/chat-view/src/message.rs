@@ -358,7 +358,6 @@ fn draft_spans(spans: &[Span]) -> String {
         .iter()
         .map(|span| {
             let mention = span.marks.iter().find_map(|mark| match mark {
-                Mark::Mention(Principal::Foreign(_)) => Some(span.text.clone()),
                 Mark::Mention(principal) => Some(mention_token(principal)),
                 _ => None,
             });
@@ -815,19 +814,17 @@ mod tests {
     }
 
     #[test]
-    fn a_draft_writes_a_foreign_mention_back_as_the_text_that_resolves_to_it() {
-        let chief = Principal::Foreign(chat::Foreign {
-            network: [0x22; 32],
-            account: 18,
-        });
+    fn a_draft_writes_a_foreign_mention_back_as_the_account_it_names() {
+        let number = chat::FOREIGN | 1;
         let blocks = vec![Block::Paragraph(vec![
             Span::plain("hi "),
             Span {
                 text: "@18@there".into(),
-                marks: vec![Mark::Mention(chief)],
+                marks: vec![Mark::Mention(Principal::Account(number))],
             },
         ])];
-        assert_eq!(editable_markdown_with_mention_ids(&blocks), "hi @18@there");
+        let draft = editable_markdown_with_mention_ids(&blocks);
+        assert_eq!(draft, format!("hi <@{number}>"));
     }
 
     #[test]

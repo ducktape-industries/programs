@@ -456,7 +456,9 @@ pub(super) fn face(
     let avatar = match kind {
         identity::Kind::System(_) => module_face(name, size, k),
         identity::Kind::Program { .. } => design::agent_avatar(name, picture, size, &k.theme),
-        identity::Kind::User => design::avatar_with(name, picture, size, &k.theme),
+        identity::Kind::User | identity::Kind::Foreign { .. } => {
+            design::avatar_with(name, picture, size, &k.theme)
+        }
     };
     avatar.when(off, |avatar| avatar.opacity(OFF_OPACITY))
 }

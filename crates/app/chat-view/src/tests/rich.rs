@@ -420,10 +420,7 @@ fn a_page_link_another_network_sends_stays_a_link_and_ours_draws_the_page() {
         };
         let theirs = MsgRow {
             message_id: "theirs".into(),
-            author: Principal::Foreign(chat::Foreign {
-                network: [0x22; 32],
-                account: 7,
-            }),
+            author: Principal::Account(chat::FOREIGN | 7),
             ..parsed_row(4, 7, page)
         };
         let room = chat.room.as_mut().unwrap();

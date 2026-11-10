@@ -491,19 +491,18 @@ impl Chat {
         if self.info(channel).is_some() {
             return None;
         }
-        let peer = crate::names::direct_peer_of(self.my_account()?, channel)?;
-        let name = self
-            .names
-            .ready()
-            .and_then(|names| names.name(&peer))
+        let names = self.names.ready().unwrap_or(&crate::names::NO_NAMES);
+        let peer = crate::names::direct_peer_of(names, self.my_account()?, channel)?;
+        let name = names
+            .name(&peer)
             .map(str::to_owned)
             .unwrap_or_else(|| crate::names::unnamed(&peer));
         match peer {
+            chat::Principal::Account(counterpart) if chat::is_foreign(counterpart) => {
+                Some(chat::Op::CreateForeignDm { counterpart, name })
+            }
             chat::Principal::Account(counterpart) => {
                 Some(chat::Op::CreateDmChannel { counterpart, name })
-            }
-            chat::Principal::Foreign(counterpart) => {
-                Some(chat::Op::CreateForeignDm { counterpart, name })
             }
             chat::Principal::Root => None,
         }

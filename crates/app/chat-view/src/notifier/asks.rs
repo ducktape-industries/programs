@@ -11,7 +11,7 @@ use view::store;
 
 use super::{Choice, Reader, log_refused, place_on_screen};
 use crate::links;
-use crate::names::direct_peer_of;
+use crate::names::direct_of_mine;
 
 const PAGE: u64 = 200;
 
@@ -38,9 +38,9 @@ pub(super) fn asks_me(row: &MsgRow, me: u64) -> bool {
 
 fn notice(row: &MsgRow, me: u64, room: &str, chain: &str, names: &Names) -> Notification {
     let asker = names.author(&row.author);
-    let title = match direct_peer_of(me, &row.channel_id) {
-        Some(_) => format!("{asker} asks you"),
-        None => format!("{asker} asks you in #{room}"),
+    let title = match direct_of_mine(me, &row.channel_id) {
+        true => format!("{asker} asks you"),
+        false => format!("{asker} asks you in #{room}"),
     };
     let ask = asking::split(&row.blocks);
     let root = row.thread.unwrap_or(row.seq);

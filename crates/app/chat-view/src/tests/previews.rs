@@ -107,10 +107,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         );
         cx.update(&view, |chat, _, cx| {
             let mut message = row(1, 7, &body);
-            message.author = Principal::Foreign(chat::Foreign {
-                network: [0x22; 32],
-                account: 18,
-            });
+            message.author = Principal::Account(chat::FOREIGN | 18);
             message.blocks = chat::parse_message(&body);
             chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
             cx.notify();

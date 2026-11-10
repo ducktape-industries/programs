@@ -1,14 +1,15 @@
 //! The light client one network runs of another: a header's certificate, block, roots and
-//! validator set checked against the set a link trusts, a packet's, an ack's and a low-water
-//! mark's proofs against a crosspond root a header gave, and this network's id from its genesis.
+//! validator set checked against the set a link trusts, a packet's, an ack's, a low-water mark's
+//! and an open link's proofs against a crosspond root a header gave, and a network's genesis id.
 use ::program::{Error, QueryCtx, Scheme, code, invalid, stale};
 use abi::ProgramRoot;
 use commonware_codec::{Encode, ReadExt, varint::UInt};
 
 use crate::state::{Accepted, LinkRow, Trusted};
 use crate::{
-    CertificateKind, Header, NetworkId, PROGRAM, Packet, Proven, ProvenAck, ProvenLow,
-    Settled as SettledRow, commitment_key, low_key, settled_key,
+    CertificateKind, Header, LinkId, NetworkId, Opened, PROGRAM, Packet, Proven, ProvenAck,
+    ProvenLow, Relay, Settled as SettledRow, StateProof, commitment_key, low_key, opened_key,
+    relays_key, settled_key,
 };
 
 const SETTLED: &[u8] = b"\xffducktape:settled";
@@ -146,8 +147,8 @@ fn ed25519_simplex_finalize(
 }
 
 pub(crate) fn proven(
-    home: &NetworkId,
-    from: &NetworkId,
+    link: LinkId,
+    peer: LinkId,
     root: &[u8; 32],
     proven: &Proven,
 ) -> Result<(), Error> {
@@ -158,21 +159,21 @@ pub(crate) fn proven(
         seq,
         ..
     } = packet;
-    if source != from {
+    if *source != peer {
         return Err(invalid(format!(
-            "packet {seq} comes from another network than the link's"
+            "packet {seq} was sent over another link than this link's other end"
         )));
     }
-    if destination != home {
+    if *destination != link {
         return Err(invalid(format!(
-            "packet {seq} is for another network than this one"
+            "packet {seq} is for another link than link {link}"
         )));
     }
     let held = state_proof::holds(
         root,
         proof.location,
         &proof.proof,
-        &commitment_key(destination, *seq),
+        &commitment_key(peer, *seq),
         &abi::encode(packet),
     );
     if !held {
@@ -185,8 +186,8 @@ pub(crate) fn proven(
 
 pub(crate) fn acked(
     ctx: &QueryCtx,
-    home: &NetworkId,
-    to: &NetworkId,
+    link: LinkId,
+    peer: LinkId,
     root: &[u8; 32],
     owed: &Packet,
     proven: &ProvenAck,
@@ -199,14 +200,14 @@ pub(crate) fn acked(
         packet,
         ..
     } = settled;
-    if source != home {
+    if *source != link {
         return Err(invalid(format!(
-            "the ack of packet {seq} settles a packet another network sent"
+            "the ack of packet {seq} settles a packet sent over another link"
         )));
     }
-    if destination != to {
+    if *destination != peer {
         return Err(invalid(format!(
-            "the ack of packet {seq} settles a packet sent to another network"
+            "the ack of packet {seq} settles a packet taken over another link"
         )));
     }
     if *seq != owed.seq {
@@ -224,7 +225,7 @@ pub(crate) fn acked(
         root,
         proof.location,
         &proof.proof,
-        &settled_key(source, *seq),
+        &settled_key(peer, *seq),
         &abi::encode(settled),
     );
     if !held {
@@ -235,14 +236,58 @@ pub(crate) fn acked(
     Ok(())
 }
 
-pub(crate) fn low(home: &NetworkId, root: &[u8; 32], low: &ProvenLow) -> Result<(), Error> {
+pub(crate) fn low(peer: LinkId, root: &[u8; 32], low: &ProvenLow) -> Result<(), Error> {
     let ProvenLow { n, proof } = low;
-    let held = state_proof::holds(root, proof.location, &proof.proof, &low_key(home, *n), &[]);
+    let held = state_proof::holds(root, proof.location, &proof.proof, &low_key(peer, *n), &[]);
     if !held {
         return Err(invalid(format!(
-            "the proof does not hold the low-water mark {n} for this network under the header's \
-             crosspond root"
+            "the proof does not hold the low-water mark {n} of the other end's link under the \
+             header's crosspond root"
         )));
+    }
+    Ok(())
+}
+
+pub(crate) fn opened(
+    root: &[u8; 32],
+    peer: LinkId,
+    expected: &Opened,
+    proof: &StateProof,
+) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &opened_key(peer),
+        &abi::encode(expected),
+    );
+    if !held {
+        return Err(invalid(format!(
+            "the proof does not hold that the other network's link {peer} opened to this one, \
+             pinning this network's own validators, under the header's crosspond root"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn named_relays(
+    peer: LinkId,
+    root: &[u8; 32],
+    relays: &[Relay],
+    proof: &StateProof,
+) -> Result<(), Error> {
+    let held = state_proof::holds(
+        root,
+        proof.location,
+        &proof.proof,
+        &relays_key(peer),
+        &abi::encode(&relays.to_vec()),
+    );
+    if !held {
+        return Err(invalid(
+            "the proof does not hold these relays in the relays row of the other network's link \
+             under the header's crosspond root",
+        ));
     }
     Ok(())
 }

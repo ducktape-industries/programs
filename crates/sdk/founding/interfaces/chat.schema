@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(String, PeerDelivery)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "PeerDelivery"
+          ]
+        }
+      }
+    ],
+    [
       "(String, ReadPosition)",
       {
         "tuple": {
@@ -614,6 +625,29 @@
       }
     ],
     [
+      "Delivery",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "result",
+                "Result<Vec<u8>, Refusal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Device",
       {
         "struct": {
@@ -780,48 +814,6 @@
       }
     ],
     [
-      "Foreign",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "network",
-                "[u8; 32]"
-              ],
-              [
-                "account",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ForeignName",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "foreign",
-                "Foreign"
-              ],
-              [
-                "name",
-                "Option<String>"
-              ],
-              [
-                "network",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Holder",
       {
         "struct": {
@@ -940,8 +932,32 @@
               2,
               "System",
               "Kind__System"
+            ],
+            [
+              3,
+              "Foreign",
+              "Kind__Foreign"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Kind__Foreign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1589,6 +1605,11 @@
               62,
               "DismissAsk",
               "Op__DismissAsk"
+            ],
+            [
+              63,
+              "Delivered",
+              "Op__Delivered"
             ]
           ]
         }
@@ -1832,7 +1853,7 @@
             "named_fields": [
               [
                 "counterpart",
-                "Foreign"
+                "u64"
               ],
               [
                 "name",
@@ -1856,6 +1877,29 @@
               [
                 "seq",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Delivered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "delivery",
+                "Delivery"
               ]
             ]
           }
@@ -3260,29 +3304,6 @@
       }
     ],
     [
-      "PageResponse<ForeignName>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<ForeignName>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<Holder>",
       {
         "struct": {
@@ -3473,13 +3494,66 @@
           "fields": {
             "named_fields": [
               [
-                "network",
-                "[u8; 32]"
+                "link",
+                "u64"
               ],
               [
                 "channel_id",
                 "String"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PeerDelivery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Owed",
+              "PeerDelivery__Owed"
+            ],
+            [
+              1,
+              "Delivered",
+              "PeerDelivery__Delivered"
+            ],
+            [
+              2,
+              "Refused",
+              "PeerDelivery__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PeerDelivery__Delivered",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PeerDelivery__Owed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PeerDelivery__Refused",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Refusal"
             ]
           }
         }
@@ -3822,11 +3896,6 @@
               1,
               "Root",
               "Principal__Root"
-            ],
-            [
-              2,
-              "Foreign",
-              "Principal__Foreign"
             ]
           ]
         }
@@ -3839,18 +3908,6 @@
           "fields": {
             "unnamed_fields": [
               "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Principal__Foreign",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Foreign"
             ]
           }
         }
@@ -4029,11 +4086,6 @@
               "Query__Peer"
             ],
             [
-              31,
-              "Foreigners",
-              "Query__Foreigners"
-            ],
-            [
               32,
               "As",
               "Query__As"
@@ -4132,6 +4184,11 @@
               51,
               "LinkPreview",
               "Query__LinkPreview"
+            ],
+            [
+              52,
+              "Deliveries",
+              "Query__Deliveries"
             ]
           ]
         }
@@ -4366,6 +4423,25 @@
       }
     ],
     [
+      "Query__Deliveries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "message_ids",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__DeviceKeys",
       {
         "struct": {
@@ -4436,21 +4512,6 @@
                 "rows",
                 "u32"
               ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Foreigners",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -5178,6 +5239,25 @@
       }
     ],
     [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -5319,11 +5399,6 @@
               "Reply__Peer"
             ],
             [
-              31,
-              "Foreigners",
-              "Reply__Foreigners"
-            ],
-            [
               32,
               "DeviceKeys",
               "Reply__DeviceKeys"
@@ -5417,6 +5492,11 @@
               50,
               "LinkPreview",
               "Reply__LinkPreview"
+            ],
+            [
+              51,
+              "Deliveries",
+              "Reply__Deliveries"
             ]
           ]
         }
@@ -5574,6 +5654,18 @@
       }
     ],
     [
+      "Reply__Deliveries",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, PeerDelivery)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__DeviceKeys",
       {
         "struct": {
@@ -5616,18 +5708,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<UnreadPlace>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Foreigners",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<ForeignName>"
             ]
           }
         }
@@ -5997,6 +6077,26 @@
               "Vec<WrapRow>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Result<Vec<u8>, Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
         }
       }
     ],
@@ -6592,8 +6692,12 @@
                 "Vec<u8>"
               ],
               [
-                "peer/",
+                "linked/",
                 "Peer"
+              ],
+              [
+                "delivery/",
+                "PeerDelivery"
               ],
               [
                 "index-built",
@@ -6763,6 +6867,19 @@
       {
         "sequence": {
           "elements": "(String, Notices)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, PeerDelivery)>",
+      {
+        "sequence": {
+          "elements": "(String, PeerDelivery)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -6984,19 +7101,6 @@
       {
         "sequence": {
           "elements": "EpochWrap",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<ForeignName>",
-      {
-        "sequence": {
-          "elements": "ForeignName",
           "length_range": {
             "end": 4294967295,
             "start": 0

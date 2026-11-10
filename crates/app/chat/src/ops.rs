@@ -15,8 +15,8 @@ use crate::state::{
     REPLIES, ROOTS, SEAT_COUNTS, channel, message, newest_first, put_message, rooted, toggle,
 };
 use crate::{
-    AccountNumber, Block, ChannelRow, Foreign, MemberRow, MsgRow, Notice, PageRequest, Peer,
-    PostPolicy, Principal, Reaction, dm_channel_id, foreign_dm_channel_id,
+    AccountNumber, Block, ChannelRow, MemberRow, MsgRow, Notice, PageRequest, Peer, PostPolicy,
+    Principal, Reaction, dm_channel_id, foreign_dm_channel_id,
 };
 
 pub(crate) fn create_channel(
@@ -103,47 +103,47 @@ pub(crate) fn open_dm(
 pub(crate) fn open_foreign_dm(
     ctx: &ExecCtx,
     sender: &Principal,
-    counterpart: Foreign,
+    counterpart: AccountNumber,
     name: String,
 ) -> Result<(), Error> {
     let me = ctx.sender_account()?;
-    let id = foreign_dm_channel_id(me, counterpart);
-    if CHANNELS.has(ctx, &id) {
+    if let Some((link, theirs)) = crate::linked::foreign_of(ctx, counterpart)?
+        && CHANNELS.has(ctx, &foreign_dm_channel_id(me, theirs, link))
+    {
         return Ok(());
     }
     rules::name(&name)?;
-    let peer = crate::linked::direct_peer(ctx, me, counterpart)?;
-    let channel = room(ctx, sender, &id, name, PostPolicy::MembersOnly);
-    open_direct(ctx, channel, me, counterpart, peer)
+    let direct = crate::linked::direct_peer(ctx, me, counterpart)?;
+    let channel = room(ctx, sender, &direct.id, name, PostPolicy::MembersOnly);
+    open_direct(ctx, channel, me, counterpart, direct.peer)
 }
 
 pub(crate) fn open_from_afar(
     ctx: &ExecCtx,
     id: &str,
     account: AccountNumber,
-    foreign: Foreign,
+    afar: AccountNumber,
 ) -> Result<(), Error> {
     if CHANNELS.has(ctx, &id.to_owned()) {
         return Ok(());
     }
     ctx.require_account(account)?;
-    let peer = crate::linked::direct_peer(ctx, account, foreign)?;
-    let name = crate::linked::foreign_name(ctx, foreign)?.handle();
+    let direct = crate::linked::direct_peer(ctx, account, afar)?;
     let owner = Principal::Account(account);
-    let channel = room(ctx, &owner, id, name, PostPolicy::MembersOnly);
-    open_direct(ctx, channel, account, foreign, peer)
+    let channel = room(ctx, &owner, id, direct.name, PostPolicy::MembersOnly);
+    open_direct(ctx, channel, account, afar, direct.peer)
 }
 
 fn open_direct(
     ctx: &ExecCtx,
     channel: ChannelRow,
     account: AccountNumber,
-    foreign: Foreign,
+    afar: AccountNumber,
     peer: Peer,
 ) -> Result<(), Error> {
     CHANNELS.put(ctx, &channel.id, &channel);
     seat(ctx, &channel.id, Principal::Account(account))?;
-    seat(ctx, &channel.id, Principal::Foreign(foreign))?;
+    seat(ctx, &channel.id, Principal::Account(afar))?;
     PEERS.put(ctx, &channel.id, &peer);
     Ok(())
 }
@@ -273,7 +273,6 @@ pub(crate) fn seat(ctx: &ExecCtx, id: &str, principal: Principal) -> Result<(), 
         return Ok(());
     }
     crate::sealed::seated(ctx, id, &principal)?;
-    crate::linked::heard(ctx, &principal);
     let row = MemberRow {
         principal: principal.clone(),
         height: ctx.env().height,
@@ -410,14 +409,14 @@ pub(crate) fn notify_with(
     by: Option<Principal>,
 ) -> Result<(), Error> {
     match &by {
-        Some(Principal::Account(account)) => ctx.require_account(*account)?,
-        Some(Principal::Root) => {
-            return Err(invalid("by names who acted: an account, never root"));
-        }
-        Some(Principal::Foreign(_)) => {
+        Some(Principal::Account(account)) if crate::is_foreign(*account) => {
             return Err(invalid(
                 "by names who acted: an account of this network, never a user of another",
             ));
+        }
+        Some(Principal::Account(account)) => ctx.require_account(*account)?,
+        Some(Principal::Root) => {
+            return Err(invalid("by names who acted: an account, never root"));
         }
         None => {}
     }
@@ -508,7 +507,6 @@ fn store_placed(
     crate::open_asks::posted(ctx, &row)?;
     report(ctx, sender, None, &row)?;
     crate::leases::release(ctx, sender, &row.channel_id, thread)?;
-    crate::linked::mentioned(ctx, &row.blocks);
     crate::linked::posted(ctx, sender, &row)
 }
 
@@ -613,7 +611,6 @@ pub(crate) fn edit(
     seat_involved(ctx, &row)?;
     crate::open_asks::edited(ctx, &old, &row)?;
     report(ctx, sender, Some(&old), &row)?;
-    crate::linked::mentioned(ctx, &row.blocks);
     crate::linked::edited(ctx, sender, &row)
 }
 

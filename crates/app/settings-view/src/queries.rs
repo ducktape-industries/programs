@@ -61,7 +61,7 @@ impl Agent {
     pub fn standing(&self) -> Standing {
         match self.kind {
             Kind::Program { standing, .. } => standing,
-            Kind::User | Kind::System(_) => Standing::Active,
+            Kind::User | Kind::System(_) | Kind::Foreign { .. } => Standing::Active,
         }
     }
 
@@ -81,7 +81,7 @@ impl Agent {
     pub fn script(&self) -> Option<&Script> {
         match &self.kind {
             Kind::Program { script, .. } => script.as_ref(),
-            Kind::User | Kind::System(_) => None,
+            Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
         }
     }
 
@@ -96,7 +96,6 @@ impl Agent {
                 None => format!("#{person}"),
             },
             Party::Program(program) => program.clone(),
-            Party::Foreign(foreign) => crate::words::foreign(foreign),
         }
     }
 }
@@ -290,9 +289,10 @@ pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
         .into_iter()
         .filter(|account| account.card.name.to_lowercase() == wanted)
         .filter(identity::view::account_listed)
-        .map(|account| match account.kind() {
-            Kind::System(program) => Party::Program(program),
-            Kind::User | Kind::Program { .. } => Party::Account(account.number),
+        .filter_map(|account| match account.kind() {
+            Kind::System(program) => Some(Party::Program(program)),
+            Kind::User | Kind::Program { .. } => Some(Party::Account(account.number)),
+            Kind::Foreign { .. } => None,
         })
         .collect();
     Ok(match matched.as_slice() {

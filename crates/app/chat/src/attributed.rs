@@ -109,7 +109,7 @@ pub fn relations(
                     held.insert((peer, Reason::Defined(DIRECT.into())));
                 }
             }
-            if let Some((account, _)) = foreign_dm_peers(&row.channel_id) {
+            if let Some((account, _, _)) = foreign_dm_peers(&row.channel_id) {
                 held.insert((account, Reason::Defined(DIRECT.into())));
             }
             if calls_agents(row) {
@@ -171,7 +171,6 @@ pub(crate) fn report(
     let actor = match sender {
         Principal::Account(number) => Actor::Account(*number),
         Principal::Root => Actor::System,
-        Principal::Foreign(foreign) => Actor::Foreign((*foreign).into()),
     };
     let update = Update {
         object: Object {

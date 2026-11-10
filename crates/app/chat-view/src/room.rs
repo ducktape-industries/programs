@@ -647,14 +647,6 @@ impl Chat {
         if change.is_none_or(|change| change.touches::<chat::Chat, _>(&emojis)) {
             self.load_emojis(cx);
         }
-        let foreigners = ask::Foreigners {
-            page: PageRequest::every(),
-        };
-        let met_another_network =
-            change.is_some_and(|change| change.touches::<chat::Chat, _>(&foreigners));
-        if met_another_network {
-            self.load_names(cx);
-        }
     }
 
     // every room read again, in place of a read under way
@@ -767,6 +759,19 @@ impl Chat {
         });
         if saved_again {
             self.read_saved(cx);
+        }
+        let peer_moved = touched(&ask::Peer {
+            channel_id: id.clone(),
+        });
+        let deliveries_moved = touched(&ask::Deliveries {
+            channel_id: id.clone(),
+            message_ids: Vec::new(),
+        });
+        if let Some(room) = (self.room.as_mut()).filter(|_| peer_moved || deliveries_moved) {
+            if peer_moved {
+                room.linked = None;
+            }
+            room.read_deliveries(cx);
         }
         let busy_moved = self.my_account().is_some_and(|me| {
             touched(&ask::Busy {
@@ -2149,6 +2154,41 @@ impl Room {
         self.read_reactors(cx);
         self.read_sealed(cx);
         self.read_placement(cx);
+        self.read_deliveries(cx);
+    }
+
+    fn read_deliveries(&mut self, cx: &mut Context<Chat>) {
+        if self.linked == Some(false) {
+            return;
+        }
+        let Some(reader) = self.reader else {
+            return;
+        };
+        let mine: Vec<String> = (self.messages.ready().into_iter().flatten())
+            .filter(|row| row.author == chat::Principal::Account(reader) && !row.deleted)
+            .map(|row| row.message_id.clone())
+            .collect();
+        if mine.is_empty() {
+            return;
+        }
+        let id = self.id.clone();
+        let read = queries::deliveries(cx.host(), id.clone(), self.linked, mine);
+        cx.land(read, move |chat, read, cx| {
+            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
+                return;
+            };
+            match read {
+                Ok((linked, deliveries)) => {
+                    room.linked = Some(linked);
+                    if deliveries != room.deliveries {
+                        room.deliveries = deliveries;
+                        cx.notify();
+                    }
+                }
+                Err(refusal) => cx.log_refused("what reached the peer", &refusal),
+            }
+        })
+        .detach();
     }
 
     // Who chose each reaction on the rows shown, room and thread: read

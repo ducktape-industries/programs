@@ -138,7 +138,7 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
             thread_manager.or(Some(manager)),
             matches!(category, Category::Agent),
         ),
-        Some(Kind::User) => (thread_manager.or(agent), false),
+        Some(Kind::User | Kind::Foreign { .. }) => (thread_manager.or(agent), false),
         Some(Kind::System(_)) | None => (thread_manager, false),
     };
     let default = match (a_program_agents, kept) {

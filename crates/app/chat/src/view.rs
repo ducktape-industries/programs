@@ -1,5 +1,5 @@
-//! The reads a view makes of chat: the roster and the users of other networks into [`Names`], a
-//! channel's roots into one page. Each takes the asker (`|ask| host.query(ask)` in a view), so
+//! The reads a view makes of chat: the roster and the links its users of other networks come over
+//! into [`Names`], a channel's roots into one page. Each takes the asker (`|ask| host.query(ask)` in a view), so
 //! this crate links no view runtime. Names are display text, not identity.
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
@@ -11,17 +11,15 @@ use store::KeyCodec;
 use crate::tables::{
     CHANNEL_META, CHANNELS, HEADS, MESSAGES, OPEN_ASKS, REACTIONS, REPLIES, ROOTS,
 };
-use crate::{
-    Foreign, ForeignName, Kind, MsgRow, PageRequest, PageResponse, Principal, Profile, ask,
-};
+use crate::{Kind, LinkId, MsgRow, PageRequest, PageResponse, Principal, Profile, ask, is_foreign};
 
 pub async fn roster<F, G>(
     accounts: impl Fn(identity::ask::List) -> F,
-    foreigners: impl Fn(ask::Foreigners) -> G,
+    link: impl Fn(crosspond::ask::Link) -> G,
 ) -> Result<Names, Error>
 where
     F: Future<Output = Result<PageResponse<identity::Account>, Error>>,
-    G: Future<Output = Result<PageResponse<ForeignName>, Error>>,
+    G: Future<Output = Result<Option<crosspond::Link>, Error>>,
 {
     let mut rows = Vec::new();
     let mut after = None;
@@ -39,21 +37,14 @@ where
             break;
         }
     }
-    let mut met = Vec::new();
-    loop {
-        let page = foreigners(ask::Foreigners {
-            page: PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        })
-        .await?;
-        met.extend(page.items);
-        after = page.next;
-        if after.is_none() {
-            return Ok(Names::from_accounts(rows).with_foreigners(met));
+    let names = Names::from_accounts(rows);
+    let mut links = BTreeMap::new();
+    for held in names.links() {
+        if let Some(row) = link(crosspond::ask::Link { link: held }).await? {
+            links.insert(held, row.name);
         }
     }
+    Ok(names.with_links(&links))
 }
 
 /// A channel's roots as `viewer` sees them, oldest first: pages of
@@ -89,12 +80,13 @@ pub async fn roots<F: Future<Output = Result<PageResponse<MsgRow>, Error>>>(
 }
 
 /// The roster as a view reads it: each account's profile by number, the accounts identity
-/// revoked, and each user of another network by what crosspond heard.
+/// revoked, and each user of another network as its name at the link it comes over.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Names {
     profiles: BTreeMap<u64, Profile>,
     revoked: BTreeSet<u64>,
-    foreign: BTreeMap<Foreign, String>,
+    handles: BTreeMap<u64, String>,
+    issued: BTreeMap<(LinkId, u64), u64>,
 }
 
 impl Names {
@@ -102,13 +94,53 @@ impl Names {
         Self {
             profiles: BTreeMap::new(),
             revoked: BTreeSet::new(),
-            foreign: BTreeMap::new(),
+            handles: BTreeMap::new(),
+            issued: BTreeMap::new(),
         }
     }
 
-    pub fn with_foreigners(mut self, met: impl IntoIterator<Item = ForeignName>) -> Self {
-        for named in met {
-            self.foreign.insert(named.foreign, named.handle());
+    fn hold(&mut self, profile: Profile) {
+        if let Kind::Foreign { link, account } = profile.kind {
+            self.issued.insert((link, account), profile.number);
+        }
+        self.profiles.insert(profile.number, profile);
+    }
+
+    pub fn issued(&self, link: LinkId, account: u64) -> Option<u64> {
+        self.issued.get(&(link, account)).copied()
+    }
+
+    pub fn afar(&self, number: u64) -> Option<(LinkId, u64)> {
+        match self.profiles.get(&number)?.kind {
+            Kind::Foreign { link, account } => Some((link, account)),
+            _ => None,
+        }
+    }
+
+    pub fn links(&self) -> BTreeSet<LinkId> {
+        (self.profiles.values())
+            .filter_map(|profile| match profile.kind {
+                Kind::Foreign { link, .. } => Some(link),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn with_links(mut self, links: &BTreeMap<LinkId, String>) -> Self {
+        let mut sharing: BTreeMap<&str, usize> = BTreeMap::new();
+        for name in links.values() {
+            *sharing.entry(name.as_str()).or_default() += 1;
+        }
+        let network = |link: LinkId| match links.get(&link) {
+            Some(name) if sharing[name.as_str()] > 1 => format!("{name}#{link}"),
+            Some(name) => name.clone(),
+            None => format!("link {link}"),
+        };
+        for profile in self.profiles.values() {
+            if let Kind::Foreign { link, .. } = profile.kind {
+                let handle = format!("{}@{}", profile.name, network(link));
+                self.handles.insert(profile.number, handle);
+            }
         }
         self
     }
@@ -119,7 +151,7 @@ impl Names {
             if !identity::view::account_listed(&account) {
                 names.revoked.insert(account.number);
             }
-            names.profiles.insert(account.number, account.profile());
+            names.hold(account.profile());
         }
         names
     }
@@ -127,10 +159,14 @@ impl Names {
     pub fn from_roster(roster: impl IntoIterator<Item = Profile>) -> Self {
         let mut names = Self::empty();
         for profile in roster {
-            if !identity::view::listed(&profile.kind) {
+            let revoked = matches!(
+                profile.kind,
+                Kind::Program { standing, .. } if !identity::view::standing_listed(standing)
+            );
+            if revoked {
                 names.revoked.insert(profile.number);
             }
-            names.profiles.insert(profile.number, profile);
+            names.hold(profile);
         }
         names
     }
@@ -139,7 +175,7 @@ impl Names {
         self.profiles
             .keys()
             .copied()
-            .filter(|number| !self.revoked.contains(number))
+            .filter(|number| !self.revoked.contains(number) && !is_foreign(*number))
     }
 
     pub fn listed(&self, principal: &Principal) -> bool {
@@ -148,12 +184,18 @@ impl Names {
             .is_none_or(|number| !self.revoked.contains(&number))
     }
 
-    pub fn foreigners(&self) -> impl Iterator<Item = Foreign> + '_ {
-        self.foreign.keys().copied()
+    pub fn foreigners(&self) -> impl Iterator<Item = u64> + '_ {
+        self.profiles
+            .keys()
+            .copied()
+            .filter(|number| is_foreign(*number))
     }
 
     pub fn pickable(&self, principal: &Principal) -> bool {
-        principal.account().is_some() && self.listed(principal)
+        principal
+            .account()
+            .is_some_and(|number| !is_foreign(number))
+            && self.listed(principal)
     }
 
     fn profile(&self, principal: &Principal) -> Option<&Profile> {
@@ -167,12 +209,10 @@ impl Names {
 
     /// The name the roster gives a principal: an account's own.
     pub fn name(&self, principal: &Principal) -> Option<&str> {
-        match principal {
-            Principal::Foreign(foreign) => self.foreign.get(foreign).map(String::as_str),
-            Principal::Account(_) | Principal::Root => {
-                self.profile(principal).map(|profile| profile.name.as_str())
-            }
-        }
+        let handle = self.handles.get(&principal.account()?);
+        handle
+            .map(String::as_str)
+            .or_else(|| self.profile(principal).map(|profile| profile.name.as_str()))
     }
 
     /// A message's author line: the name, else what the principal is.
@@ -208,11 +248,6 @@ impl Names {
                 .filter(|name| !name.is_empty())
                 .map_or_else(|| format!("@account-{account}"), |name| format!("@{name}")),
             Principal::Root => "@system".into(),
-            Principal::Foreign(_) => format!(
-                "@{}",
-                self.name(principal)
-                    .map_or_else(|| unnamed(principal), str::to_owned)
-            ),
         }
     }
 
@@ -220,7 +255,7 @@ impl Names {
     pub fn program(&self, principal: &Principal) -> Option<&str> {
         match self.kind(principal)? {
             Kind::System(program) => Some(program),
-            Kind::User | Kind::Program { .. } => None,
+            Kind::User | Kind::Program { .. } | Kind::Foreign { .. } => None,
         }
     }
 
@@ -238,12 +273,6 @@ pub fn unnamed(principal: &Principal) -> String {
     match principal {
         Principal::Account(number) => format!("account {number}"),
         Principal::Root => "system".into(),
-        Principal::Foreign(foreign) => ForeignName {
-            foreign: *foreign,
-            name: None,
-            network: None,
-        }
-        .handle(),
     }
 }
 

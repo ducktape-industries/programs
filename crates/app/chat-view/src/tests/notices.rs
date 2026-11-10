@@ -27,6 +27,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
             Query::Members { .. } => Reply::Members(page(Vec::new())),
             query @ Query::MessagesAround { .. } => chat_reply(query),
             Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));
@@ -84,6 +85,7 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
             Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));
@@ -194,6 +196,7 @@ fn a_refused_store_read_does_not_overwrite_kept_positions() {
             Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));

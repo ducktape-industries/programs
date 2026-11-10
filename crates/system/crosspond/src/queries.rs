@@ -5,15 +5,12 @@ use std::collections::BTreeMap;
 use ::program::{Error, QueryCtx, wrong_state};
 
 use crate::state::{
-    ALIASES, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS,
-    RELAYS, STATUSES,
+    DOOR, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, OUTBOX, PORTS, RECEIPTS, RELAYS, STATUSES, TO,
 };
-use crate::{
-    AccountNumber, Foreign, Holder, Link, MAX_RELAYS_PAGE, NetworkId, Packet, Receipt, Relay,
-    Status,
-};
+use crate::{Door, Holder, Link, LinkId, MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status};
 
-pub type Relays = (Vec<(NetworkId, Vec<Relay>)>, Option<NetworkId>);
+pub type Relays = (Vec<(LinkId, Vec<Relay>)>, Option<LinkId>);
+pub type Links = (Vec<LinkId>, Option<LinkId>);
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?
@@ -24,12 +21,14 @@ pub(crate) fn holder(ctx: &QueryCtx) -> Result<Holder, Error> {
     Ok(HOLDER.get(ctx)?.unwrap_or(Holder::Vote))
 }
 
-pub(crate) fn link_row(ctx: &QueryCtx, network: &NetworkId) -> Result<Option<Link>, Error> {
-    Ok(LINKS.get(ctx, network)?.map(link_of))
+pub(crate) fn link_row(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Error> {
+    Ok(LINKS.get(ctx, &link)?.map(link_of))
 }
 
 pub(crate) fn link_of(row: LinkRow) -> Link {
     Link {
+        network: row.network,
+        peer: row.peer,
         name: row.name,
         epoch_length: row.epoch_length,
         trusted: row.trusted.epoch,
@@ -42,16 +41,56 @@ pub(crate) fn link_of(row: LinkRow) -> Link {
     }
 }
 
-pub(crate) fn linked(ctx: &QueryCtx, name: &str) -> Result<Vec<NetworkId>, Error> {
-    Ok(LINKED
-        .scan(ctx, LINKED.prefix_of(&name.to_owned()))?
-        .into_iter()
-        .map(|(_, network)| network)
-        .collect())
+fn page(limit: Option<u32>) -> u64 {
+    u64::from(limit.unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE))
 }
 
-pub(crate) fn outbound(ctx: &QueryCtx, to: &NetworkId, after: u64) -> Result<Vec<Packet>, Error> {
-    let after = OUTBOX.prefix_of(to).after(OUTBOX.key(&(*to, after)));
+fn paged(mut links: Vec<LinkId>, limit: u64) -> Links {
+    let more = links.len() as u64 > limit;
+    links.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    let next = more.then(|| links.last().copied()).flatten();
+    (links, next)
+}
+
+pub(crate) fn linked(
+    ctx: &QueryCtx,
+    name: &str,
+    after: Option<LinkId>,
+    limit: Option<u32>,
+) -> Result<Links, Error> {
+    let name = name.to_owned();
+    let limit = page(limit);
+    let mut range = LINKED.prefix_of(&name);
+    if let Some(after) = after {
+        range = range.after(LINKED.key(&(name, after)));
+    }
+    let rows = LINKED.scan(ctx, range.limit(limit + 1))?;
+    Ok(paged(
+        rows.into_iter().map(|(_, link)| link).collect(),
+        limit,
+    ))
+}
+
+pub(crate) fn to(
+    ctx: &QueryCtx,
+    network: NetworkId,
+    after: Option<LinkId>,
+    limit: Option<u32>,
+) -> Result<Links, Error> {
+    let limit = page(limit);
+    let mut range = TO.prefix_of(&network);
+    if let Some(after) = after {
+        range = range.after(TO.key(&(network, after)));
+    }
+    let rows = TO.scan(ctx, range.limit(limit + 1))?;
+    Ok(paged(
+        rows.into_iter().map(|(_, link)| link).collect(),
+        limit,
+    ))
+}
+
+pub(crate) fn outbound(ctx: &QueryCtx, to: LinkId, after: u64) -> Result<Vec<Packet>, Error> {
+    let after = OUTBOX.prefix_of(&to).after(OUTBOX.key(&(to, after)));
     Ok(OUTBOX
         .scan(ctx, after)?
         .into_iter()
@@ -59,14 +98,10 @@ pub(crate) fn outbound(ctx: &QueryCtx, to: &NetworkId, after: u64) -> Result<Vec
         .collect())
 }
 
-pub(crate) fn receipts(
-    ctx: &QueryCtx,
-    from: &NetworkId,
-    after: u64,
-) -> Result<Vec<Receipt>, Error> {
+pub(crate) fn receipts(ctx: &QueryCtx, from: LinkId, after: u64) -> Result<Vec<Receipt>, Error> {
     let after = RECEIPTS
-        .prefix_of(from)
-        .after(RECEIPTS.key(&(*from, after)));
+        .prefix_of(&from)
+        .after(RECEIPTS.key(&(from, after)));
     Ok(RECEIPTS
         .scan(ctx, after)?
         .into_iter()
@@ -74,50 +109,34 @@ pub(crate) fn receipts(
         .collect())
 }
 
-pub(crate) fn status(ctx: &QueryCtx, to: &NetworkId, seq: u64) -> Result<Option<Status>, Error> {
-    STATUSES.get(ctx, &(*to, seq))
+pub(crate) fn status(ctx: &QueryCtx, to: LinkId, seq: u64) -> Result<Option<Status>, Error> {
+    STATUSES.get(ctx, &(to, seq))
 }
 
-pub(crate) fn ports(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<NetworkId>>, Error> {
+pub(crate) fn ports(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<LinkId>>, Error> {
     Ok(PORTS.all(ctx)?.into_iter().collect())
-}
-
-pub(crate) fn name(ctx: &QueryCtx, foreign: Foreign) -> Result<Option<String>, Error> {
-    NAMES.get(ctx, &(foreign.network, foreign.account))
-}
-
-pub(crate) fn alias(ctx: &QueryCtx, alias: AccountNumber) -> Result<Option<Foreign>, Error> {
-    ALIASES.get(ctx, &alias)
-}
-
-pub(crate) fn named(
-    ctx: &QueryCtx,
-    network: NetworkId,
-    name: String,
-) -> Result<Vec<AccountNumber>, Error> {
-    Ok(NAMED
-        .scan(ctx, NAMED.prefix_of(&(network, name)))?
-        .into_iter()
-        .map(|(_, _, account)| account)
-        .collect())
 }
 
 pub(crate) fn relays(
     ctx: &QueryCtx,
-    after: Option<NetworkId>,
+    after: Option<LinkId>,
     limit: Option<u32>,
 ) -> Result<Relays, Error> {
-    let limit = limit.unwrap_or(MAX_RELAYS_PAGE).clamp(1, MAX_RELAYS_PAGE);
-    let after = after.map(|network| RELAYS.key(&network));
+    let limit = limit.unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
+    let after = after.map(|link| RELAYS.key(&link));
     let batch = RELAYS.batch(ctx, after.as_deref(), u64::from(limit))?;
     let next = batch
         .next
         .as_ref()
-        .and_then(|_| batch.rows.last().map(|(network, _)| *network));
+        .and_then(|_| batch.rows.last().map(|(link, _)| *link));
     Ok((batch.rows, next))
 }
 
-pub(crate) fn low(ctx: &QueryCtx, to: &NetworkId) -> Result<Option<u64>, Error> {
-    let newest = LOWS.scan(ctx, LOWS.prefix_of(to).reverse().limit(1))?;
+pub(crate) fn low(ctx: &QueryCtx, to: LinkId) -> Result<Option<u64>, Error> {
+    let newest = LOWS.scan(ctx, LOWS.prefix_of(&to).reverse().limit(1))?;
     Ok(newest.first().map(|(_, n)| *n))
+}
+
+pub(crate) fn door(ctx: &QueryCtx) -> Result<Option<Door>, Error> {
+    Ok(DOOR.get(ctx)?.flatten())
 }

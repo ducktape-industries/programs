@@ -13,15 +13,48 @@ mod state;
 mod tests;
 mod tools;
 
+pub use abi::NetworkId;
 pub use abi::role::crosspond::{
-    Ack, Acked, CertificateKind, Header, Holder, Link, MAX_RELAYS_PAGE, Op, Packet, Proven,
-    ProvenAck, ProvenLow, Query, RELAY_FRAME_ROOM, Receipt, Relay, Reply, Settled, StateProof,
-    Status, commitment_key, low_key, max_packet, settled_key,
+    Ack, Acked, CertificateKind, Delivery, Door, Header, Holder, Link, LinkId, MAX_PAGE, Op,
+    Opened, Packet, Proven, ProvenAck, ProvenLow, Query, RELAY_FRAME_ROOM, Receipt, Relay, Reply,
+    Settled, StateProof, Status, Welcome, commitment_key, low_key, max_packet, opened_key,
+    relays_key, settled_key,
 };
 pub use abi::role::identity::AccountNumber;
-pub use abi::{Foreign, NetworkId};
 pub use program::Crosspond;
-pub use queries::Relays;
+pub use queries::{Links, Relays};
+
+pub mod ask {
+    use crate::{Crosspond, LinkId, PROGRAM, Query, Reply};
+
+    #[derive(Debug)]
+    pub struct Link {
+        pub link: LinkId,
+    }
+
+    impl From<Link> for Query {
+        fn from(asked: Link) -> Query {
+            Query::Link { link: asked.link }
+        }
+    }
+
+    impl ::program::Ask for Link {
+        type Program = Crosspond;
+        type Reply = Option<crate::Link>;
+        fn answer(reply: Reply) -> Option<Option<crate::Link>> {
+            match reply {
+                Reply::Link(row) => Some(row),
+                _ => None,
+            }
+        }
+    }
+
+    impl ::program::Reads for Link {
+        fn touched_by(&self, program: &str, _: &[Vec<u8>]) -> bool {
+            program == PROGRAM
+        }
+    }
+}
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
@@ -29,7 +62,7 @@ pub const PROGRAM: &str = "crosspond";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Changed {
-    pub to: NetworkId,
+    pub to: LinkId,
     pub seq: u64,
     pub status: Status,
 }
@@ -37,6 +70,7 @@ pub struct Changed {
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let network = |id: &NetworkId| field("network", Value::Hash(id.to_vec()));
+    let link = |id: &LinkId| field("link", Value::count(*id));
     let deadline =
         |deadline: &Option<u64>| deadline.map(|time| field("deadline", Value::Time(time)));
     let kind = |kind: &CertificateKind| field("certificate kind", Value::Text(format!("{kind:?}")));
@@ -48,42 +82,48 @@ pub fn describe(op: &Op) -> describe::Description {
             epoch,
             kind: signing,
             validators,
+            peer,
         } => (
             format!("Open a link to {name}"),
-            vec![
-                network(id),
-                field("epoch length", Value::count(*epoch_length)),
-                field("epoch", Value::count(*epoch)),
-                kind(signing),
-                field("validators", Value::count(validators.len() as u64)),
-            ],
+            [
+                Some(network(id)),
+                peer.as_ref()
+                    .map(|peer| field("its link", Value::count(*peer))),
+                Some(field("epoch length", Value::count(*epoch_length))),
+                Some(field("epoch", Value::count(*epoch))),
+                Some(kind(signing)),
+                Some(field("validators", Value::count(validators.len() as u64))),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
         ),
         Op::Repin {
-            network: id,
+            link: id,
             epoch,
             kind: signing,
             validators,
         } => (
             "Repin the validators a link trusts".to_owned(),
             vec![
-                network(id),
+                link(id),
                 field("epoch", Value::count(*epoch)),
                 kind(signing),
                 field("validators", Value::count(validators.len() as u64)),
             ],
         ),
-        Op::Close { network: id } => ("Close a link".to_owned(), vec![network(id)]),
+        Op::Close { link: id } => ("Close a link".to_owned(), vec![link(id)]),
         Op::Hold { holder } => (
             "Hand links and ports to a holder".to_owned(),
             vec![field("holder", Value::Text(format!("{holder:?}")))],
         ),
         Op::Port { role, from } => {
-            let networks = from.iter().map(|id| Value::Hash(id.to_vec())).collect();
+            let links = from.iter().map(|id| Value::count(*id)).collect();
             let title = match from.is_empty() {
                 true => format!("Close the {role} port"),
                 false => format!("Open the {role} port"),
             };
-            (title, vec![field("from", Value::List(networks))])
+            (title, vec![field("from", Value::List(links))])
         }
         Op::Send {
             to,
@@ -93,7 +133,7 @@ pub fn describe(op: &Op) -> describe::Description {
         } => (
             format!("Send to {port} on another network"),
             [
-                Some(network(to)),
+                Some(link(to)),
                 Some(field("op", Value::bytes(op))),
                 deadline(until),
             ]
@@ -107,10 +147,11 @@ pub fn describe(op: &Op) -> describe::Description {
             op,
             deadline: until,
             account,
+            told: _,
         } => (
             format!("Send to {port} on another network for account {account}"),
             [
-                Some(network(to)),
+                Some(link(to)),
                 Some(field("account", Value::Account(*account))),
                 Some(field("op", Value::bytes(op))),
                 deadline(until),
@@ -119,17 +160,17 @@ pub fn describe(op: &Op) -> describe::Description {
             .flatten()
             .collect(),
         ),
-        Op::Header { from, header } => (
+        Op::Header { link: id, header } => (
             "Take another network's header".to_owned(),
             vec![
-                network(from),
+                link(id),
                 kind(&header.kind),
                 field("block", Value::bytes(&header.block)),
                 field("validators", Value::count(header.validators.len() as u64)),
             ],
         ),
         Op::DeliverProven {
-            from,
+            link: id,
             height,
             header,
             low,
@@ -137,7 +178,7 @@ pub fn describe(op: &Op) -> describe::Description {
         } => (
             format!("Deliver {} packets", packets.len()),
             [
-                Some(network(from)),
+                Some(link(id)),
                 Some(field("height", Value::count(*height))),
                 header
                     .as_ref()
@@ -149,19 +190,44 @@ pub fn describe(op: &Op) -> describe::Description {
             .flatten()
             .collect(),
         ),
-        Op::Acked { from, acked } => (
+        Op::Acked { link: id, acked } => (
             format!("Take {} acks", acked.acks.len()),
-            vec![network(from), field("height", Value::count(acked.height))],
+            vec![link(id), field("height", Value::count(acked.height))],
         ),
-        Op::Relays {
-            network: id,
-            relays,
-        } => (
+        Op::Relays { link: id, relays } => (
             "Name a link's relays".to_owned(),
+            vec![link(id), field("relays", Value::count(relays.len() as u64))],
+        ),
+        Op::Join {
+            network: id,
+            name,
+            epoch_length,
+            header,
+            peer,
+            ..
+        } => (
+            format!("Link {name} here on its own proof"),
             vec![
                 network(id),
-                field("relays", Value::count(relays.len() as u64)),
+                field("its link", Value::count(*peer)),
+                field("epoch length", Value::count(*epoch_length)),
+                kind(&header.kind),
+                field("validators", Value::count(header.validators.len() as u64)),
             ],
+        ),
+        Op::Door { door } => match door {
+            Some(door) => {
+                let roles = door.roles.iter().cloned().map(Value::Text).collect();
+                (
+                    "Open the door to networks that join on proof".to_owned(),
+                    vec![field("roles", Value::List(roles))],
+                )
+            }
+            None => ("Shut the door to joins".to_owned(), Vec::new()),
+        },
+        Op::Confirm { link: id, peer, .. } => (
+            "Confirm a link on its other end's proof".to_owned(),
+            vec![link(id), field("its link", Value::count(*peer))],
         ),
     };
     describe::Description { title, fields }

@@ -412,7 +412,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Seated(_)
         | Reply::Repliers(_)
         | Reply::Peer(_)
-        | Reply::Foreigners(_)
+        | Reply::Deliveries(_)
         | Reply::DeviceKeys(_)
         | Reply::Sealing(_)
         | Reply::Wraps(_)

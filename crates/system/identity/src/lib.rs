@@ -19,7 +19,8 @@ mod tests;
 pub mod view;
 
 pub use ::program::{AccountNumber, Ownership, Party};
-pub use abi::role::identity::{Category, Kind, Profile, Script, Standing};
+pub use abi::role::crosspond::LinkId;
+pub use abi::role::identity::{Category, FOREIGN, Kind, Profile, Script, Standing};
 pub use program::Identity;
 pub use rules::account_key;
 
@@ -100,6 +101,10 @@ pub enum Control {
     },
     /// A program's own account: the program alone acts as it.
     System { program: ProgramId },
+    Foreign {
+        link: LinkId,
+        account: AccountNumber,
+    },
 }
 
 /// Whether a program account acts. Suspended keeps its keys, so resuming
@@ -125,7 +130,8 @@ impl Account {
                 life: Life::Revoked,
                 ..
             }
-            | Control::System { .. } => &[],
+            | Control::System { .. }
+            | Control::Foreign { .. } => &[],
         }
     }
 
@@ -133,7 +139,7 @@ impl Account {
         match &self.control {
             Control::User { keys } => keys.is_empty(),
             Control::Program { life, .. } => *life == Life::Revoked,
-            Control::System { .. } => false,
+            Control::System { .. } | Control::Foreign { .. } => false,
         }
     }
 
@@ -161,6 +167,10 @@ impl Account {
                 script: script.clone(),
             },
             Control::System { program } => Kind::System(program.clone()),
+            Control::Foreign { link, account } => Kind::Foreign {
+                link: *link,
+                account: *account,
+            },
         }
     }
 
@@ -287,6 +297,12 @@ pub enum Op {
     },
     #[tool_op(description = "Index the accounts kept before identity indexed which programs each names (the program its script calls, the programs it answers), limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
     Index { limit: u64 },
+    #[tool_op(description = "The program bound to the crosspond role alone: the account the user account of the network over link acts as here, issued from FOREIGN up the first time and its name kept as the packet names it. It holds no key and only crosspond runs it. Returns its number.", returns = AccountNumber, example = examples::foreign)]
+    Foreign {
+        link: LinkId,
+        account: AccountNumber,
+        name: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -378,6 +394,20 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(description = "The account identity issued the user account of the network over link, null before crosspond took a packet of theirs.", example = examples::of_foreign)]
+    OfForeign {
+        link: LinkId,
+        account: AccountNumber,
+    },
+    #[ask(Reply::Numbers { numbers: Vec<AccountNumber>, next: Option<AccountNumber> })]
+    #[tool_query(description = "The accounts identity issued users of the network over link who go by name, ascending by number after after, at most limit of them; next is where to go on.", example = examples::foreign_named)]
+    ForeignNamed {
+        link: LinkId,
+        name: String,
+        after: Option<AccountNumber>,
+        limit: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -400,6 +430,10 @@ pub enum Reply {
     Status(Option<Status>),
     RemovalAgreements(Vec<RemovalAgreement>),
     ReaderKeys(PageResponse<ReaderKey>),
+    Numbers {
+        numbers: Vec<AccountNumber>,
+        next: Option<AccountNumber>,
+    },
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
@@ -415,9 +449,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 .chain(parties.iter().map(|party| match party {
                     Party::Account(number) => Value::Account(*number),
                     Party::Program(program) => Value::Program(program.clone()),
-                    Party::Foreign(foreign) => {
-                        Value::text(::program::Foreign::from(*foreign).to_string())
-                    }
                 }))
                 .collect(),
         ),
@@ -580,6 +611,18 @@ pub fn describe(op: &Op) -> describe::Description {
             "Index".into(),
             vec![field("limit", Value::Text(limit.to_string()))],
         ),
+        Op::Foreign {
+            link,
+            account,
+            name,
+        } => (
+            "Foreign account".into(),
+            vec![
+                field("link", Value::Text(link.to_string())),
+                field("account", Value::Text(account.to_string())),
+                field("name", Value::Text(name.clone())),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -610,6 +653,7 @@ fn op_variants_only_append() {
             "RevokeMany",
             "AddReaderKey",
             "Index",
+            "Foreign",
         ]
     );
 }
@@ -636,6 +680,8 @@ fn query_and_reply_variants_only_append() {
             "RemovalAgreements",
             "ReadsAs",
             "ReaderKeys",
+            "OfForeign",
+            "ForeignNamed",
         ]
     );
     assert_eq!(
@@ -654,6 +700,7 @@ fn query_and_reply_variants_only_append() {
             "Status",
             "RemovalAgreements",
             "ReaderKeys",
+            "Numbers",
         ]
     );
 }

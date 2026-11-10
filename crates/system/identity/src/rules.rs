@@ -7,9 +7,9 @@ use ::program::{
 use store::{Item, Map, Mentions, Set};
 
 use crate::{
-    Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control, Key,
-    Life, Op, PageRequest, PageResponse, ReaderKey, Reference, RemovalAgreement, Reply, Script,
-    Status,
+    Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
+    FOREIGN, Key, Life, LinkId, Op, PageRequest, PageResponse, ReaderKey, Reference,
+    RemovalAgreement, Reply, Script, Status,
 };
 
 pub(crate) const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
@@ -19,6 +19,9 @@ const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
 pub(crate) const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
 pub(crate) const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
 const NEXT: Item<AccountNumber> = Item::new("next");
+pub(crate) const OF_FOREIGN: Map<(LinkId, AccountNumber), AccountNumber> = Map::new("f/");
+const NEXT_FOREIGN: Item<AccountNumber> = Item::new("next-foreign");
+const FOREIGN_NAMED: Set<(LinkId, String, AccountNumber)> = Set::new("fn/");
 // whom a program account answers, where it narrowed it: no row answers anyone
 pub(crate) const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
 const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
@@ -75,6 +78,7 @@ fn acts(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, 
     match account(ctx, number)?.control {
         Control::User { .. }
         | Control::System { .. }
+        | Control::Foreign { .. }
         | Control::Program {
             life: Life::Active { .. },
             ..
@@ -190,7 +194,10 @@ fn names(
             script: Some(script),
             ..
         } => vec![script.calls.clone()],
-        Control::User { .. } | Control::Program { .. } | Control::System { .. } => Vec::new(),
+        Control::User { .. }
+        | Control::Program { .. }
+        | Control::System { .. }
+        | Control::Foreign { .. } => Vec::new(),
     };
     if let Some(answers) = ANSWERS.get(ctx, &number)? {
         named.extend(named_in(&answers));
@@ -298,7 +305,10 @@ fn follow(
                 script: Some(script),
                 ..
             } => Some(script),
-            Control::User { .. } | Control::Program { .. } | Control::System { .. } => None,
+            Control::User { .. }
+            | Control::Program { .. }
+            | Control::System { .. }
+            | Control::Foreign { .. } => None,
         };
         let renamed_script = script.and_then(|script| {
             let to = renamed.moved(&script.calls).cloned();
@@ -349,6 +359,56 @@ fn acting(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     ctx.sender()?
         .account()
         .ok_or_else(|| unauthorized("the system acts as no account"))
+}
+
+pub(crate) fn foreign(
+    ctx: &ExecCtx,
+    link: LinkId,
+    account: AccountNumber,
+    name: String,
+) -> Result<(), Error> {
+    let env = ctx.env();
+    let crosspond = env.role(abi::role::CROSSPOND).ok();
+    let from_crosspond =
+        matches!(&env.origin, Origin::Program(program) if Some(program) == crosspond);
+    if !from_crosspond {
+        return Err(unauthorized(
+            "only the program bound to the crosspond role issues a foreign account",
+        ));
+    }
+    let key = (link, account);
+    let number = match OF_FOREIGN.get(ctx, &key)? {
+        Some(number) => number,
+        None => {
+            let next = NEXT_FOREIGN.get(ctx)?.unwrap_or(1);
+            NEXT_FOREIGN.put(ctx, &(next + 1));
+            let number = FOREIGN | next;
+            OF_FOREIGN.put(ctx, &key, &number);
+            number
+        }
+    };
+    let held = ACCOUNTS.get(ctx, &number)?;
+    let named = held.as_ref().is_some_and(|held| held.card.name == name);
+    if !named {
+        if let Some(held) = &held {
+            FOREIGN_NAMED.remove(ctx, &(link, held.card.name.clone(), number));
+        }
+        FOREIGN_NAMED.insert(ctx, &(link, name.clone(), number));
+        let card = Card {
+            name,
+            avatar: None,
+            bio: None,
+            updated_at: env.time,
+        };
+        let row = Account {
+            number,
+            card,
+            control: Control::Foreign { link, account },
+        };
+        ACCOUNTS.put(ctx, &number, &row);
+    }
+    ctx.set_return_data(abi::encode(&number));
+    Ok(())
 }
 
 pub(crate) fn create_agent(ctx: &ExecCtx, name: String) -> Result<(), Error> {
@@ -479,6 +539,7 @@ pub(crate) fn add_key(
         Control::System { .. } => {
             return Err(wrong_state("a system account holds no keys"));
         }
+        Control::Foreign { .. } => return Err(holds_no_keys()),
     };
     if env.time > consent.expires_at {
         return Err(unauthorized("the consent has expired"));
@@ -671,7 +732,12 @@ fn holds_keys_for(ctx: &ExecCtx, account: &Account) -> Result<(), Error> {
             false => managing(ctx, *manager, number),
         },
         Control::System { .. } => Err(wrong_state("a system account holds no keys")),
+        Control::Foreign { .. } => Err(holds_no_keys()),
     }
+}
+
+fn holds_no_keys() -> Error {
+    wrong_state("a foreign account holds no keys: it acts only over its link")
 }
 
 fn remove_reader_key(ctx: &ExecCtx, number: AccountNumber, reader: ReaderKey) -> Result<(), Error> {
@@ -739,6 +805,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
         Control::System { .. } => {
             return Err(wrong_state("a system account holds no keys"));
         }
+        Control::Foreign { .. } => return Err(holds_no_keys()),
     };
     if let Removal::AwaitingAgreement = removal {
         return Ok(());
@@ -789,6 +856,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::CreateAgent { .. }
         | Op::AddKey { .. }
         | Op::AddReaderKey { .. }
+        | Op::Foreign { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }
@@ -833,7 +901,9 @@ fn stewards(ctx: &QueryCtx, account: &Account) -> Result<(Party, Ownership), Err
     let number = account.number;
     let itself = Ownership::Listed(vec![Party::Account(number)]);
     Ok(match &account.control {
-        Control::User { .. } | Control::System { .. } => (Party::Account(number), Ownership::Owner),
+        Control::User { .. } | Control::System { .. } | Control::Foreign { .. } => {
+            (Party::Account(number), Ownership::Owner)
+        }
         Control::Program { manager, .. } if *manager == number => {
             let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
             (Party::Program(validators), itself)
@@ -857,8 +927,34 @@ fn stewarded(ctx: &QueryCtx, account: &Account) -> Result<(), Error> {
     )))
 }
 
+pub(crate) fn foreign_named(
+    ctx: &QueryCtx,
+    link: LinkId,
+    name: String,
+    after: Option<AccountNumber>,
+    limit: u32,
+) -> Result<Reply, Error> {
+    let limit = u64::from(limit.max(1));
+    let prefix = (link, name);
+    let mut range = FOREIGN_NAMED.prefix_of(&prefix);
+    if let Some(after) = after {
+        range = range.after(FOREIGN_NAMED.key(&(prefix.0, prefix.1.clone(), after)));
+    }
+    let mut held = FOREIGN_NAMED.scan(ctx, range.limit(limit + 1))?;
+    let more = held.len() as u64 > limit;
+    held.truncate(limit as usize);
+    let numbers: Vec<AccountNumber> = held.into_iter().map(|(_, _, number)| number).collect();
+    let next = numbers.last().copied().filter(|_| more);
+    Ok(Reply::Numbers { numbers, next })
+}
+
 pub(crate) fn set_name(ctx: &ExecCtx, number: AccountNumber, name: String) -> Result<(), Error> {
     let mut account = editable(ctx, number)?;
+    if let Control::Foreign { .. } = account.control {
+        return Err(wrong_state(
+            "a foreign account goes by the name its network's packets carry",
+        ));
+    }
     account.card.name = named(name)?;
     save(ctx, account);
     Ok(())
@@ -953,7 +1049,7 @@ fn revocation(ctx: &QueryCtx, number: AccountNumber) -> Result<(Account, Vec<Key
             Life::Active { keys } | Life::Suspended { keys } => keys,
             Life::Revoked => return Err(revoked(number)),
         },
-        Control::System { .. } => return Err(not_managed(number)),
+        Control::System { .. } | Control::Foreign { .. } => return Err(not_managed(number)),
     };
     Ok((account, keys))
 }
@@ -992,8 +1088,17 @@ pub(crate) fn runs(
     number: AccountNumber,
 ) -> Result<Option<AccountNumber>, Error> {
     let not_run = || unauthorized(format!("{program} does not run account {number}"));
-    let Control::Program { life, script, .. } = account(ctx, number)?.control else {
-        return Err(not_run());
+    let (life, script) = match account(ctx, number)?.control {
+        Control::Program { life, script, .. } => (life, script),
+        Control::Foreign { .. } => {
+            let env = ctx.env();
+            let crosspond = env.role(abi::role::CROSSPOND).ok();
+            return match crosspond == Some(program) {
+                true => Ok(Some(number)),
+                false => Err(not_run()),
+            };
+        }
+        Control::User { .. } | Control::System { .. } => return Err(not_run()),
     };
     let calls_program = script.is_some_and(|script| &script.calls == program);
     if !calls_program {
@@ -1050,7 +1155,7 @@ pub(crate) fn hears(
         .get(ctx, &from)?
         .and_then(|sender| match sender.control {
             Control::System { program } => Some(Party::Program(program)),
-            Control::User { .. } | Control::Program { .. } => None,
+            Control::User { .. } | Control::Program { .. } | Control::Foreign { .. } => None,
         });
     let sender: Vec<Party> = std::iter::once(Party::Account(from))
         .chain(program)

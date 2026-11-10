@@ -59,19 +59,19 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "22aa579763db0cb13cfc9af829bdf2af5d8bcbff" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the host the founding suite runs the boot set on and
 # the key schemes it signs with, and the probe fixture it seats
 # (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
-light = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "7ae424f353f7681089a196a6d650ccb0e915198e" }
+host = { git = "duck://duckpond-725bcad1/forge/core", rev = "22aa579763db0cb13cfc9af829bdf2af5d8bcbff" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "22aa579763db0cb13cfc9af829bdf2af5d8bcbff" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "22aa579763db0cb13cfc9af829bdf2af5d8bcbff" }
+light = { git = "duck://duckpond-725bcad1/forge/core", rev = "22aa579763db0cb13cfc9af829bdf2af5d8bcbff" }
+fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "22aa579763db0cb13cfc9af829bdf2af5d8bcbff" }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "22aa579763db0cb13cfc9af829bdf2af5d8bcbff" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "22aa579763db0cb13cfc9af829bdf2af5d8bcbff" }
 consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
 
 # ---- external

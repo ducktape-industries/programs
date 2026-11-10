@@ -40,6 +40,7 @@ pub(crate) struct Seen {
     pointed: crate::state::Pointed,
     ranged: bool,
     saved: bool,
+    delivery: Option<chat::PeerDelivery>,
     reactors: Option<std::collections::BTreeMap<String, Vec<Principal>>>,
     files: Vec<FileSeen>,
     answering: Vec<String>,
@@ -76,6 +77,7 @@ impl Seen {
             pointed: chat.pointed((pane, seq)),
             ranged: chat.copy.is_some_and(|range| range.holds(pane, seq)),
             saved: chat.is_saved(seq),
+            delivery: chat.delivery_of(message).cloned(),
             reactors: chat
                 .room
                 .as_ref()
@@ -655,6 +657,7 @@ fn content(
         .children(link_cards)
         .children(fold)
         .children(edited_mark(&message, theme))
+        .children(delivery_mark(chat, &message, theme))
         .children(ask)
         .children(working)
         .children(reactions)
@@ -887,6 +890,16 @@ fn piece_view(
                 .into_any_element()
         }
     }
+}
+
+fn delivery_mark(chat: &Chat, message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
+    let delivery = chat.delivery_of(message)?;
+    let mark = div()
+        .id(format!("chat-message-{}-delivery", message.id))
+        .text_size(design::text::CAPTION)
+        .text_color(theme.muted)
+        .child(words::delivery(delivery));
+    Some(mark.into_any_element())
 }
 
 fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {

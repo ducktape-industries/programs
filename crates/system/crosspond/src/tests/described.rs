@@ -17,15 +17,18 @@ fn op_variants_keep_their_places_and_tags_6_and_8_stay_retired() {
             "DeliverProven",
             "Hold",
             "Acked",
-            "Relays"
+            "Relays",
+            "Join",
+            "Door",
+            "Confirm"
         ]
     );
 }
 
 #[test]
-fn a_send_is_described_by_its_port_network_and_deadline() {
+fn a_send_is_described_by_its_port_link_and_deadline() {
     let send = Op::Send {
-        to: THERE,
+        to: LINK,
         port: PORT.into(),
         op: vec![1, 2],
         deadline: Some(9_000),
@@ -37,11 +40,11 @@ fn a_send_is_described_by_its_port_network_and_deadline() {
         .iter()
         .map(|field| field.label.as_str())
         .collect();
-    assert_eq!(names, ["network", "op", "deadline"]);
+    assert_eq!(names, ["link", "op", "deadline"]);
 }
 
 #[test]
-fn a_port_with_no_networks_is_described_as_closing_it() {
+fn a_port_with_no_links_is_described_as_closing_it() {
     let closing = Op::Port {
         role: PORT.into(),
         from: Vec::new(),

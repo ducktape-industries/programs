@@ -8,23 +8,12 @@
       }
     ],
     [
-      "(String, Vec<[u8; 32]>)",
+      "(String, Vec<u64>)",
       {
         "tuple": {
           "elements": [
             "String",
-            "Vec<[u8; 32]>"
-          ]
-        }
-      }
-    ],
-    [
-      "([u8; 32], Vec<Relay>)",
-      {
-        "tuple": {
-          "elements": [
-            "[u8; 32]",
-            "Vec<Relay>"
+            "Vec<u64>"
           ]
         }
       }
@@ -36,6 +25,17 @@
           "elements": [
             "u32",
             "ProgramRoot"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Vec<Relay>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Vec<Relay>"
           ]
         }
       }
@@ -64,10 +64,10 @@
       }
     ],
     [
-      "BTreeMap<String, Vec<[u8; 32]>>",
+      "BTreeMap<String, Vec<u64>>",
       {
         "sequence": {
-          "elements": "(String, Vec<[u8; 32]>)",
+          "elements": "(String, Vec<u64>)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -100,18 +100,18 @@
       }
     ],
     [
-      "Foreign",
+      "Door",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "network",
-                "[u8; 32]"
+                "roles",
+                "Vec<String>"
               ],
               [
-                "account",
-                "u64"
+                "welcome",
+                "Option<Welcome>"
               ]
             ]
           }
@@ -248,6 +248,14 @@
           "fields": {
             "named_fields": [
               [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "peer",
+                "Option<u64>"
+              ],
+              [
                 "name",
                 "String"
               ],
@@ -348,6 +356,21 @@
               12,
               "Relays",
               "Op__Relays"
+            ],
+            [
+              13,
+              "Join",
+              "Op__Join"
+            ],
+            [
+              14,
+              "Door",
+              "Op__Door"
+            ],
+            [
+              15,
+              "Confirm",
+              "Op__Confirm"
             ]
           ]
         }
@@ -360,8 +383,8 @@
           "fields": {
             "named_fields": [
               [
-                "from",
-                "[u8; 32]"
+                "link",
+                "u64"
               ],
               [
                 "acked",
@@ -379,8 +402,35 @@
           "fields": {
             "named_fields": [
               [
-                "network",
-                "[u8; 32]"
+                "link",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Confirm",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "peer",
+                "u64"
+              ],
+              [
+                "header",
+                "Header"
+              ],
+              [
+                "opened",
+                "StateProof"
               ]
             ]
           }
@@ -394,8 +444,8 @@
           "fields": {
             "named_fields": [
               [
-                "from",
-                "[u8; 32]"
+                "link",
+                "u64"
               ],
               [
                 "height",
@@ -419,14 +469,29 @@
       }
     ],
     [
+      "Op__Door",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "door",
+                "Option<Door>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Header",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "from",
-                "[u8; 32]"
+                "link",
+                "u64"
               ],
               [
                 "header",
@@ -446,6 +511,53 @@
               [
                 "holder",
                 "Holder"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Join",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "genesis",
+                "u64"
+              ],
+              [
+                "epoch_length",
+                "u64"
+              ],
+              [
+                "header",
+                "Header"
+              ],
+              [
+                "peer",
+                "u64"
+              ],
+              [
+                "opened",
+                "StateProof"
+              ],
+              [
+                "relays",
+                "Vec<Relay>"
+              ],
+              [
+                "relays_proof",
+                "StateProof"
               ]
             ]
           }
@@ -481,6 +593,10 @@
               [
                 "validators",
                 "Vec<Vec<u8>>"
+              ],
+              [
+                "peer",
+                "Option<u64>"
               ]
             ]
           }
@@ -499,7 +615,7 @@
               ],
               [
                 "from",
-                "Vec<[u8; 32]>"
+                "Vec<u64>"
               ]
             ]
           }
@@ -513,8 +629,8 @@
           "fields": {
             "named_fields": [
               [
-                "network",
-                "[u8; 32]"
+                "link",
+                "u64"
               ],
               [
                 "relays",
@@ -532,8 +648,8 @@
           "fields": {
             "named_fields": [
               [
-                "network",
-                "[u8; 32]"
+                "link",
+                "u64"
               ],
               [
                 "epoch",
@@ -560,7 +676,7 @@
             "named_fields": [
               [
                 "to",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "port",
@@ -587,7 +703,7 @@
             "named_fields": [
               [
                 "to",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "port",
@@ -604,6 +720,10 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "told",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -611,7 +731,7 @@
       }
     ],
     [
-      "Option<Foreign>",
+      "Option<Door>",
       {
         "enum": {
           "tag_width": 1,
@@ -624,7 +744,7 @@
             [
               1,
               "Some",
-              "Foreign"
+              "Door"
             ]
           ]
         }
@@ -751,7 +871,7 @@
       }
     ],
     [
-      "Option<[u8; 32]>",
+      "Option<Vec<u8>>",
       {
         "enum": {
           "tag_width": 1,
@@ -764,7 +884,27 @@
             [
               1,
               "Some",
-              "[u8; 32]"
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Welcome>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Welcome"
             ]
           ]
         }
@@ -818,11 +958,11 @@
             "named_fields": [
               [
                 "source",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "destination",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "seq",
@@ -973,16 +1113,6 @@
               "Query__Ports"
             ],
             [
-              5,
-              "Name",
-              "Query__Name"
-            ],
-            [
-              6,
-              "Named",
-              "Query__Named"
-            ],
-            [
               7,
               "Home",
               "Query__Home"
@@ -998,11 +1128,6 @@
               "Query__Holder"
             ],
             [
-              10,
-              "Alias",
-              "Query__Alias"
-            ],
-            [
               11,
               "Relays",
               "Query__Relays"
@@ -1011,20 +1136,26 @@
               12,
               "Low",
               "Query__Low"
+            ],
+            [
+              13,
+              "Door",
+              "Query__Door"
+            ],
+            [
+              14,
+              "To",
+              "Query__To"
             ]
           ]
         }
       }
     ],
     [
-      "Query__Alias",
+      "Query__Door",
       {
         "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
-          }
+          "fields": "empty"
         }
       }
     ],
@@ -1051,8 +1182,8 @@
           "fields": {
             "named_fields": [
               [
-                "network",
-                "[u8; 32]"
+                "link",
+                "u64"
               ]
             ]
           }
@@ -1068,6 +1199,14 @@
               [
                 "name",
                 "String"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -1082,38 +1221,7 @@
             "named_fields": [
               [
                 "to",
-                "[u8; 32]"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Name",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Foreign"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Named",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "network",
-                "[u8; 32]"
-              ],
-              [
-                "name",
-                "String"
+                "u64"
               ]
             ]
           }
@@ -1128,7 +1236,7 @@
             "named_fields": [
               [
                 "to",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "after",
@@ -1155,7 +1263,7 @@
             "named_fields": [
               [
                 "from",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "after",
@@ -1174,7 +1282,7 @@
             "named_fields": [
               [
                 "after",
-                "Option<[u8; 32]>"
+                "Option<u64>"
               ],
               [
                 "limit",
@@ -1193,11 +1301,34 @@
             "named_fields": [
               [
                 "to",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "seq",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__To",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -1293,16 +1424,6 @@
               "Reply__Ports"
             ],
             [
-              5,
-              "Name",
-              "Reply__Name"
-            ],
-            [
-              6,
-              "Named",
-              "Reply__Named"
-            ],
-            [
               7,
               "Home",
               "Reply__Home"
@@ -1318,11 +1439,6 @@
               "Reply__Holder"
             ],
             [
-              10,
-              "Alias",
-              "Reply__Alias"
-            ],
-            [
               11,
               "Relays",
               "Reply__Relays"
@@ -1331,18 +1447,23 @@
               12,
               "Low",
               "Reply__Low"
+            ],
+            [
+              13,
+              "Door",
+              "Reply__Door"
             ]
           ]
         }
       }
     ],
     [
-      "Reply__Alias",
+      "Reply__Door",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<Foreign>"
+              "Option<Door>"
             ]
           }
         }
@@ -1389,8 +1510,15 @@
       {
         "struct": {
           "fields": {
-            "unnamed_fields": [
-              "Vec<[u8; 32]>"
+            "named_fields": [
+              [
+                "links",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -1403,30 +1531,6 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Name",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<String>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Named",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u64>"
             ]
           }
         }
@@ -1450,7 +1554,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "BTreeMap<String, Vec<[u8; 32]>>"
+              "BTreeMap<String, Vec<u64>>"
             ]
           }
         }
@@ -1476,11 +1580,11 @@
             "named_fields": [
               [
                 "relays",
-                "Vec<([u8; 32], Vec<Relay>)>"
+                "Vec<(u64, Vec<Relay>)>"
               ],
               [
                 "next",
-                "Option<[u8; 32]>"
+                "Option<u64>"
               ]
             ]
           }
@@ -1526,11 +1630,19 @@
           "fields": {
             "named_fields": [
               [
+                "Open",
+                "u64"
+              ],
+              [
                 "Send",
                 "u64"
               ],
               [
                 "SendFor",
+                "u64"
+              ],
+              [
+                "Join",
                 "u64"
               ]
             ]
@@ -1558,11 +1670,11 @@
             "named_fields": [
               [
                 "source",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "destination",
-                "[u8; 32]"
+                "u64"
               ],
               [
                 "seq",
@@ -1674,10 +1786,10 @@
       }
     ],
     [
-      "Vec<([u8; 32], Vec<Relay>)>",
+      "Vec<(u32, ProgramRoot)>",
       {
         "sequence": {
-          "elements": "([u8; 32], Vec<Relay>)",
+          "elements": "(u32, ProgramRoot)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1687,10 +1799,10 @@
       }
     ],
     [
-      "Vec<(u32, ProgramRoot)>",
+      "Vec<(u64, Vec<Relay>)>",
       {
         "sequence": {
-          "elements": "(u32, ProgramRoot)",
+          "elements": "(u64, Vec<Relay>)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1765,10 +1877,10 @@
       }
     ],
     [
-      "Vec<Vec<u8>>",
+      "Vec<String>",
       {
         "sequence": {
-          "elements": "Vec<u8>",
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1778,10 +1890,10 @@
       }
     ],
     [
-      "Vec<[u8; 32]>",
+      "Vec<Vec<u8>>",
       {
         "sequence": {
-          "elements": "[u8; 32]",
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1813,6 +1925,25 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Welcome",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],

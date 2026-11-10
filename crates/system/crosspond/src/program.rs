@@ -6,15 +6,15 @@ use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
 use ::program::{Error, Program, QueryCtx};
 
 use crate::queries::{
-    alias, holder, home, link_row, linked, low, name, named, outbound, ports, receipts, relays,
-    status,
+    door as door_of, holder, home, link_row, linked, low, outbound, ports, receipts, relays,
+    status, to,
 };
 #[cfg(feature = "program")]
 use crate::rules::{
-    Sending, acked, close, deliver, hold, init, open, port, relays as set_relays, repin, replied,
-    send, send_for, take_header,
+    Joining, Sending, acked, close, confirm, deliver, door, hold, init, join, open, port,
+    relays as set_relays, repin, replied, send, send_for, take_header,
 };
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{LinkId, Op, PROGRAM, Query, Reply};
 
 pub struct Crosspond;
 
@@ -23,7 +23,12 @@ impl Program for Crosspond {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[returns::<u64>("Send"), returns::<u64>("SendFor")];
+    const RETURNS: &'static [Return] = &[
+        returns::<LinkId>("Open"),
+        returns::<u64>("Send"),
+        returns::<u64>("SendFor"),
+        returns::<LinkId>("Join"),
+    ];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()
@@ -41,25 +46,31 @@ impl Program for Crosspond {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
-            Query::Link { network } => Ok(Reply::Link(link_row(ctx, &network)?)),
-            Query::Outbound { to, after } => Ok(Reply::Outbound(outbound(ctx, &to, after)?)),
-            Query::Receipts { from, after } => Ok(Reply::Receipts(receipts(ctx, &from, after)?)),
-            Query::Status { to, seq } => Ok(Reply::Status(status(ctx, &to, seq)?)),
+            Query::Link { link } => Ok(Reply::Link(link_row(ctx, link)?)),
+            Query::Outbound { to, after } => Ok(Reply::Outbound(outbound(ctx, to, after)?)),
+            Query::Receipts { from, after } => Ok(Reply::Receipts(receipts(ctx, from, after)?)),
+            Query::Status { to, seq } => Ok(Reply::Status(status(ctx, to, seq)?)),
             Query::Ports => Ok(Reply::Ports(ports(ctx)?)),
-            Query::Name(foreign) => Ok(Reply::Name(name(ctx, foreign)?)),
-            Query::Named {
-                network,
-                name: held,
-            } => Ok(Reply::Named(named(ctx, network, held)?)),
             Query::Home => Ok(Reply::Home(home(ctx)?)),
-            Query::Linked { name } => Ok(Reply::Linked(linked(ctx, &name)?)),
+            Query::Linked { name, after, limit } => {
+                let (links, next) = linked(ctx, &name, after, limit)?;
+                Ok(Reply::Linked { links, next })
+            }
+            Query::To {
+                network,
+                after,
+                limit,
+            } => {
+                let (links, next) = to(ctx, network, after, limit)?;
+                Ok(Reply::Linked { links, next })
+            }
             Query::Holder => Ok(Reply::Holder(holder(ctx)?)),
-            Query::Alias(account) => Ok(Reply::Alias(alias(ctx, account)?)),
             Query::Relays { after, limit } => {
                 let (relays, next) = relays(ctx, after, limit)?;
                 Ok(Reply::Relays { relays, next })
             }
-            Query::Low { to } => Ok(Reply::Low(low(ctx, &to)?)),
+            Query::Low { to } => Ok(Reply::Low(low(ctx, to)?)),
+            Query::Door => Ok(Reply::Door(door_of(ctx)?)),
         }
     }
 }
@@ -75,14 +86,24 @@ impl Awaiting for Crosspond {
                 epoch,
                 kind,
                 validators,
-            } => open(&ctx, network, name, epoch_length, epoch, kind, validators),
-            Op::Repin {
+                peer,
+            } => open(
+                &ctx,
                 network,
+                name,
+                epoch_length,
                 epoch,
                 kind,
                 validators,
-            } => repin(&ctx, network, epoch, kind, validators),
-            Op::Close { network } => close(&ctx, network),
+                peer,
+            ),
+            Op::Repin {
+                link,
+                epoch,
+                kind,
+                validators,
+            } => repin(&ctx, link, epoch, kind, validators),
+            Op::Close { link } => close(&ctx, link),
             Op::Port { role, from } => port(&ctx, role, from),
             Op::Send {
                 to,
@@ -95,6 +116,7 @@ impl Awaiting for Crosspond {
                     port,
                     op,
                     deadline,
+                    told: None,
                 };
                 send(&ctx, sending).await
             }
@@ -104,29 +126,62 @@ impl Awaiting for Crosspond {
                 op,
                 deadline,
                 account,
+                told,
             } => {
                 let sending = Sending {
                     to,
                     port,
                     op,
                     deadline,
+                    told,
                 };
                 send_for(&ctx, sending, account).await
             }
-            Op::Header { from, header } => take_header(&ctx, from, header),
+            Op::Header { link, header } => take_header(&ctx, link, header),
             Op::DeliverProven {
-                from,
+                link,
                 height,
                 header,
                 low,
                 packets,
-            } => deliver(&ctx, from, height, header, low, packets),
+            } => deliver(&ctx, link, height, header, low, packets),
             Op::Hold { holder } => hold(&ctx, holder),
             Op::Acked {
-                from,
+                link,
                 acked: answer,
-            } => acked(&ctx, &from, answer),
-            Op::Relays { network, relays } => set_relays(&ctx, network, relays),
+            } => acked(&ctx, link, answer),
+            Op::Relays { link, relays } => set_relays(&ctx, link, relays),
+            Op::Join {
+                network,
+                name,
+                genesis,
+                epoch_length,
+                header,
+                peer,
+                opened,
+                relays,
+                relays_proof,
+            } => {
+                let joining = Joining {
+                    network,
+                    name,
+                    genesis,
+                    epoch_length,
+                    header,
+                    peer,
+                    opened,
+                    relays,
+                    relays_proof,
+                };
+                join(&ctx, joining)
+            }
+            Op::Door { door: shape } => door(&ctx, shape),
+            Op::Confirm {
+                link,
+                peer,
+                header,
+                opened,
+            } => confirm(&ctx, link, peer, header, opened),
         }
     }
 }

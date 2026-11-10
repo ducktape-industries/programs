@@ -50,7 +50,7 @@ pub(crate) fn pieces<'a>(
     author: Option<&Principal>,
     sites: &dyn Fn(&Attachment) -> bool,
 ) -> Vec<(usize, Piece<'a>)> {
-    let pages = !matches!(author, Some(Principal::Foreign(_)));
+    let pages = !matches!(author, Some(Principal::Account(number)) if chat::is_foreign(*number));
     let images: Vec<_> = blocks
         .iter()
         .filter_map(|block| match block {
@@ -451,10 +451,7 @@ mod tests {
             matches!(&pieces[2], (1, Piece::Artifact(link)) if link == board),
             "a link alone on its line is still the page in its place"
         );
-        let foreign = Principal::Foreign(chat::Foreign {
-            network: [0x22; 32],
-            account: 18,
-        });
+        let foreign = Principal::Account(chat::FOREIGN | 18);
         let pieces = super::pieces(
             &blocks[..1],
             &Names::empty(),

@@ -52,7 +52,7 @@ pub struct MentionChoice {
 pub fn mention_token(principal: &Principal) -> String {
     match principal {
         Principal::Account(account) => format!("<@{account}>"),
-        Principal::Root | Principal::Foreign(_) => String::new(),
+        Principal::Root => String::new(),
     }
 }
 
@@ -99,7 +99,6 @@ pub fn answers(names: &Names, ownership: &Ownership) -> String {
                 .map(|party| match party {
                     Party::Account(number) => names.member(&Principal::Account(*number)),
                     Party::Program(program) => format!("the {program} program"),
-                    Party::Foreign(foreign) => names.member(&Principal::Foreign((*foreign).into())),
                 })
                 .collect();
             format!("Answers its manager and {}", listed.join(", "))
@@ -114,28 +113,33 @@ pub fn dm_peer_of(mine: u64, channel_id: &str) -> Option<u64> {
     (mine == a).then_some(b).or((mine == b).then_some(a))
 }
 
-pub fn direct_peer_of(mine: u64, channel_id: &str) -> Option<Principal> {
+pub(crate) static NO_NAMES: Names = Names::empty();
+
+pub fn direct_peer_of(names: &Names, mine: u64, channel_id: &str) -> Option<Principal> {
     if let Some(peer) = dm_peer_of(mine, channel_id) {
         return Some(Principal::Account(peer));
     }
-    let (account, foreign) = chat::foreign_dm_peers(channel_id)?;
-    (account == mine).then_some(Principal::Foreign(foreign))
+    let (account, link, theirs) = chat::foreign_dm_peers(channel_id)?;
+    let afar = (account == mine).then(|| names.issued(link, theirs));
+    afar.flatten().map(Principal::Account)
 }
 
-pub(crate) fn direct_room(mine: u64, peer: &Principal) -> Option<String> {
-    match peer {
-        Principal::Account(account) => Some(chat::dm_channel_id(mine, *account)),
-        Principal::Foreign(foreign) => Some(chat::foreign_dm_channel_id(mine, *foreign)),
-        Principal::Root => None,
-    }
+pub fn direct_of_mine(mine: u64, channel_id: &str) -> bool {
+    let afar = chat::foreign_dm_peers(channel_id).is_some_and(|(account, _, _)| account == mine);
+    dm_peer_of(mine, channel_id).is_some() || afar
+}
+
+pub(crate) fn direct_room(names: &Names, mine: u64, peer: &Principal) -> Option<String> {
+    let account = peer.account()?;
+    Some(match names.afar(account) {
+        Some((link, theirs)) => chat::foreign_dm_channel_id(mine, theirs, link),
+        None => chat::dm_channel_id(mine, account),
+    })
 }
 
 pub(crate) fn peer_key(peer: &Principal) -> String {
     match peer {
         Principal::Account(account) => account.to_string(),
-        Principal::Foreign(foreign) => {
-            format!("{}@{}", foreign.account, chat::hex(&foreign.network))
-        }
         Principal::Root => "root".into(),
     }
 }
@@ -152,16 +156,14 @@ impl crate::Chat {
     pub(crate) fn dm_peer(&self) -> Option<(String, bool)> {
         let room = self.room.as_ref()?;
         let names = self.names.ready()?;
-        let peer = direct_peer_of(self.my_account()?, &room.id)?;
+        let peer = direct_peer_of(names, self.my_account()?, &room.id)?;
         Some((names.member(&peer), crate::message::agent(names, &peer)))
     }
 
     pub(crate) fn room_name(&self, id: &str) -> String {
-        let peer = self
-            .my_account()
-            .and_then(|me| direct_peer_of(me, id))
-            .zip(self.names.ready())
-            .map(|(peer, names)| names.member(&peer));
+        let peer = (self.names.ready())
+            .zip(self.my_account())
+            .and_then(|(names, me)| Some(names.member(&direct_peer_of(names, me, id)?)));
         let name = |name: &str| match chat::is_direct(id) {
             true => name.to_owned(),
             false => format!("#{name}"),
@@ -244,34 +246,29 @@ mod tests {
     }
 
     #[test]
-    fn a_user_of_another_network_reads_as_their_name_at_their_network() {
-        let there = [0x22; 32];
-        let chief = chat::Foreign {
-            network: there,
+    fn a_user_of_another_network_reads_as_their_name_at_their_link_and_their_room_is_theirs() {
+        let number = chat::FOREIGN | 1;
+        let afar = Kind::Foreign {
+            link: 1,
             account: 18,
         };
-        let dev = chat::Foreign {
-            network: there,
-            account: 19,
-        };
-        let heard = |foreign, name: Option<&str>| chat::ForeignName {
-            foreign,
-            name: name.map(str::to_owned),
-            network: Some("there".into()),
-        };
-        let names = Names::from_roster([profile(1, "ada", Kind::User)])
-            .with_foreigners([heard(chief, Some("chief")), heard(dev, None)]);
-        let (chief, dev) = (Principal::Foreign(chief), Principal::Foreign(dev));
-        assert_eq!(names.author(&chief), "chief@there");
-        assert_eq!(names.mention(&dev), "@19@there");
-        let stranger = Principal::Foreign(chat::Foreign {
-            network: [0x33; 32],
-            account: 7,
-        });
-        let unheard = format!("7@{}", chat::hex(&[0x33; 32]));
-        assert_eq!(names.member(&stranger), unheard);
+        let names = Names::from_roster([
+            profile(1, "ada", Kind::User),
+            profile(number, "chief", afar),
+        ])
+        .with_links(&BTreeMap::from([(1, "there".to_owned())]));
+        let chief = Principal::Account(number);
+        assert_eq!(names.name(&chief), Some("chief@there"));
+        assert_eq!(names.mention(&chief), "@chief@there");
+        let room = chat::foreign_dm_channel_id(1, 18, 1);
+        assert_eq!(direct_peer_of(&names, 1, &room), Some(chief.clone()));
+        assert_eq!(direct_peer_of(&names, 2, &room), None);
+        assert_eq!(direct_room(&names, 1, &chief), Some(room));
+        let unheard = chat::foreign_dm_channel_id(1, 7, 2);
+        assert_eq!(direct_peer_of(&names, 1, &unheard), None);
+        assert!(direct_of_mine(1, &unheard));
         assert!(!names.pickable(&chief));
-        assert_eq!(mention_token(&chief), "");
+        assert_eq!(mention_token(&chief), format!("<@{number}>"));
     }
 
     #[test]

@@ -112,9 +112,6 @@ fn signer(who: &Principal) -> Origin {
     match who {
         Principal::Account(number) => Origin::Signed(number.to_be_bytes().to_vec()),
         Principal::Root => Origin::Root,
-        Principal::Foreign(foreign) => {
-            panic!("{foreign} signs nothing here: it arrives through crosspond")
-        }
     }
 }
 

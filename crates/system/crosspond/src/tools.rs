@@ -3,7 +3,7 @@
 use ::program::tools::{Described, Tool, example};
 
 use crate::{
-    Acked, CertificateKind, Foreign, Header, Holder, NetworkId, Op, Query, Relay, StateProof,
+    Acked, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query, Relay, StateProof,
 };
 
 pub(crate) struct Ops;
@@ -11,6 +11,7 @@ pub(crate) struct Ops;
 pub(crate) struct Queries;
 
 const NETWORK: NetworkId = [7; 32];
+const LINK: LinkId = 2;
 
 fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
     Tool {
@@ -36,14 +37,33 @@ fn validators() -> Vec<Vec<u8>> {
     vec![vec![1; 32], vec![2; 32]]
 }
 
+fn proof() -> StateProof {
+    StateProof {
+        location: 0,
+        proof: Vec::new(),
+    }
+}
+
+fn header() -> Header {
+    Header {
+        kind: CertificateKind::Ed25519SimplexFinalize,
+        block: Vec::new(),
+        certificate: Vec::new(),
+        roots: Vec::new(),
+        roots_proof: Vec::new(),
+        validators: validators(),
+        validators_proof: proof(),
+    }
+}
+
 impl Described for Ops {
-    const ABOUT: &'static str = "Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
+    const ABOUT: &'static str = "Links this network to other ducktape networks, so an account here can run an op on a program there and an account there can run one here: one row per link, each named by a handle of this network's own (its LinkId) and knowing the other end's handle once confirmed, the packets this network owes each link, the receipts of the packets it took, and a light client of each linked network that checks every packet delivered from it before it runs.";
 
     fn tools() -> Vec<Tool> {
         vec![
             op(
                 "Open",
-                "Link this network to another, by its id (the digest of its genesis block), its name (the one its validators sign under), its epoch length in blocks, and the epoch, certificate kind and validator keys trusted from now on. The one kind is Ed25519SimplexFinalize: ed25519 signatures over `<name>_FINALIZE` in a simplex finalization certificate. The validators' vote, or the holder it named (Hold); refused already_exists for a network linked and open, and invalid_input for an empty or doubled validator set or an epoch of no blocks. On a closed link it opens the link again from the trust given, holding no header, and keeps its sequence numbers, the packets it owes and the receipts it holds.",
+                "Open a new link to another network, by its id (the digest of its genesis block, a label), its name (the one its validators sign under), its epoch length in blocks, and the epoch, certificate kind and validator keys trusted from now on; peer is the other end's link when it opened first (the Try step), or null (the Init step, which a Confirm then completes). The one kind is Ed25519SimplexFinalize: ed25519 signatures over `<name>_FINALIZE` in a simplex finalization certificate. Every Open is a new link with a new handle, even to a network already linked; refused already_exists for a peer that network paired with a link here before, open or closed, so no packet of it runs twice. Its Opened row names the network, the peer and the hash of the validators it pins, for the other end to prove. The validators' vote, or the holder it named (Hold); invalid_input for an empty or doubled validator set or an epoch of no blocks. Returns the link's handle.",
                 Op::Open {
                     network: NETWORK,
                     name: "othernet".into(),
@@ -51,13 +71,14 @@ impl Described for Ops {
                     epoch: 0,
                     kind: CertificateKind::Ed25519SimplexFinalize,
                     validators: validators(),
+                    peer: None,
                 },
             ),
             op(
                 "Repin",
-                "Trust this validator set, signing with this certificate kind, at this epoch of a linked network from now on, for a link whose headers stall because that network's set changed too much. The validators' vote, or the holder it named.",
+                "Trust this validator set, signing with this certificate kind, at this epoch of a link's network from now on, for a link whose headers stall because that network's set changed too much. The validators' vote, or the holder it named.",
                 Op::Repin {
-                    network: NETWORK,
+                    link: LINK,
                     epoch: 3,
                     kind: CertificateKind::Ed25519SimplexFinalize,
                     validators: validators(),
@@ -65,22 +86,22 @@ impl Described for Ops {
             ),
             op(
                 "Close",
-                "Close a link: it takes no send, header or delivery until an Open opens it again. The validators' vote, or the holder it named.",
-                Op::Close { network: NETWORK },
+                "Close a link for good: it takes no send, header or delivery again, and a later Open makes a new link. The validators' vote, or the holder it named.",
+                Op::Close { link: LINK },
             ),
             op(
                 "Port",
-                "Set the networks whose packets may run on the program bound to role here, kept sorted and once each; an empty from closes the port. The validators' vote, or the holder it named.",
+                "Set the links whose packets may run on the program bound to role here, kept sorted and once each; an empty from closes the port. The validators' vote, or the holder it named.",
                 Op::Port {
                     role: "chat".into(),
-                    from: vec![NETWORK],
+                    from: vec![LINK],
                 },
             ),
             op(
                 "Send",
-                "Send op, the borsh of an op of the program bound to port on the network to, as the sending account: it runs there as this account of this network, unless deadline (unix ms) passes first. Any account, as itself; a user of another network is refused. Refused capacity for a packet larger than the link takes. Returns the packet's sequence number, which Status follows.",
+                "Send op, the borsh of an op of the program bound to port on the other end of link to, as the sending account: it runs there as the account that network issues this account over that link, unless deadline (unix ms) passes first. Any account, as itself; refused not_yet on a link not confirmed yet, capacity for a packet larger than the link takes. Returns the packet's sequence number, which Status follows.",
                 Op::Send {
-                    to: NETWORK,
+                    to: LINK,
                     port: "chat".into(),
                     op: vec![24, 0],
                     deadline: None,
@@ -88,39 +109,29 @@ impl Described for Ops {
             ),
             op(
                 "SendFor",
-                "Send as Send does, for one of the accounts of the program bound to the port role here; the packet names that program as via. That program alone. Returns the packet's sequence number.",
+                "Send as Send does, for one of the accounts of the program bound to the port role here; the packet names that role as via. told, when given, is the start of an op of that program: once the packet's ack lands, crosspond sends it there with the borsh of a Delivery { to, seq, result } appended. That program alone. Returns the packet's sequence number.",
                 Op::SendFor {
-                    to: NETWORK,
+                    to: LINK,
                     port: "chat".into(),
                     op: vec![24, 0],
                     deadline: None,
                     account: 18,
+                    told: None,
                 },
             ),
             op(
                 "Header",
                 "Move a link's header to a later block of the other network and its trust to that block's epoch, by any block its validators finalized, their finalization of the certificate kind the link trusts, the roots it settles and the validator set its state records, with that record's proof. Anyone; the light client's checks decide, and a header signed by a third or less of the set the link trusts is not_yet; one proving an earlier height than the header held is stale, and the one it holds again changes nothing. A kind this network's crosspond does not name does not decode.",
                 Op::Header {
-                    from: NETWORK,
-                    header: Header {
-                        kind: CertificateKind::Ed25519SimplexFinalize,
-                        block: Vec::new(),
-                        certificate: Vec::new(),
-                        roots: Vec::new(),
-                        roots_proof: Vec::new(),
-                        validators: validators(),
-                        validators_proof: StateProof {
-                            location: 0,
-                            proof: Vec::new(),
-                        },
-                    },
+                    link: LINK,
+                    header: header(),
                 },
             ),
             op(
                 "DeliverProven",
-                "Deliver packets another network committed, each with its proof under the crosspond root at the height the height field carries: the root of the header the link holds, or of the header the frame carries, which is checked as Header checks one and moves the link only when it proves a later height; in rising sequence order, with low: the other network's low-water row for this network and its proof under the same header, or null. Each next packet expected runs on the program bound to its port as the foreign user that sent it. A proven n prunes the receipts below it whose result is written, once the link was proven no higher n. Anyone; a proof that does not hold refuses the frame, which may carry no packets.",
+                "Deliver packets the other end of a confirmed link committed to it, each with its proof under the crosspond root at the height the height field carries: the root of the header the link holds, or of the header the frame carries, which is checked as Header checks one and moves the link only when it proves a later height; in rising sequence order, with low: the other end's low-water row for its link and its proof under the same header, or null. Each next packet expected runs on the program bound to its port, acting as the account identity issues its sender over this link. A proven n prunes the receipts below it whose result is written, once the link was proven no higher n. Anyone; a proof that does not hold refuses the frame, which may carry no packets.",
                 Op::DeliverProven {
-                    from: NETWORK,
+                    link: LINK,
                     height: 3,
                     header: None,
                     low: None,
@@ -129,16 +140,16 @@ impl Described for Ops {
             ),
             op(
                 "Hold",
-                "Name who, beside the validators' vote, sends Open, Repin, Close and Port: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
+                "Name who, beside the validators' vote, sends Open, Repin, Close, Port, Relays and Door: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
                 Op::Hold {
                     holder: Holder::Account(17),
                 },
             ),
             op(
                 "Acked",
-                "Take the other network's acks of packets this network owes it: its settled rows, each taken only with an op proof under that network's crosspond root at the height a header the link holds or the acks carry proves (the height field carries it), and only for the very packet still owed; it then leaves the outbox and its status is Done with the other network's result. An ack or header that does not hold refuses the whole frame. Anyone; the proofs decide.",
+                "Take the other end's acks of packets this network owes over a link: its settled rows, each taken only with an op proof under that network's crosspond root at the height a header the link holds or the acks carry proves (the height field carries it), and only for the very packet still owed; it then leaves the outbox and its status is Done with the other network's result. An ack or header that does not hold refuses the whole frame. Anyone; the proofs decide.",
                 Op::Acked {
-                    from: NETWORK,
+                    link: LINK,
                     acked: Acked {
                         height: 3,
                         header: None,
@@ -150,11 +161,49 @@ impl Described for Ops {
                 "Relays",
                 "Name the halos that run this network's crosspond placement for a link, each by its node key and the halo address it is reached at: the other network's relay opens its stream to one of them, and this network's relay takes streams only from the relays the other network names. Sorted, once each by key; an empty list removes them. The validators' vote, or the holder it named.",
                 Op::Relays {
-                    network: NETWORK,
+                    link: LINK,
                     relays: vec![Relay {
                         key: vec![3; 32],
                         at: "relay.othernet.example:9100".into(),
                     }],
+                },
+            ),
+            op(
+                "Join",
+                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step): network must be the genesis digest of name (the name its validators sign under) at its genesis time (unix ms); header is checked as Header checks one, under the validators it carries; opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and relays_proof that peer's relays row holds exactly relays. The new link trusts that header's epoch and validators, knows peer as its other end, takes packets for the Door's roles and names those relays as Relays does; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A Join never blocks another: a twin of a network is another link. Anyone; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
+                Op::Join {
+                    network: NETWORK,
+                    name: "othernet".into(),
+                    genesis: 1_790_000_000_000,
+                    epoch_length: 64,
+                    header: header(),
+                    peer: 5,
+                    opened: proof(),
+                    relays: vec![Relay {
+                        key: vec![3; 32],
+                        at: "relay.othernet.example:9100".into(),
+                    }],
+                    relays_proof: proof(),
+                },
+            ),
+            op(
+                "Door",
+                "Set the door: the roles a network that joins on its own proof (Join) is ported to, kept sorted and once each, and an optional welcome: the start of an op of the program filling welcome.role, which crosspond sends it, as crosspond, with the new link's handle appended once a Join is admitted. null shuts the door, and Join is refused while it is shut. A link that joined keeps the roles it joined with. The validators' vote, or the holder it named.",
+                Op::Door {
+                    door: Some(Door {
+                        roles: vec!["chat".into()],
+                        welcome: None,
+                    }),
+                },
+            ),
+            op(
+                "Confirm",
+                "Complete a link this network opened with no peer (the Ack step): header is checked under the validators the link trusts, and opened proves, under its crosspond root, the Opened row of the other network's link peer: open to this network, naming this link as its peer, pinning the hash of this network's own validators. The link then knows peer as its other end and sends. Anyone, usually the relay; already_exists for a link confirmed already or a peer paired here before, invalid_input for a proof that does not hold.",
+                Op::Confirm {
+                    link: LINK,
+                    peer: 5,
+                    header: header(),
+                    opened: proof(),
                 },
             ),
         ]
@@ -166,53 +215,31 @@ impl Described for Queries {
         vec![
             query(
                 "Link",
-                "A link's row: the other network's name and epoch length, the epoch trusted and the height its header proves, the next sequence numbers in and out, why an earlier build's scheduled relay last failed (no op writes it now), whether it is closed, and the validator set it trusts; null for a network not linked.",
-                Query::Link { network: NETWORK },
+                "A link's row: the other network's id, the other end's link (null until confirmed), the other network's name and epoch length, the epoch trusted and the height its header proves, the next sequence numbers in and out, why an earlier build's scheduled relay last failed (no op writes it now), whether it is closed, and the validator set it trusts; null for a handle no link has.",
+                Query::Link { link: LINK },
             ),
             query(
                 "Outbound",
-                "The packets this network owes to a network, after a sequence number, in order.",
-                Query::Outbound {
-                    to: NETWORK,
-                    after: 0,
-                },
+                "The packets this network owes over a link, after a sequence number, in order.",
+                Query::Outbound { to: LINK, after: 0 },
             ),
             query(
                 "Receipts",
-                "The receipts kept for packets taken from a network, after a sequence number, in order; a receipt whose run has not replied holds no result.",
+                "The receipts kept for packets taken over a link, after a sequence number, in order; a receipt whose run has not replied holds no result.",
                 Query::Receipts {
-                    from: NETWORK,
+                    from: LINK,
                     after: 0,
                 },
             ),
             query(
                 "Status",
                 "A sent packet's status: Pending, Refused with the reason, or Done with the other network's result; null for none.",
-                Query::Status {
-                    to: NETWORK,
-                    seq: 1,
-                },
+                Query::Status { to: LINK, seq: 1 },
             ),
             query(
                 "Ports",
-                "Each open port, by role, and the networks it takes packets from.",
+                "Each open port, by role, and the links it takes packets from.",
                 Query::Ports,
-            ),
-            query(
-                "Name",
-                "The name last heard for a user of another network; null while none was heard.",
-                Query::Name(Foreign {
-                    network: NETWORK,
-                    account: 18,
-                }),
-            ),
-            query(
-                "Named",
-                "The accounts of a network last heard under a name.",
-                Query::Named {
-                    network: NETWORK,
-                    name: "alice".into(),
-                },
             ),
             query(
                 "Home",
@@ -221,9 +248,20 @@ impl Described for Queries {
             ),
             query(
                 "Linked",
-                "The ids of every link whose last Open named it so, closed links too.",
+                "The links whose network's name is name, closed links too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after.",
                 Query::Linked {
                     name: "othernet".into(),
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
+            query(
+                "To",
+                "The links to the network whose id is network, closed links too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after. Answered as Linked.",
+                Query::To {
+                    network: NETWORK,
+                    after: None,
+                    limit: Some(8),
                 },
             ),
             query(
@@ -232,28 +270,22 @@ impl Described for Queries {
                 Query::Holder,
             ),
             query(
-                "Alias",
-                "The user of another network an account number here stands for, as Foreign::alias names it; null until a packet of theirs was taken.",
-                Query::Alias(
-                    Foreign {
-                        network: NETWORK,
-                        account: 18,
-                    }
-                    .alias(),
-                ),
-            ),
-            query(
                 "Relays",
-                "Each link's relays, by network after `after`, at most `limit` networks (64 if omitted or larger); next names the network to go on after.",
+                "Each link's relays, by link after `after`, at most `limit` links (64 if omitted or larger); next names the link to go on after.",
                 Query::Relays {
                     after: None,
                     limit: Some(8),
                 },
             ),
             query(
+                "Door",
+                "The door: the roles a network that joins on its own proof is ported to; null while it is shut, and Join is refused.",
+                Query::Door,
+            ),
+            query(
                 "Low",
-                "The newest low-water mark this network keeps for a linked network: below it every packet that network sent here has its receipt pruned; null for none yet.",
-                Query::Low { to: NETWORK },
+                "The newest low-water mark this network keeps for a link: below it every packet the other end sent over it has its receipt pruned; null for none yet.",
+                Query::Low { to: LINK },
             ),
         ]
     }

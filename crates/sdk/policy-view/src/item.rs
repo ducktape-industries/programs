@@ -213,7 +213,7 @@ pub async fn standing(host: Host, item: Item, reader: Option<Party>) -> Result<S
     {
         numbers.extend(parties.iter().filter_map(|party| match party {
             Party::Account(number) => Some(*number),
-            Party::Program(_) | Party::Foreign(_) | Party::Group(_) | Party::Vote => None,
+            Party::Program(_) | Party::Group(_) | Party::Vote => None,
         }));
     }
     let mut names = BTreeMap::new();
@@ -305,14 +305,15 @@ pub async fn find(host: Host, typed: String) -> Result<Found, Error> {
         .into_iter()
         .filter(|account| account.card.name.to_lowercase() == wanted)
         .filter(identity::view::account_listed)
-        .map(|account| {
+        .filter_map(|account| {
             let party = match account.kind() {
                 identity::Kind::System(program) => Party::Program(program),
                 identity::Kind::User | identity::Kind::Program { .. } => {
                     Party::Account(account.number)
                 }
+                identity::Kind::Foreign { .. } => return None,
             };
-            (party, account.card.name)
+            Some((party, account.card.name))
         });
     Ok(match (matched.next(), matched.next()) {
         (Some((party, name)), None) => Found::Party(party, name),

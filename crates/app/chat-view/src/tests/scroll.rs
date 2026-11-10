@@ -70,6 +70,7 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
                 Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),
                 Query::Asks { .. } => Reply::Asks(page(Vec::new())),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -138,6 +139,7 @@ fn an_older_page_lands_only_in_the_room_it_was_read_for() {
                 Query::Channels { .. } => Reply::Channels(page(Vec::new())),
                 Query::Reactors { .. } => Reply::Reactors(Vec::new()),
                 Query::Asks { .. } => Reply::Asks(page(Vec::new())),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -314,6 +316,7 @@ fn long_room(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Query::ReadCounts { rooms, .. } => timeline_counts(rooms, |_| head),
                 Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
                 Query::Asks { .. } => Reply::Asks(page(Vec::new())),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -567,6 +570,7 @@ fn seeded_room(listed: Option<u64>) -> (TestAppContext, Entity<Chat>) {
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
                 Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),
                 Query::Asks { .. } => Reply::Asks(page(Vec::new())),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));

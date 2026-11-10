@@ -211,6 +211,7 @@ fn a_full_room_renders_inside_the_frame_budget() {
                 Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -554,6 +555,7 @@ fn a_room_lists_every_member_past_the_first_page() {
                 | Query::Notices { .. }
                 | Query::PostedIn { .. }) => chat_reply(query),
                 Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -591,6 +593,7 @@ fn a_landed_room_rereads_its_window() {
             Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));
@@ -968,4 +971,26 @@ fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum(
     assert_eq!(width(&cx), expected(930.));
     cx.simulate_drag("chat-thread-resize", 1000., 0.);
     assert_eq!(width(&cx), expected(280.));
+}
+
+#[test]
+fn the_readers_post_in_a_linked_room_says_whether_it_reached_the_other_network() {
+    let (mut cx, view) = opened();
+    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
+        Ok(match query {
+            Query::Peer { channel_id } => Reply::Peer(Some(::chat::Peer {
+                link: 1,
+                channel_id,
+            })),
+            Query::Deliveries { message_ids, .. } => Reply::Deliveries(
+                (message_ids.into_iter())
+                    .map(|id| (id, ::chat::PeerDelivery::Delivered))
+                    .collect(),
+            ),
+            query => chat_reply(query),
+        })
+    }));
+    cx.update(&view, |chat, _, cx| chat.refresh(cx));
+    cx.run_until_parked();
+    assert!(cx.has_text("delivered"), "{:?}", cx.texts());
 }

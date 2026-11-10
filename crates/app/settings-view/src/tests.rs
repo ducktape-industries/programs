@@ -1086,6 +1086,10 @@ fn listing(profiles: &[identity::Profile]) -> identity::Reply {
             life: identity::Life::Revoked,
             script: script.clone(),
         },
+        identity::Kind::Foreign { link, account } => identity::Control::Foreign {
+            link: *link,
+            account: *account,
+        },
         identity::Kind::User | identity::Kind::Program { .. } => {
             identity::Control::User { keys: Vec::new() }
         }

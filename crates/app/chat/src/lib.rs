@@ -80,12 +80,13 @@ use std::collections::BTreeMap;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-pub use ::program::{AccountNumber, BlobId, Foreign, NetworkId, Principal};
+pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
-pub use abi::role::identity::{Category, Kind, Profile, Standing};
+pub use abi::role::crosspond::LinkId;
+pub use abi::role::identity::{Category, FOREIGN, Kind, Profile, Standing};
 pub use description::describe;
 pub use gate::message_key;
-pub use linked::{copied, copy_id, foreign_name};
+pub use linked::{copied, copy_id, foreign_handle, foreign_of, is_foreign};
 pub use live::typing_room;
 pub use message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
@@ -103,11 +104,10 @@ pub use text::{
 pub mod tables {
     pub use crate::state::{
         ACCOUNT_DEVICES, ANSWERED, ANSWERS, ASK_THREADS, CHANNEL_META, CHANNELS, DEVICE_COUNTS,
-        DEVICES, EMOJIS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS,
-        MENTIONED, MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS,
-        POSTED, POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES,
-        ROOM_WORDS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS,
-        WRAPS_BY_EPOCH,
+        DEVICES, EMOJIS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
+        MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
+        POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES, ROOM_WORDS,
+        ROOTS, SAVED, SAVED_AT, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
     };
 }
 
@@ -285,12 +285,12 @@ pub enum Op {
         channel_id: String,
         post_policy: PostPolicy,
     },
-    #[tool_op(description = "Link a channel to its peer, a channel on another network crosspond links this one to (network is that network's id), or unlink it with null. Every post, notice, edit, delete and reaction an account of this network makes in the channel is then sent to the peer through crosspond, as that account; what arrives from another network is never sent on. Each side's owner links their own side. Whoever may rename the channel; never a direct room.", example = examples::link)]
+    #[tool_op(description = "Link a channel to its peer, a channel on another network crosspond links this one to (link is crosspond's open link to that network), or unlink it with null. Every post, notice, edit, delete and reaction an account of this network makes in the channel is then sent to the peer through crosspond, as that account; what arrives from another network is never sent on. Each side's owner links their own side. Whoever may rename the channel; never a direct room.", example = examples::link)]
     Link {
         channel_id: String,
         peer: Option<Peer>,
     } = 33,
-    #[tool_op(description = "One write a linked channel on another network sends here, run as its author there: a post kept as chat:<network id>:<its message_id>, a notice, an edit, a delete or a reaction. A message is named by its id here (Here) or by its id on the sending network (There). Only a user of another network sends it, through crosspond.", example = examples::from_peer)]
+    #[tool_op(description = "One write a linked channel on another network sends here, run as its author there: a post kept as chat:<link>:<its message_id>, a notice, an edit, a delete or a reaction. A message is named by its id here (Here) or by its id on the sending network (There). Only the account identity issued a user of another network sends it, through crosspond.", example = examples::from_peer)]
     FromPeer {
         channel_id: String,
         write: PeerWrite,
@@ -359,8 +359,11 @@ pub enum Op {
         nonce: [u8; 24],
         ct: Vec<u8>,
     },
-    #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds an open link to (counterpart: that network's id and the account there), id `dm-<you>-<their account>@<their network id>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Opening it again does nothing.", example = examples::foreign_dm)]
-    CreateForeignDm { counterpart: Foreign, name: String } = 47,
+    #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds a confirmed open link to (counterpart: the account identity issued them here), id `dm-<you>-<their account there>@<link>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Opening it again does nothing.", example = examples::foreign_dm)]
+    CreateForeignDm {
+        counterpart: AccountNumber,
+        name: String,
+    } = 47,
     #[tool_op(description = "Add a custom emoji to the network's set: :name: then names the picture image, a blob the network holds (put it first), and a view draws it in reactions and message text. name is lowercase letters, digits, _ and -, and names one emoji: one already there is refused. Anyone may; the emoji is its adder's. A reaction names it :name: (its bare name is taken as that), and so does message text.", example = examples::add_emoji)]
     AddEmoji { name: String, image: BlobId },
     #[tool_op(description = "Remove a custom emoji: only whoever added it may. Reactions and text naming it read as :name: again.", example = examples::remove_emoji)]
@@ -405,6 +408,19 @@ pub enum Op {
     UnjoinRevoked { since: u64, until: u64, limit: u64 },
     #[tool_op(description = "Take an ask put to you off your open asks without replying in its thread: the ask at seq in channel_id is no longer open for you, so Asks leaves it out; nothing is posted and Answered notes nothing. A message chat does not hold is refused; an ask not open for you is left as it is. Any account may, for itself.", example = examples::dismiss_ask)]
     DismissAsk { channel_id: String, seq: u64 },
+    #[tool_op(description = "What became of a post or notice sent to a linked channel's peer, for message_id in channel_id: delivery is crosspond's Delivery of its packet, Ok once the peer took it, the peer's refusal otherwise. Deliveries reads it back. Only crosspond sends it, once the packet's ack lands.", example = examples::delivered)]
+    Delivered {
+        channel_id: String,
+        message_id: String,
+        delivery: abi::role::crosspond::Delivery,
+    },
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub enum PeerDelivery {
+    Owed,
+    Delivered,
+    Refused(abi::Refusal),
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -659,10 +675,6 @@ pub enum Query {
     #[reads(state::PEERS)]
     #[tool_query(description = "The channel on another network a channel is linked to, or null.", example = examples::peer)]
     Peer { channel_id: String },
-    #[ask(Reply::Foreigners(PageResponse<ForeignName>))]
-    #[reads(state::FOREIGNERS)]
-    #[tool_query(description = "Every user of another network chat holds as an author, a member, a reactor or a mention, with the name crosspond last heard for them and their network's name (null while crosspond has none), a page at a time.", example = examples::foreigners)]
-    Foreigners { page: PageRequest },
     #[tool_query(description = "One chat query, given as its borsh bytes, asked for reader. From a program chat's params list as a proxy (a borsh Vec of program ids), a direct room reads as if reader asked; from any other program it reads as that program's own account, and from a signed key as that key's account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 32,
     #[ask(Reply::DeviceKeys(Vec<DeviceKey>))]
@@ -832,6 +844,13 @@ pub enum Query {
     #[reads(state::MESSAGES, state::CHANNELS, state::MEMBERS)]
     #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel, message seq] message's room, author and at most lines of its first lines; a [channel] room's name; null for a missing, deleted or unreadable target.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
+    #[ask(Reply::Deliveries(Vec<(String, PeerDelivery)>))]
+    #[reads(state::DELIVERIES)]
+    #[tool_query(description = "What became of each of message_ids this network's accounts posted in a linked channel, in the order asked: Owed while crosspond waits for the peer's ack, Delivered once the peer took it, Refused with the peer's reason. An id never sent to a peer is left out.", example = examples::deliveries)]
+    Deliveries {
+        channel_id: String,
+        message_ids: Vec<String>,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -871,8 +890,7 @@ pub enum Reply {
     Seated(Vec<String>),
     Repliers(Vec<(u64, Vec<MsgRow>)>),
     Peer(Option<Peer>),
-    Foreigners(PageResponse<ForeignName>),
-    DeviceKeys(Vec<DeviceKey>),
+    DeviceKeys(Vec<DeviceKey>) = 32,
     Sealing(Vec<(String, u64)>),
     Wraps(Vec<WrapRow>),
     Sealed(Vec<SealedRow>),
@@ -891,6 +909,7 @@ pub enum Reply {
     Answered(PageResponse<Answer>),
     MemberCounts(Vec<u64>),
     LinkPreview(Option<::program::preview::Preview>),
+    Deliveries(Vec<(String, PeerDelivery)>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -1235,7 +1254,7 @@ pub enum PlaceEvent {
     Eq,
 )]
 pub struct Peer {
-    pub network: NetworkId,
+    pub link: LinkId,
     pub channel_id: String,
 }
 
@@ -1278,35 +1297,6 @@ pub enum PeerWrite {
         emoji: String,
         on: bool,
     },
-}
-
-/// A user of another network with the name crosspond last heard for them and their network's
-/// name, each `None` while crosspond has none.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct ForeignName {
-    pub foreign: Foreign,
-    pub name: Option<String>,
-    pub network: Option<String>,
-}
-
-impl ForeignName {
-    pub fn handle(&self) -> String {
-        let network = (self.network.clone()).unwrap_or_else(|| abi::hex(&self.foreign.network));
-        match &self.name {
-            Some(name) => format!("{name}@{network}"),
-            None => format!("{}@{network}", self.foreign.account),
-        }
-    }
 }
 
 #[derive(
@@ -1402,20 +1392,22 @@ pub fn dm_peers(channel_id: &str) -> Option<(AccountNumber, AccountNumber)> {
     Some((a.parse().ok()?, b.parse().ok()?))
 }
 
-pub fn foreign_dm_channel_id(account: AccountNumber, foreign: Foreign) -> String {
-    format!("dm-{account}-{}@{}", foreign.account, hex(&foreign.network))
+pub fn foreign_dm_channel_id(
+    account: AccountNumber,
+    theirs: AccountNumber,
+    link: LinkId,
+) -> String {
+    format!("dm-{account}-{theirs}@{link}")
 }
 
-pub fn foreign_dm_peers(channel_id: &str) -> Option<(AccountNumber, Foreign)> {
+pub fn foreign_dm_peers(channel_id: &str) -> Option<(AccountNumber, LinkId, AccountNumber)> {
     let (account, there) = channel_id.strip_prefix("dm-")?.split_once('-')?;
-    let (theirs, network) = there.split_once('@')?;
-    let foreign = Foreign {
-        network: linked::network_id(network)?,
-        account: theirs.parse().ok()?,
-    };
+    let (theirs, link) = there.split_once('@')?;
     let account = account.parse().ok()?;
-    let canonical = foreign_dm_channel_id(account, foreign) == channel_id;
-    canonical.then_some((account, foreign))
+    let theirs = theirs.parse().ok()?;
+    let link = link.parse().ok()?;
+    let canonical = foreign_dm_channel_id(account, theirs, link) == channel_id;
+    canonical.then_some((account, link, theirs))
 }
 
 pub fn is_direct(channel_id: &str) -> bool {
@@ -1526,6 +1518,7 @@ fn op_variants_only_append() {
             "UnjoinUninvolved",
             "UnjoinRevoked",
             "DismissAsk",
+            "Delivered",
         ]
     );
 }

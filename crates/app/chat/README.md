@@ -495,23 +495,24 @@ never takes a chain from the path, so a path can't point at another network.
 
 ## Users of other networks
 
-crosspond runs a user of a linked network here as `Principal::Foreign { network, account }`. chat
-takes from them only `FromPeer`, which a linked channel's peer sends, and refuses every other op
-from them `unauthorized`, so they write only in a channel linked to their network. There a room
-takes them as it takes an account: an open room lets them post, a members-only room once its owner
-seats them with `SetMembership`, and a message they post is theirs (`Party::Foreign` owns its key),
-so they edit and delete it and the room's owner deletes it. A local write names a user of another
-network only in a linked channel: a post or an edit whose blocks mention one, typed or marked, and a
-`SetMembership` that seats one, are refused `unauthorized` in any other channel. chat keeps each one
-it holds as an author, a member, a reactor or a mention, and `Query::Foreigners { page }` answers
-them with the name crosspond last heard for each and their network's name (`ForeignName`, written
-`name@network`, or `18@network` before a name is heard); chat-view and harness name them so.
+A user of a linked network is an account of this network's identity: identity issues it for the
+link and their account there (`identity::Op::Foreign`, a number at or above `identity::FOREIGN`,
+`Kind::Foreign { link, account }`, named as they are named there), and crosspond runs each packet
+of theirs as it. chat takes from such an account only `FromPeer`, sent by crosspond and only into a
+channel linked over the link the account came over (`Peer.link`), and refuses every other op from
+them `unauthorized`, so they write only in a channel linked to their network. There a room takes
+them as it takes any account: an open room lets them post, a members-only room once its owner
+seats them with `SetMembership`, and a message they post is theirs, so they edit and delete it and
+the room's owner deletes it. A local write names a user of another network only in a linked
+channel: a post or an edit whose blocks mention one, typed or marked, and a `SetMembership` that
+seats one, are refused `unauthorized` in any other channel. Their names are identity's, and
+chat-view and harness write them `name@link`, with the name crosspond holds for the link.
 
-A typed `@18@network` is that account of the linked network of that name, and `@chief@network` the
-one account of it crosspond heard under that name, if exactly one; a network name that no link or
-several links hold, or a name no account or several hold, stays text. The network is this one's
-own name (`Env.chain_id`) for this network's accounts: `@18@net` is `<@18>` here. The stored span
-reads `@18@network`, which an edit resolves again.
+A typed `@18@network` is the account identity issued for account 18 of the network linked under
+that name, and `@chief@network` the one account identity issued under that name over that link, if
+exactly one; a network name that no link or several links hold, or a name no account or several
+hold, stays text. The network is this one's own name (`Env.chain_id`) for this network's accounts:
+`@18@net` is `<@18>` here. The stored span is the mention of the account here, `<@N>`.
 
 ## Linked channels
 
@@ -521,8 +522,13 @@ channel links it, never a direct room, and only to a link crosspond holds open. 
 links their own side. `Query::Peer { channel_id }` answers it.
 
 Every post, notice, edit, delete and reaction an account of this network makes in a linked channel
-is sent to the peer as one packet: crosspond's `SendFor { to, port: "chat", op, account }`, `op`
-being `Op::FromPeer { channel_id: <the peer's>, write }`. A write whose packet crosspond refuses
+is sent to the peer as one packet: crosspond's `SendFor { to, port: "chat", op, account, told }`,
+`op` being `Op::FromPeer { channel_id: <the peer's>, write }`. A post's or notice's `told` is the
+start of `Op::Delivered { channel_id, message_id, delivery }` for it: chat keeps the message
+`Owed`, and once the peer's ack lands crosspond sends that op back with the packet's `Delivery`
+appended, which chat takes only from crosspond and keeps as `Delivered` or `Refused` with the
+peer's reason. `Query::Deliveries { channel_id, message_ids }` answers each one's state; an id
+never sent to a peer is left out. A write whose packet crosspond refuses
 (a closed link, a packet past its `max_packet`) is refused with it, so a message stands here only
 when its packet is committed. A notice is sent with no `concerns`, which name accounts of this
 network. What a user of another network writes here is never sent on.
@@ -599,16 +605,16 @@ separate from typing (see "Public answers and explicit holds"). A module's statu
 block of any other message; chat tells attribution of it only the accounts it concerns
 (`NOTICE`) and a wait watching the room, never its listeners, `Unread` counts it only
 for those it concerns, and chat-view draws it as one quiet line ([chat's
-README](README.md), "Notices"). A user of a linked network (`Principal::Foreign`) posts,
-is seated, owns their messages and is mentioned as an account is; a typed `@18@network`
-or `@name@network` resolves through crosspond, and chat-view and harness name them
-`name@network` (`Query::Foreigners`). A channel linked to its peer on another network
-(`Link`, by whoever may rename it, never a direct room, only to a link crosspond holds
-open) sends every post, notice, edit, delete and reaction an account of this network
-makes there to the peer through crosspond's `SendFor`, as `FromPeer`, which chat takes
-only from a user of the network the channel is linked to (`Principal::Foreign`, as
-crosspond runs a delivered packet) and runs as that author under the room's rules; what
-arrives from another network is never sent on. `Peer` and `Foreigners` answer anyone
+README](README.md), "Notices"). A user of a linked network is an account identity issues
+them (`Kind::Foreign`): they post, are seated, own their messages and are mentioned as an
+account is; a typed `@18@network` or `@name@network` resolves through crosspond's link
+names and identity, and chat-view and harness name them `name@link`. A channel linked to
+its peer on another network (`Link`, by whoever may rename it, never a direct room, only to
+a link crosspond holds open) sends every post, notice, edit, delete and reaction an account
+of this network makes there to the peer through crosspond's `SendFor`, as `FromPeer`, which
+chat takes only from crosspond running an account of the link the channel is linked over,
+and runs as that author under the room's rules; what arrives from another network is never
+sent on. `Peer` answers anyone
 ([chat's README](README.md), "Users of other networks", "Linked channels")
 
 ## Offchain typing permissions

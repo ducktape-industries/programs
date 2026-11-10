@@ -139,7 +139,7 @@ fn said_to(
     }
     match before.author {
         Principal::Account(previous) => vec![previous],
-        Principal::Foreign(_) | Principal::Root => Vec::new(),
+        Principal::Root => Vec::new(),
     }
 }
 

@@ -70,15 +70,7 @@ fn real_program_entry_joins_walks_stops_and_leaves() {
 #[test]
 fn sender_mismatch_missing_root_and_foreign_are_refused_before_any_write() {
     let host = MockHost::default();
-    for sender in [
-        None,
-        Some(Principal::Account(21)),
-        Some(Principal::Root),
-        Some(Principal::Foreign(program::Foreign {
-            network: [1; 32],
-            account: 98,
-        })),
-    ] {
+    for sender in [None, Some(Principal::Account(21)), Some(Principal::Root)] {
         let mut e = env(98);
         e.sender = sender;
         let error = host
@@ -220,14 +212,7 @@ fn fixed_player_grant_does_not_allow_impersonation_or_server_publish() {
 #[test]
 fn prepare_requires_an_authenticated_local_account_before_declaring() {
     let host = MockHost::default();
-    for sender in [
-        None,
-        Some(Principal::Root),
-        Some(Principal::Foreign(program::Foreign {
-            network: [1; 32],
-            account: 98,
-        })),
-    ] {
+    for sender in [None, Some(Principal::Root)] {
         let mut e = MockHost::env(town::PROGRAM);
         e.sender = sender;
         let error = host

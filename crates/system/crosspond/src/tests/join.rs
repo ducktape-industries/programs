@@ -1,0 +1,358 @@
+use super::*;
+
+fn built_with(packets: Vec<Packet>, opened: Option<Opened>) -> Built {
+    let epoch = Epoch {
+        lows: vec![(THERE_LINK, 2)],
+        opened,
+        ..Epoch::seated(&[1, 2, 3], packets)
+    };
+    there(vec![epoch]).pop().expect("one epoch was built")
+}
+
+fn built(packets: Vec<Packet>) -> Built {
+    built_with(packets, None)
+}
+
+fn door(chain: &MockChain, roles: Option<&[&str]>) {
+    let door = roles.map(|roles| Door {
+        roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        welcome: None,
+    });
+    vote(chain, &Op::Door { door }).unwrap();
+}
+
+fn welcoming(chain: &MockChain, op: Vec<u8>) {
+    let door = Door {
+        roles: vec![PORT.into()],
+        welcome: Some(Welcome {
+            role: PORT.into(),
+            op,
+        }),
+    };
+    vote(chain, &Op::Door { door: Some(door) }).unwrap();
+}
+
+fn joined_as(
+    chain: &MockChain,
+    built: &Built,
+    network: NetworkId,
+    opened: StateProof,
+    relays: Vec<Relay>,
+) -> Result<Vec<u8>, Error> {
+    let join = Op::Join {
+        network,
+        name: THERE_NAME.into(),
+        genesis: GENESIS,
+        epoch_length: EPOCH_LENGTH,
+        header: built.header.clone(),
+        peer: THERE_LINK,
+        opened,
+        relays,
+        relays_proof: built.relays.clone(),
+    };
+    submit(chain, STRANGER, &join)
+}
+
+fn join_with(
+    chain: &MockChain,
+    built: &Built,
+    network: NetworkId,
+    opened: StateProof,
+) -> Result<Vec<u8>, Error> {
+    joined_as(chain, built, network, opened, joining_relays())
+}
+
+fn join(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
+    join_with(chain, built, joining(), built.opened.clone())
+}
+
+fn deliver_joined(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
+    let op = Op::DeliverProven {
+        link: LINK,
+        height: built.height,
+        header: None,
+        low: None,
+        packets: built.proven.clone(),
+    };
+    submit(chain, STRANGER, &op)
+}
+
+fn texts(chain: &MockChain) -> Vec<String> {
+    posts(chain).into_iter().map(|(_, text)| text).collect()
+}
+
+fn refused(answer: Result<Vec<u8>, Error>) -> String {
+    answer.expect_err("the join was refused").message
+}
+
+fn sorted(seeds: &[u64]) -> Vec<Vec<u8>> {
+    let mut keys = seat_keys(seeds);
+    keys.sort();
+    keys
+}
+
+#[test]
+fn a_join_is_refused_while_the_door_is_shut() {
+    let chain = chain();
+    let built = built(Vec::new());
+    let why = refused(join(&chain, &built));
+    assert!(why.contains("door is shut"), "{why}");
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn a_network_proving_its_link_opened_here_joins_and_its_packets_run_on_the_doors_roles() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(vec![post(1)]);
+    let joined: LinkId = abi::decode(&join(&chain, &built).unwrap()).unwrap();
+    assert_eq!(joined, LINK);
+    let link = link_of(&chain, LINK).expect("the join wrote a link");
+    assert_eq!((link.network, link.peer), (joining(), Some(THERE_LINK)));
+    assert_eq!(link.name, THERE_NAME);
+    assert_eq!(link.trusted, 1);
+    assert_eq!(link.header, Some(built.height));
+    assert_eq!(link.validators, sorted(&[1, 2, 3]));
+    assert!(!link.closed);
+    let pinned = Opened {
+        network: joining(),
+        peer: Some(THERE_LINK),
+        validators: sha256(&abi::encode(&sorted(&[1, 2, 3]))),
+    };
+    assert_eq!(raw(&chain, &opened_key(LINK)), Some(abi::encode(&pinned)));
+    let named = raw(&chain, &relays_key(LINK));
+    assert_eq!(named, Some(abi::encode(&joining_relays())));
+    deliver_joined(&chain, &built).unwrap();
+    assert_eq!(texts(&chain), ["post 1"]);
+}
+
+#[test]
+fn a_join_naming_other_relays_than_its_network_holds_is_refused() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    let elsewhere = vec![Relay {
+        key: vec![9; 32],
+        at: "relay.squatter.example:9100".into(),
+    }];
+    let why = refused(joined_as(
+        &chain,
+        &built,
+        joining(),
+        built.opened.clone(),
+        elsewhere,
+    ));
+    assert!(why.contains("relays row"), "{why}");
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn an_admitted_join_sends_the_doors_welcome_with_the_new_links_handle() {
+    let chain = chain();
+    welcoming(&chain, vec![3]);
+    join(&chain, &built(Vec::new())).unwrap();
+    assert_eq!(texts(&chain), [format!("welcomed {LINK}")]);
+}
+
+#[test]
+fn a_welcome_its_program_refuses_leaves_the_join_standing() {
+    let chain = chain();
+    welcoming(&chain, vec![1]);
+    join(&chain, &built(Vec::new())).unwrap();
+    assert!(texts(&chain).is_empty());
+    assert!(link_of(&chain, LINK).is_some());
+}
+
+#[test]
+fn a_joined_network_keeps_the_roles_it_joined_with_after_the_door_shuts() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(vec![post(1)]);
+    join(&chain, &built).unwrap();
+    door(&chain, None);
+    let shut = ask(&chain, &Query::Door, |reply| match reply {
+        Reply::Door(door) => Some(door),
+        _ => None,
+    });
+    assert_eq!(shut, None);
+    deliver_joined(&chain, &built).unwrap();
+    assert_eq!(texts(&chain), ["post 1"]);
+}
+
+#[test]
+fn a_joined_networks_packet_for_a_role_outside_the_door_is_refused_in_its_receipt() {
+    let chain = chain();
+    door(&chain, Some(&["forge"]));
+    let built = built(vec![post(1)]);
+    join(&chain, &built).unwrap();
+    deliver_joined(&chain, &built).unwrap();
+    assert!(texts(&chain).is_empty());
+    let receipts = receipts(&chain, LINK, 0);
+    assert!(matches!(receipts[0].result, Some(Err(_))), "{receipts:?}");
+}
+
+#[test]
+fn a_peer_link_joins_once_and_never_again_after_its_link_here_closes() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    join(&chain, &built).unwrap();
+    let again = refused(join(&chain, &built));
+    assert!(again.contains("paired its link"), "{again}");
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    assert_eq!(raw(&chain, &opened_key(LINK)), None);
+    let closed = refused(join(&chain, &built));
+    assert!(closed.contains("paired its link"), "{closed}");
+    assert_eq!(link_of(&chain, LINK + 1), None);
+}
+
+#[test]
+fn a_join_under_other_keys_takes_no_pairing_from_the_network_it_names() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let squatter = {
+        let epoch = Epoch {
+            lows: vec![(THERE_LINK, 2)],
+            ..Epoch::seated(&[7, 8, 9], Vec::new())
+        };
+        there(vec![epoch]).pop().expect("one epoch was built")
+    };
+    let squatted: LinkId = abi::decode(&join(&chain, &squatter).unwrap()).unwrap();
+    let joined: LinkId = abi::decode(&join(&chain, &built(Vec::new())).unwrap()).unwrap();
+    assert_ne!(joined, squatted);
+    let real = link_of(&chain, joined).expect("the real network's join wrote a link");
+    assert_eq!(real.peer, Some(THERE_LINK));
+    assert_eq!(real.validators, sorted(&[1, 2, 3]));
+}
+
+#[test]
+fn a_join_whose_id_is_not_its_names_genesis_is_refused() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    let why = refused(join_with(&chain, &built, THERE, built.opened.clone()));
+    assert!(why.contains("is not the genesis"), "{why}");
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn a_join_proving_another_key_than_its_links_opened_row_is_refused() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    let other = built.lows[0].proof.clone();
+    let why = refused(join_with(&chain, &built, joining(), other));
+    assert!(why.contains("opened to this one"), "{why}");
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn a_join_whose_link_pins_other_validators_than_this_networks_is_refused() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let elsewhere = Opened {
+        validators: [9; 32],
+        ..opened_here(None)
+    };
+    let built = built_with(Vec::new(), Some(elsewhere));
+    let why = refused(join(&chain, &built));
+    assert!(
+        why.contains("pinning this network's own validators"),
+        "{why}"
+    );
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn a_join_over_a_link_that_names_its_peer_already_is_refused() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built_with(Vec::new(), Some(opened_here(Some(LINK + 1))));
+    let why = refused(join(&chain, &built));
+    assert!(why.contains("opened to this one"), "{why}");
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn only_the_vote_or_the_holder_sets_the_door() {
+    let chain = chain();
+    let open = Op::Door {
+        door: Some(Door {
+            roles: vec![PORT.into()],
+            welcome: None,
+        }),
+    };
+    assert_eq!(code_of(submit(&chain, USER, &open)), code::UNAUTHORIZED);
+    vote(&chain, &open).unwrap();
+}
+
+fn confirming(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
+    let confirm = Op::Confirm {
+        link: LINK,
+        peer: THERE_LINK,
+        header: built.header.clone(),
+        opened: built.opened.clone(),
+    };
+    submit(chain, STRANGER, &confirm)
+}
+
+fn confirmed(opened: Opened) -> Built {
+    let epoch = Epoch {
+        opened: Some(opened),
+        ..Epoch::seated(&[1, 2, 3, 4], Vec::new())
+    };
+    there(vec![epoch]).pop().expect("one epoch was built")
+}
+
+#[test]
+fn a_link_opened_without_a_peer_is_confirmed_by_the_other_ends_proof_and_then_sends() {
+    let chain = chain();
+    vote(&chain, &opening(&[1, 2, 3, 4], None)).unwrap();
+    let built = confirmed(opened_here(Some(LINK)));
+    confirming(&chain, &built).unwrap();
+    let link = link_of(&chain, LINK).expect("the link stays");
+    assert_eq!(
+        (link.peer, link.header),
+        (Some(THERE_LINK), Some(built.height))
+    );
+    let pinned: Opened = abi::decode(&raw(&chain, &opened_key(LINK)).unwrap()).unwrap();
+    assert_eq!(pinned.peer, Some(THERE_LINK));
+    let send = Op::Send {
+        to: LINK,
+        port: PORT.into(),
+        op: Vec::new(),
+        deadline: None,
+    };
+    submit(&chain, USER, &send).unwrap();
+    assert_eq!(code_of(confirming(&chain, &built)), code::ALREADY_EXISTS);
+}
+
+#[test]
+fn a_confirm_whose_other_end_names_no_peer_or_another_is_refused() {
+    let chain = chain();
+    vote(&chain, &opening(&[1, 2, 3, 4], None)).unwrap();
+    for opened in [opened_here(None), opened_here(Some(LINK + 1))] {
+        let built = confirmed(opened);
+        assert_eq!(code_of(confirming(&chain, &built)), code::INVALID_INPUT);
+    }
+    assert_eq!(link_of(&chain, LINK).and_then(|link| link.peer), None);
+}
+
+#[test]
+fn a_confirm_naming_a_peer_paired_here_before_is_refused() {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    let unpaired: LinkId =
+        abi::decode(&vote(&chain, &opening(&[1, 2, 3, 4], None)).unwrap()).unwrap();
+    let confirm = Op::Confirm {
+        link: unpaired,
+        peer: THERE_LINK,
+        header: confirmed(opened_here(Some(unpaired))).header,
+        opened: confirmed(opened_here(Some(unpaired))).opened,
+    };
+    assert_eq!(
+        code_of(submit(&chain, STRANGER, &confirm)),
+        code::ALREADY_EXISTS
+    );
+}

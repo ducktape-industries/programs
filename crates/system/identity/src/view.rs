@@ -88,6 +88,7 @@ pub fn listed(kind: &crate::Kind) -> bool {
     match kind {
         crate::Kind::Program { standing, .. } => standing_listed(*standing),
         crate::Kind::User | crate::Kind::System(_) => true,
+        crate::Kind::Foreign { .. } => false,
     }
 }
 

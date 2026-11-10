@@ -1,8 +1,8 @@
 //! What two networks' relays say on a `crosspond/relay` stream: each ask and its answer, framed
 //! as a big-endian u32 length and the borsh bytes, at most a block's bytes.
-use abi::role::crosspond::{Link, Op};
+use abi::role::crosspond::{Header, Link, LinkId, Op, StateProof};
 use abi::role::halo::StreamId;
-use abi::{BLOCK_BYTES, Refusal};
+use abi::{BLOCK_BYTES, NetworkId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::{Ctx, Error};
 
@@ -11,10 +11,24 @@ use crate::hosted;
 const LENGTH: usize = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum Meta {
+    Link(LinkId),
+    Pairing { network: NetworkId, peer: LinkId },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub enum Ask {
     Link,
     Outbound,
     Land(Box<Op>),
+    Opened { after: Option<[u8; 32]> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Paired {
+    pub link: LinkId,
+    pub header: Header,
+    pub proof: StateProof,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -22,6 +36,10 @@ pub enum Told {
     Link(Option<Link>),
     Outbound(Vec<u64>),
     Landed(Result<(), Refusal>),
+    Opened {
+        paired: Vec<Paired>,
+        next: Option<[u8; 32]>,
+    },
 }
 
 pub fn framed<T: BorshSerialize>(value: &T) -> Vec<u8> {

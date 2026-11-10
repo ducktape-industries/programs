@@ -1,22 +1,22 @@
 //! The rules: who may call each op, and what each op checks and writes.
 use ::program::Principal;
 use ::program::{
-    Ctx, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Reply as Wanted, code, invalid,
-    not_found, stale, unauthorized, unexpected_reply, wrong_state,
+    Ctx, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Reply as Wanted, already_exists,
+    code, invalid, not_found, stale, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::Refusal;
-use abi::role::identity;
+use abi::role::{identity, validators};
 
 use crate::Holder;
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    ALIASES, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, PRUNED,
-    Parked, RECEIPTS, RELAYS, REPLIES, SETTLED, STATUSES, Trusted,
+    DOOR, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK, OPENED, OUTBOX, PAIRED,
+    PORTS, PRUNED, Parked, RECEIPTS, RELAYS, REPLIES, SETTLED, STATUSES, Step, TO, TOLD, Trusted,
 };
 use crate::{
-    AccountNumber, Acked, CertificateKind, Changed, Foreign, Header, NetworkId, Packet, Proven,
-    ProvenLow, Relay, Settled, Status, max_packet,
+    AccountNumber, Acked, CertificateKind, Changed, Delivery, Door, Header, LinkId, NetworkId,
+    Opened, Packet, Proven, ProvenLow, Relay, Settled, StateProof, Status, Welcome, max_packet,
 };
 
 fn hex(id: &NetworkId) -> String {
@@ -55,10 +55,27 @@ pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn link(ctx: &QueryCtx, network: &NetworkId) -> Result<LinkRow, Error> {
+fn link(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
     LINKS
-        .get(ctx, network)?
-        .ok_or_else(|| not_found(format!("no link to network {}", hex(network))))
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("no link {id}")))
+}
+
+fn open_link(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {
+    let row = link(ctx, id)?;
+    if row.closed {
+        return Err(wrong_state(format!("link {id} to {} is closed", row.name)));
+    }
+    Ok(row)
+}
+
+fn peer_of(id: LinkId, row: &LinkRow) -> Result<LinkId, Error> {
+    row.peer.ok_or_else(|| {
+        not_yet(format!(
+            "link {id} to {} is not confirmed yet: its Confirm names the other end's link",
+            row.name
+        ))
+    })
 }
 
 fn steward(ctx: &QueryCtx) -> Result<(), Error> {
@@ -88,14 +105,63 @@ pub(crate) fn hold(ctx: &ExecCtx, holder: Holder) -> Result<(), Error> {
     Ok(())
 }
 
-fn open_link(ctx: &QueryCtx, network: &NetworkId) -> Result<LinkRow, Error> {
-    let row = link(ctx, network)?;
-    if row.closed {
-        return Err(wrong_state(format!("the link to {} is closed", row.name)));
-    }
-    Ok(row)
+fn next_link(ctx: &ExecCtx) -> Result<LinkId, Error> {
+    let id = NEXT_LINK.get(ctx)?.unwrap_or(1);
+    let next = id
+        .checked_add(1)
+        .ok_or_else(|| Error::new(code::EXHAUSTED, "crosspond has opened its last link"))?;
+    NEXT_LINK.put(ctx, &next);
+    Ok(id)
 }
 
+fn pinned(ctx: &QueryCtx, validators: &[Vec<u8>]) -> [u8; 32] {
+    ctx.sha256(abi::encode(&validators.to_vec()))
+}
+
+fn ours(ctx: &QueryCtx) -> Result<[u8; 32], Error> {
+    use validators::{Query, Reply};
+    let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    match ctx.query::<Query, Reply>(&valset, &Query::Validators)? {
+        Reply::Validators(keys) => Ok(pinned(ctx, &light::seated(&keys)?)),
+        other => Err(unexpected_reply(&valset, "Validators", &other)),
+    }
+}
+
+fn pin(ctx: &ExecCtx, id: LinkId, row: &LinkRow) {
+    let opened = Opened {
+        network: row.network,
+        peer: row.peer,
+        validators: pinned(ctx, &row.trusted.validators),
+    };
+    OPENED.put(ctx, &id, &opened);
+}
+
+fn pair(
+    ctx: &ExecCtx,
+    network: NetworkId,
+    peer: LinkId,
+    trusted: &[Vec<u8>],
+    id: LinkId,
+) -> Result<(), Error> {
+    let key = (network, peer, pinned(ctx, trusted));
+    if PAIRED.get(ctx, &key)?.is_some() {
+        return Err(already_exists(format!(
+            "network {} has paired its link {peer} under these keys with a link here already",
+            hex(&network)
+        )));
+    }
+    PAIRED.put(ctx, &key, &id);
+    Ok(())
+}
+
+fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow) {
+    LINKED.insert(ctx, &(row.name.clone(), id));
+    TO.insert(ctx, &(row.network, id));
+    LINKS.put(ctx, &id, row);
+    pin(ctx, id, row);
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn open(
     ctx: &ExecCtx,
     network: NetworkId,
@@ -104,82 +170,204 @@ pub(crate) fn open(
     epoch: u64,
     kind: CertificateKind,
     validators: Vec<Vec<u8>>,
+    peer: Option<LinkId>,
 ) -> Result<(), Error> {
     steward(ctx)?;
-    let before = LINKS.get(ctx, &network)?;
-    if let Some(LinkRow { closed: false, .. }) = &before {
-        return Err(::program::already_exists(format!(
-            "network {} is linked already",
-            hex(&network)
-        )));
-    }
     if epoch_length == 0 {
         return Err(invalid("an epoch is at least one block long"));
     }
     let validators = light::seated(&validators)?;
-    let trusted = Trusted { epoch, validators };
-    let row = match before {
-        None => LinkRow {
-            name,
-            epoch_length,
-            kind,
-            trusted,
-            header: None,
-            next_in: 1,
-            next_out: 1,
-            refused: None,
-            closed: false,
-            asked: None,
-        },
-        Some(closed) => {
-            LINKED.remove(ctx, &(closed.name.clone(), network));
-            LinkRow {
-                name,
-                epoch_length,
-                kind,
-                trusted,
-                header: None,
-                refused: None,
-                closed: false,
-                ..closed
-            }
-        }
+    let id = next_link(ctx)?;
+    if let Some(peer) = peer {
+        pair(ctx, network, peer, &validators, id)?;
+    }
+    let row = LinkRow {
+        network,
+        peer,
+        name,
+        epoch_length,
+        kind,
+        trusted: Trusted { epoch, validators },
+        header: None,
+        next_in: 1,
+        next_out: 1,
+        refused: None,
+        closed: false,
+        asked: None,
     };
-    LINKED.insert(ctx, &(row.name.clone(), network));
-    LINKS.put(ctx, &network, &row);
+    keep(ctx, id, &row);
+    ctx.set_return_data(abi::encode(&id));
+    Ok(())
+}
+
+pub(crate) struct Joining {
+    pub(crate) network: NetworkId,
+    pub(crate) name: String,
+    pub(crate) genesis: u64,
+    pub(crate) epoch_length: u64,
+    pub(crate) header: Header,
+    pub(crate) peer: LinkId,
+    pub(crate) opened: StateProof,
+    pub(crate) relays: Vec<Relay>,
+    pub(crate) relays_proof: StateProof,
+}
+
+pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
+    let Joining {
+        network,
+        name,
+        genesis,
+        epoch_length,
+        header,
+        peer,
+        opened,
+        relays,
+        relays_proof,
+    } = joining;
+    let Some(door) = DOOR.get(ctx)?.flatten() else {
+        return Err(wrong_state(
+            "this network's door is shut: a network links here only by Open",
+        ));
+    };
+    if epoch_length == 0 {
+        return Err(invalid("an epoch is at least one block long"));
+    }
+    if light::genesis(ctx, name.as_bytes(), genesis) != network {
+        return Err(invalid(format!(
+            "network {} is not the genesis of {name} at time {genesis}",
+            hex(&network)
+        )));
+    }
+    let validators = light::seated(&header.validators)?;
+    let mut row = LinkRow {
+        network,
+        peer: Some(peer),
+        name,
+        epoch_length,
+        kind: header.kind,
+        trusted: Trusted {
+            epoch: 0,
+            validators,
+        },
+        header: None,
+        next_in: 1,
+        next_out: 1,
+        refused: None,
+        closed: false,
+        asked: None,
+    };
+    let Checked { trusted, header } = light::check(ctx, &row, &header)?;
+    let expected = Opened {
+        network: home(ctx)?,
+        peer: None,
+        validators: ours(ctx)?,
+    };
+    light::opened(&header.root, peer, &expected, &opened)?;
+    light::named_relays(peer, &header.root, &relays, &relays_proof)?;
+    let relays = named(relays)?;
+    row.trusted = trusted;
+    row.header = Some(header);
+    let id = next_link(ctx)?;
+    pair(ctx, row.network, peer, &row.trusted.validators, id)?;
+    keep(ctx, id, &row);
+    JOINED.put(ctx, &id, &door.roles);
+    RELAYS.put(ctx, &id, &relays);
+    let welcomed = door.welcome.and_then(|Welcome { role, op }| {
+        let program = ctx.env().roles.get(&role)?.clone();
+        Some((program, op))
+    });
+    if let Some((program, op)) = welcomed {
+        let welcome = [op, abi::encode(&id)].concat();
+        ctx.emit_raw(program, welcome, Wanted::Wanted);
+    }
+    ctx.set_return_data(abi::encode(&id));
+    Ok(())
+}
+
+pub(crate) fn confirm(
+    ctx: &ExecCtx,
+    id: LinkId,
+    peer: LinkId,
+    header: Header,
+    opened: StateProof,
+) -> Result<(), Error> {
+    let mut row = open_link(ctx, id)?;
+    if let Some(held) = row.peer {
+        return Err(already_exists(format!(
+            "link {id} is confirmed already, with the other end's link {held}"
+        )));
+    }
+    let Checked { trusted, header } = light::check(ctx, &row, &header)?;
+    let expected = Opened {
+        network: home(ctx)?,
+        peer: Some(id),
+        validators: ours(ctx)?,
+    };
+    light::opened(&header.root, peer, &expected, &opened)?;
+    pair(ctx, row.network, peer, &trusted.validators, id)?;
+    row.peer = Some(peer);
+    let newer = row
+        .header
+        .as_ref()
+        .is_none_or(|held| header.height > held.height);
+    if newer {
+        row.trusted = trusted;
+        row.header = Some(header);
+    }
+    LINKS.put(ctx, &id, &row);
+    pin(ctx, id, &row);
+    Ok(())
+}
+
+pub(crate) fn door(ctx: &ExecCtx, door: Option<Door>) -> Result<(), Error> {
+    steward(ctx)?;
+    let door = door.map(|Door { mut roles, welcome }| {
+        roles.sort();
+        roles.dedup();
+        Door { roles, welcome }
+    });
+    DOOR.put(ctx, &door);
     Ok(())
 }
 
 pub(crate) fn repin(
     ctx: &ExecCtx,
-    network: NetworkId,
+    id: LinkId,
     epoch: u64,
     kind: CertificateKind,
     validators: Vec<Vec<u8>>,
 ) -> Result<(), Error> {
     steward(ctx)?;
-    let mut row = link(ctx, &network)?;
+    let mut row = link(ctx, id)?;
     let validators = light::seated(&validators)?;
     row.kind = kind;
     row.trusted = Trusted { epoch, validators };
-    LINKS.put(ctx, &network, &row);
+    LINKS.put(ctx, &id, &row);
+    pin(ctx, id, &row);
     Ok(())
 }
 
-pub(crate) fn close(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
+pub(crate) fn close(ctx: &ExecCtx, id: LinkId) -> Result<(), Error> {
     steward(ctx)?;
-    let mut row = link(ctx, &network)?;
+    let mut row = link(ctx, id)?;
     row.closed = true;
-    LINKS.put(ctx, &network, &row);
+    LINKS.put(ctx, &id, &row);
+    OPENED.remove(ctx, &id);
     Ok(())
 }
 
-pub(crate) fn relays(
-    ctx: &ExecCtx,
-    network: NetworkId,
-    mut relays: Vec<Relay>,
-) -> Result<(), Error> {
+pub(crate) fn relays(ctx: &ExecCtx, id: LinkId, relays: Vec<Relay>) -> Result<(), Error> {
     steward(ctx)?;
+    link(ctx, id)?;
+    let relays = named(relays)?;
+    match relays.is_empty() {
+        true => RELAYS.remove(ctx, &id),
+        false => RELAYS.put(ctx, &id, &relays),
+    }
+    Ok(())
+}
+
+fn named(mut relays: Vec<Relay>) -> Result<Vec<Relay>, Error> {
     let unkeyed = relays.iter().any(|relay| relay.key.len() != 32);
     if unkeyed {
         return Err(invalid("a relay's key is a 32-byte ed25519 node key"));
@@ -190,14 +378,10 @@ pub(crate) fn relays(
     }
     relays.sort_by(|one, other| one.key.cmp(&other.key));
     relays.dedup_by(|one, other| one.key == other.key);
-    match relays.is_empty() {
-        true => RELAYS.remove(ctx, &network),
-        false => RELAYS.put(ctx, &network, &relays),
-    }
-    Ok(())
+    Ok(relays)
 }
 
-pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<NetworkId>) -> Result<(), Error> {
+pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result<(), Error> {
     steward(ctx)?;
     from.sort();
     from.dedup();
@@ -218,21 +402,18 @@ fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<String, Error> {
     }
 }
 
-fn changed(ctx: &ExecCtx, to: &NetworkId, seq: u64, status: Status) {
-    STATUSES.put(ctx, &(*to, seq), &status);
-    let changed = Changed {
-        to: *to,
-        seq,
-        status,
-    };
+fn changed(ctx: &ExecCtx, to: LinkId, seq: u64, status: Status) {
+    STATUSES.put(ctx, &(to, seq), &status);
+    let changed = Changed { to, seq, status };
     ctx.event(abi::encode(&changed));
 }
 
 pub(crate) struct Sending {
-    pub(crate) to: NetworkId,
+    pub(crate) to: LinkId,
     pub(crate) port: String,
     pub(crate) op: Vec<u8>,
     pub(crate) deadline: Option<u64>,
+    pub(crate) told: Option<Vec<u8>>,
 }
 
 pub(crate) async fn send(ctx: &Ctx, sending: Sending) -> Result<(), Error> {
@@ -269,13 +450,20 @@ async fn commit(
         port,
         op,
         deadline,
+        told,
     } = sending;
-    let mut row = open_link(ctx, &to)?;
+    if from & abi::role::identity::FOREIGN != 0 {
+        return Err(unauthorized(format!(
+            "account {from} belongs to another network: it sends over no link from here"
+        )));
+    }
+    let mut row = open_link(ctx, to)?;
+    let peer = peer_of(to, &row)?;
     let env = ctx.env();
     let seq = row.next_out;
     let packet = Packet {
-        source: home(ctx)?,
-        destination: to,
+        source: to,
+        destination: peer,
         seq,
         from,
         name: name_of(ctx, from)?,
@@ -294,7 +482,10 @@ async fn commit(
         )));
     }
     OUTBOX.put(ctx, &(to, seq), &packet);
-    changed(ctx, &to, seq, Status::Pending);
+    if let Some(told) = told {
+        TOLD.put(ctx, &(to, seq), &told);
+    }
+    changed(ctx, to, seq, Status::Pending);
     row.next_out = seq.checked_add(1).ok_or_else(|| {
         Error::new(
             code::EXHAUSTED,
@@ -306,26 +497,49 @@ async fn commit(
     Ok(())
 }
 
-pub(crate) fn acked(ctx: &ExecCtx, to: &NetworkId, answer: Acked) -> Result<(), Error> {
-    let home = home(ctx)?;
-    let mut row = link(ctx, to)?;
-    let root = proving_root(ctx, &mut row, answer.height, answer.header.as_ref())?;
+pub(crate) fn acked(ctx: &ExecCtx, id: LinkId, answer: Acked) -> Result<(), Error> {
+    let mut row = link(ctx, id)?;
+    let peer = peer_of(id, &row)?;
+    let root = proving_root(ctx, id, &mut row, answer.height, answer.header.as_ref())?;
     for proven in answer.acks {
         let seq = proven.settled.seq;
-        let key = (*to, seq);
+        let key = (id, seq);
         let Some(packet) = OUTBOX.get(ctx, &key)? else {
             continue;
         };
-        light::acked(ctx, &home, to, &root, &packet, &proven)?;
+        light::acked(ctx, id, peer, &root, &packet, &proven)?;
         OUTBOX.remove(ctx, &key);
-        changed(ctx, to, seq, Status::Done(proven.settled.result));
+        let result = proven.settled.result;
+        tell(ctx, &packet, result.clone())?;
+        changed(ctx, id, seq, Status::Done(result));
     }
-    LINKS.put(ctx, to, &row);
-    lowered(ctx, to, row.next_out)
+    LINKS.put(ctx, &id, &row);
+    lowered(ctx, id, row.next_out)
+}
+
+fn tell(ctx: &ExecCtx, packet: &Packet, result: Result<Vec<u8>, Refusal>) -> Result<(), Error> {
+    let key = (packet.source, packet.seq);
+    let Some(told) = TOLD.get(ctx, &key)? else {
+        return Ok(());
+    };
+    TOLD.remove(ctx, &key);
+    let env = ctx.env();
+    let Some(program) = packet.via.as_ref().and_then(|via| env.roles.get(via)) else {
+        return Ok(());
+    };
+    let delivery = Delivery {
+        to: packet.source,
+        seq: packet.seq,
+        result,
+    };
+    let op = [told, abi::encode(&delivery)].concat();
+    ctx.emit_raw(program.clone(), op, Wanted::Wanted);
+    Ok(())
 }
 
 fn proving_root(
     ctx: &ExecCtx,
+    id: LinkId,
     row: &mut LinkRow,
     height: u64,
     header: Option<&Header>,
@@ -363,16 +577,17 @@ fn proving_root(
     if newer {
         row.trusted = trusted;
         row.header = Some(carried.clone());
+        pin(ctx, id, row);
     }
     Ok(carried.root)
 }
 
-fn lowered(ctx: &ExecCtx, to: &NetworkId, next_out: u64) -> Result<(), Error> {
+fn lowered(ctx: &ExecCtx, id: LinkId, next_out: u64) -> Result<(), Error> {
     let lowest = OUTBOX
-        .scan(ctx, OUTBOX.prefix_of(to))?
+        .scan(ctx, OUTBOX.prefix_of(&id))?
         .first()
         .map_or(next_out, |((_, seq), _)| *seq);
-    let kept = LOWS.scan(ctx, LOWS.prefix_of(to))?;
+    let kept = LOWS.scan(ctx, LOWS.prefix_of(&id))?;
     let risen = kept.iter().all(|(_, n)| *n < lowest);
     if !risen {
         return Ok(());
@@ -381,13 +596,13 @@ fn lowered(ctx: &ExecCtx, to: &NetworkId, next_out: u64) -> Result<(), Error> {
         LOWS.remove(ctx, &key);
     }
     if lowest > 1 {
-        LOWS.insert(ctx, &(*to, lowest));
+        LOWS.insert(ctx, &(id, lowest));
     }
     Ok(())
 }
 
-pub(crate) fn take_header(ctx: &ExecCtx, from: NetworkId, header: Header) -> Result<(), Error> {
-    let mut row = open_link(ctx, &from)?;
+pub(crate) fn take_header(ctx: &ExecCtx, id: LinkId, header: Header) -> Result<(), Error> {
+    let mut row = open_link(ctx, id)?;
     let Checked { trusted, header } = light::check(ctx, &row, &header)?;
     let held = row.header.as_ref().map(|held| held.height);
     if let Some(held) = held.filter(|held| header.height < *held) {
@@ -399,7 +614,8 @@ pub(crate) fn take_header(ctx: &ExecCtx, from: NetworkId, header: Header) -> Res
     if held != Some(header.height) {
         row.trusted = trusted;
         row.header = Some(header);
-        LINKS.put(ctx, &from, &row);
+        LINKS.put(ctx, &id, &row);
+        pin(ctx, id, &row);
     }
     Ok(())
 }
@@ -410,24 +626,24 @@ fn not_yet(message: impl Into<String>) -> Error {
 
 pub(crate) fn deliver(
     ctx: &ExecCtx,
-    from: NetworkId,
+    id: LinkId,
     height: u64,
     header: Option<Header>,
     low: Option<ProvenLow>,
     packets: Vec<Proven>,
 ) -> Result<(), Error> {
-    let home = home(ctx)?;
-    let mut row = open_link(ctx, &from)?;
+    let mut row = open_link(ctx, id)?;
+    let peer = peer_of(id, &row)?;
     if row.header.is_none() && header.is_none() {
         return Err(not_yet(format!(
             "this network holds no header from {} yet: deliver with one, or after a Header lands",
             row.name
         )));
     }
-    let root = proving_root(ctx, &mut row, height, header.as_ref())?;
+    let root = proving_root(ctx, id, &mut row, height, header.as_ref())?;
     let mut last = None;
     for each in &packets {
-        light::proven(&home, &from, &root, each)?;
+        light::proven(id, peer, &root, each)?;
         let seq = each.packet.seq;
         if last.is_some_and(|before| seq <= before) {
             return Err(invalid(format!("packet {seq} is out of sequence order")));
@@ -435,15 +651,15 @@ pub(crate) fn deliver(
         last = Some(seq);
     }
     if let Some(low) = &low {
-        light::low(&home, &root, low)?;
-        prune(ctx, &from, low.n)?;
+        light::low(peer, &root, low)?;
+        prune(ctx, id, low.n)?;
     }
     let mut taken = Vec::new();
     for Proven { packet, .. } in packets {
         let seq = packet.seq;
         match seq.cmp(&row.next_in) {
             std::cmp::Ordering::Less => {
-                if !RECEIPTS.has(ctx, &(from, seq)) {
+                if !RECEIPTS.has(ctx, &(id, seq)) {
                     return Err(Error::new(
                         code::DUPLICATE,
                         format!(
@@ -471,19 +687,19 @@ pub(crate) fn deliver(
         }
     }
     let name = row.name.clone();
-    LINKS.put(ctx, &from, &row);
+    LINKS.put(ctx, &id, &row);
     for packet in taken {
-        take(ctx, &from, &home, &name, packet)?;
+        take(ctx, id, peer, &name, packet)?;
     }
     Ok(())
 }
 
-fn prune(ctx: &ExecCtx, from: &NetworkId, n: u64) -> Result<(), Error> {
-    let mark = PRUNED.get(ctx, from)?.unwrap_or(0);
+fn prune(ctx: &ExecCtx, id: LinkId, n: u64) -> Result<(), Error> {
+    let mark = PRUNED.get(ctx, &id)?.unwrap_or(0);
     if n <= mark {
         return Ok(());
     }
-    for (key, taken) in RECEIPTS.scan(ctx, RECEIPTS.prefix_of(from))? {
+    for (key, taken) in RECEIPTS.scan(ctx, RECEIPTS.prefix_of(&id))? {
         if key.1 >= n {
             break;
         }
@@ -493,28 +709,27 @@ fn prune(ctx: &ExecCtx, from: &NetworkId, n: u64) -> Result<(), Error> {
         RECEIPTS.remove(ctx, &key);
         SETTLED.remove(ctx, &key);
     }
-    PRUNED.put(ctx, from, &n);
+    PRUNED.put(ctx, &id, &n);
     Ok(())
 }
 
 pub(crate) fn settle(
     ctx: &ExecCtx,
-    key: &(NetworkId, u64),
-    home: &NetworkId,
+    key: &(LinkId, u64),
+    source: LinkId,
     packet: [u8; 32],
     result: Result<Vec<u8>, Refusal>,
 ) -> Result<(), Error> {
-    let (source, seq) = *key;
+    let (destination, seq) = *key;
     if SETTLED.has(ctx, key) {
         return Err(wrong_state(format!(
-            "packet {seq} from network {} is settled already",
-            hex(&source)
+            "packet {seq} over link {destination} is settled already"
         )));
     }
     RECEIPTS.put(ctx, key, &Some(result.clone()));
     let settled = Settled {
         source,
-        destination: *home,
+        destination,
         seq,
         packet,
         result,
@@ -523,34 +738,12 @@ pub(crate) fn settle(
     Ok(())
 }
 
-fn heard(ctx: &ExecCtx, from: &NetworkId, account: AccountNumber, name: &str) -> Result<(), Error> {
-    let key = (*from, account);
-    if let Some(before) = NAMES.get(ctx, &key)? {
-        NAMED.remove(ctx, &(*from, before, account));
-    }
-    NAMES.put(ctx, &key, &name.to_owned());
-    NAMED.insert(ctx, &(*from, name.to_owned(), account));
-    let foreign = Foreign {
-        network: *from,
-        account,
-    };
-    ALIASES.put(ctx, &foreign.alias(), &foreign);
-    Ok(())
-}
-
-fn take(
-    ctx: &ExecCtx,
-    from: &NetworkId,
-    home: &NetworkId,
-    name: &str,
-    packet: Packet,
-) -> Result<(), Error> {
+fn take(ctx: &ExecCtx, id: LinkId, peer: LinkId, name: &str, packet: Packet) -> Result<(), Error> {
     let env = ctx.env();
     let seq = packet.seq;
-    let key = (*from, seq);
+    let key = (id, seq);
     let digest = ctx.sha256(abi::encode(&packet));
-    heard(ctx, from, packet.from, &packet.name)?;
-    let settled = |result| settle(ctx, &key, home, digest, result);
+    let settled = |result| settle(ctx, &key, peer, digest, result);
     RECEIPTS.put(ctx, &key, &None);
     if packet.deadline.is_some_and(|deadline| env.time > deadline) {
         return settled(Err(Refusal::new(
@@ -558,10 +751,13 @@ fn take(
             "the packet's deadline passed before it arrived",
         )));
     }
-    let open = PORTS
+    let ported = PORTS
         .get(ctx, &packet.port)?
-        .is_some_and(|from_networks| from_networks.contains(from));
-    if !open {
+        .is_some_and(|from_links| from_links.contains(&id));
+    let joined = JOINED
+        .get(ctx, &id)?
+        .is_some_and(|roles| roles.contains(&packet.port));
+    if !(ported || joined) {
         return settled(Err(Refusal::new(
             code::UNAUTHORIZED,
             format!(
@@ -570,37 +766,67 @@ fn take(
             ),
         )));
     }
-    let Some(target) = env.roles.get(&packet.port).cloned() else {
+    if env.roles.get(&packet.port).is_none() {
         return settled(Err(Refusal::new(
             code::UNSUPPORTED,
             format!("no program fills the {} role on this network", packet.port),
         )));
-    };
-    let foreign = Foreign {
-        network: *from,
+    }
+    let identity = env.role(abi::role::IDENTITY)?.clone();
+    let issue = identity::Op::Foreign {
+        link: id,
         account: packet.from,
+        name: packet.name,
     };
-    let id = ctx.emit_raw_foreign(foreign.into(), target, packet.op, Wanted::Wanted);
+    let asked = ctx.emit_raw(identity, abi::encode(&issue), Wanted::Wanted);
     let parked = Parked {
         key,
         packet: digest,
+        step: Step::Issuing {
+            port: packet.port,
+            op: packet.op,
+        },
     };
-    REPLIES.put(ctx, &(id.program, id.seq), &parked);
+    REPLIES.put(ctx, &(asked.program, asked.seq), &parked);
     Ok(())
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
     let message = (id.program.clone(), id.seq);
-    let Some(Parked { key, packet }) = REPLIES.get(ctx, &message)? else {
+    let Some(Parked { key, packet, step }) = REPLIES.get(ctx, &message)? else {
         return Ok(());
     };
     REPLIES.remove(ctx, &message);
     if !RECEIPTS.has(ctx, &key) {
         return Ok(());
     }
-    let result = match outcome {
-        Outcome::Applied { output } => Ok(output.clone()),
-        Outcome::Rejected(error) => Err(::program::kernel::refusal_from(error.clone())),
+    let peer = peer_of(key.0, &link(ctx, key.0)?)?;
+    let settled = |result| settle(ctx, &key, peer, packet, result);
+    let output = match outcome {
+        Outcome::Applied { output } => output,
+        Outcome::Rejected(error) => {
+            return settled(Err(::program::kernel::refusal_from(error.clone())));
+        }
     };
-    settle(ctx, &key, &home(ctx)?, packet, result)
+    let Step::Issuing { port, op } = step else {
+        return settled(Ok(output.clone()));
+    };
+    let account = match abi::decode::<AccountNumber>(output) {
+        Ok(account) => account,
+        Err(refusal) => return settled(Err(refusal)),
+    };
+    let Some(target) = ctx.env().roles.get(&port).cloned() else {
+        return settled(Err(Refusal::new(
+            code::UNSUPPORTED,
+            format!("no program fills the {port} role on this network"),
+        )));
+    };
+    let ran = ctx.emit_raw_as(account, target, op, Wanted::Wanted);
+    let parked = Parked {
+        key,
+        packet,
+        step: Step::Running,
+    };
+    REPLIES.put(ctx, &(ran.program, ran.seq), &parked);
+    Ok(())
 }

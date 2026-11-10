@@ -9,9 +9,9 @@ use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::awaiting::{self, Answer, Awaiting, Step, Suspended};
 use crate::{
-    AccountNumber, Blob, BlobId, Called, Cause, Emitted, EntryId, Env, Error, ExecCtx, Foreign,
-    FrameId, HashKind, MessageId, MockHost, Need, Origin, Outcome, Principal, Program, ProgramId,
-    QueryCtx, Resumed, Roles, Ticket, code, identity_role, invalid, unauthorized, unexpected_reply,
+    AccountNumber, Blob, BlobId, Called, Cause, Emitted, EntryId, Env, Error, ExecCtx, FrameId,
+    HashKind, MessageId, MockHost, Need, Origin, Outcome, Principal, Program, ProgramId, QueryCtx,
+    Resumed, Roles, Ticket, code, unauthorized, unexpected_reply,
 };
 
 /// How deep messages nest in one frame: a submission runs at depth 0 and
@@ -134,7 +134,11 @@ pub struct Roster {
 }
 
 impl Roster {
-    pub(crate) fn account(&self, asked: &Query) -> Result<Option<AccountNumber>, Error> {
+    pub(crate) fn account_for(
+        &self,
+        asked: &Query,
+        crosspond: Option<&ProgramId>,
+    ) -> Result<Option<AccountNumber>, Error> {
         let number = match asked {
             Query::Account(key) => self.keys.get(key).copied(),
             Query::OfProgram(program) => self
@@ -142,10 +146,29 @@ impl Roster {
                 .values()
                 .find(|profile| profile.kind == Kind::System(program.clone()))
                 .map(|profile| profile.number),
+            Query::OfForeign { link, account } => self
+                .profiles
+                .values()
+                .find(|profile| {
+                    profile.kind
+                        == Kind::Foreign {
+                            link: *link,
+                            account: *account,
+                        }
+                })
+                .map(|profile| profile.number),
             Query::Runs { program, account } => {
-                let runs = self.profiles.get(account).is_some_and(|profile| {
-                    matches!(&profile.kind, Kind::Program { script: Some(script), .. } if &script.calls == program)
-                });
+                let runs = self
+                    .profiles
+                    .get(account)
+                    .is_some_and(|profile| match &profile.kind {
+                        Kind::Program {
+                            script: Some(script),
+                            ..
+                        } => &script.calls == program,
+                        Kind::Foreign { .. } => crosspond == Some(program),
+                        Kind::User | Kind::System(_) | Kind::Program { .. } => false,
+                    });
                 if !runs {
                     return Err(unauthorized(format!(
                         "{program} does not run account {account}"
@@ -426,10 +449,13 @@ impl MockChain {
             renamed: Rc::new(|ctx, from, to| M::renamed(&ctx, from, to)),
         };
         let roster = self.roster.clone();
+        let crosspond = self.roles.get(role::CROSSPOND).cloned();
         if let Some(identity) = self.roles.get(role::IDENTITY) {
             host.borrow_mut().siblings.insert(
                 identity.clone(),
-                Box::new(move |_, request| identity_role(&roster.borrow(), request)),
+                Box::new(move |_, request| {
+                    crate::mock::identity_role_for(&roster.borrow(), crosspond.as_ref(), request)
+                }),
             );
         }
         host.borrow_mut()
@@ -646,6 +672,24 @@ impl MockChain {
         submitted
     }
 
+    pub fn submit_acting<O: BorshSerialize>(
+        &self,
+        program: impl Into<ProgramId>,
+        account: AccountNumber,
+        target: impl Into<ProgramId>,
+        op: &O,
+    ) -> Result<Vec<u8>, Error> {
+        let program = program.into();
+        let env = Env {
+            origin: Origin::Program(program.clone()),
+            sender: self.run_by(&program, account)?,
+            ..self.env(target)
+        };
+        let payload = abi::encode(op);
+        self.run_frame(env, Call::Execute(&payload), Waiter::Nobody, 0)
+            .outcome
+    }
+
     /// [`submit`](MockChain::submit) with the payload's bytes as they are.
     pub fn submit_raw(
         &self,
@@ -665,19 +709,6 @@ impl MockChain {
         };
         let call = Call::Execute(payload.as_ref());
         self.run_frame(env, call, Waiter::Nobody, 0).outcome
-    }
-
-    pub fn submit_foreign<O: BorshSerialize>(
-        &self,
-        foreign: Foreign,
-        program: impl Into<ProgramId>,
-        op: &O,
-    ) -> Result<Vec<u8>, Error> {
-        let crosspond = self.role(role::CROSSPOND)?;
-        let env = self.env(program).from_foreign(crosspond, foreign);
-        let payload = abi::encode(op);
-        self.run_frame(env, Call::Execute(&payload), Waiter::Nobody, 0)
-            .outcome
     }
 
     /// `program`'s answer to `request`, asked by the chain itself (origin
@@ -734,7 +765,7 @@ impl MockChain {
                 }
             }
         } else {
-            self.roster().account(&asked)?
+            (self.roster()).account_for(&asked, self.roles.get(role::CROSSPOND))?
         };
         Ok(account.map(Principal::Account))
     }
@@ -750,24 +781,6 @@ impl MockChain {
         match acting {
             None => own.clone(),
             Some(account) => self.run_by(program, account),
-        }
-    }
-
-    fn foreign_sender(
-        &self,
-        program: &ProgramId,
-        acting: Option<AccountNumber>,
-        foreign: Foreign,
-    ) -> Sender {
-        let bound_to_crosspond = self.roles.get(role::CROSSPOND) == Some(program);
-        match (bound_to_crosspond, acting) {
-            (false, _) => Err(unauthorized(
-                "only the program bound to the crosspond role sends as a foreign user",
-            )),
-            (true, Some(account)) => Err(invalid(format!(
-                "a message sent as a foreign user cannot also act as account {account}"
-            ))),
-            (true, None) => Ok(Some(Principal::Foreign(foreign))),
         }
     }
 
@@ -970,15 +983,12 @@ impl MockChain {
     ) -> Result<(), Error> {
         let as_itself = emitted.iter().any(Emitted::as_its_emitter);
         let emitter = self.own_sender(&env.program, as_itself);
-        for (seq, Emitted { message, foreign }) in emitted.into_iter().enumerate() {
+        for (seq, Emitted { message }) in emitted.into_iter().enumerate() {
             let id = MessageId {
                 program: env.program.clone(),
                 seq: first + seq as u64,
             };
-            let sender = match foreign {
-                Some(foreign) => self.foreign_sender(&env.program, message.acting, foreign),
-                None => self.sender(&env.program, message.acting, &emitter),
-            };
+            let sender = self.sender(&env.program, message.acting, &emitter);
             let ran = match sender {
                 Err(refusal) => Run::finished(Err(refusal)),
                 Ok(sender) => {
@@ -1408,7 +1418,6 @@ mod preparations;
 pub use preparations::OpenPreparation;
 
 #[cfg(test)]
-mod foreign;
 #[cfg(test)]
 mod guarded;
 #[cfg(test)]

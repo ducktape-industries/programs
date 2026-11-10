@@ -2,27 +2,20 @@ use super::*;
 
 fn votes() -> [Op; 5] {
     [
-        Op::Open {
-            network: THERE,
-            name: THERE_NAME.into(),
-            epoch_length: EPOCH_LENGTH,
-            epoch: 0,
-            kind: CertificateKind::Ed25519SimplexFinalize,
-            validators: seat_keys(&[1, 2, 3, 4]),
-        },
+        opening(&[1, 2, 3, 4], Some(THERE_LINK)),
         Op::Repin {
-            network: THERE,
+            link: LINK,
             epoch: 0,
             kind: CertificateKind::Ed25519SimplexFinalize,
             validators: seat_keys(&[5, 6, 7, 8]),
         },
-        Op::Close { network: THERE },
+        Op::Close { link: LINK },
         Op::Port {
             role: PORT.into(),
-            from: vec![THERE],
+            from: vec![LINK],
         },
         Op::Relays {
-            network: THERE,
+            link: LINK,
             relays: vec![Relay {
                 key: vec![5; 32],
                 at: "relay.there:9100".into(),
@@ -33,20 +26,21 @@ fn votes() -> [Op; 5] {
 
 fn send() -> Op {
     Op::Send {
-        to: THERE,
+        to: LINK,
         port: PORT.into(),
         op: abi::encode(&Note::Post("hi".into())),
         deadline: None,
     }
 }
 
-fn send_for(port: &str) -> Op {
+fn send_for(port: &str, account: AccountNumber) -> Op {
     Op::SendFor {
-        to: THERE,
+        to: LINK,
         port: port.into(),
         op: abi::encode(&Note::Post("hi".into())),
         deadline: None,
-        account: ALICE,
+        account,
+        told: None,
     }
 }
 
@@ -99,21 +93,15 @@ fn the_holder_the_vote_names_opens_repins_closes_and_sets_ports_until_the_vote_t
 }
 
 #[test]
-fn send_takes_the_senders_account_and_refuses_a_keyless_or_foreign_sender() {
+fn send_takes_the_senders_account_and_refuses_a_keyless_sender() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
     assert_eq!(
         code_of(submit(&chain, STRANGER, &send())),
         code::UNAUTHORIZED
     );
-    let foreign = Foreign {
-        network: THERE,
-        account: SENDER,
-    };
-    let from_afar = chain.submit_foreign(foreign.into(), PROGRAM, &send());
-    assert_eq!(code_of(from_afar), code::UNAUTHORIZED);
     submit(&chain, USER, &send()).unwrap();
-    let [sent] = &outbound(&chain, THERE, 0)[..] else {
+    let [sent] = &outbound(&chain, LINK, 0)[..] else {
         panic!("one packet is owed");
     };
     assert_eq!((sent.from, sent.via.as_deref()), (ALICE, None));
@@ -124,20 +112,22 @@ fn send_for_comes_only_from_the_program_bound_to_the_ports_role() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
     let board = Origin::Program(BOARD.into());
-    let unbound = chain.submit(board.clone(), PROGRAM, &send_for("forge"));
+    let unbound = chain.submit(board.clone(), PROGRAM, &send_for("forge", ALICE));
     assert_eq!(code_of(unbound), code::UNAUTHORIZED);
     let other = chain.submit(
         Origin::Program(egress::PROGRAM.into()),
         PROGRAM,
-        &send_for(PORT),
+        &send_for(PORT, ALICE),
     );
     assert_eq!(code_of(other), code::UNAUTHORIZED);
     assert_eq!(
-        code_of(submit(&chain, USER, &send_for(PORT))),
+        code_of(submit(&chain, USER, &send_for(PORT, ALICE))),
         code::UNAUTHORIZED
     );
-    chain.submit(board, PROGRAM, &send_for(PORT)).unwrap();
-    let [sent] = &outbound(&chain, THERE, 0)[..] else {
+    chain
+        .submit(board, PROGRAM, &send_for(PORT, ALICE))
+        .unwrap();
+    let [sent] = &outbound(&chain, LINK, 0)[..] else {
         panic!("one packet is owed");
     };
     let fields = (sent.from, sent.via.as_deref(), sent.name.as_str());
@@ -145,10 +135,21 @@ fn send_for_comes_only_from_the_program_bound_to_the_ports_role() {
 }
 
 #[test]
+fn an_account_another_network_issued_sends_over_no_link() {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    let board = Origin::Program(BOARD.into());
+    let afar = abi::role::identity::FOREIGN | 1;
+    let sent = chain.submit(board, PROGRAM, &send_for(PORT, afar));
+    assert_eq!(code_of(sent), code::UNAUTHORIZED);
+    assert!(outbound(&chain, LINK, 0).is_empty());
+}
+
+#[test]
 fn anyone_submits_a_header_or_a_delivery_and_the_checks_decide() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
-    open_port(&chain, PORT, vec![THERE]);
+    open_port(&chain, PORT, vec![LINK]);
     let built = there(vec![Epoch::seated(&[1, 2, 3, 4], vec![post(1)])]);
     header(&chain, &built[0]).unwrap();
     deliver(&chain, 1, built[0].proven.clone()).unwrap();

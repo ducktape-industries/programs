@@ -112,7 +112,6 @@ fn answer(cx: &TestAppContext, room: Room) {
                     .cloned(),
             ),
             Query::Busy { .. } => Reply::Busy(None),
-            Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
             Query::Sealing { channel_ids } => Reply::Sealing(
                 channel_ids
                     .into_iter()

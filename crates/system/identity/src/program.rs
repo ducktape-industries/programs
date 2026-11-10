@@ -5,11 +5,11 @@ use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
-    ACCOUNTS, ANSWERS, MANAGED, OF_PROGRAM, STATUSES, account, add_key, add_reader_key, answers,
-    create, create_agent, generation, hears, index, migrate, needs, of_key, profiles, reader_keys,
-    reads_as, register_program, removal_agreements, remove_key, rename_program, resolve, resource,
-    resume, revoke, revoke_many, runs, set_manager, set_name, set_ownership, set_profile,
-    set_script, set_status, suspend,
+    ACCOUNTS, ANSWERS, MANAGED, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key, add_reader_key,
+    answers, create, create_agent, foreign, foreign_named, generation, hears, index, migrate,
+    needs, of_key, profiles, reader_keys, reads_as, register_program, removal_agreements,
+    remove_key, rename_program, resolve, resource, resume, revoke, revoke_many, runs, set_manager,
+    set_name, set_ownership, set_profile, set_script, set_status, suspend,
 };
 use crate::{Op, Query, Reply};
 
@@ -68,6 +68,11 @@ impl Program for Identity {
                 label,
             } => add_reader_key(ctx, account, scheme, key, label),
             Op::Index { limit } => index(ctx, limit),
+            Op::Foreign {
+                link,
+                account,
+                name,
+            } => foreign(ctx, link, account, name),
         }
     }
 
@@ -119,6 +124,15 @@ impl Program for Identity {
             Query::ReaderKeys { account, page } => {
                 Reply::ReaderKeys(reader_keys(ctx, account, &page)?)
             }
+            Query::OfForeign { link, account } => {
+                Reply::Number(OF_FOREIGN.get(ctx, &(link, account))?)
+            }
+            Query::ForeignNamed {
+                link,
+                name,
+                after,
+                limit,
+            } => foreign_named(ctx, link, name, after, limit)?,
         })
     }
 }

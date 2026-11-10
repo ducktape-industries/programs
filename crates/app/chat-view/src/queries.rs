@@ -46,8 +46,8 @@ pub(crate) async fn roots(
 }
 
 pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
-    let foreigners = host.clone();
-    ::chat::view::roster(move |ask| host.query(ask), move |ask| foreigners.query(ask)).await
+    let links = host.clone();
+    ::chat::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
 }
 
 pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, Error> {
@@ -81,6 +81,33 @@ pub(crate) fn reactors_of(chosen: Vec<chat::ReactedBy>) -> Reactors {
             .insert(chosen.emoji, chosen.by);
     }
     reactors
+}
+
+pub(crate) async fn deliveries(
+    host: Host,
+    channel_id: String,
+    linked: Option<bool>,
+    message_ids: Vec<String>,
+) -> Result<(bool, crate::state::Deliveries), Error> {
+    let linked = match linked {
+        Some(linked) => linked,
+        None => {
+            let peer = ask::Peer {
+                channel_id: channel_id.clone(),
+            };
+            host.query(peer).await?.is_some()
+        }
+    };
+    if !linked {
+        return Ok((false, Default::default()));
+    }
+    let told = host
+        .query(ask::Deliveries {
+            channel_id,
+            message_ids,
+        })
+        .await?;
+    Ok((true, told.into_iter().collect()))
 }
 
 pub(crate) async fn answers(

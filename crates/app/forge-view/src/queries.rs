@@ -172,8 +172,8 @@ pub(crate) async fn conversation(
 
 /// Every account's profile, folded into [`Names`](chat::view::Names).
 pub(crate) async fn roster(host: Host) -> Result<chat::view::Names, Error> {
-    let foreigners = host.clone();
-    chat::view::roster(move |ask| host.query(ask), move |ask| foreigners.query(ask)).await
+    let links = host.clone();
+    chat::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
 }
 
 #[cfg(test)]

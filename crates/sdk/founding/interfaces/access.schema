@@ -55,25 +55,6 @@
       }
     ],
     [
-      "Foreign",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "network",
-                "[u8; 32]"
-              ],
-              [
-                "account",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -537,11 +518,6 @@
               1,
               "Program",
               "Party__Program"
-            ],
-            [
-              2,
-              "Foreign",
-              "Party__Foreign"
             ]
           ]
         }
@@ -554,18 +530,6 @@
           "fields": {
             "unnamed_fields": [
               "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Foreign",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Foreign"
             ]
           }
         }
@@ -1091,19 +1055,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "[u8; 32]",
-      {
-        "sequence": {
-          "elements": "u8",
-          "length_range": {
-            "end": 32,
-            "start": 32
-          },
-          "length_width": 0
         }
       }
     ],

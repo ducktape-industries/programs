@@ -11,8 +11,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{
-    AccountNumber, Block, ChannelRow, Emoji, MemberRow, MsgRow, NetworkId, Notices, Peer,
-    Principal, Reaction, plain_text, tags,
+    AccountNumber, Block, ChannelRow, Emoji, MemberRow, MsgRow, Notices, Peer, Principal, Reaction,
+    plain_text, tags,
 };
 
 type ChannelId = String;
@@ -90,8 +90,9 @@ pub const WATCHING: Set<(AccountNumber, ChannelId)> = Set::new("watching/");
 // a draft's text, a row per piece, folded on read: a growing draft adds a row, never rewrites one
 pub const LEASES: Map<(ChannelId, Option<Seq>), Lease> = Map::new("lease/");
 pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
-pub const PEERS: Map<ChannelId, Peer> = Map::new("peer/");
-pub const FOREIGNERS: Set<(NetworkId, AccountNumber)> = Set::new("foreigner/");
+pub const PEERS: Map<ChannelId, Peer> = Map::new("linked/");
+// what became of each post sent to a linked channel's peer: `(channel, message_id)` → its delivery
+pub const DELIVERIES: Map<(ChannelId, String), crate::PeerDelivery> = Map::new("delivery/");
 pub const WORDS: Set<(String, u64, Seq, ChannelId)> = Set::new("word/");
 pub const ROOM_WORDS: Set<(ChannelId, String, u64, Seq)> = Set::new("room-word/");
 pub const INDEX_BUILT: Item<()> = Item::new("index-built");
@@ -144,6 +145,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     LEASES.table(),
     PLACE_WATCHERS.table(),
     PEERS.table(),
+    DELIVERIES.table(),
     INDEX_BUILT.table(),
     DEVICES.table(),
     DEVICE_COUNTS.table(),

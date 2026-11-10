@@ -3,20 +3,20 @@
 use ::program::{Error, QueryCtx, wrong_state};
 
 use crate::queries::{Relays, link_of};
-use crate::state::{HOME, LINKS, LOWS, OUTBOX, RECEIPTS, RELAYS};
-use crate::{Link, MAX_RELAYS_PAGE, NetworkId, Packet, Receipt, Relay};
+use crate::state::{HOME, LINKS, LOWS, OPENED, OUTBOX, PAIRED, RECEIPTS, RELAYS};
+use crate::{Link, LinkId, MAX_PAGE, NetworkId, Opened, Packet, Receipt, Relay};
 
 pub fn home(ctx: &QueryCtx, program: &str) -> Result<NetworkId, Error> {
     HOME.row_of(ctx, program)?
         .ok_or_else(|| wrong_state("crosspond holds no network id: its init did not run"))
 }
 
-pub fn link(ctx: &QueryCtx, program: &str, network: &NetworkId) -> Result<Option<Link>, Error> {
-    Ok(LINKS.row_of(ctx, program, network)?.map(link_of))
+pub fn link(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Link>, Error> {
+    Ok(LINKS.row_of(ctx, program, &link)?.map(link_of))
 }
 
-pub fn outbound(ctx: &QueryCtx, program: &str, to: &NetworkId) -> Result<Vec<Packet>, Error> {
-    let after = OUTBOX.prefix_of(to).after(OUTBOX.key(&(*to, 0u64)));
+pub fn outbound(ctx: &QueryCtx, program: &str, to: LinkId) -> Result<Vec<Packet>, Error> {
+    let after = OUTBOX.prefix_of(&to).after(OUTBOX.key(&(to, 0u64)));
     Ok(OUTBOX
         .rows_of(ctx, program, after)?
         .into_iter()
@@ -24,8 +24,8 @@ pub fn outbound(ctx: &QueryCtx, program: &str, to: &NetworkId) -> Result<Vec<Pac
         .collect())
 }
 
-pub fn receipts(ctx: &QueryCtx, program: &str, from: &NetworkId) -> Result<Vec<Receipt>, Error> {
-    let after = RECEIPTS.prefix_of(from).after(RECEIPTS.key(&(*from, 0u64)));
+pub fn receipts(ctx: &QueryCtx, program: &str, from: LinkId) -> Result<Vec<Receipt>, Error> {
+    let after = RECEIPTS.prefix_of(&from).after(RECEIPTS.key(&(from, 0u64)));
     Ok(RECEIPTS
         .rows_of(ctx, program, after)?
         .into_iter()
@@ -33,26 +33,50 @@ pub fn receipts(ctx: &QueryCtx, program: &str, from: &NetworkId) -> Result<Vec<R
         .collect())
 }
 
-pub fn relays(ctx: &QueryCtx, program: &str, after: Option<NetworkId>) -> Result<Relays, Error> {
-    let limit = usize::try_from(MAX_RELAYS_PAGE).unwrap_or(usize::MAX);
+pub fn relays(ctx: &QueryCtx, program: &str, after: Option<LinkId>) -> Result<Relays, Error> {
+    let limit = usize::try_from(MAX_PAGE).unwrap_or(usize::MAX);
     let mut range = RELAYS.prefix_of(&());
     if let Some(after) = after {
         range = range.after(RELAYS.key(&after));
     }
-    let mut rows = RELAYS.rows_of(ctx, program, range.limit(u64::from(MAX_RELAYS_PAGE) + 1))?;
+    let mut rows = RELAYS.rows_of(ctx, program, range.limit(u64::from(MAX_PAGE) + 1))?;
     let more = rows.len() > limit;
     rows.truncate(limit);
-    let next = more
-        .then(|| rows.last().map(|(network, _)| *network))
-        .flatten();
+    let next = more.then(|| rows.last().map(|(link, _)| *link)).flatten();
     Ok((rows, next))
 }
 
-pub fn relays_of(ctx: &QueryCtx, program: &str, link: &NetworkId) -> Result<Vec<Relay>, Error> {
-    Ok(RELAYS.row_of(ctx, program, link)?.unwrap_or_default())
+pub fn relays_of(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<Relay>, Error> {
+    Ok(RELAYS.row_of(ctx, program, &link)?.unwrap_or_default())
 }
 
-pub fn low(ctx: &QueryCtx, program: &str, to: &NetworkId) -> Result<Option<u64>, Error> {
-    let newest = LOWS.rows_of(ctx, program, LOWS.prefix_of(to).reverse().limit(1))?;
+pub fn low(ctx: &QueryCtx, program: &str, to: LinkId) -> Result<Option<u64>, Error> {
+    let newest = LOWS.rows_of(ctx, program, LOWS.prefix_of(&to).reverse().limit(1))?;
     Ok(newest.first().map(|(_, n)| *n))
+}
+
+pub fn paired(
+    ctx: &QueryCtx,
+    program: &str,
+    network: NetworkId,
+    peer: LinkId,
+    after: Option<[u8; 32]>,
+) -> Result<(Vec<LinkId>, Option<[u8; 32]>), Error> {
+    let mut scan = PAIRED.prefix_of(&(network, peer));
+    if let Some(after) = after {
+        scan = scan.after(PAIRED.key(&(network, peer, after)));
+    }
+    let page = usize::try_from(MAX_PAGE).unwrap_or(usize::MAX);
+    let mut rows = PAIRED.rows_of(ctx, program, scan.limit(u64::from(MAX_PAGE) + 1))?;
+    let more = rows.len() > page;
+    rows.truncate(page);
+    let next = match more {
+        true => rows.last().map(|((_, _, pinned), _)| *pinned),
+        false => None,
+    };
+    Ok((rows.into_iter().map(|(_, link)| link).collect(), next))
+}
+
+pub fn opened(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Opened>, Error> {
+    OPENED.row_of(ctx, program, &link)
 }

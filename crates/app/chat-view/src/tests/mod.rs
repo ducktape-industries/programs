@@ -304,6 +304,7 @@ pub(crate) fn account(profile: chat::Profile) -> identity::Account {
     }];
     let control = match profile.kind {
         chat::Kind::User => identity::Control::User { keys },
+        chat::Kind::Foreign { link, account } => identity::Control::Foreign { link, account },
         chat::Kind::Program {
             manager,
             category,
@@ -463,7 +464,6 @@ fn rooms_alone(
         }
         // nobody is answering in a room unless a test says so
         Query::Busy { .. } => Ok(Reply::Busy(None)),
-        Query::Foreigners { .. } => Ok(Reply::Foreigners(page(Vec::new()))),
         Query::Emojis { .. } => Ok(Reply::Emojis(page(Vec::new()))),
         Query::Asks { .. } => Ok(Reply::Asks(page(Vec::new()))),
         Query::SavedIn { .. } => Ok(Reply::SavedIn(page(Vec::new()))),
@@ -564,6 +564,7 @@ fn chat_reply(query: Query) -> Reply {
         Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
         Query::Asks { .. } => Reply::Asks(page(Vec::new())),
         Query::Attached { .. } => Reply::Attached(None),
+        Query::Peer { .. } => Reply::Peer(None),
         query => panic!("unexpected chat query: {query:?}"),
     }
 }
@@ -764,10 +765,11 @@ fn a_block_whose_rereads_land_the_same_rows_draws_nothing() {
         "the list, the rows and the roster: {reread}"
     );
     assert_eq!(cx.renders(), renders, "the same rows drew nothing");
+    let named = cx.host().requests::<Ask<Identity>>().len();
     identity.send(block(5, Vec::new()));
     cx.run_until_parked();
     assert!(
-        cx.host().requests::<Ask<::chat::Chat>>().len() > reread,
+        cx.host().requests::<Ask<Identity>>().len() > named,
         "the names re-read"
     );
     assert_eq!(cx.renders(), renders, "the same names drew nothing");

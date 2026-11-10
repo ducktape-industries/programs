@@ -35,6 +35,7 @@ fn a_send_shows_greyed_then_lands_and_a_refusal_is_a_banner() {
                     ..row(3, 7, "on its way")
                 },
             ])),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));
@@ -180,6 +181,7 @@ fn a_greyed_post_keeps_its_place_and_height_when_it_lands() {
                     ..row(3, 7, "on its way")
                 },
             ])),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));
@@ -221,6 +223,7 @@ fn a_post_the_room_shows_before_its_receipt_is_shown_once() {
             Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));
@@ -262,6 +265,7 @@ fn a_window_opened_around_a_hit_settles_a_post_it_serves() {
                     landed(),
                 ]),
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));

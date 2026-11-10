@@ -117,6 +117,7 @@ fn desk_answering(
             Query::Sealing { .. } => Reply::Sealing(sealed.clone()),
             Query::Saved { .. } => Reply::Saved(page(saved.clone())),
             Query::Answered { page, .. } => Reply::Answered(a_page_of(&answers, page.after)),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     });

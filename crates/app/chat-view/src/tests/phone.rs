@@ -1754,10 +1754,7 @@ fn a_page_link_another_network_sends_stays_a_link_on_the_phone_and_ours_draws_th
     let (mut cx, view) = in_general();
     let page = "duck://testnet-0a1b2c3d/files/shared/artifacts/plan.html";
     let theirs = MsgRow {
-        author: Principal::Foreign(chat::Foreign {
-            network: [0x22; 32],
-            account: 7,
-        }),
+        author: Principal::Account(chat::FOREIGN | 7),
         ..parsed_row(2, 7, page)
     };
     rows_are(&mut cx, &view, vec![parsed_row(1, 7, page), theirs]);

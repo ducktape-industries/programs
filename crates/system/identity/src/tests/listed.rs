@@ -19,7 +19,7 @@ const FILTERS: [&str; 3] = [
     "view::account_listed",
 ];
 
-const LOOKUPS: [(&str, &str); 5] = [
+const LOOKUPS: [(&str, &str); 6] = [
     (
         "app/files-view/src/queries.rs",
         "names the owner a file names",
@@ -27,6 +27,10 @@ const LOOKUPS: [(&str, &str); 5] = [
     (
         "app/node-view/src/queries.rs",
         "names the operator a validator names",
+    ),
+    (
+        "app/harness-view/src/accounts.rs",
+        "reads the model gateway's accounts, not the network's",
     ),
     (
         "app/harness-view/src/read.rs",

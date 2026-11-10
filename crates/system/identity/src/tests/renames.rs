@@ -136,14 +136,17 @@ fn migrate_rewrites_scripts_and_parties_by_the_programs_roles_renames() {
 fn every_op_and_query_the_kernel_sends_meets_identitys_own_at_one_tag() {
     use abi::role::identity as role;
     let kernel_sends = |op: &role::Op| match op {
-        role::Op::RegisterProgram { .. } | role::Op::RenameProgram { .. } => {}
+        role::Op::RegisterProgram { .. }
+        | role::Op::RenameProgram { .. }
+        | role::Op::Foreign { .. } => {}
     };
     let kernel_asks = |query: &role::Query| match query {
         role::Query::Account(_)
         | role::Query::OfProgram(_)
         | role::Query::Profile(_)
         | role::Query::Profiles { .. }
-        | role::Query::Runs { .. } => {}
+        | role::Query::Runs { .. }
+        | role::Query::OfForeign { .. } => {}
     };
     let ops = [
         (
@@ -160,6 +163,18 @@ fn every_op_and_query_the_kernel_sends_meets_identitys_own_at_one_tag() {
                 to: "o/p".into(),
             },
             rename("p", "o/p"),
+        ),
+        (
+            role::Op::Foreign {
+                link: 1,
+                account: 18,
+                name: "eddy".into(),
+            },
+            Op::Foreign {
+                link: 1,
+                account: 18,
+                name: "eddy".into(),
+            },
         ),
     ];
     for (sent, own) in ops {
@@ -197,6 +212,16 @@ fn every_op_and_query_the_kernel_sends_meets_identitys_own_at_one_tag() {
             Query::Runs {
                 program: "p".into(),
                 account: 7,
+            },
+        ),
+        (
+            role::Query::OfForeign {
+                link: 1,
+                account: 18,
+            },
+            Query::OfForeign {
+                link: 1,
+                account: 18,
             },
         ),
     ];

@@ -7,7 +7,7 @@ use ::program::{Error, QueryCtx};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::origin::roster;
-use crate::{AccountNumber, Block, Foreign, Mark, Principal, Profile, RoomMention, Span};
+use crate::{AccountNumber, Block, Mark, Principal, Profile, RoomMention, Span};
 
 /// A name typed in a message: one of this network's, or one of a network crosspond links.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,13 +29,6 @@ impl Mention {
         Mention {
             mark: Mark::Mention(Principal::Account(number)),
             text: format!("<@{number}>"),
-        }
-    }
-
-    fn foreign(foreign: Foreign, network: &str) -> Mention {
-        Mention {
-            mark: Mark::Mention(Principal::Foreign(foreign)),
-            text: format!("@{}@{network}", foreign.account),
         }
     }
 
@@ -67,26 +60,22 @@ pub(crate) fn resolve_typed(ctx: &QueryCtx, blocks: Vec<Block>) -> Result<Vec<Bl
         }
     }
     for (network, names) in elsewhere {
-        let Some(id) = crate::linked::network_named(ctx, &network)? else {
+        let Some(link) = crate::linked::link_named(ctx, &network)? else {
             continue;
         };
         for name in names {
             let account = match name.parse::<AccountNumber>() {
-                Ok(number) => Some(number),
-                Err(_) => crate::linked::account_named(ctx, id, &name)?,
+                Ok(number) => crate::linked::issued(ctx, link, number)?,
+                Err(_) => crate::linked::account_named(ctx, link, &name)?,
             };
             let Some(account) = account else {
                 continue;
-            };
-            let foreign = Foreign {
-                network: id,
-                account,
             };
             let typed = Typed::Foreign {
                 name,
                 network: network.clone(),
             };
-            resolved.insert(typed, Mention::foreign(foreign, &network));
+            resolved.insert(typed, Mention::account(account));
         }
     }
     Ok(resolve(blocks, &resolved))
@@ -172,7 +161,7 @@ pub(crate) fn holders(
     let mut holding: BTreeMap<String, Vec<AccountNumber>> = BTreeMap::new();
     for profile in profiles {
         let name = name_key(&profile.name);
-        if wanted.contains(&name) {
+        if wanted.contains(&name) && !crate::is_foreign(profile.number) {
             holding.entry(name).or_default().push(profile.number);
         }
     }

@@ -36,7 +36,7 @@ const LIVE_OPS: [(&str, i64); 30] = [
     ("PrepareLive", 44),
 ];
 
-const LIVE_QUERIES: [(&str, i64); 29] = [
+const LIVE_QUERIES: [(&str, i64); 28] = [
     ("Channels", 0),
     ("Channel", 1),
     ("MessageById", 2),
@@ -64,11 +64,10 @@ const LIVE_QUERIES: [(&str, i64); 29] = [
     ("Seated", 28),
     ("Repliers", 29),
     ("Peer", 30),
-    ("Foreigners", 31),
     ("ReadCounts", 39),
 ];
 
-const LIVE_REPLIES: [(&str, i64); 29] = [
+const LIVE_REPLIES: [(&str, i64); 28] = [
     ("Channels", 0),
     ("Channel", 1),
     ("Message", 2),
@@ -96,7 +95,6 @@ const LIVE_REPLIES: [(&str, i64); 29] = [
     ("Seated", 28),
     ("Repliers", 29),
     ("Peer", 30),
-    ("Foreigners", 31),
     ("ReadCounts", 38),
 ];
 

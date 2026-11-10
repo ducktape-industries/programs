@@ -526,6 +526,10 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) answers: Answers,
     #[serde(skip)]
+    pub(crate) deliveries: Deliveries,
+    #[serde(skip)]
+    pub(crate) linked: Option<bool>,
+    #[serde(skip)]
     pub(crate) seal: Option<crate::sealing::Shared>,
     #[serde(skip)]
     pub(crate) seal_heard: bool,
@@ -602,6 +606,8 @@ pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, Vec<Principal>>>;
 /// Who answered each ask the room shows, by its seq: the first reply each account wrote under it.
 pub(crate) type Answers = BTreeMap<u64, Vec<MsgRow>>;
 
+pub(crate) type Deliveries = BTreeMap<String, chat::PeerDelivery>;
+
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ThreadScroll {
     #[default]
@@ -675,22 +681,15 @@ pub struct ChannelCreate {
 pub struct DmPick {
     pub(crate) query: TextField,
     pub(crate) cursor: Option<u64>,
-    #[serde(default)]
-    pub(crate) cursor_afar: Option<chat::Foreign>,
 }
 
 impl DmPick {
     pub(crate) fn cursor(&self) -> Option<chat::Principal> {
-        let here = self.cursor.map(chat::Principal::Account);
-        here.or(self.cursor_afar.map(chat::Principal::Foreign))
+        self.cursor.map(chat::Principal::Account)
     }
 
     pub(crate) fn point(&mut self, peer: Option<&chat::Principal>) {
         self.cursor = peer.and_then(chat::Principal::account);
-        self.cursor_afar = match peer {
-            Some(chat::Principal::Foreign(foreign)) => Some(*foreign),
-            _ => None,
-        };
     }
 }
 

@@ -203,11 +203,7 @@ pub async fn read(host: Host, shows: Shows) -> Result<Read, Error> {
                     groups.insert(group, found.name);
                 }
             }
-            Party::Account(_)
-            | Party::Group(_)
-            | Party::Program(_)
-            | Party::Foreign(_)
-            | Party::Vote => {}
+            Party::Account(_) | Party::Group(_) | Party::Program(_) | Party::Vote => {}
         }
     }
     let sources = match &policy {
@@ -344,9 +340,7 @@ pub fn named(party: &Party, read: &Read) -> String {
             .get(group)
             .cloned()
             .unwrap_or_else(|| crate::party(party, &read.accounts)),
-        Party::Account(_) | Party::Program(_) | Party::Foreign(_) | Party::Vote => {
-            crate::party(party, &read.accounts)
-        }
+        Party::Account(_) | Party::Program(_) | Party::Vote => crate::party(party, &read.accounts),
     }
 }
 
@@ -356,7 +350,7 @@ pub fn party_link(chain: &str, party: &Party) -> Option<String> {
         Party::Group(group) => {
             ducklink::mint(chain, identity::PROGRAM, &["group", &group.to_string()])
         }
-        Party::Program(_) | Party::Foreign(_) | Party::Vote => None,
+        Party::Program(_) | Party::Vote => None,
     }
 }
 
@@ -489,7 +483,6 @@ fn key_of(party: &Party) -> String {
         Party::Account(number) => format!("account-{number}"),
         Party::Group(group) => format!("group-{group}"),
         Party::Program(program) => format!("program-{program}"),
-        Party::Foreign(foreign) => format!("foreign-{}", ::program::Foreign::from(*foreign)),
         Party::Vote => "vote".to_owned(),
     }
 }

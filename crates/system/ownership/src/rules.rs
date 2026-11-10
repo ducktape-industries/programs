@@ -44,7 +44,7 @@ fn policy_names(policy: &Policy) -> Vec<ProgramId> {
         .chain(listed)
         .filter_map(|party| match party {
             Party::Program(program) => Some(program.clone()),
-            Party::Account(_) | Party::Foreign(_) | Party::Group(_) | Party::Vote => None,
+            Party::Account(_) | Party::Group(_) | Party::Vote => None,
         })
         .collect()
 }
@@ -99,7 +99,6 @@ fn key(party: &Party) -> Vec<u8> {
 fn actor_of(guard: &Guard) -> Party {
     match &guard.sender {
         Some(abi::Principal::Account(number)) => Party::Account(*number),
-        Some(abi::Principal::Foreign(foreign)) => Party::Foreign(*foreign),
         Some(abi::Principal::System) | None => Party::Program(guard.program.clone()),
     }
 }
@@ -225,7 +224,7 @@ pub fn acting_account(ctx: &QueryCtx, actor: &Party) -> Result<Option<AccountNum
     match actor {
         Party::Account(number) => Ok(Some(*number)),
         Party::Program(program) => account_of(ctx, program),
-        Party::Foreign(_) | Party::Group(_) | Party::Vote => Ok(None),
+        Party::Group(_) | Party::Vote => Ok(None),
     }
 }
 
@@ -251,7 +250,7 @@ fn exists(ctx: &QueryCtx, party: &Party) -> Result<bool, Error> {
                 other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
             }
         }
-        Party::Foreign(_) | Party::Vote => Ok(true),
+        Party::Vote => Ok(true),
         Party::Group(group) => Ok(GROUPS.has(ctx, group)),
     }
 }
@@ -620,7 +619,7 @@ fn within(mut range: Range, first: Option<Vec<u8>>, last: Option<Vec<u8>>) -> Ra
 fn followed(renamed: &Renames, party: &Party) -> Party {
     match party {
         Party::Program(program) => Party::Program(renamed.id(program)),
-        Party::Account(_) | Party::Foreign(_) | Party::Group(_) | Party::Vote => party.clone(),
+        Party::Account(_) | Party::Group(_) | Party::Vote => party.clone(),
     }
 }
 
@@ -916,7 +915,7 @@ pub(crate) fn create_group(
 fn manages_groups(manager: &Party) -> Result<(), Error> {
     match manager {
         Party::Account(_) | Party::Group(_) | Party::Vote => Ok(()),
-        Party::Program(_) | Party::Foreign(_) => Err(invalid(format!(
+        Party::Program(_) => Err(invalid(format!(
             "a group's manager is an account, a group or the validators' vote, not {manager}"
         ))),
     }

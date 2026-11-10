@@ -65,7 +65,7 @@ fn well_formed(update: &Update) -> Result<(), Error> {
         Actor::Account(number) => *number != 0,
         Actor::Key(key) => !key.is_empty(),
         Actor::Program(program) => !program.is_empty(),
-        Actor::System | Actor::Foreign(_) => true,
+        Actor::System => true,
     };
     if !actor_named {
         return Err(invalid(

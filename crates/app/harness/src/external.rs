@@ -26,7 +26,7 @@ fn keeper(profile: Profile) -> (Agent, Standing) {
         Kind::Program {
             manager, standing, ..
         } => (manager, standing),
-        Kind::User | Kind::System(_) => (profile.number, Standing::Active),
+        Kind::User | Kind::Foreign { .. } | Kind::System(_) => (profile.number, Standing::Active),
     };
     let agent = Agent {
         number: profile.number,

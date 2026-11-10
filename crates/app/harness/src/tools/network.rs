@@ -38,6 +38,9 @@ fn kind(kind: &Kind) -> Value {
             ))
         }
         Kind::System(program) => json!(format!("system account of program {program}")),
+        Kind::Foreign { link, account } => json!(format!(
+            "a user of another network: account {account} there, over link {link}"
+        )),
     }
 }
 

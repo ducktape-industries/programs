@@ -143,7 +143,6 @@ impl World {
         let world = self.clone();
         host.handle::<Ask<chat::Chat>>(move |query| {
             Ok(match query {
-                Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
                 Query::Asks { .. } => Reply::Asks(page(world.asks.borrow().clone())),
                 Query::Channels { .. } => Reply::Channels(page(world.rooms.borrow().clone())),
                 Query::Channel { channel_id } => {
@@ -268,6 +267,7 @@ impl World {
                         })
                         .collect(),
                 ),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         });

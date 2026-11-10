@@ -1,14 +1,14 @@
-//! What crosspond keeps: this network's id, each link and the links by name, the packets owed to
-//! each linked network with their status and its acks' low-water mark, receipts and settled rows
-//! of packets taken, the ports, each link's relays, the names and aliases heard, and the runs whose
-//! replies settle.
+//! What crosspond keeps: this network's id, each link by its handle and the links by name and by
+//! network, the packets owed over each link with their status and its acks' low-water mark,
+//! receipts and settled rows of packets taken, the ports, each link's relays, the runs whose
+//! replies settle, the ops owed back on acks, what each link opened to, the door and its joins.
 use abi::Refusal;
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
 
 #[cfg(feature = "program")]
 use crate::Settled;
-use crate::{AccountNumber, CertificateKind, Foreign, Holder, NetworkId, Packet, Relay, Status};
+use crate::{CertificateKind, Door, Holder, LinkId, NetworkId, Opened, Packet, Relay, Status};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Trusted {
@@ -24,6 +24,8 @@ pub(crate) struct Accepted {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct LinkRow {
+    pub(crate) network: NetworkId,
+    pub(crate) peer: Option<LinkId>,
     pub(crate) name: String,
     pub(crate) epoch_length: u64,
     pub(crate) kind: CertificateKind,
@@ -40,27 +42,42 @@ pub(crate) type Taken = Option<Result<Vec<u8>, Refusal>>;
 
 #[cfg(feature = "program")]
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub(crate) enum Step {
+    Issuing { port: String, op: Vec<u8> },
+    Running,
+}
+
+#[cfg(feature = "program")]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Parked {
-    pub(crate) key: (NetworkId, u64),
+    pub(crate) key: (LinkId, u64),
     pub(crate) packet: [u8; 32],
+    pub(crate) step: Step,
 }
 
 pub(crate) const HOME: Item<NetworkId> = Item::new("home");
 pub(crate) const HOLDER: Item<Holder> = Item::new("holder");
-pub(crate) const LINKS: Map<NetworkId, LinkRow> = Map::new("link/");
-pub(crate) const LINKED: Set<(String, NetworkId)> = Set::new("linked/");
-pub(crate) const OUTBOX: Map<(NetworkId, u64), Packet> = Map::new("out/");
-pub(crate) const STATUSES: Map<(NetworkId, u64), Status> = Map::new("status/");
-pub(crate) const RECEIPTS: Map<(NetworkId, u64), Taken> = Map::new("receipt/");
 #[cfg(feature = "program")]
-pub(crate) const SETTLED: Map<(NetworkId, u64), Settled> = Map::new("settled/");
-pub(crate) const LOWS: Set<(NetworkId, u64)> = Set::new("low/");
+pub(crate) const NEXT_LINK: Item<LinkId> = Item::new("next-link");
+pub(crate) const LINKS: Map<LinkId, LinkRow> = Map::new("links/");
+pub(crate) const LINKED: Set<(String, LinkId)> = Set::new("by-name/");
+pub(crate) const TO: Set<(NetworkId, LinkId)> = Set::new("by-network/");
+pub(crate) const PAIRED: Map<(NetworkId, LinkId, [u8; 32]), LinkId> = Map::new("paired/");
+pub(crate) const OUTBOX: Map<(LinkId, u64), Packet> = Map::new("out/");
+pub(crate) const STATUSES: Map<(LinkId, u64), Status> = Map::new("statuses/");
+pub(crate) const RECEIPTS: Map<(LinkId, u64), Taken> = Map::new("receipts/");
 #[cfg(feature = "program")]
-pub(crate) const PRUNED: Map<NetworkId, u64> = Map::new("pruned/");
-pub(crate) const PORTS: Map<String, Vec<NetworkId>> = Map::new("port/");
-pub(crate) const RELAYS: Map<NetworkId, Vec<Relay>> = Map::new("relays/");
-pub(crate) const NAMES: Map<(NetworkId, AccountNumber), String> = Map::new("name/");
-pub(crate) const NAMED: Set<(NetworkId, String, AccountNumber)> = Set::new("named/");
-pub(crate) const ALIASES: Map<AccountNumber, Foreign> = Map::new("alias/");
+pub(crate) const SETTLED: Map<(LinkId, u64), Settled> = Map::new("settled/");
+pub(crate) const LOWS: Set<(LinkId, u64)> = Set::new("low/");
 #[cfg(feature = "program")]
-pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("reply/");
+pub(crate) const PRUNED: Map<LinkId, u64> = Map::new("pruned-below/");
+pub(crate) const PORTS: Map<String, Vec<LinkId>> = Map::new("ports/");
+pub(crate) const RELAYS: Map<LinkId, Vec<Relay>> = Map::new("relays/");
+#[cfg(feature = "program")]
+pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("replies/");
+#[cfg(feature = "program")]
+pub(crate) const TOLD: Map<(LinkId, u64), Vec<u8>> = Map::new("tells/");
+pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");
+#[cfg(feature = "program")]
+pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");
+pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");

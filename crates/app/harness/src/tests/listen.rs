@@ -1,5 +1,5 @@
 //! Listening remains explicit, and a listened message starts a turn immediately.
-use ::program::{ExecCtx, Foreign, MockHost, Program, QueryCtx};
+use ::program::{ExecCtx, MockHost, Origin, Program, QueryCtx};
 use abi::role::crosspond as role;
 
 use super::*;
@@ -164,10 +164,7 @@ fn a_listen_pattern_seeds_every_open_room_it_names_as_it_appears() {
     assert_eq!(listened_to(chain, world.agent), ["j-1", "j-3"]);
 }
 
-pub(super) const CHIEF: Foreign = Foreign {
-    network: [0x22; 32],
-    account: 18,
-};
+const LINK: role::LinkId = 1;
 
 pub(super) struct Heard;
 
@@ -183,24 +180,40 @@ impl Program for Heard {
 
     fn query(_: &QueryCtx, query: role::Query) -> Result<role::Reply, Error> {
         Ok(match query {
-            role::Query::Name(foreign) => {
-                role::Reply::Name((foreign == CHIEF.into()).then(|| "chief".to_owned()))
-            }
-            role::Query::Link { network } => {
-                role::Reply::Link((network == CHIEF.network).then(|| role::Link {
-                    name: "there".into(),
-                    epoch_length: 4,
-                    trusted: 0,
-                    header: None,
-                    next_in: 1,
-                    next_out: 1,
-                    refused: None,
-                    closed: false,
-                    validators: Vec::new(),
-                }))
-            }
+            role::Query::Home => role::Reply::Home([0x11; 32]),
+            role::Query::Link { link } => role::Reply::Link((link == LINK).then(|| role::Link {
+                network: [0x22; 32],
+                peer: Some(7),
+                name: "there".into(),
+                epoch_length: 4,
+                trusted: 0,
+                header: None,
+                next_in: 1,
+                next_out: 1,
+                refused: None,
+                closed: false,
+                validators: Vec::new(),
+            })),
             other => return Err(::program::invalid(format!("not asked here: {other:?}"))),
         })
+    }
+}
+
+fn issue(chain: &MockChain, account: u64, name: &str) -> u64 {
+    let op = identity::Op::Foreign {
+        link: LINK,
+        account,
+        name: name.into(),
+    };
+    let crosspond = Origin::Program("crosspond".into());
+    chain.submit(crosspond, identity::PROGRAM, &op).unwrap();
+    let asked = identity::Query::OfForeign {
+        link: LINK,
+        account,
+    };
+    match chain.query(identity::PROGRAM, &asked).unwrap() {
+        identity::Reply::Number(Some(number)) => number,
+        other => panic!("identity answered {other:?}"),
     }
 }
 
@@ -212,10 +225,11 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
     let chain = &world.chain;
     let thread = listening(&world);
     block(chain, 4);
+    let chief = issue(chain, 18, "chief");
     let link = chat::Op::Link {
         channel_id: "general".into(),
         peer: Some(chat::Peer {
-            network: CHIEF.network,
+            link: LINK,
             channel_id: "lobby".into(),
         }),
     };
@@ -229,7 +243,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         },
     };
     chain
-        .submit_foreign(CHIEF, chat::PROGRAM, &from_there)
+        .submit_acting("crosspond", chief, chat::PROGRAM, &from_there)
         .unwrap();
     assert_eq!(
         called(chain).len(),
@@ -244,58 +258,13 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
             thread: None,
         },
     };
-    chain.submit_foreign(CHIEF, chat::PROGRAM, &tagged).unwrap();
-    assert_eq!(called(chain).len(), 1, "the post woke the agent");
-    let heard = format!(
-        "chief@there (18@there) mentioned you in chat channel general, message 3 (reply_to 3 \
-         to answer in its thread):\n<@{}> anyone here?",
-        world.agent
-    );
-    assert!(last_said(chain).ends_with(&heard), "{}", last_said(chain));
-    let authors: Vec<Principal> = (frames(chain, thread).into_iter())
-        .filter_map(|body| match body {
-            Body::Post { author, .. } => Some(author),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(authors.last(), Some(&Principal::Foreign(CHIEF)));
-}
-
-#[test]
-fn a_post_by_a_user_of_another_network_crosspond_has_no_name_for_reads_as_their_number_there() {
-    let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
-    let mut world = world_founded(PROGRAM, roles);
-    world.chain.seat::<Heard>("crosspond");
-    let chain = &world.chain;
-    let thread = listening(&world);
-    block(chain, 4);
-    let link = chat::Op::Link {
-        channel_id: "general".into(),
-        peer: Some(chat::Peer {
-            network: CHIEF.network,
-            channel_id: "lobby".into(),
-        }),
-    };
-    chain.submit(signed(ADA), chat::PROGRAM, &link).unwrap();
-    let unheard = Foreign {
-        network: CHIEF.network,
-        account: 19,
-    };
-    let from_there = chat::Op::FromPeer {
-        channel_id: "general".into(),
-        write: chat::PeerWrite::Post {
-            message_id: "b1".into(),
-            blocks: chat::parse_message(&format!("<@{}> hello from someone", world.agent)),
-            thread: None,
-        },
-    };
     chain
-        .submit_foreign(unheard, chat::PROGRAM, &from_there)
+        .submit_acting("crosspond", chief, chat::PROGRAM, &tagged)
         .unwrap();
     assert_eq!(called(chain).len(), 1, "the post woke the agent");
     let heard = format!(
-        "19@there mentioned you in chat channel general, message 2 (reply_to 2 to answer in \
-         its thread):\n<@{}> hello from someone",
+        "chief@there (account {chief}) mentioned you in chat channel general, message 3 \
+         (reply_to 3 to answer in its thread):\n<@{}> anyone here?",
         world.agent
     );
     assert!(last_said(chain).ends_with(&heard), "{}", last_said(chain));
@@ -305,7 +274,7 @@ fn a_post_by_a_user_of_another_network_crosspond_has_no_name_for_reads_as_their_
             _ => None,
         })
         .collect();
-    assert_eq!(authors.last(), Some(&Principal::Foreign(unheard)));
+    assert_eq!(authors.last(), Some(&Principal::Account(chief)));
 }
 
 #[test]

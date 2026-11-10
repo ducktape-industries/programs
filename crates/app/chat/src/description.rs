@@ -54,15 +54,10 @@ pub fn describe(op: &Op) -> Description {
             };
         }
         Op::CreateForeignDm { counterpart, name } => {
-            let with = format!(
-                "account {} of network {}",
-                counterpart.account,
-                hex(&counterpart.network)
-            );
             return Description {
                 title: "Open a DM with a user of another network".into(),
                 fields: vec![
-                    field("with", Value::text(with)),
+                    field("with", Value::Account(*counterpart)),
                     field("name", Value::text(name)),
                 ],
             };
@@ -419,7 +414,7 @@ pub fn describe(op: &Op) -> Description {
                 "Link channel",
                 channel_id,
                 vec![
-                    field("network", Value::text(hex(&peer.network))),
+                    field("link", Value::text(peer.link.to_string())),
                     field("peer", Value::text(format!("#{}", peer.channel_id))),
                 ],
             ),
@@ -505,6 +500,21 @@ pub fn describe(op: &Op) -> Description {
             let (title, fields) = from_peer(write);
             (title, channel_id, fields)
         }
+        Op::Delivered {
+            channel_id,
+            message_id,
+            delivery,
+        } => {
+            let became = match &delivery.result {
+                Ok(_) => "delivered",
+                Err(_) => "not delivered",
+            };
+            let fields = vec![
+                field("message", Value::text(message_id)),
+                field("to the peer", Value::text(became)),
+            ];
+            ("Tell what became of a post", channel_id, fields)
+        }
     };
     let mut all = channel_description_fields(channel);
     all.extend(fields);
@@ -585,7 +595,6 @@ fn principal_description(principal: &Principal) -> Value {
     match principal {
         Principal::Account(number) => Value::Account(*number),
         Principal::Root => Value::text("system"),
-        Principal::Foreign(_) => Value::text(crate::view::unnamed(principal)),
     }
 }
 

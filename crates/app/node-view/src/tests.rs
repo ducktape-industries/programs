@@ -149,6 +149,10 @@ fn account_of(profile: &identity::Profile, keys: &[(Vec<u8>, u64)]) -> identity:
         identity::Kind::System(program) => identity::Control::System {
             program: program.clone(),
         },
+        identity::Kind::Foreign { link, account } => identity::Control::Foreign {
+            link: *link,
+            account: *account,
+        },
     };
     identity::Account {
         number: profile.number,

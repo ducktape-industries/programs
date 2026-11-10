@@ -255,18 +255,6 @@ fn release_diff(files: u64, lines: u64) -> Reply {
 
 const FORGE: u64 = 900;
 
-fn no_foreigners() -> chat::PageResponse<chat::ForeignName> {
-    chat::PageResponse {
-        height: 1,
-        items: Vec::new(),
-        next: None,
-    }
-}
-
-fn roster_answer(_: chat::Query) -> chat::Reply {
-    chat::Reply::Foreigners(no_foreigners())
-}
-
 fn accounts() -> Vec<identity::Account> {
     let row = |number, name: &str, control| identity::Account {
         number,
@@ -369,7 +357,6 @@ fn bridge_answer(query: forge_chat::Query) -> forge_chat::Reply {
 /// Chat's answers: the roster, and each change channel's rows.
 fn chat_answer(query: chat::Query) -> chat::Reply {
     match query {
-        chat::Query::Foreigners { .. } => chat::Reply::Foreigners(no_foreigners()),
         chat::Query::Roots { channel_id, .. } => chat::Reply::Roots(PageResponse {
             height: 1,
             items: match channel_id.as_str() {
@@ -709,6 +696,7 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
     assert!(cx.has_text("Reading it now"), "{:?}", cx.texts());
 
     cx.host().never::<ProgramQuery<::chat::Chat>>();
+    cx.host().never::<ProgramQuery<Identity>>();
     props.send(seat(b"another", Some(2)));
     let mut conversation = None;
     for _ in 0..50 {
@@ -997,8 +985,6 @@ fn a_refused_read_keeps_its_reason_and_offers_one_retry() {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Ask>(|_| Err(refusal("refused-object-not-held")));
-    cx.host()
-        .handle::<ProgramQuery<::chat::Chat>>(|query| Ok(roster_answer(query)));
     cx.host()
         .handle::<ProgramQuery<Identity>>(|_| Ok(roster_accounts()));
     cx.open::<Forge>();
@@ -2900,22 +2886,13 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
         c.heads.chat.send(block(103, vec![root_key("general")]))
     });
     assert!(chat.is_empty(), "{chat:?}");
-    let names = costed
-        .cx
-        .host()
-        .requests::<ProgramQuery<::chat::Chat>>()
-        .len();
+    let names = costed.cx.host().requests::<ProgramQuery<Identity>>().len();
     let identity = costs(&mut costed, "Readme tab, one Changes<identity> item", |c| {
         c.heads.identity.send(block(104, Vec::new()))
     });
     assert!(identity.is_empty(), "{identity:?}");
     assert!(
-        costed
-            .cx
-            .host()
-            .requests::<ProgramQuery<::chat::Chat>>()
-            .len()
-            > names,
+        costed.cx.host().requests::<ProgramQuery<Identity>>().len() > names,
         "the names re-read"
     );
     let all = costs(&mut costed, "Readme tab, a reopened link (None)", |c| {

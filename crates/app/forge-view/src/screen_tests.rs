@@ -1,6 +1,6 @@
 //! The node-less screen export for the design canvas: each desktop and phone screen of the plan,
 //! light and dark, for the app's renderer (`FORGE_SCREEN_EXPORT=<dir>`).
-use super::{booted, change_screen, opened, refusal, roster_answer};
+use super::{booted, change_screen, opened, refusal};
 use crate::Forge;
 use crate::api::Ask;
 use crate::state::ChangeTab;
@@ -249,8 +249,6 @@ fn screen(state: &str) -> TestAppContext {
             let mut cx = TestAppContext::new();
             cx.host()
                 .handle::<Ask>(|_| Err(refusal("refused-not-found")));
-            cx.host()
-                .handle::<Query<::chat::Chat>>(|query| Ok(roster_answer(query)));
             cx.host()
                 .handle::<Query<identity::Identity>>(|_| Ok(super::roster_accounts()));
             cx.open::<Forge>();

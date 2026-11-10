@@ -243,3 +243,27 @@ pub(crate) fn reader_keys() -> Query {
 pub(crate) fn index() -> Op {
     Op::Index { limit: 500 }
 }
+
+pub(crate) fn foreign() -> Op {
+    Op::Foreign {
+        link: 1,
+        account: 18,
+        name: "eddy".into(),
+    }
+}
+
+pub(crate) fn of_foreign() -> Query {
+    Query::OfForeign {
+        link: 1,
+        account: 18,
+    }
+}
+
+pub(crate) fn foreign_named() -> Query {
+    Query::ForeignNamed {
+        link: 1,
+        name: "eddy".into(),
+        after: None,
+        limit: 8,
+    }
+}

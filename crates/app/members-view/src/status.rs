@@ -228,7 +228,6 @@ fn setter(status: &identity::Status, rows: &[crate::Row]) -> String {
         .map(|party| match party {
             identity::Party::Account(number) => crate::name_or_number(rows, *number),
             identity::Party::Program(program) => program.clone(),
-            identity::Party::Foreign(foreign) => format!("{}", ::program::Foreign::from(*foreign)),
         })
         .collect();
     let names = if parties.is_empty() {

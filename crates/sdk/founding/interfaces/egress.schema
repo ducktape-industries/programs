@@ -334,25 +334,6 @@
       }
     ],
     [
-      "Foreign",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "network",
-                "[u8; 32]"
-              ],
-              [
-                "account",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Head",
       {
         "struct": {
@@ -1098,11 +1079,6 @@
               "Party__Program"
             ],
             [
-              2,
-              "Foreign",
-              "Party__Foreign"
-            ],
-            [
               3,
               "Group",
               "Party__Group"
@@ -1123,18 +1099,6 @@
           "fields": {
             "unnamed_fields": [
               "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Foreign",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Foreign"
             ]
           }
         }

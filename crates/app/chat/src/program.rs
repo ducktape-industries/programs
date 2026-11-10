@@ -47,7 +47,6 @@ impl Program for Chat {
         let sender = ctx.sender()?;
         crate::linked::admitted(ctx, &sender, &op)?;
         crate::sealed::admitted(ctx, &op)?;
-        crate::linked::heard(ctx, &sender);
         match op {
             Op::CreateChannel {
                 channel_id,
@@ -174,6 +173,11 @@ impl Program for Chat {
             Op::FromPeer { channel_id, write } => {
                 crate::linked::from_peer(ctx, &sender, channel_id, write)
             }
+            Op::Delivered {
+                channel_id,
+                message_id,
+                delivery,
+            } => crate::linked::delivered(ctx, channel_id, message_id, delivery),
             Op::PublishDeviceKey { key, sig } => crate::sealed::publish(ctx, key, sig),
             Op::RetireDeviceKey { key } => crate::sealed::retire(ctx, key),
             Op::Seal { channel_id, wraps } => crate::sealed::seal(ctx, &sender, &channel_id, wraps),
@@ -483,10 +487,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Repliers(replied), vec![])
         }
         Query::Peer { channel_id } => (Reply::Peer(crate::linked::peer(ctx, &channel_id)?), vec![]),
-        Query::Foreigners { page } => (
-            Reply::Foreigners(crate::linked::foreigners(ctx, &page)?),
-            vec![],
-        ),
+        Query::Deliveries {
+            channel_id,
+            message_ids,
+        } => {
+            reader.room(ctx, &channel_id)?;
+            let told = crate::linked::deliveries(ctx, &channel_id, message_ids)?;
+            (Reply::Deliveries(told), vec![])
+        }
         Query::DeviceKeys { accounts } => (
             Reply::DeviceKeys(crate::sealed::device_keys(ctx, &accounts)?),
             vec![],

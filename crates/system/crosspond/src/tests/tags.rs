@@ -2,7 +2,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 11] = [
+const LIVE_OPS: [(&str, i64); 14] = [
     ("Open", 0),
     ("Repin", 1),
     ("Close", 2),
@@ -14,9 +14,29 @@ const LIVE_OPS: [(&str, i64); 11] = [
     ("Hold", 10),
     ("Acked", 11),
     ("Relays", 12),
+    ("Join", 13),
+    ("Door", 14),
+    ("Confirm", 15),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];
+
+const LIVE_QUERIES: [(&str, i64); 12] = [
+    ("Link", 0),
+    ("Outbound", 1),
+    ("Receipts", 2),
+    ("Status", 3),
+    ("Ports", 4),
+    ("Home", 7),
+    ("Linked", 8),
+    ("Holder", 9),
+    ("Relays", 11),
+    ("Low", 12),
+    ("Door", 13),
+    ("To", 14),
+];
+
+const RETIRED_QUERIES: [i64; 3] = [5, 6, 10];
 
 fn tags_of(declaration: &str) -> Vec<(String, i64)> {
     let schema = ::program::schema::interface::<crate::Crosspond>();
@@ -29,22 +49,31 @@ fn tags_of(declaration: &str) -> Vec<(String, i64)> {
         .collect()
 }
 
+fn live(tags: &[(&str, i64)]) -> Vec<(String, i64)> {
+    tags.iter()
+        .map(|(name, tag)| ((*name).to_owned(), *tag))
+        .collect()
+}
+
 #[test]
 fn each_op_keeps_its_tag_and_tags_6_and_8_name_none() {
     let tags = tags_of("Op");
-    let live: Vec<(String, i64)> = LIVE_OPS
-        .iter()
-        .map(|(name, tag)| ((*name).to_owned(), *tag))
-        .collect();
-    assert_eq!(tags, live);
+    assert_eq!(tags, live(&LIVE_OPS));
     assert!(tags.iter().all(|(_, tag)| !RETIRED_OPS.contains(tag)));
+}
+
+#[test]
+fn each_query_keeps_its_tag_and_the_retired_name_queries_name_none() {
+    let tags = tags_of("Query");
+    assert_eq!(tags, live(&LIVE_QUERIES));
+    assert!(tags.iter().all(|(_, tag)| !RETIRED_QUERIES.contains(tag)));
 }
 
 #[test]
 fn bytes_at_tag_8_decode_as_no_op_and_tag_9_is_deliver_proven() {
     let retired = [
         [8u8].as_slice(),
-        &THERE,
+        &LINK.to_le_bytes(),
         &1u64.to_le_bytes(),
         &1u64.to_le_bytes(),
         &0u32.to_le_bytes(),
@@ -52,7 +81,7 @@ fn bytes_at_tag_8_decode_as_no_op_and_tag_9_is_deliver_proven() {
     .concat();
     assert!(abi::decode::<Op>(&retired).is_err());
     let proven = Op::DeliverProven {
-        from: THERE,
+        link: LINK,
         height: 1,
         header: None,
         low: None,

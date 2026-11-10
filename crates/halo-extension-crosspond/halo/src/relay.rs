@@ -1,33 +1,32 @@
-//! The near end: on each head, for every linked network with relays named, what this network owes
-//! it, proven under the newest close and carried to one of its relays, and then the acks it is
-//! owed.
-use abi::NetworkId;
+//! The near end: on each head, for every link with relays named, what this network owes the other
+//! end, proven under the newest close and carried to one of its relays, and then the acks it is
+//! owed; a link opened without a peer asks the other end for the links that paired with it, and
+//! confirms each, of which only the one that pinned this network's own keys takes.
 use abi::prove::{Asked, Found, Prove};
 use abi::role::crosspond::{
-    Acked, Header, Link, Op, Packet, Proven, ProvenAck, ProvenLow, Relay, Settled, commitment_key,
-    low_key, max_packet, settled_key,
+    Acked, Header, Link, LinkId, Op, Packet, Proven, ProvenAck, ProvenLow, Relay, Settled,
+    commitment_key, low_key, max_packet, settled_key,
 };
 use crosspond::placed;
 use program::{Ctx, Error};
 
 use crate::hosted;
-use crate::wire::{Ask, Stream, Told};
+use crate::wire::{Ask, Meta, Paired, Stream, Told};
 
-struct Proof {
-    height: u64,
-    header: Header,
-    found: Vec<Found>,
+pub(crate) struct Proof {
+    pub(crate) height: u64,
+    pub(crate) header: Header,
+    pub(crate) found: Vec<Found>,
 }
 
 pub(crate) async fn every_link(ctx: &Ctx) -> Result<(), Error> {
     let crosspond = hosted::crosspond(ctx)?;
-    let home = placed::home(ctx, &crosspond)?;
     let mut ran = Vec::new();
     let mut after = None;
     loop {
         let (links, next) = placed::relays(ctx, &crosspond, after)?;
         for (link, relays) in links {
-            ran.push(relay(ctx, &home, &link, &relays).await);
+            ran.push(relay(ctx, link, &relays).await);
         }
         let Some(next) = next else {
             return ran.into_iter().collect();
@@ -36,44 +35,93 @@ pub(crate) async fn every_link(ctx: &Ctx) -> Result<(), Error> {
     }
 }
 
-async fn relay(
-    ctx: &Ctx,
-    home: &NetworkId,
-    link: &NetworkId,
-    relays: &[Relay],
-) -> Result<(), Error> {
+async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
+    let ours = our_link(ctx, link)?;
+    let Some(peer) = ours.peer else {
+        return confirm(ctx, link, &ours, relays).await;
+    };
     let owed = outbound(ctx, link)?;
     let answered = answered(ctx, link)?;
     let idle = owed.is_empty() && answered.is_empty();
     if idle {
         return Ok(());
     }
-    let ours = our_link(ctx, link)?;
-    let mut there = reach(ctx, home, relays).await?;
+    let mut there = reach(ctx, &Meta::Link(peer), relays).await?;
     let theirs = match there.ask(ctx, &Ask::Link).await? {
         Told::Link(Some(row)) => row,
         Told::Link(None) => {
-            return Err(program::wrong_state(
-                "the linked network keeps no link to this one",
-            ));
+            return Err(program::wrong_state(format!(
+                "the other network keeps no link {peer}"
+            )));
         }
         _ => return Err(program::wrong_state("the relay answered Link with another")),
     };
+    match theirs.peer {
+        None => return hosted::finish(ctx, there.id).await,
+        Some(paired) if paired != link => {
+            return Err(program::wrong_state(format!(
+                "the other network's link {peer} pairs with link {paired}, not {link}"
+            )));
+        }
+        Some(_) => {}
+    }
     let unsent = unsent(owed, theirs.next_in);
     if !unsent.is_empty() {
-        deliver(ctx, &mut there, home, link, &ours, &theirs, unsent).await?;
+        deliver(ctx, &mut there, link, peer, &ours, &theirs, unsent).await?;
     }
     if !answered.is_empty() {
-        ack(ctx, &mut there, home, link, &ours, &theirs, answered).await?;
+        ack(ctx, &mut there, link, peer, &ours, &theirs, answered).await?;
     }
     hosted::finish(ctx, there.id).await
+}
+
+async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Result<(), Error> {
+    if ours.closed {
+        return Ok(());
+    }
+    let network = placed::home(ctx, &hosted::crosspond(ctx)?)?;
+    let pairing = Meta::Pairing {
+        network,
+        peer: link,
+    };
+    let mut there = reach(ctx, &pairing, relays).await?;
+    let mut after = None;
+    loop {
+        let (paired, next) = match there.ask(ctx, &Ask::Opened { after }).await? {
+            Told::Opened { paired, next } => (paired, next),
+            _ => {
+                hosted::finish(ctx, there.id).await?;
+                return Err(program::wrong_state(
+                    "the relay answered Opened with another",
+                ));
+            }
+        };
+        for Paired {
+            link: peer,
+            header,
+            proof,
+        } in paired
+        {
+            let confirm = Op::Confirm {
+                link,
+                peer,
+                header,
+                opened: proof,
+            };
+            let _ = hosted::submit(ctx, &confirm).await;
+        }
+        match next {
+            Some(next) => after = Some(next),
+            None => return hosted::finish(ctx, there.id).await,
+        }
+    }
 }
 
 async fn deliver(
     ctx: &Ctx,
     there: &mut Stream,
-    home: &NetworkId,
-    link: &NetworkId,
+    link: LinkId,
+    peer: LinkId,
     ours: &Link,
     theirs: &Link,
     unsent: Vec<Packet>,
@@ -100,7 +148,7 @@ async fn deliver(
     }
     let header = carried(theirs, proof.height, proof.header);
     let deliver = |packets: Vec<Proven>| Op::DeliverProven {
-        from: *home,
+        link: peer,
         height: proof.height,
         header: header.clone(),
         low: proven_low.clone(),
@@ -113,8 +161,8 @@ async fn deliver(
 async fn ack(
     ctx: &Ctx,
     there: &mut Stream,
-    home: &NetworkId,
-    link: &NetworkId,
+    link: LinkId,
+    peer: LinkId,
     ours: &Link,
     theirs: &Link,
     answered: Vec<u64>,
@@ -145,7 +193,7 @@ async fn ack(
     }
     let header = carried(theirs, proof.height, proof.header);
     let acked = |acks: Vec<ProvenAck>| Op::Acked {
-        from: *home,
+        link: peer,
         acked: Acked {
             height: proof.height,
             header: header.clone(),
@@ -163,10 +211,11 @@ async fn land(ctx: &Ctx, there: &mut Stream, op: Op) -> Result<(), Error> {
     }
 }
 
-async fn reach(ctx: &Ctx, home: &NetworkId, relays: &[Relay]) -> Result<Stream, Error> {
+async fn reach(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Stream, Error> {
+    let meta = abi::encode(meta);
     let mut unreached = Vec::new();
     for relay in relays {
-        match hosted::open(ctx, &relay.key, &relay.at, home).await {
+        match hosted::open(ctx, &relay.key, &relay.at, &meta).await {
             Ok(stream) => return Ok(Stream::new(stream)),
             Err(error) => unreached.push(format!("{}: {}", relay.at, error.message)),
         }
@@ -177,7 +226,7 @@ async fn reach(ctx: &Ctx, home: &NetworkId, relays: &[Relay]) -> Result<Stream, 
     )))
 }
 
-async fn prove(ctx: &Ctx, rows: Vec<Asked>) -> Result<Proof, Error> {
+pub(crate) async fn prove(ctx: &Ctx, rows: Vec<Asked>) -> Result<Proof, Error> {
     let program = hosted::crosspond(ctx)?;
     let asked = Prove {
         program: program.clone(),
@@ -289,20 +338,20 @@ where
     }
 }
 
-pub(crate) fn relays_of(ctx: &Ctx, link: &NetworkId) -> Result<Vec<Relay>, Error> {
+pub(crate) fn relays_of(ctx: &Ctx, link: LinkId) -> Result<Vec<Relay>, Error> {
     placed::relays_of(ctx, &hosted::crosspond(ctx)?, link)
 }
 
-fn our_link(ctx: &Ctx, link: &NetworkId) -> Result<Link, Error> {
+fn our_link(ctx: &Ctx, link: LinkId) -> Result<Link, Error> {
     placed::link(ctx, &hosted::crosspond(ctx)?, link)?
-        .ok_or_else(|| program::wrong_state("a relay names a network not linked"))
+        .ok_or_else(|| program::wrong_state(format!("relays name link {link}, which is no link")))
 }
 
-fn outbound(ctx: &Ctx, link: &NetworkId) -> Result<Vec<Packet>, Error> {
+fn outbound(ctx: &Ctx, link: LinkId) -> Result<Vec<Packet>, Error> {
     placed::outbound(ctx, &hosted::crosspond(ctx)?, link)
 }
 
-fn answered(ctx: &Ctx, link: &NetworkId) -> Result<Vec<u64>, Error> {
+fn answered(ctx: &Ctx, link: LinkId) -> Result<Vec<u64>, Error> {
     let receipts = placed::receipts(ctx, &hosted::crosspond(ctx)?, link)?;
     Ok(receipts
         .into_iter()
@@ -311,6 +360,6 @@ fn answered(ctx: &Ctx, link: &NetworkId) -> Result<Vec<u64>, Error> {
         .collect())
 }
 
-fn low(ctx: &Ctx, link: &NetworkId) -> Result<Option<u64>, Error> {
+fn low(ctx: &Ctx, link: LinkId) -> Result<Option<u64>, Error> {
     placed::low(ctx, &hosted::crosspond(ctx)?, link)
 }

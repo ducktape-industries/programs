@@ -13,6 +13,14 @@ pub(crate) const DELETE: &str = "Delete";
 pub(crate) const DISMISS: &str = "Dismiss";
 pub(crate) const RESTORE: &str = "Restore";
 pub(crate) const EDITED: &str = "edited";
+
+pub(crate) fn delivery(delivery: &chat::PeerDelivery) -> String {
+    match delivery {
+        chat::PeerDelivery::Owed => "on its way to the other network".into(),
+        chat::PeerDelivery::Delivered => "delivered".into(),
+        chat::PeerDelivery::Refused(refusal) => format!("not delivered: {}", refusal.sentence),
+    }
+}
 pub(crate) const NAME: &str = "Name";
 pub(crate) const RENAME: &str = "Rename";
 pub(crate) const ANSWER_ON_NOTICE: &str = "Answer…";

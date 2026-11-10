@@ -688,6 +688,7 @@ pub fn badge(
             ..
         } => Some(format!("Agent · managed by {}", name_of(*manager))),
         Kind::System(program) => Some(format!("Program · {program}")),
+        Kind::Foreign { link, .. } => Some(format!("Linked network · link {link}")),
     }
 }
 
@@ -702,7 +703,7 @@ pub fn runs(kind: &abi::role::identity::Kind) -> Option<String> {
             Some(script) => script.calls.clone(),
             None => "external".into(),
         }),
-        Kind::User | Kind::System(_) => None,
+        Kind::User | Kind::System(_) | Kind::Foreign { .. } => None,
     }
 }
 
@@ -734,6 +735,7 @@ pub fn note(kind: &abi::role::identity::Kind) -> Option<&'static str> {
         } => Some("revoked"),
         Kind::User
         | Kind::System(_)
+        | Kind::Foreign { .. }
         | Kind::Program {
             standing: Standing::Active,
             ..

@@ -71,58 +71,6 @@ pub type AccountNumber = abi::role::identity::AccountNumber;
 
 pub type NetworkId = abi::NetworkId;
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(deny_unknown_fields)
-)]
-pub struct Foreign {
-    pub network: NetworkId,
-    pub account: AccountNumber,
-}
-
-impl core::fmt::Display for Foreign {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(
-            f,
-            "account {} of network {}",
-            self.account,
-            abi::hex(&self.network)
-        )
-    }
-}
-
-impl From<abi::Foreign> for Foreign {
-    fn from(f: abi::Foreign) -> Self {
-        Foreign {
-            network: f.network,
-            account: f.account,
-        }
-    }
-}
-
-impl From<Foreign> for abi::Foreign {
-    fn from(f: Foreign) -> Self {
-        abi::Foreign {
-            network: f.network,
-            account: f.account,
-        }
-    }
-}
-
 /// There is no default principal: "nobody" is `Option<Principal>::None`,
 /// never the most trusted variant.
 #[derive(
@@ -147,7 +95,6 @@ pub enum Principal {
     Account(AccountNumber),
     /// genesis and system-internal writes.
     Root,
-    Foreign(Foreign),
 }
 
 impl Principal {
@@ -155,7 +102,7 @@ impl Principal {
     pub fn account(&self) -> Option<AccountNumber> {
         match self {
             Principal::Account(account) => Some(*account),
-            Principal::Root | Principal::Foreign(_) => None,
+            Principal::Root => None,
         }
     }
 
@@ -179,7 +126,6 @@ impl From<abi::Principal> for Principal {
         match p {
             abi::Principal::Account(number) => Principal::Account(number),
             abi::Principal::System => Principal::Root,
-            abi::Principal::Foreign(foreign) => Principal::Foreign(foreign.into()),
         }
     }
 }
@@ -189,7 +135,6 @@ impl From<Principal> for abi::Principal {
         match p {
             Principal::Account(number) => abi::Principal::Account(number),
             Principal::Root => abi::Principal::System,
-            Principal::Foreign(foreign) => abi::Principal::Foreign(foreign.into()),
         }
     }
 }
@@ -464,10 +409,7 @@ mod tests {
             Origin::Program("b".into()),
             Origin::Root,
         ];
-        let foreign = Principal::Foreign(Foreign {
-            network: [5; 32],
-            account: 18,
-        });
+        let foreign = Principal::Account(abi::role::identity::FOREIGN | 18);
         let senders = [
             Some(Principal::Account(4)),
             Some(Principal::Root),

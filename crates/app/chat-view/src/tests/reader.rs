@@ -190,6 +190,7 @@ fn a_peers_name_gained_later_replaces_its_numeric_fallback() {
                 Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                Query::Peer { .. } => Reply::Peer(None),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -256,6 +257,7 @@ fn the_roster_is_read_past_its_first_page() {
             Query::Channels { .. } => Reply::Channels(page(Vec::new())),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+            Query::Peer { .. } => Reply::Peer(None),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));

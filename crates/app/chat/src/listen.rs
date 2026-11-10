@@ -108,7 +108,7 @@ fn manager(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<AccountNumbe
     match ctx.query::<role::Query, role::Reply>(identity, &asked)? {
         role::Reply::Profile(profile) => Ok(profile.and_then(|profile| match profile.kind {
             role::Kind::Program { manager, .. } => Some(manager),
-            role::Kind::User | role::Kind::System(_) => None,
+            role::Kind::User | role::Kind::System(_) | role::Kind::Foreign { .. } => None,
         })),
         other => Err(unexpected_reply(identity, "Profile", &other)),
     }

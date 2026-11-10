@@ -15,9 +15,7 @@ use abi::{
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::{
-    AccountNumber, Env, Error, Foreign, FrameId, MessageId, Principal, ProgramId, Range, Ticket,
-};
+use crate::{AccountNumber, Env, Error, FrameId, MessageId, Principal, ProgramId, Range, Ticket};
 
 pub(crate) struct Frame {
     env: RefCell<Rc<Env>>,
@@ -367,21 +365,6 @@ impl ExecCtx {
             Principal::Root => Err(crate::unauthorized(
                 "only an account does this, not the chain",
             )),
-            Principal::Foreign(foreign) => Err(crate::unauthorized(format!(
-                "only an account of this network does this, not {foreign}"
-            ))),
-        }
-    }
-
-    /// The account this write acts as where accounts are numbers, as live
-    /// room grants name them: [`sender_account`](ExecCtx::sender_account),
-    /// or for a user of a linked network the alias it acts as here
-    /// ([`abi::Foreign::alias`]), the account its carried live sessions act
-    /// as. A program that admits such users to its rooms asks this.
-    pub fn live_account(&self) -> Result<AccountNumber, Error> {
-        match self.sender()? {
-            Principal::Foreign(foreign) => Ok(abi::Foreign::from(foreign).alias()),
-            Principal::Account(_) | Principal::Root => self.sender_account(),
         }
     }
 
@@ -534,38 +517,6 @@ impl ExecCtx {
             reply: reply == Reply::Wanted,
             acting: Some(account),
         })
-    }
-
-    pub fn emit_foreign<T: BorshSerialize>(
-        &self,
-        foreign: Foreign,
-        target: impl Into<ProgramId>,
-        op: &T,
-        reply: Reply,
-    ) -> MessageId {
-        self.emit_raw_foreign(foreign, target, abi::encode(op), reply)
-    }
-
-    pub fn emit_raw_foreign(
-        &self,
-        foreign: Foreign,
-        target: impl Into<ProgramId>,
-        payload: impl Into<Vec<u8>>,
-        reply: Reply,
-    ) -> MessageId {
-        let message = Message {
-            target: target.into(),
-            payload: payload.into(),
-            reply: reply == Reply::Wanted,
-            acting: None,
-        };
-        match self.host(HostOp::EmitForeign {
-            message,
-            foreign: foreign.into(),
-        }) {
-            HostReply::Item(item) => item.into(),
-            other => protocol("item", other),
-        }
     }
 
     fn send(&self, message: Message) -> MessageId {

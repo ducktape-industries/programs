@@ -148,6 +148,7 @@ impl Program for Ident {
                     format!("{program} does not run {account}"),
                 ));
             }
+            Asked::OfForeign { .. } => Answer::Account(None),
             Asked::Profile(_) => Answer::Profile(None),
             Asked::Profiles { .. } => Answer::Profiles {
                 profiles: Vec::new(),
@@ -532,14 +533,14 @@ fn the_roster_answers_programs_as_the_identity_role_does() {
     assert_eq!(
         chain
             .roster()
-            .account(&Asked::OfProgram("b".into()))
+            .account_for(&Asked::OfProgram("b".into()), None)
             .unwrap(),
         Some(101)
     );
     assert_eq!(
         chain
             .roster()
-            .account(&Asked::OfProgram("zed".into()))
+            .account_for(&Asked::OfProgram("zed".into()), None)
             .unwrap(),
         None
     );

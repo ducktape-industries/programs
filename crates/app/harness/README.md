@@ -317,11 +317,11 @@ the agent's own posts: whom the message before it tagged, else that message's au
 when the same author writes again, whom that one answered. An agent's untagged message wakes
 no one, and a reaction only ends a message wait; neither is delivered otherwise. A wake
 continues the agent's one current thread,
-whoever wrote it (a user of a linked network too, named `name@network`) and wherever
+whoever wrote it (a user of a linked network too, named `name@link (account N)`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place,
 and the model answers each where it came from), when identity says the agent hears its
 author (`identity::Query::Hears`: its manager always, anyone else as its `Answers`
-allows; a user of a linked network as its `Answers` allows `Party::Foreign` of them).
+allows, a user of a linked network included, being an account identity issued them).
 A direct message from an author it doesn't hear reaches none of the agent's conversations:
 its canonical conversation gets a notice naming who wrote and where, and the message's
 text goes to the agent's manager in harness's manager report (`Report`, booked for the next

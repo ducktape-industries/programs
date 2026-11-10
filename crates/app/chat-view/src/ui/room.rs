@@ -529,11 +529,10 @@ fn hit_list(
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
     let names = chat.names.ready();
     let room = match chat::is_direct(&row.channel_id) {
-        true => chat
-            .my_account()
-            .and_then(|me| crate::names::direct_peer_of(me, &row.channel_id))
-            .zip(names)
-            .map(|(peer, names)| names.member(&peer)),
+        true => names.zip(chat.my_account()).and_then(|(names, me)| {
+            let peer = crate::names::direct_peer_of(names, me, &row.channel_id)?;
+            Some(names.member(&peer))
+        }),
         false => chat
             .info(&row.channel_id)
             .map(|info| format!("#{}", info.channel.name)),
@@ -628,13 +627,7 @@ pub fn write_gate(
         let unlock = cx.listener(|_, _: &ClickEvent, _window, cx| {
             cx.host().notify::<HostShow>(Place::Account);
         });
-        notice = notice.child(button(
-            unlock_id,
-            words::UNLOCK,
-            ladder,
-            theme,
-            unlock,
-        ));
+        notice = notice.child(button(unlock_id, words::UNLOCK, ladder, theme, unlock));
     }
     notice.into_any_element()
 }

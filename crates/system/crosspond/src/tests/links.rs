@@ -1,48 +1,80 @@
 use super::*;
 
-#[test]
-fn open_pins_the_trusted_set_and_refuses_a_known_id() {
-    let chain = chain();
-    open(&chain, &[1, 2, 3, 4]);
-    let link = link_of(&chain, THERE).expect("the link is open");
-    let expected = Link {
+fn trusted_link(validators: &[u64], trusted: u64, next: (u64, u64), closed: bool) -> Link {
+    Link {
+        network: THERE,
+        peer: Some(THERE_LINK),
         name: THERE_NAME.into(),
         epoch_length: EPOCH_LENGTH,
-        trusted: 0,
+        trusted,
         header: None,
-        next_in: 1,
-        next_out: 1,
+        next_in: next.0,
+        next_out: next.1,
         refused: None,
-        closed: false,
+        closed,
         validators: {
-            let mut keys = seat_keys(&[1, 2, 3, 4]);
+            let mut keys = seat_keys(validators);
             keys.sort();
             keys
         },
-    };
-    assert_eq!(link, expected);
-    let again = Op::Open {
+    }
+}
+
+#[test]
+fn open_pins_the_trusted_set_and_answers_a_new_handle_each_time() {
+    let chain = chain();
+    assert_eq!(open(&chain, &[1, 2, 3, 4]), LINK);
+    let expected = trusted_link(&[1, 2, 3, 4], 0, (1, 1), false);
+    assert_eq!(link_of(&chain, LINK), Some(expected.clone()));
+    let unpaired = vote(&chain, &opening(&[9], None)).unwrap();
+    let second: LinkId = abi::decode(&unpaired).unwrap();
+    assert_eq!(second, LINK + 1);
+    assert_eq!(link_of(&chain, second).and_then(|link| link.peer), None);
+    assert_eq!(link_of(&chain, LINK), Some(expected));
+}
+
+#[test]
+fn open_pins_its_opened_row_for_the_other_end_to_prove() {
+    let chain = chain();
+    let link = open(&chain, &[1, 2, 3, 4]);
+    let row = raw(&chain, &opened_key(link)).expect("the link pins its opened row");
+    let opened: Opened = abi::decode(&row).unwrap();
+    let mut keys = seat_keys(&[1, 2, 3, 4]);
+    keys.sort();
+    let pinned = Opened {
         network: THERE,
-        name: "a copy".into(),
-        epoch_length: EPOCH_LENGTH,
-        epoch: 3,
-        kind: CertificateKind::Ed25519SimplexFinalize,
-        validators: seat_keys(&[9]),
+        peer: Some(THERE_LINK),
+        validators: sha256(&abi::encode(&keys)),
     };
+    assert_eq!(opened, pinned);
+    vote(&chain, &Op::Close { link }).unwrap();
+    assert_eq!(raw(&chain, &opened_key(link)), None);
+}
+
+#[test]
+fn a_peer_link_pairs_once_under_the_keys_it_pins() {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    let again = opening(&[1, 2, 3, 4], Some(THERE_LINK));
     assert_eq!(code_of(vote(&chain, &again)), code::ALREADY_EXISTS);
-    assert_eq!(link_of(&chain, THERE), Some(expected));
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    assert_eq!(code_of(vote(&chain, &again)), code::ALREADY_EXISTS);
+    vote(&chain, &opening(&[9], Some(THERE_LINK))).unwrap();
+    let elsewhere = open_op(
+        ELSEWHERE,
+        THERE_NAME,
+        EPOCH_LENGTH,
+        seat_keys(&[9]),
+        Some(THERE_LINK),
+    );
+    vote(&chain, &elsewhere).unwrap();
 }
 
 #[test]
 fn open_refuses_a_set_that_cannot_be_followed() {
     let chain = chain();
-    let open = |epoch_length: u64, validators: Vec<Vec<u8>>| Op::Open {
-        network: THERE,
-        name: THERE_NAME.into(),
-        epoch_length,
-        epoch: 0,
-        kind: CertificateKind::Ed25519SimplexFinalize,
-        validators,
+    let open = |epoch_length: u64, validators: Vec<Vec<u8>>| {
+        open_op(THERE, THERE_NAME, epoch_length, validators, None)
     };
     let doubled = [seat_keys(&[1]), seat_keys(&[1])].concat();
     for refused in [
@@ -52,36 +84,37 @@ fn open_refuses_a_set_that_cannot_be_followed() {
     ] {
         assert_eq!(code_of(vote(&chain, &refused)), code::INVALID_INPUT);
     }
-    assert_eq!(link_of(&chain, THERE), None);
+    assert_eq!(link_of(&chain, LINK), None);
 }
 
 #[test]
-fn repin_and_close_name_a_linked_network() {
+fn repin_and_close_name_a_link() {
     let chain = chain();
     let repin = Op::Repin {
-        network: THERE,
+        link: LINK,
         epoch: 2,
         kind: CertificateKind::Ed25519SimplexFinalize,
         validators: seat_keys(&[5]),
     };
     assert_eq!(code_of(vote(&chain, &repin)), code::NOT_FOUND);
-    let close = Op::Close { network: THERE };
+    let close = Op::Close { link: LINK };
     assert_eq!(code_of(vote(&chain, &close)), code::NOT_FOUND);
     open(&chain, &[1, 2, 3, 4]);
     vote(&chain, &repin).unwrap();
-    assert_eq!(link_of(&chain, THERE).map(|link| link.trusted), Some(2));
+    assert_eq!(link_of(&chain, LINK).map(|link| link.trusted), Some(2));
 }
 
 #[test]
-fn a_closed_link_takes_no_send_header_or_delivery() {
+fn a_closed_link_takes_no_send_header_or_delivery_and_stays_closed() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);
-    open_port(&chain, PORT, vec![THERE]);
+    open_port(&chain, PORT, vec![LINK]);
     let built = there(vec![Epoch::seated(&[1, 2, 3, 4], vec![post(1)])]);
-    vote(&chain, &Op::Close { network: THERE }).unwrap();
-    assert_eq!(link_of(&chain, THERE).map(|link| link.closed), Some(true));
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    let closed = trusted_link(&[1, 2, 3, 4], 0, (1, 1), true);
+    assert_eq!(link_of(&chain, LINK), Some(closed));
     let send = Op::Send {
-        to: THERE,
+        to: LINK,
         port: PORT.into(),
         op: Vec::new(),
         deadline: None,
@@ -90,19 +123,35 @@ fn a_closed_link_takes_no_send_header_or_delivery() {
     assert_eq!(code_of(header(&chain, &built[0])), code::WRONG_STATE);
     let delivered = deliver(&chain, 1, built[0].proven.clone());
     assert_eq!(code_of(delivered), code::WRONG_STATE);
+    assert!(posts(&chain).is_empty());
 }
 
 #[test]
-fn a_port_lists_the_networks_it_takes_and_an_empty_list_closes_it() {
+fn a_packet_taken_before_a_close_runs_on_no_later_link() {
     let chain = chain();
-    open_port(&chain, PORT, vec![THERE, ELSEWHERE, THERE]);
+    open(&chain, &[1, 2, 3, 4]);
+    open_port(&chain, PORT, vec![LINK]);
+    let built = there(vec![Epoch::seated(&[1, 2, 3, 4], vec![post(1)])]);
+    header(&chain, &built[0]).unwrap();
+    deliver(&chain, 1, built[0].proven.clone()).unwrap();
+    assert_eq!(posts(&chain).len(), 1);
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    let replayed = vote(&chain, &opening(&[1, 2, 3, 4], Some(THERE_LINK)));
+    assert_eq!(code_of(replayed), code::ALREADY_EXISTS);
+    assert_eq!(posts(&chain).len(), 1);
+}
+
+#[test]
+fn a_port_lists_the_links_it_takes_and_an_empty_list_closes_it() {
+    let chain = chain();
+    open_port(&chain, PORT, vec![LINK, LINK + 1, LINK]);
     let ports = |chain: &MockChain| {
         ask(chain, &Query::Ports, |reply| match reply {
             Reply::Ports(ports) => Some(ports),
             _ => None,
         })
     };
-    let listed = BTreeMap::from([(PORT.to_owned(), vec![THERE, ELSEWHERE])]);
+    let listed = BTreeMap::from([(PORT.to_owned(), vec![LINK, LINK + 1])]);
     assert_eq!(ports(&chain), listed);
     open_port(&chain, PORT, Vec::new());
     assert!(ports(&chain).is_empty());
@@ -110,9 +159,9 @@ fn a_port_lists_the_networks_it_takes_and_an_empty_list_closes_it() {
 
 fn relays_page(
     chain: &MockChain,
-    after: Option<NetworkId>,
+    after: Option<LinkId>,
     limit: u32,
-) -> (Vec<(NetworkId, Vec<Relay>)>, Option<NetworkId>) {
+) -> (Vec<(LinkId, Vec<Relay>)>, Option<LinkId>) {
     let asked = Query::Relays {
         after,
         limit: Some(limit),
@@ -131,47 +180,41 @@ fn relay(seed: u8, at: &str) -> Relay {
 }
 
 #[test]
-fn a_links_relays_are_kept_sorted_once_each_paged_by_network_and_an_empty_list_removes_them() {
+fn a_links_relays_are_kept_sorted_once_each_paged_by_link_and_an_empty_list_removes_them() {
     let chain = chain();
+    let first = open(&chain, &[1]);
+    let second: LinkId = abi::decode(&vote(&chain, &opening(&[2], None)).unwrap()).unwrap();
     let named = Op::Relays {
-        network: THERE,
+        link: first,
         relays: vec![relay(9, "b:1"), relay(2, "a:1"), relay(9, "c:1")],
     };
     vote(&chain, &named).unwrap();
-    let elsewhere = Op::Relays {
-        network: ELSEWHERE,
+    let other = Op::Relays {
+        link: second,
         relays: vec![relay(4, "d:1")],
     };
-    vote(&chain, &elsewhere).unwrap();
-    let mut networks = [THERE, ELSEWHERE];
-    networks.sort();
-    let (first, next) = relays_page(&chain, None, 1);
-    assert_eq!(first.len(), 1);
-    assert_eq!(first[0].0, networks[0]);
-    assert_eq!(next, Some(networks[0]));
+    vote(&chain, &other).unwrap();
+    let (page, next) = relays_page(&chain, None, 1);
+    assert_eq!(page, vec![(first, vec![relay(2, "a:1"), relay(9, "b:1")])]);
+    assert_eq!(next, Some(first));
     let (rest, _) = relays_page(&chain, next, 1);
-    assert_eq!(rest[0].0, networks[1]);
-    let (all, _) = relays_page(&chain, None, 8);
-    let there = all
-        .iter()
-        .find(|(network, _)| *network == THERE)
-        .map(|(_, relays)| relays.clone());
-    assert_eq!(there, Some(vec![relay(2, "a:1"), relay(9, "b:1")]));
+    assert_eq!(rest, vec![(second, vec![relay(4, "d:1")])]);
     let cleared = Op::Relays {
-        network: THERE,
+        link: first,
         relays: Vec::new(),
     };
     vote(&chain, &cleared).unwrap();
     let (left, _) = relays_page(&chain, None, 8);
     assert_eq!(
-        left.iter().map(|(network, _)| *network).collect::<Vec<_>>(),
-        vec![ELSEWHERE]
+        left.iter().map(|(link, _)| *link).collect::<Vec<_>>(),
+        vec![second]
     );
 }
 
 #[test]
 fn a_relay_without_a_node_key_or_an_address_is_refused() {
     let chain = chain();
+    open(&chain, &[1]);
     for relays in [
         vec![Relay {
             key: vec![1; 31],
@@ -179,18 +222,35 @@ fn a_relay_without_a_node_key_or_an_address_is_refused() {
         }],
         vec![relay(1, "")],
     ] {
-        let named = Op::Relays {
-            network: THERE,
-            relays,
-        };
+        let named = Op::Relays { link: LINK, relays };
         assert_eq!(code_of(vote(&chain, &named)), code::INVALID_INPUT);
     }
 }
 
-fn linked(chain: &MockChain, name: &str) -> Vec<NetworkId> {
-    let asked = Query::Linked { name: name.into() };
+fn linked(chain: &MockChain, name: &str) -> Vec<LinkId> {
+    let asked = Query::Linked {
+        name: name.into(),
+        after: None,
+        limit: None,
+    };
     ask(chain, &asked, |reply| match reply {
-        Reply::Linked(networks) => Some(networks),
+        Reply::Linked { links, .. } => Some(links),
+        _ => None,
+    })
+}
+
+fn to(
+    chain: &MockChain,
+    network: NetworkId,
+    after: Option<LinkId>,
+) -> (Vec<LinkId>, Option<LinkId>) {
+    let asked = Query::To {
+        network,
+        after,
+        limit: Some(1),
+    };
+    ask(chain, &asked, |reply| match reply {
+        Reply::Linked { links, next } => Some((links, next)),
         _ => None,
     })
 }
@@ -205,151 +265,24 @@ fn home_is_this_networks_id_and_linked_names_every_link_opened_under_a_name() {
     assert_eq!(home, HERE);
     assert!(linked(&chain, THERE_NAME).is_empty());
     open(&chain, &[1]);
-    let namesake = Op::Open {
-        network: ELSEWHERE,
-        name: THERE_NAME.into(),
-        epoch_length: EPOCH_LENGTH,
-        epoch: 0,
-        kind: CertificateKind::Ed25519SimplexFinalize,
-        validators: seat_keys(&[2]),
-    };
+    let namesake = open_op(ELSEWHERE, THERE_NAME, EPOCH_LENGTH, seat_keys(&[2]), None);
     vote(&chain, &namesake).unwrap();
-    assert_eq!(linked(&chain, THERE_NAME), [THERE, ELSEWHERE]);
+    assert_eq!(linked(&chain, THERE_NAME), [LINK, LINK + 1]);
     assert!(linked(&chain, "ther").is_empty());
-    vote(&chain, &Op::Close { network: THERE }).unwrap();
-    assert_eq!(linked(&chain, THERE_NAME), [THERE, ELSEWHERE]);
+    vote(&chain, &Op::Close { link: LINK }).unwrap();
+    assert_eq!(linked(&chain, THERE_NAME), [LINK, LINK + 1]);
 }
 
 #[test]
-fn a_closed_link_opens_again_from_fresh_trust_and_keeps_its_sequence_numbers() {
-    let chain = chain();
-    open(&chain, &[1, 2, 3, 4]);
-    open_port(&chain, PORT, vec![THERE]);
-    let built = there(vec![
-        Epoch::seated(&[1, 2, 3, 4], vec![post(1)]),
-        Epoch::seated(&[5, 6, 7], vec![post(1), post(2)]),
-    ]);
-    header(&chain, &built[0]).unwrap();
-    deliver(&chain, 1, built[0].proven.clone()).unwrap();
-    let first = settled_row(&chain, THERE, 1).expect("packet 1 is settled");
-    let send = Op::Send {
-        to: THERE,
-        port: PORT.into(),
-        op: Vec::new(),
-        deadline: None,
-    };
-    let sent =
-        |chain: &MockChain| abi::decode::<u64>(&submit(chain, USER, &send).unwrap()).unwrap();
-    assert_eq!(sent(&chain), 1);
-    vote(&chain, &Op::Close { network: THERE }).unwrap();
-    let reopen = Op::Open {
-        network: THERE,
-        name: THERE_NAME.into(),
-        epoch_length: EPOCH_LENGTH,
-        epoch: 1,
-        kind: CertificateKind::Ed25519SimplexFinalize,
-        validators: seat_keys(&[5, 6, 7]),
-    };
-    vote(&chain, &reopen).unwrap();
-    let expected = Link {
-        name: THERE_NAME.into(),
-        epoch_length: EPOCH_LENGTH,
-        trusted: 1,
-        header: None,
-        next_in: 2,
-        next_out: 2,
-        refused: None,
-        closed: false,
-        validators: {
-            let mut keys = seat_keys(&[5, 6, 7]);
-            keys.sort();
-            keys
-        },
-    };
-    assert_eq!(link_of(&chain, THERE), Some(expected));
-    assert_eq!(code_of(vote(&chain, &reopen)), code::ALREADY_EXISTS);
-    assert_eq!(
-        outbound(&chain, THERE, 0).len(),
-        1,
-        "the packet owed stays owed"
-    );
-    assert_eq!(
-        receipts(&chain, THERE, 0).len(),
-        1,
-        "the receipt taken stays"
-    );
-    header(&chain, &built[1]).unwrap();
-    deliver(&chain, 2, built[1].proven.clone()).unwrap();
-    assert_eq!(posts(&chain).len(), 2, "packet 1 runs once, packet 2 once");
-    assert_eq!(
-        settled_row(&chain, THERE, 1),
-        Some(first),
-        "packet 1 is settled once"
-    );
-    assert!(settled_row(&chain, THERE, 2).is_some());
-    assert_eq!(link_of(&chain, THERE).map(|link| link.next_in), Some(3));
-    assert_eq!(sent(&chain), 2, "no sequence number is used twice");
-}
-
-#[test]
-fn a_packet_taken_before_a_close_is_never_run_again_after_the_link_opens_again() {
-    let chain = chain();
-    open(&chain, &[1, 2, 3, 4]);
-    open_port(&chain, PORT, vec![THERE]);
-    let acked_below_three = Epoch {
-        lows: vec![(HERE, 3)],
-        ..Epoch::seated(&[1, 2, 3, 4], vec![post(1), post(2)])
-    };
-    let built = there(vec![
-        acked_below_three,
-        Epoch::seated(&[1, 2, 3, 4], vec![post(1), post(2)]),
-    ]);
-    header(&chain, &built[0]).unwrap();
-    deliver(&chain, 1, built[0].proven.clone()).unwrap();
-    deliver_low(&chain, 1, built[0].lows.first().cloned(), Vec::new()).unwrap();
-    assert!(
-        receipts(&chain, THERE, 0).is_empty(),
-        "both are acked and pruned"
-    );
-    assert_eq!(settled_row(&chain, THERE, 1), None);
-    vote(&chain, &Op::Close { network: THERE }).unwrap();
-    let reopen = Op::Open {
-        network: THERE,
-        name: THERE_NAME.into(),
-        epoch_length: EPOCH_LENGTH,
-        epoch: 1,
-        kind: CertificateKind::Ed25519SimplexFinalize,
-        validators: seat_keys(&[1, 2, 3, 4]),
-    };
-    vote(&chain, &reopen).unwrap();
-    header(&chain, &built[1]).unwrap();
-    let replayed = deliver(&chain, 2, built[1].proven.clone());
-    assert_eq!(code_of(replayed), code::DUPLICATE);
-    assert_eq!(
-        settled_row(&chain, THERE, 1),
-        None,
-        "seq 1 is never settled again"
-    );
-    let old_frame = deliver(&chain, 1, built[0].proven.clone());
-    assert_eq!(code_of(old_frame), code::STALE);
-    assert_eq!(posts(&chain).len(), 2);
-    assert_eq!(link_of(&chain, THERE).map(|link| link.next_in), Some(3));
-}
-
-#[test]
-fn a_link_opened_again_under_a_new_name_is_linked_under_that_name_alone() {
+fn to_pages_the_links_to_one_network() {
     let chain = chain();
     open(&chain, &[1]);
-    vote(&chain, &Op::Close { network: THERE }).unwrap();
-    let renamed = Op::Open {
-        network: THERE,
-        name: "renamed".into(),
-        epoch_length: EPOCH_LENGTH,
-        epoch: 0,
-        kind: CertificateKind::Ed25519SimplexFinalize,
-        validators: seat_keys(&[1]),
-    };
-    vote(&chain, &renamed).unwrap();
-    assert!(linked(&chain, THERE_NAME).is_empty());
-    assert_eq!(linked(&chain, "renamed"), [THERE]);
+    let elsewhere = open_op(ELSEWHERE, THERE_NAME, EPOCH_LENGTH, seat_keys(&[2]), None);
+    vote(&chain, &elsewhere).unwrap();
+    vote(&chain, &opening(&[3], None)).unwrap();
+    let (first, next) = to(&chain, THERE, None);
+    assert_eq!((first, next), (vec![LINK], Some(LINK)));
+    let (rest, _) = to(&chain, THERE, next);
+    assert_eq!(rest, vec![LINK + 2]);
+    assert_eq!(to(&chain, ELSEWHERE, None).0, vec![LINK + 1]);
 }

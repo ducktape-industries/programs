@@ -36,7 +36,7 @@ fn accounts(
         accounts.extend([a, b]);
         return Ok(accounts);
     }
-    if let Some((account, _)) = foreign_dm_peers(channel_id) {
+    if let Some((account, _, _)) = foreign_dm_peers(channel_id) {
         accounts.insert(account);
         return Ok(accounts);
     }

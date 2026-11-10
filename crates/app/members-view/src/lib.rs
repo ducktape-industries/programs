@@ -183,7 +183,7 @@ impl Group {
 
     fn of(kind: &identity::Kind) -> Group {
         match kind {
-            identity::Kind::User => Group::People,
+            identity::Kind::User | identity::Kind::Foreign { .. } => Group::People,
             identity::Kind::Program {
                 category: identity::Category::Agent,
                 ..
@@ -248,7 +248,9 @@ impl Row {
     fn standing(&self) -> Option<identity::Standing> {
         match self.kind {
             identity::Kind::Program { standing, .. } => Some(standing),
-            identity::Kind::User | identity::Kind::System(_) => None,
+            identity::Kind::User | identity::Kind::System(_) | identity::Kind::Foreign { .. } => {
+                None
+            }
         }
     }
 
@@ -257,7 +259,7 @@ impl Row {
     /// once), else `Program · chat`.
     fn kind_word(&self) -> String {
         match &self.kind {
-            identity::Kind::User => words::USER.into(),
+            identity::Kind::User | identity::Kind::Foreign { .. } => words::USER.into(),
             kind @ identity::Kind::Program { .. } => match design::runs(kind) {
                 Some(runs) => format!("{} · {runs}", words::AGENT),
                 None => words::AGENT.into(),
@@ -759,7 +761,9 @@ async fn roster(host: Host) -> Result<Vec<Row>, Error> {
         .await?;
     Ok(accounts
         .iter()
-        .filter(|account| identity::view::account_listed(account))
+        .filter(|account| {
+            identity::view::account_listed(account) && identity::view::listed(&account.kind())
+        })
         .map(|account| row(account, &members))
         .collect())
 }

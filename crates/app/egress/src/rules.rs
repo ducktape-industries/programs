@@ -164,7 +164,6 @@ fn listed(owner: ownership::Party) -> Option<Party> {
     match owner {
         ownership::Party::Account(number) => Some(Party::Account(number)),
         ownership::Party::Program(program) => Some(Party::Program(program)),
-        ownership::Party::Foreign(foreign) => Some(Party::Foreign(foreign)),
         ownership::Party::Group(_) | ownership::Party::Vote => None,
     }
 }

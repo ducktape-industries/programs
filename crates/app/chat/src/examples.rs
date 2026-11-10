@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::message::Status;
 use crate::{
-    Block, Foreign, Mark, Notice, Notices, Op, PageRequest, Peer, PeerMessage, PeerWrite,
+    Block, FOREIGN, Mark, Notice, Notices, Op, PageRequest, Peer, PeerMessage, PeerWrite,
     PostPolicy, Principal, Query, Span,
 };
 use crate::{DeviceWrap, EpochWrap};
@@ -50,10 +50,7 @@ pub(crate) fn dm() -> Op {
 
 pub(crate) fn foreign_dm() -> Op {
     Op::CreateForeignDm {
-        counterpart: Foreign {
-            network: [0x22; 32],
-            account: 22,
-        },
+        counterpart: FOREIGN | 1,
         name: "chief@sealpond".into(),
     }
 }
@@ -550,7 +547,7 @@ pub(crate) fn link() -> Op {
     Op::Link {
         channel_id: room(),
         peer: Some(Peer {
-            network: [0x22; 32],
+            link: 1,
             channel_id: room(),
         }),
     }
@@ -569,10 +566,6 @@ pub(crate) fn from_peer() -> Op {
 
 pub(crate) fn peer() -> Query {
     Query::Peer { channel_id: room() }
-}
-
-pub(crate) fn foreigners() -> Query {
-    Query::Foreigners { page: twenty() }
 }
 
 fn device() -> [u8; 32] {
@@ -824,5 +817,24 @@ pub(crate) fn link_preview() -> Query {
     Query::LinkPreview {
         path: vec!["general".into(), "42".into()],
         lines: 3,
+    }
+}
+
+pub(crate) fn delivered() -> Op {
+    Op::Delivered {
+        channel_id: room(),
+        message_id: "hello-1".into(),
+        delivery: ::abi::role::crosspond::Delivery {
+            to: 1,
+            seq: 1,
+            result: Ok(Vec::new()),
+        },
+    }
+}
+
+pub(crate) fn deliveries() -> Query {
+    Query::Deliveries {
+        channel_id: room(),
+        message_ids: vec!["hello-1".into()],
     }
 }

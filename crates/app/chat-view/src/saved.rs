@@ -46,6 +46,14 @@ impl Chat {
         .detach();
     }
 
+    pub(crate) fn delivery_of(
+        &self,
+        message: &crate::message::ChatMessage,
+    ) -> Option<&chat::PeerDelivery> {
+        let room = self.room.as_ref().filter(|_| !message.deleted)?;
+        room.deliveries.get(&message.id)
+    }
+
     pub(crate) fn is_saved(&self, seq: u64) -> bool {
         (self.room.as_ref()).is_some_and(|room| room.saved.contains(&seq))
     }

@@ -2,12 +2,11 @@
 //! what it hears from whom it answers, routed to the conversation bound to its chat thread or
 //! channel, else the canonical one.
 use ::program::{
-    BlobId, Ctx, Error, ExecCtx, Foreign, Party, Principal, ProgramId, QueryCtx, code, not_found,
-    unauthorized, unexpected_reply, wrong_state,
+    BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, code, not_found, unauthorized,
+    unexpected_reply, wrong_state,
 };
 use abi::role::identity::{AccountNumber, Category, Kind, Profile, Standing};
 use attribution::{Actor, Change, Kind as Changed, Reason, Source};
-use chat::ForeignName;
 
 use crate::config::Pin;
 use crate::conversations::{binding, conversation, current, route};
@@ -286,7 +285,6 @@ fn answers(ctx: &QueryCtx, agent: &Agent, actor: &Principal) -> Result<bool, Err
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     let from = match actor {
         Principal::Account(from) => *from,
-        Principal::Foreign(foreign) => return answers_foreign(ctx, &role, agent, *foreign),
         Principal::Root => return Ok(false),
     };
     let asked = identity::Query::Hears {
@@ -297,24 +295,6 @@ fn answers(ctx: &QueryCtx, agent: &Agent, actor: &Principal) -> Result<bool, Err
         identity::Reply::Hears(hears) => Ok(hears),
         other => Err(unexpected_reply(&role, "Hears", &other)),
     }
-}
-
-fn answers_foreign(
-    ctx: &QueryCtx,
-    identity: &ProgramId,
-    agent: &Agent,
-    foreign: Foreign,
-) -> Result<bool, Error> {
-    let asked = identity::Query::Answers {
-        account: agent.number,
-    };
-    let answers = match ctx.query::<identity::Query, identity::Reply>(identity, &asked)? {
-        identity::Reply::Answers(answers) => answers,
-        other => return Err(unexpected_reply(identity, "Answers", &other)),
-    };
-    let manager = Party::Account(agent.manager);
-    let sender = [Party::Foreign(foreign.into())];
-    Ok(answers.is_some_and(|answers| answers.allows(Some(&manager), &sender)))
 }
 
 pub(crate) fn thread(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
@@ -499,50 +479,35 @@ struct Designation {
     room: Option<String>,
 }
 
-pub(crate) fn foreign_handle(ctx: &QueryCtx, foreign: Foreign) -> String {
-    let unheard = |named: ForeignName| {
-        ForeignName {
-            name: None,
-            ..named
-        }
-        .handle()
-    };
-    match chat::foreign_name(ctx, foreign) {
-        Ok(named) if named.name.is_some() => {
-            format!("{} ({})", named.handle(), unheard(named.clone()))
-        }
-        Ok(named) => unheard(named),
-        Err(_) => unheard(ForeignName {
-            foreign,
-            name: None,
-            network: None,
-        }),
+pub(crate) fn account_words(ctx: &QueryCtx, number: AccountNumber) -> String {
+    match chat::foreign_handle(ctx, number) {
+        Ok(Some(handle)) => format!("{handle} (account {number})"),
+        Ok(None) | Err(_) => format!("account {number}"),
     }
 }
 
 pub(crate) fn sender_words(ctx: &ExecCtx) -> String {
     match &ctx.env().sender {
-        Some(Principal::Account(number)) => format!("account {number}"),
-        Some(Principal::Foreign(foreign)) => foreign_handle(ctx, *foreign),
+        Some(Principal::Account(number)) => account_words(ctx, *number),
         Some(Principal::Root) | None => "the network".to_owned(),
     }
 }
 
 fn name_of(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
+        Principal::Account(number) if chat::is_foreign(*number) => account_words(ctx, *number),
         Principal::Account(number) => match profile(ctx, *number) {
             Ok(Some(profile)) => format!("{} (account {number})", profile.name),
             _ => format!("account {number}"),
         },
-        Principal::Foreign(foreign) => foreign_handle(ctx, *foreign),
         Principal::Root => "the network".to_owned(),
     }
 }
 
 fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
-        Principal::Account(number) => format!("account {number}"),
-        Principal::Foreign(_) | Principal::Root => name_of(ctx, actor),
+        Principal::Account(number) => account_words(ctx, *number),
+        Principal::Root => name_of(ctx, actor),
     }
 }
 
@@ -838,7 +803,6 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let added = change.kind == Changed::Added;
     let actor = match &change.actor {
         Actor::Account(number) => Principal::Account(*number),
-        Actor::Foreign(foreign) => Principal::Foreign((*foreign).into()),
         Actor::Key(_) | Actor::Program(_) | Actor::System => return Ok(Hearing::default()),
     };
     let Some(why) = heard_as(&change.reason) else {

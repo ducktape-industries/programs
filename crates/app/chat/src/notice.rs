@@ -38,7 +38,7 @@ pub fn why(
         threads.find_map(|&(at, since)| (at == root).then_some(since))
     };
     let here = dm_peers(&row.channel_id).is_some_and(|(a, b)| me == a || me == b);
-    let afar = foreign_dm_peers(&row.channel_id).is_some_and(|(account, _)| me == account);
+    let afar = foreign_dm_peers(&row.channel_id).is_some_and(|(account, _, _)| me == account);
     let direct = here || afar;
     let in_room = listening || followed.room.is_some_and(after);
     let calls_me = |mention: &RoomMention| in_room && mention.reaches_people(reader_in_app);

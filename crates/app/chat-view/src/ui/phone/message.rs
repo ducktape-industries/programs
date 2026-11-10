@@ -395,6 +395,13 @@ fn body(
                 .text_color(theme.muted)
                 .child(words::EDITED)
         }))
+        .children(chat.delivery_of(message).map(|delivery| {
+            div()
+                .id(format!("chat-message-{}-delivery", message.id))
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(words::delivery(delivery))
+        }))
 }
 
 // A program's own post: the program in medium, what it says, and the way to where the program

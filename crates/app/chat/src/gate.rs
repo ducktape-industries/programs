@@ -73,7 +73,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CreateChannelInviting { .. }
         | Op::JoinEveryone { .. }
         | Op::UnjoinUninvolved { .. }
-        | Op::UnjoinRevoked { .. } => Vec::new(),
+        | Op::UnjoinRevoked { .. }
+        | Op::Delivered { .. } => Vec::new(),
     })
 }
 
@@ -89,7 +90,6 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
     };
     let owner = owner.and_then(|owner| match owner {
         Principal::Account(number) => Some(Party::Account(number)),
-        Principal::Foreign(foreign) => Some(Party::Foreign(foreign.into())),
         Principal::Root => None,
     });
     Ok(Resource {

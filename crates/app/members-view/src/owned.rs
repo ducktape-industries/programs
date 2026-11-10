@@ -413,9 +413,7 @@ fn manager(
     let (label, opens) = match manager {
         Party::Account(number) => (name_or_number(rows, *number), Some(Page::Member(*number))),
         Party::Group(group) => (words::group_title(*group), Some(Page::Group(*group))),
-        Party::Program(_) | Party::Foreign(_) | Party::Vote => {
-            (policy_view::party(manager, &BTreeMap::new()), None)
-        }
+        Party::Program(_) | Party::Vote => (policy_view::party(manager, &BTreeMap::new()), None),
     };
     let row = design::row("members-group-manager", ladder, theme)
         .min_h(ladder.row_tall)

@@ -1,6 +1,6 @@
-//! crosspond on a MockChain beside valset, the awaits, scheduler and egress roles, a board that
-//! fills the `chat` role and a parker that waits on an egress relay, and another network from core's
-//! state, block and certificate code: the headers, packet, ack and low-water proofs it hands over.
+//! crosspond on a MockChain beside identity, valset, the awaits, scheduler and egress roles, a board
+//! that fills the `chat` role and a parker that waits on an egress relay, and another network from
+//! core's state, block and certificate code: the headers, packet, ack, low-water and opened proofs.
 use std::collections::BTreeMap;
 
 use ::program::{
@@ -10,7 +10,6 @@ use ::program::{
 use ::state::{Commitment, Slot};
 use abi::role;
 use abi::role::egress::Answer;
-use abi::role::identity::{Kind, Profile};
 use abi::{ProgramRoot, Root};
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_codec::Encode as _;
@@ -35,6 +34,7 @@ mod deliver;
 mod described;
 mod founding;
 mod header;
+mod join;
 mod links;
 mod low;
 mod send;
@@ -53,17 +53,53 @@ pub(super) const PARKER: &str = "parker";
 pub(super) const VALIDATORS: &str = "valset";
 pub(super) const ADA: [u8; 32] = [1; 32];
 pub(super) const BO: [u8; 32] = [2; 32];
-pub(super) const USER: &[u8] = b"user-key";
+pub(super) const USER: &[u8] = &[0x75; 32];
 pub(super) const STRANGER: &[u8] = b"stranger-key";
-pub(super) const ALICE: AccountNumber = 7;
+pub(super) const CROSSPOND_ACCOUNT: AccountNumber = 1;
+pub(super) const BOARD_ACCOUNT: AccountNumber = 2;
+pub(super) const ALICE: AccountNumber = 3;
 pub(super) const SENDER: AccountNumber = 18;
-pub(super) const CROSSPOND_ACCOUNT: AccountNumber = 900;
-pub(super) const BOARD_ACCOUNT: AccountNumber = 901;
+pub(super) const GENESIS: u64 = 1_790_000_000_000;
+pub(super) const LINK: LinkId = 1;
+pub(super) const THERE_LINK: LinkId = 5;
+
+pub(super) fn joining() -> NetworkId {
+    let parent = sha256(THERE_NAME.as_bytes());
+    let block = [
+        commonware_codec::varint::UInt(0u64).encode().as_ref(),
+        parent.as_slice(),
+        commonware_codec::varint::UInt(GENESIS).encode().as_ref(),
+        commonware_codec::varint::UInt(0u32).encode().as_ref(),
+    ]
+    .concat();
+    sha256(&block)
+}
+
+pub(super) fn joining_relays() -> Vec<Relay> {
+    vec![Relay {
+        key: vec![3; 32],
+        at: "relay.there.example:9100".into(),
+    }]
+}
+
+pub(super) fn ours() -> [u8; 32] {
+    sha256(&abi::encode(&vec![ADA.to_vec(), BO.to_vec()]))
+}
+
+pub(super) fn opened_here(peer: Option<LinkId>) -> Opened {
+    Opened {
+        network: HERE,
+        peer,
+        validators: ours(),
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(super) enum Note {
     Post(String),
     Refuse,
+    Delivered(Delivery),
+    Welcomed(LinkId),
 }
 
 pub(super) type Posts = Vec<(Option<Principal>, String)>;
@@ -82,6 +118,10 @@ impl Program for Board {
         let text = match note {
             Note::Post(text) => text,
             Note::Refuse => return Err(::program::invalid("the board refuses this note")),
+            Note::Delivered(delivery) => {
+                format!("delivered {} {}", delivery.seq, delivery.result.is_ok())
+            }
+            Note::Welcomed(link) => format!("welcomed {link}"),
         };
         let mut posts = POSTS.get(ctx)?.unwrap_or_default();
         posts.push((ctx.env().sender.clone(), text.clone()));
@@ -140,6 +180,7 @@ pub(super) fn roles() -> Roles {
 
 pub(super) fn chain_with(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
+    chain.seat::<::identity::Identity>(::identity::PROGRAM);
     chain.seat::<Valset>(VALIDATORS);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
@@ -159,16 +200,46 @@ pub(super) fn chain_with(roles: Roles) -> MockChain {
         queries: abi::role::validators::QueryPolicy::Signed,
     };
     chain.init(VALIDATORS, &genesis).unwrap();
-    chain.register(PROGRAM, CROSSPOND_ACCOUNT);
-    chain.register(BOARD, BOARD_ACCOUNT);
-    chain.hold(USER, ALICE);
-    chain.profile(Profile {
-        number: ALICE,
+    for (program, number) in [(PROGRAM, CROSSPOND_ACCOUNT), (BOARD, BOARD_ACCOUNT)] {
+        let register = ::identity::Op::RegisterProgram {
+            program: program.into(),
+        };
+        chain
+            .submit(Origin::Root, ::identity::PROGRAM, &register)
+            .unwrap();
+        let asked = ::identity::Query::OfProgram {
+            program: program.into(),
+        };
+        assert_eq!(number_of(&chain, &asked), Some(number));
+    }
+    let create = ::identity::Op::Create {
         name: "alice".into(),
-        kind: Kind::User,
-    });
+        scheme: Scheme::Ed25519,
+    };
+    chain
+        .submit(Origin::Signed(USER.to_vec()), ::identity::PROGRAM, &create)
+        .unwrap();
+    let asked = ::identity::Query::OfKey { key: USER.to_vec() };
+    assert_eq!(number_of(&chain, &asked), Some(ALICE));
     chain.init(PROGRAM, &HERE).unwrap();
     chain
+}
+
+fn number_of(chain: &MockChain, asked: &::identity::Query) -> Option<AccountNumber> {
+    match chain.query(::identity::PROGRAM, asked).unwrap() {
+        ::identity::Reply::Number(number) => number,
+        other => panic!("identity answered {other:?}"),
+    }
+}
+
+pub(super) fn foreign(chain: &MockChain, account: AccountNumber) -> Option<AccountNumber> {
+    number_of(
+        chain,
+        &::identity::Query::OfForeign {
+            link: LINK,
+            account,
+        },
+    )
 }
 
 pub(super) fn chain() -> MockChain {
@@ -196,28 +267,28 @@ pub(super) fn ask<R: BorshDeserialize>(
     pick(reply).expect("crosspond answered another reply")
 }
 
-pub(super) fn link_of(chain: &MockChain, network: NetworkId) -> Option<Link> {
-    ask(chain, &Query::Link { network }, |reply| match reply {
+pub(super) fn link_of(chain: &MockChain, link: LinkId) -> Option<Link> {
+    ask(chain, &Query::Link { link }, |reply| match reply {
         Reply::Link(link) => Some(link),
         _ => None,
     })
 }
 
-pub(super) fn status_of(chain: &MockChain, to: NetworkId, seq: u64) -> Option<Status> {
+pub(super) fn status_of(chain: &MockChain, to: LinkId, seq: u64) -> Option<Status> {
     ask(chain, &Query::Status { to, seq }, |reply| match reply {
         Reply::Status(status) => Some(status),
         _ => None,
     })
 }
 
-pub(super) fn outbound(chain: &MockChain, to: NetworkId, after: u64) -> Vec<Packet> {
+pub(super) fn outbound(chain: &MockChain, to: LinkId, after: u64) -> Vec<Packet> {
     ask(chain, &Query::Outbound { to, after }, |reply| match reply {
         Reply::Outbound(packets) => Some(packets),
         _ => None,
     })
 }
 
-pub(super) fn receipts(chain: &MockChain, from: NetworkId, after: u64) -> Vec<Receipt> {
+pub(super) fn receipts(chain: &MockChain, from: LinkId, after: u64) -> Vec<Receipt> {
     ask(
         chain,
         &Query::Receipts { from, after },
@@ -239,19 +310,34 @@ pub(super) fn seat_keys(seeds: &[u64]) -> Vec<Vec<u8>> {
         .collect()
 }
 
-pub(super) fn open(chain: &MockChain, trusted: &[u64]) {
-    let open = Op::Open {
-        network: THERE,
-        name: THERE_NAME.into(),
-        epoch_length: EPOCH_LENGTH,
+pub(super) fn open_op(
+    network: NetworkId,
+    name: &str,
+    epoch_length: u64,
+    validators: Vec<Vec<u8>>,
+    peer: Option<LinkId>,
+) -> Op {
+    Op::Open {
+        network,
+        name: name.into(),
+        epoch_length,
         epoch: 0,
         kind: CertificateKind::Ed25519SimplexFinalize,
-        validators: seat_keys(trusted),
-    };
-    vote(chain, &open).unwrap();
+        validators,
+        peer,
+    }
 }
 
-pub(super) fn open_port(chain: &MockChain, role: &str, from: Vec<NetworkId>) {
+pub(super) fn opening(trusted: &[u64], peer: Option<LinkId>) -> Op {
+    open_op(THERE, THERE_NAME, EPOCH_LENGTH, seat_keys(trusted), peer)
+}
+
+pub(super) fn open(chain: &MockChain, trusted: &[u64]) -> LinkId {
+    let opened = vote(chain, &opening(trusted, Some(THERE_LINK))).unwrap();
+    abi::decode(&opened).unwrap()
+}
+
+pub(super) fn open_port(chain: &MockChain, role: &str, from: Vec<LinkId>) {
     let port = Op::Port {
         role: role.into(),
         from,
@@ -275,8 +361,8 @@ fn set_of(seeds: &[u64]) -> Set<ed25519::PublicKey> {
 
 pub(super) fn packet(seq: u64, note: &Note) -> Packet {
     Packet {
-        source: THERE,
-        destination: HERE,
+        source: THERE_LINK,
+        destination: LINK,
         seq,
         from: SENDER,
         name: "chief".into(),
@@ -298,7 +384,8 @@ pub(super) struct Epoch {
     pub(super) packets: Vec<Packet>,
     pub(super) settled: bool,
     pub(super) acks: Vec<Settled>,
-    pub(super) lows: Vec<(NetworkId, u64)>,
+    pub(super) lows: Vec<(LinkId, u64)>,
+    pub(super) opened: Option<Opened>,
     pub(super) at: u64,
 }
 
@@ -311,6 +398,7 @@ impl Epoch {
             settled: true,
             acks: Vec::new(),
             lows: Vec::new(),
+            opened: None,
             at: 0,
         }
     }
@@ -321,6 +409,8 @@ pub(super) struct Built {
     pub(super) proven: Vec<Proven>,
     pub(super) acks: Vec<ProvenAck>,
     pub(super) lows: Vec<ProvenLow>,
+    pub(super) opened: StateProof,
+    pub(super) relays: StateProof,
     pub(super) height: u64,
 }
 
@@ -401,6 +491,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             .await
             .unwrap();
         let mut built = Vec::new();
+        let mut opened_row = abi::encode(&opened_here(None));
         for (number, epoch) in (1u64..).zip(epochs) {
             let height = number * EPOCH_LENGTH + epoch.at;
             let close = height - 1;
@@ -410,19 +501,34 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 [(validators_key.clone(), Some(seated.clone()))].into();
             network.apply(close, &network_writes).await.unwrap();
             let packet_writes = epoch.packets.iter().map(|packet| {
-                let key = commitment_key(&packet.destination, packet.seq);
+                let key = commitment_key(packet.source, packet.seq);
                 (key, Some(abi::encode(packet)))
             });
             let ack_writes = epoch.acks.iter().map(|settled| {
-                let key = settled_key(&settled.source, settled.seq);
+                let key = settled_key(settled.destination, settled.seq);
                 (key, Some(abi::encode(settled)))
             });
             let low_writes = epoch
                 .lows
                 .iter()
-                .map(|(destination, n)| (low_key(destination, *n), Some(Vec::new())));
-            let crosspond_writes: BTreeMap<Vec<u8>, Slot> =
-                packet_writes.chain(ack_writes).chain(low_writes).collect();
+                .map(|(link, n)| (low_key(*link, *n), Some(Vec::new())));
+            let first = number == 1;
+            let reopened = epoch.opened.as_ref().map(abi::encode);
+            if let Some(row) = &reopened {
+                opened_row = row.clone();
+            }
+            let opened_write = (first || reopened.is_some())
+                .then(|| (opened_key(THERE_LINK), Some(opened_row.clone())));
+            let relays_write = first.then(|| {
+                let named = abi::encode(&joining_relays());
+                (relays_key(THERE_LINK), Some(named))
+            });
+            let crosspond_writes: BTreeMap<Vec<u8>, Slot> = packet_writes
+                .chain(ack_writes)
+                .chain(low_writes)
+                .chain(opened_write)
+                .chain(relays_write)
+                .collect();
             crosspond.apply(close, &crosspond_writes).await.unwrap();
             let programs = vec![
                 ProgramRoot {
@@ -466,26 +572,31 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             };
             let mut proven = Vec::new();
             for packet in epoch.packets {
-                let key = commitment_key(&packet.destination, packet.seq);
+                let key = commitment_key(packet.source, packet.seq);
                 let proof = proof_of(&crosspond, &key, &abi::encode(&packet)).await;
                 proven.push(Proven { packet, proof });
             }
             let mut acks = Vec::new();
             for settled in epoch.acks {
-                let key = settled_key(&settled.source, settled.seq);
+                let key = settled_key(settled.destination, settled.seq);
                 let proof = proof_of(&crosspond, &key, &abi::encode(&settled)).await;
                 acks.push(ProvenAck { settled, proof });
             }
             let mut lows = Vec::new();
-            for (destination, n) in epoch.lows {
-                let proof = proof_of(&crosspond, &low_key(&destination, n), &[]).await;
+            for (link, n) in epoch.lows {
+                let proof = proof_of(&crosspond, &low_key(link, n), &[]).await;
                 lows.push(ProvenLow { n, proof });
             }
+            let opened = proof_of(&crosspond, &opened_key(THERE_LINK), &opened_row).await;
+            let named = abi::encode(&joining_relays());
+            let relays = proof_of(&crosspond, &relays_key(THERE_LINK), &named).await;
             built.push(Built {
                 header,
                 proven,
                 acks,
                 lows,
+                opened,
+                relays,
                 height: close,
             });
         }
@@ -495,7 +606,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
 
 pub(super) fn header(chain: &MockChain, built: &Built) -> Result<Vec<u8>, Error> {
     let op = Op::Header {
-        from: THERE,
+        link: LINK,
         header: built.header.clone(),
     };
     submit(chain, STRANGER, &op)
@@ -544,7 +655,7 @@ pub(super) fn deliver_under(
     packets: Vec<Proven>,
 ) -> Result<Vec<u8>, Error> {
     let op = Op::DeliverProven {
-        from: THERE,
+        link: LINK,
         height,
         header: header.cloned(),
         low,
@@ -576,7 +687,7 @@ pub(super) fn acked(epoch: u64, header: Option<&Header>, acks: Vec<ProvenAck>) -
 }
 
 pub(super) fn ack(chain: &MockChain, acked: Acked) -> Result<Vec<u8>, Error> {
-    let op = Op::Acked { from: THERE, acked };
+    let op = Op::Acked { link: LINK, acked };
     chain.submit(Origin::Signed(STRANGER.to_vec()), PROGRAM, &op)
 }
 
@@ -584,8 +695,8 @@ pub(super) fn raw(chain: &MockChain, key: &[u8]) -> Option<Vec<u8>> {
     chain.host(PROGRAM).borrow().state.get(key).cloned()
 }
 
-pub(super) fn settled_row(chain: &MockChain, from: NetworkId, seq: u64) -> Option<Settled> {
-    raw(chain, &settled_key(&from, seq)).map(|bytes| abi::decode(&bytes).unwrap())
+pub(super) fn settled_row(chain: &MockChain, link: LinkId, seq: u64) -> Option<Settled> {
+    raw(chain, &settled_key(link, seq)).map(|bytes| abi::decode(&bytes).unwrap())
 }
 
 pub(super) fn serve(chain: &MockChain, node: [u8; 32]) {

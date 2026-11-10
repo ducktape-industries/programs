@@ -136,7 +136,6 @@ pub fn listed(party: &Party) -> Option<Listed> {
     match party {
         Party::Account(number) => Some(Listed::Account(*number)),
         Party::Program(program) => Some(Listed::Program(program.clone())),
-        Party::Foreign(foreign) => Some(Listed::Foreign(*foreign)),
         Party::Group(_) | Party::Vote => None,
     }
 }
@@ -145,6 +144,5 @@ pub fn party(listed: &Listed) -> Party {
     match listed {
         Listed::Account(number) => Party::Account(*number),
         Listed::Program(program) => Party::Program(program.clone()),
-        Listed::Foreign(foreign) => Party::Foreign(*foreign),
     }
 }

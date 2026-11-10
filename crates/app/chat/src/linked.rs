@@ -1,42 +1,42 @@
 //! A channel linked to its peer on another network: what an account of this network writes there
-//! is sent to the peer through crosspond, what the peer sends runs here as its author, and a user
-//! of another network is named by what crosspond heard.
+//! is sent to the peer through crosspond, what the peer sends runs here as the account identity
+//! issued its author, and a mention crosses the link as an account of one end or the other.
+use std::collections::BTreeMap;
+
 use ::program::{
-    Error, ExecCtx, Need, ProgramId, QueryCtx, Reply as Answer, not_found, unauthorized,
+    Error, ExecCtx, Need, ProgramId, QueryCtx, Reply as Answer, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
 use abi::role::crosspond as role;
+use abi::role::identity::{FOREIGN, Kind};
 
-use crate::state::{FOREIGNERS, MESSAGE_IDS, PEERS, channel, message};
+use crate::state::{DELIVERIES, MESSAGE_IDS, PEERS, channel, message};
 use crate::{
-    AccountNumber, Block, Foreign, ForeignName, Mark, MsgRow, NetworkId, Notice, Op, PageRequest,
-    PageResponse, Peer, PeerMessage, PeerWrite, Principal, Span, message_key, rules,
+    AccountNumber, Block, LinkId, Mark, MsgRow, NetworkId, Notice, Op, Peer, PeerDelivery,
+    PeerMessage, PeerWrite, Principal, Span, message_key, rules,
 };
 
-pub fn copy_id(network: &NetworkId, message_id: &str) -> String {
-    let id = format!("{}:{message_id}", abi::hex(network));
+pub fn copy_id(link: LinkId, message_id: &str) -> String {
+    let id = format!("{link}:{message_id}");
     crate::namespace::id(crate::PROGRAM, &id)
 }
 
-pub fn copied(message_id: &str) -> Option<(NetworkId, &str)> {
+pub fn copied(message_id: &str) -> Option<(LinkId, &str)> {
     let (program, rest) = message_id.split_once(':')?;
     if program != crate::PROGRAM {
         return None;
     }
-    let (network, id) = rest.split_once(':')?;
-    Some((network_id(network)?, id))
+    let (link, id) = rest.split_once(':')?;
+    let parsed: LinkId = link.parse().ok()?;
+    (parsed.to_string() == link).then_some((parsed, id))
 }
 
-pub(crate) fn network_id(hex: &str) -> Option<NetworkId> {
-    let mut id = [0u8; 32];
-    let digits = hex.as_bytes();
-    if digits.len() != 2 * id.len() {
-        return None;
-    }
-    for (byte, pair) in id.iter_mut().zip(digits.chunks(2)) {
-        *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-    }
-    (abi::hex(&id) == hex).then_some(id)
+pub fn is_foreign(number: AccountNumber) -> bool {
+    number & FOREIGN != 0
+}
+
+fn foreign_principal(principal: &Principal) -> bool {
+    matches!(principal, Principal::Account(number) if is_foreign(*number))
 }
 
 pub(crate) fn crosspond(ctx: &QueryCtx) -> Option<ProgramId> {
@@ -49,7 +49,7 @@ fn ask(ctx: &QueryCtx, crosspond: &ProgramId, query: &role::Query) -> Result<rol
 
 pub(crate) fn home(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<NetworkId, Error> {
     match ask(ctx, crosspond, &role::Query::Home)? {
-        role::Reply::Home(home) => Ok(home),
+        role::Reply::Home(network) => Ok(network),
         other => Err(unexpected_reply(crosspond, "Home", &other)),
     }
 }
@@ -57,10 +57,10 @@ pub(crate) fn home(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<NetworkId, E
 fn link_of(
     ctx: &QueryCtx,
     crosspond: &ProgramId,
-    network: NetworkId,
+    link: LinkId,
 ) -> Result<Option<role::Link>, Error> {
-    match ask(ctx, crosspond, &role::Query::Link { network })? {
-        role::Reply::Link(link) => Ok(link),
+    match ask(ctx, crosspond, &role::Query::Link { link })? {
+        role::Reply::Link(row) => Ok(row),
         other => Err(unexpected_reply(crosspond, "Link", &other)),
     }
 }
@@ -72,77 +72,89 @@ fn only<T: Copy>(held: &[T]) -> Option<T> {
     }
 }
 
-pub(crate) fn network_named(ctx: &QueryCtx, name: &str) -> Result<Option<NetworkId>, Error> {
+pub(crate) fn link_named(ctx: &QueryCtx, name: &str) -> Result<Option<LinkId>, Error> {
     let Some(crosspond) = crosspond(ctx) else {
         return Ok(None);
     };
-    let asked = role::Query::Linked { name: name.into() };
+    let asked = role::Query::Linked {
+        name: name.into(),
+        after: None,
+        limit: Some(2),
+    };
     match ask(ctx, &crosspond, &asked)? {
-        role::Reply::Linked(networks) => Ok(only(&networks)),
+        role::Reply::Linked { links, .. } => Ok(only(&links)),
         other => Err(unexpected_reply(&crosspond, "Linked", &other)),
     }
 }
 
 pub(crate) fn account_named(
     ctx: &QueryCtx,
-    network: NetworkId,
+    link: LinkId,
     name: &str,
 ) -> Result<Option<AccountNumber>, Error> {
-    let Some(crosspond) = crosspond(ctx) else {
-        return Ok(None);
-    };
-    let asked = role::Query::Named {
-        network,
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity::Query::ForeignNamed {
+        link,
         name: name.into(),
+        after: None,
+        limit: 2,
     };
-    match ask(ctx, &crosspond, &asked)? {
-        role::Reply::Named(accounts) => Ok(only(&accounts)),
-        other => Err(unexpected_reply(&crosspond, "Named", &other)),
+    match ctx.query::<identity::Query, identity::Reply>(&identity, &asked)? {
+        identity::Reply::Numbers { numbers, .. } => Ok(only(&numbers)),
+        other => Err(unexpected_reply(&identity, "ForeignNamed", &other)),
     }
 }
 
-pub fn foreign_name(ctx: &QueryCtx, foreign: Foreign) -> Result<ForeignName, Error> {
-    let Some(crosspond) = crosspond(ctx) else {
-        return Ok(ForeignName {
-            foreign,
-            name: None,
-            network: None,
-        });
-    };
-    let name = match ask(ctx, &crosspond, &role::Query::Name(foreign.into()))? {
-        role::Reply::Name(name) => name,
-        other => return Err(unexpected_reply(&crosspond, "Name", &other)),
-    };
-    let network = link_of(ctx, &crosspond, foreign.network)?.map(|link| link.name);
-    Ok(ForeignName {
-        foreign,
-        name,
-        network,
-    })
-}
-
-pub(crate) fn foreigners(
+fn foreign_profile(
     ctx: &QueryCtx,
-    page: &PageRequest,
-) -> Result<PageResponse<ForeignName>, Error> {
-    let held = FOREIGNERS.range(ctx, page)?;
-    let items = (held.items.into_iter())
-        .map(|(network, account)| foreign_name(ctx, Foreign { network, account }))
-        .collect::<Result<_, _>>()?;
-    Ok(PageResponse {
-        height: held.height,
-        items,
-        next: held.next,
-    })
+    number: AccountNumber,
+) -> Result<Option<(LinkId, AccountNumber, String)>, Error> {
+    if !is_foreign(number) {
+        return Ok(None);
+    }
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity::Query::Profile { number };
+    match ctx.query::<identity::Query, identity::Reply>(&identity, &asked)? {
+        identity::Reply::Profile(Some(profile)) => Ok(match profile.kind {
+            Kind::Foreign { link, account } => Some((link, account, profile.name)),
+            _ => None,
+        }),
+        identity::Reply::Profile(None) => Ok(None),
+        other => Err(unexpected_reply(&identity, "Profile", &other)),
+    }
 }
 
-pub(crate) fn heard(ctx: &ExecCtx, principal: &Principal) {
-    let Principal::Foreign(foreign) = principal else {
-        return;
+pub fn foreign_of(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Option<(LinkId, AccountNumber)>, Error> {
+    Ok(foreign_profile(ctx, number)?.map(|(link, account, _)| (link, account)))
+}
+
+pub fn foreign_handle(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<String>, Error> {
+    let Some((link, _, name)) = foreign_profile(ctx, number)? else {
+        return Ok(None);
     };
-    let key = (foreign.network, foreign.account);
-    if !FOREIGNERS.has(ctx, &key) {
-        FOREIGNERS.insert(ctx, &key);
+    let there = match crosspond(ctx) {
+        Some(crosspond) => link_of(ctx, &crosspond, link)?.map(|row| row.name),
+        None => None,
+    };
+    Ok(Some(match there {
+        Some(there) => format!("{name}@{there}"),
+        None => format!("{name}@link {link}"),
+    }))
+}
+
+pub(crate) fn issued(
+    ctx: &QueryCtx,
+    link: LinkId,
+    account: AccountNumber,
+) -> Result<Option<AccountNumber>, Error> {
+    use abi::role::identity::{Query, Reply};
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    match ctx.query::<Query, Reply>(&identity, &Query::OfForeign { link, account })? {
+        Reply::Account(number) => Ok(number),
+        other => Err(unexpected_reply(&identity, "OfForeign", &other)),
     }
 }
 
@@ -154,26 +166,55 @@ fn mentions(blocks: &[Block]) -> impl Iterator<Item = &Principal> {
     })
 }
 
-pub(crate) fn mentioned(ctx: &ExecCtx, blocks: &[Block]) {
-    for principal in mentions(blocks) {
-        heard(ctx, principal);
+fn unmarked(span: &Span) -> Span {
+    let marks = (span.marks.iter())
+        .filter(|mark| !matches!(mark, Mark::Mention(_)))
+        .cloned()
+        .collect();
+    Span {
+        text: span.text.clone(),
+        marks,
     }
+}
+
+fn mentioning(span: &Span, principal: Principal, text: String) -> Span {
+    let marks = (span.marks.iter())
+        .map(|mark| match mark {
+            Mark::Mention(_) => Mark::Mention(principal.clone()),
+            other => other.clone(),
+        })
+        .collect();
+    Span { text, marks }
+}
+
+fn mention_of(span: &Span) -> Option<&Principal> {
+    span.marks.iter().find_map(|mark| match mark {
+        Mark::Mention(principal) => Some(principal),
+        _ => None,
+    })
+}
+
+fn respanned(blocks: &[Block], mut span: impl FnMut(&Span) -> Span) -> Vec<Block> {
+    let mut spans = |held: Vec<Span>| -> Vec<Span> { held.iter().map(&mut span).collect() };
+    (blocks.iter())
+        .map(|block| block.clone().respanned(&mut spans))
+        .collect()
 }
 
 pub(crate) fn admitted(ctx: &QueryCtx, sender: &Principal, op: &Op) -> Result<(), Error> {
     match (sender, op) {
-        (Principal::Foreign(_), Op::FromPeer { .. }) => Ok(()),
-        (Principal::Foreign(_), _) => Err(unauthorized(
+        (sender, Op::FromPeer { .. }) if foreign_principal(sender) => Ok(()),
+        (sender, _) if foreign_principal(sender) => Err(unauthorized(
             "a user of another network writes here only with the FromPeer a linked channel's peer sends",
         )),
         (
             _,
             Op::SetMembership {
                 channel_id,
-                principal: Principal::Foreign(_),
+                principal,
                 member: true,
             },
-        ) => confined(ctx, channel_id),
+        ) if foreign_principal(principal) => confined(ctx, channel_id),
         _ => Ok(()),
     }
 }
@@ -183,8 +224,7 @@ pub(crate) fn names_foreign_where_linked(
     channel_id: &str,
     blocks: &[Block],
 ) -> Result<(), Error> {
-    let foreign = mentions(blocks).any(|principal| matches!(principal, Principal::Foreign(_)));
-    match foreign {
+    match mentions(blocks).any(foreign_principal) {
         true => confined(ctx, channel_id),
         false => Ok(()),
     }
@@ -199,36 +239,52 @@ fn confined(ctx: &QueryCtx, channel_id: &str) -> Result<(), Error> {
     }
 }
 
-fn open_link(ctx: &QueryCtx, crosspond: &ProgramId, network: NetworkId) -> Result<(), Error> {
-    let Some(link) = link_of(ctx, crosspond, network)? else {
+fn open_link(ctx: &QueryCtx, crosspond: &ProgramId, link: LinkId) -> Result<role::Link, Error> {
+    let Some(row) = link_of(ctx, crosspond, link)? else {
         return Err(not_found(format!(
-            "crosspond links no network {}: name a network crosspond is open to",
-            abi::hex(&network)
+            "crosspond holds no link {link}: name a link crosspond keeps open"
         )));
     };
-    if link.closed {
+    if row.closed {
         return Err(wrong_state(format!(
-            "crosspond's link to {} is closed: nothing more is sent there",
-            link.name
+            "crosspond's link {link} to {} is closed: nothing more is sent there",
+            row.name
         )));
     }
-    Ok(())
+    Ok(row)
+}
+
+pub(crate) struct Direct {
+    pub(crate) id: String,
+    pub(crate) peer: Peer,
+    pub(crate) name: String,
 }
 
 pub(crate) fn direct_peer(
     ctx: &QueryCtx,
     account: AccountNumber,
-    foreign: Foreign,
-) -> Result<Peer, Error> {
-    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    open_link(ctx, &crosspond, foreign.network)?;
-    let here = Foreign {
-        network: home(ctx, &crosspond)?,
-        account,
+    counterpart: AccountNumber,
+) -> Result<Direct, Error> {
+    let Some((link, theirs, name)) = foreign_profile(ctx, counterpart)? else {
+        return Err(invalid(format!(
+            "account {counterpart} is no account of another network: open a direct room with it by CreateDmChannel"
+        )));
     };
-    Ok(Peer {
-        network: foreign.network,
-        channel_id: crate::foreign_dm_channel_id(foreign.account, here),
+    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
+    let row = open_link(ctx, &crosspond, link)?;
+    let Some(peer_link) = row.peer else {
+        return Err(wrong_state(format!(
+            "crosspond's link {link} to {} is not confirmed yet: it names no link there to send over",
+            row.name
+        )));
+    };
+    Ok(Direct {
+        id: crate::foreign_dm_channel_id(account, theirs, link),
+        peer: Peer {
+            link,
+            channel_id: crate::foreign_dm_channel_id(theirs, account, peer_link),
+        },
+        name: format!("{name}@{}", row.name),
     })
 }
 
@@ -238,7 +294,7 @@ pub(crate) fn link(ctx: &ExecCtx, channel_id: &str, peer: Option<Peer>) -> Resul
     if let Some(peer) = &peer {
         rules::id("the peer's channel_id", &peer.channel_id)?;
         let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-        open_link(ctx, &crosspond, peer.network)?;
+        open_link(ctx, &crosspond, peer.link)?;
     }
     crate::ops::touch_channel_for_policy(ctx, &room);
     match peer {
@@ -255,7 +311,6 @@ pub(crate) fn peer(ctx: &QueryCtx, channel_id: &str) -> Result<Option<Peer>, Err
 struct Sending {
     crosspond: ProgramId,
     peer: Peer,
-    home: NetworkId,
     here: String,
     account: AccountNumber,
 }
@@ -264,15 +319,16 @@ fn sending(ctx: &ExecCtx, sender: &Principal, channel_id: &str) -> Result<Option
     let Principal::Account(account) = sender else {
         return Ok(None);
     };
+    if is_foreign(*account) {
+        return Ok(None);
+    }
     let Some(peer) = PEERS.get(ctx, &channel_id.to_owned())? else {
         return Ok(None);
     };
     let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-    let home = home(ctx, &crosspond)?;
     Ok(Some(Sending {
         crosspond,
         peer,
-        home,
         here: String::from_utf8_lossy(&ctx.env().chain_id).into_owned(),
         account: *account,
     }))
@@ -281,65 +337,131 @@ fn sending(ctx: &ExecCtx, sender: &Principal, channel_id: &str) -> Result<Option
 impl Sending {
     fn named(&self, row: &MsgRow) -> Option<PeerMessage> {
         match copied(&row.message_id) {
-            Some((network, id)) if network == self.peer.network => {
-                Some(PeerMessage::Here(id.to_owned()))
-            }
+            Some((link, id)) if link == self.peer.link => Some(PeerMessage::Here(id.to_owned())),
             Some(_) => None,
             None => Some(PeerMessage::There(row.message_id.clone())),
         }
     }
 
-    fn blocks(&self, blocks: &[Block]) -> Vec<Block> {
-        let mut spans =
-            |held: Vec<Span>| -> Vec<Span> { held.iter().map(|span| self.span(span)).collect() };
-        (blocks.iter())
-            .map(|block| block.clone().respanned(&mut spans))
-            .collect()
-    }
-
-    fn span(&self, span: &Span) -> Span {
-        let mentioned = span.marks.iter().find_map(|mark| match mark {
-            Mark::Mention(principal) => Some(principal),
-            _ => None,
-        });
-        let (principal, text) = match mentioned {
-            Some(Principal::Account(number)) => {
-                let foreign = Foreign {
-                    network: self.home,
-                    account: *number,
-                };
+    fn blocks(&self, ctx: &QueryCtx, blocks: &[Block]) -> Result<Vec<Block>, Error> {
+        let mut afar = BTreeMap::new();
+        for principal in mentions(blocks) {
+            if let Principal::Account(number) = principal
+                && is_foreign(*number)
+                && !afar.contains_key(number)
+            {
+                afar.insert(*number, foreign_of(ctx, *number)?);
+            }
+        }
+        Ok(respanned(blocks, |span| match mention_of(span) {
+            Some(Principal::Account(number)) if !is_foreign(*number) => {
                 let text = format!("@{number}@{}", self.here);
-                (Principal::Foreign(foreign), text)
+                mentioning(span, Principal::Account(FOREIGN | number), text)
             }
-            Some(Principal::Foreign(foreign)) if foreign.network == self.peer.network => {
-                let text = format!("<@{}>", foreign.account);
-                (Principal::Account(foreign.account), text)
-            }
-            Some(Principal::Foreign(_) | Principal::Root) | None => return span.clone(),
-        };
-        let marks = (span.marks.iter())
-            .map(|mark| match mark {
-                Mark::Mention(_) => Mark::Mention(principal.clone()),
-                other => other.clone(),
-            })
-            .collect();
-        Span { text, marks }
+            Some(Principal::Account(number)) => match afar.get(number).copied().flatten() {
+                Some((link, theirs)) if link == self.peer.link => {
+                    mentioning(span, Principal::Account(theirs), format!("<@{theirs}>"))
+                }
+                _ => unmarked(span),
+            },
+            Some(Principal::Root) | None => span.clone(),
+        }))
     }
 
-    fn send(self, ctx: &ExecCtx, write: PeerWrite) {
+    fn send(self, ctx: &ExecCtx, write: PeerWrite, told: Option<Vec<u8>>) {
         let op = Op::FromPeer {
             channel_id: self.peer.channel_id,
             write,
         };
         let send = role::Op::SendFor {
-            to: self.peer.network,
+            to: self.peer.link,
             port: crate::ROLE.into(),
             op: abi::encode(&op),
             deadline: None,
             account: self.account,
+            told,
         };
         ctx.emit(self.crosspond, &send, Answer::None);
     }
+}
+
+fn received(ctx: &QueryCtx, link: LinkId, blocks: Vec<Block>) -> Result<Vec<Block>, Error> {
+    let mut here = BTreeMap::new();
+    for principal in mentions(&blocks) {
+        if let Principal::Account(number) = principal
+            && is_foreign(*number)
+            && !here.contains_key(number)
+        {
+            here.insert(*number, issued(ctx, link, number & !FOREIGN)?);
+        }
+    }
+    Ok(respanned(&blocks, |span| match mention_of(span) {
+        Some(Principal::Account(number)) if is_foreign(*number) => {
+            match here.get(number).copied().flatten() {
+                Some(issued) => mentioning(span, Principal::Account(issued), span.text.clone()),
+                None => unmarked(span),
+            }
+        }
+        _ => span.clone(),
+    }))
+}
+
+pub(crate) fn told(channel_id: &str, message_id: &str) -> Vec<u8> {
+    let unknown = role::Delivery {
+        to: 0,
+        seq: 0,
+        result: Ok(Vec::new()),
+    };
+    let whole = abi::encode(&Op::Delivered {
+        channel_id: channel_id.to_owned(),
+        message_id: message_id.to_owned(),
+        delivery: unknown.clone(),
+    });
+    let tail = abi::encode(&unknown).len();
+    whole[..whole.len() - tail].to_vec()
+}
+
+pub(crate) fn delivered(
+    ctx: &ExecCtx,
+    channel_id: String,
+    message_id: String,
+    delivery: role::Delivery,
+) -> Result<(), Error> {
+    let bound = crosspond(ctx);
+    let by_crosspond = matches!(
+        (&ctx.env().origin, &bound),
+        (::program::Origin::Program(sender), Some(crosspond)) if sender == crosspond
+    );
+    if !by_crosspond {
+        return Err(unauthorized(
+            "only crosspond tells chat what became of a post it sent to a peer",
+        ));
+    }
+    let key = (channel_id, message_id);
+    if !DELIVERIES.has(ctx, &key) {
+        return Ok(());
+    }
+    let told = match delivery.result {
+        Ok(_) => PeerDelivery::Delivered,
+        Err(refusal) => PeerDelivery::Refused(refusal),
+    };
+    DELIVERIES.put(ctx, &key, &told);
+    Ok(())
+}
+
+pub(crate) fn deliveries(
+    ctx: &QueryCtx,
+    channel_id: &str,
+    message_ids: Vec<String>,
+) -> Result<Vec<(String, PeerDelivery)>, Error> {
+    let mut told = Vec::new();
+    for message_id in message_ids {
+        let key = (channel_id.to_owned(), message_id);
+        if let Some(delivery) = DELIVERIES.get(ctx, &key)? {
+            told.push((key.1, delivery));
+        }
+    }
+    Ok(told)
 }
 
 pub(crate) fn posted(ctx: &ExecCtx, sender: &Principal, row: &MsgRow) -> Result<(), Error> {
@@ -354,6 +476,12 @@ pub(crate) fn posted(ctx: &ExecCtx, sender: &Principal, row: &MsgRow) -> Result<
         None => None,
     };
     let message_id = row.message_id.clone();
+    let told = told(&row.channel_id, &message_id);
+    DELIVERIES.put(
+        ctx,
+        &(row.channel_id.clone(), message_id.clone()),
+        &PeerDelivery::Owed,
+    );
     let write = match row.notice() {
         Some(notice) => PeerWrite::Notify {
             message_id,
@@ -365,11 +493,11 @@ pub(crate) fn posted(ctx: &ExecCtx, sender: &Principal, row: &MsgRow) -> Result<
         },
         None => PeerWrite::Post {
             message_id,
-            blocks: sending.blocks(&row.blocks),
+            blocks: sending.blocks(ctx, &row.blocks)?,
             thread,
         },
     };
-    sending.send(ctx, write);
+    sending.send(ctx, write, Some(told));
     Ok(())
 }
 
@@ -377,7 +505,7 @@ fn about(
     ctx: &ExecCtx,
     sender: &Principal,
     row: &MsgRow,
-    write: impl FnOnce(&Sending, PeerMessage) -> PeerWrite,
+    write: impl FnOnce(&Sending, PeerMessage) -> Result<PeerWrite, Error>,
 ) -> Result<(), Error> {
     let Some(sending) = sending(ctx, sender, &row.channel_id)? else {
         return Ok(());
@@ -385,21 +513,25 @@ fn about(
     let Some(message) = sending.named(row) else {
         return Ok(());
     };
-    let write = write(&sending, message);
-    sending.send(ctx, write);
+    let write = write(&sending, message)?;
+    sending.send(ctx, write, None);
     Ok(())
 }
 
 pub(crate) fn edited(ctx: &ExecCtx, sender: &Principal, row: &MsgRow) -> Result<(), Error> {
-    about(ctx, sender, row, |sending, message| PeerWrite::Edit {
-        message,
-        blocks: sending.blocks(&row.blocks),
-        base_rev: row.base_rev,
+    about(ctx, sender, row, |sending, message| {
+        Ok(PeerWrite::Edit {
+            message,
+            blocks: sending.blocks(ctx, &row.blocks)?,
+            base_rev: row.base_rev,
+        })
     })
 }
 
 pub(crate) fn deleted(ctx: &ExecCtx, sender: &Principal, row: &MsgRow) -> Result<(), Error> {
-    about(ctx, sender, row, |_, message| PeerWrite::Delete { message })
+    about(ctx, sender, row, |_, message| {
+        Ok(PeerWrite::Delete { message })
+    })
 }
 
 pub(crate) fn reacted(
@@ -409,46 +541,44 @@ pub(crate) fn reacted(
     emoji: &str,
     on: bool,
 ) -> Result<(), Error> {
-    about(ctx, sender, row, |_, message| PeerWrite::React {
-        message,
-        emoji: emoji.to_owned(),
-        on,
+    about(ctx, sender, row, |_, message| {
+        Ok(PeerWrite::React {
+            message,
+            emoji: emoji.to_owned(),
+            on,
+        })
     })
 }
 
-fn sent_from(ctx: &QueryCtx, sender: &Principal, channel_id: &str) -> Result<NetworkId, Error> {
-    let network = match sender {
-        Principal::Foreign(foreign) => foreign.network,
-        Principal::Account(_) | Principal::Root => {
-            return Err(unauthorized(
-                "FromPeer is a linked channel's write from another network, which crosspond sends: write here with PostMessage, EditMessage, DeleteMessage or AddReaction",
-            ));
-        }
+fn sent_from(ctx: &QueryCtx, sender: &Principal, channel_id: &str) -> Result<LinkId, Error> {
+    let afar = match sender {
+        Principal::Account(number) => foreign_of(ctx, *number)?,
+        Principal::Root => None,
     };
-    if let Some((_, foreign)) = crate::foreign_dm_peers(channel_id) {
-        let from_its_peer = *sender == Principal::Foreign(foreign);
-        return match from_its_peer {
-            true => Ok(network),
+    let Some((link, account)) = afar else {
+        return Err(unauthorized(
+            "FromPeer is a linked channel's write from another network, which crosspond sends: write here with PostMessage, EditMessage, DeleteMessage or AddReaction",
+        ));
+    };
+    if let Some((_, dm_link, theirs)) = crate::foreign_dm_peers(channel_id) {
+        return match (dm_link, theirs) == (link, account) {
+            true => Ok(link),
             false => Err(unauthorized(format!(
-                "{channel_id} is a direct room with account {} of network {}: only that user writes there from another network",
-                foreign.account,
-                abi::hex(&foreign.network)
+                "{channel_id} is a direct room with account {theirs} over link {dm_link}: only that user writes there from another network"
             ))),
         };
     }
-    let linked = PEERS.get(ctx, &channel_id.to_owned())?;
-    match linked {
-        Some(peer) if peer.network == network => Ok(network),
+    match PEERS.get(ctx, &channel_id.to_owned())? {
+        Some(peer) if peer.link == link => Ok(link),
         Some(_) | None => Err(unauthorized(format!(
-            "#{channel_id} is not linked to network {}: only the network its owner linked it to writes there with FromPeer",
-            abi::hex(&network)
+            "#{channel_id} is not linked over link {link}: only the link its owner linked it to writes there with FromPeer"
         ))),
     }
 }
 
 fn seq_of(
     ctx: &QueryCtx,
-    from: &NetworkId,
+    from: LinkId,
     channel_id: &str,
     named: &PeerMessage,
 ) -> Result<Option<u64>, Error> {
@@ -464,7 +594,7 @@ fn seq_of(
 
 fn found(
     ctx: &QueryCtx,
-    from: &NetworkId,
+    from: LinkId,
     channel_id: &str,
     named: &PeerMessage,
 ) -> Result<u64, Error> {
@@ -488,7 +618,7 @@ pub(crate) fn needs(
             return Ok(Vec::new());
         }
     };
-    let Some(seq) = seq_of(ctx, &from, channel_id, named)? else {
+    let Some(seq) = seq_of(ctx, from, channel_id, named)? else {
         return Ok(Vec::new());
     };
     let key = message_key(channel_id, seq);
@@ -505,11 +635,13 @@ pub(crate) fn from_peer(
     write: PeerWrite,
 ) -> Result<(), Error> {
     let from = sent_from(ctx, sender, &channel_id)?;
-    if let Some((account, foreign)) = crate::foreign_dm_peers(&channel_id) {
-        crate::ops::open_from_afar(ctx, &channel_id, account, foreign)?;
+    if let (Some((account, _, _)), Principal::Account(afar)) =
+        (crate::foreign_dm_peers(&channel_id), sender)
+    {
+        crate::ops::open_from_afar(ctx, &channel_id, account, *afar)?;
     }
     let thread_of = |thread: Option<PeerMessage>| {
-        (thread.map(|root| found(ctx, &from, &channel_id, &root))).transpose()
+        (thread.map(|root| found(ctx, from, &channel_id, &root))).transpose()
     };
     match write {
         PeerWrite::Post {
@@ -520,7 +652,8 @@ pub(crate) fn from_peer(
             rules::id("message_id", &message_id)?;
             rules::no_notice(&blocks)?;
             let thread = thread_of(thread)?;
-            let id = copy_id(&from, &message_id);
+            let id = copy_id(from, &message_id);
+            let blocks = received(ctx, from, blocks)?;
             crate::ops::store(ctx, sender, channel_id, id, blocks, thread)
         }
         PeerWrite::Notify {
@@ -531,7 +664,7 @@ pub(crate) fn from_peer(
             rules::id("message_id", &message_id)?;
             rules::notice(ctx, &notice)?;
             let thread = thread_of(thread)?;
-            let id = copy_id(&from, &message_id);
+            let id = copy_id(from, &message_id);
             let blocks = vec![Block::Notice(notice)];
             crate::ops::store(ctx, sender, channel_id, id, blocks, thread)
         }
@@ -540,15 +673,16 @@ pub(crate) fn from_peer(
             blocks,
             base_rev,
         } => {
-            let seq = found(ctx, &from, &channel_id, &message)?;
+            let seq = found(ctx, from, &channel_id, &message)?;
+            let blocks = received(ctx, from, blocks)?;
             crate::ops::edit(ctx, sender, &channel_id, seq, blocks, base_rev)
         }
         PeerWrite::Delete { message } => {
-            let seq = found(ctx, &from, &channel_id, &message)?;
+            let seq = found(ctx, from, &channel_id, &message)?;
             crate::ops::delete(ctx, sender, &channel_id, seq)
         }
         PeerWrite::React { message, emoji, on } => {
-            let seq = found(ctx, &from, &channel_id, &message)?;
+            let seq = found(ctx, from, &channel_id, &message)?;
             crate::ops::react(ctx, sender, &channel_id, seq, &emoji, on)
         }
     }
