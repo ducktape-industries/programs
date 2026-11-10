@@ -3,6 +3,7 @@
 //! own `grant-<name>` secret; a refresh its token URL refuses says the account lapsed.
 use abi::role::egress::http::{Head, Method};
 use contract::{Op, State};
+use model_wire::adapt::Credential;
 use program::{Ctx, Error, invalid};
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +21,15 @@ pub(crate) struct Account {
     pub auth: Auth,
     #[serde(default)]
     pub headers: Vec<(String, String)>,
+}
+
+impl Account {
+    pub(crate) fn credential(&self) -> Credential {
+        match self.auth {
+            Auth::Grant(_) => Credential::Login,
+            Auth::None | Auth::Key { .. } => Credential::Key,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

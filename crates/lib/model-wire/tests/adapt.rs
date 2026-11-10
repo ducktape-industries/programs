@@ -1,4 +1,4 @@
-use model_wire::adapt::{self, Ask, CLAUDE_AGENT_IDENTITY, Folding, Provider};
+use model_wire::adapt::{self, Ask, CLAUDE_AGENT_IDENTITY, Credential, Folding, Provider};
 use model_wire::{Message, Request, Target, UserBlock};
 
 fn request(target: Target) -> Request {
@@ -15,15 +15,49 @@ fn request(target: Target) -> Request {
     }
 }
 
+fn system_of(request: &Request, credential: Credential) -> Vec<String> {
+    let spelled = adapt::spell(Provider::Anthropic, &Ask::Turn, request, credential).unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&spelled.body).unwrap();
+    let blocks = body["system"].as_array().cloned().unwrap_or_default();
+    blocks
+        .iter()
+        .map(|block| block["text"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
 #[test]
-fn an_anthropic_turn_is_a_streamed_messages_post_opening_with_the_agent_identity() {
-    let spelled =
-        adapt::spell(Provider::Anthropic, &Ask::Turn, &request(Target::Unpinned)).unwrap();
+fn an_anthropic_turn_on_a_login_is_a_streamed_messages_post_opening_with_the_agent_identity() {
+    let spelled = adapt::spell(
+        Provider::Anthropic,
+        &Ask::Turn,
+        &request(Target::Unpinned),
+        Credential::Login,
+    )
+    .unwrap();
     let line = (spelled.head.method.as_str(), spelled.head.target.as_str());
     assert_eq!(line, ("POST", "/v1/messages"));
     assert!(spelled.head.streams);
-    let body: serde_json::Value = serde_json::from_slice(&spelled.body).unwrap();
-    assert_eq!(body["system"][0]["text"], CLAUDE_AGENT_IDENTITY);
+    let system = system_of(&request(Target::Unpinned), Credential::Login);
+    assert_eq!(system, [CLAUDE_AGENT_IDENTITY]);
+}
+
+#[test]
+fn an_anthropic_turn_on_a_key_sends_only_the_requests_own_system() {
+    let asked = Request {
+        system: vec!["be brief".into()],
+        ..request(Target::Unpinned)
+    };
+    assert_eq!(system_of(&asked, Credential::Key), ["be brief"]);
+}
+
+#[test]
+fn a_system_prompt_that_already_opens_with_the_line_carries_it_once() {
+    let asked = Request {
+        system: vec![format!("{CLAUDE_AGENT_IDENTITY}You are probe.")],
+        ..request(Target::Unpinned)
+    };
+    let system = system_of(&asked, Credential::Login);
+    assert_eq!(system, [CLAUDE_AGENT_IDENTITY, "You are probe."]);
 }
 
 #[test]
@@ -32,7 +66,13 @@ fn the_spelled_request_names_no_account_whatever_its_target() {
         service: "model".into(),
         account: "a".into(),
     };
-    let spelled = adapt::spell(Provider::Codex, &Ask::Turn, &request(pinned)).unwrap();
+    let spelled = adapt::spell(
+        Provider::Codex,
+        &Ask::Turn,
+        &request(pinned),
+        Credential::Key,
+    )
+    .unwrap();
     let names_an_account = spelled.head.headers.iter().any(|(_, value)| value == "a");
     assert!(!names_an_account, "{:?}", spelled.head.headers);
 }
@@ -108,4 +148,20 @@ fn a_providers_own_list_is_asked_and_read_as_ids_and_names() {
     assert_eq!(keyed, (200, expected));
     let (status, _) = read(Provider::Codex, "not json");
     assert_eq!(status, 502);
+}
+
+#[test]
+fn a_key_account_drops_the_agent_identity_its_prompt_opens_with() {
+    let opens = Request {
+        system: vec![format!("{CLAUDE_AGENT_IDENTITY}You are tech.")],
+        ..request(Target::Unpinned)
+    };
+    assert_eq!(system_of(&opens, Credential::Key), ["You are tech."]);
+    let alone = Request {
+        system: vec![CLAUDE_AGENT_IDENTITY.to_owned(), "be brief".to_owned()],
+        ..request(Target::Unpinned)
+    };
+    assert_eq!(system_of(&alone, Credential::Key), ["be brief"]);
+    let system = system_of(&alone, Credential::Login);
+    assert_eq!(system, [CLAUDE_AGENT_IDENTITY, "be brief"]);
 }

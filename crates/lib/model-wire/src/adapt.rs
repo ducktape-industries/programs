@@ -14,6 +14,12 @@ pub const SUMMARIZE: &str = "Summarize this conversation so far for yourself, to
 pub const CLAUDE_AGENT_IDENTITY: &str =
     "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Credential {
+    Key,
+    Login,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Provider {
@@ -163,14 +169,19 @@ pub fn head(
     Ok(head)
 }
 
-pub fn body(provider: Provider, ask: &Ask, request: &Request) -> Result<Vec<u8>, Failure> {
+pub fn body(
+    provider: Provider,
+    ask: &Ask,
+    request: &Request,
+    credential: Credential,
+) -> Result<Vec<u8>, Failure> {
     let body = match (provider, ask) {
         (Provider::Anthropic, Ask::Turn) => {
-            with_agent_identity(anthropic::body(request, AnthropicAsk::Turn))
+            signed(anthropic::body(request, AnthropicAsk::Turn), credential)
         }
         (Provider::Anthropic, Ask::Summary) => {
             unblank(request)?;
-            with_agent_identity(anthropic::body(request, AnthropicAsk::Summary))
+            signed(anthropic::body(request, AnthropicAsk::Summary), credential)
         }
         (Provider::Codex, Ask::Turn) => codex::body(request),
         (Provider::Codex, Ask::Summary) => codex::body(&summary_turn(request)?),
@@ -179,11 +190,16 @@ pub fn body(provider: Provider, ask: &Ask, request: &Request) -> Result<Vec<u8>,
     Ok(body.to_string().into_bytes())
 }
 
-pub fn spell(provider: Provider, ask: &Ask, request: &Request) -> Result<Spelled, Failure> {
+pub fn spell(
+    provider: Provider,
+    ask: &Ask,
+    request: &Request,
+    credential: Credential,
+) -> Result<Spelled, Failure> {
     let sealed = carries_sealed(provider, request);
     Ok(Spelled {
         head: head(provider, ask, request, sealed)?,
-        body: body(provider, ask, request)?,
+        body: body(provider, ask, request, credential)?,
     })
 }
 
@@ -419,7 +435,7 @@ pub fn summary_of(ended: Option<Event>, usage: Option<Usage>) -> Result<Summariz
     })
 }
 
-fn with_agent_identity(mut body: Value) -> Value {
+fn signed(mut body: Value, credential: Credential) -> Value {
     let Some(fields) = body.as_object_mut() else {
         return body;
     };
@@ -429,20 +445,30 @@ fn with_agent_identity(mut body: Value) -> Value {
     let Some(blocks) = system.as_array_mut() else {
         return body;
     };
-    let identity = || json!({ "type": "text", "text": CLAUDE_AGENT_IDENTITY });
-    let rest_after_identity = blocks
+    let alone = unsigned(blocks);
+    if credential == Credential::Login {
+        let identity = json!({ "type": "text", "text": CLAUDE_AGENT_IDENTITY });
+        blocks.insert(0, alone.unwrap_or(identity));
+    }
+    let emptied = blocks.is_empty();
+    if emptied {
+        fields.remove("system");
+    }
+    body
+}
+
+fn unsigned(blocks: &mut Vec<Value>) -> Option<Value> {
+    let rest = blocks
         .first()
         .and_then(|block| block.get("text"))
         .and_then(Value::as_str)
         .and_then(|text| text.strip_prefix(CLAUDE_AGENT_IDENTITY))
-        .map(|rest| rest.trim_start().to_owned());
-    match rest_after_identity {
-        Some(rest) if rest.is_empty() => blocks[0]["text"] = json!(CLAUDE_AGENT_IDENTITY),
-        Some(rest) => {
-            blocks[0]["text"] = json!(rest);
-            blocks.insert(0, identity());
-        }
-        None => blocks.insert(0, identity()),
+        .map(|rest| rest.trim_start().to_owned())?;
+    if !rest.is_empty() {
+        blocks[0]["text"] = json!(rest);
+        return None;
     }
-    body
+    let mut alone = blocks.remove(0);
+    alone["text"] = json!(CLAUDE_AGENT_IDENTITY);
+    Some(alone)
 }

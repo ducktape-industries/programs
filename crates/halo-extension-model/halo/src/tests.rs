@@ -1,5 +1,5 @@
 use abi::role::egress::http::{Head, Method};
-use model_wire::adapt::{Ask, Provider};
+use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
 use crate::answer::{Asking, merged_into, named, reset_of};
@@ -221,4 +221,14 @@ fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as() {
     assert!(garbled.contains("not an account"), "{garbled}");
     assert!(accounts::lapses(400) && accounts::lapses(401));
     assert!(!accounts::lapses(500) && !accounts::lapses(429));
+}
+
+#[test]
+fn only_a_login_account_speaks_as_the_agent_sdk() {
+    assert_eq!(account("anthropic", "key").credential(), Credential::Key);
+    let login = Account {
+        auth: Auth::Grant(grant(false)),
+        ..account("anthropic", "login")
+    };
+    assert_eq!(login.credential(), Credential::Login);
 }

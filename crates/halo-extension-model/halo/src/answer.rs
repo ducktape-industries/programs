@@ -139,16 +139,17 @@ pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) ->
         service: ask.provider.clone(),
         account: ask.account.clone(),
     };
-    let spelled = match adapt::spell(asking.provider, &asking.ask, &asking.request) {
-        Ok(spelled) => spelled,
-        Err(failure) => return replying.respond(ctx, failed(&failure)).await,
-    };
     let Some(account) = accounts::named(ctx, &ask.provider, &ask.account).await? else {
         let why = format!(
             "this node holds no {} account {} in its accounts secret",
             ask.provider, ask.account
         );
         return replying.failed(ctx, why).await;
+    };
+    let credential = account.credential();
+    let spelled = match adapt::spell(asking.provider, &asking.ask, &asking.request, credential) {
+        Ok(spelled) => spelled,
+        Err(failure) => return replying.respond(ctx, failed(&failure)).await,
     };
     let mut opened = sent(ctx, &account, &spelled, false).await?;
     if opened.status == UNAUTHORIZED {
