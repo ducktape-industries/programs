@@ -210,31 +210,25 @@ pub(crate) fn over(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let Some(peeking) = chat.peek.open.as_ref() else {
-        return screen;
-    };
-    let (x, y) = peeking.at;
-    let card = card(chat, peeking, false, cx, theme, ladder)
-        .w(design::widths::DETAIL)
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .shadow_lg()
-        .occlude();
-    let popover = anchored()
-        .position(Point { x: px(x), y: px(y) })
-        .position_mode(AnchoredPositionMode::Window)
-        .snap_to_window_with_margin(Edges::all(design::space::SM))
-        .anchor(Anchor::TopLeft)
-        .child(card);
-    modal_overlay(
-        "chat-peek-overlay",
-        words::LINK_PREVIEW,
-        screen,
-        Some(popover),
-    )
-    .on_dismiss(close(cx))
-    .into_any_element()
+    let popover = chat.peek.open.as_ref().map(|peeking| {
+        let (x, y) = peeking.at;
+        let card = card(chat, peeking, false, cx, theme, ladder)
+            .w(design::widths::DETAIL)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .shadow_lg()
+            .occlude();
+        anchored()
+            .position(Point { x: px(x), y: px(y) })
+            .position_mode(AnchoredPositionMode::Window)
+            .snap_to_window_with_margin(Edges::all(design::space::SM))
+            .anchor(Anchor::TopLeft)
+            .child(card)
+    });
+    modal_overlay("chat-peek-overlay", words::LINK_PREVIEW, screen, popover)
+        .on_dismiss(close(cx))
+        .into_any_element()
 }
 
 pub(crate) fn sheet(

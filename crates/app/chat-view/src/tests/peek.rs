@@ -139,3 +139,26 @@ fn a_chat_message_previews_as_chat_draws_it_its_mentions_named_and_paragraphs_ap
         "each paragraph is its own block"
     );
 }
+
+#[test]
+fn the_composer_keeps_the_keys_a_preview_handed_back() {
+    let (mut cx, view) = opened();
+    linked(&mut cx, &view);
+    cx.update(&view, |chat, _, cx| {
+        chat.press_link("https://docs.example/quinn".into(), cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-peek").is_some());
+    cx.simulate_focus("draft-general/editor");
+    cx.update(&view, |chat, _, cx| {
+        chat.close_peek();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-peek").is_none());
+    assert_eq!(
+        cx.focused().and_then(view::wire::Node::key),
+        Some("draft-general/editor"),
+        "the draft keeps the keys once the preview closes"
+    );
+}
