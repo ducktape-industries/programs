@@ -2,11 +2,12 @@
 //! and how an event-stream reply splits into its events.
 use abi::role::egress::http::{Head, Method};
 use abi::role::egress::{Delivery, Request, RequestRow};
+use abi::role::halo::Capability;
 use abi::role::scheduler::EntryId;
 
 use crate::sent::{end_to_end, event_stream, joined, numbered};
 use crate::stream::Splitter;
-use crate::{due, left};
+use crate::{due, grants_cover, left, serve_when_changed};
 
 fn made(id: u64, made: u64) -> RequestRow {
     RequestRow {
@@ -81,4 +82,45 @@ fn an_event_stream_splits_at_blank_lines_across_chunks() {
     let events = numbered(9, 2, vec![b"x".to_vec(), b"y".to_vec()]);
     let seqs: Vec<(u64, u64)> = events.iter().map(|event| (event.id, event.seq)).collect();
     assert_eq!(seqs, [(9, 2), (9, 3)]);
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+#[test]
+fn a_placement_serves_an_endpoint_only_when_its_grants_cover_the_needs() {
+    let grants = [Capability::Http, Capability::Submit];
+    assert!(grants_cover(&[Capability::Http], &grants));
+    assert!(grants_cover(&[], &grants));
+    assert!(!grants_cover(
+        &[Capability::Http, Capability::Secrets],
+        &grants
+    ));
+}
+
+#[test]
+fn serve_is_signed_only_when_the_servable_set_differs_from_what_the_key_serves() {
+    let served = names(&["a", "b"]);
+    assert_eq!(
+        serve_when_changed(names(&["b", "a", "a"]), served.clone()),
+        None
+    );
+    assert_eq!(
+        serve_when_changed(names(&["b", "c", "a"]), served.clone()),
+        Some(names(&["a", "b", "c"]))
+    );
+    assert_eq!(
+        serve_when_changed(names(&["a"]), served),
+        Some(names(&["a"]))
+    );
+    assert_eq!(
+        serve_when_changed(names(&["a"]), Vec::new()),
+        Some(names(&["a"]))
+    );
+    assert_eq!(serve_when_changed(Vec::new(), Vec::new()), None);
+    assert_eq!(
+        serve_when_changed(Vec::new(), names(&["a"])),
+        Some(Vec::new())
+    );
 }

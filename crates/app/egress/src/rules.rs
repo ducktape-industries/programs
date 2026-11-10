@@ -812,6 +812,11 @@ pub fn placed_endpoint(ctx: &QueryCtx, name: &str) -> Result<Option<Endpoint>, E
     ENDPOINTS.row_of(ctx, crate::PROGRAM, &name.to_owned())
 }
 
+pub fn placed_served(ctx: &QueryCtx, key: &[u8]) -> Result<Vec<String>, Error> {
+    let row = NODES.row_of(ctx, crate::PROGRAM, &key.to_vec())?;
+    Ok(row.map(|row| row.services).unwrap_or_default())
+}
+
 pub(crate) fn request_row(ctx: &QueryCtx, id: u64) -> Result<Option<RequestRow>, Error> {
     halo_queue::row(ctx, id)?.map(request_row_of).transpose()
 }
