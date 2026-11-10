@@ -371,6 +371,11 @@
               15,
               "Confirm",
               "Op__Confirm"
+            ],
+            [
+              16,
+              "Halos",
+              "Op__Halos"
             ]
           ]
         }
@@ -484,6 +489,21 @@
       }
     ],
     [
+      "Op__Halos",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "halos",
+                "Vec<Relay>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Header",
       {
         "struct": {
@@ -552,11 +572,11 @@
                 "StateProof"
               ],
               [
-                "relays",
+                "halos",
                 "Vec<Relay>"
               ],
               [
-                "relays_proof",
+                "halos_proof",
                 "StateProof"
               ]
             ]
@@ -1146,6 +1166,11 @@
               14,
               "To",
               "Query__To"
+            ],
+            [
+              15,
+              "Halos",
+              "Query__Halos"
             ]
           ]
         }
@@ -1153,6 +1178,14 @@
     ],
     [
       "Query__Door",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Halos",
       {
         "struct": {
           "fields": "empty"
@@ -1452,6 +1485,11 @@
               13,
               "Door",
               "Reply__Door"
+            ],
+            [
+              15,
+              "Halos",
+              "Reply__Halos"
             ]
           ]
         }
@@ -1464,6 +1502,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Door>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Halos",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Relay>"
             ]
           }
         }

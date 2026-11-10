@@ -212,19 +212,51 @@ fn a_links_relays_are_kept_sorted_once_each_paged_by_link_and_an_empty_list_remo
 }
 
 #[test]
-fn a_relay_without_a_node_key_or_an_address_is_refused() {
+fn a_relay_without_a_node_key_is_refused_and_one_without_an_address_is_kept() {
     let chain = chain();
     open(&chain, &[1]);
-    for relays in [
-        vec![Relay {
-            key: vec![1; 31],
-            at: "a:1".into(),
-        }],
-        vec![relay(1, "")],
-    ] {
-        let named = Op::Relays { link: LINK, relays };
-        assert_eq!(code_of(vote(&chain, &named)), code::INVALID_INPUT);
-    }
+    let unkeyed = vec![Relay {
+        key: vec![1; 31],
+        at: "a:1".into(),
+    }];
+    let named = Op::Relays {
+        link: LINK,
+        relays: unkeyed,
+    };
+    assert_eq!(code_of(vote(&chain, &named)), code::INVALID_INPUT);
+    let dialing_out = Op::Relays {
+        link: LINK,
+        relays: vec![relay(1, "")],
+    };
+    vote(&chain, &dialing_out).unwrap();
+    assert_eq!(
+        relays_page(&chain, None, 8).0,
+        vec![(LINK, vec![relay(1, "")])]
+    );
+}
+
+fn halos_of(chain: &MockChain) -> Vec<Relay> {
+    ask(chain, &Query::Halos, |reply| match reply {
+        Reply::Halos(halos) => Some(halos),
+        _ => None,
+    })
+}
+
+#[test]
+fn this_networks_halos_are_one_row_kept_sorted_once_each_by_the_steward_alone() {
+    let chain = chain();
+    assert_eq!(halos_of(&chain), Vec::new());
+    let named = Op::Halos {
+        halos: vec![relay(9, "b:1"), relay(2, ""), relay(9, "c:1")],
+    };
+    assert_eq!(
+        code_of(submit(&chain, STRANGER, &named)),
+        code::UNAUTHORIZED
+    );
+    vote(&chain, &named).unwrap();
+    let kept = vec![relay(2, ""), relay(9, "b:1")];
+    assert_eq!(halos_of(&chain), kept);
+    assert_eq!(raw(&chain, &halos_key()), Some(abi::encode(&kept)));
 }
 
 fn linked(chain: &MockChain, name: &str) -> Vec<LinkId> {

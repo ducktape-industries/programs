@@ -26,11 +26,16 @@ async fn lane(ctx: &Ctx, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
     ctx.call_raw(LANE_TARGET, abi::encode(ask)).await
 }
 
-pub(crate) async fn open(ctx: &Ctx, to: &[u8], at: &str, meta: &[u8]) -> Result<StreamId, Error> {
+pub(crate) async fn open(
+    ctx: &Ctx,
+    to: &[u8],
+    at: Option<&str>,
+    meta: &[u8],
+) -> Result<StreamId, Error> {
     let ask = LaneAsk::Open {
         lane: LANE.to_owned(),
         to: to.to_vec(),
-        at: Some(at.to_owned()),
+        at: at.map(str::to_owned),
         meta: meta.to_vec(),
     };
     decoded(&lane(ctx, &ask).await?)

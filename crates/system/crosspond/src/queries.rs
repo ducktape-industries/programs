@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use ::program::{Error, QueryCtx, wrong_state};
 
 use crate::state::{
-    DOOR, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, OUTBOX, PORTS, RECEIPTS, RELAYS, STATUSES, TO,
+    DOOR, HALOS, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, OUTBOX, PORTS, RECEIPTS, RELAYS,
+    STATUSES, TO,
 };
 use crate::{Door, Holder, Link, LinkId, MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status};
 
@@ -135,6 +136,10 @@ pub(crate) fn relays(
 pub(crate) fn low(ctx: &QueryCtx, to: LinkId) -> Result<Option<u64>, Error> {
     let newest = LOWS.scan(ctx, LOWS.prefix_of(&to).reverse().limit(1))?;
     Ok(newest.first().map(|(_, n)| *n))
+}
+
+pub(crate) fn halos(ctx: &QueryCtx) -> Result<Vec<Relay>, Error> {
+    Ok(HALOS.get(ctx)?.unwrap_or_default())
 }
 
 pub(crate) fn door(ctx: &QueryCtx) -> Result<Option<Door>, Error> {

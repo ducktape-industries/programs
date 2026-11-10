@@ -1610,6 +1610,11 @@
               63,
               "Delivered",
               "Op__Delivered"
+            ],
+            [
+              64,
+              "Pond",
+              "Op__Pond"
             ]
           ]
         }
@@ -2198,6 +2203,25 @@
               [
                 "text",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Pond",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "greeting",
+                "Vec<Block>"
+              ],
+              [
+                "link",
+                "u64"
               ]
             ]
           }

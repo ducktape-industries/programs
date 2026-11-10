@@ -1,0 +1,5 @@
+# The links a network founded from this bundle opens at its founding (crosspond's Founding): each
+# with no peer, the other network's id, name, epoch length, the epoch and validators to trust, its
+# halos and the roles ported to it, read from that network's crosspond Home and Halos and valset
+# Validators when the release is cut. Its relay then joins there, while that network's door is set.
+links = []

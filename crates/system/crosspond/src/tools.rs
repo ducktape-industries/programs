@@ -33,6 +33,18 @@ fn query(variant: &'static str, description: &'static str, value: Query) -> Tool
     }
 }
 
+fn answered_as(
+    reply: &'static str,
+    variant: &'static str,
+    description: &'static str,
+    value: Query,
+) -> Tool {
+    Tool {
+        reply,
+        ..query(variant, description, value)
+    }
+}
+
 fn validators() -> Vec<Vec<u8>> {
     vec![vec![1; 32], vec![2; 32]]
 }
@@ -140,7 +152,7 @@ impl Described for Ops {
             ),
             op(
                 "Hold",
-                "Name who, beside the validators' vote, sends Open, Repin, Close, Port, Relays and Door: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
+                "Name who, beside the validators' vote, sends Open, Repin, Close, Port, Relays, Halos and Door: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
                 Op::Hold {
                     holder: Holder::Account(17),
                 },
@@ -159,7 +171,7 @@ impl Described for Ops {
             ),
             op(
                 "Relays",
-                "Name the halos that run this network's crosspond placement for a link, each by its node key and the halo address it is reached at: the other network's relay opens its stream to one of them, and this network's relay takes streams only from the relays the other network names. Sorted, once each by key; an empty list removes them. The validators' vote, or the holder it named.",
+                "Name the other network's halos for a link, each by its node key and the halo address it is reached at (empty for one reached only over its own connection): this network's relay opens its stream to one of them, and takes streams for the link only from them. Sorted, once each by key; an empty list removes them. The validators' vote, or the holder it named.",
                 Op::Relays {
                     link: LINK,
                     relays: vec![Relay {
@@ -170,7 +182,7 @@ impl Described for Ops {
             ),
             op(
                 "Join",
-                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step): network must be the genesis digest of name (the name its validators sign under) at its genesis time (unix ms); header is checked as Header checks one, under the validators it carries; opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and relays_proof that peer's relays row holds exactly relays. The new link trusts that header's epoch and validators, knows peer as its other end, takes packets for the Door's roles and names those relays as Relays does; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A Join never blocks another: a twin of a network is another link. Anyone; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
+                "Open a new link here on the other network's own proof, with no vote, while the Door is set (the Try step): network must be the genesis digest of name (the name its validators sign under) at its genesis time (unix ms); header is checked as Header checks one, under the validators it carries; opened proves, under that header's crosspond root, the Opened row of the other network's link peer: open to this network, with no peer yet, pinning the hash of this network's own validators; and halos_proof that the other network's Halos row holds exactly halos, none fewer than one. The new link trusts that header's epoch and validators, knows peer as its other end, takes packets for the Door's roles and names those halos as its Relays; the Door's welcome, if any, then goes to the program filling its role with the new link's handle appended, a refusal there absorbed. A Join never blocks another: a twin of a network is another link. Anyone; refused wrong_state while the Door is shut, already_exists for a peer that network paired with a link here before, invalid_input for a proof that does not hold. Returns the link's handle.",
                 Op::Join {
                     network: NETWORK,
                     name: "othernet".into(),
@@ -179,11 +191,21 @@ impl Described for Ops {
                     header: header(),
                     peer: 5,
                     opened: proof(),
-                    relays: vec![Relay {
+                    halos: vec![Relay {
                         key: vec![3; 32],
                         at: "relay.othernet.example:9100".into(),
                     }],
-                    relays_proof: proof(),
+                    halos_proof: proof(),
+                },
+            ),
+            op(
+                "Halos",
+                "Name this network's own halos, the ones running its crosspond placement, each by its node key and the halo address it is reached at (empty for one that only dials out): a network that joins another proves this row there, and that network's relay reaches it at them. Sorted, once each by key. The validators' vote, or the holder it named.",
+                Op::Halos {
+                    halos: vec![Relay {
+                        key: vec![3; 32],
+                        at: "halo.thisnet.example:9100".into(),
+                    }],
                 },
             ),
             op(
@@ -255,7 +277,8 @@ impl Described for Queries {
                     limit: Some(8),
                 },
             ),
-            query(
+            answered_as(
+                "Linked",
                 "To",
                 "The links to the network whose id is network, closed links too, after `after`, at most `limit` (64 if omitted or larger); next names the link to go on after. Answered as Linked.",
                 Query::To {
@@ -281,6 +304,11 @@ impl Described for Queries {
                 "Door",
                 "The door: the roles a network that joins on its own proof is ported to; null while it is shut, and Join is refused.",
                 Query::Door,
+            ),
+            query(
+                "Halos",
+                "This network's own halos, as Halos named them; empty for none.",
+                Query::Halos,
             ),
             query(
                 "Low",

@@ -3,6 +3,7 @@
 //! founding file `ducktape init` reads, and the onboarding the app's Start seeds a network with.
 
 pub mod agents;
+pub mod anchors;
 pub mod catalog;
 pub mod onboarding;
 
@@ -107,6 +108,11 @@ pub fn halo_lanes() -> Genesis {
                 cap: Class::Client,
                 pinned: false,
             },
+            Founded {
+                name: "crosspond/relay".into(),
+                cap: Class::Client,
+                pinned: false,
+            },
         ],
         codes: Vec::new(),
     }
@@ -114,8 +120,9 @@ pub fn halo_lanes() -> Genesis {
 
 // Each extension's placed code a founding seeds halo with (`<program>.halo.wasm`, which
 // `make wasm-guests` builds), and the capabilities its hosted calls use.
-pub const HALO_CODES: [(&str, &[Capability]); 4] = [
+pub const HALO_CODES: [(&str, &[Capability]); 5] = [
     ("compute", &[Capability::Process, Capability::Submit]),
+    ("crosspond", &[Capability::Lane, Capability::Submit]),
     (
         "model",
         &[Capability::Http, Capability::Secrets, Capability::Submit],
@@ -186,6 +193,8 @@ pub fn bundle(
     };
     fs::write(out.join("halo.params"), abi::encode(&halo))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
+    let crosspond = anchors::founding(FOUNDING, anchors::ANCHORS)?;
+    fs::write(out.join("crosspond.params"), abi::encode(&crosspond))?;
     fs::write(
         out.join("actions-pods.params"),
         abi::encode(&runner_labels()),

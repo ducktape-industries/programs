@@ -213,7 +213,20 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         .iter()
         .map(|lane| (lane.name.as_str(), lane.pinned))
         .collect();
-    assert_eq!(pinned, [("ducktape/blobs", true), ("ducktape/live", false)]);
+    assert_eq!(
+        pinned,
+        [
+            ("ducktape/blobs", true),
+            ("ducktape/live", false),
+            ("crosspond/relay", false)
+        ]
+    );
+    let params = fs::read(out.path().join("crosspond.params")).unwrap();
+    let crosspond: crosspond::Founding = abi::decode(&params).unwrap();
+    assert_eq!(
+        crosspond,
+        founding::anchors::founding(founding::FOUNDING, founding::anchors::ANCHORS).unwrap()
+    );
 
     let text = fs::read_to_string(out.path().join("founding.toml")).unwrap();
     let file: toml::Table = toml::from_str(&text).unwrap();

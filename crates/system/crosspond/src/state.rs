@@ -1,14 +1,17 @@
 //! What crosspond keeps: this network's id, each link by its handle and the links by name and by
 //! network, the packets owed over each link with their status and its acks' low-water mark,
 //! receipts and settled rows of packets taken, the ports, each link's relays, the runs whose
-//! replies settle, the ops owed back on acks, what each link opened to, the door and its joins.
+//! replies settle, the ops owed back on acks, what each link opened to, the door and its joins,
+//! this network's own halos and its genesis name and time.
 use abi::Refusal;
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
 
 #[cfg(feature = "program")]
 use crate::Settled;
-use crate::{CertificateKind, Door, Holder, LinkId, NetworkId, Opened, Packet, Relay, Status};
+use crate::{
+    CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet, Relay, Status,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Trusted {
@@ -81,3 +84,5 @@ pub(crate) const OPENED: Map<LinkId, Opened> = Map::new("opened/");
 #[cfg(feature = "program")]
 pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");
 pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
+pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
+pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");

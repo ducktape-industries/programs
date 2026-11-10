@@ -118,6 +118,19 @@ pub(crate) fn open_foreign_dm(
     open_direct(ctx, channel, me, counterpart, direct.peer)
 }
 
+pub(crate) fn open_pond(
+    ctx: &ExecCtx,
+    owner: &Principal,
+    id: &str,
+    name: String,
+    peer: Peer,
+) -> Result<(), Error> {
+    let channel = room(ctx, owner, id, name, PostPolicy::Open);
+    CHANNELS.put(ctx, &channel.id, &channel);
+    PEERS.put(ctx, &channel.id, &peer);
+    crate::live::refresh(ctx, id)
+}
+
 pub(crate) fn open_from_afar(
     ctx: &ExecCtx,
     id: &str,

@@ -1,13 +1,14 @@
 //! The near end: on each head, for every link with relays named, what this network owes the other
 //! end, proven under the newest close and carried to one of its relays, and then the acks it is
-//! owed; a link opened without a peer asks the other end for the links that paired with it, and
-//! confirms each, of which only the one that pinned this network's own keys takes.
+//! owed; a link opened without a peer asks the other end for the links that paired with it and
+//! confirms each (only the one pinning this network's keys takes), or, with none, joins there.
+use abi::NetworkId;
 use abi::prove::{Asked, Found, Prove};
 use abi::role::crosspond::{
     Acked, Header, Link, LinkId, Op, Packet, Proven, ProvenAck, ProvenLow, Relay, Settled,
-    commitment_key, low_key, max_packet, settled_key,
+    commitment_key, halos_key, low_key, max_packet, opened_key, settled_key,
 };
-use crosspond::placed;
+use crosspond::{Genesis, placed};
 use program::{Ctx, Error};
 
 use crate::hosted;
@@ -85,35 +86,115 @@ async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Resu
         peer: link,
     };
     let mut there = reach(ctx, &pairing, relays).await?;
+    let settled = match pairings(ctx, &mut there).await {
+        Ok(paired) => paired_or_joined(ctx, &mut there, network, link, paired).await,
+        Err(error) => Err(error),
+    };
+    hosted::finish(ctx, there.id).await?;
+    settled
+}
+
+async fn pairings(ctx: &Ctx, there: &mut Stream) -> Result<Vec<Paired>, Error> {
+    let mut found = Vec::new();
     let mut after = None;
     loop {
-        let (paired, next) = match there.ask(ctx, &Ask::Opened { after }).await? {
-            Told::Opened { paired, next } => (paired, next),
-            _ => {
-                hosted::finish(ctx, there.id).await?;
-                return Err(program::wrong_state(
-                    "the relay answered Opened with another",
-                ));
-            }
+        let Told::Opened { paired, next } = there.ask(ctx, &Ask::Opened { after }).await? else {
+            return Err(program::wrong_state(
+                "the relay answered Opened with another",
+            ));
         };
-        for Paired {
-            link: peer,
-            header,
-            proof,
-        } in paired
-        {
-            let confirm = Op::Confirm {
-                link,
-                peer,
-                header,
-                opened: proof,
-            };
-            let _ = hosted::submit(ctx, &confirm).await;
-        }
+        found.extend(paired);
         match next {
             Some(next) => after = Some(next),
-            None => return hosted::finish(ctx, there.id).await,
+            None => return Ok(found),
         }
+    }
+}
+
+async fn paired_or_joined(
+    ctx: &Ctx,
+    there: &mut Stream,
+    network: NetworkId,
+    link: LinkId,
+    paired: Vec<Paired>,
+) -> Result<(), Error> {
+    if paired.is_empty() {
+        return join(ctx, there, network, link).await;
+    }
+    for Paired {
+        link: peer,
+        header,
+        proof,
+    } in paired
+    {
+        let confirm = Op::Confirm {
+            link,
+            peer,
+            header,
+            opened: proof,
+        };
+        let _ = hosted::submit(ctx, &confirm).await;
+    }
+    Ok(())
+}
+
+async fn join(
+    ctx: &Ctx,
+    there: &mut Stream,
+    network: NetworkId,
+    link: LinkId,
+) -> Result<(), Error> {
+    let crosspond = hosted::crosspond(ctx)?;
+    let Some(Genesis {
+        name,
+        time,
+        epoch_length: Some(epoch_length),
+    }) = placed::genesis(ctx, &crosspond)?
+    else {
+        return Ok(());
+    };
+    let Some(opened) = placed::opened(ctx, &crosspond, link)? else {
+        return Ok(());
+    };
+    let halos = placed::halos(ctx, &crosspond)?;
+    if halos.is_empty() {
+        return Err(program::wrong_state(
+            "this network names no Halos, and a Join names the halos that relay it",
+        ));
+    }
+    let rows = vec![
+        asked(opened_key(link), Some(abi::encode(&opened))),
+        asked(halos_key(), Some(abi::encode(&halos))),
+    ];
+    let Proof { header, found, .. } = prove(ctx, rows).await?;
+    let Ok(
+        [
+            Found::Written { proof: opened, .. },
+            Found::Written {
+                proof: halos_proof, ..
+            },
+        ],
+    ) = <[Found; 2]>::try_from(found)
+    else {
+        return Err(program::wrong_state(
+            "the newest close holds this link's Opened row or the Halos row not yet; the next \
+             head tries again",
+        ));
+    };
+    let join = Op::Join {
+        network,
+        name,
+        genesis: time,
+        epoch_length,
+        header,
+        peer: link,
+        opened,
+        halos,
+        halos_proof,
+    };
+    match there.ask(ctx, &Ask::Join(Box::new(join))).await? {
+        Told::Landed(landed) => landed.map_err(program::kernel::error_from),
+        _ => Err(program::wrong_state("the relay answered Join with another")),
     }
 }
 
@@ -215,7 +296,9 @@ async fn reach(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Stream, Error
     let meta = abi::encode(meta);
     let mut unreached = Vec::new();
     for relay in relays {
-        match hosted::open(ctx, &relay.key, &relay.at, &meta).await {
+        let addressed = !relay.at.is_empty();
+        let at = addressed.then_some(relay.at.as_str());
+        match hosted::open(ctx, &relay.key, at, &meta).await {
             Ok(stream) => return Ok(Stream::new(stream)),
             Err(error) => unreached.push(format!("{}: {}", relay.at, error.message)),
         }

@@ -74,7 +74,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::JoinEveryone { .. }
         | Op::UnjoinUninvolved { .. }
         | Op::UnjoinRevoked { .. }
-        | Op::Delivered { .. } => Vec::new(),
+        | Op::Delivered { .. }
+        | Op::Pond { .. } => Vec::new(),
     })
 }
 

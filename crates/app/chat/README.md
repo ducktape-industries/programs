@@ -543,6 +543,17 @@ account of the sender is a foreign user of the sender's network, and a user of t
 network is its own account. The room's rules and every check of the op it carries hold as for a
 local write.
 
+### Pond rooms
+
+Each link another network joined here over has one room of its own, `pond@<link>`
+(`pond_channel_id`), linked to `pond@<their link>` there and open to every poster (eddy j-899:6/8/9:
+one room per linked network). crosspond's door welcome opens it: `Op::Pond { greeting, link }`,
+which chat takes only from crosspond, opens the room named `pond/<network>` and posts `greeting`
+there as crosspond's account, so it crosses the link like any linked post; a pond room open already
+is left as it is. `pond_welcome(greeting)` is the welcome's `op`, the link left for crosspond to
+append. On the joining network the room opens, owned by no account, on the first write that arrives
+in it, and only that link writes there from afar. The chat view leaves pond rooms out of its lists.
+
 The packet's `op` is the receiver's encoding of `Op::FromPeer`, so both networks must run a chat
 whose `FromPeer` tag and `PeerWrite` shapes match, `Block`, `Notice` and `Mark` within them. `Link`
 is tag 33 and `FromPeer` tag 34, written in the enum so an op another change adds never moves them

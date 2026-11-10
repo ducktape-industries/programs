@@ -22,6 +22,7 @@ pub enum Ask {
     Outbound,
     Land(Box<Op>),
     Opened { after: Option<[u8; 32]> },
+    Join(Box<Op>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]

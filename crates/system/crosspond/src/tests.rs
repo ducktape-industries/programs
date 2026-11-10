@@ -521,7 +521,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 .then(|| (opened_key(THERE_LINK), Some(opened_row.clone())));
             let relays_write = first.then(|| {
                 let named = abi::encode(&joining_relays());
-                (relays_key(THERE_LINK), Some(named))
+                (halos_key(), Some(named))
             });
             let crosspond_writes: BTreeMap<Vec<u8>, Slot> = packet_writes
                 .chain(ack_writes)
@@ -589,7 +589,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             }
             let opened = proof_of(&crosspond, &opened_key(THERE_LINK), &opened_row).await;
             let named = abi::encode(&joining_relays());
-            let relays = proof_of(&crosspond, &relays_key(THERE_LINK), &named).await;
+            let relays = proof_of(&crosspond, &halos_key(), &named).await;
             built.push(Built {
                 header,
                 proven,

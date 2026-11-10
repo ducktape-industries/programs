@@ -32,14 +32,8 @@ fn welcoming(chain: &MockChain, op: Vec<u8>) {
     vote(chain, &Op::Door { door: Some(door) }).unwrap();
 }
 
-fn joined_as(
-    chain: &MockChain,
-    built: &Built,
-    network: NetworkId,
-    opened: StateProof,
-    relays: Vec<Relay>,
-) -> Result<Vec<u8>, Error> {
-    let join = Op::Join {
+fn join_op(built: &Built, network: NetworkId, opened: StateProof, halos: Vec<Relay>) -> Op {
+    Op::Join {
         network,
         name: THERE_NAME.into(),
         genesis: GENESIS,
@@ -47,10 +41,19 @@ fn joined_as(
         header: built.header.clone(),
         peer: THERE_LINK,
         opened,
-        relays,
-        relays_proof: built.relays.clone(),
-    };
-    submit(chain, STRANGER, &join)
+        halos,
+        halos_proof: built.relays.clone(),
+    }
+}
+
+fn joined_as(
+    chain: &MockChain,
+    built: &Built,
+    network: NetworkId,
+    opened: StateProof,
+    halos: Vec<Relay>,
+) -> Result<Vec<u8>, Error> {
+    submit(chain, STRANGER, &join_op(built, network, opened, halos))
 }
 
 fn join_with(
@@ -142,7 +145,23 @@ fn a_join_naming_other_relays_than_its_network_holds_is_refused() {
         built.opened.clone(),
         elsewhere,
     ));
-    assert!(why.contains("relays row"), "{why}");
+    assert!(why.contains("Halos row"), "{why}");
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn a_join_naming_no_halos_is_refused() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    let why = refused(joined_as(
+        &chain,
+        &built,
+        joining(),
+        built.opened.clone(),
+        Vec::new(),
+    ));
+    assert!(why.contains("halos that relay it"), "{why}");
     assert_eq!(link_of(&chain, LINK), None);
 }
 
@@ -355,4 +374,93 @@ fn a_confirm_naming_a_peer_paired_here_before_is_refused() {
         code_of(submit(&chain, STRANGER, &confirm)),
         code::ALREADY_EXISTS
     );
+}
+
+fn relay(chain: &MockChain) -> MockHost {
+    let relay = MockHost::default();
+    let crosspond = chain.host(PROGRAM).clone();
+    let scanned: ::program::Sibling = Box::new(move |_, request| {
+        let scan: abi::Scan = abi::decode(request).expect("the relay asks a scan of rows");
+        let rows = crosspond
+            .borrow()
+            .state
+            .iter()
+            .filter(|(key, _)| scan.admits(key))
+            .map(|(key, value)| abi::role::halo::Row {
+                key: key.clone(),
+                value: value.clone(),
+            })
+            .collect();
+        Ok(abi::encode(&abi::role::halo::Rows { rows, next: None }))
+    });
+    relay.borrow_mut().siblings.insert(PROGRAM.into(), scanned);
+    relay.borrow_mut().verifier = Some(Box::new(verify));
+    relay
+}
+
+fn admits(chain: &MockChain, op: &Op, ours: &[[u8; 32]]) -> Result<(), Error> {
+    let relay = relay(chain);
+    let ctx = relay.query(MockHost::env("relay"));
+    let ours: Vec<Vec<u8>> = ours.iter().map(|key| key.to_vec()).collect();
+    crate::placed::admits(&ctx, PROGRAM, op.clone(), &ours)
+}
+
+fn refused_alike(chain: &MockChain, op: &Op) {
+    let relayed = admits(chain, op, &[ADA, BO]).expect_err("the relay refuses it");
+    let chained = submit(chain, STRANGER, op).expect_err("crosspond refuses it");
+    assert_eq!(
+        (relayed.code, relayed.message),
+        (chained.code, chained.message)
+    );
+}
+
+#[test]
+fn the_relay_admits_the_join_crosspond_takes_and_not_its_pairing_again() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    let op = join_op(&built, joining(), built.opened.clone(), joining_relays());
+    admits(&chain, &op, &[ADA, BO]).unwrap();
+    submit(&chain, STRANGER, &op).unwrap();
+    refused_alike(&chain, &op);
+    assert_eq!(link_of(&chain, LINK + 1), None);
+}
+
+#[test]
+fn the_relay_refuses_each_join_crosspond_refuses_and_for_the_same_reason() {
+    let chain = chain();
+    let built = built(Vec::new());
+    refused_alike(
+        &chain,
+        &join_op(&built, joining(), built.opened.clone(), joining_relays()),
+    );
+    door(&chain, Some(&[PORT]));
+    let squatted = vec![Relay {
+        key: vec![9; 32],
+        at: "relay.squatter.example:9100".into(),
+    }];
+    let refusals = [
+        join_op(&built, ELSEWHERE, built.opened.clone(), joining_relays()),
+        join_op(&built, joining(), built.relays.clone(), joining_relays()),
+        join_op(&built, joining(), built.opened.clone(), Vec::new()),
+        join_op(&built, joining(), built.opened.clone(), squatted),
+    ];
+    for op in &refusals {
+        refused_alike(&chain, op);
+    }
+    assert_eq!(link_of(&chain, LINK), None);
+}
+
+#[test]
+fn the_relay_refuses_a_join_pinning_other_validators_than_its_newest_close_names() {
+    let chain = chain();
+    door(&chain, Some(&[PORT]));
+    let built = built(Vec::new());
+    let op = join_op(&built, joining(), built.opened.clone(), joining_relays());
+    let why = admits(&chain, &op, &[ADA]).unwrap_err().message;
+    assert!(
+        why.contains("pinning this network's own validators"),
+        "{why}"
+    );
+    submit(&chain, STRANGER, &op).unwrap();
 }

@@ -515,6 +515,12 @@ pub fn describe(op: &Op) -> Description {
             ];
             ("Tell what became of a post", channel_id, fields)
         }
+        Op::Pond { link, .. } => {
+            return Description {
+                title: "Open a joined network's pond room and greet it".into(),
+                fields: vec![field("link", Value::text(link.to_string()))],
+            };
+        }
     };
     let mut all = channel_description_fields(channel);
     all.extend(fields);

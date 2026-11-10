@@ -178,6 +178,7 @@ impl Program for Chat {
                 message_id,
                 delivery,
             } => crate::linked::delivered(ctx, channel_id, message_id, delivery),
+            Op::Pond { greeting, link } => crate::linked::pond(ctx, &sender, greeting, link),
             Op::PublishDeviceKey { key, sig } => crate::sealed::publish(ctx, key, sig),
             Op::RetireDeviceKey { key } => crate::sealed::retire(ctx, key),
             Op::Seal { channel_id, wraps } => crate::sealed::seal(ctx, &sender, &channel_id, wraps),

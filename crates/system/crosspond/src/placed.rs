@@ -1,14 +1,33 @@
 //! What crosspond's placed relay reads of crosspond: the rows a member proves, read as the queries
-//! of the same names read them on chain.
+//! of the same names read them on chain, and whether crosspond admits a Join over those rows.
 use ::program::{Error, QueryCtx, wrong_state};
 
+#[cfg(feature = "light")]
+use crate::admit::{Held, Joining, admitted, pinned};
+#[cfg(feature = "light")]
+use crate::{Op, light};
+
 use crate::queries::{Relays, link_of};
-use crate::state::{HOME, LINKS, LOWS, OPENED, OUTBOX, PAIRED, RECEIPTS, RELAYS};
-use crate::{Link, LinkId, MAX_PAGE, NetworkId, Opened, Packet, Receipt, Relay};
+use crate::state::{
+    DOOR, GENESIS, HALOS, HOME, LINKS, LOWS, OPENED, OUTBOX, PAIRED, RECEIPTS, RELAYS,
+};
+use crate::{Door, Genesis, Link, LinkId, MAX_PAGE, NetworkId, Opened, Packet, Receipt, Relay};
 
 pub fn home(ctx: &QueryCtx, program: &str) -> Result<NetworkId, Error> {
     HOME.row_of(ctx, program)?
         .ok_or_else(|| wrong_state("crosspond holds no network id: its init did not run"))
+}
+
+pub fn genesis(ctx: &QueryCtx, program: &str) -> Result<Option<Genesis>, Error> {
+    GENESIS.row_of(ctx, program)
+}
+
+pub fn halos(ctx: &QueryCtx, program: &str) -> Result<Vec<Relay>, Error> {
+    Ok(HALOS.row_of(ctx, program)?.unwrap_or_default())
+}
+
+pub fn door(ctx: &QueryCtx, program: &str) -> Result<Option<Door>, Error> {
+    Ok(DOOR.row_of(ctx, program)?.flatten())
 }
 
 pub fn link(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Link>, Error> {
@@ -79,4 +98,20 @@ pub fn paired(
 
 pub fn opened(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Option<Opened>, Error> {
     OPENED.row_of(ctx, program, &link)
+}
+
+#[cfg(feature = "light")]
+pub fn admits(ctx: &QueryCtx, program: &str, op: Op, ours: &[Vec<u8>]) -> Result<(), Error> {
+    let Some(joining) = Joining::of(op) else {
+        return Err(::program::invalid(
+            "crosspond admits a Join and no other op",
+        ));
+    };
+    let held = Held {
+        door: door(ctx, program)?,
+        home: home(ctx, program)?,
+        ours: pinned(ctx, &light::seated(ours)?),
+    };
+    let paired = |pairing: &_| Ok(PAIRED.row_of(ctx, program, pairing)?.is_some());
+    admitted(ctx, joining, held, paired).map(drop)
 }

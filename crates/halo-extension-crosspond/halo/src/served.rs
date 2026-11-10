@@ -1,5 +1,6 @@
 //! The far end of a linked network's relay: a stream from a relay this network names for that
-//! link, each ask answered from crosspond's own rows and each landing submitted as this node.
+//! link, each ask answered from crosspond's own rows and each landing submitted as this node;
+//! a pairing stream from any relay, answered its pairings or one Join, landed if crosspond admits it.
 use abi::prove::{Asked, Found};
 use abi::role::crosspond::{LinkId, Op, opened_key};
 use abi::role::halo::StreamId;
@@ -48,11 +49,46 @@ async fn pairings(
     peer: LinkId,
 ) -> Result<(), Error> {
     let mut stream = Stream::new(stream);
-    while let Some(Ask::Opened { after }) = stream.next::<Ask>(ctx).await? {
-        let told = candidates(ctx, from, network, peer, after).await?;
-        stream.send(ctx, &told).await?;
+    while let Some(ask) = stream.next::<Ask>(ctx).await? {
+        match ask {
+            Ask::Opened { after } => {
+                let told = candidates(ctx, from, network, peer, after).await?;
+                stream.send(ctx, &told).await?;
+            }
+            Ask::Join(op) => {
+                let told = Told::Landed(joined(ctx, network, peer, *op).await);
+                stream.send(ctx, &told).await?;
+                break;
+            }
+            Ask::Link | Ask::Outbound | Ask::Land(_) => break,
+        }
     }
     hosted::finish(ctx, stream.id).await
+}
+
+async fn joined(ctx: &Ctx, network: NetworkId, peer: LinkId, op: Op) -> Result<(), Refusal> {
+    let named = matches!(
+        &op,
+        Op::Join { network: joining, peer: their, .. } if *joining == network && *their == peer
+    );
+    if !named {
+        return Err(Refusal::new(
+            reason::UNAUTHORIZED,
+            "a pairing stream lands only the Join of the network and link it names",
+        ));
+    }
+    admits(ctx, &op)
+        .await
+        .map_err(program::kernel::refusal_from)?;
+    hosted::submit(ctx, &op)
+        .await
+        .map_err(program::kernel::refusal_from)
+}
+
+async fn admits(ctx: &Ctx, op: &Op) -> Result<(), Error> {
+    let crosspond = hosted::crosspond(ctx)?;
+    let ours = prove(ctx, Vec::new()).await?.header.validators;
+    placed::admits(ctx, &crosspond, op.clone(), &ours)
 }
 
 async fn candidates(
@@ -85,6 +121,10 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
             paired: Vec::new(),
             next: None,
         }),
+        Ask::Join(_) => Ok(Told::Landed(Err(Refusal::new(
+            reason::UNAUTHORIZED,
+            "a Join lands only on a pairing stream",
+        )))),
     }
 }
 
@@ -132,7 +172,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Relays { .. }
         | Op::Join { .. }
         | Op::Door { .. }
-        | Op::Confirm { .. } => false,
+        | Op::Confirm { .. }
+        | Op::Halos { .. } => false,
     }
 }
 

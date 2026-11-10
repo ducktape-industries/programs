@@ -94,7 +94,8 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::JoinEveryone { .. }
         | Op::UnjoinUninvolved { .. }
         | Op::UnjoinRevoked { .. }
-        | Op::Delivered { .. } => return None,
+        | Op::Delivered { .. }
+        | Op::Pond { .. } => return None,
     };
     Some((channel_id.as_str(), takes))
 }

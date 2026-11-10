@@ -414,6 +414,8 @@ pub enum Op {
         message_id: String,
         delivery: abi::role::crosspond::Delivery,
     },
+    #[tool_op(description = "Open the pond room of a link another network joined here over: pond@<link>, linked to pond@<their link> on that network, open to every poster, and post greeting there as crosspond, which carries it to the other network like any linked room's post. Only crosspond sends it, as its door's welcome once a Join is admitted, with the new link's handle appended (pond_welcome builds the welcome's op). A pond room opened already is left as it is.", example = examples::pond)]
+    Pond { greeting: Vec<Block>, link: LinkId },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1410,6 +1412,22 @@ pub fn foreign_dm_peers(channel_id: &str) -> Option<(AccountNumber, LinkId, Acco
     canonical.then_some((account, link, theirs))
 }
 
+pub fn pond_channel_id(link: LinkId) -> String {
+    format!("pond@{link}")
+}
+
+pub fn pond_link(channel_id: &str) -> Option<LinkId> {
+    let link = channel_id.strip_prefix("pond@")?.parse().ok()?;
+    let canonical = pond_channel_id(link) == channel_id;
+    canonical.then_some(link)
+}
+
+pub fn pond_welcome(greeting: Vec<Block>) -> Vec<u8> {
+    let whole = abi::encode(&Op::Pond { greeting, link: 0 });
+    let tail = abi::encode(&LinkId::default()).len();
+    whole[..whole.len() - tail].to_vec()
+}
+
 pub fn is_direct(channel_id: &str) -> bool {
     dm_peers(channel_id).is_some() || foreign_dm_peers(channel_id).is_some()
 }
@@ -1519,6 +1537,7 @@ fn op_variants_only_append() {
             "UnjoinRevoked",
             "DismissAsk",
             "Delivered",
+            "Pond",
         ]
     );
 }

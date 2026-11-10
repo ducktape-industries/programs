@@ -604,7 +604,8 @@ impl Chat {
         for (_, info) in view::keyed(channels, |info| info.channel.id.clone()) {
             let id = info.channel.id.as_str();
             let direct = chat::is_direct(id);
-            let listed = (direct || self.listed_for_me(info)) && !info.channel.archived;
+            let pond = chat::pond_link(id).is_some();
+            let listed = (direct || self.listed_for_me(info)) && !info.channel.archived && !pond;
             if !listed {
                 continue;
             }

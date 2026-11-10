@@ -8,8 +8,8 @@ use commonware_codec::{Encode, ReadExt, varint::UInt};
 use crate::state::{Accepted, LinkRow, Trusted};
 use crate::{
     CertificateKind, Header, LinkId, NetworkId, Opened, PROGRAM, Packet, Proven, ProvenAck,
-    ProvenLow, Relay, Settled as SettledRow, StateProof, commitment_key, low_key, opened_key,
-    relays_key, settled_key,
+    ProvenLow, Relay, Settled as SettledRow, StateProof, commitment_key, halos_key, low_key,
+    opened_key, settled_key,
 };
 
 const SETTLED: &[u8] = b"\xffducktape:settled";
@@ -270,23 +270,22 @@ pub(crate) fn opened(
     Ok(())
 }
 
-pub(crate) fn named_relays(
-    peer: LinkId,
+pub(crate) fn named_halos(
     root: &[u8; 32],
-    relays: &[Relay],
+    halos: &[Relay],
     proof: &StateProof,
 ) -> Result<(), Error> {
     let held = state_proof::holds(
         root,
         proof.location,
         &proof.proof,
-        &relays_key(peer),
-        &abi::encode(&relays.to_vec()),
+        &halos_key(),
+        &abi::encode(&halos.to_vec()),
     );
     if !held {
         return Err(invalid(
-            "the proof does not hold these relays in the relays row of the other network's link \
-             under the header's crosspond root",
+            "the proof does not hold these halos in the other network's Halos row under the \
+             header's crosspond root",
         ));
     }
     Ok(())

@@ -15,5 +15,5 @@ program = []
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-crosspond = { path = "../../system/crosspond" }
+crosspond = { path = "../../system/crosspond", features = ["light"] }
 program = { path = "../../sdk/program" }

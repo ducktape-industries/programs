@@ -10,7 +10,7 @@ use ::program::{
 use abi::role::crosspond as role;
 use abi::role::identity::{FOREIGN, Kind};
 
-use crate::state::{DELIVERIES, MESSAGE_IDS, PEERS, channel, message};
+use crate::state::{CHANNELS, DELIVERIES, MESSAGE_IDS, PEERS, channel, message};
 use crate::{
     AccountNumber, Block, LinkId, Mark, MsgRow, NetworkId, Notice, Op, Peer, PeerDelivery,
     PeerMessage, PeerWrite, Principal, Span, message_key, rules,
@@ -421,18 +421,58 @@ pub(crate) fn told(channel_id: &str, message_id: &str) -> Vec<u8> {
     whole[..whole.len() - tail].to_vec()
 }
 
+fn by_crosspond(ctx: &QueryCtx) -> Option<ProgramId> {
+    let bound = crosspond(ctx)?;
+    let sent = matches!(&ctx.env().origin, ::program::Origin::Program(sender) if *sender == bound);
+    sent.then_some(bound)
+}
+
+pub(crate) fn pond(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    greeting: Vec<Block>,
+    link: LinkId,
+) -> Result<(), Error> {
+    let Some(crosspond) = by_crosspond(ctx) else {
+        return Err(unauthorized(
+            "only crosspond opens a link's pond room, as its door's welcome",
+        ));
+    };
+    let id = crate::pond_channel_id(link);
+    if CHANNELS.has(ctx, &id) {
+        return Ok(());
+    }
+    opened_pond(ctx, sender, &id, link)?;
+    let message_id = crate::namespace::id(&crosspond, &format!("welcome-{link}"));
+    crate::ops::post(ctx, sender, id, message_id, greeting, None)
+}
+
+fn opened_pond(ctx: &ExecCtx, owner: &Principal, id: &str, link: LinkId) -> Result<(), Error> {
+    if CHANNELS.has(ctx, &id.to_owned()) {
+        return Ok(());
+    }
+    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
+    let row = open_link(ctx, &crosspond, link)?;
+    let Some(theirs) = row.peer else {
+        return Err(wrong_state(format!(
+            "crosspond's link {link} to {} names no link there yet: its pond room opens once it does",
+            row.name
+        )));
+    };
+    let peer = Peer {
+        link,
+        channel_id: crate::pond_channel_id(theirs),
+    };
+    crate::ops::open_pond(ctx, owner, id, format!("pond/{}", row.name), peer)
+}
+
 pub(crate) fn delivered(
     ctx: &ExecCtx,
     channel_id: String,
     message_id: String,
     delivery: role::Delivery,
 ) -> Result<(), Error> {
-    let bound = crosspond(ctx);
-    let by_crosspond = matches!(
-        (&ctx.env().origin, &bound),
-        (::program::Origin::Program(sender), Some(crosspond)) if sender == crosspond
-    );
-    if !by_crosspond {
+    if by_crosspond(ctx).is_none() {
         return Err(unauthorized(
             "only crosspond tells chat what became of a post it sent to a peer",
         ));
@@ -568,6 +608,14 @@ fn sent_from(ctx: &QueryCtx, sender: &Principal, channel_id: &str) -> Result<Lin
             ))),
         };
     }
+    if let Some(pond) = crate::pond_link(channel_id) {
+        return match pond == link {
+            true => Ok(link),
+            false => Err(unauthorized(format!(
+                "{channel_id} is the pond room of link {pond}: only that link writes there from another network"
+            ))),
+        };
+    }
     match PEERS.get(ctx, &channel_id.to_owned())? {
         Some(peer) if peer.link == link => Ok(link),
         Some(_) | None => Err(unauthorized(format!(
@@ -639,6 +687,9 @@ pub(crate) fn from_peer(
         (crate::foreign_dm_peers(&channel_id), sender)
     {
         crate::ops::open_from_afar(ctx, &channel_id, account, *afar)?;
+    }
+    if let Some(link) = crate::pond_link(&channel_id) {
+        opened_pond(ctx, &Principal::Root, &channel_id, link)?;
     }
     let thread_of = |thread: Option<PeerMessage>| {
         (thread.map(|root| found(ctx, from, &channel_id, &root))).transpose()

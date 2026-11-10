@@ -832,6 +832,13 @@ pub(crate) fn delivered() -> Op {
     }
 }
 
+pub(crate) fn pond() -> Op {
+    Op::Pond {
+        greeting: crate::parse_message("Hello from duckpond."),
+        link: 3,
+    }
+}
+
 pub(crate) fn deliveries() -> Query {
     Query::Deliveries {
         channel_id: room(),

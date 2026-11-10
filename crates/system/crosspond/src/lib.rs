@@ -1,7 +1,11 @@
 //! The `crosspond` program, bound to the crosspond role (`abi::role::crosspond`): links to other
 //! networks, the packets this network's accounts send over them and the relay that carries them,
 //! and the light client that checks each packet another network delivers before it runs.
-#[cfg(feature = "program")]
+#[cfg(feature = "light")]
+#[cfg_attr(not(feature = "program"), allow(dead_code))]
+mod admit;
+#[cfg(feature = "light")]
+#[cfg_attr(not(feature = "program"), allow(dead_code))]
 mod light;
 pub mod placed;
 mod program;
@@ -17,8 +21,8 @@ pub use abi::NetworkId;
 pub use abi::role::crosspond::{
     Ack, Acked, CertificateKind, Delivery, Door, Header, Holder, Link, LinkId, MAX_PAGE, Op,
     Opened, Packet, Proven, ProvenAck, ProvenLow, Query, RELAY_FRAME_ROOM, Receipt, Relay, Reply,
-    Settled, StateProof, Status, Welcome, commitment_key, low_key, max_packet, opened_key,
-    relays_key, settled_key,
+    Settled, StateProof, Status, Welcome, commitment_key, halos_key, low_key, max_packet,
+    opened_key, relays_key, settled_key,
 };
 pub use abi::role::identity::AccountNumber;
 pub use program::Crosspond;
@@ -59,6 +63,31 @@ pub mod ask {
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "crosspond";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Founding {
+    pub epoch_length: Option<u64>,
+    pub links: Vec<Anchor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Anchor {
+    pub network: NetworkId,
+    pub name: String,
+    pub epoch_length: u64,
+    pub epoch: u64,
+    pub kind: CertificateKind,
+    pub validators: Vec<Vec<u8>>,
+    pub relays: Vec<Relay>,
+    pub ports: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Genesis {
+    pub name: String,
+    pub time: u64,
+    pub epoch_length: Option<u64>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Changed {
@@ -197,6 +226,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Relays { link: id, relays } => (
             "Name a link's relays".to_owned(),
             vec![link(id), field("relays", Value::count(relays.len() as u64))],
+        ),
+        Op::Halos { halos } => (
+            "Name this network's own halos".to_owned(),
+            vec![field("halos", Value::count(halos.len() as u64))],
         ),
         Op::Join {
             network: id,

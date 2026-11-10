@@ -5,13 +5,15 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
 use ::program::{Error, Program, QueryCtx};
 
+#[cfg(feature = "program")]
+use crate::admit::Joining;
 use crate::queries::{
-    door as door_of, holder, home, link_row, linked, low, outbound, ports, receipts, relays,
-    status, to,
+    door as door_of, halos as halos_of, holder, home, link_row, linked, low, outbound, ports,
+    receipts, relays, status, to,
 };
 #[cfg(feature = "program")]
 use crate::rules::{
-    Joining, Sending, acked, close, confirm, deliver, door, hold, init, join, open, port,
+    Opening, Sending, acked, close, confirm, deliver, door, halos, hold, init, join, open, port,
     relays as set_relays, repin, replied, send, send_for, take_header,
 };
 use crate::{LinkId, Op, PROGRAM, Query, Reply};
@@ -71,6 +73,7 @@ impl Program for Crosspond {
             }
             Query::Low { to } => Ok(Reply::Low(low(ctx, to)?)),
             Query::Door => Ok(Reply::Door(door_of(ctx)?)),
+            Query::Halos => Ok(Reply::Halos(halos_of(ctx)?)),
         }
     }
 }
@@ -87,16 +90,18 @@ impl Awaiting for Crosspond {
                 kind,
                 validators,
                 peer,
-            } => open(
-                &ctx,
-                network,
-                name,
-                epoch_length,
-                epoch,
-                kind,
-                validators,
-                peer,
-            ),
+            } => {
+                let opening = Opening {
+                    network,
+                    name,
+                    epoch_length,
+                    epoch,
+                    kind,
+                    validators,
+                    peer,
+                };
+                open(&ctx, opening)
+            }
             Op::Repin {
                 link,
                 epoch,
@@ -159,8 +164,8 @@ impl Awaiting for Crosspond {
                 header,
                 peer,
                 opened,
-                relays,
-                relays_proof,
+                halos,
+                halos_proof,
             } => {
                 let joining = Joining {
                     network,
@@ -170,8 +175,8 @@ impl Awaiting for Crosspond {
                     header,
                     peer,
                     opened,
-                    relays,
-                    relays_proof,
+                    halos,
+                    halos_proof,
                 };
                 join(&ctx, joining)
             }
@@ -182,6 +187,7 @@ impl Awaiting for Crosspond {
                 header,
                 opened,
             } => confirm(&ctx, link, peer, header, opened),
+            Op::Halos { halos: named } => halos(&ctx, named),
         }
     }
 }

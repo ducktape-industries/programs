@@ -8,50 +8,104 @@ use abi::Refusal;
 use abi::role::{identity, validators};
 
 use crate::Holder;
+use crate::admit::{Admitted, Held, Joining, admitted, named, paired_already, pinned};
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    DOOR, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK, OPENED, OUTBOX, PAIRED,
-    PORTS, PRUNED, Parked, RECEIPTS, RELAYS, REPLIES, SETTLED, STATUSES, Step, TO, TOLD, Trusted,
+    DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK, OPENED,
+    OUTBOX, PAIRED, PORTS, PRUNED, Parked, RECEIPTS, RELAYS, REPLIES, SETTLED, STATUSES, Step, TO,
+    TOLD, Trusted,
 };
 use crate::{
-    AccountNumber, Acked, CertificateKind, Changed, Delivery, Door, Header, LinkId, NetworkId,
-    Opened, Packet, Proven, ProvenLow, Relay, Settled, StateProof, Status, Welcome, max_packet,
+    AccountNumber, Acked, Anchor, CertificateKind, Changed, Delivery, Door, Founding, Genesis,
+    Header, LinkId, NetworkId, Opened, Packet, Proven, ProvenLow, Relay, Settled, StateProof,
+    Status, Welcome, max_packet,
 };
 
-fn hex(id: &NetworkId) -> String {
-    id.iter().map(|byte| format!("{byte:02x}")).collect()
+pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
+    match ctx.env().height {
+        0 => found(ctx, params),
+        _ => published(ctx, params),
+    }
 }
 
-pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
+fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     let env = ctx.env();
-    let founding = env.height == 0;
-    let home = match (params.is_empty(), founding) {
-        (true, true) => light::genesis(ctx, &env.chain_id, env.time),
-        (true, false) => {
-            return Err(invalid(
-                "crosspond published after its network's founding takes the network's id as its \
-                 params: the 32-byte genesis digest `ducktape status` shows",
-            ));
-        }
-        (false, _) => abi::decode::<NetworkId>(params).map_err(|refusal| {
+    let founding = match params.is_empty() {
+        true => Founding::default(),
+        false => abi::decode::<Founding>(params).map_err(|refusal| {
             invalid(format!(
-                "crosspond's params are its network's 32-byte genesis digest: {}",
+                "crosspond's founding params are a Founding, the links it opens: {}",
                 refusal.sentence
             ))
         })?,
     };
-    if founding {
-        let genesis = light::genesis(ctx, &env.chain_id, env.time);
-        if home != genesis {
-            return Err(invalid(format!(
-                "the params name network {}, and this network's genesis digest is {}",
-                hex(&home),
-                hex(&genesis)
-            )));
-        }
+    let name = String::from_utf8(env.chain_id.clone())
+        .map_err(|_| invalid("a network's name is UTF-8"))?;
+    HOME.put(ctx, &light::genesis(ctx, &env.chain_id, env.time));
+    GENESIS.put(
+        ctx,
+        &Genesis {
+            name,
+            time: env.time,
+            epoch_length: founding.epoch_length,
+        },
+    );
+    for anchor in founding.links {
+        anchored(ctx, anchor)?;
     }
+    Ok(())
+}
+
+fn published(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
+    if params.is_empty() {
+        return Err(invalid(
+            "crosspond published after its network's founding takes the network's id as its \
+             params: the 32-byte genesis digest `ducktape status` shows",
+        ));
+    }
+    let home = abi::decode::<NetworkId>(params).map_err(|refusal| {
+        invalid(format!(
+            "crosspond's params are its network's 32-byte genesis digest: {}",
+            refusal.sentence
+        ))
+    })?;
     HOME.put(ctx, &home);
+    Ok(())
+}
+
+fn anchored(ctx: &ExecCtx, anchor: Anchor) -> Result<(), Error> {
+    let Anchor {
+        network,
+        name,
+        epoch_length,
+        epoch,
+        kind,
+        validators,
+        relays,
+        ports,
+    } = anchor;
+    let opening = Opening {
+        network,
+        name,
+        epoch_length,
+        epoch,
+        kind,
+        validators,
+        peer: None,
+    };
+    let id = opened(ctx, opening)?;
+    let relays = named(relays)?;
+    if !relays.is_empty() {
+        RELAYS.put(ctx, &id, &relays);
+    }
+    for role in ports {
+        let mut from = PORTS.get(ctx, &role)?.unwrap_or_default();
+        from.push(id);
+        from.sort();
+        from.dedup();
+        PORTS.put(ctx, &role, &from);
+    }
     Ok(())
 }
 
@@ -114,10 +168,6 @@ fn next_link(ctx: &ExecCtx) -> Result<LinkId, Error> {
     Ok(id)
 }
 
-fn pinned(ctx: &QueryCtx, validators: &[Vec<u8>]) -> [u8; 32] {
-    ctx.sha256(abi::encode(&validators.to_vec()))
-}
-
 fn ours(ctx: &QueryCtx) -> Result<[u8; 32], Error> {
     use validators::{Query, Reply};
     let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
@@ -145,10 +195,7 @@ fn pair(
 ) -> Result<(), Error> {
     let key = (network, peer, pinned(ctx, trusted));
     if PAIRED.get(ctx, &key)?.is_some() {
-        return Err(already_exists(format!(
-            "network {} has paired its link {peer} under these keys with a link here already",
-            hex(&network)
-        )));
+        return Err(paired_already(&key));
     }
     PAIRED.put(ctx, &key, &id);
     Ok(())
@@ -161,18 +208,33 @@ fn keep(ctx: &ExecCtx, id: LinkId, row: &LinkRow) {
     pin(ctx, id, row);
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn open(
-    ctx: &ExecCtx,
-    network: NetworkId,
-    name: String,
-    epoch_length: u64,
-    epoch: u64,
-    kind: CertificateKind,
-    validators: Vec<Vec<u8>>,
-    peer: Option<LinkId>,
-) -> Result<(), Error> {
+pub(crate) struct Opening {
+    pub(crate) network: NetworkId,
+    pub(crate) name: String,
+    pub(crate) epoch_length: u64,
+    pub(crate) epoch: u64,
+    pub(crate) kind: CertificateKind,
+    pub(crate) validators: Vec<Vec<u8>>,
+    pub(crate) peer: Option<LinkId>,
+}
+
+pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<(), Error> {
     steward(ctx)?;
+    let id = opened(ctx, opening)?;
+    ctx.set_return_data(abi::encode(&id));
+    Ok(())
+}
+
+fn opened(ctx: &ExecCtx, opening: Opening) -> Result<LinkId, Error> {
+    let Opening {
+        network,
+        name,
+        epoch_length,
+        epoch,
+        kind,
+        validators,
+        peer,
+    } = opening;
     if epoch_length == 0 {
         return Err(invalid("an epoch is at least one block long"));
     }
@@ -196,79 +258,24 @@ pub(crate) fn open(
         asked: None,
     };
     keep(ctx, id, &row);
-    ctx.set_return_data(abi::encode(&id));
-    Ok(())
-}
-
-pub(crate) struct Joining {
-    pub(crate) network: NetworkId,
-    pub(crate) name: String,
-    pub(crate) genesis: u64,
-    pub(crate) epoch_length: u64,
-    pub(crate) header: Header,
-    pub(crate) peer: LinkId,
-    pub(crate) opened: StateProof,
-    pub(crate) relays: Vec<Relay>,
-    pub(crate) relays_proof: StateProof,
+    Ok(id)
 }
 
 pub(crate) fn join(ctx: &ExecCtx, joining: Joining) -> Result<(), Error> {
-    let Joining {
-        network,
-        name,
-        genesis,
-        epoch_length,
-        header,
-        peer,
-        opened,
+    let held = Held {
+        door: DOOR.get(ctx)?.flatten(),
+        home: home(ctx)?,
+        ours: ours(ctx)?,
+    };
+    let paired = |pairing: &_| Ok(PAIRED.get(ctx, pairing)?.is_some());
+    let Admitted {
+        door,
+        row,
         relays,
-        relays_proof,
-    } = joining;
-    let Some(door) = DOOR.get(ctx)?.flatten() else {
-        return Err(wrong_state(
-            "this network's door is shut: a network links here only by Open",
-        ));
-    };
-    if epoch_length == 0 {
-        return Err(invalid("an epoch is at least one block long"));
-    }
-    if light::genesis(ctx, name.as_bytes(), genesis) != network {
-        return Err(invalid(format!(
-            "network {} is not the genesis of {name} at time {genesis}",
-            hex(&network)
-        )));
-    }
-    let validators = light::seated(&header.validators)?;
-    let mut row = LinkRow {
-        network,
-        peer: Some(peer),
-        name,
-        epoch_length,
-        kind: header.kind,
-        trusted: Trusted {
-            epoch: 0,
-            validators,
-        },
-        header: None,
-        next_in: 1,
-        next_out: 1,
-        refused: None,
-        closed: false,
-        asked: None,
-    };
-    let Checked { trusted, header } = light::check(ctx, &row, &header)?;
-    let expected = Opened {
-        network: home(ctx)?,
-        peer: None,
-        validators: ours(ctx)?,
-    };
-    light::opened(&header.root, peer, &expected, &opened)?;
-    light::named_relays(peer, &header.root, &relays, &relays_proof)?;
-    let relays = named(relays)?;
-    row.trusted = trusted;
-    row.header = Some(header);
+        pairing,
+    } = admitted(ctx, joining, held, paired)?;
     let id = next_link(ctx)?;
-    pair(ctx, row.network, peer, &row.trusted.validators, id)?;
+    PAIRED.put(ctx, &pairing, &id);
     keep(ctx, id, &row);
     JOINED.put(ctx, &id, &door.roles);
     RELAYS.put(ctx, &id, &relays);
@@ -367,18 +374,11 @@ pub(crate) fn relays(ctx: &ExecCtx, id: LinkId, relays: Vec<Relay>) -> Result<()
     Ok(())
 }
 
-fn named(mut relays: Vec<Relay>) -> Result<Vec<Relay>, Error> {
-    let unkeyed = relays.iter().any(|relay| relay.key.len() != 32);
-    if unkeyed {
-        return Err(invalid("a relay's key is a 32-byte ed25519 node key"));
-    }
-    let unaddressed = relays.iter().any(|relay| relay.at.is_empty());
-    if unaddressed {
-        return Err(invalid("a relay names the halo address it is reached at"));
-    }
-    relays.sort_by(|one, other| one.key.cmp(&other.key));
-    relays.dedup_by(|one, other| one.key == other.key);
-    Ok(relays)
+pub(crate) fn halos(ctx: &ExecCtx, halos: Vec<Relay>) -> Result<(), Error> {
+    steward(ctx)?;
+    let halos = named(halos)?;
+    HALOS.put(ctx, &halos);
+    Ok(())
 }
 
 pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result<(), Error> {

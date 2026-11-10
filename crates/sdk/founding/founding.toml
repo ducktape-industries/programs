@@ -84,6 +84,7 @@ roles = ["egress"]
 id = "crosspond"
 code = "crosspond.wasm"
 roles = ["crosspond"]
+params = "crosspond.params"
 
 [[programs]]
 id = "ducktape-industries/attribution"

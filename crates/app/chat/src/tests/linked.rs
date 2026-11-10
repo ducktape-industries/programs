@@ -729,3 +729,73 @@ fn a_post_sent_to_the_peer_is_owed_until_crosspond_tells_of_its_ack() {
         ]
     );
 }
+
+fn welcome(link: LinkId) -> Op {
+    let greeting = crate::parse_message("Hello from duckpond.");
+    abi::decode(&[crate::pond_welcome(greeting), abi::encode(&link)].concat()).unwrap()
+}
+
+fn pond_post(id: &str, text: &str) -> Op {
+    Op::FromPeer {
+        channel_id: crate::pond_channel_id(LINK),
+        write: PeerWrite::Post {
+            message_id: id.into(),
+            blocks: crate::parse_message(text),
+            thread: None,
+        },
+    }
+}
+
+#[test]
+fn crossponds_welcome_opens_the_links_pond_room_once_and_sends_its_greeting_to_the_peer() {
+    let chain = chain();
+    let pond = crate::pond_channel_id(LINK);
+    let by_ada = chain.submit(signed(ADA), crate::PROGRAM, &welcome(LINK));
+    assert_eq!(code_of(by_ada), code::UNAUTHORIZED);
+    let crosspond = Origin::Program(crosspond::PROGRAM.into());
+    chain
+        .submit(crosspond.clone(), crate::PROGRAM, &welcome(LINK))
+        .unwrap();
+    let asked = Query::Channel {
+        channel_id: pond.clone(),
+    };
+    let Reply::Channel(Some(opened)) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("the pond room is open");
+    };
+    assert_eq!(opened.channel.name, "pond/there");
+    let packets = outbound(&chain);
+    let [packet] = packets.as_slice() else {
+        panic!("the greeting sends one packet, not {}", packets.len());
+    };
+    let (channel, write) = sent(packet);
+    assert_eq!(channel, crate::pond_channel_id(THERE_LINK));
+    assert!(matches!(write, PeerWrite::Post { .. }), "{write:?}");
+    chain
+        .submit(crosspond, crate::PROGRAM, &welcome(LINK))
+        .unwrap();
+    assert_eq!(outbound(&chain).len(), 1);
+}
+
+#[test]
+fn the_first_write_from_a_link_opens_its_pond_room_here_and_no_other_link_writes_there() {
+    let chain = chain();
+    let pond = crate::pond_channel_id(LINK);
+    afar(&chain, CHIEF, &pond_post("w1", "Hello from duckpond.")).unwrap();
+    let row = by_id(&chain, &copy_id(LINK, "w1"));
+    assert_eq!(row.channel_id, pond);
+    chain
+        .submit(
+            signed(ADA),
+            crate::PROGRAM,
+            &post(&pond, "a1", "thanks", None),
+        )
+        .unwrap();
+    let packets = outbound(&chain);
+    let [packet] = packets.as_slice() else {
+        panic!("one reply sends one packet, not {}", packets.len());
+    };
+    assert_eq!(sent(packet).0, crate::pond_channel_id(THERE_LINK));
+    let elsewhere = afar(&chain, STRANGER, &pond_post("s1", "hi"));
+    assert_eq!(code_of(elsewhere), code::UNAUTHORIZED);
+    assert_eq!(crate::pond_link("pond@01"), None);
+}

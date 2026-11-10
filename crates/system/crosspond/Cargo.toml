@@ -7,7 +7,8 @@ edition.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-program = ["dep:commonware-codec", "dep:state-proof"]
+light = ["dep:commonware-codec", "dep:state-proof"]
+program = ["light"]
 describe = []
 
 [dependencies]
