@@ -2699,6 +2699,21 @@
       }
     ],
     [
+      "GroupHead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "index",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Head",
       {
         "struct": {
@@ -10712,8 +10727,12 @@
                 "u64"
               ],
               [
-                "watch/",
+                "watched/",
                 "Watching"
+              ],
+              [
+                "watch/",
+                "WatchHead"
               ],
               [
                 "watch-count",
@@ -10828,8 +10847,12 @@
                 "u64"
               ],
               [
-                "gather/",
+                "gathered/",
                 "Group"
+              ],
+              [
+                "gather/",
+                "GroupHead"
               ],
               [
                 "gather-parent/",
@@ -13755,6 +13778,37 @@
               [
                 "owners",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WatchHead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "about",
+                "String"
               ]
             ]
           }

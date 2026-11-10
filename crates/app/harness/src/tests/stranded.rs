@@ -316,6 +316,39 @@ fn a_stream_whose_end_an_update_cut_off_wakes_its_conversation_once_egress_no_lo
     assert_eq!(told(chain, thread).len(), 1, "it wakes once");
 }
 
+#[test]
+fn a_watch_kept_before_its_stream_changed_shape_wakes_its_conversation_once_after_an_update() {
+    let world = tooled();
+    let chain = &world.chain;
+    let (thread, _) = streaming(&world);
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let watches = crate::state::WATCHES
+        .scan(&ctx, ::program::Range::prefix(b"watched/"))
+        .unwrap();
+    let [(watch, row)]: [(u64, crate::state::Watching); 1] = watches.try_into().unwrap();
+    let head = crate::state::WatchHead {
+        thread: row.thread,
+        agent: row.agent,
+        call: row.call,
+        tool: row.tool,
+        about: row.about,
+    };
+    let mut before = borsh::to_vec(&head).unwrap();
+    before.extend([0, 3, 0, 0, 0, 1, 2, 3]);
+    crate::state::WATCHES.remove(&ctx, &watch);
+    ctx.set(crate::state::CUT_WATCHES.key(&watch), before);
+    updated(chain, 8);
+    chain.cancel_parked(PROGRAM);
+    resumed(chain, thread);
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    let unheard = "stream call s1 (pods /v1/pods/duckpond-7/exec) ended unheard: a harness update replaced the stream it watched";
+    assert!(woke.starts_with(unheard), "{woke}");
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert!(!crate::state::CUT_WATCHES.has(&ctx, &watch));
+    chain.at(8 + egress::DEFAULT_WAIT + 2, 0);
+    assert_eq!(told(chain, thread).len(), 1, "it wakes once");
+}
+
 fn reply_streams(chain: &MockChain, request: &Called, fixture: &str) {
     for (seq, data) in (0u64..).zip(adapted::adapted(&events(fixture))) {
         let event = model::Event {

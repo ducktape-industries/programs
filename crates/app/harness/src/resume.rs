@@ -13,8 +13,8 @@ use crate::conversations::{binding, conversation};
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CALLS, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS, FRAMES, Flight,
-    MODEL_FAILURES, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS, RETRIES, RUNNING, Retry,
+    ASKED, AWAITED, Awaited, CALLS, CUT_WATCHES, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS, FRAMES,
+    Flight, MODEL_FAILURES, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS, RETRIES, RUNNING, Retry,
     STREAMING, THREADS, WATCHES, WITH_OPEN_CALLS,
 };
 use crate::tools::Write;
@@ -302,6 +302,15 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
         let key = (id, watch);
         let Some(row) = WATCHES.get(ctx, &watch)? else {
             STREAMING.remove(ctx, &key);
+            if let Some(head) = CUT_WATCHES.get(ctx, &watch)? {
+                CUT_WATCHES.remove(ctx, &watch);
+                ctx.blob_release_lines(crate::tools::held_for(head.thread, &head.call));
+                let text = format!(
+                    "{} call {} ({}) ended unheard: a harness update replaced the stream it watched, so its result is lost: run it again if you still need it",
+                    head.tool, head.call, head.about
+                );
+                unheard(ctx, id, height, head.agent, head.thread, text).await?;
+            }
             continue;
         };
         let cut = since.is_some_and(|since| flight.made < since);
@@ -340,12 +349,24 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
             row.about,
             crate::watches::lost(&row)
         );
-        if let Some(told) = note(ctx, row.agent, Some(row.thread), text)?
-            && told != id
-        {
-            let next = height.saturating_add(1);
-            let _ = ctx.schedule(next, &ctx.env().program, &wake(told)).await;
-        }
+        unheard(ctx, id, height, row.agent, row.thread, text).await?;
+    }
+    Ok(())
+}
+
+async fn unheard(
+    ctx: &Ctx,
+    id: u64,
+    height: u64,
+    agent: AccountNumber,
+    thread: u64,
+    text: String,
+) -> Result<(), Error> {
+    if let Some(told) = note(ctx, agent, Some(thread), text)?
+        && told != id
+    {
+        let next = height.saturating_add(1);
+        let _ = ctx.schedule(next, &ctx.env().program, &wake(told)).await;
     }
     Ok(())
 }

@@ -5,7 +5,7 @@ use ::program::{BlobId, EntryId};
 use abi::role::identity::AccountNumber;
 use attribution::{Change, Source};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::{Item, KeyCodec, Kind, Map, Owned, Set};
+use store::{Item, KeyCodec, Kind, Map, Owned, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
 use crate::{
@@ -105,7 +105,8 @@ pub const BUDGETS: Map<(String, String), Budget> = Map::new("budget/");
 pub const BUDGET_FACTS: Map<(String, String), BudgetFacts> = Map::new("budget-facts/");
 pub const PACES: Map<String, Pace> = Map::new("pace/");
 pub const COUNT: Item<u64> = Item::new("count");
-pub const WATCHES: Map<u64, Watching> = Map::new("watch/");
+pub const WATCHES: Map<u64, Watching> = Map::new("watched/");
+pub const CUT_WATCHES: Map<u64, Shrunk<WatchHead>> = Map::new("watch/");
 pub const WATCH_COUNT: Item<u64> = Item::new("watch-count");
 pub const HEARTBEATS: Map<u64, Heartbeat> = Map::new("watch-heartbeat/");
 pub const CLOCK: Item<Clock> = Item::new("clock");
@@ -282,6 +283,15 @@ pub struct Watching {
     pub tool: String,
     pub about: String,
     pub request: Streamed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct WatchHead {
+    pub thread: u64,
+    pub agent: AccountNumber,
+    pub call: String,
+    pub tool: String,
+    pub about: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -564,6 +574,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PACES.table(),
     COUNT.table(),
     WATCHES.table(),
+    CUT_WATCHES.table(),
     WATCH_COUNT.table(),
     HEARTBEATS.table(),
     CLOCK.table(),
@@ -593,6 +604,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::network_context::CONTEXT_TOLD.table(),
     INHERITED_THROUGH.table(),
     crate::gather::GROUPS_TABLE,
+    crate::gather::CUT_GROUPS_TABLE,
     crate::gather::PARENTS_TABLE,
     crate::model_change::CHANGES.table(),
     crate::idle_compaction::CHECKS.table(),

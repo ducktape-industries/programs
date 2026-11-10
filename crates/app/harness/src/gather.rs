@@ -1,16 +1,18 @@
 //! A gather owns child results until every accepted call has an outcome.
 use ::program::{BlobId, Ctx, Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use store::Map;
+use store::{Map, Shrunk};
 
 use crate::calls::{self, Placed, Settled};
 use crate::state::{CALL_POSITIONS, CALLS, LIVE, THREADS};
 use crate::{Body, CallState};
 
-const GROUPS: Map<(u64, String), Group> = Map::new("gather/");
+const GROUPS: Map<(u64, String), Group> = Map::new("gathered/");
+const CUT_GROUPS: Map<(u64, String), Shrunk<GroupHead>> = Map::new("gather/");
 const PARENTS: Map<(u64, String), (String, u64)> = Map::new("gather-parent/");
 pub(crate) const GROUPS_TABLE: ::program::schema::Table = GROUPS.table();
 pub(crate) const PARENTS_TABLE: ::program::schema::Table = PARENTS.table();
+pub(crate) const CUT_GROUPS_TABLE: ::program::schema::Table = CUT_GROUPS.table();
 
 #[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
 struct ChildOutcome {
@@ -32,6 +34,11 @@ struct Group {
     children: Vec<Child>,
     delivered: bool,
     undoing: bool,
+}
+
+#[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
+struct GroupHead {
+    index: u64,
 }
 
 pub(crate) fn origin(ctx: &ExecCtx, id: u64, call: &str) -> Result<String, Error> {
@@ -154,9 +161,10 @@ pub(crate) async fn finished(
         return Ok(None);
     };
     let key = (id, parent.clone());
-    let mut group = GROUPS
-        .get(ctx, &key)?
-        .ok_or_else(|| ::program::wrong_state("gather owner is missing"))?;
+    let mut group = match GROUPS.get(ctx, &key)? {
+        Some(group) => group,
+        None => cut(ctx, id, &parent, call)?,
+    };
     let child = &mut group.children[index as usize];
     if child.outcome.is_some() {
         return Ok(Some(Settled::default()));
@@ -172,6 +180,53 @@ pub(crate) async fn finished(
         crate::pictures::added(ctx, id, &parent, picture)?;
     }
     Ok(Some(deliver(ctx, id, &parent).await?))
+}
+
+const LOST: &str = "this call ended before a harness update changed how a gather keeps its results, so its result is lost: make the call again if you still need it";
+
+fn cut(ctx: &ExecCtx, id: u64, parent: &str, ending: &str) -> Result<Group, Error> {
+    let key = (id, parent.to_owned());
+    let head = CUT_GROUPS
+        .get(ctx, &key)?
+        .ok_or_else(|| ::program::wrong_state("gather owner is missing"))?;
+    CUT_GROUPS.remove(ctx, &key);
+    let lost = || Child {
+        call: String::new(),
+        tool: String::new(),
+        outcome: Some(ChildOutcome {
+            text: LOST.to_owned(),
+            read: None,
+            failed: true,
+        }),
+    };
+    let mut children: Vec<Child> = Vec::new();
+    for ((_, call), (of, index)) in PARENTS.scan(ctx, PARENTS.prefix_of(&id))? {
+        if of != parent {
+            continue;
+        }
+        let at = index as usize;
+        if children.len() <= at {
+            children.resize_with(at + 1, lost);
+        }
+        let row = CALLS.get(ctx, &(id, call.clone()))?;
+        let open = call == ending
+            || row
+                .as_ref()
+                .is_some_and(|row| matches!(row.state, CallState::Relaying | CallState::Writing));
+        let mut child = lost();
+        child.tool = row.map(|row| row.tool).unwrap_or_default();
+        if open {
+            child.outcome = None;
+        }
+        child.call = call;
+        children[at] = child;
+    }
+    Ok(Group {
+        index: head.index,
+        children,
+        delivered: false,
+        undoing: false,
+    })
 }
 
 async fn deliver(ctx: &Ctx, id: u64, parent: &str) -> Result<Settled, Error> {

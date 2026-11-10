@@ -118,6 +118,95 @@ fn gather_returns_cross_block_results_together_in_input_order() {
     assert_eq!(called(chain).len(), 1);
 }
 
+const KEPT: store::Map<(u64, String), u64> = store::Map::new("gathered/");
+const CUT: store::Map<(u64, String), u64> = store::Map::new("gather/");
+
+fn gather_kept_before_the_cut(chain: &MockChain, thread: u64, voided: bool) {
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([gather(json!([
+            {"tool":"network_call", "input":pods_get("/a")},
+            {"tool":"network_call", "input":pods_get("/b")}
+        ]))]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "g");
+    chain.at(5, 0);
+    let_call_run(chain, "g-gather-0");
+    let_call_run(chain, "g-gather-1");
+    model_says(
+        chain,
+        json!([{"type":"text","text":"Waiting."}]),
+        "end_turn",
+    );
+    let requests = assigned(chain, "pods");
+    assert_eq!(requests.len(), 2);
+    chain.at(8, 0);
+    answer(
+        chain,
+        &requests[1],
+        Answer::Output(response(200, json!({"value":"second"}))),
+    );
+    let key = (thread, "g".to_owned());
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let mut before = ctx.get(KEPT.key(&key)).unwrap();
+    before.push(1);
+    KEPT.remove(&ctx, &key);
+    ctx.set(CUT.key(&key), before);
+    if voided {
+        let mut row = crate::state::CALLS.get(&ctx, &key).unwrap().unwrap();
+        row.state = CallState::Voided { height: 8 };
+        crate::state::CALLS.put(&ctx, &key, &row);
+    }
+    chain.at(10, 0);
+    answer(
+        chain,
+        &requests[0],
+        Answer::Output(response(200, json!({"value":"first"}))),
+    );
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert!(ctx.get(CUT.key(&key)).is_none());
+}
+
+#[test]
+fn a_gather_kept_before_its_row_changed_shape_ends_failed_once_its_next_child_ends() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    served(chain);
+    let thread = world.opened("m1", "gather both", Some(WINDOW));
+    gather_kept_before_the_cut(chain, thread, false);
+    let result = results(chain, thread);
+    let first = result["results"][0]["text"].as_str().unwrap();
+    let second = result["results"][1]["text"].as_str().unwrap();
+    assert!(first.contains("first"), "{first}");
+    assert_eq!(result["results"][0]["failed"], false);
+    assert!(second.contains("a harness update"), "{second}");
+    assert_eq!(result["results"][1]["failed"], true);
+    assert_eq!(result["results"][1]["tool"], "network_call");
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+}
+
+#[test]
+fn a_gather_kept_before_the_cut_whose_reply_was_taken_back_is_released_unsaid() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    served(chain);
+    let thread = world.opened("m1", "gather both", Some(WINDOW));
+    gather_kept_before_the_cut(chain, thread, true);
+    assert!(
+        !frames(chain, thread)
+            .iter()
+            .any(|body| matches!(body, Body::Arrived { call, .. } if call == "g"))
+    );
+    let key = (thread, "g".to_owned());
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let row = crate::state::CALLS.get(&ctx, &key).unwrap().unwrap();
+    assert_eq!(row.state, CallState::Voided { height: 8 });
+    assert!(ctx.get(KEPT.key(&key)).is_none());
+}
+
 #[test]
 fn empty_and_refused_batches_each_complete_once() {
     for calls in [json!([]), json!([{"tool":"missing_tool", "input":{}}])] {
