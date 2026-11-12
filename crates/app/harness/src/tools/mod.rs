@@ -439,6 +439,7 @@ pub(crate) fn principal(ctx: &QueryCtx, principal: &Principal) -> Value {
     match principal {
         Principal::Account(number) => json!(crate::agents::account_words(ctx, *number)),
         Principal::Root => json!("the network"),
+        Principal::Foreign(_) => json!("a user of another network"),
     }
 }
 

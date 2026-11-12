@@ -41,7 +41,7 @@ impl From<Lister> for Party {
 pub fn owner_of(principal: &Principal, program: &str) -> Party {
     match principal {
         Principal::Account(number) => Party::Account(*number),
-        Principal::Root => Party::Program(program.to_owned()),
+        Principal::Root | Principal::Foreign(_) => Party::Program(program.to_owned()),
     }
 }
 

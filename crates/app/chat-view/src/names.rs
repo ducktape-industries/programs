@@ -52,7 +52,7 @@ pub struct MentionChoice {
 pub fn mention_token(principal: &Principal) -> String {
     match principal {
         Principal::Account(account) => format!("<@{account}>"),
-        Principal::Root => String::new(),
+        Principal::Root | Principal::Foreign(_) => String::new(),
     }
 }
 
@@ -141,6 +141,7 @@ pub(crate) fn peer_key(peer: &Principal) -> String {
     match peer {
         Principal::Account(account) => account.to_string(),
         Principal::Root => "root".into(),
+        Principal::Foreign(_) => "a user of another network".into(),
     }
 }
 

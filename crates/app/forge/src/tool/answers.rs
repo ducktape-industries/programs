@@ -40,5 +40,6 @@ pub(crate) fn principal(principal: &Principal) -> Value {
     match principal {
         Principal::Account(number) => json!(format!("account {number}")),
         Principal::Root => json!("the network"),
+        Principal::Foreign(_) => json!("a user of another network"),
     }
 }

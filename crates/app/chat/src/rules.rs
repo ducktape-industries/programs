@@ -147,5 +147,6 @@ pub(crate) fn handle(ctx: &QueryCtx, principal: &Principal) -> String {
             Ok(None) | Err(_) => format!("acct:{account}"),
         },
         Principal::Root => "system".to_string(),
+        Principal::Foreign(_) => "a user of another network".to_string(),
     }
 }

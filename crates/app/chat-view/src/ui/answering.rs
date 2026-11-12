@@ -13,6 +13,7 @@ pub(crate) fn name(chat: &Chat, author: &Principal) -> String {
         (Some(names), author) => names.member(author),
         (None, Principal::Account(number)) => format!("account {number}"),
         (None, Principal::Root) => "the system".to_owned(),
+        (None, Principal::Foreign(_)) => "a user of another network".to_owned(),
     }
 }
 

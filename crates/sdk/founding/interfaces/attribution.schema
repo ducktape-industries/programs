@@ -57,6 +57,11 @@
               3,
               "System",
               "Actor__System"
+            ],
+            [
+              4,
+              "Foreign",
+              "Actor__Foreign"
             ]
           ]
         }
@@ -69,6 +74,18 @@
           "fields": {
             "unnamed_fields": [
               "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Actor__Foreign",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Foreign"
             ]
           }
         }
@@ -274,6 +291,25 @@
               [
                 "message",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Foreign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "account",
+                "u64"
               ]
             ]
           }
@@ -1367,6 +1403,19 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
         }
       }
     ],

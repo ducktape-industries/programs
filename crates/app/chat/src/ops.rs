@@ -431,6 +431,11 @@ pub(crate) fn notify_with(
         Some(Principal::Root) => {
             return Err(invalid("by names who acted: an account, never root"));
         }
+        Some(Principal::Foreign(_)) => {
+            return Err(invalid(
+                "by names who acted: an account of this network, never a user of another",
+            ));
+        }
         None => {}
     }
     write(

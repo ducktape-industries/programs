@@ -948,7 +948,7 @@ impl MockChain {
         let guard = ownership::Op::Guard(ownership::Guard {
             program: env.program.clone(),
             origin: env.origin.clone().into(),
-            sender: env.sender.clone().map(Into::into),
+            sender: env.sender.as_ref().and_then(Principal::kernel),
             writes,
         });
         let asked = Env {

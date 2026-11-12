@@ -248,6 +248,7 @@ impl Names {
                 .filter(|name| !name.is_empty())
                 .map_or_else(|| format!("@account-{account}"), |name| format!("@{name}")),
             Principal::Root => "@system".into(),
+            Principal::Foreign(_) => "a user of another network".into(),
         }
     }
 
@@ -273,6 +274,7 @@ pub fn unnamed(principal: &Principal) -> String {
     match principal {
         Principal::Account(number) => format!("account {number}"),
         Principal::Root => "system".into(),
+        Principal::Foreign(_) => "a user of another network".into(),
     }
 }
 
