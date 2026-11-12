@@ -79,7 +79,7 @@ pub struct Receipt {
 }
 
 /// The model a job asked, and the id of each request body it sent, one a round: a body is let go
-/// once answered, so its id matches egress's record of the request, not a blob to fetch.
+/// once answered, so its id matches the model call's request body, not a blob to fetch.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Asked {
     pub service: String,

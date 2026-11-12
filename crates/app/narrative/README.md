@@ -34,16 +34,17 @@ its model (`Busy` until its request's wait, harness `TURN_WAIT`, has passed).
 
 A job renders its request with the library's own driver (`harvest::run`,
 `consolidate::auto_step`) and asks the model the conversation itself runs on: harness
-`ThreadCard` names the model and `Route` the service and account, and the request goes through
-egress as a harness-wire `POST /turn`, the library's system text, output schema and input as one
+`ThreadCard` names the model and `Route` the service and account, and the request goes to the
+model program (`Request`, the service as its provider, preferring the route's account) as a
+harness-wire `POST /turn`, the library's system text, output schema and input as one
 user message, its answer taken whole (out of one enclosing code fence, since the wire carries no
 output schema to hold the model to bare JSON). The driver then runs again over the answer on the graph as
 it stands: it applies only if that graph renders the same request, so an answer never lands on
 a graph it was not asked of. When the library asks again (its harvest retries an answer that does
-not parse), the model is asked afresh, a second request through egress, and the job keeps its
+not parse), the model is asked afresh, a second request through the model program, and the job keeps its
 turn of the graph for that wait too. A failed job leaves the graph as it was. Every job leaves a
 `Receipt`: the frames it harvested, the model it asked and the id of each request body it sent
-(let go once answered, so an id to match egress's record against, not to fetch), and the
+(let go once answered, so an id to match the model call's request body against, not to fetch), and the
 library's traces or why nothing applied.
 
 A graph is kept as rows, one per distillant, leaf and episode, with the indexes the reads walk

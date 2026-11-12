@@ -529,6 +529,44 @@ fn the_reply_a_turn_stream_ends_in_is_its_answer() {
 }
 
 #[test]
+fn a_job_asks_the_model_program_preferring_the_account_its_route_pins() {
+    let body = BlobId::Sha256([7; 32]);
+    let pinned = crate::asking::Route {
+        model: "m".into(),
+        service: "anthropic".into(),
+        target: model_wire::Target::Pinned {
+            service: "anthropic".into(),
+            account: "first".into(),
+        },
+    };
+    let model::Op::Request {
+        provider,
+        prefer,
+        head,
+        body: parts,
+        delivery,
+        wait,
+    } = crate::asking::request(&pinned, body)
+    else {
+        panic!("a model request");
+    };
+    assert_eq!(provider, "anthropic");
+    assert_eq!(prefer.as_deref(), Some("first"));
+    assert_eq!(head.target, model_wire::TURN);
+    assert_eq!(parts, vec![body]);
+    assert!(matches!(delivery, model::Delivery::Whole));
+    assert_eq!(wait, Some(harness::TURN_WAIT));
+    let unpinned = crate::asking::Route {
+        target: model_wire::Target::Unpinned,
+        ..pinned
+    };
+    let model::Op::Request { prefer, .. } = crate::asking::request(&unpinned, body) else {
+        panic!("a model request");
+    };
+    assert_eq!(prefer, None);
+}
+
+#[test]
 fn a_conversation_opened_before_activation_is_first_read_from_its_first_frame_since() {
     let frames: Vec<Frame> = (1..=40)
         .filter(|seq| seq % 3 != 0)

@@ -29,5 +29,7 @@ harness = { path = "../harness" }
 identity = { path = "../../system/identity" }
 # the harness wire a model is asked in
 model-wire = { path = "../../lib/model-wire" }
+# a model call: narrative asks the conversation's provider, model names a ready account's node
+model = { path = "../../halo-extension-model/chain" }
 # the memory library: graph, harvest, consolidation, routing and projection
 memory = { package = "narrative-memory", path = "../../vendor/narrative" }

@@ -3910,6 +3910,7 @@ dependencies = [
  "describe",
  "harness",
  "identity",
+ "model",
  "model-wire",
  "narrative-memory",
  "program",

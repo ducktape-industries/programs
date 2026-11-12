@@ -1,7 +1,7 @@
-//! A model asked in the harness wire (model-wire) through egress, on the route and model the
-//! conversation itself runs on: the library's request as one user message, the answer taken whole.
-use ::program::{Ctx, HashKind, QueryCtx};
-use abi::role::egress::{self, http};
+//! A model asked in the harness wire (model-wire) through the model program, on the route and model
+//! the conversation itself runs on: the library's request as one user message, the answer whole.
+use ::program::{BlobId, Ctx, HashKind, QueryCtx};
+use abi::role::egress::http;
 use memory::llm::Request;
 use model_wire::{Block, Event, Message, Target, Thinking, UserBlock};
 
@@ -91,43 +91,38 @@ pub(crate) fn turn(route: &Route, request: &Request) -> model_wire::Request {
     }
 }
 
-pub(crate) fn put(
-    ctx: &Ctx,
-    route: &Route,
-    request: &Request,
-) -> Result<::program::BlobId, String> {
+pub(crate) fn put(ctx: &Ctx, route: &Route, request: &Request) -> Result<BlobId, String> {
     let body = serde_json::to_vec(&turn(route, request)).expect("a turn is JSON");
     ctx.blob_put(HashKind::Sha256, harness::PART, body)
         .map_err(|error| format!("the request was not put: {error:?}"))
 }
 
-pub(crate) async fn ask(
-    ctx: &Ctx,
-    route: &Route,
-    body: ::program::BlobId,
-) -> Result<Answer, String> {
-    let Some(egress) = ctx.env().roles.get(abi::role::EGRESS).cloned() else {
-        return Err("this network binds no program to the egress role".to_owned());
+pub(crate) fn request(route: &Route, body: BlobId) -> model::Op {
+    let prefer = match &route.target {
+        Target::Pinned { account, .. } | Target::Preferred { account, .. } => Some(account.clone()),
+        Target::Unpinned | Target::Unnamed => None,
     };
-    let head = http::Head {
-        method: http::Method::Post,
-        target: model_wire::TURN.into(),
-        headers: vec![("content-type".into(), "application/json".into())],
-    };
-    let op = egress::Op::Request {
-        request: egress::Request::Http {
-            service: route.service.clone(),
-            head,
-            body: vec![body],
+    model::Op::Request {
+        provider: route.service.clone(),
+        prefer,
+        head: http::Head {
+            method: http::Method::Post,
+            target: model_wire::TURN.into(),
+            headers: vec![("content-type".into(), "application/json".into())],
         },
-        delivery: egress::Delivery::Whole,
+        body: vec![body],
+        delivery: model::Delivery::Whole,
         wait: Some(harness::TURN_WAIT),
-    };
-    let answered = ctx.call_raw(egress, abi::encode(&op)).await;
+    }
+}
+
+pub(crate) async fn ask(ctx: &Ctx, route: &Route, body: BlobId) -> Result<Answer, String> {
+    let op = request(route, body);
+    let answered = ctx.call_raw(model::PROGRAM, abi::encode(&op)).await;
     ctx.blob_release(body);
-    let bytes = answered.map_err(|error| format!("egress answered no response: {error:?}"))?;
+    let bytes = answered.map_err(|error| format!("model answered no response: {error:?}"))?;
     let response: http::Response =
-        abi::decode(&bytes).map_err(|_| "the egress answer is not an HTTP response".to_owned())?;
+        abi::decode(&bytes).map_err(|_| "the model answer is not an HTTP response".to_owned())?;
     read(&response)
 }
 
