@@ -273,3 +273,80 @@ fn a_notice_reaches_the_agent_it_concerns_at_once_and_never_one_that_only_listen
     );
     assert_eq!(called(chain).len(), 1, "a notice asks the model at once");
 }
+
+#[test]
+fn a_mention_it_does_not_answer_is_told_to_its_author_in_the_thread() {
+    let world = world();
+    let chain = &world.chain;
+    manager_only(&world);
+    world.post(BO, "general", "b1", &format!("<@{}> take this", world.agent));
+    assert!(posts(&world).is_empty(), "the mention reaches no conversation");
+    assert!(called(chain).is_empty(), "a dropped mention asks no model");
+    let by_id = |message_id: &str| {
+        let asked = chat::Query::MessageById {
+            message_id: message_id.into(),
+        };
+        match chain.query(chat::PROGRAM, &asked).unwrap() {
+            chat::Reply::Message(Some(row)) => row,
+            other => panic!("{other:?}"),
+        }
+    };
+    let mention = by_id("b1");
+    let told = by_id(&format!("undelivered-{}-b1", world.agent));
+    assert_eq!(told.author, Principal::Account(world.agent));
+    assert_eq!(told.thread, Some(mention.seq));
+    assert!(
+        told.text.contains("doesn't take messages from you"),
+        "{}",
+        told.text
+    );
+    let noticed: Vec<Body> = bodies(&world)
+        .into_iter()
+        .filter(|body| matches!(body, Body::Notice { .. }))
+        .collect();
+    let [Body::Notice { text }] = &noticed[..] else {
+        panic!("{noticed:?}")
+    };
+    assert!(
+        text.ends_with("this agent doesn't answer it (identity: Answers)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_drop_whose_author_notice_chat_refuses_keeps_its_notice_and_says_the_author_was_not_told() {
+    let world = world();
+    let chain = &world.chain;
+    manager_only(&world);
+    let create = chat::Op::CreateChannel {
+        channel_id: "closed".into(),
+        name: "closed".into(),
+        post_policy: chat::PostPolicy::MembersOnly,
+    };
+    chain.submit(signed(BO), chat::PROGRAM, &create).unwrap();
+    world.post(BO, "closed", "c1", &format!("<@{}> take this", world.agent));
+    assert!(posts(&world).is_empty(), "the mention reaches no conversation");
+    let asked = chat::Query::MessageById {
+        message_id: format!("undelivered-{}-c1", world.agent),
+    };
+    let unposted = chain.query(chat::PROGRAM, &asked).unwrap();
+    assert!(
+        matches!(unposted, chat::Reply::Message(None)),
+        "{unposted:?}"
+    );
+    let noticed: Vec<String> = bodies(&world)
+        .into_iter()
+        .filter_map(|body| match body {
+            Body::Notice { text } => Some(text),
+            _ => None,
+        })
+        .collect();
+    let [dropped, untold] = &noticed[..] else {
+        panic!("{noticed:?}")
+    };
+    assert!(dropped.starts_with("dropped a mention from account"), "{dropped}");
+    assert!(
+        untold.starts_with("the author of chat message c1 could not be told"),
+        "{untold}"
+    );
+}

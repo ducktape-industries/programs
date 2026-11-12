@@ -328,6 +328,11 @@ text goes to the agent's manager in harness's manager report (`Report`, booked f
 block as turn reports are, so a block's dropped messages reach the manager as one):
 into the manager's current conversation when harness runs the manager, else as a chat
 notice in the manager's direct room with harness.
+A mention or direct message from an author it doesn't hear is told to that author too: the
+agent posts a failed chat notice (kind `delivery`) in the message's thread concerning its
+author, so a tag the agent never takes is never silent. A notice chat refuses (a members-only
+room the agent holds no seat in, an id already posted) leaves the drop as it was, and the
+conversation is told the author could not be told, with chat's refusal.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
 Each message reaches one conversation of the agent: one that ends a message wait reaches

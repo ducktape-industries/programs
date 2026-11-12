@@ -727,7 +727,11 @@ pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {
         told,
         woke,
         reported,
+        undelivered,
     } = heard(&ctx, change)?;
+    if let Some(undelivered) = undelivered {
+        tell_author(&ctx, undelivered).await?;
+    }
     if let Some(manager) = reported {
         resume::book_report(&ctx, manager).await;
     }
@@ -846,10 +850,10 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         });
     };
     if !answers(ctx, &agent, &actor)? {
-        let reported = match woke {
+        let (reported, undelivered) = match woke {
             Some(_) => {
                 LAST.put(ctx, &agent.number, &seen);
-                None
+                (None, None)
             }
             None => dropped(ctx, &agent, &actor, why, &change)?,
         };
@@ -857,6 +861,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             told: None,
             woke,
             reported,
+            undelivered,
         });
     }
     LAST.put(ctx, &agent.number, &seen);
@@ -928,6 +933,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         told: Some((thread.id, why)),
         woke,
         reported: None,
+        undelivered: None,
     })
 }
 
@@ -938,6 +944,14 @@ struct Hearing {
     told: Option<(u64, Heard)>,
     woke: Option<u64>,
     reported: Option<AccountNumber>,
+    undelivered: Option<Undelivered>,
+}
+
+struct Undelivered {
+    agent: AccountNumber,
+    conversation: u64,
+    message_id: String,
+    notify: chat::Op,
 }
 
 fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<chat::MsgRow>, Error> {
@@ -1070,7 +1084,7 @@ fn dropped(
     actor: &Principal,
     heard: Heard,
     change: &Change,
-) -> Result<Option<AccountNumber>, Error> {
+) -> Result<(Option<AccountNumber>, Option<Undelivered>), Error> {
     let what = match heard {
         Heard::Mention => "a mention",
         Heard::Direct => "a direct message",
@@ -1083,7 +1097,7 @@ fn dropped(
         | Heard::Waited
         | Heard::Reaction
         | Heard::Agents => {
-            return Ok(None);
+            return Ok((None, None));
         }
     };
     let Source { program, object } = &change.source;
@@ -1092,10 +1106,17 @@ fn dropped(
         "dropped {what} from {from} ({program} {} {}): this agent doesn't answer it (identity: Answers)",
         object.kind, object.id
     );
-    let direct = match heard {
-        Heard::Direct => posted(ctx, change)?,
+    let addressed = match heard {
+        Heard::Mention | Heard::Direct => posted(ctx, change)?,
         _ => None,
     };
+    let notify = match (&addressed, actor) {
+        (Some(row), Principal::Account(author)) => {
+            Some(not_delivered(agent, *author, row, &object.id))
+        }
+        _ => None,
+    };
+    let direct = addressed.filter(|_| heard == Heard::Direct);
     let mut reported = None;
     if let Some(row) = direct {
         let line = format!(
@@ -1113,5 +1134,61 @@ fn dropped(
     let mut row = conversation(ctx, agent, &place)?;
     say(ctx, &mut row, Body::Notice { text })?;
     THREADS.put(ctx, &row.id, &row);
-    Ok(reported)
+    let undelivered = notify.map(|notify| Undelivered {
+        agent: agent.number,
+        conversation: row.id,
+        message_id: object.id.clone(),
+        notify,
+    });
+    Ok((reported, undelivered))
+}
+
+async fn tell_author(ctx: &Ctx, undelivered: Undelivered) -> Result<(), Error> {
+    let Undelivered {
+        agent,
+        conversation,
+        message_id,
+        notify,
+    } = undelivered;
+    let carried = ctx.carry_raw_as(agent, chat::PROGRAM, abi::encode(&notify));
+    let refusal = match carried.await {
+        Ok(_) => return Ok(()),
+        Err(refusal) => refusal,
+    };
+    let Some(mut row) = THREADS.get(ctx, &conversation)? else {
+        return Ok(());
+    };
+    let text = format!(
+        "the author of chat message {message_id} could not be told it was not delivered: {}: {}",
+        refusal.code, refusal.message
+    );
+    say(ctx, &mut row, Body::Notice { text })?;
+    THREADS.put(ctx, &row.id, &row);
+    Ok(())
+}
+
+fn not_delivered(
+    agent: &Agent,
+    author: AccountNumber,
+    row: &chat::MsgRow,
+    message_id: &str,
+) -> chat::Op {
+    let notice = chat::Notice {
+        kind: "delivery".into(),
+        group: format!("undelivered {} {message_id}", agent.number),
+        subject: format!("message {} to {}", row.seq, agent.name),
+        link: Some(format!("chat/{}/{}", row.channel_id, row.seq)),
+        status: chat::message::Status::Failed,
+        detail: format!(
+            "{} (account {}) doesn't take messages from you (identity: Answers), so it never read this one",
+            agent.name, agent.number
+        ),
+        concerns: vec![author],
+    };
+    chat::Op::Notify {
+        channel_id: row.channel_id.clone(),
+        message_id: format!("undelivered-{}-{message_id}", agent.number),
+        thread: Some(crate::hearing::root(row)),
+        notice,
+    }
 }
