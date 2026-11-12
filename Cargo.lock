@@ -4260,9 +4260,11 @@ name = "pages"
 version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=9bb9f81789adfc9172635f5f4ba6388169bbd666)",
+ "attribution",
  "borsh",
  "describe",
  "program",
+ "sha2 0.10.9",
  "store",
 ]
 
@@ -4270,7 +4272,6 @@ dependencies = [
 name = "pages-view"
 version = "0.1.0"
 dependencies = [
- "chat",
  "ducklink",
  "files",
  "identity",

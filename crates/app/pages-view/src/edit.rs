@@ -1,15 +1,14 @@
 //! What a page's blocks do as they are edited: each change the host tells, the keys and menus a
-//! block runs, the blocks selected, and the page's comments, pictures and links.
-use view::methods::{ClipboardRead, ClipboardWrite, HostId, Submit};
+//! block runs, the blocks selected, and the page's pictures and links.
+use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
 use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
 
-use crate::comments;
 use crate::doc::{Caret, field_id};
 use crate::inline::Inline;
 use crate::md::Kind;
 use crate::store;
-use crate::{Draft, Menu, MenuKind, Pages, Side, words};
+use crate::{Menu, MenuKind, Pages, Side, words};
 
 impl Pages {
     pub(crate) fn changed(
@@ -34,7 +33,6 @@ impl Pages {
             return cx.notify();
         }
         self.typed(id, change);
-        self.open_comment_under(id, change);
         self.link_under = link_under(change).map(|url| (id, url));
         cx.notify();
     }
@@ -88,28 +86,6 @@ impl Pages {
                 from: caret - len,
                 active: 0,
             });
-        }
-    }
-
-    fn open_comment_under(&mut self, id: u64, change: &TextChange) {
-        let caret = change.cursor.start;
-        let on = change.marks.iter().flatten().find(|mark| {
-            matches!(mark.mark, Mark::Comment { .. })
-                & (mark.range.start <= caret)
-                & (caret < mark.range.end)
-        });
-        let Some(on) = on else { return };
-        let words = change
-            .text
-            .get(on.range.start as usize..on.range.end as usize);
-        let notes = self.talk.notes.ready().cloned().unwrap_or_default();
-        let note = notes
-            .iter()
-            .find(|note| !note.resolved & (Some(note.quote.as_str()) == words));
-        if let Some(note) = note {
-            self.talk.open = Some(note.seq);
-            self.side = Side::Comments;
-            let _ = id;
         }
     }
 
@@ -391,10 +367,11 @@ impl Pages {
         let Some(row) = doc.row_mut(id) else { return };
         row.block.inline = inline.clone();
         let mut field = view::TextField::default();
-        let comments: Vec<TextMark> = row.comments.clone();
-        let mut marks = inline.marks.clone();
-        marks.extend(comments);
-        field.reset_with(inline.text.clone(), inline.tokens.clone(), marks);
+        field.reset_with(
+            inline.text.clone(),
+            inline.tokens.clone(),
+            inline.marks.clone(),
+        );
         let command = field.replace(field_id(id), at..at, "", None, at);
         row.field = field;
         row.asked = None;
@@ -526,226 +503,6 @@ impl Pages {
         cx.notify();
     }
 
-    pub(crate) fn stand_notes(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else {
-            self.talk.standing = None;
-            return;
-        };
-        let path = doc.room();
-        let me = self.me;
-        let held = self
-            .talk
-            .standing
-            .as_ref()
-            .is_some_and(|held| held.asks(comments::roots(&path, me, None)));
-        if held {
-            return;
-        }
-        let standing = cx.watch(
-            comments::roots(&path, me, None),
-            |view, pushed, cx| match pushed {
-                Pushed::Answer(page) => match page.next {
-                    Some(_) => view.read_notes(cx),
-                    None => {
-                        view.talk.notes = Loadable::Ready(comments::notes_of(&page.items));
-                        if let Some(open) = view.talk.open {
-                            view.read_thread(open, cx);
-                        }
-                        cx.notify();
-                    }
-                },
-                Pushed::Refused(refusal) if comments::is_missing_room(&refusal) => {
-                    view.talk.notes = Loadable::Ready(Vec::new());
-                    cx.notify();
-                }
-                Pushed::Refused(refusal) => cx.log_refused("the page's comments", &refusal),
-                Pushed::Moved | Pushed::Ended(_) => view.read_notes(cx),
-            },
-        );
-        self.talk.standing = Some(standing);
-    }
-
-    pub(crate) fn read_notes(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let read = comments::notes(cx.host(), doc.room(), self.me);
-        cx.load(self, read, |view| &mut view.talk.notes);
-        if let Some(open) = self.talk.open {
-            self.read_thread(open, cx);
-        }
-    }
-
-    fn read_thread(&mut self, root: u64, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let read = comments::thread(cx.host(), doc.room(), root);
-        cx.load(self, read, |view| &mut view.talk.said);
-    }
-
-    pub(crate) fn open_note(&mut self, seq: u64, window: &mut Window, cx: &mut Context<Self>) {
-        self.talk.open = Some(seq);
-        self.side = Side::Comments;
-        self.talk.said = Loadable::Idle;
-        self.read_thread(seq, cx);
-        let notes = self.talk.notes.ready().cloned().unwrap_or_default();
-        let found = notes
-            .iter()
-            .find(|note| note.seq == seq)
-            .and_then(|note| self.anchor(&note.quote));
-        if let Some((row, range)) = found {
-            self.reveals += 1;
-            self.reveal = Some((row, self.reveals));
-            self.focus = Some(row);
-            window.focus(ElementId::Name(field_id(row).into()));
-            window.dispatch(WidgetCommand::Select {
-                target: vec![wire::ElementIdWire::Name(field_id(row).into())],
-                start: range.start as u32,
-                end: range.end as u32,
-            });
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn anchor(&self, quote: &str) -> Option<(u64, std::ops::Range<usize>)> {
-        let doc = self.doc.as_ref()?;
-        if quote.is_empty() {
-            return None;
-        }
-        doc.order().into_iter().find_map(|id| {
-            let text = &doc.row(id)?.block.inline.text;
-            let at = text.find(quote)?;
-            Some((id, at..at + quote.len()))
-        })
-    }
-
-    pub(crate) fn settle_comments(&mut self) {
-        let notes = self.talk.notes.ready().cloned().unwrap_or_default();
-        let open = self.talk.open;
-        let mut marks: std::collections::BTreeMap<u64, Vec<TextMark>> = Default::default();
-        for note in notes.iter().filter(|note| !note.resolved) {
-            if let Some((row, range)) = self.anchor(&note.quote) {
-                marks.entry(row).or_default().push(TextMark {
-                    range: TextRange::from(range),
-                    mark: Mark::Comment {
-                        chosen: open == Some(note.seq),
-                    },
-                });
-            }
-        }
-        let Some(doc) = &mut self.doc else { return };
-        for id in doc.order() {
-            let mine = marks.remove(&id).unwrap_or_default();
-            if let Some(row) = doc.row_mut(id) {
-                row.set_comments(mine);
-            }
-        }
-    }
-
-    pub(crate) fn start_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.focus else { return };
-        let Some(doc) = &self.doc else { return };
-        let Some(row) = doc.row(id) else { return };
-        let range = row.field.selection();
-        let quote = row
-            .block
-            .inline
-            .text
-            .get(range)
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
-        if quote.is_empty() {
-            return;
-        }
-        self.talk.draft = Some(Draft {
-            quote,
-            field: view::TextField::default(),
-        });
-        self.talk.open = None;
-        self.side = Side::Comments;
-        window.focus("pages-comment-draft");
-        cx.notify();
-    }
-
-    pub(crate) fn send_comment(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let Some(draft) = &self.talk.draft else {
-            return;
-        };
-        let text = draft.field.text().trim().to_owned();
-        if text.is_empty() | self.talk.sending {
-            return;
-        }
-        let path = doc.room();
-        let quote = draft.quote.clone();
-        self.talk.sending = true;
-        let host = cx.host();
-        let work = async move {
-            let id = host.ask::<HostId>("comment".into()).await?;
-            let op = comments::comment(&path, id.clone(), &quote, &text);
-            match host.ask::<Submit<chat::Chat>>(op.clone()).await {
-                Err(refusal) if comments::is_missing_room(&refusal) => {
-                    host.ask::<Submit<chat::Chat>>(comments::opening(&path))
-                        .await?;
-                    host.ask::<Submit<chat::Chat>>(op).await
-                }
-                other => other,
-            }
-        };
-        cx.land(work, |view, answer, cx| {
-            view.talk.sending = false;
-            match answer {
-                Ok(_) => view.talk.draft = None,
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
-            }
-            view.read_notes(cx);
-            cx.notify();
-        })
-        .detach();
-        cx.notify();
-    }
-
-    pub(crate) fn send_reply(&mut self, cx: &mut Context<Self>) {
-        let (Some(doc), Some(root)) = (&self.doc, self.talk.open) else {
-            return;
-        };
-        let text = self.talk.reply.text().trim().to_owned();
-        if text.is_empty() | self.talk.sending {
-            return;
-        }
-        let path = doc.room();
-        self.talk.sending = true;
-        let host = cx.host();
-        let work = async move {
-            let id = host.ask::<HostId>("reply".into()).await?;
-            host.ask::<Submit<chat::Chat>>(comments::reply(&path, id, root, &text))
-                .await
-        };
-        cx.land(work, |view, answer, cx| {
-            view.talk.sending = false;
-            match answer {
-                Ok(_) => view.talk.reply.reset(""),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
-            }
-            view.read_notes(cx);
-            cx.notify();
-        })
-        .detach();
-        cx.notify();
-    }
-
-    pub(crate) fn resolve(&mut self, seq: u64, resolved: bool, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let op = comments::resolve(&doc.room(), seq, resolved);
-        let ask = cx.host().ask::<Submit<chat::Chat>>(op);
-        cx.land(ask, |view, answer, cx| {
-            if let Err(refusal) = answer {
-                view.note = Some(design::sentence(&refusal));
-            }
-            view.read_notes(cx);
-            cx.notify();
-        })
-        .detach();
-    }
-
     pub(crate) fn settle_pictures(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
         let wanted: Vec<String> = doc
@@ -770,19 +527,53 @@ impl Pages {
 
     pub(crate) fn follow(&mut self, url: String, cx: &mut Context<Self>) {
         match link_target(&url) {
-            Some(page) => self.open(page, cx),
+            Some(target) => self.go(target, cx),
             None => cx.host().open_link(&url),
         }
     }
 
-    pub(crate) fn room_link(&self) -> Option<String> {
-        let doc = self.doc.as_ref()?;
-        ducklink::mint(&self.chain, "chat", &[&comments::room_id(&doc.room())])
+    pub(crate) fn go(&mut self, target: Target, cx: &mut Context<Self>) {
+        let here = self
+            .doc
+            .as_ref()
+            .is_some_and(|doc| doc.page.id == target.page());
+        match here {
+            true => self.arrive(target, cx),
+            false => {
+                self.landing = Some(target);
+                self.open(target.page(), cx);
+            }
+        }
     }
 
-    pub(crate) fn open_in_chat(&self, cx: &mut Context<Self>) {
-        if let Some(link) = self.room_link() {
-            cx.host().open_link(&link);
+    pub(crate) fn arrive(&mut self, target: Target, cx: &mut Context<Self>) {
+        match target {
+            Target::Page(_) => {}
+            Target::Block(_, block) => self.reveal_block(block),
+            Target::Version(_, n) => {
+                self.side = Side::History;
+                self.read_history(cx);
+                if self.history.since != Some(n) {
+                    self.compare_with(n, cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+}
+
+/// Where a pages link points: a page, one of its blocks, or one of its versions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    Page(pages::PageId),
+    Block(pages::PageId, pages::BlockId),
+    Version(pages::PageId, u64),
+}
+
+impl Target {
+    pub(crate) fn page(self) -> pages::PageId {
+        match self {
+            Target::Page(page) | Target::Block(page, _) | Target::Version(page, _) => page,
         }
     }
 }
@@ -813,15 +604,28 @@ fn link_under(change: &TextChange) -> Option<String> {
         })
 }
 
-pub(crate) fn link_target(url: &str) -> Option<pages::PageId> {
+pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
+    match tail {
+        [page] => Some(Target::Page(ducklink::number(page)?)),
+        [page, "v", n] => Some(Target::Version(
+            ducklink::number(page)?,
+            ducklink::number(n)?,
+        )),
+        [page, block] => Some(Target::Block(
+            ducklink::number(page)?,
+            ducklink::number(block)?,
+        )),
+        _ => None,
+    }
+}
+
+pub(crate) fn link_target(url: &str) -> Option<Target> {
     let link = ducklink::Link::parse(url).ok()?;
     if link.program != pages::PROGRAM {
         return None;
     }
-    match link.tail.as_slice() {
-        [page] => ducklink::number(page),
-        _ => None,
-    }
+    let tail: Vec<&str> = link.tail.iter().map(|part| part.as_str()).collect();
+    target_of(&tail)
 }
 
 pub(crate) fn picture_path(url: &str) -> Option<String> {
@@ -835,7 +639,13 @@ mod tests {
     #[test]
     fn a_page_link_names_its_page_and_any_other_link_opens_outside() {
         let link = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42"]).expect("a link");
-        assert_eq!(link_target(&link), Some(42));
+        assert_eq!(link_target(&link), Some(Target::Page(42)));
+        let block =
+            ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "7"]).expect("a link");
+        assert_eq!(link_target(&block), Some(Target::Block(42, 7)));
+        let version =
+            ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "v", "3"]).expect("a link");
+        assert_eq!(link_target(&version), Some(Target::Version(42, 3)));
         assert_eq!(link_target("https://x.y"), None);
         let picture = picture_path("/shared/pages/a.png");
         assert_eq!(picture.as_deref(), Some("/shared/pages/a.png"));

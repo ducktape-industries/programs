@@ -1,307 +1,236 @@
-//! A page's comments: one chat room per page, `pages/<page id>`, each comment a thread whose root
-//! quotes the words it is about. Resolving reacts ✅ on the root; reopening takes it back. The
-//! quote is found again in the page's blocks each time it is drawn, or the note says it changed.
-use chat::{Block, MsgRow, Op, PageRequest, PostPolicy, Principal, Span, ask};
+//! A page's comments, kept by the pages program: threads on blocks, each with its notes in order.
+//! An `@name` naming exactly one account becomes a mention, which pages tells that account.
+use pages::{BlockId, Marked, Note, Op, PageId, PageRequest, Style, Threaded};
+use view::design;
+use view::methods::Submit;
 use view::prelude::*;
 
 use crate::inline::Names;
+use crate::{Pages, Side};
 
-pub(crate) const RESOLVED: &str = "✅";
-
-/// One comment: its thread's root, what it quotes and says, and how it stands.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Note {
-    pub(crate) seq: u64,
-    pub(crate) author: Option<u64>,
-    pub(crate) time: u64,
-    pub(crate) quote: String,
-    pub(crate) text: String,
-    pub(crate) replies: u64,
-    pub(crate) resolved: bool,
+fn name_ends(byte: u8) -> bool {
+    !(byte.is_ascii_alphanumeric() | matches!(byte, b'-' | b'_' | b'.'))
 }
 
-/// One reply in a comment's thread.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Said {
-    pub(crate) author: Option<u64>,
-    pub(crate) time: u64,
-    pub(crate) text: String,
-}
-
-pub(crate) fn room_id(path: &str) -> String {
-    let mut id = String::from("pages");
-    for character in path.chars() {
-        match character {
-            '~' => id.push_str("~t"),
-            '/' => id.push_str("~s"),
-            ':' => id.push_str("~c"),
-            other => id.push(other),
+pub(crate) fn marked(text: &str, names: &Names) -> Vec<Marked> {
+    let mut marks = Vec::new();
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while let Some(found) = text[at..].find('@') {
+        let start = at + found;
+        let rest = &bytes[start + 1..];
+        let len = rest
+            .iter()
+            .position(|byte| name_ends(*byte))
+            .unwrap_or(rest.len());
+        let name = text[start + 1..start + 1 + len].trim_end_matches('.');
+        let end = start + 1 + name.len();
+        at = end.max(start + 1);
+        if name.is_empty() {
+            continue;
         }
+        let mut named = names.iter().filter(|(_, held)| held.as_str() == name);
+        let (Some((number, _)), None) = (named.next(), named.next()) else {
+            continue;
+        };
+        marks.push(Marked {
+            start: start as u32,
+            end: end as u32,
+            style: Style::Mention(format!("<@{number}>")),
+        });
     }
-    id
+    marks
 }
 
-pub(crate) fn room_name(path: &str) -> String {
-    format!("pages{path}")
-}
-
-fn account(principal: &Principal) -> Option<u64> {
-    match principal {
-        Principal::Account(number) => Some(*number),
-        _ => None,
-    }
-}
-
-fn spans_text(spans: &[Span]) -> String {
-    spans.iter().map(|span| span.text.as_str()).collect()
-}
-
-fn words(blocks: &[Block]) -> String {
-    let lines: Vec<String> = blocks
-        .iter()
-        .filter_map(|block| match block {
-            Block::Paragraph(spans) => Some(spans_text(spans)),
-            Block::Code { text, .. } => Some(text.clone()),
-            _ => None,
-        })
-        .collect();
-    lines.join("\n")
-}
-
-pub(crate) fn named(text: &str, names: &Names) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("<@") {
-        out.push_str(&rest[..at]);
-        let after = &rest[at + 2..];
-        let number = after
-            .find('>')
-            .and_then(|end| after[..end].parse::<u64>().ok().map(|number| (number, end)));
-        match number {
-            Some((number, end)) => {
-                out.push('@');
-                out.push_str(
-                    names
-                        .get(&number)
-                        .map(String::as_str)
-                        .unwrap_or(&after[..end]),
-                );
-                rest = &after[end + 1..];
-            }
-            None => {
-                out.push_str("<@");
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-pub(crate) fn note_of(row: &MsgRow) -> Option<Note> {
-    if row.deleted | row.thread.is_some() {
-        return None;
-    }
-    let mut quote = None;
-    let mut words = Vec::new();
-    for block in &row.blocks {
-        match block {
-            Block::Quote(spans) if quote.is_none() => quote = Some(spans_text(spans)),
-            Block::Paragraph(spans) => words.push(spans_text(spans)),
-            _ => {}
-        }
-    }
-    let resolved = row
-        .reactions
-        .iter()
-        .any(|reaction| (reaction.emoji == RESOLVED) & (reaction.count > 0));
-    Some(Note {
-        seq: row.seq,
-        author: account(&row.author),
-        time: row.time,
-        quote: quote?,
-        text: words.join("\n"),
-        replies: row.reply_count,
-        resolved,
-    })
-}
-
-pub(crate) fn said_of(row: &MsgRow) -> Option<Said> {
-    (!row.deleted).then(|| Said {
-        author: account(&row.author),
-        time: row.time,
-        text: words(&row.blocks),
-    })
-}
-
-fn missing(refusal: &Error) -> bool {
-    refusal.code == files::code::NOT_FOUND
-}
-
-pub(crate) fn roots(path: &str, me: Option<u64>, after: Option<Vec<u8>>) -> ask::Roots {
-    ask::Roots {
-        channel_id: room_id(path),
-        viewer: me.map(Principal::Account).into_iter().collect(),
-        page: PageRequest {
+pub(crate) async fn threads(host: Host, page: PageId) -> Result<Vec<Threaded>, Error> {
+    host.query_all(|after| pages::ask::Threads {
+        page,
+        block: None,
+        list: PageRequest {
             after,
             ..PageRequest::every()
         },
-    }
+    })
+    .await
 }
 
-pub(crate) fn notes_of(rows: &[MsgRow]) -> Vec<Note> {
-    let mut notes: Vec<Note> = rows.iter().filter_map(note_of).collect();
-    notes.sort_by_key(|note| note.seq);
-    notes
+pub(crate) async fn notes(host: Host, page: PageId, thread: u64) -> Result<Vec<Note>, Error> {
+    host.query_all(|after| pages::ask::Notes {
+        page,
+        thread,
+        list: PageRequest {
+            after,
+            ..PageRequest::every()
+        },
+    })
+    .await
 }
 
-pub(crate) async fn notes(host: Host, path: String, me: Option<u64>) -> Result<Vec<Note>, Error> {
-    let read = host.query_all(|after| roots(&path, me, after)).await;
-    match read {
-        Ok(rows) => Ok(notes_of(&rows)),
-        Err(refusal) if missing(&refusal) => Ok(Vec::new()),
-        Err(refusal) => Err(refusal),
-    }
-}
-
-pub(crate) async fn thread(host: Host, path: String, root: u64) -> Result<Vec<Said>, Error> {
-    let channel_id = room_id(&path);
-    let mut said = Vec::new();
-    let mut after = None;
-    loop {
-        let (_, replies) = host
-            .query(ask::Thread {
-                channel_id: channel_id.clone(),
-                root_seq: root,
-                viewer: Vec::new(),
-                page: PageRequest {
-                    after,
-                    ..PageRequest::every()
-                },
-            })
-            .await?;
-        said.extend(replies.items.iter().filter_map(said_of));
-        match replies.next {
-            Some(next) => after = Some(next),
-            None => return Ok(said),
+impl Pages {
+    pub(crate) fn read_threads(&mut self, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let read = threads(cx.host(), doc.page.id);
+        cx.load(self, read, |view| &mut view.talk.threads);
+        if let Some(open) = self.talk.open {
+            self.read_notes(open, cx);
         }
     }
-}
 
-fn paragraph(text: &str) -> Block {
-    Block::Paragraph(vec![Span {
-        text: text.to_owned(),
-        marks: Vec::new(),
-    }])
-}
-
-pub(crate) fn opening(path: &str) -> Op {
-    Op::CreateChannel {
-        channel_id: room_id(path),
-        name: room_name(path),
-        post_policy: PostPolicy::Open,
+    fn read_notes(&mut self, thread: u64, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let read = notes(cx.host(), doc.page.id, thread);
+        cx.load(self, read, |view| &mut view.talk.notes);
     }
-}
 
-pub(crate) fn comment(path: &str, message_id: String, quote: &str, text: &str) -> Op {
-    Op::PostMessage {
-        channel_id: room_id(path),
-        message_id,
-        blocks: vec![
-            Block::Quote(vec![Span {
-                text: quote.to_owned(),
-                marks: Vec::new(),
-            }]),
-            paragraph(text),
-        ],
-        thread: None,
+    pub(crate) fn comments_on(&self) -> Option<BlockId> {
+        match self.side {
+            Side::Comments(block) => block,
+            _ => None,
+        }
     }
-}
 
-pub(crate) fn reply(path: &str, message_id: String, root: u64, text: &str) -> Op {
-    Op::PostMessage {
-        channel_id: room_id(path),
-        message_id,
-        blocks: vec![paragraph(text)],
-        thread: Some(root),
+    pub(crate) fn open_comments(
+        &mut self,
+        block: BlockId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.side = Side::Comments(Some(block));
+        self.talk.open = None;
+        self.talk.notes = Loadable::Idle;
+        window.focus("pages-comment-draft");
+        cx.notify();
     }
-}
 
-pub(crate) fn resolve(path: &str, root: u64, resolved: bool) -> Op {
-    let (channel_id, seq, emoji) = (room_id(path), root, RESOLVED.to_owned());
-    match resolved {
-        true => Op::AddReaction {
-            channel_id,
-            seq,
-            emoji,
-        },
-        false => Op::RemoveReaction {
-            channel_id,
-            seq,
-            emoji,
-        },
+    pub(crate) fn start_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(block) = self.focus else { return };
+        self.open_comments(block, window, cx);
     }
-}
 
-pub(crate) fn is_missing_room(refusal: &Error) -> bool {
-    missing(refusal)
+    pub(crate) fn reveal_block(&mut self, block: BlockId) {
+        self.reveals += 1;
+        self.reveal = Some((block, self.reveals));
+        self.focus = Some(block);
+        self.pending_focus = Some(block);
+    }
+
+    pub(crate) fn open_thread(&mut self, thread: u64, block: BlockId, cx: &mut Context<Self>) {
+        let same = self.talk.open == Some(thread);
+        self.talk.open = match same {
+            true => None,
+            false => Some(thread),
+        };
+        self.talk.notes = Loadable::Idle;
+        if !same {
+            self.read_notes(thread, cx);
+            self.reveal_block(block);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn block_link(&self, block: BlockId) -> Option<String> {
+        let doc = self.doc.as_ref()?;
+        let (page, block) = (doc.page.id.to_string(), block.to_string());
+        ducklink::mint(&self.chain, pages::PROGRAM, &[&page, &block])
+    }
+
+    fn send(&mut self, op: Op, sent: fn(&mut Pages), cx: &mut Context<Self>) {
+        self.talk.sending = true;
+        let host = cx.host();
+        let work = async move { host.ask::<Submit<pages::Pages>>(op).await };
+        cx.land(work, move |view, answer, cx| {
+            view.talk.sending = false;
+            match answer {
+                Ok(_) => sent(view),
+                Err(refusal) => view.note = Some(design::sentence(&refusal)),
+            }
+            view.read_threads(cx);
+            cx.notify();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn send_comment(&mut self, cx: &mut Context<Self>) {
+        let (Some(doc), Some(block)) = (&self.doc, self.comments_on()) else {
+            return;
+        };
+        let text = self.talk.draft.text().trim().to_owned();
+        if text.is_empty() | self.talk.sending {
+            return;
+        }
+        let op = Op::Comment {
+            page: doc.page.id,
+            block,
+            marks: marked(&text, &self.names),
+            text,
+        };
+        self.send(op, |view| view.talk.draft.reset(""), cx);
+    }
+
+    pub(crate) fn send_reply(&mut self, cx: &mut Context<Self>) {
+        let (Some(doc), Some(thread)) = (&self.doc, self.talk.open) else {
+            return;
+        };
+        let text = self.talk.reply.text().trim().to_owned();
+        if text.is_empty() | self.talk.sending {
+            return;
+        }
+        let op = Op::Reply {
+            page: doc.page.id,
+            thread,
+            marks: marked(&text, &self.names),
+            text,
+        };
+        self.send(op, |view| view.talk.reply.reset(""), cx);
+    }
+
+    pub(crate) fn resolve(&mut self, thread: u64, resolved: bool, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let op = Op::Resolve {
+            page: doc.page.id,
+            thread,
+            resolved,
+        };
+        self.send(op, |_| {}, cx);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn every_page_has_a_room_of_its_own() {
-        assert_eq!(room_id("/shared/pages/a.md"), "pages~sshared~spages~sa.md");
-        assert_ne!(room_id("/a~sb"), room_id("/a/b"));
-        assert_eq!(room_name("/shared/pages/a.md"), "pages/shared/pages/a.md");
+    fn names() -> Names {
+        Names::from([
+            (21, "tech".to_owned()),
+            (17, "chief".to_owned()),
+            (5, "twin".to_owned()),
+            (6, "twin".to_owned()),
+        ])
     }
 
     #[test]
-    fn a_root_that_quotes_is_a_comment_and_a_tick_resolves_it() {
-        let mut row = MsgRow::by(Principal::Account(18));
-        row.seq = 4;
-        row.blocks = vec![
-            Block::Quote(vec![Span {
-                text: "the words".into(),
-                marks: Vec::new(),
-            }]),
-            paragraph("Is this right?"),
-        ];
-        let note = note_of(&row).expect("a comment");
+    fn an_at_name_of_one_account_is_a_mention_and_anything_else_stays_words() {
+        let text = "@tech look, ask @chief. @twin @nobody a@";
+        let marks = marked(text, &names());
+        let found: Vec<(&str, String)> = marks
+            .iter()
+            .map(|marked| {
+                let Style::Mention(id) = &marked.style else {
+                    panic!()
+                };
+                (
+                    &text[marked.start as usize..marked.end as usize],
+                    id.clone(),
+                )
+            })
+            .collect();
         assert_eq!(
-            (note.quote.as_str(), note.text.as_str(), note.resolved),
-            ("the words", "Is this right?", false)
+            found,
+            vec![
+                ("@tech", "<@21>".to_owned()),
+                ("@chief", "<@17>".to_owned())
+            ]
         );
-        row.reactions.push(chat::Reaction {
-            emoji: RESOLVED.into(),
-            count: 1,
-            reacted_by_me: false,
-        });
-        assert!(note_of(&row).unwrap().resolved);
-        row.blocks = vec![paragraph("no quote")];
-        assert!(note_of(&row).is_none());
-    }
-
-    #[test]
-    fn a_reply_reads_from_its_blocks_and_names_who_it_mentions() {
-        let mut row = MsgRow::by(Principal::Account(18));
-        row.text = "flattened".into();
-        row.blocks = vec![Block::Paragraph(vec![
-            Span {
-                text: "ask ".into(),
-                marks: Vec::new(),
-            },
-            Span {
-                text: "<@7>".into(),
-                marks: vec![chat::Mark::Mention(Principal::Account(7))],
-            },
-        ])];
-        let said = said_of(&row).expect("a reply");
-        assert_eq!(said.text, "ask <@7>");
-        let names = Names::from([(7, "tech".to_owned())]);
-        assert_eq!(named(&said.text, &names), "ask @tech");
-        assert_eq!(named("<@9> <@x", &names), "@9 <@x");
     }
 }

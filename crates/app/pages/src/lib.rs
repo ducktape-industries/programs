@@ -1,12 +1,17 @@
 //! The `ducktape-industries/pages` program: each page as rows of blocks, every edit a small op on
 //! one block id, and a text edit read at an older revision carried over what landed since.
 mod examples;
+mod history;
+mod notes;
 pub mod order;
 mod program;
 mod rules;
+mod seen;
 mod state;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_history;
 pub mod text;
 
 pub use ::program::AccountNumber;
@@ -215,11 +220,144 @@ pub struct Listed {
     pub title: String,
 }
 
+pub type Hash = [u8; 32];
+
+/// A block's whole contents as history keeps them: every field of a block but id, rev and by.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Shape {
+    pub parent: Option<BlockId>,
+    pub pos: Vec<u8>,
+    pub kind: Kind,
+    pub text: String,
+    pub marks: Vec<Marked>,
+    pub checked: bool,
+}
+
+impl Shape {
+    pub fn of(block: &Block) -> Shape {
+        Shape {
+            parent: block.parent,
+            pos: block.pos.clone(),
+            kind: block.kind.clone(),
+            text: block.text.clone(),
+            marks: block.marks.clone(),
+            checked: block.checked,
+        }
+    }
+}
+
+pub fn shape_hash(shape: &Shape) -> Hash {
+    use sha2::Digest;
+    sha2::Sha256::digest(abi::encode(shape)).into()
+}
+
+/// A block as a run opened on it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Before {
+    /// Not there yet: the run made it.
+    New,
+    /// Its shape, by hash.
+    Shape(Hash),
+}
+
+/// A block as a run left it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum After {
+    /// The run is still open: the block reads as it stands.
+    Open,
+    /// The block was removed.
+    Removed,
+    /// Its shape, by hash.
+    Shape(Hash),
+}
+
+/// Whether a run's author is still editing its blocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum RunState {
+    /// Its author's edits still extend it.
+    Open,
+    /// Its author moved on, someone else edited one of its blocks, or the page was frozen.
+    Closed,
+}
+
+/// One author's run of edits over a set of blocks, from seq to seq, each block before and after.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Run {
+    pub run: u64,
+    pub by: AccountNumber,
+    pub from_seq: u64,
+    pub to_seq: u64,
+    pub height: u64,
+    pub state: RunState,
+    pub blocks: Vec<(BlockId, Before, After)>,
+}
+
+/// A frozen version of a page: its number, the page seq it froze at, who froze it and its note.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Version {
+    pub n: u64,
+    pub seq: u64,
+    pub by: AccountNumber,
+    pub height: u64,
+    pub note: String,
+    pub marks: Vec<Marked>,
+}
+
+/// One block of a frozen version and its shape's hash.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct FrozenBlock {
+    pub block: BlockId,
+    pub hash: Hash,
+}
+
+/// A shape asked for by its hash; null for a hash pages keeps none under.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KeptShape {
+    pub hash: Hash,
+    pub shape: Option<Shape>,
+}
+
+/// A comment thread on one block: who opened it, whether it is resolved, how many notes it holds.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Thread {
+    pub thread: u64,
+    pub block: BlockId,
+    pub by: AccountNumber,
+    pub height: u64,
+    pub resolved: bool,
+    pub notes: u64,
+}
+
+/// One note of a thread, its text and marks as a block's (a mention is `<@N>`).
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Note {
+    pub n: u64,
+    pub by: AccountNumber,
+    pub height: u64,
+    pub text: String,
+    pub marks: Vec<Marked>,
+}
+
+/// A thread with its opening note.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Threaded {
+    pub thread: Thread,
+    pub opening: Note,
+}
+
+/// A page edited past an account's read cursor, with its title and the seq the cursor is at.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Unread {
+    pub page: Page,
+    pub title: String,
+    pub seen: u64,
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other."
+    "Pages, each kept as rows of blocks: every edit is a small op on a block id, and a text edit read at an older revision is carried over what landed since, so two people edit one page without refusing each other. Each page keeps its history as runs of one author's edits over blocks and frozen versions, read cursors, and comment threads on blocks."
 )]
 pub enum Op {
     #[tool_op(description = "Make a page with a client-chosen id, in a place (shared: any account edits it; home: only that account), under a page of the same place or at its top, titled by its block 0. A home page is made only by its account.", example = crate::examples::create_page)]
@@ -229,11 +367,39 @@ pub enum Op {
         parent: Option<PageId>,
         title: String,
     },
-    #[tool_op(description = "Apply edits to one page's blocks, in order and all or none: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do. tag is the caller's own, given back on the page's feed. Answers each edit's block revision after it. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
+    #[tool_op(description = "Apply edits to one page's blocks, in order and all or none: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Answers each edit's block revision after it. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
     Edit {
         page: PageId,
         tag: u64,
         edits: Vec<BlockEdit>,
+    },
+    #[tool_op(description = "Freeze a page as its next version: close every open run on it and keep each block's shape under the version, with a note (a Mention mark of <@N> tells account N through attribution). Answers the version's number. Anyone who may edit the page.", returns = u64, example = crate::examples::freeze)]
+    Freeze {
+        page: PageId,
+        note: String,
+        marks: Vec<Marked>,
+    },
+    #[tool_op(description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
+    Seen { page: PageId, seq: u64 },
+    #[tool_op(description = "Open a comment thread on a block of a page with its first note, text and marks as a block's (a Mention mark of <@N> tells account N through attribution). Answers the thread's number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
+    Comment {
+        page: PageId,
+        block: BlockId,
+        text: String,
+        marks: Vec<Marked>,
+    },
+    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's (a Mention mark of <@N> tells account N through attribution). Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
+    Reply {
+        page: PageId,
+        thread: u64,
+        text: String,
+        marks: Vec<Marked>,
+    },
+    #[tool_op(description = "Mark a comment thread resolved, or open again. Anyone who may edit the page.", example = crate::examples::resolve)]
+    Resolve {
+        page: PageId,
+        thread: u64,
+        resolved: bool,
     },
 }
 
@@ -270,6 +436,61 @@ pub enum Query {
     #[reads(state::PLACED, state::PAGES, state::BLOCKS)]
     #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title.", example = crate::examples::placed)]
     Placed { place: Place, list: PageRequest },
+    #[ask(Reply::Runs(PageResponse<crate::Run>))]
+    #[reads(state::LATEST, state::RUNS)]
+    #[tool_query(description = "A page of one page's runs, the one edited last first: each is one author's edits over a set of blocks from one seq to another, with each block's shape hash before (new: the run made it) and after (open: still being edited, so read it from blocks; removed).", example = crate::examples::runs)]
+    Runs { page: PageId, list: PageRequest },
+    #[ask(Reply::Versions(PageResponse<crate::Version>))]
+    #[reads(state::FROZEN)]
+    #[tool_query(description = "A page of one page's frozen versions, newest first: each with its number, the page seq it froze at, who froze it and its note.", example = crate::examples::versions)]
+    Versions { page: PageId, list: PageRequest },
+    #[ask(Reply::Frozen(PageResponse<crate::FrozenBlock>))]
+    #[reads(state::FROZEN_BLOCKS)]
+    #[tool_query(description = "A page of version n's blocks in id order, each with its shape's hash (read the shapes with shapes).", example = crate::examples::frozen)]
+    Frozen {
+        page: PageId,
+        n: u64,
+        list: PageRequest,
+    },
+    #[ask(Reply::Shapes(PageResponse<crate::KeptShape>))]
+    #[reads(state::SHAPES)]
+    #[tool_query(description = "Block shapes by hash, as runs and versions name them, a page of the hashes asked at a time: each block's parent, position, kind, text, marks and to-do state; null for a hash with none.", example = crate::examples::shapes)]
+    Shapes {
+        hashes: Vec<Hash>,
+        list: PageRequest,
+    },
+    #[ask(Reply::Unseen(PageResponse<crate::Run>))]
+    #[reads(state::SEEN, state::LATEST, state::RUNS)]
+    #[tool_query(description = "A page of the runs on a page edited past an account's read cursor, the one edited last first, open ones among them; what changed since it last read the page.", example = crate::examples::unseen)]
+    Unseen {
+        account: AccountNumber,
+        page: PageId,
+        list: PageRequest,
+    },
+    #[ask(Reply::Unread(PageResponse<crate::Unread>))]
+    #[reads(state::PLACED, state::PAGES, state::SEEN, state::BLOCKS)]
+    #[tool_query(description = "The pages of a place edited past an account's read cursor (a page never read counts from 0), in id order, each with its title and the seq the cursor is at; a page of the place is read at a time, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::behind)]
+    Behind {
+        account: AccountNumber,
+        place: Place,
+        list: PageRequest,
+    },
+    #[ask(Reply::Threads(PageResponse<crate::Threaded>))]
+    #[reads(state::THREADS, state::ON_BLOCK, state::NOTES)]
+    #[tool_query(description = "A page of a page's comment threads, newest first, or of one block's when block is given: each with its block, whether it is resolved, how many notes it holds and its opening note.", example = crate::examples::threads)]
+    Threads {
+        page: PageId,
+        block: Option<BlockId>,
+        list: PageRequest,
+    },
+    #[ask(Reply::Notes(PageResponse<crate::Note>))]
+    #[reads(state::NOTES)]
+    #[tool_query(description = "A page of one comment thread's notes in order: who wrote each, when, and its text and marks.", example = crate::examples::notes)]
+    Notes {
+        page: PageId,
+        thread: u64,
+        list: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -278,10 +499,19 @@ pub enum Reply {
     Blocks(PageResponse<Block>),
     Since(Since),
     Pages(PageResponse<Listed>),
+    Runs(PageResponse<Run>),
+    Versions(PageResponse<Version>),
+    Frozen(PageResponse<FrozenBlock>),
+    Shapes(PageResponse<KeptShape>),
+    Unseen(PageResponse<Run>),
+    Unread(PageResponse<Unread>),
+    Threads(PageResponse<Threaded>),
+    Notes(PageResponse<Note>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
+    let page_field = |page: &PageId| field("page", Value::text(page.to_string()));
     let (title, fields) = match op {
         Op::CreatePage {
             page, place, title, ..
@@ -300,8 +530,19 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Edit { page, edits, .. } => (
             format!("Edit {} blocks", edits.len()),
-            vec![field("page", Value::text(page.to_string()))],
+            vec![page_field(page)],
         ),
+        Op::Freeze { page, note, .. } => (format!("Freeze: {note}"), vec![page_field(page)]),
+        Op::Seen { page, seq } => (format!("Read through edit {seq}"), vec![page_field(page)]),
+        Op::Comment { page, text, .. } => (format!("Comment: {text}"), vec![page_field(page)]),
+        Op::Reply { page, text, .. } => (format!("Reply: {text}"), vec![page_field(page)]),
+        Op::Resolve { page, resolved, .. } => {
+            let title = match resolved {
+                true => "Resolve a comment",
+                false => "Reopen a comment",
+            };
+            (title.to_owned(), vec![page_field(page)])
+        }
     };
     describe::Description { title, fields }
 }
@@ -310,7 +551,40 @@ describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["CreatePage", "Edit"]);
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "CreatePage",
+            "Edit",
+            "Freeze",
+            "Seen",
+            "Comment",
+            "Reply",
+            "Resolve"
+        ]
+    );
+}
+
+#[test]
+fn query_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Query>(),
+        [
+            "Page", "Blocks", "Since", "Placed", "Runs", "Versions", "Frozen", "Shapes", "Unseen",
+            "Behind", "Threads", "Notes"
+        ]
+    );
+}
+
+#[test]
+fn reply_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Reply>(),
+        [
+            "Page", "Blocks", "Since", "Pages", "Runs", "Versions", "Frozen", "Shapes", "Unseen",
+            "Unread", "Threads", "Notes"
+        ]
+    );
 }
 
 #[test]

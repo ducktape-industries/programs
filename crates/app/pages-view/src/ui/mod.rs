@@ -1,6 +1,6 @@
-//! Pages under a pointer: the pages down the side (a search, Shared and Mine, each page under its
-//! folder), the open page with its crumbs, state and actions over it, and beside it the page's
-//! comments or its markdown. Blocks are `blocks.rs`, the comments `talk.rs`, the phone `phone.rs`.
+//! Pages under a pointer: the pages down the side (a search, Shared and Mine, each under its
+//! folder), the open page with its state and actions, and beside it its history, comments or
+//! markdown. Blocks `blocks.rs`, history `history.rs`, comments `talk.rs`, phone `phone.rs`.
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -9,6 +9,7 @@ use crate::store::Found;
 use crate::{Cx, Kit, Pages, Saving, Side, words};
 
 pub(crate) mod blocks;
+pub(crate) mod history;
 pub(crate) mod phone;
 pub(crate) mod talk;
 
@@ -217,8 +218,10 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         Saving::Sending => words::SAVING.to_owned(),
         Saving::Refused(why) => why.clone(),
     };
-    let comments =
-        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Comments, cx));
+    let comments = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.show_side(Side::Comments(None), cx)
+    });
+    let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
     let source =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Markdown, cx));
     let sub = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.sub_page(cx));
@@ -247,10 +250,18 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             k,
         ))
         .action(action(
+            "pages-history",
+            "history",
+            words::HISTORY,
+            view.side == Side::History,
+            history,
+            k,
+        ))
+        .action(action(
             "pages-comments",
             "message-square",
             words::COMMENTS,
-            view.side == Side::Comments,
+            matches!(view.side, Side::Comments(_)),
             comments,
             k,
         ))
@@ -326,7 +337,8 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         .flex_col();
     match view.side {
         Side::None => None,
-        Side::Comments => Some(aside.child(talk::panel(view, cx, k)).into_any_element()),
+        Side::History => Some(aside.child(history::panel(view, cx, k)).into_any_element()),
+        Side::Comments(_) => Some(aside.child(talk::panel(view, cx, k)).into_any_element()),
         Side::Markdown => Some(
             aside
                 .child(div().px(space::BLOCK).py(space::MD).child(design::eyebrow(

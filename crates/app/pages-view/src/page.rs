@@ -53,7 +53,7 @@ impl Pages {
             .detach();
         }
         self.read_tree(cx);
-        self.read_notes(cx);
+        self.read_threads(cx);
         cx.notify();
     }
 
@@ -89,8 +89,9 @@ impl Pages {
     }
 
     fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
-        if let Some(page) = ducklink::number(route.trim_matches('/')) {
-            self.open(page, cx);
+        let tail: Vec<&str> = route.trim_matches('/').split('/').collect();
+        if let Some(target) = crate::edit::target_of(&tail) {
+            self.go(target, cx);
         }
     }
 
@@ -112,6 +113,7 @@ impl Pages {
         self.menu = None;
         self.selected.clear();
         self.talk = Default::default();
+        self.history = Default::default();
         self.read_page(page, cx);
         cx.notify();
     }
@@ -148,6 +150,7 @@ impl Pages {
         self.menu = None;
         self.side = crate::Side::None;
         self.talk = Default::default();
+        self.history = Default::default();
         cx.notify();
     }
 
@@ -156,7 +159,18 @@ impl Pages {
         self.focus = doc.rows.first().map(|row| row.id);
         self.doc = Some(doc);
         self.saving = Saving::Saved;
-        self.read_notes(cx);
+        self.read_threads(cx);
+        if self.side == crate::Side::History {
+            self.read_history(cx);
+        }
+        let here = self.doc.as_ref().map(|doc| doc.page.id);
+        if let Some(target) = self
+            .landing
+            .take()
+            .filter(|target| Some(target.page()) == here)
+        {
+            self.arrive(target, cx);
+        }
     }
 
     pub(crate) fn new_page(&mut self, place: Place, cx: &mut Context<Self>) {
@@ -309,6 +323,14 @@ impl Pages {
     }
 
     pub(crate) fn pages_moved(&mut self, cx: &mut Context<Self>) {
+        if self.doc.is_some() {
+            self.read_threads(cx);
+            let follows_history =
+                (self.side == crate::Side::History) | self.history.since.is_some();
+            if follows_history {
+                self.read_history(cx);
+            }
+        }
         let Some(doc) = &self.doc else {
             return self.read_tree(cx);
         };

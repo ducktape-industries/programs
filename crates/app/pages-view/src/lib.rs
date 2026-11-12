@@ -1,10 +1,11 @@
-//! Pages: the pages program's pages, edited block by block as Notion does, each edit sent as it is
-//! made and others' heard as they land, and commented on in the page's chat room. Model `doc.rs`,
-//! sync `sync.rs`/`blocks.rs`, the program `page.rs`/`store.rs`, markdown `md.rs`/`inline.rs`.
+//! Pages: the pages program's pages, edited block by block, each edit sent as it is made and others'
+//! heard as they land, with their history, versions and block comments. Model `doc.rs`, sync
+//! `sync.rs`/`blocks.rs`, the program `page.rs`/`store.rs`, history `history.rs`, comments `comments.rs`.
 mod blocks;
 mod comments;
 mod doc;
 mod edit;
+mod history;
 mod inline;
 mod keys;
 mod md;
@@ -21,8 +22,9 @@ use view::TextField;
 use view::design::Ladder;
 use view::prelude::*;
 
-use crate::comments::{Note, Said};
 use crate::doc::Doc;
+use crate::edit::Target;
+use crate::history::History;
 use crate::inline::Names;
 use crate::store::Found;
 
@@ -49,7 +51,10 @@ pub(crate) enum Saving {
 pub(crate) enum Side {
     #[default]
     None,
-    Comments,
+    /// The page's runs and versions.
+    History,
+    /// The page's comment threads, or one block's.
+    Comments(Option<pages::BlockId>),
     Markdown,
 }
 
@@ -70,22 +75,15 @@ pub(crate) struct Menu {
     pub(crate) active: usize,
 }
 
-/// A comment being written on words of a block.
-pub(crate) struct Draft {
-    pub(crate) quote: String,
-    pub(crate) field: TextField,
-}
-
-/// The page's comments: the room's threads, the one open, its replies and the reply drafted.
+/// The page's comments: its threads, the one open with its notes, and what is being written.
 #[derive(Default)]
 pub(crate) struct Talk {
-    pub(crate) notes: Loadable<Vec<Note>>,
+    pub(crate) threads: Loadable<Vec<pages::Threaded>>,
     pub(crate) open: Option<u64>,
-    pub(crate) said: Loadable<Vec<Said>>,
+    pub(crate) notes: Loadable<Vec<pages::Note>>,
     pub(crate) reply: TextField,
-    pub(crate) draft: Option<Draft>,
+    pub(crate) draft: TextField,
     pub(crate) sending: bool,
-    pub(crate) standing: Option<Standing>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -124,6 +122,10 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) talk: Talk,
     #[serde(skip)]
+    pub(crate) history: History,
+    #[serde(skip)]
+    pub(crate) landing: Option<Target>,
+    #[serde(skip)]
     pub(crate) reveal: Option<(u64, u64)>,
     #[serde(skip)]
     pub(crate) reveals: u64,
@@ -161,6 +163,8 @@ impl Default for Pages {
             menu: None,
             side: Side::None,
             talk: Talk::default(),
+            history: History::default(),
+            landing: None,
             reveal: None,
             reveals: 0,
             pictures: Default::default(),
@@ -176,8 +180,7 @@ impl Default for Pages {
 impl View for Pages {
     const NAME: &'static str = words::NAME;
     const ORDER: Option<u32> = Some(4);
-    const DESCRIPTION: &'static str =
-        "The network's pages, edited together block by block and commented on in chat.";
+    const DESCRIPTION: &'static str = "The network's pages, edited together block by block, with their history, versions and comments.";
     const ICON: &'static str = "icons/file-text.svg";
     const TINT: Tint = Tint::Amber;
     const CAPABILITIES: &'static [Capability] = &[
@@ -201,8 +204,7 @@ impl View for Pages {
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = window.viewport_size().width.into();
-        self.stand_notes(cx);
-        self.settle_comments();
+        self.settle_since();
         self.settle_pictures(cx);
         for command in std::mem::take(&mut self.pending) {
             window.dispatch(command);

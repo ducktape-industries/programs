@@ -1,8 +1,12 @@
-//! Everything pages keeps, each table keyed by page first: pages, their blocks, each parent's
-//! children in order, each block's recent text edits, each page's feed, and the pages of a place.
+//! Everything pages keeps, each table keyed by page first: pages, their blocks and order, the live
+//! log and feed, the pages of a place, each page's runs and versions over shared block shapes, read
+//! cursors, and comment threads.
 use store::{Map, Set};
 
-use crate::{Block, BlockId, Event, Page, PageId, Splice};
+use crate::{
+    AccountNumber, After, Before, Block, BlockId, Event, Hash, Note, Page, PageId, RunState, Shape,
+    Splice, Thread, Version,
+};
 
 /// The edits that made one revision of a block, and the height they landed at.
 #[derive(
@@ -13,6 +17,27 @@ pub struct Logged {
     pub edits: Vec<Splice>,
 }
 
+/// One run as kept: its author, where it opened, whether it is open, and its blocks' shapes.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
+pub struct RunRow {
+    pub by: AccountNumber,
+    pub from_seq: u64,
+    pub height: u64,
+    pub state: RunState,
+    pub blocks: Vec<(BlockId, Before, After)>,
+}
+
+/// An author's open run on a page and the seq of its latest edit.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
+pub struct OpenRun {
+    pub run: u64,
+    pub to_seq: u64,
+}
+
 pub type Place = Option<crate::AccountNumber>;
 
 pub const PAGES: Map<PageId, Page> = Map::new("page/");
@@ -21,6 +46,17 @@ pub const ORDER: Map<(PageId, Option<BlockId>, Vec<u8>), BlockId> = Map::new("or
 pub const LOG: Map<(PageId, BlockId, u64), Logged> = Map::new("log/");
 pub const FEED: Map<(PageId, u64), Event> = Map::new("feed/");
 pub const PLACED: Set<(Place, PageId)> = Set::new("placed/");
+pub const SHAPES: Map<Hash, Shape> = Map::new("shape/");
+pub const RUNS: Map<(PageId, u64), RunRow> = Map::new("run/");
+pub const LATEST: Set<(PageId, u64, u64)> = Set::new("latest/");
+pub const OPEN: Map<(PageId, AccountNumber), OpenRun> = Map::new("open/");
+pub const OPEN_BLOCK: Map<(PageId, BlockId), AccountNumber> = Map::new("openblock/");
+pub const FROZEN: Map<(PageId, u64), Version> = Map::new("frozen/");
+pub const FROZEN_BLOCKS: Map<(PageId, u64, BlockId), Hash> = Map::new("frozenblock/");
+pub const SEEN: Map<(AccountNumber, PageId), u64> = Map::new("seen/");
+pub const THREADS: Map<(PageId, u64), Thread> = Map::new("thread/");
+pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
+pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("note/");
 
 pub const TABLES: &[::program::schema::Table] = &[
     PAGES.table(),
@@ -29,4 +65,15 @@ pub const TABLES: &[::program::schema::Table] = &[
     LOG.table(),
     FEED.table(),
     PLACED.table(),
+    SHAPES.table(),
+    RUNS.table(),
+    LATEST.table(),
+    OPEN.table(),
+    OPEN_BLOCK.table(),
+    FROZEN.table(),
+    FROZEN_BLOCKS.table(),
+    SEEN.table(),
+    THREADS.table(),
+    ON_BLOCK.table(),
+    NOTES.table(),
 ];

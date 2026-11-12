@@ -6,6 +6,7 @@ use ::program::{
 };
 use store::{PageRequest, PageResponse};
 
+use crate::history;
 use crate::state::{BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED};
 use crate::text::{self, Misfit};
 use crate::{
@@ -13,7 +14,7 @@ use crate::{
     Marked, Page, PageId, Place, Since, Splice, Style, TITLE, order,
 };
 
-fn misfit(misfit: Misfit) -> Error {
+pub(crate) fn misfit(misfit: Misfit) -> Error {
     invalid(misfit.to_string())
 }
 
@@ -80,17 +81,23 @@ pub(crate) fn create_page(
     Ok(())
 }
 
+pub(crate) fn editor(ctx: &ExecCtx, page: PageId) -> Result<(AccountNumber, Page), Error> {
+    let sender = ctx.sender_account()?;
+    let row = PAGES
+        .get(ctx, &page)?
+        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    may_edit(sender, &row.place)?;
+    Ok((sender, row))
+}
+
 pub(crate) fn edit(
     ctx: &ExecCtx,
     page: PageId,
     tag: u64,
     edits: Vec<BlockEdit>,
 ) -> Result<(), Error> {
-    let sender = ctx.sender_account()?;
-    let mut row = PAGES
-        .get(ctx, &page)?
-        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
-    may_edit(sender, &row.place)?;
+    let (sender, mut row) = editor(ctx, page)?;
+    let history = history::plan(ctx, page, sender, row.seq + 1, &edits)?;
     let editing = Editing {
         ctx,
         page,
@@ -104,6 +111,7 @@ pub(crate) fn edit(
         changes.push(change);
         revs.push(rev);
     }
+    history.write(ctx, page);
     row.seq += 1;
     let event = Event {
         seq: row.seq,

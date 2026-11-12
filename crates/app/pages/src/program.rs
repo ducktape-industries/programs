@@ -4,7 +4,10 @@ use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
+use crate::history::{freeze, frozen, runs, shapes, unseen, versions};
+use crate::notes::{comment, notes, reply, resolve, threads};
 use crate::rules::{blocks, create_page, edit, page, pages, since};
+use crate::seen::{behind, seen};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Pages;
@@ -30,6 +33,25 @@ impl Program for Pages {
                 title,
             } => create_page(ctx, page, place, parent, title),
             Op::Edit { page, tag, edits } => edit(ctx, page, tag, edits),
+            Op::Freeze { page, note, marks } => freeze(ctx, page, note, marks),
+            Op::Seen { page, seq } => seen(ctx, page, seq),
+            Op::Comment {
+                page,
+                block,
+                text,
+                marks,
+            } => comment(ctx, page, block, text, marks),
+            Op::Reply {
+                page,
+                thread,
+                text,
+                marks,
+            } => reply(ctx, page, thread, text, marks),
+            Op::Resolve {
+                page,
+                thread,
+                resolved,
+            } => resolve(ctx, page, thread, resolved),
         }
     }
 
@@ -39,6 +61,24 @@ impl Program for Pages {
             Query::Blocks { page, list } => Reply::Blocks(blocks(ctx, page, &list)?),
             Query::Since { page, after, limit } => Reply::Since(since(ctx, page, after, limit)?),
             Query::Placed { place, list } => Reply::Pages(pages(ctx, &place, &list)?),
+            Query::Runs { page, list } => Reply::Runs(runs(ctx, page, &list)?),
+            Query::Versions { page, list } => Reply::Versions(versions(ctx, page, &list)?),
+            Query::Frozen { page, n, list } => Reply::Frozen(frozen(ctx, page, n, &list)?),
+            Query::Shapes { hashes, list } => Reply::Shapes(shapes(ctx, &hashes, &list)?),
+            Query::Unseen {
+                account,
+                page,
+                list,
+            } => Reply::Unseen(unseen(ctx, account, page, &list)?),
+            Query::Behind {
+                account,
+                place,
+                list,
+            } => Reply::Unread(behind(ctx, account, &place, &list)?),
+            Query::Threads { page, block, list } => {
+                Reply::Threads(threads(ctx, page, block, &list)?)
+            }
+            Query::Notes { page, thread, list } => Reply::Notes(notes(ctx, page, thread, &list)?),
         })
     }
 }

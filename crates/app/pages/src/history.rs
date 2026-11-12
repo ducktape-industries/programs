@@ -1,0 +1,374 @@
+//! Each page's history: runs of one author's edits over a set of blocks, planned from the blocks
+//! as they stood before an edit and written once it lands, and versions frozen whole.
+use std::collections::BTreeSet;
+
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt};
+use store::{PageRequest, PageResponse};
+
+use crate::rules::{editor, misfit};
+use crate::state::{
+    BLOCKS, FROZEN, FROZEN_BLOCKS, LATEST, OPEN, OPEN_BLOCK, ORDER, OpenRun, RUNS, RunRow, SEEN,
+    SHAPES,
+};
+use crate::{
+    After, Before, BlockEdit, BlockId, FrozenBlock, Hash, KeptShape, Marked, PageId, Run, RunState,
+    Shape, Version, notes, shape_hash, text,
+};
+
+/// A run closing: its author, its number and its row with every after filled in.
+struct Closing {
+    by: AccountNumber,
+    run: u64,
+    row: RunRow,
+}
+
+/// What an edit does to its author's run once the closings are written.
+enum Next {
+    /// The edit touched no block.
+    Nothing,
+    /// The edit stayed in the author's open run.
+    Extend {
+        by: AccountNumber,
+        open: OpenRun,
+        seq: u64,
+    },
+    /// The edit opens a run of its own.
+    Open {
+        by: AccountNumber,
+        run: u64,
+        seq: u64,
+        row: RunRow,
+    },
+}
+
+/// The history writes one edit makes, read before the edit applies.
+pub(crate) struct Plan {
+    shapes: Vec<(Hash, Shape)>,
+    closings: Vec<Closing>,
+    next: Next,
+}
+
+impl Plan {
+    fn shape_of(
+        &mut self,
+        ctx: &QueryCtx,
+        page: PageId,
+        block: BlockId,
+    ) -> Result<Option<Hash>, Error> {
+        let Some(row) = BLOCKS.get(ctx, &(page, block))? else {
+            return Ok(None);
+        };
+        Ok(Some(self.keep(ctx, Shape::of(&row))))
+    }
+
+    fn keep(&mut self, ctx: &QueryCtx, shape: Shape) -> Hash {
+        let hash = shape_hash(&shape);
+        let planned = self.shapes.iter().any(|(kept, _)| *kept == hash);
+        let new = !planned & !SHAPES.has(ctx, &hash);
+        if new {
+            self.shapes.push((hash, shape));
+        }
+        hash
+    }
+
+    fn close(&mut self, ctx: &QueryCtx, page: PageId, by: AccountNumber) -> Result<(), Error> {
+        let Some(open) = OPEN.get(ctx, &(page, by))? else {
+            return Ok(());
+        };
+        let mut row = RUNS
+            .get(ctx, &(page, !open.run))?
+            .ok_or_else(|| corrupt(OPEN.prefix(), &by.to_be_bytes(), "an open run with no row"))?;
+        for (block, _, after) in &mut row.blocks {
+            *after = match self.shape_of(ctx, page, *block)? {
+                Some(hash) => After::Shape(hash),
+                None => After::Removed,
+            };
+        }
+        row.state = RunState::Closed;
+        self.closings.push(Closing {
+            by,
+            run: open.run,
+            row,
+        });
+        Ok(())
+    }
+
+    fn open(
+        &mut self,
+        ctx: &QueryCtx,
+        page: PageId,
+        by: AccountNumber,
+        seq: u64,
+        touched: &[BlockId],
+    ) -> Result<(), Error> {
+        let run = RUNS
+            .scan(ctx, RUNS.prefix_of(&page).limit(1))?
+            .first()
+            .map_or(1, |((_, newest), _)| !newest + 1);
+        let mut blocks = Vec::new();
+        for block in touched {
+            let before = match self.shape_of(ctx, page, *block)? {
+                Some(hash) => Before::Shape(hash),
+                None => Before::New,
+            };
+            blocks.push((*block, before, After::Open));
+        }
+        let row = RunRow {
+            by,
+            from_seq: seq,
+            height: ctx.env().height,
+            state: RunState::Open,
+            blocks,
+        };
+        self.next = Next::Open { by, run, seq, row };
+        Ok(())
+    }
+
+    pub(crate) fn write(self, ctx: &ExecCtx, page: PageId) {
+        for (hash, shape) in &self.shapes {
+            SHAPES.put(ctx, hash, shape);
+        }
+        for Closing { by, run, row } in &self.closings {
+            for (block, ..) in &row.blocks {
+                OPEN_BLOCK.remove(ctx, &(page, *block));
+            }
+            RUNS.put(ctx, &(page, !run), row);
+            OPEN.remove(ctx, &(page, *by));
+        }
+        match self.next {
+            Next::Nothing => {}
+            Next::Extend { by, open, seq } => {
+                LATEST.remove(ctx, &(page, !open.to_seq, open.run));
+                LATEST.insert(ctx, &(page, !seq, open.run));
+                let extended = OpenRun {
+                    run: open.run,
+                    to_seq: seq,
+                };
+                OPEN.put(ctx, &(page, by), &extended);
+            }
+            Next::Open { by, run, seq, row } => {
+                for (block, ..) in &row.blocks {
+                    OPEN_BLOCK.put(ctx, &(page, *block), &by);
+                }
+                RUNS.put(ctx, &(page, !run), &row);
+                OPEN.put(ctx, &(page, by), &OpenRun { run, to_seq: seq });
+                LATEST.insert(ctx, &(page, !seq, run));
+            }
+        }
+    }
+}
+
+fn named(edit: &BlockEdit) -> BlockId {
+    match edit {
+        BlockEdit::Insert { block, .. }
+        | BlockEdit::EditText { block, .. }
+        | BlockEdit::Mark { block, .. }
+        | BlockEdit::Move { block, .. }
+        | BlockEdit::Remove { block }
+        | BlockEdit::SetKind { block, .. }
+        | BlockEdit::SetChecked { block, .. } => *block,
+    }
+}
+
+fn descendants(ctx: &QueryCtx, page: PageId, block: BlockId) -> Result<Vec<BlockId>, Error> {
+    let mut found = Vec::new();
+    let mut under = vec![block];
+    while let Some(id) = under.pop() {
+        for (_, child) in ORDER.scan(ctx, ORDER.prefix_of(&(page, Some(id))))? {
+            found.push(child);
+            under.push(child);
+        }
+    }
+    Ok(found)
+}
+
+fn touched(ctx: &QueryCtx, page: PageId, edits: &[BlockEdit]) -> Result<Vec<BlockId>, Error> {
+    let mut seen = BTreeSet::new();
+    let mut touched = Vec::new();
+    for edit in edits {
+        let mut blocks = vec![named(edit)];
+        if let BlockEdit::Remove { block } = edit {
+            blocks.extend(descendants(ctx, page, *block)?);
+        }
+        for block in blocks {
+            if seen.insert(block) {
+                touched.push(block);
+            }
+        }
+    }
+    Ok(touched)
+}
+
+pub(crate) fn plan(
+    ctx: &QueryCtx,
+    page: PageId,
+    by: AccountNumber,
+    seq: u64,
+    edits: &[BlockEdit],
+) -> Result<Plan, Error> {
+    let mut plan = Plan {
+        shapes: Vec::new(),
+        closings: Vec::new(),
+        next: Next::Nothing,
+    };
+    let touched = touched(ctx, page, edits)?;
+    if touched.is_empty() {
+        return Ok(plan);
+    }
+    let mut held_by_others = BTreeSet::new();
+    let mut all_held_by_the_author = true;
+    for block in &touched {
+        match OPEN_BLOCK.get(ctx, &(page, *block))? {
+            Some(holder) if holder == by => {}
+            Some(holder) => {
+                held_by_others.insert(holder);
+                all_held_by_the_author = false;
+            }
+            None => all_held_by_the_author = false,
+        }
+    }
+    for other in held_by_others {
+        plan.close(ctx, page, other)?;
+    }
+    if let Some(open) = OPEN.get(ctx, &(page, by))? {
+        if all_held_by_the_author {
+            plan.next = Next::Extend { by, open, seq };
+            return Ok(plan);
+        }
+        plan.close(ctx, page, by)?;
+    }
+    plan.open(ctx, page, by, seq, &touched)?;
+    Ok(plan)
+}
+
+pub(crate) fn freeze(
+    ctx: &ExecCtx,
+    page: PageId,
+    note: String,
+    marks: Vec<Marked>,
+) -> Result<(), Error> {
+    let (sender, row) = editor(ctx, page)?;
+    text::marks_fit(&note, &marks).map_err(misfit)?;
+    let mut plan = Plan {
+        shapes: Vec::new(),
+        closings: Vec::new(),
+        next: Next::Nothing,
+    };
+    for ((_, by), _) in OPEN.scan(ctx, OPEN.prefix_of(&page))? {
+        plan.close(ctx, page, by)?;
+    }
+    let n = FROZEN
+        .scan(ctx, FROZEN.prefix_of(&page).limit(1))?
+        .first()
+        .map_or(1, |((_, newest), _)| !newest + 1);
+    let mut kept = Vec::new();
+    for (_, block) in BLOCKS.scan(ctx, BLOCKS.prefix_of(&page))? {
+        let hash = plan.keep(ctx, Shape::of(&block));
+        kept.push((block.id, hash));
+    }
+    plan.write(ctx, page);
+    for (block, hash) in kept {
+        FROZEN_BLOCKS.put(ctx, &(page, n, block), &hash);
+    }
+    let version = Version {
+        n,
+        seq: row.seq,
+        by: sender,
+        height: ctx.env().height,
+        note,
+        marks,
+    };
+    FROZEN.put(ctx, &(page, !n), &version);
+    notes::tell_mentioned(
+        ctx,
+        sender,
+        notes::VERSION,
+        format!("{page}.v{n}"),
+        &version.marks,
+    );
+    ctx.set_return_data(abi::encode(&n));
+    Ok(())
+}
+
+fn run_of(ctx: &QueryCtx, (page, newest_seq, run): (PageId, u64, u64)) -> Result<Run, Error> {
+    let row = RUNS
+        .get(ctx, &(page, !run))?
+        .ok_or_else(|| corrupt(LATEST.prefix(), &run.to_be_bytes(), "a run with no row"))?;
+    Ok(Run {
+        run,
+        by: row.by,
+        from_seq: row.from_seq,
+        to_seq: !newest_seq,
+        height: row.height,
+        state: row.state,
+        blocks: row.blocks,
+    })
+}
+
+pub(crate) fn runs(
+    ctx: &QueryCtx,
+    page: PageId,
+    list: &PageRequest,
+) -> Result<PageResponse<Run>, Error> {
+    LATEST
+        .range_of(ctx, &page, list)?
+        .try_map(|key| run_of(ctx, key))
+}
+
+pub(crate) fn unseen(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    page: PageId,
+    list: &PageRequest,
+) -> Result<PageResponse<Run>, Error> {
+    let seen = SEEN.get(ctx, &(account, page))?.unwrap_or(0);
+    let listing = list.listing(ctx, PageRequest::scope_of(&(account, page)))?;
+    let mut scan = Range::new(LATEST.key(&page), Some(LATEST.key(&(page, !seen))));
+    if let Some(after) = listing.after() {
+        let start = scan.start.clone();
+        scan = scan.after(after);
+        scan.start = scan.start.max(start);
+    }
+    let scan = scan.limit(listing.limit().saturating_add(1));
+    let rows = LATEST
+        .scan(ctx, scan)?
+        .into_iter()
+        .map(|key| Ok((LATEST.key(&key), run_of(ctx, key)?)))
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(listing.reply(rows))
+}
+
+pub(crate) fn versions(
+    ctx: &QueryCtx,
+    page: PageId,
+    list: &PageRequest,
+) -> Result<PageResponse<Version>, Error> {
+    Ok(FROZEN
+        .range_of(ctx, &page, list)?
+        .map(|(_, version)| version))
+}
+
+pub(crate) fn frozen(
+    ctx: &QueryCtx,
+    page: PageId,
+    n: u64,
+    list: &PageRequest,
+) -> Result<PageResponse<FrozenBlock>, Error> {
+    Ok(FROZEN_BLOCKS
+        .range_of(ctx, &(page, n), list)?
+        .map(|((_, _, block), hash)| FrozenBlock { block, hash }))
+}
+
+pub(crate) fn shapes(
+    ctx: &QueryCtx,
+    hashes: &[Hash],
+    list: &PageRequest,
+) -> Result<PageResponse<KeptShape>, Error> {
+    let listing = list.listing(ctx, PageRequest::scope_of(&hashes.to_vec()))?;
+    listing.slice(hashes)?.try_map(|hash| {
+        Ok(KeptShape {
+            hash,
+            shape: SHAPES.get(ctx, &hash)?,
+        })
+    })
+}

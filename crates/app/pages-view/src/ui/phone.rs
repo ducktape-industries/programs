@@ -1,6 +1,6 @@
 //! Pages under a finger: the pages as the root screen, a page over it with Back, the toolbar over
 //! the keyboard while a block is being written in (a block, bold, italic, code, link, a list, a
-//! to-do, a comment), and the page's comments in a sheet.
+//! to-do, a comment), and the page's comments and history in sheets.
 use view::design::{self, Nav, space};
 use view::prelude::*;
 use view::wire::Mark;
@@ -21,15 +21,27 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         true => page(view, cx, k),
         false => places(view, cx, k),
     };
-    let sheet = (view.doc.is_some() & (view.side == Side::Comments)).then(|| {
-        let dismiss =
-            cx.listener(|view: &mut Pages, _: &(), _, cx| view.show_side(Side::Comments, cx));
-        design::sheet("pages-talk-sheet", words::COMMENTS, &k.ladder, &k.theme)
-            .detents(DETENTS)
-            .on_dismiss(dismiss)
-            .child(super::talk::panel(view, cx, k))
-            .into_any_element()
+    let dismiss = cx.listener(|view: &mut Pages, _: &(), _, cx| {
+        let side = view.side;
+        view.show_side(side, cx)
     });
+    let sheet = match (&view.doc, view.side) {
+        (Some(_), Side::Comments(_)) => Some(
+            design::sheet("pages-talk-sheet", words::COMMENTS, &k.ladder, &k.theme)
+                .detents(DETENTS)
+                .on_dismiss(dismiss)
+                .child(super::talk::panel(view, cx, k))
+                .into_any_element(),
+        ),
+        (Some(_), Side::History) => Some(
+            design::sheet("pages-history-sheet", words::HISTORY, &k.ladder, &k.theme)
+                .detents(DETENTS)
+                .on_dismiss(dismiss)
+                .child(super::history::panel(view, cx, k))
+                .into_any_element(),
+        ),
+        _ => None,
+    };
     let back = view
         .doc
         .is_some()
@@ -109,9 +121,19 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     };
     let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close(cx));
-    let comments =
-        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Comments, cx));
+    let comments = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.show_side(Side::Comments(None), cx)
+    });
+    let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
     design::page("pages-page", title, Nav::back(1, back), &k.ladder, &theme)
+        .trailing(design::icon_button(
+            "pages-history",
+            design::icon("history", k.ladder.icon),
+            words::HISTORY,
+            &k.ladder,
+            &theme,
+            history,
+        ))
         .trailing(design::icon_button(
             "pages-comments",
             design::icon("message-square", k.ladder.icon),

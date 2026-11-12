@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use pages::text::{self as splices, transform};
 use pages::{BlockEdit, BlockId, Change, Event, Marked, Splice, Style};
 use view::TextField;
-use view::wire::{Edit, Mark, TextChange, TextMark, TextRange, WidgetCommand, carry_marks};
+use view::wire::{Mark, TextChange, WidgetCommand, carry_marks};
 
 use crate::blocks;
 use crate::inline::{self, Inline, Names};
@@ -21,7 +21,6 @@ pub(crate) struct Row {
     pub(crate) cells: Vec<Vec<TextField>>,
     pub(crate) lines: Lines,
     pub(crate) children: Vec<Row>,
-    pub(crate) comments: Vec<TextMark>,
     pub(crate) asked: Option<Asked>,
 }
 
@@ -73,11 +72,11 @@ impl Row {
     }
 
     pub(crate) fn at(id: BlockId, block: Block, children: Vec<Row>) -> Self {
-        let field = seeded(&block.inline, &[]);
+        let field = seeded(&block.inline);
         let cells = block
             .rows
             .iter()
-            .map(|line| line.iter().map(|cell| seeded(cell, &[])).collect())
+            .map(|line| line.iter().map(seeded).collect())
             .collect();
         Row {
             id,
@@ -86,7 +85,6 @@ impl Row {
             cells,
             lines: Vec::new(),
             children,
-            comments: Vec::new(),
             asked: None,
         }
     }
@@ -101,19 +99,10 @@ impl Row {
         !matches!(self.block.kind, Kind::Divider | Kind::Table { .. })
     }
 
-    pub(crate) fn set_comments(&mut self, comments: Vec<TextMark>) {
-        if comments == self.comments {
-            return;
-        }
-        self.comments = comments;
-        self.field
-            .set_marks(shown(&self.block.inline, &self.comments));
-    }
-
     fn reseed(&mut self, inline: Inline) {
         self.block.inline = inline;
         self.asked = None;
-        self.field = seeded(&self.block.inline, &self.comments);
+        self.field = seeded(&self.block.inline);
     }
 
     fn take(&mut self, edits: &[Splice]) {
@@ -125,7 +114,6 @@ impl Row {
         let mut marks = blocks::marks_out(inline);
         splices::carry_marks(&mut marks, edits);
         self.block.inline = blocks::inline_in(&text, &marks);
-        self.comments = carry_marks(&self.comments, edits.iter().map(edit_of));
     }
 
     fn heard_text(&mut self, edits: &[Splice]) -> Option<WidgetCommand> {
@@ -153,8 +141,7 @@ impl Row {
             return None;
         }
         let Style::Mention(id) = style else {
-            self.field
-                .set_marks(shown(&self.block.inline, &self.comments));
+            self.field.set_marks(self.block.inline.marks.clone());
             return None;
         };
         let words = self.block.inline.text.get(start as usize..end as usize)?;
@@ -169,8 +156,7 @@ impl Row {
     fn heard_marks(&mut self, marks: &[Marked]) {
         self.block.inline = blocks::inline_in(&self.block.inline.text, marks);
         if self.asked.is_none() {
-            self.field
-                .set_marks(shown(&self.block.inline, &self.comments));
+            self.field.set_marks(self.block.inline.marks.clone());
         }
     }
 
@@ -225,8 +211,7 @@ impl Row {
         if fits & (echo == change.text) {
             let command = self.ask(None);
             if self.asked.is_none() {
-                self.field
-                    .set_marks(shown(&self.block.inline, &self.comments));
+                self.field.set_marks(self.block.inline.marks.clone());
             }
             return (false, command);
         }
@@ -242,34 +227,14 @@ impl Row {
     }
 }
 
-fn edit_of(splice: &Splice) -> Edit {
-    Edit {
-        range: TextRange {
-            start: splice.at,
-            end: splice.at + splice.delete,
-        },
-        len: splice.insert.len() as u32,
-    }
-}
-
-fn seeded(inline: &Inline, comments: &[TextMark]) -> TextField {
+fn seeded(inline: &Inline) -> TextField {
     let mut field = TextField::default();
     field.reset_with(
         inline.text.clone(),
         inline.tokens.clone(),
-        shown(inline, comments),
+        inline.marks.clone(),
     );
     field
-}
-
-fn shown(inline: &Inline, comments: &[TextMark]) -> Vec<TextMark> {
-    let mut marks = inline.marks.clone();
-    marks.extend(comments.iter().cloned());
-    marks
-}
-
-fn is_comment(mark: &TextMark) -> bool {
-    matches!(mark.mark, Mark::Comment { .. })
 }
 
 fn caret(field: &TextField, row: u64, at: usize) -> WidgetCommand {
@@ -301,10 +266,6 @@ impl Doc {
 
     pub(crate) fn markdown(&self) -> String {
         md::write(&self.page())
-    }
-
-    pub(crate) fn room(&self) -> String {
-        format!("/{}", self.page.id)
     }
 
     pub(crate) fn send(&mut self, tag: u64) -> Option<Vec<BlockEdit>> {
@@ -408,7 +369,7 @@ impl Doc {
             splices::set_style(&mut marks, start, end, &style, on);
         }
         *cell = blocks::inline_in(&text, &marks);
-        let field = seeded(cell, &[]);
+        let field = seeded(cell);
         *row.cells.get_mut(line)?.get_mut(column)? = field;
         None
     }
@@ -673,27 +634,14 @@ impl Doc {
         }
         let marks = match &change.marks {
             Some(marks) => marks.clone(),
-            None => {
-                let held: Vec<TextMark> = row
-                    .block
-                    .inline
-                    .marks
-                    .iter()
-                    .chain(&row.comments)
-                    .cloned()
-                    .collect();
-                carry_marks(&held, change.edit)
-            }
+            None => carry_marks(&row.block.inline.marks, change.edit),
         };
-        let (comments, marks): (Vec<TextMark>, Vec<TextMark>) =
-            marks.into_iter().partition(is_comment);
         let inline = Inline {
             text: change.text.clone(),
             marks,
             tokens: change.tokens.clone(),
         }
         .tidy();
-        row.comments = comments;
         let moved = inline != row.block.inline;
         row.block.inline = inline;
         (moved, None)
@@ -886,7 +834,7 @@ impl Doc {
                 .block
                 .rows
                 .iter()
-                .map(|line| line.iter().map(|cell| seeded(cell, &[])).collect())
+                .map(|line| line.iter().map(seeded).collect())
                 .collect();
         }
         if inline != row.block.inline {
@@ -919,7 +867,7 @@ impl Doc {
         let mut inline = row.block.inline.clone();
         inline.toggle(mark, range);
         row.block.inline = inline;
-        row.field.set_marks(shown(&row.block.inline, &row.comments));
+        row.field.set_marks(row.block.inline.marks.clone());
     }
 
     pub(crate) fn toggle_open(&mut self, id: u64) {
@@ -1163,6 +1111,7 @@ pub(crate) fn marker(typed: &str) -> Option<Kind> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use view::wire::{Edit, TextRange};
 
     fn page() -> pages::Page {
         pages::Page {

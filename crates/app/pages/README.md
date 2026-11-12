@@ -5,9 +5,14 @@ page write different rows, or the same block's row in turn: neither re-sends the
 edit made against an older revision of a block is carried over the edits that landed since
 (consensus orders every op, so the program is the one place edits are transformed; no CRDT).
 
+Each page also keeps its history (runs of edits and frozen versions), each account's read cursor
+on it, and comment threads on its blocks. What lasts is kept by block: a block's id and its whole
+shape. Positions inside a block's text move with every edit, so only the live log and feed hold
+them, and only for the anchor window.
+
 ## State
 
-Every table is keyed by page first, so one page's rows are one prefix.
+Every table is keyed by page first, so one page's rows are one prefix (`seen/` by account first).
 
 - `page/` — each page: its place (`Shared`, or `Home(account)`), the page it is under, who made it,
   and the seq of its latest edit.
@@ -18,12 +23,25 @@ Every table is keyed by page first, so one page's rows are one prefix.
 - `log/` — the splices that made each block revision, for carrying an older edit over them.
 - `feed/` — each op's changes as they landed, by seq, with the op's `tag`: what a follower applies.
 - `placed/` — each place's pages, listed in one paged read (each page names its parent).
+- `shape/` — block shapes by hash, each written once and shared by every run and version.
+- `run/` — each run by number: its author, the seq and height it opened at, whether it is open,
+  and each block's shape before and after it.
+- `latest/` — each run by the seq of its latest edit, newest first: the order `Runs` and `Unseen`
+  read.
+- `open/`, `openblock/` — each author's open run on a page, and which author's open run holds a
+  block.
+- `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
+  shapes' hashes.
+- `seen/` — each account's read cursor on a page: the page seq it has read through.
+- `thread/`, `onblock/`, `note/` — each page's comment threads newest first, each block's threads,
+  and each thread's notes in order.
 
 The log and the feed keep an entry for 256 blocks after it lands (`KEPT_FOR_THE_FRAME_ANCHOR_WINDOW`),
 the anchor window a frame lands within (core `crates/kernel/host` `ANCHOR_WINDOW`). Each write
 drops up to two expired entries of what it writes to. An edit whose revision needs an entry the
 log let go is refused `stale`: the client reads that block again and rebases. A follower whose
-seq the feed let go is answered `Behind` and reads the page again.
+seq the feed let go is answered `Behind` and reads the page again. Runs, versions, shapes, cursors
+and threads are never pruned.
 
 ## Text
 
@@ -34,6 +52,34 @@ over the other ends on one text, so a client that carries its pending edits over
 lands where the program lands them. Marks and tokens move with every edit: bold, italic and
 strike take in what is typed at their end, and a token an edit cuts into is gone.
 
+## History
+
+A run is one author's edits over a set of blocks, with no clock: each `Edit` by author X touching
+blocks S (a `Remove` touches the block and every block under it) does, before it applies:
+
+1. Every other author whose open run holds a block of S has that run closed.
+2. If every block of S is in X's open run, the run goes on to this seq.
+3. Otherwise X's open run, if any, is closed and X opens a run over S.
+
+Closing writes each block's shape as it stands (or `Removed`); opening writes each block's shape
+before the edit (or `New`). Shapes are read before the edit applies and written once it has, so
+a closed run never carries another author's edit and a refused edit writes nothing. Two people
+typing in different blocks keep one run each; taking turns in one block splits their runs. A run
+nobody closes stays open, and `Freeze` closes every open run on its page. Old apps, new apps and
+agents leave the same history, since the rule is the program's and `Edit` is unchanged.
+
+A version (`Freeze`) keeps every block's shape hash under the next number: one op, so concurrent
+freezes become consecutive versions.
+
+### The shape contract
+
+`Shape` is a block's every field but its id, revision and author (`parent`, `pos`, `kind`, `text`,
+`marks`, `checked`), and `shape_hash` is the SHA-256 of its borsh bytes. `shape/` keys and every
+run's and version's hashes are this encoding, and a view compares a block as it stands against a
+version by calling `shape_hash` itself. So `Shape` never changes: one more field would make every
+unchanged block read as changed. A different shape is a new type with a new hash, never an edit of
+this one.
+
 ## Ops: who may call each
 
 - `CreatePage { page, place, parent, title }` — any account into `Shared`; into `Home(a)`, only
@@ -41,10 +87,35 @@ strike take in what is typed at their end, and a token an edit cuts into is gone
 - `Edit { page, tag, edits }` — any account on a `Shared` page; on a `Home(a)` page, only `a`. The
   edits apply in order, all or none, each on one block id: `Insert`, `EditText`, `Mark`, `Move`,
   `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). Answers each edit's block
-  revision after it.
+  revision after it, and moves the page's runs (History).
+- `Freeze { page, note, marks }` — whoever may edit the page. Answers the version's number.
+- `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
+  page's seq is refused.
+- `Comment { page, block, text, marks }`, `Reply { page, thread, text, marks }`,
+  `Resolve { page, thread, resolved }` — whoever may edit the page. A comment opens a thread on an
+  existing block and answers its number; a reply answers its note's number. A thread keeps its
+  block id when the block is removed.
+
+Each `Style::Mention("<@N>")` in a note's or a version's marks is told to attribution as one
+`Attribute` with reason `mention` (object `note` `<page>.<thread>.<n>`, or `version`
+`<page>.v<n>`), the sender left out; harness hands it to account N if N is an agent. Nothing is
+sent when no one is mentioned, and nothing wakes on an edit: an agent reads `Behind` and `Unseen`
+and then sends `Seen`.
 
 ## Queries (anyone)
+
+Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 
 - `Page { page }`, `Blocks { page, list }` (a page of block rows), `Since { page, after, limit }`
   (feed events after a seq, or `Behind`), `Placed { place, list }` (a place's pages, each with
   its parent and title).
+- `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
+  `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
+  shapes asked for, a page of the hashes at a time).
+- `Unseen { account, page, list }` (the runs edited past the account's cursor),
+  `Behind { account, place, list }` (a place's pages edited past it; a page of the place is read
+  at a time, so a page of answers may hold fewer than its limit and still go on).
+- `Threads { page, block, list }` (newest first, each with its opening note; one block's when
+  given), `Notes { page, thread, list }`.
+
+Cursors are on chain, so who has read which page through which seq is public.

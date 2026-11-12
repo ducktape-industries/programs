@@ -1,6 +1,6 @@
 //! A working value of each pages op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{BlockEdit, Kind, Op, PageRequest, Place, Query, Splice};
+use crate::{BlockEdit, Kind, Marked, Op, PageRequest, Place, Query, Splice, Style};
 
 pub(crate) fn create_page() -> Op {
     Op::CreatePage {
@@ -37,6 +37,52 @@ pub(crate) fn edit() -> Op {
     }
 }
 
+fn mention_of_tech() -> Vec<Marked> {
+    vec![Marked {
+        start: 0,
+        end: 5,
+        style: Style::Mention("<@21>".into()),
+    }]
+}
+
+pub(crate) fn freeze() -> Op {
+    Op::Freeze {
+        page: 7,
+        note: "@tech first draft done".into(),
+        marks: mention_of_tech(),
+    }
+}
+
+pub(crate) fn seen() -> Op {
+    Op::Seen { page: 7, seq: 12 }
+}
+
+pub(crate) fn comment() -> Op {
+    Op::Comment {
+        page: 7,
+        block: 11,
+        text: "@tech can this say more?".into(),
+        marks: mention_of_tech(),
+    }
+}
+
+pub(crate) fn reply() -> Op {
+    Op::Reply {
+        page: 7,
+        thread: 1,
+        text: "Done: see the block.".into(),
+        marks: Vec::new(),
+    }
+}
+
+pub(crate) fn resolve() -> Op {
+    Op::Resolve {
+        page: 7,
+        thread: 1,
+        resolved: true,
+    }
+}
+
 pub(crate) fn page() -> Query {
     Query::Page { page: 7 }
 }
@@ -59,6 +105,67 @@ pub(crate) fn since() -> Query {
 pub(crate) fn placed() -> Query {
     Query::Placed {
         place: Place::Shared,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn runs() -> Query {
+    Query::Runs {
+        page: 7,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn versions() -> Query {
+    Query::Versions {
+        page: 7,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn frozen() -> Query {
+    Query::Frozen {
+        page: 7,
+        n: 1,
+        list: PageRequest::first(50),
+    }
+}
+
+pub(crate) fn shapes() -> Query {
+    Query::Shapes {
+        hashes: vec![[0; 32]],
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn unseen() -> Query {
+    Query::Unseen {
+        account: 21,
+        page: 7,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn behind() -> Query {
+    Query::Behind {
+        account: 21,
+        place: Place::Shared,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn threads() -> Query {
+    Query::Threads {
+        page: 7,
+        block: None,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn notes() -> Query {
+    Query::Notes {
+        page: 7,
+        thread: 1,
         list: PageRequest::first(20),
     }
 }

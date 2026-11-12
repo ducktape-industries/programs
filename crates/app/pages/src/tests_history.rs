@@ -1,0 +1,706 @@
+//! pages' history natively over `program::MockHost`: runs open and close by block and author before
+//! each edit lands, versions keep every block, cursors read back what changed, comments tell mentions.
+use ::program::{Env, Error, MockHost, Program, QueryCtx};
+
+use crate::state::{BLOCKS, SHAPES};
+use crate::*;
+
+const ADA: u64 = 1;
+const BO: u64 = 2;
+const PAGE: PageId = 7;
+
+fn env(account: u64, height: u64) -> Env {
+    Env {
+        height,
+        ..MockHost::env(PROGRAM).signed([account as u8; 32], Some(account))
+    }
+}
+
+fn run(host: &MockHost, account: u64, height: u64, op: Op) -> Result<(), Error> {
+    Pages::execute(&host.exec(env(account, height)), op)?;
+    host.take_output();
+    Ok(())
+}
+
+fn ask(host: &MockHost, query: Query) -> Reply {
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    Pages::query(&ctx, query).unwrap()
+}
+
+fn paragraph(block: BlockId, text: &str) -> BlockEdit {
+    BlockEdit::Insert {
+        block,
+        parent: None,
+        after: None,
+        kind: Kind::Paragraph,
+        text: text.into(),
+        marks: Vec::new(),
+    }
+}
+
+fn child(block: BlockId, parent: BlockId, text: &str) -> BlockEdit {
+    BlockEdit::Insert {
+        block,
+        parent: Some(parent),
+        after: None,
+        kind: Kind::Paragraph,
+        text: text.into(),
+        marks: Vec::new(),
+    }
+}
+
+fn rev_of(host: &MockHost, block: BlockId) -> u64 {
+    let Reply::Blocks(page) = ask(
+        host,
+        Query::Blocks {
+            page: PAGE,
+            list: PageRequest::every(),
+        },
+    ) else {
+        panic!()
+    };
+    page.items
+        .into_iter()
+        .find(|row| row.id == block)
+        .unwrap()
+        .rev
+}
+
+fn typing(host: &MockHost, block: BlockId, insert: &str) -> BlockEdit {
+    BlockEdit::EditText {
+        block,
+        rev: rev_of(host, block),
+        edits: vec![Splice {
+            at: 0,
+            delete: 0,
+            insert: insert.into(),
+        }],
+    }
+}
+
+fn edit(host: &MockHost, account: u64, height: u64, edits: Vec<BlockEdit>) -> Result<(), Error> {
+    let op = Op::Edit {
+        page: PAGE,
+        tag: 0,
+        edits,
+    };
+    run(host, account, height, op)
+}
+
+fn shared_page(host: &MockHost) {
+    let made = Op::CreatePage {
+        page: PAGE,
+        place: Place::Shared,
+        parent: None,
+        title: "Notes".into(),
+    };
+    run(host, ADA, 1, made).unwrap();
+}
+
+fn runs(host: &MockHost) -> Vec<Run> {
+    let Reply::Runs(page) = ask(
+        host,
+        Query::Runs {
+            page: PAGE,
+            list: PageRequest::first(100),
+        },
+    ) else {
+        panic!()
+    };
+    page.items
+}
+
+fn shape(host: &MockHost, hash: Hash) -> Option<Shape> {
+    let Reply::Shapes(page) = ask(
+        host,
+        Query::Shapes {
+            hashes: vec![hash],
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    page.items.into_iter().next().unwrap().shape
+}
+
+fn after_text(host: &MockHost, after: &After) -> Option<String> {
+    match after {
+        After::Shape(hash) => shape(host, *hash).map(|shape| shape.text),
+        After::Open | After::Removed => None,
+    }
+}
+
+fn before_text(host: &MockHost, before: &Before) -> Option<String> {
+    match before {
+        Before::Shape(hash) => shape(host, *hash).map(|shape| shape.text),
+        Before::New => None,
+    }
+}
+
+fn shape_count(host: &MockHost) -> usize {
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    SHAPES.all(&ctx).unwrap().len()
+}
+
+#[test]
+fn one_author_typing_in_one_block_is_one_open_run_that_keeps_no_middle_shape() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "a")]).unwrap();
+    for (height, letter) in [(3, "b"), (4, "c"), (5, "d")] {
+        edit(&host, ADA, height, vec![typing(&host, 11, letter)]).unwrap();
+    }
+    let runs = runs(&host);
+    assert_eq!(runs.len(), 1);
+    let only = &runs[0];
+    assert_eq!((only.by, only.from_seq, only.to_seq), (ADA, 1, 4));
+    assert_eq!(only.state, RunState::Open);
+    assert_eq!(only.blocks, vec![(11, Before::New, After::Open)]);
+    assert_eq!(shape_count(&host), 0);
+}
+
+#[test]
+fn moving_to_another_block_closes_the_run_with_its_after() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "one")]).unwrap();
+    edit(&host, ADA, 3, vec![paragraph(12, "two")]).unwrap();
+    let first_two = runs(&host);
+    assert_eq!(first_two.len(), 2);
+    assert_eq!(first_two[1].state, RunState::Closed);
+    let (block, before, after) = &first_two[1].blocks[0];
+    assert_eq!((*block, before), (11, &Before::New));
+    assert_eq!(after_text(&host, after), Some("one".to_owned()));
+    assert_eq!(first_two[0].state, RunState::Open);
+    edit(&host, ADA, 4, vec![typing(&host, 11, "x")]).unwrap();
+    let all = runs(&host);
+    assert_eq!(all.len(), 3);
+    assert_eq!(
+        after_text(&host, &all[1].blocks[0].2),
+        Some("two".to_owned())
+    );
+    assert_eq!(
+        before_text(&host, &all[0].blocks[0].1),
+        Some("one".to_owned())
+    );
+}
+
+#[test]
+fn two_people_in_different_blocks_keep_one_run_each() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "ada")]).unwrap();
+    edit(&host, BO, 3, vec![paragraph(12, "bo")]).unwrap();
+    for height in 4..10 {
+        edit(&host, ADA, height, vec![typing(&host, 11, "a")]).unwrap();
+        edit(&host, BO, height, vec![typing(&host, 12, "b")]).unwrap();
+    }
+    let runs = runs(&host);
+    assert_eq!(runs.len(), 2);
+    assert!(runs.iter().all(|run| run.state == RunState::Open));
+}
+
+#[test]
+fn two_people_taking_turns_in_one_block_close_each_others_runs_before_their_edit() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "ada")]).unwrap();
+    edit(&host, BO, 3, vec![typing(&host, 11, "bo ")]).unwrap();
+    edit(&host, ADA, 4, vec![typing(&host, 11, "ada ")]).unwrap();
+    let runs = runs(&host);
+    assert_eq!(runs.len(), 3);
+    let ada_first = &runs[2];
+    assert_eq!(ada_first.state, RunState::Closed);
+    assert_eq!(
+        after_text(&host, &ada_first.blocks[0].2),
+        Some("ada".to_owned())
+    );
+    let bo = &runs[1];
+    assert_eq!(bo.by, BO);
+    assert_eq!(
+        after_text(&host, &bo.blocks[0].2),
+        Some("bo ada".to_owned())
+    );
+    assert_eq!(runs[0].state, RunState::Open);
+}
+
+#[test]
+fn removing_a_block_with_children_puts_each_child_in_the_run_and_closes_them_removed() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let toggle = BlockEdit::Insert {
+        block: 11,
+        parent: None,
+        after: None,
+        kind: Kind::Toggle { open: true },
+        text: "heading".into(),
+        marks: Vec::new(),
+    };
+    edit(
+        &host,
+        ADA,
+        2,
+        vec![toggle, child(12, 11, "c1"), child(13, 11, "c2")],
+    )
+    .unwrap();
+    edit(&host, BO, 3, vec![BlockEdit::Remove { block: 11 }]).unwrap();
+    let freeze = Op::Freeze {
+        page: PAGE,
+        note: String::new(),
+        marks: Vec::new(),
+    };
+    run(&host, BO, 4, freeze).unwrap();
+    let runs = runs(&host);
+    let removal = &runs[0];
+    assert_eq!(removal.by, BO);
+    let mut blocks: Vec<_> = removal.blocks.iter().map(|(block, ..)| *block).collect();
+    blocks.sort();
+    assert_eq!(blocks, vec![11, 12, 13]);
+    assert!(
+        removal
+            .blocks
+            .iter()
+            .all(|(_, before, after)| matches!(before, Before::Shape(_))
+                & (*after == After::Removed))
+    );
+    assert_eq!(runs[1].state, RunState::Closed);
+}
+
+#[test]
+fn a_block_from_before_history_opens_its_first_run_with_its_shape() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let old = Block {
+        id: 11,
+        parent: None,
+        pos: vec![128],
+        kind: Kind::Paragraph,
+        text: "kept from before".into(),
+        marks: Vec::new(),
+        checked: false,
+        rev: 0,
+        by: ADA,
+    };
+    BLOCKS.put(&host.exec(env(ADA, 2)), &(PAGE, 11), &old);
+    edit(&host, BO, 3, vec![typing(&host, 11, "!")]).unwrap();
+    let runs = runs(&host);
+    assert_eq!(
+        before_text(&host, &runs[0].blocks[0].1),
+        Some("kept from before".to_owned())
+    );
+}
+
+fn changed(before: &Before, after: &After) -> bool {
+    match (before, after) {
+        (Before::Shape(was), After::Shape(is)) => was != is,
+        other => panic!("not two shapes: {other:?}"),
+    }
+}
+
+#[test]
+fn a_mark_and_a_move_among_siblings_change_the_shape() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(
+        &host,
+        ADA,
+        2,
+        vec![paragraph(11, "bold"), paragraph(12, "two")],
+    )
+    .unwrap();
+    let bold = BlockEdit::Mark {
+        block: 11,
+        rev: rev_of(&host, 11),
+        start: 0,
+        end: 4,
+        style: Style::Strong,
+        on: true,
+    };
+    edit(&host, BO, 3, vec![bold]).unwrap();
+    let moved = BlockEdit::Move {
+        block: 12,
+        parent: None,
+        after: Some(11),
+    };
+    edit(&host, ADA, 4, vec![moved]).unwrap();
+    let freeze = Op::Freeze {
+        page: PAGE,
+        note: String::new(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 5, freeze).unwrap();
+    let runs = runs(&host);
+    assert_eq!(runs.len(), 3);
+    let (moving, marking) = (&runs[0], &runs[1]);
+    assert_eq!((moving.by, marking.by), (ADA, BO));
+    let (_, before, after) = &marking.blocks[0];
+    assert!(changed(before, after));
+    let (_, before, after) = &moving.blocks[0];
+    assert!(changed(before, after));
+}
+
+#[test]
+fn a_refused_edit_leaves_the_history_as_it_was() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "한글")]).unwrap();
+    let inside = BlockEdit::EditText {
+        block: 11,
+        rev: 0,
+        edits: vec![Splice {
+            at: 1,
+            delete: 0,
+            insert: "x".into(),
+        }],
+    };
+    host.refused(|| edit(&host, BO, 3, vec![inside]));
+    assert_eq!(runs(&host)[0].state, RunState::Open);
+}
+
+#[test]
+fn freeze_closes_every_open_run_keeps_every_block_and_shares_unchanged_shapes() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "ada")]).unwrap();
+    edit(&host, BO, 3, vec![paragraph(12, "bo")]).unwrap();
+    let freeze = |n: &str| Op::Freeze {
+        page: PAGE,
+        note: n.into(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 4, freeze("v1")).unwrap();
+    assert!(runs(&host).iter().all(|run| run.state == RunState::Closed));
+    let kept = shape_count(&host);
+    edit(&host, BO, 5, vec![typing(&host, 12, "!")]).unwrap();
+    run(&host, BO, 6, freeze("v2")).unwrap();
+    assert_eq!(shape_count(&host), kept + 1);
+    let Reply::Versions(versions) = ask(
+        &host,
+        Query::Versions {
+            page: PAGE,
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    let numbers: Vec<_> = versions
+        .items
+        .iter()
+        .map(|v| (v.n, v.seq, v.note.clone()))
+        .collect();
+    assert_eq!(numbers, vec![(2, 3, "v2".into()), (1, 2, "v1".into())]);
+    let frozen = |n| {
+        let Reply::Frozen(page) = ask(
+            &host,
+            Query::Frozen {
+                page: PAGE,
+                n,
+                list: PageRequest::first(20),
+            },
+        ) else {
+            panic!()
+        };
+        page.items
+    };
+    let (one, two) = (frozen(1), frozen(2));
+    let blocks: Vec<_> = two.iter().map(|kept| kept.block).collect();
+    assert_eq!(blocks, vec![TITLE, 11, 12]);
+    assert_eq!(one[1], two[1]);
+    assert_ne!(one[2], two[2]);
+}
+
+#[test]
+fn runs_and_versions_outlive_the_feed() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "ada")]).unwrap();
+    let freeze = Op::Freeze {
+        page: PAGE,
+        note: "v1".into(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 3, freeze).unwrap();
+    let late = 3 + KEPT_FOR_THE_FRAME_ANCHOR_WINDOW + 10;
+    edit(&host, BO, late, vec![paragraph(12, "bo")]).unwrap();
+    let Reply::Since(since) = ask(
+        &host,
+        Query::Since {
+            page: PAGE,
+            after: 0,
+            limit: None,
+        },
+    ) else {
+        panic!()
+    };
+    assert_eq!(since, Since::Behind { seq: 2 });
+    assert_eq!(runs(&host).len(), 2);
+}
+
+#[test]
+fn runs_page_with_a_limit_and_a_cursor() {
+    let host = MockHost::default();
+    shared_page(&host);
+    for block in 11..16 {
+        edit(&host, ADA, block, vec![paragraph(block, "x")]).unwrap();
+    }
+    let mut seen = Vec::new();
+    let mut after = None;
+    loop {
+        let Reply::Runs(page) = ask(
+            &host,
+            Query::Runs {
+                page: PAGE,
+                list: PageRequest::resume(after, 2),
+            },
+        ) else {
+            panic!()
+        };
+        assert!(page.items.len() <= 2);
+        seen.extend(page.items.iter().map(|run| run.to_seq));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    assert_eq!(seen, vec![5, 4, 3, 2, 1]);
+}
+
+#[test]
+fn a_cursor_reads_back_what_changed_since_and_moves_only_forward() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "ada")]).unwrap();
+    edit(&host, ADA, 3, vec![paragraph(12, "ada")]).unwrap();
+    edit(&host, BO, 4, vec![paragraph(13, "bo")]).unwrap();
+    let unseen = |host: &MockHost| {
+        let Reply::Unseen(page) = ask(
+            host,
+            Query::Unseen {
+                account: BO,
+                page: PAGE,
+                list: PageRequest::first(20),
+            },
+        ) else {
+            panic!()
+        };
+        page.items.iter().map(|run| run.to_seq).collect::<Vec<_>>()
+    };
+    let behind = |host: &MockHost| {
+        let Reply::Unread(page) = ask(
+            host,
+            Query::Behind {
+                account: BO,
+                place: Place::Shared,
+                list: PageRequest::first(20),
+            },
+        ) else {
+            panic!()
+        };
+        page.items
+            .iter()
+            .map(|unread| (unread.page.id, unread.seen))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(unseen(&host), vec![3, 2, 1]);
+    assert_eq!(behind(&host), vec![(PAGE, 0)]);
+    run(&host, BO, 5, Op::Seen { page: PAGE, seq: 2 }).unwrap();
+    assert_eq!(unseen(&host), vec![3]);
+    run(&host, BO, 6, Op::Seen { page: PAGE, seq: 1 }).unwrap();
+    assert_eq!(unseen(&host), vec![3]);
+    run(&host, BO, 7, Op::Seen { page: PAGE, seq: 4 }).unwrap_err();
+    run(&host, BO, 8, Op::Seen { page: PAGE, seq: 3 }).unwrap();
+    assert_eq!(unseen(&host), Vec::<u64>::new());
+    assert_eq!(behind(&host), Vec::new());
+    edit(&host, ADA, 9, vec![typing(&host, 11, "!")]).unwrap();
+    assert_eq!(unseen(&host), vec![4]);
+}
+
+fn mention(start: u32, end: u32, account: u64) -> Marked {
+    Marked {
+        start,
+        end,
+        style: Style::Mention(format!("<@{account}>")),
+    }
+}
+
+fn told(host: &MockHost) -> Vec<(String, Vec<u64>)> {
+    host.take_emissions()
+        .into_iter()
+        .map(|message| {
+            assert_eq!(message.target, attribution::PROGRAM);
+            let attribution::Op::Attribute(update) = abi::decode(&message.payload).unwrap() else {
+                panic!()
+            };
+            let recipients = update.relations.iter().map(|r| r.recipient).collect();
+            (
+                format!("{}/{}", update.object.kind, update.object.id),
+                recipients,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_comment_threads_on_its_block_and_tells_attribution_whom_its_notes_mention() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(
+        &host,
+        ADA,
+        2,
+        vec![paragraph(11, "ada"), paragraph(12, "two")],
+    )
+    .unwrap();
+    host.take_emissions();
+    let comment = Op::Comment {
+        page: PAGE,
+        block: 11,
+        text: "@bo look".into(),
+        marks: vec![mention(0, 3, BO)],
+    };
+    run(&host, ADA, 3, comment).unwrap();
+    assert_eq!(told(&host), vec![("note/7.1.0".to_owned(), vec![BO])]);
+    let reply = Op::Reply {
+        page: PAGE,
+        thread: 1,
+        text: "@ada done".into(),
+        marks: vec![mention(0, 4, ADA), mention(5, 9, BO)],
+    };
+    run(&host, BO, 4, reply).unwrap();
+    assert_eq!(told(&host), vec![("note/7.1.1".to_owned(), vec![ADA])]);
+    let other = Op::Comment {
+        page: PAGE,
+        block: 12,
+        text: "plain".into(),
+        marks: Vec::new(),
+    };
+    run(&host, BO, 5, other).unwrap();
+    assert_eq!(told(&host), Vec::new());
+    run(
+        &host,
+        ADA,
+        6,
+        Op::Resolve {
+            page: PAGE,
+            thread: 1,
+            resolved: true,
+        },
+    )
+    .unwrap();
+    let threads = |block| {
+        let Reply::Threads(page) = ask(
+            &host,
+            Query::Threads {
+                page: PAGE,
+                block,
+                list: PageRequest::first(20),
+            },
+        ) else {
+            panic!()
+        };
+        page.items
+            .iter()
+            .map(|t| {
+                (
+                    t.thread.thread,
+                    t.thread.block,
+                    t.thread.resolved,
+                    t.thread.notes,
+                    t.opening.text.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        threads(None),
+        vec![
+            (2, 12, false, 1, "plain".to_owned()),
+            (1, 11, true, 2, "@bo look".to_owned())
+        ]
+    );
+    assert_eq!(
+        threads(Some(11)),
+        vec![(1, 11, true, 2, "@bo look".to_owned())]
+    );
+    let Reply::Notes(notes) = ask(
+        &host,
+        Query::Notes {
+            page: PAGE,
+            thread: 1,
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    let said: Vec<_> = notes.items.iter().map(|note| (note.n, note.by)).collect();
+    assert_eq!(said, vec![(0, ADA), (1, BO)]);
+    let missing = Op::Comment {
+        page: PAGE,
+        block: 99,
+        text: "x".into(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 7, missing).unwrap_err();
+}
+
+#[test]
+fn a_freeze_note_tells_whom_it_mentions_and_a_home_page_freezes_only_for_its_account() {
+    let host = MockHost::default();
+    shared_page(&host);
+    host.take_emissions();
+    let freeze = Op::Freeze {
+        page: PAGE,
+        note: "@bo v1".into(),
+        marks: vec![mention(0, 3, BO)],
+    };
+    run(&host, ADA, 2, freeze).unwrap();
+    assert_eq!(told(&host), vec![("version/7.v1".to_owned(), vec![BO])]);
+    let home = Op::CreatePage {
+        page: 8,
+        place: Place::Home(ADA),
+        parent: None,
+        title: "Mine".into(),
+    };
+    run(&host, ADA, 3, home).unwrap();
+    let not_mine = Op::Freeze {
+        page: 8,
+        note: String::new(),
+        marks: Vec::new(),
+    };
+    run(&host, BO, 4, not_mine).unwrap_err();
+}
+
+#[test]
+fn the_view_hashes_a_block_as_the_program_kept_it() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "same")]).unwrap();
+    let freeze = Op::Freeze {
+        page: PAGE,
+        note: String::new(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 3, freeze).unwrap();
+    let Reply::Frozen(page) = ask(
+        &host,
+        Query::Frozen {
+            page: PAGE,
+            n: 1,
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    let Reply::Blocks(blocks) = ask(
+        &host,
+        Query::Blocks {
+            page: PAGE,
+            list: PageRequest::every(),
+        },
+    ) else {
+        panic!()
+    };
+    for (kept, block) in page.items.iter().zip(&blocks.items) {
+        assert_eq!(kept.hash, shape_hash(&Shape::of(block)));
+    }
+}

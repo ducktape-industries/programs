@@ -1,6 +1,6 @@
-//! A page's blocks as the editor draws them, the same under a pointer and a finger: each block's
-//! field styled by its kind, with what leads it (a bullet, a number, a box, a chevron), its
-//! comments' count, the menu it opened and the toolbar over its selected words.
+//! A page's blocks as the editor draws them, under a pointer and a finger: each block's field
+//! styled by its kind, what leads it (a bullet, a number, a box, a chevron), its open threads'
+//! count, its mark when changed since a version, the menu it opened and its words' toolbar.
 use std::sync::Arc;
 
 use view::design::{self, space};
@@ -55,14 +55,11 @@ fn rem(px: f64) -> view::Rems {
     design::rem(px)
 }
 
-fn counts(view: &Pages) -> std::collections::BTreeMap<u64, (usize, u64)> {
+fn counts(view: &Pages) -> std::collections::BTreeMap<u64, usize> {
+    let threads = view.talk.threads.ready().cloned().unwrap_or_default();
     let mut counts = std::collections::BTreeMap::new();
-    let notes = view.talk.notes.ready().cloned().unwrap_or_default();
-    for note in notes.iter().filter(|note| !note.resolved) {
-        if let Some((row, _)) = view.anchor(&note.quote) {
-            let entry = counts.entry(row).or_insert((0, note.seq));
-            entry.0 += 1;
-        }
+    for threaded in threads.iter().filter(|threaded| !threaded.thread.resolved) {
+        *counts.entry(threaded.thread.block).or_insert(0) += 1;
     }
     counts
 }
@@ -91,7 +88,7 @@ fn block(
     view: &Pages,
     row: &Row,
     depth: usize,
-    counts: &std::collections::BTreeMap<u64, (usize, u64)>,
+    counts: &std::collections::BTreeMap<u64, usize>,
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
@@ -116,9 +113,11 @@ fn block(
         Some(drop) => line.child(div().flex_1().min_w_0().pt(drop).child(words)),
         None => line.child(words),
     };
-    if let Some((count, first)) = counts.get(&id).copied() {
+    let count = counts.get(&id).copied().unwrap_or(0);
+    let offers_a_comment = (view.focus == Some(id)) & !k.ladder.touch;
+    if (count > 0) | offers_a_comment {
         let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
-            view.open_note(first, window, cx)
+            view.open_comments(id, window, cx)
         });
         line = line.child(
             div()
@@ -132,8 +131,17 @@ fn block(
                 .gap(space::XXS)
                 .text_color(theme.muted)
                 .child(design::icon("message-square", k.ladder.icon_row))
-                .child(words::count(count)),
+                .when(count > 0, |gutter| gutter.child(words::count(count))),
         );
+    }
+    if let Some(by) = view.history.changed.get(&id).copied() {
+        let name = by
+            .and_then(|by| view.names.get(&by).cloned())
+            .unwrap_or_default();
+        line = line
+            .border_l_2()
+            .border_color(theme.accent)
+            .child(design::avatar(&name, k.ladder.avatar, &theme).flex_none());
     }
     if view.reveal.is_some_and(|(row, _)| row == id) {
         let (_, n) = view.reveal.unwrap_or_default();
@@ -156,7 +164,7 @@ fn block(
     let link = view.link_under.as_ref().filter(|(row, _)| *row == id);
     if let Some((_, url)) = link.filter(|_| focused & !has_words & view.menu.is_none()) {
         let shown = crate::edit::link_target(url)
-            .and_then(|page| view.title_of(page))
+            .and_then(|target| view.title_of(target.page()))
             .unwrap_or_else(|| url.clone());
         let url = url.clone();
         let follow = cx

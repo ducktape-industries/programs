@@ -8,6 +8,111 @@
       }
     ],
     [
+      "(u64, Before, After)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Before",
+            "After"
+          ]
+        }
+      }
+    ],
+    [
+      "After",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "After__Open"
+            ],
+            [
+              1,
+              "Removed",
+              "After__Removed"
+            ],
+            [
+              2,
+              "Shape",
+              "After__Shape"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "After__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "After__Removed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "After__Shape",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Before",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "New",
+              "Before__New"
+            ],
+            [
+              1,
+              "Shape",
+              "Before__Shape"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Before__New",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Before__Shape",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Block",
       {
         "struct": {
@@ -503,6 +608,44 @@
       }
     ],
     [
+      "FrozenBlock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "hash",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptShape",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hash",
+                "[u8; 32]"
+              ],
+              [
+                "shape",
+                "Option<Shape>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Kind",
       {
         "enum": {
@@ -843,6 +986,37 @@
       }
     ],
     [
+      "Note",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -857,8 +1031,60 @@
               1,
               "Edit",
               "Op__Edit"
+            ],
+            [
+              2,
+              "Freeze",
+              "Op__Freeze"
+            ],
+            [
+              3,
+              "Seen",
+              "Op__Seen"
+            ],
+            [
+              4,
+              "Comment",
+              "Op__Comment"
+            ],
+            [
+              5,
+              "Reply",
+              "Op__Reply"
+            ],
+            [
+              6,
+              "Resolve",
+              "Op__Resolve"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Comment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -913,6 +1139,117 @@
       }
     ],
     [
+      "Op__Freeze",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "note",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Reply",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Resolve",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "resolved",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Seen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OpenRun",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "u64"
+              ],
+              [
+                "to_seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Option<Page>",
       {
         "enum": {
@@ -927,6 +1264,26 @@
               1,
               "Some",
               "Page"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Shape>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Shape"
             ]
           ]
         }
@@ -1050,6 +1407,52 @@
       }
     ],
     [
+      "PageResponse<FrozenBlock>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<FrozenBlock>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<KeptShape>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<KeptShape>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Listed>",
       {
         "struct": {
@@ -1062,6 +1465,121 @@
               [
                 "items",
                 "Vec<Listed>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Note>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Note>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Run>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Run>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Threaded>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Threaded>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Unread>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Unread>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Version>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Version>"
               ],
               [
                 "next",
@@ -1137,8 +1655,71 @@
               3,
               "Placed",
               "Query__Placed"
+            ],
+            [
+              4,
+              "Runs",
+              "Query__Runs"
+            ],
+            [
+              5,
+              "Versions",
+              "Query__Versions"
+            ],
+            [
+              6,
+              "Frozen",
+              "Query__Frozen"
+            ],
+            [
+              7,
+              "Shapes",
+              "Query__Shapes"
+            ],
+            [
+              8,
+              "Unseen",
+              "Query__Unseen"
+            ],
+            [
+              9,
+              "Behind",
+              "Query__Behind"
+            ],
+            [
+              10,
+              "Threads",
+              "Query__Threads"
+            ],
+            [
+              11,
+              "Notes",
+              "Query__Notes"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Behind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1150,6 +1731,52 @@
             "named_fields": [
               [
                 "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Frozen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Notes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "thread",
                 "u64"
               ],
               [
@@ -1196,6 +1823,44 @@
       }
     ],
     [
+      "Query__Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Shapes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hashes",
+                "Vec<[u8; 32]>"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Since",
       {
         "struct": {
@@ -1212,6 +1877,71 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Threads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "block",
+                "Option<u64>"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Unseen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Versions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
               ]
             ]
           }
@@ -1243,6 +1973,46 @@
               3,
               "Pages",
               "Reply__Pages"
+            ],
+            [
+              4,
+              "Runs",
+              "Reply__Runs"
+            ],
+            [
+              5,
+              "Versions",
+              "Reply__Versions"
+            ],
+            [
+              6,
+              "Frozen",
+              "Reply__Frozen"
+            ],
+            [
+              7,
+              "Shapes",
+              "Reply__Shapes"
+            ],
+            [
+              8,
+              "Unseen",
+              "Reply__Unseen"
+            ],
+            [
+              9,
+              "Unread",
+              "Reply__Unread"
+            ],
+            [
+              10,
+              "Threads",
+              "Reply__Threads"
+            ],
+            [
+              11,
+              "Notes",
+              "Reply__Notes"
             ]
           ]
         }
@@ -1255,6 +2025,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Block>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Frozen",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<FrozenBlock>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Notes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Note>"
             ]
           }
         }
@@ -1285,12 +2079,84 @@
       }
     ],
     [
+      "Reply__Runs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Run>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Shapes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<KeptShape>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Since",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Since"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Threads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Threaded>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Unread>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unseen",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Run>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Versions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Version>"
             ]
           }
         }
@@ -1305,6 +2171,159 @@
               [
                 "Edit",
                 "Vec<u64>"
+              ],
+              [
+                "Freeze",
+                "u64"
+              ],
+              [
+                "Comment",
+                "u64"
+              ],
+              [
+                "Reply",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "from_seq",
+                "u64"
+              ],
+              [
+                "to_seq",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "state",
+                "RunState"
+              ],
+              [
+                "blocks",
+                "Vec<(u64, Before, After)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "from_seq",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "state",
+                "RunState"
+              ],
+              [
+                "blocks",
+                "Vec<(u64, Before, After)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RunState",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "RunState__Open"
+            ],
+            [
+              1,
+              "Closed",
+              "RunState__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "RunState__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RunState__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Shape",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "pos",
+                "Vec<u8>"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ],
+              [
+                "checked",
+                "bool"
               ]
             ]
           }
@@ -1557,9 +2576,143 @@
               [
                 "placed/",
                 "()"
+              ],
+              [
+                "shape/",
+                "Shape"
+              ],
+              [
+                "run/",
+                "RunRow"
+              ],
+              [
+                "latest/",
+                "()"
+              ],
+              [
+                "open/",
+                "OpenRun"
+              ],
+              [
+                "openblock/",
+                "u64"
+              ],
+              [
+                "frozen/",
+                "Version"
+              ],
+              [
+                "frozenblock/",
+                "[u8; 32]"
+              ],
+              [
+                "seen/",
+                "u64"
+              ],
+              [
+                "thread/",
+                "Thread"
+              ],
+              [
+                "onblock/",
+                "()"
+              ],
+              [
+                "note/",
+                "Note"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Thread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "resolved",
+                "bool"
+              ],
+              [
+                "notes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Threaded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "Thread"
+              ],
+              [
+                "opening",
+                "Note"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "Page"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "seen",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Before, After)>",
+      {
+        "sequence": {
+          "elements": "(u64, Before, After)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -1616,6 +2769,32 @@
       }
     ],
     [
+      "Vec<FrozenBlock>",
+      {
+        "sequence": {
+          "elements": "FrozenBlock",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<KeptShape>",
+      {
+        "sequence": {
+          "elements": "KeptShape",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Listed>",
       {
         "sequence": {
@@ -1633,6 +2812,32 @@
       {
         "sequence": {
           "elements": "Marked",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Note>",
+      {
+        "sequence": {
+          "elements": "Note",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Run>",
+      {
+        "sequence": {
+          "elements": "Run",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1668,6 +2873,58 @@
       }
     ],
     [
+      "Vec<Threaded>",
+      {
+        "sequence": {
+          "elements": "Threaded",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Unread>",
+      {
+        "sequence": {
+          "elements": "Unread",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Version>",
+      {
+        "sequence": {
+          "elements": "Version",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<[u8; 32]>",
+      {
+        "sequence": {
+          "elements": "[u8; 32]",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u64>",
       {
         "sequence": {
@@ -1690,6 +2947,54 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Version",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "note",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
         }
       }
     ],
