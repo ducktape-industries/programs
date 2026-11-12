@@ -652,6 +652,31 @@ entry per agent, `<account>.md`). Each new turn reads the folder's tree: a conve
 told yet (new, or summarized since) gets every section as one input, one told at another tree
 gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
 leaves the last context read, and an agent with no entry of its own is asked to write one.
+Where files' params name a root harness owns (`Root { name, depth, owner: Program(harness) }`),
+every prompt is kept beneath it: agents' configurations and opening files, and the network's
+context; one read from outside is left out, so an agent whose configuration lies outside asks no
+model and says why. harness alone writes there: it guards the root as its own, and carries no
+agent's files op naming a path beneath it, nor one it can't read. A file beneath the root is
+read only where harness's own guard on the root is the nearest write list at or above it, so one
+someone else wrote there before harness guarded it is left out. `Revise { path, source, reason, model_of }` is the one
+way a prompt changes: harness reads the source chat message itself (as the sender reads it), the
+context's `revise.md` whole and the file, asks the model of `model_of` (else the file's agent,
+else the sender) afresh, the rule its system prompt and none of the asking conversation in it,
+and writes the answer's text before its `=== note ===` line as the new body, the front matter
+byte for byte, on the snapshot it read (stale otherwise), its commit naming the source, the
+reason and the note, keeping the text it replaced as `<root>/replaced/<snapshot>/…` under the
+snapshot it read, which it answers as `replaced`. An agent's prompt (`<root>/<account>/…`) is revised by that agent, its
+manager or a person; the context by anyone on a person's message; the rule by a person. Each
+conversation of the revised agent, or every one for the context, is sent its whole new system
+prompt or context on its next turn, not a list of changes. `Adopt { agent, with }` moves an
+agent's configuration (as `<root>/<account>/config.md`) and opening files, and `with` as more
+opening files, byte for byte, and points its script there, removing the sources in the same
+commit: refused where a source's write list does not admit harness, or where a file beneath
+`<root>/<account>` keeps another writer's list. The agent's manager, a person, the vote or
+harness's name holder adopts. `AdoptContext { rule }` moves the context folder to
+`<root>/network`, `rule` as its `revise.md`, the same way: the vote or the name holder.
+`Restore { path, snapshot }` writes back the text a Revise kept when it answered `snapshot` as
+`replaced`, keeping what it replaces the same way: a person.
 Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/` and in its `/home/<agent>/tools/` (`docs/tool-files.md`): TOML
 naming its input, scoped boolean branches, finite-list iteration, and the queries and ops

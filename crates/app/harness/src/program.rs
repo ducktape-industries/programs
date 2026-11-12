@@ -366,6 +366,15 @@ impl Awaiting for Harness {
                 sealed,
             } => crate::gateways::ask(&ctx, thread, gateway, sealed).await,
             Op::SetExtensions { extensions } => crate::extensions::set(&ctx, extensions),
+            Op::Revise {
+                path,
+                source,
+                reason,
+                model_of,
+            } => crate::prompts::revise(&ctx, path, source, reason, model_of).await,
+            Op::Adopt { agent, with } => crate::prompts::adopt(&ctx, agent, with).await,
+            Op::AdoptContext { rule } => crate::prompts::adopt_context(&ctx, rule).await,
+            Op::Restore { path, snapshot } => crate::prompts::restore(&ctx, path, snapshot).await,
         }
     }
 }

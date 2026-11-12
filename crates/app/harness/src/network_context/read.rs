@@ -85,6 +85,9 @@ fn problem(path: &str, why: &str) -> Piece {
 }
 
 fn text(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
+    if let Some(reason) = crate::prompts::left_out(ctx, path)? {
+        return Ok(Some(format!("({path} left out: {reason})")));
+    }
     match crate::agents::read(ctx, path, None) {
         Ok((_, bytes)) => Ok(Some(String::from_utf8_lossy(&bytes).trim().to_owned())),
         Err(error) if error.code == code::NOT_FOUND => Ok(None),

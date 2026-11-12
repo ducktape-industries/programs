@@ -385,5 +385,24 @@ pub fn with_body(file: &[u8], system: &str) -> Result<String, Malformed> {
     Ok(format!("{open}{front}{close}\n{system}\n"))
 }
 
+pub fn front_matter(text: &str) -> Option<&str> {
+    let [open, front, close, _] = front_matter_parts(text).ok()?;
+    Some(&text[..open.len() + front.len() + close.len()])
+}
+
+pub fn with_opens(file: &[u8], opens_with: &[String]) -> Result<String, Malformed> {
+    let parsed = PromptConfig::parse(file)?;
+    let text = std::str::from_utf8(file).map_err(|_| Malformed::NotText)?;
+    let [open, _, close, body] = front_matter_parts(text)?;
+    let parsed = PromptConfig {
+        pin: Pin {
+            opens_with: opens_with.to_vec(),
+            ..parsed.pin
+        },
+        ..parsed
+    };
+    Ok(format!("{open}{}{close}{body}", parsed.front()))
+}
+
 #[cfg(test)]
 mod tests;

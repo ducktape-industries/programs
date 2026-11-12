@@ -3656,8 +3656,62 @@
               62,
               "PreferServices",
               "Op__PreferServices"
+            ],
+            [
+              63,
+              "Revise",
+              "Op__Revise"
+            ],
+            [
+              64,
+              "Adopt",
+              "Op__Adopt"
+            ],
+            [
+              65,
+              "AdoptContext",
+              "Op__AdoptContext"
+            ],
+            [
+              66,
+              "Restore",
+              "Op__Restore"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Adopt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "with",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AdoptContext",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rule",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4107,6 +4161,25 @@
       }
     ],
     [
+      "Op__Restore",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Resume",
       {
         "struct": {
@@ -4187,6 +4260,33 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Revise",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "source",
+                "PromptSource"
+              ],
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "model_of",
+                "Option<u64>"
               ]
             ]
           }
@@ -6506,6 +6606,25 @@
               [
                 "closed",
                 "Option<PromiseClosed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PromptSource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
               ]
             ]
           }
@@ -9391,6 +9510,53 @@
               [
                 "Ask",
                 "u64"
+              ],
+              [
+                "Revise",
+                "Revised"
+              ],
+              [
+                "Adopt",
+                "String"
+              ],
+              [
+                "AdoptContext",
+                "String"
+              ],
+              [
+                "Restore",
+                "Revised"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Revised",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "snapshot",
+                "BlobId"
+              ],
+              [
+                "replaced",
+                "BlobId"
+              ],
+              [
+                "before",
+                "u64"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "note",
+                "String"
               ]
             ]
           }

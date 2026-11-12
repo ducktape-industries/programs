@@ -39,6 +39,7 @@ mod pictures;
 mod post_facts;
 mod program;
 mod promises;
+mod prompts;
 mod providers;
 mod public_activity;
 pub use post_facts::{PostFacts, PostTurn};
@@ -293,6 +294,31 @@ mod op {
             provider: String,
             services: Vec<RouteService>,
         },
+        #[tool_op(
+            description = "Rewrite a prompt beneath the files root harness owns, the only way one is written: harness reads the source chat message itself, the network context's revise.md rule whole and the file, and a model asked afresh, without the conversation that asked, writes the file's whole new text under that rule; the front matter stays byte for byte, the commit names the source, the reason and the model's note, and each conversation that reads the file is sent its whole new system prompt or context next. An agent's prompt (<root>/<account>/...) is revised by that agent, its manager or a person; the network's context by anyone on a person's message; the rule by a person. model_of names the agent whose model repasses it: the file's agent if omitted, else the sender. Refused naming the step (resolve, source, rule, repass, write), or stale if the file changed meanwhile. The text it replaced is kept as <root>/replaced/<the snapshot it read>/..., for Restore. Returns the new snapshot, that replaced snapshot, the body's length before and after, and the note.",
+            returns = Revised
+        )]
+        Revise {
+            path: String,
+            source: PromptSource,
+            reason: String,
+            model_of: Option<u64>,
+        },
+        #[tool_op(
+            description = "Move an agent's prompt beneath the files root harness owns, byte for byte: its configuration as <root>/<account>/config.md and each opening file, and each file with names, beside it, listed in its opens_with; guard the root as harness's own, remove the sources in the same commit and point the agent's script at the new configuration; refused where harness may not remove a source (its write list must name harness) or where a file beneath <root>/<account> keeps another writer's list. The agent's manager, a person, the validators' vote or an account holding the name harness runs under in programs. Returns the new configuration's path.",
+            returns = String
+        )]
+        Adopt { agent: u64, with: Vec<String> },
+        #[tool_op(
+            description = "Move the network's context folder beneath the files root harness owns as <root>/network, byte for byte, with rule as its revise.md, removing both sources in the same commit as Adopt does, and read the context from there. The validators' vote, or an account holding the name harness runs under in programs. Returns the new root.",
+            returns = String
+        )]
+        AdoptContext { rule: String },
+        #[tool_op(
+            description = "Write a prompt beneath the files root harness owns back to the text a Revise kept when it answered snapshot as replaced, keeping the text this replaces the same way, and send each conversation that reads it the whole of it next. A person. Returns as Revise does, its note naming snapshot.",
+            returns = Revised
+        )]
+        Restore { path: String, snapshot: BlobId },
     }
 }
 pub use op::Op;
@@ -380,6 +406,21 @@ pub struct Gateway {
     pub service: String,
     pub key: [u8; 32],
     pub model: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PromptSource {
+    pub channel: String,
+    pub seq: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Revised {
+    pub snapshot: BlobId,
+    pub replaced: BlobId,
+    pub before: u64,
+    pub after: u64,
+    pub note: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2017,6 +2058,22 @@ pub fn describe(op: &Op) -> describe::Description {
             };
             (title, vec![field("service", Value::text(service))])
         }
+        Op::Revise { path, source, .. } => (
+            format!("Revise {path} on {}/{}", source.channel, source.seq),
+            vec![field("path", Value::text(path))],
+        ),
+        Op::Adopt { agent, with } => (
+            format!("Adopt agent {agent}'s prompt beneath harness's root"),
+            vec![field("with", Value::count(with.len() as u64))],
+        ),
+        Op::AdoptContext { rule } => (
+            "Adopt the network's context beneath harness's root".to_owned(),
+            vec![field("rule", Value::text(rule))],
+        ),
+        Op::Restore { path, .. } => (
+            format!("Restore {path}"),
+            vec![field("path", Value::text(path))],
+        ),
         Op::PreferServices { provider, services } => (
             format!(
                 "Have your agents try {} services first for provider {provider}",
@@ -2142,6 +2199,10 @@ fn op_variants_only_append() {
             "RetireLight",
             "SetExtensions",
             "PreferServices",
+            "Revise",
+            "Adopt",
+            "AdoptContext",
+            "Restore",
         ]
     );
 }

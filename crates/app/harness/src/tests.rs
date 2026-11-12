@@ -57,6 +57,7 @@ mod payloads;
 mod pictures;
 mod post_facts;
 mod promises;
+mod prompts;
 mod public_activity;
 mod reactions;
 mod read_tools;
@@ -109,6 +110,7 @@ const ELSEWHERE: &str = "acme-harness";
 thread_local! {
     static SEATED: std::cell::RefCell<String> = std::cell::RefCell::new(PROGRAM.to_owned());
     static UNLISTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PROMPTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static HOLDERS: std::cell::RefCell<Vec<(String, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -265,9 +267,18 @@ fn scripted(chain: &MockChain, agent: AccountNumber, path: &str) {
     identity_op(chain, ADA, script).unwrap();
 }
 
+fn lock_prompts() {
+    PROMPTS.with(|prompts| prompts.set(true));
+}
+
 pub(crate) fn files_params() -> Vec<u8> {
     use files::paths::{Owner, Root};
-    abi::encode(&vec![
+    let prompts = PROMPTS.with(|prompts| prompts.get()).then(|| Root {
+        name: "prompts".into(),
+        depth: 1,
+        owner: Some(Owner::Program(harness())),
+    });
+    let roots: Vec<Root> = vec![
         Root {
             name: "home".into(),
             depth: 1,
@@ -283,7 +294,8 @@ pub(crate) fn files_params() -> Vec<u8> {
             depth: 2,
             owner: Some(Owner::Program(chat::PROGRAM.into())),
         },
-    ])
+    ];
+    abi::encode(&roots.into_iter().chain(prompts).collect::<Vec<_>>())
 }
 
 pub(crate) fn chat_params() -> Vec<u8> {
@@ -369,6 +381,7 @@ fn world_as(id: &str) -> World {
 fn world_founded(id: &str, roles: ::program::Roles) -> World {
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     UNLISTED.with(|unlisted| unlisted.set(false));
+    PROMPTS.with(|prompts| prompts.set(false));
     HOLDERS.with(|holders| holders.borrow_mut().clear());
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);

@@ -1,6 +1,6 @@
 //! The network's context every agent is told: the sections a files folder's context.toml names,
 //! whole when a conversation starts or after a summary, and only what changed after that.
-use ::program::{BlobId, Error, ExecCtx, Principal, invalid};
+use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, invalid};
 pub(crate) use ::programs::by_the_vote_or_the_names_holder;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
@@ -45,8 +45,21 @@ pub(crate) fn set(ctx: &ExecCtx, root: String) -> Result<(), Error> {
             "a network context's root is an absolute files path",
         ));
     }
-    NETWORK_CONTEXT.put(ctx, &NETWORK.to_owned(), &ContextRoot { root });
+    if let Some(reason) = crate::prompts::left_out(ctx, &root)? {
+        return Err(invalid(format!("{root} is {reason}")));
+    }
+    moved(ctx, root);
     Ok(())
+}
+
+pub(crate) fn root(ctx: &QueryCtx) -> Result<Option<String>, Error> {
+    Ok(NETWORK_CONTEXT
+        .get(ctx, &NETWORK.to_owned())?
+        .map(|context| context.root))
+}
+
+pub(crate) fn moved(ctx: &ExecCtx, root: String) {
+    NETWORK_CONTEXT.put(ctx, &NETWORK.to_owned(), &ContextRoot { root });
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
@@ -54,14 +67,19 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
         return Ok(());
     };
     let told = CONTEXT_TOLD.get(ctx, &thread.id)?;
+    let refresh = crate::prompts::context_refresh(ctx, thread.id)?;
     let unchanged = told.as_ref().is_some_and(|told| told.tree == now.tree);
-    if unchanged {
+    let nothing_to_tell = unchanged && refresh.is_none();
+    if nothing_to_tell {
         return Ok(());
     }
-    let text = match &told {
-        None => Some(render::whole(&now, thread.agent)),
-        Some(told) => render::changes(told, &now),
+    let text = match (&told, refresh) {
+        (Some(told), None) => render::changes(told, &now),
+        (None, _) | (Some(_), Some(_)) => Some(render::whole(&now, thread.agent)),
     };
+    if let Some(revision) = refresh {
+        crate::prompts::context_refreshed(ctx, thread.id, revision);
+    }
     CONTEXT_TOLD.put(ctx, &thread.id, &now);
     let Some(text) = text else {
         return Ok(());
@@ -82,6 +100,9 @@ fn context_now(ctx: &ExecCtx) -> Result<Option<ContextTold>, Error> {
     let Some(context) = NETWORK_CONTEXT.get(ctx, &network)? else {
         return Ok(None);
     };
+    if crate::prompts::left_out(ctx, &context.root)?.is_some() {
+        return Ok(None);
+    }
     let kept = CONTEXT_KEPT.get(ctx, &network)?;
     let Some(tree) = read::tree(ctx, &context.root)? else {
         return Ok(kept);

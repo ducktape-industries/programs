@@ -106,18 +106,29 @@ pub(crate) fn configured(ctx: &QueryCtx, path: &str) -> Result<Configured, Error
 pub(crate) fn opening_files(ctx: &QueryCtx, at: BlobId, paths: &[String]) -> Vec<String> {
     paths
         .iter()
-        .filter_map(|path| match read(ctx, path, Some(at)) {
-            Ok((_, bytes)) => {
-                let text = String::from_utf8_lossy(&bytes).trim().to_owned();
-                (!text.is_empty()).then_some(text)
-            }
-            Err(error) if error.code == code::NOT_FOUND => None,
+        .filter_map(|path| match crate::prompts::left_out(ctx, path) {
+            Ok(Some(reason)) => Some(format!("- {path} left out: {reason}")),
             Err(error) => Some(format!(
                 "- {path} left out: {}",
                 crate::calls::refusal(&error)
             )),
+            Ok(None) => opening_file(ctx, at, path),
         })
         .collect()
+}
+
+fn opening_file(ctx: &QueryCtx, at: BlobId, path: &str) -> Option<String> {
+    match read(ctx, path, Some(at)) {
+        Ok((_, bytes)) => {
+            let text = String::from_utf8_lossy(&bytes).trim().to_owned();
+            (!text.is_empty()).then_some(text)
+        }
+        Err(error) if error.code == code::NOT_FOUND => None,
+        Err(error) => Some(format!(
+            "- {path} left out: {}",
+            crate::calls::refusal(&error)
+        )),
+    }
 }
 
 // `configured`, and the service or account its front matter pins the agent's model calls to
@@ -137,6 +148,14 @@ pub(crate) fn configured_file(
     ),
     Error,
 > {
+    if let Some(reason) = crate::prompts::left_out(ctx, path)? {
+        return Ok((
+            Configured::Unreadable { reason },
+            Pin::default(),
+            None,
+            crate::config::ToolContinuation::default(),
+        ));
+    }
     let (snapshot, bytes) = match read(ctx, path, None) {
         Ok(read) => read,
         Err(error) => {
