@@ -138,9 +138,10 @@ absent: a thread summarizes only when the next answer would not fit), an optiona
 missing keeps the adapter's default; it is summary-only and refreshes for existing conversations,
 without changing their kept model; Codex appends it to the summary request and Claude
 sets it as native compaction.instructions on both supported wires),
-an optional `tool_continuation` (`async`, the default, or `sync`: before starting another
-model request, wait until all outstanding tool calls have terminal results, except calls made
-with `detach: true` and nil tools; tools still run concurrently, and this setting refreshes
+an optional `tool_continuation` (`sync`, the default: before starting another model request,
+wait until all outstanding tool calls have terminal results, except calls made with
+`detach: true` and nil tools; or `async`: ask the model again with call acknowledgements
+while results are outstanding; tools still run concurrently, and this setting refreshes
 for existing conversations),
 an optional `branches`, accepted and ignored (harness opens no per-thread conversations),
 an optional `service` (accepted as metadata but ignored for placement; harness reads `provider`
@@ -541,10 +542,10 @@ hit, never after a hit that did not fit. Each hit's snippets use at most 4,096 J
 `snippets_truncated` marks omitted content or narrowed context, while channel and seq
 locate the original message for `chat_messages` or `chat_thread`. Indivisible metadata
 or a cursor that cannot fit yields a short refusal without advancing. These bounds
-belong to the search tool, not to the underlying chat query. By default, once the turn is recorded, harness can
-ask the model again with call acknowledgements while results are still outstanding. With
-`tool_continuation = "sync"`, it waits for every outstanding call to finish, fail or be
-refused before another model request. A call whose result is in before the next model
+belong to the search tool, not to the underlying chat query. By default (`tool_continuation = "sync"`), once the turn is recorded, harness
+waits for every outstanding call to finish, fail or be refused before another model
+request; with `tool_continuation = "async"` it can ask the model again with call
+acknowledgements while results are still outstanding. A call whose result is in before the next model
 request is answered in place by that result, with no acknowledgement; a call still open is
 acknowledged and its result follows as a separate input. A result tool's schema offers
 `detach: true`, which acknowledges that call at once and leaves it out of the `sync` wait;

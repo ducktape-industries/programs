@@ -160,7 +160,7 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
         config: config.clone(),
         pin,
         compaction_instruction: None,
-        tool_continuation: crate::config::ToolContinuation::default(),
+        tool_continuation: crate::config::ToolContinuation::Async,
         also_posts_in: Vec::new(),
     };
     prompt.write()
