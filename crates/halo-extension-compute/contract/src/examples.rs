@@ -9,7 +9,6 @@ pub(crate) fn offer() -> Op {
     let offer = Offer {
         labels: vec!["host=lat1".into()],
         reserved: false,
-        capacity: 2,
         read: Vec::new(),
         toolchains: vec![("rust-1.96.1".into(), "/opt/toolchains/rust-1.96.1".into())],
         connect: Some(Vec::new()),
@@ -75,4 +74,13 @@ pub(crate) fn end() -> Op {
 
 pub(crate) fn expire() -> Op {
     Op::Expire { id: RUN }
+}
+
+pub(crate) fn evict() -> Op {
+    Op::Evict {
+        id: RUN,
+        events: 3,
+        peak: 12 << 30,
+        tail: "Compiling halo-node".into(),
+    }
 }

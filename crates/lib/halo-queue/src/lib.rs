@@ -1,6 +1,6 @@
 //! One queue of requests a program's halo placements answer: a program's call parks on a ticket,
-//! named to a placed node or queued until one claims it, handed on by that node before it streams,
-//! and its answer, its events in order and their end, its expiry or a withdrawal resolves it.
+//! named to a placed node or queued until one claims it, handed on or put back in the queue by that
+//! node, and its answer, its events in order and their end, its expiry or a withdrawal resolves it.
 mod state;
 #[cfg(test)]
 mod tests;
@@ -525,6 +525,42 @@ pub fn hand(ctx: &ExecCtx, id: u64, node: Vec<u8>, ask: Vec<u8>) -> Result<Row, 
     ASSIGNED.insert(ctx, &(stored.row.node.clone(), id));
     REQUESTS.put(ctx, &id, &stored);
     current(ctx, stored.row)
+}
+
+pub async fn requeue(ctx: &Ctx, id: u64, told: Vec<u8>) -> Result<(), Error> {
+    let stored = from_its_node(ctx, id)?;
+    let mut stream = STREAMS.get(ctx, &id)?.unwrap_or_default();
+    if let Ok(deliver) = deliver_of(&stored) {
+        let said = Event {
+            id,
+            seq: stream.next,
+            data: told,
+        };
+        stream.next += 1;
+        deliver_ready(ctx, &stored.row, deliver.to_vec(), vec![said]);
+    }
+    drop_early(ctx, id)?;
+    STREAMS.put(ctx, &id, &stream);
+    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
+    let Stored { row, ticket, wait } = stored;
+    REQUESTS.remove(ctx, &id);
+    EXPIRIES.remove(ctx, &id);
+    ASSIGNED.remove(ctx, &(row.node.clone(), id));
+    let queued = Queued {
+        id,
+        requester: row.requester,
+        ask: row.ask,
+        delivery: row.delivery,
+        made: ctx.env().height,
+    };
+    let waiting = Waiting {
+        queued,
+        ticket,
+        wait,
+        expiry: None,
+    };
+    QUEUED.put(ctx, &id, &waiting);
+    Ok(())
 }
 
 pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {

@@ -18,7 +18,6 @@ use crate::*;
 const ADA: [u8; 32] = [1; 32];
 const BO: [u8; 32] = [2; 32];
 const OWNER: &[u8] = b"owner-key";
-const STRANGER: &[u8] = b"stranger-key";
 const COMMIT: &str = "1111111111111111111111111111111111111111";
 const PASSED: &str = "run 1 ended: exit code 0";
 
@@ -550,48 +549,6 @@ impl Node {
         rows.into_iter().map(|(check, _)| check).collect()
     }
 
-    fn concurrent(&self, most: u64) -> Result<Vec<u8>, Error> {
-        let owner = Origin::Signed(OWNER.to_vec());
-        self.chain
-            .submit(owner, PROGRAM, &Op::SetConcurrent { most })
-    }
-
-    fn listed_by_the_vote(&mut self) {
-        self.chain.seat::<Programs>(programs::PROGRAM);
-        listed(&self.chain, b"0");
-    }
-
-    fn held_by_owner(&mut self) {
-        self.listed_by_the_vote();
-        let asked = identity::Query::OfKey {
-            key: OWNER.to_vec(),
-        };
-        let identity::Reply::Number(Some(owner)) =
-            self.chain.query(identity::PROGRAM, &asked).unwrap()
-        else {
-            panic!("the owner key acts as an account");
-        };
-        let own = programs::Op::Own {
-            program: PROGRAM.into(),
-            holder: programs::Holder::Account(owner),
-        };
-        let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
-        self.chain.submit(vote, programs::PROGRAM, &own).unwrap();
-    }
-
-    fn concurrency(&self) -> u64 {
-        let Reply::Concurrent(most) = self.chain.query(PROGRAM, &Query::Concurrent).unwrap() else {
-            panic!("concurrent answers Concurrent");
-        };
-        most
-    }
-
-    fn waiting(&self) -> Vec<u64> {
-        let Reply::Waiting(checks) = self.chain.query(PROGRAM, &Query::Waiting).unwrap() else {
-            panic!("waiting answers Waiting");
-        };
-        checks
-    }
 }
 
 fn end(outcome: &str, line: &str) -> Value {
@@ -821,8 +778,6 @@ fn a_rerun_stops_the_earlier_attempts_run_and_reports_it_superseded() {
 #[test]
 fn a_sweep_stops_the_run_of_a_check_that_ended_and_leaves_a_live_run_alone() {
     let mut node = node();
-    node.held_by_owner();
-    node.concurrent(2).unwrap();
     node.started(1);
     let (first, _) = node.ask();
     node.claim(first);
@@ -855,67 +810,18 @@ fn a_check_that_stops_running_before_its_run_is_claimed_has_that_run_stopped_at_
 }
 
 #[test]
-fn a_check_past_the_runners_concurrency_waits_for_one_of_its_runs_to_end() {
+fn every_offered_check_asks_compute_its_run_at_once_whatever_runs_already() {
     let mut node = node();
-    assert_eq!(node.concurrency(), 1);
     node.offer(1).unwrap();
     node.offer(2).unwrap();
+    node.offer(3).unwrap();
     node.after(2_000);
     node.after(0);
-    let (id, _) = node.ask();
-    assert_eq!(node.waiting(), [2]);
-    node.claim(id);
-    node.ended(id, 0, end("passed", PASSED));
-    node.after(1_000);
-    node.after(0);
-    let (next, run) = node.ask();
     assert_eq!(
-        (next, run.deliver),
-        (id + 1, heard_as(2)),
-        "check 2 runs once the first run ends"
+        node.asked().len(),
+        3,
+        "no count holds a check back: compute's machines admit runs by what they have free"
     );
-    assert!(node.waiting().is_empty());
-
-    let mut wide = crate::tests::node();
-    wide.held_by_owner();
-    wide.concurrent(2).unwrap();
-    assert_eq!(wide.concurrency(), 2);
-    wide.offer(1).unwrap();
-    wide.offer(2).unwrap();
-    wide.after(2_000);
-    wide.after(0);
-    assert_eq!(wide.asked().len(), 2, "two runs at once");
-    let none = wide.concurrent(0).unwrap_err();
-    assert_eq!(none.code, code::INVALID_INPUT);
-}
-
-#[test]
-fn only_the_vote_or_an_account_holding_the_name_sets_how_many_runs_it_holds() {
-    let mut held = node();
-    held.held_by_owner();
-    let stranger = Origin::Signed(STRANGER.to_vec());
-    let create = identity::Op::Create {
-        name: "Stranger".into(),
-        scheme: Scheme::Ed25519,
-    };
-    held.chain
-        .submit(stranger.clone(), identity::PROGRAM, &create)
-        .unwrap();
-    let eight = Op::SetConcurrent { most: 8 };
-    let refused = held.chain.submit(stranger, PROGRAM, &eight).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
-    assert_eq!(held.concurrency(), 1);
-    held.concurrent(2).unwrap();
-    assert_eq!(held.concurrency(), 2);
-
-    let mut voted = node();
-    voted.listed_by_the_vote();
-    let refused = voted.concurrent(2).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
-    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
-    let three = Op::SetConcurrent { most: 3 };
-    voted.chain.submit(vote, PROGRAM, &three).unwrap();
-    assert_eq!(voted.concurrency(), 3);
 }
 
 #[test]

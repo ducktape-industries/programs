@@ -25,7 +25,7 @@ store = { path = "../../sdk/store" }
 actions = { path = "../actions" }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
 serde_json = { workspace = true }
-# who holds this program's name, which decides SetConcurrent
+# the params it reads from the programs role
 programs = { path = "../../system/programs" }
 
 [dev-dependencies]

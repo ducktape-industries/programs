@@ -28,10 +28,6 @@ pub(crate) fn sweep() -> Op {
     Op::Sweep
 }
 
-pub(crate) fn set_concurrent() -> Op {
-    Op::SetConcurrent { most: 4 }
-}
-
 pub(crate) fn register() -> Op {
     Op::Register
 }
@@ -42,14 +38,6 @@ pub(crate) fn run_of() -> Query {
 
 pub(crate) fn pods() -> Query {
     Query::Pods
-}
-
-pub(crate) fn waiting() -> Query {
-    Query::Waiting
-}
-
-pub(crate) fn concurrent() -> Query {
-    Query::Concurrent
 }
 
 pub(crate) fn progress() -> Query {

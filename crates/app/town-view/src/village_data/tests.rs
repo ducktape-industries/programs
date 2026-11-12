@@ -95,7 +95,6 @@ fn offered(node: u8) -> (Vec<u8>, compute::Offer) {
     let offer = compute::Offer {
         labels: vec!["landlock".into()],
         reserved: false,
-        capacity: 4,
         read: vec![],
         toolchains: vec![],
         connect: None,
@@ -250,7 +249,6 @@ fn compute_offers_keep_what_each_node_advertises() {
         ..Rows::default()
     });
     assert_eq!(result.objects.len(), 2);
-    assert_eq!(result.objects[0].capacity, 4);
     assert_eq!(result.objects[0].labels, ["landlock"]);
     assert!(!result.objects[0].reserved);
     assert!(result.objects[1].reserved);

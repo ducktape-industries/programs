@@ -20,13 +20,13 @@ Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 | `Offer(offer)` | actions only |
 | `Run { check }` | actions-pods' own scheduled run |
 | `Heard { check, event }` | compute only |
-| `Sweep` | anyone; actions-pods books its own a whole wait (`DEFAULT_WAIT`) out while an older check waits unbooked |
-| `SetConcurrent { most }` | the validators' vote, or an account holding the name `actions-pods` in the programs role (`programs::Query::Owner`) |
+| `Sweep` | anyone |
 | `Register` | anyone; it reads the labels from this program's params in the programs role, never from its sender |
 
-The op tags are explicit (`Offer` 0, `Run` 1, `Heard` 2, `Sweep` 3, `SetConcurrent` 5,
-`Register` 6), so the runs this program booked and the deliver tags it gave keep their meaning
-across a Set.
+The op tags are explicit (`Offer` 0, `Run` 1, `Heard` 2, `Sweep` 3, `Register` 6; 4 and 5
+are refused, 5 once `SetConcurrent`), so the runs this program booked and the deliver tags it gave
+keep their meaning across a Set. The query and reply tags are explicit too (`Run` 0, `Pods` 1,
+`Progress` 4; 2 and 3, once `Waiting` and `Concurrent`, are refused).
 
 `Run` claims the check, then asks compute for its run with the deliver tag `heard_as(check)`, so
 each event of the run arrives as `Heard` naming its check. The run names its compute id in its
@@ -34,15 +34,12 @@ first event, which `Query::Run` and `Query::Pods` keep. Every event is heard in 
 whatever code of this program runs then, so a Set cuts nothing off. A refused or expired run call
 that comes back while its check is still held errs the check.
 
-`SetConcurrent { most }` sets how many runs this runner holds at once (unset: 1; 0 is refused). A
-check offered past it waits until one of this runner's runs ends. Which machine takes a run is
-compute's: each offer names a capacity, and a run waits queued until an offer that covers it
-claims it.
-
-Waiting checks take free room oldest first, ordered by the actions queued height and check id.
-Whenever room frees, the waiting checks run again the block after. Room frees when a run ends, when
-a claim is refused, when a run's ask errs the check, or when a sweep lets go of the run of a check
-that no longer runs.
+No count holds a check back: every offered check asks compute for its run the block after. Which
+machine takes a run, and when, is compute's: a run waits queued until a node whose offer covers it
+claims it, and a node claims what its computer has free for. `Sweep`, and each `Run` before it
+asks, settles the runs this runner holds: the run of a check that no longer runs is stopped and let
+go, one a later attempt superseded is retired, and one still unclaimed past its job's time limit
+fails its check.
 
 Every query is answered for anyone.
 

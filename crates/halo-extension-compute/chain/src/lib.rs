@@ -75,8 +75,9 @@ pub struct OwnersOffer {
     pub offer: Offer,
 }
 
-pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offer/");
+pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offered/");
 pub const STOPPING: Set<u64> = Set::new("stopping/");
+pub const EVICTED: Map<u64, u64> = Map::new("evicted/");
 
 pub struct Compute;
 
@@ -86,7 +87,7 @@ impl Program for Compute {
     type Query = Query;
     type Reply = Reply;
 
-    const TABLES: &'static [::program::schema::Table] = &[OFFERS.table(), STOPPING.table()];
+    const TABLES: &'static [::program::schema::Table] = &[OFFERS.table(), STOPPING.table(), EVICTED.table()];
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -165,12 +166,20 @@ impl Awaiting for Compute {
             Op::Kept { id, events, kept } => keep(&ctx, id, events, kept, expiring).await,
             Op::End { id, events, end } => {
                 STOPPING.remove(&ctx, &id);
+                EVICTED.remove(&ctx, &id);
                 halo_queue::end(&ctx, id, events, end).await
             }
             Op::Expire { id } => {
                 STOPPING.remove(&ctx, &id);
+                EVICTED.remove(&ctx, &id);
                 halo_queue::expire(&ctx, id)
             }
+            Op::Evict {
+                id,
+                events,
+                peak,
+                tail,
+            } => evict(&ctx, id, events, peak, tail).await,
         }
     }
 }
@@ -206,12 +215,6 @@ fn offered(ctx: &ExecCtx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), Err
         OFFERS.remove(ctx, &node);
         return Ok(());
     };
-    let fits = (1..=MAX_PAGE).contains(&offer.capacity);
-    if !fits {
-        return Err(invalid(format!(
-            "an offer takes 1 to {MAX_PAGE} runs at once, one page of its node's runs"
-        )));
-    }
     OFFERS.put(ctx, &node, &OwnersOffer { owner, offer });
     Ok(())
 }
@@ -288,15 +291,29 @@ async fn claim(ctx: &Ctx, id: u64, expire: impl Fn(u64) -> Op) -> Result<(), Err
             abi::hex(&node)
         )));
     }
-    let page = PageRequest::first(u64::from(offer.capacity));
-    let held = halo_queue::pending(ctx, &node, &page)?.items.len();
-    if held >= offer.capacity as usize {
+    halo_queue::claim(ctx, id, expire).await.map(drop)
+}
+
+async fn evict(ctx: &Ctx, id: u64, events: u64, peak: u64, tail: String) -> Result<(), Error> {
+    if EVICTED.has(ctx, &id) {
         return Err(wrong_state(format!(
-            "node {} runs {held} runs, all its offer takes",
-            abi::hex(&node)
+            "run {id} was evicted once already: a node runs it to its end"
         )));
     }
-    halo_queue::claim(ctx, id, expire).await.map(drop)
+    if STOPPING.has(ctx, &id) {
+        STOPPING.remove(ctx, &id);
+        let cut = End::Cut(format!("run {id} was cancelled and its node evicted it"));
+        return halo_queue::end(ctx, id, events, cut).await;
+    }
+    let node = abi::hex(&ctx.env().signer()?);
+    let line = format!("run {id} was evicted by node {node} at {peak} resident bytes (memory full) and is queued again");
+    let told = json!({
+        "line": line,
+        "evicted": { "run": id, "node": node, "peak": peak, "why": "memory full", "tail": tail },
+    });
+    halo_queue::requeue(ctx, id, event("note", &told.to_string())).await?;
+    EVICTED.put(ctx, &id, &peak);
+    Ok(())
 }
 
 fn state(ctx: &QueryCtx, id: u64) -> Result<Option<State>, Error> {
@@ -329,6 +346,7 @@ async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
         None => Err(not_found(format!("no open run {id}"))),
         Some(State::Queued(queued)) => {
             theirs(ctx, id, &queued.ask, &queued.requester)?;
+            EVICTED.remove(ctx, &id);
             halo_queue::withdraw(ctx, id, format!("run {id} was cancelled")).await
         }
         Some(State::Assigned { row, .. }) => {
@@ -531,6 +549,7 @@ async fn keep(
     };
     halo_queue::events(ctx, vec![said], expire).await?;
     STOPPING.remove(ctx, &id);
+    EVICTED.remove(ctx, &id);
     let end = End::Complete(stream_end());
     halo_queue::end(ctx, id, events + 1, end).await
 }
@@ -542,8 +561,8 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Offer {
             offer: Some(offer), ..
         } => (
-            format!("Offer {} runs at once", offer.capacity),
-            vec![field("capacity", Value::count(u64::from(offer.capacity)))],
+            format!("Offer runs on {}", offer.labels.join(", ")),
+            vec![field("labels", Value::count(offer.labels.len() as u64))],
         ),
         Op::Offer { offer: None, .. } => ("Withdraw this node's offer".to_owned(), Vec::new()),
         Op::Run { body, .. } => (
@@ -559,6 +578,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Kept { id, .. } => run(format!("Keep how run {id} ended"), *id),
         Op::End { id, .. } => run(format!("End run {id}'s stream"), *id),
         Op::Expire { id } => run(format!("Expire run {id}"), *id),
+        Op::Evict { id, .. } => run(format!("Put evicted run {id} back in the queue"), *id),
     };
     describe::Description { title, fields }
 }

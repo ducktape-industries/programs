@@ -3,10 +3,7 @@
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, Reply as Wanted, decoded};
 
-use crate::rules::{
-    PODS, PROGRESS, RUNS, concurrent, heard, offered, register, run, set_concurrent, still_waiting,
-    sweep,
-};
+use crate::rules::{PODS, PROGRESS, RUNS, heard, offered, register, run, sweep};
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
 pub struct ActionsPods;
@@ -35,8 +32,6 @@ impl Program for ActionsPods {
         match query {
             Query::Run { check } => Ok(Reply::Run(RUNS.get(ctx, &check)?)),
             Query::Pods => Ok(Reply::Pods(PODS.all(ctx)?)),
-            Query::Waiting => Ok(Reply::Waiting(still_waiting(ctx)?)),
-            Query::Concurrent => Ok(Reply::Concurrent(concurrent(ctx)?)),
             Query::Progress { check } => Ok(Reply::Progress(PROGRESS.get(ctx, &check)?)),
         }
     }
@@ -49,7 +44,6 @@ impl Awaiting for ActionsPods {
             Op::Run { check } => run(ctx, check).await,
             Op::Heard { check, event } => heard(&ctx, check, event).await,
             Op::Sweep => sweep(ctx).await,
-            Op::SetConcurrent { most } => set_concurrent(ctx, most).await,
             Op::Register => register(ctx).await,
         }
     }

@@ -110,7 +110,6 @@ pub enum Activity {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Object {
     pub node: Vec<u8>,
-    pub capacity: u64,
     pub reserved: bool,
     pub labels: Vec<String>,
 }
@@ -206,7 +205,6 @@ impl Snapshot {
         for (node, offer) in rows.offers {
             let object = Object {
                 node: node.clone(),
-                capacity: u64::from(offer.capacity),
                 reserved: offer.reserved,
                 labels: offer.labels,
             };

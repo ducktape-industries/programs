@@ -57,7 +57,6 @@ pub struct Offer {
     pub node: String,
     pub labels: Vec<String>,
     pub reserved: bool,
-    pub capacity: u32,
     pub toolchains: Vec<String>,
     pub read: Vec<String>,
     pub connect: Option<Vec<u16>>,
@@ -269,7 +268,7 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
         ..Board::default()
     };
     for (node, offer) in offers.items {
-        let page = first(u64::from(offer.capacity));
+        let page = first(u64::from(abi::role::halo::MAX_PAGE));
         let asked = compute::ask::Pending {
             node: node.clone(),
             page,
@@ -290,7 +289,6 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
             node: key,
             labels: offer.labels,
             reserved: offer.reserved,
-            capacity: offer.capacity,
             toolchains: offer.toolchains.into_iter().map(|(name, _)| name).collect(),
             read: offer.read,
             connect: offer.connect,

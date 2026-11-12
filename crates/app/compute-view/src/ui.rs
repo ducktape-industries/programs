@@ -65,9 +65,8 @@ fn offer_caption(offer: &Offer) -> String {
         false => offer.labels.join(", "),
     };
     format!(
-        "{labels} · {} of {} running",
-        design::grouped(offer.running.len() as u64),
-        design::grouped(u64::from(offer.capacity))
+        "{labels} · {} running",
+        design::grouped(offer.running.len() as u64)
     )
 }
 

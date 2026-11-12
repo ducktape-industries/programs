@@ -12,7 +12,7 @@ pub use program::ActionsPods;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::rules::{CONCURRENT, PODS, PROGRESS, RUNS, WAITING};
+use crate::rules::{PODS, PROGRESS, RUNS};
 
 pub const PROGRAM: &str = "actions-pods";
 
@@ -27,14 +27,12 @@ pub const PROGRAM: &str = "actions-pods";
 pub enum Op {
     #[tool_op(description = "From actions only: a check offered to this runner, whose run it books for the block after (actions' Register deliver is this tag).", example = crate::examples::offer)]
     Offer(actions::Offer) = 0,
-    #[tool_op(description = "This program's own scheduled run alone: claim an offered check and ask compute for its run, which machines whose offer covers the check's want take. A check past the concurrent limit waits; waiting checks take room oldest first.", example = crate::examples::run)]
+    #[tool_op(description = "This program's own scheduled run alone: claim an offered check and ask compute for its run, which machines whose offer covers the check's want take. No count holds a check back: compute's machines admit runs by what they have free.", example = crate::examples::run)]
     Run { check: u64 } = 1,
     #[tool_op(description = "From compute only: an event of a check's run. Its alive beats keep how far the check got, and stop a run whose check no longer runs or ran past its job's time limit; its ended or refused event finishes the check.", example = crate::examples::heard)]
     Heard { check: u64, event: Event } = 2,
-    #[tool_op(description = "Settle every run this runner holds against its check: a run whose check no longer runs is stopped and let go, one a later attempt superseded is retired, and waiting checks are tried again. Open to anyone.", example = crate::examples::sweep)]
+    #[tool_op(description = "Settle every run this runner holds against its check: a run whose check no longer runs is stopped and let go, one a later attempt superseded is retired, and one unclaimed past its job's time limit fails. Open to anyone.", example = crate::examples::sweep)]
     Sweep = 3,
-    #[tool_op(description = "How many runs this runner holds at once (unset: 1), at least 1; a check offered past it waits until one of its runs ends. The validators' vote, or an account holding this program's name in the programs role (programs Owner).", example = crate::examples::set_concurrent)]
-    SetConcurrent { most: u64 } = 5,
     #[tool_op(description = "Register this runner with actions again, under the labels its params in the programs role name now (each of `labels`, and each label `wants` maps), as `init` did, since a Set runs no `init`. Open to anyone: it reads the labels from the programs role, never from its sender.", example = crate::examples::register)]
     Register = 6,
 }
@@ -120,36 +118,30 @@ pub enum LogRead {
     ::program::Described,
 )]
 #[ask(ActionsPods)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Run(Option<RunRow>))]
     #[reads(RUNS)]
     #[tool_query(description = "A check this runner ran: its compute run, the block time between its offer and its run, and the seconds between its run's alive beats; or null.", example = crate::examples::run_of)]
-    Run { check: u64 },
+    Run { check: u64 } = 0,
     #[ask(Reply::Pods(Vec<(u64, PodRow)>))]
     #[reads(PODS)]
     #[tool_query(description = "Every run this runner holds, by check, each with its compute run once an event named it.", example = crate::examples::pods)]
-    Pods,
-    #[ask(Reply::Waiting(Vec<u64>))]
-    #[reads(WAITING)]
-    #[tool_query(description = "The checks still queued that wait for room in the concurrent limit.", example = crate::examples::waiting)]
-    Waiting,
-    #[ask(Reply::Concurrent(u64))]
-    #[reads(CONCURRENT)]
-    #[tool_query(description = "How many runs this runner holds at once: 1 until SetConcurrent says otherwise.", example = crate::examples::concurrent)]
-    Concurrent,
+    Pods = 1,
     #[ask(Reply::Progress(Option<Progress>))]
     #[reads(PROGRESS)]
     #[tool_query(description = "How far a running check got, as its run's latest alive beat said: the block height and time the beat was heard, and its log's size in bytes and last line, or why the machine could not read them; null before the first beat that reads the log, and once the check ends.", example = crate::examples::progress)]
-    Progress { check: u64 },
+    Progress { check: u64 } = 4,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
-    Run(Option<RunRow>),
-    Pods(Vec<(u64, PodRow)>),
-    Waiting(Vec<u64>),
-    Concurrent(u64),
-    Progress(Option<Progress>),
+    Run(Option<RunRow>) = 0,
+    Pods(Vec<(u64, PodRow)>) = 1,
+    Progress(Option<Progress>) = 4,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -171,10 +163,6 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Sweep => ("Settle the runs of checks".to_owned(), Vec::new()),
-        Op::SetConcurrent { most } => (
-            format!("Hold at most {most} runs at once"),
-            vec![field("most", Value::count(*most))],
-        ),
         Op::Register => ("Register with actions again".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
@@ -194,11 +182,11 @@ fn the_tags_are_the_ops_own() {
     let tags = [
         Op::Run { check: 1 },
         Op::Sweep,
-        Op::SetConcurrent { most: 1 },
         Op::Register,
     ];
     assert_eq!(abi::encode(&offer)[..1], offered_as());
     assert_eq!(abi::encode(&heard)[..9], heard_as(9));
     let firsts: Vec<u8> = tags.iter().map(|op| abi::encode(op)[0]).collect();
-    assert_eq!(firsts, [1, 3, 5, 6]);
+    assert_eq!(firsts, [1, 3, 6]);
+    assert!(Op::try_from_slice(&[5]).is_err(), "SetConcurrent's tag stays retired");
 }

@@ -1,10 +1,10 @@
-//! Compute's placed code: on each head a node with room claims the queued runs its offer covers and
-//! runs each run claimed since the last head confined on this computer, beating while it runs and
-//! sending what it kept; a load cuts what an earlier run on the node left half done.
+//! Compute's placed code: on each head it claims the queued runs its offer covers that the host
+//! admits by what the computer has free, and runs each run claimed since the last head confined
+//! here, beating while it runs and sending what it kept; a load cuts what an earlier run left.
 mod inputs;
 mod ran;
 
-use abi::role::halo::{Event, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
+use abi::role::halo::{Admit, Candidate, Event, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
 use borsh::BorshDeserialize;
 use compute::{End, Offer, Op, Row};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
@@ -36,10 +36,6 @@ pub fn left(rows: Vec<Row>, loaded: u64) -> Vec<Row> {
         .collect()
 }
 
-pub fn room(offer: &Offer, held: usize) -> u64 {
-    u64::from(offer.capacity).saturating_sub(held as u64)
-}
-
 fn pending(ctx: &Ctx, node: &[u8]) -> Result<Vec<Row>, Error> {
     halo_queue::placed_pending(ctx, compute::PROGRAM, node)
 }
@@ -52,28 +48,41 @@ fn offer(ctx: &Ctx, node: &[u8]) -> Result<Option<Offer>, Error> {
     Ok(current.then_some(made.offer))
 }
 
-fn claimable(ctx: &Ctx, offer: &Offer, room: u64) -> Result<Vec<u64>, Error> {
-    let page = u64::from(abi::role::halo::MAX_PAGE);
-    let queued = halo_queue::placed_queued(ctx, compute::PROGRAM, None, page)?;
-    covered(queued, offer, room)
+pub(crate) fn evicted_peak(ctx: &Ctx, id: u64) -> Result<Option<u64>, Error> {
+    compute::EVICTED.row_of(ctx, compute::PROGRAM, &id)
 }
 
-pub fn covered(
-    queued: Vec<halo_queue::Queued>,
-    offer: &Offer,
-    room: u64,
-) -> Result<Vec<u64>, Error> {
+fn candidate(ctx: &Ctx, id: u64) -> Result<Candidate, Error> {
+    let peak = evicted_peak(ctx, id)?;
+    Ok(Candidate { id, peak })
+}
+
+pub fn covered(queued: Vec<halo_queue::Queued>, offer: &Offer) -> Result<Vec<u64>, Error> {
     let mut ids = Vec::new();
     for queued in queued {
-        if ids.len() as u64 >= room {
-            break;
-        }
         let run: compute::Run = abi::decode(&queued.ask).map_err(program::kernel::error_from)?;
         if compute::covers(offer, &run.want) {
             ids.push(queued.id);
         }
     }
     Ok(ids)
+}
+
+async fn admitted(ctx: &Ctx, offer: &Offer, unstarted: &[Row]) -> Result<Vec<u64>, Error> {
+    let page = u64::from(abi::role::halo::MAX_PAGE);
+    let queued = halo_queue::placed_queued(ctx, compute::PROGRAM, None, page)?;
+    let covered = covered(queued, offer)?;
+    if covered.is_empty() {
+        return Ok(Vec::new());
+    }
+    let unstarted = (unstarted.iter())
+        .map(|row| candidate(ctx, row.id))
+        .collect::<Result<_, _>>()?;
+    let queued = (covered.into_iter())
+        .map(|id| candidate(ctx, id))
+        .collect::<Result<_, _>>()?;
+    let admit = Admit { unstarted, queued };
+    process(ctx, &ProcessAsk::Admit(admit)).await
 }
 
 async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
@@ -119,20 +128,21 @@ impl Awaiting for ComputeHalo {
                 first_refusal(program::all(rows.into_iter().map(|row| restarted(&ctx, row))).await)
             }
             Event::Head { height, since } => {
-                let rows = pending(&ctx, &node)?;
+                let due = due(pending(&ctx, &node)?, since, height);
                 let offer = offer(&ctx, &node)?;
-                let claims = match &offer {
-                    Some(offer) if room(offer, rows.len()) > 0 => {
-                        claimable(&ctx, offer, room(offer, rows.len()))?
-                    }
-                    _ => Vec::new(),
+                let admitted = match &offer {
+                    Some(offer) => admitted(&ctx, offer, &due).await,
+                    None => Ok(Vec::new()),
+                };
+                let (claims, unadmitted) = match admitted {
+                    Ok(claims) => (claims, None),
+                    Err(refusal) => (Vec::new(), Some(refusal)),
                 };
                 let claimed = claims.into_iter().map(|id| claimed(&ctx, id));
                 let mut ended = program::all(claimed).await;
-                let runs = due(rows, since, height)
-                    .into_iter()
-                    .map(|row| ran::run(&ctx, row, offer.clone()));
+                let runs = due.into_iter().map(|row| ran::run(&ctx, row, offer.clone()));
                 ended.extend(program::all(runs).await);
+                ended.extend(unadmitted.map(Err));
                 first_refusal(ended)
             }
             Event::Lane { .. } => Ok(()),
@@ -175,7 +185,6 @@ mod covered_tests {
         let offer = Offer {
             labels: vec!["linux".to_owned()],
             reserved: false,
-            capacity: 1,
             read: Vec::new(),
             toolchains: Vec::new(),
             connect: None,
@@ -187,6 +196,6 @@ mod covered_tests {
             queued(3, &["linux"]),
             queued(4, &["linux"]),
         ];
-        assert_eq!(covered(rows, &offer, 1).unwrap(), [3]);
+        assert_eq!(covered(rows, &offer).unwrap(), [3, 4]);
     }
 }

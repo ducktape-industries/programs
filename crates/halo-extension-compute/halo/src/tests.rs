@@ -1,14 +1,14 @@
 //! The decisions compute's placed code makes apart from the host: which claimed runs a head starts,
-//! which a load cuts, the room an offer has, a phase's line, a kept run in the chain's words and a
+//! which a load cuts, a phase's line, a kept run in the chain's words and a
 //! snapshot id read from a run's body.
 use abi::role::halo::{self, Phase, RunOutcome};
-use compute::{Delivery, Offer, Outcome, Row};
+use compute::{Delivery, Outcome, Row};
 use program::BlobId;
 use serde_json::json;
 
 use crate::inputs::blob_of;
 use crate::ran::{alive, kept_of, line};
-use crate::{due, left, room};
+use crate::{due, left};
 
 fn assigned(id: u64, assigned: u64) -> Row {
     Row {
@@ -32,22 +32,6 @@ fn a_head_starts_the_runs_claimed_since_the_last_and_a_load_cuts_the_ones_before
     assert_eq!(ids(due(rows(), 3, 5)), [2]);
     assert_eq!(ids(due(rows(), 5, 6)), [3]);
     assert_eq!(ids(left(rows(), 5)), [1, 2]);
-}
-
-#[test]
-fn an_offer_has_room_for_its_capacity_less_the_runs_it_holds() {
-    let offer = Offer {
-        labels: Vec::new(),
-        reserved: false,
-        capacity: 2,
-        read: Vec::new(),
-        toolchains: Vec::new(),
-        connect: None,
-        cache_bound: None,
-    };
-    assert_eq!(room(&offer, 0), 2);
-    assert_eq!(room(&offer, 2), 0);
-    assert_eq!(room(&offer, 3), 0);
 }
 
 #[test]

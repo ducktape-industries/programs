@@ -1,5 +1,5 @@
 //! The compute extension on a MockChain: an offer by the node's owner alone, a run an agent's caller
-//! queues until a node whose offer covers it claims it while it has room, its beats and kept end
+//! queues until a node whose offer covers it claims it, its beats and kept end
 //! reaching the caller (files absent here, so the end says nothing was kept), and a cancel.
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
@@ -146,11 +146,10 @@ fn world() -> World {
     World { chain, agent }
 }
 
-fn offer(labels: &[&str], reserved: bool, capacity: u32) -> Offer {
+fn offer(labels: &[&str], reserved: bool) -> Offer {
     Offer {
         labels: labels.iter().map(|label| label.to_string()).collect(),
         reserved,
-        capacity,
         read: vec!["/usr".into()],
         toolchains: vec![("rust-1.96.1".into(), "/opt/rust".into())],
         connect: None,
@@ -247,13 +246,11 @@ fn data(event: &Event) -> (String, Value) {
 }
 
 #[test]
-fn only_the_nodes_owner_offers_its_runs_and_an_offer_takes_one_to_a_page_of_runs() {
+fn only_the_nodes_owner_offers_its_runs() {
     let World { chain, .. } = world();
-    let made = offer(&["host=a"], false, 1);
+    let made = offer(&["host=a"], false);
     let stranger = offered(&chain, OTHER_KEY, NODE, Some(made.clone())).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
-    let none = offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false, 0))).unwrap_err();
-    assert_eq!(none.code, code::INVALID_INPUT);
     offered(&chain, OWNER_KEY, NODE, Some(made.clone())).unwrap();
     let query = Query::Offer {
         node: NODE.to_vec(),
@@ -266,14 +263,15 @@ fn only_the_nodes_owner_offers_its_runs_and_an_offer_takes_one_to_a_page_of_runs
 }
 
 #[test]
-fn a_run_waits_until_a_covering_node_with_room_claims_it_and_its_beats_and_end_reach_the_caller() {
+fn a_run_waits_until_a_covering_node_claims_it_whatever_it_holds_and_its_beats_and_end_reach_the_caller()
+{
     let World { chain, agent } = world();
-    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false, 1))).unwrap();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
     offered(
         &chain,
         OTHER_KEY,
         RESERVED,
-        Some(offer(&["host=b"], true, 4)),
+        Some(offer(&["host=b"], true)),
     )
     .unwrap();
     run(&chain, agent, &[]);
@@ -298,8 +296,7 @@ fn a_run_waits_until_a_covering_node_with_room_claims_it_and_its_beats_and_end_r
     assert!(claimable(&chain, NODE).is_empty());
     assert_eq!(claimable(&chain, RESERVED), [2]);
     run(&chain, agent, &[]);
-    let full = claim(&chain, NODE, 3).unwrap_err();
-    assert_eq!(full.code, code::WRONG_STATE);
+    claim(&chain, NODE, 3).expect("no count holds a second claim back");
     chain.at(2, 0);
     let beat = Event {
         id: 1,
@@ -352,13 +349,12 @@ fn a_run_waits_until_a_covering_node_with_room_claims_it_and_its_beats_and_end_r
     let end: Response = abi::decode(&answered.unwrap()).unwrap();
     assert_eq!(end.status, 200);
     assert!(state(&chain, 1).is_none());
-    claim(&chain, NODE, 3).unwrap();
 }
 
 #[test]
 fn a_run_is_cancelled_through_its_caller_withdrawn_while_queued_and_stopping_once_claimed() {
     let World { chain, agent } = world();
-    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false, 2))).unwrap();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run(&chain, agent, &[]);
     run(&chain, agent, &[]);
     let Some(State::Queued(queued)) = state(&chain, 1) else {
@@ -393,8 +389,8 @@ fn a_run_is_cancelled_through_its_caller_withdrawn_while_queued_and_stopping_onc
 
 #[test]
 fn an_offer_covers_a_want_whose_labels_it_carries_and_a_reserved_one_only_a_want_that_names_some() {
-    let open = offer(&["host=a", "gpu"], false, 1);
-    let reserved = offer(&["host=a"], true, 1);
+    let open = offer(&["host=a", "gpu"], false);
+    let reserved = offer(&["host=a"], true);
     let want = |labels: &[&str]| Want {
         labels: labels.iter().map(|label| label.to_string()).collect(),
         owners: None,
@@ -409,7 +405,7 @@ fn an_offer_covers_a_want_whose_labels_it_carries_and_a_reserved_one_only_a_want
 #[test]
 fn a_program_that_asks_a_run_as_no_account_runs_it_as_its_own_and_cancels_it_itself() {
     let World { chain, .. } = world();
-    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false, 1))).unwrap();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     let deliver = abi::encode(&Fake::Heard(Event {
         id: 0,
         seq: 0,
@@ -451,7 +447,7 @@ fn a_program_that_asks_a_run_as_no_account_runs_it_as_its_own_and_cancels_it_its
 #[test]
 fn a_node_keeps_nothing_outside_the_folder_its_asker_named_and_a_run_names_an_absolute_one() {
     let World { chain, agent } = world();
-    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false, 1))).unwrap();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
     run(&chain, agent, &[]);
     claim(&chain, NODE, 1).unwrap();
     chain.at(2, 0);
@@ -532,4 +528,40 @@ fn compute_keeps_for_a_trusted_run_only_where_the_folders_list_names_compute() {
         &policy(ownership::Writers::Anyone),
         "compute"
     ));
+}
+
+#[test]
+fn an_evicted_run_tells_its_caller_goes_back_to_the_queue_and_is_evicted_once_at_most() {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    claim(&chain, NODE, 1).unwrap();
+    chain.at(2, 0);
+    let evict = Op::Evict {
+        id: 1,
+        events: 0,
+        peak: 7 << 30,
+        tail: "linking".into(),
+    };
+    let stranger = chain
+        .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &evict)
+        .unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &evict)
+        .unwrap();
+    assert!(matches!(state(&chain, 1), Some(State::Queued(_))));
+    let (answers, heard) = caller(&chain);
+    assert!(answers.is_empty(), "the call stays open");
+    let (name, said) = data(heard.last().unwrap());
+    assert_eq!(name, "note");
+    assert!(said["line"].as_str().unwrap().contains("evicted"));
+    assert_eq!(said["evicted"]["peak"], 7u64 << 30);
+    assert_eq!(said["evicted"]["tail"], "linking");
+    claim(&chain, NODE, 1).unwrap();
+    chain.at(3, 0);
+    let again = chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &evict)
+        .unwrap_err();
+    assert_eq!(again.code, code::WRONG_STATE);
 }

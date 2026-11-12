@@ -35,7 +35,6 @@ fn offered() -> Offered {
     Offered {
         labels: vec!["host=lat1".into()],
         reserved: false,
-        capacity: 2,
         read: vec!["/nix/store".into()],
         toolchains: vec![("rust-1.96.1".into(), "/opt/rust".into())],
         connect: Some(Vec::new()),
@@ -83,7 +82,8 @@ fn answer(query: Query, more: bool, offers: bool) -> Result<Reply, Error> {
             more,
         ))),
         Query::Pending { node, page: asked } if node == NODE => {
-            assert_eq!(asked.limit, Some(2), "a page of the offer's capacity");
+            let most = u64::from(abi::role::halo::MAX_PAGE);
+            assert_eq!(asked.limit, Some(most), "a page of the node's runs");
             Ok(Reply::Pending(page(vec![row(41, 21)], false)))
         }
         Query::Queued { .. } => Ok(Reply::Queued(page(
@@ -157,7 +157,7 @@ fn a_desktop_shows_the_offers_beside_the_chosen_nodes_runs_and_the_queue() {
             "1 running · 1 queued · block 100",
             "Offers",
             &format!("node {SHORT}"),
-            "host=lat1 · 1 of 2 running",
+            "host=lat1 · 1 running",
             "Open",
             "rust-1.96.1",
             "/nix/store",

@@ -276,10 +276,6 @@
                 "bool"
               ],
               [
-                "capacity",
-                "u32"
-              ],
-              [
                 "read",
                 "Vec<String>"
               ],
@@ -345,6 +341,11 @@
               7,
               "Expire",
               "Op__Expire"
+            ],
+            [
+              8,
+              "Evict",
+              "Op__Evict"
             ]
           ]
         }
@@ -410,6 +411,33 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Event>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Evict",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "events",
+                "u64"
+              ],
+              [
+                "peak",
+                "u64"
+              ],
+              [
+                "tail",
+                "String"
+              ]
             ]
           }
         }
@@ -1255,12 +1283,16 @@
           "fields": {
             "named_fields": [
               [
-                "offer/",
+                "offered/",
                 "OwnersOffer"
               ],
               [
                 "stopping/",
                 "()"
+              ],
+              [
+                "evicted/",
+                "u64"
               ]
             ]
           }
@@ -1471,12 +1503,6 @@
       "u16",
       {
         "primitive": 2
-      }
-    ],
-    [
-      "u32",
-      {
-        "primitive": 4
       }
     ],
     [

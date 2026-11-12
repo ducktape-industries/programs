@@ -1056,7 +1056,6 @@ fn computed(mut world: World) -> World {
     let offer = compute::Offer {
         labels: vec!["host=a".into()],
         reserved: false,
-        capacity: 1,
         read: Vec::new(),
         toolchains: Vec::new(),
         connect: None,

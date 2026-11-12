@@ -6,7 +6,7 @@ use compute::{Chunks, End, Event, Kept, Offer, Op, Outcome, Output, Row, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 
-use crate::{inputs, process, submit};
+use crate::{evicted_peak, inputs, process, submit};
 
 struct Said {
     id: u64,
@@ -115,7 +115,11 @@ pub(crate) async fn run(ctx: &Ctx, row: Row, offer: Option<Offer>) -> Result<(),
         cache_bound: offer.cache_bound,
         packs: compute::PACKS.to_owned(),
     };
-    let started: Started = match process(ctx, &ProcessAsk::Confined(confined)).await {
+    let ask = match evicted_peak(ctx, id)? {
+        Some(_) => ProcessAsk::Confined(confined),
+        None => ProcessAsk::Evictable(confined),
+    };
+    let started: Started = match process(ctx, &ask).await {
         Ok(started) => started,
         Err(error) => return said.refused(ctx, error.message).await,
     };
@@ -147,6 +151,15 @@ async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(
                 let kept = kept_of(kept);
                 let events = said.seq;
                 return submit(ctx, &Op::Kept { id, events, kept }).await;
+            }
+            Ok(Waited::Evicted(evicted)) => {
+                let evict = Op::Evict {
+                    id,
+                    events: said.seq,
+                    peak: evicted.peak,
+                    tail: evicted.tail,
+                };
+                return submit(ctx, &evict).await;
             }
             Ok(Waited::Ended(_)) => {
                 let why = "the host answered a command's end for a confined run".to_owned();

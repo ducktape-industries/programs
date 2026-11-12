@@ -7,16 +7,13 @@ use ::program::{
 };
 use actions::{CheckRow, Output, PageRequest, State};
 use serde_json::{Value, json};
-use store::{Item, Map, Set};
+use store::Map;
 
 use crate::{Config, Event, LogRead, Op, PROGRAM, PodRow, Progress, RunRow};
 
 pub(crate) const OFFERED: Map<u64, u64> = Map::new("o/");
 pub(crate) const RUNS: Map<u64, RunRow> = Map::new("runs/");
 pub(crate) const PODS: Map<u64, PodRow> = Map::new("held/");
-pub(crate) const WAITING: Set<u64> = Set::new("w/");
-pub(crate) const CONCURRENT: Item<u64> = Item::new("concurrent");
-pub(crate) const SWEEP_AT: Item<u64> = Item::new("sweep-at");
 pub(crate) const STARTED: Map<u64, u64> = Map::new("started/");
 pub(crate) const PROGRESS: Map<u64, Progress> = Map::new("progress/");
 
@@ -72,37 +69,22 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
         )));
     };
     OFFERED.remove(&ctx, &check);
-    WAITING.remove(&ctx, &check);
     let row = match check_row(&ctx, check) {
         Ok(row) => row,
         Err(refused) => {
             report(&ctx, check, Ending::errored(refused.message)).await;
-            retry_waiting_next_block(&ctx).await;
             return Ok(());
         }
     };
     if row.state != State::Queued {
-        retry_waiting_next_block(&ctx).await;
         return Ok(());
     }
     let block_ms = ctx.env().time.saturating_sub(offered);
     settle(&ctx).await?;
-    let taken = runs_held(&ctx, &row);
-    let free = concurrent(&ctx)?.saturating_sub(taken);
-    let ahead = waiting_ahead_of(&ctx, &row)?;
-    if ahead.len() as u64 >= free {
-        WAITING.insert(&ctx, &check);
-        let unbooked = ahead.iter().any(|older| !OFFERED.has(&ctx, older));
-        if free > 0 && unbooked {
-            book_sweep(&ctx).await;
-        }
-        return Ok(());
-    }
     let asked = match asked_run(&ctx, &row, block_ms) {
         Ok(asked) => asked,
         Err(why) => {
             report(&ctx, check, Ending::errored(why)).await;
-            retry_waiting_next_block(&ctx).await;
             return Ok(());
         }
     };
@@ -114,7 +96,6 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
             let why = format!("the claim was refused: {}", refused.message);
             report(&ctx, check, Ending::errored(why)).await;
         }
-        retry_waiting_next_block(&ctx).await;
         return Ok(());
     }
     STARTED.put(&ctx, &check, &ctx.env().time);
@@ -125,9 +106,7 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
         every: asked.every,
     };
     RUNS.put(&ctx, &check, &kept);
-    if supersede_earlier_attempts(&ctx, &row).await {
-        retry_waiting_next_block(&ctx).await;
-    }
+    supersede_earlier_attempts(&ctx, &row).await;
     let ran = ctx.call_raw(compute::PROGRAM, abi::encode(&asked.op)).await;
     if let Err(refused) = ran
         && PODS.has(&ctx, &check)
@@ -155,10 +134,6 @@ fn asked_run(ctx: &QueryCtx, check: &CheckRow, block_ms: u64) -> Result<Asked, S
         unclaimed: None,
     };
     Ok(Asked { op, every })
-}
-
-pub(crate) fn concurrent(ctx: &QueryCtx) -> Result<u64, Error> {
-    Ok(CONCURRENT.get(ctx)?.unwrap_or(1))
 }
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
@@ -189,99 +164,25 @@ pub(crate) async fn register(ctx: Ctx) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) async fn set_concurrent(ctx: Ctx, most: u64) -> Result<(), Error> {
-    ::programs::by_the_vote_or_the_names_holder(&ctx, "sets how many runs it holds at once")?;
-    if most == 0 {
-        return Err(invalid(
-            "a runner holds at least one run at once, or it runs no check",
-        ));
-    }
-    CONCURRENT.put(&ctx, &most);
-    room_changed(&ctx).await;
-    Ok(())
-}
-
-fn waiting_ahead_of(ctx: &Ctx, check: &CheckRow) -> Result<Vec<u64>, Error> {
-    let mut queued = Vec::new();
-    for id in WAITING.all(ctx)? {
-        match check_row(ctx, id) {
-            Ok(other) if other.state == State::Queued => queued.push(other),
-            _ => WAITING.remove(ctx, &id),
-        }
-    }
-    let place = |row: &CheckRow| (row.queued, row.id);
-    let own = place(check);
-    Ok(queued
-        .iter()
-        .filter(|other| place(other) < own)
-        .map(|other| other.id)
-        .collect())
-}
-
-fn runs_held(ctx: &QueryCtx, check: &CheckRow) -> u64 {
-    let held = PODS
-        .all(ctx)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(id, _)| match check_row(ctx, *id) {
-            Ok(other) => {
-                other.state == State::Running
-                    && !(same_job(&other, check) && other.attempt < check.attempt)
-            }
-            Err(_) => true,
-        });
-    held.count() as u64
-}
-
-async fn book_sweep(ctx: &Ctx) {
-    let height = ctx.env().height;
-    let booked = SWEEP_AT.get(ctx).ok().flatten();
-    if booked.is_some_and(|at| at > height) {
-        return;
-    }
-    let at = height.saturating_add(compute::DEFAULT_WAIT);
-    let own = ctx.env().program.clone();
-    if ctx.schedule(at, own, &Op::Sweep).await.is_ok() {
-        SWEEP_AT.put(ctx, &at);
-    }
-}
-
-pub(crate) fn still_waiting(ctx: &QueryCtx) -> Result<Vec<u64>, Error> {
-    let queued = |id: &u64| check_row(ctx, *id).map_or(true, |row| row.state == State::Queued);
-    let unbooked = |id: &u64| !OFFERED.has(ctx, id);
-    Ok(WAITING
-        .all(ctx)?
-        .into_iter()
-        .filter(unbooked)
-        .filter(queued)
-        .collect())
-}
-
 pub(crate) async fn sweep(ctx: Ctx) -> Result<(), Error> {
-    settle(&ctx).await?;
-    room_changed(&ctx).await;
-    Ok(())
+    settle(&ctx).await
 }
 
 async fn settle(ctx: &Ctx) -> Result<(), Error> {
-    let mut freed = false;
     for (check, held) in PODS.all(ctx)? {
-        freed |= swept(ctx, check, &held).await;
-    }
-    if freed {
-        room_changed(ctx).await;
+        swept(ctx, check, &held).await;
     }
     Ok(())
 }
 
-async fn swept(ctx: &Ctx, check: u64, held: &PodRow) -> bool {
+async fn swept(ctx: &Ctx, check: u64, held: &PodRow) {
     let Ok(found) = check_row(ctx, check) else {
-        return false;
+        return;
     };
     if found.state != State::Running {
         stop(ctx, held).await;
         let_go(ctx, check);
-        return true;
+        return;
     }
     if held.run.is_none()
         && let Some((minutes, ran)) = overdue(ctx, check)
@@ -297,36 +198,29 @@ async fn swept(ctx: &Ctx, check: u64, held: &PodRow) -> bool {
         };
         let_go(ctx, check);
         report(ctx, check, ending).await;
-        return true;
+        return;
     }
     let newest = checks_of_commit(ctx, &found)
         .unwrap_or_default()
         .into_iter()
         .filter(|other| same_job(other, &found))
         .max_by_key(|other| other.attempt);
-    match newest.filter(|newest| newest.attempt > found.attempt) {
-        Some(newest) => {
-            retire_superseded_check(ctx, &found, held, &newest).await;
-            true
-        }
-        None => false,
+    if let Some(newest) = newest.filter(|newest| newest.attempt > found.attempt) {
+        retire_superseded_check(ctx, &found, held, &newest).await;
     }
 }
 
-async fn supersede_earlier_attempts(ctx: &Ctx, by: &CheckRow) -> bool {
+async fn supersede_earlier_attempts(ctx: &Ctx, by: &CheckRow) {
     let earlier: Vec<CheckRow> = checks_of_commit(ctx, by)
         .unwrap_or_default()
         .into_iter()
         .filter(|other| same_job(other, by) && other.attempt < by.attempt)
         .collect();
-    let mut retired = false;
     for check in earlier {
         if let Ok(Some(held)) = PODS.get(ctx, &check.id) {
             retire_superseded_check(ctx, &check, &held, by).await;
-            retired = true;
         }
     }
-    retired
 }
 
 async fn retire_superseded_check(ctx: &Ctx, check: &CheckRow, held: &PodRow, by: &CheckRow) {
@@ -351,37 +245,12 @@ fn same_job(one: &CheckRow, other: &CheckRow) -> bool {
 async fn finish(ctx: &Ctx, check: u64, ending: Ending) {
     let_go(ctx, check);
     report(ctx, check, ending).await;
-    room_changed(ctx).await;
 }
 
 fn let_go(ctx: &Ctx, check: u64) {
     PODS.remove(ctx, &check);
     STARTED.remove(ctx, &check);
     PROGRESS.remove(ctx, &check);
-}
-
-async fn room_changed(ctx: &Ctx) {
-    retry_waiting_next_block(ctx).await;
-}
-
-async fn retry_waiting_next_block(ctx: &Ctx) {
-    let Ok(waiting) = WAITING.all(ctx) else {
-        return;
-    };
-    let own = ctx.env().program.clone();
-    let (at, time) = (ctx.env().height + 1, ctx.env().time);
-    for check in waiting {
-        if OFFERED.has(ctx, &check) {
-            continue;
-        }
-        if ctx
-            .schedule(at, own.clone(), &Op::Run { check })
-            .await
-            .is_ok()
-        {
-            OFFERED.put(ctx, &check, &time);
-        }
-    }
 }
 
 async fn stop(ctx: &Ctx, held: &PodRow) {

@@ -161,11 +161,6 @@
               "Op__Sweep"
             ],
             [
-              5,
-              "SetConcurrent",
-              "Op__SetConcurrent"
-            ],
-            [
               6,
               "Register",
               "Op__Register"
@@ -221,21 +216,6 @@
             "named_fields": [
               [
                 "check",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__SetConcurrent",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "most",
                 "u64"
               ]
             ]
@@ -366,29 +346,11 @@
               "Query__Pods"
             ],
             [
-              2,
-              "Waiting",
-              "Query__Waiting"
-            ],
-            [
-              3,
-              "Concurrent",
-              "Query__Concurrent"
-            ],
-            [
               4,
               "Progress",
               "Query__Progress"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Query__Concurrent",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -431,14 +393,6 @@
       }
     ],
     [
-      "Query__Waiting",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Reply",
       {
         "enum": {
@@ -455,33 +409,11 @@
               "Reply__Pods"
             ],
             [
-              2,
-              "Waiting",
-              "Reply__Waiting"
-            ],
-            [
-              3,
-              "Concurrent",
-              "Reply__Concurrent"
-            ],
-            [
               4,
               "Progress",
               "Reply__Progress"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Reply__Concurrent",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
-          }
         }
       }
     ],
@@ -516,18 +448,6 @@
           "fields": {
             "unnamed_fields": [
               "Option<RunRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Waiting",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u64>"
             ]
           }
         }
@@ -588,19 +508,6 @@
       {
         "sequence": {
           "elements": "(u64, PodRow)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<u64>",
-      {
-        "sequence": {
-          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

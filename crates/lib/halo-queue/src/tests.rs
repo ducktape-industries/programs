@@ -30,6 +30,7 @@ enum Work {
     Claim { id: u64 },
     Withdraw { id: u64 },
     Hand { id: u64, node: Vec<u8> },
+    Requeue { id: u64, told: Vec<u8> },
 }
 
 struct Worker;
@@ -68,6 +69,7 @@ impl Awaiting for Worker {
             Work::Claim { id } => claim(&ctx, id, expiring).await.map(drop),
             Work::Withdraw { id } => withdraw(&ctx, id, "withdrawn".into()).await,
             Work::Hand { id, node } => hand(&ctx, id, node, b"handed".to_vec()).map(drop),
+            Work::Requeue { id, told } => requeue(&ctx, id, told).await,
         }
     }
 }
@@ -499,4 +501,40 @@ fn a_request_that_delivered_events_is_not_handed_on() {
         code::WRONG_STATE
     );
     assert_eq!(pending_ids(&chain), [1]);
+}
+
+#[test]
+fn a_node_puts_a_claimed_request_back_in_the_queue_telling_its_asker_and_a_claim_runs_it_again() {
+    let chain = chain();
+    let deliver = tag(&Ask::Heard(event(0, b"")));
+    let queue = Queue {
+        ask: b"work".to_vec(),
+        delivery: Delivery::Events { deliver },
+        wait: Some(3),
+        unclaimed: None,
+    };
+    let asker_key = Origin::Signed(OWNER_KEY.to_vec());
+    chain.submit(asker_key, ASKER, &Ask::Queue(queue)).unwrap();
+    chain.at(3, 0);
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    chain.at(4, 0);
+    work(&chain, NODE, &Work::Events(vec![event(0, b"alive")])).unwrap();
+    let told = Work::Requeue {
+        id: 1,
+        told: b"evicted".to_vec(),
+    };
+    let other = work(&chain, OTHER, &told).unwrap_err();
+    assert_eq!(other.code, code::UNAUTHORIZED);
+    work(&chain, NODE, &told).unwrap();
+    assert!(pending_ids(&chain).is_empty());
+    let heard: Vec<Vec<u8>> = asker(&chain).1.into_iter().map(|said| said.data).collect();
+    assert_eq!(heard, [b"alive".to_vec(), b"evicted".to_vec()]);
+    chain.at(20, 0);
+    assert!(asker(&chain).0.is_empty(), "the requeue cancelled the claim's expiry");
+    work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
+    assert_eq!(pending_ids(&chain), [1]);
+    chain.at(21, 0);
+    work(&chain, NODE, &Work::Events(vec![event(0, b"again")])).unwrap();
+    let heard = asker(&chain).1;
+    assert_eq!(heard.last().unwrap().data, b"again", "a restarted stream is heard from 0");
 }
