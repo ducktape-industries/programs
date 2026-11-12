@@ -429,6 +429,8 @@ struct PostInput {
     ask: Option<AskInput>,
     #[serde(default)]
     ends: bool,
+    #[serde(default)]
+    closes_asks: Vec<AskAt>,
 }
 
 #[derive(Deserialize)]
@@ -440,6 +442,7 @@ pub(crate) struct PostArgs {
     citations: Vec<chat::Citation>,
     ask: Option<chat::asking::Ask>,
     ends: bool,
+    closes_asks: Vec<AskAt>,
 }
 
 impl TryFrom<PostInput> for PostArgs {
@@ -458,8 +461,15 @@ impl TryFrom<PostInput> for PostArgs {
             citations: input.citations,
             ask,
             ends: input.ends,
+            closes_asks: input.closes_asks,
         })
     }
+}
+
+#[derive(Deserialize)]
+struct AskAt {
+    channel: String,
+    seq: u64,
 }
 
 /// How a post goes up.
@@ -685,6 +695,18 @@ fn delete(row: &MsgRow) -> Write {
     }
 }
 
+fn close_ask(ask: &AskAt) -> Write {
+    let op = chat::Op::CloseAsk {
+        channel_id: ask.channel.clone(),
+        seq: ask.seq,
+    };
+    Write {
+        target: chat::PROGRAM.into(),
+        payload: abi::encode(&op),
+        rollback: false,
+    }
+}
+
 // the message id a call's message stands under and the writes that make it say what placed says,
 // none when it already does
 fn placing(ctx: &ExecCtx, seat: &Seat, placed: &Placed) -> Result<(String, Vec<Write>), Error> {
@@ -734,7 +756,7 @@ pub(crate) struct Post;
 impl Tool for Post {
     const NAME: &'static str = "chat_post";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text. A post whose first line is mentions of people (`<@N>`, not agents) and then one line of question ending in ? goes up as an ask: chat lists it in their open asks until they reply in its thread. For a question with choices give ask (to, question, 2 to 4 options, default): the ask comes first and text, if any, follows it, and a reply that is an option's number or label picks it. Every post hands the turn on: it tags who answers next or gives an ask, or it sets ends to end the chain on purpose; a post with none of these is refused.";
+    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text. A post whose first line is mentions of people (`<@N>`, not agents) and then one line of question ending in ? goes up as an ask: chat lists it in their open asks until they reply in its thread. For a question with choices give ask (to, question, 2 to 4 options, default): the ask comes first and text, if any, follows it, and a reply that is an option's number or label picks it. An ask of yours answered somewhere other than its thread stays open for those it names until the post that records its answer gives it in closes_asks. Every post hands the turn on: it tags who answers next or gives an ask, or it sets ends to end the chain on purpose; a post with none of these is refused.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;
     type Args = PostArgs;
@@ -765,6 +787,19 @@ impl Tool for Post {
                     }
                 },
                 "ask": ask_schema(),
+                "closes_asks": {
+                    "type": "array",
+                    "description": "asks of yours answered somewhere other than their thread, whose answer this post records: each closes for everyone it names, so it leaves their open asks",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "channel": channel_schema(),
+                            "seq": { "type": "integer", "description": "the ask's seq" }
+                        },
+                        "required": ["channel", "seq"],
+                        "additionalProperties": false
+                    }
+                },
                 "ends": { "type": "boolean", "description": "true when this post tags no one on purpose and ends the chain; false if omitted, and then a post that tags no one and gives no ask is refused" },
             }),
             &["channel"],
@@ -783,7 +818,9 @@ impl Tool for Post {
             reply_to: args.reply_to,
             blocks,
         };
-        let (_, writes) = placing(ctx, seat, &placed)?;
+        let (_, posting) = placing(ctx, seat, &placed)?;
+        let closing = args.closes_asks.iter().map(close_ask);
+        let writes: Vec<Write> = closing.chain(posting).collect();
         match writes.is_empty() {
             true => Ok(Run::Done(json!({ "ok": true }))),
             false => Ok(Run::Write(writes)),

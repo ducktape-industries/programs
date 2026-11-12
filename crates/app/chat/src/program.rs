@@ -280,6 +280,9 @@ impl Program for Chat {
             Op::DismissAsk { channel_id, seq } => {
                 crate::open_asks::dismiss(ctx, ctx.sender_account()?, channel_id, seq)
             }
+            Op::CloseAsk { channel_id, seq } => {
+                crate::open_asks::close_for_everyone_asked(ctx, channel_id, seq)
+            }
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }

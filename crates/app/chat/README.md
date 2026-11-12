@@ -407,7 +407,7 @@ room details offer the reader's own choice, then a row for each active agent the
 ## Asks
 
 An ask is a question put to accounts (`chat::asking`): open, or with two to four options, one of them
-perhaps the default its asker goes on with. It is an ordinary message; the one op on asks is `DismissAsk`.
+perhaps the default its asker goes on with. It is an ordinary message; the ops on asks are `DismissAsk` and `CloseAsk`.
 An open ask names no options and draws no italic line; options with no bold label have no default. `asking::blocks` writes it in blocks every reader already shows: a first line that mentions whom
 it asks, the question in bold and `#ask`; one numbered line per option (`N. label`, then
 ` — detail` when it has one), the default's label alone in bold; and an italic line saying what goes
@@ -428,7 +428,10 @@ may post in, from when it is posted, or edited to name them, until they reply in
 anything but a notice or an ask back to its asker: one reply answers every ask of theirs in the
 thread. `DismissAsk { channel_id, seq }`, any account's for itself, closes one ask open for its
 sender without a reply: nothing is posted and `ANSWERS` notes nothing; a message chat does not
-hold is refused, and an ask not open for the sender is left as it is. An ask in a reply belongs to its root's thread. Reading it leaves it open; deleting it, or
+hold is refused, and an ask not open for the sender is left as it is. `CloseAsk { channel_id, seq }` is its asker's: it closes the ask for every account it names, as when
+its answer reached the asker somewhere other than its thread. Whoever may edit the message may send
+it (its author, or whom its access list names); nothing is posted, `ANSWERS` notes nothing, a message
+chat does not hold is refused, and an ask open for no one is left as it is. An ask in a reply belongs to its root's thread. Reading it leaves it open; deleting it, or
 editing them or `#ask` out of it, closes it. `Query::Asks { account, rows, page }` answers one
 `AskPlace { channel_id, thread, root, asks, since, rows }` per asking thread, the one waiting
 longest first, a page at a time read straight off `WAITING_SINCE`: `asks` the open asks put to

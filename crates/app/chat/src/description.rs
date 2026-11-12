@@ -155,6 +155,10 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             seq: at,
         } => ("Dismiss ask", channel_id, vec![seq(at)]),
+        Op::CloseAsk {
+            channel_id,
+            seq: at,
+        } => ("Close ask", channel_id, vec![seq(at)]),
         Op::SetMembership {
             channel_id,
             principal: who,

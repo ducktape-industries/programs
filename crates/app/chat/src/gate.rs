@@ -28,7 +28,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::FromPeer { channel_id, write } => crate::linked::needs(ctx, channel_id, write)?,
         Op::EditMessage {
             channel_id, seq, ..
-        } => vec![Need::write(message_key(channel_id, *seq))],
+        }
+        | Op::CloseAsk { channel_id, seq } => vec![Need::write(message_key(channel_id, *seq))],
         Op::DeleteMessage { channel_id, seq } => vec![Need::delete(message_key(channel_id, *seq))],
         Op::CreateChannel { .. }
         | Op::CreateChannelWithMeta { .. }

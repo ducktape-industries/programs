@@ -1634,6 +1634,11 @@
               64,
               "Pond",
               "Op__Pond"
+            ],
+            [
+              65,
+              "CloseAsk",
+              "Op__CloseAsk"
             ]
           ]
         }
@@ -1744,6 +1749,25 @@
               [
                 "notices",
                 "Option<Notices>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CloseAsk",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
               ]
             ]
           }

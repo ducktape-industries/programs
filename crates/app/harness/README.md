@@ -51,6 +51,11 @@ writes the blocks `chat::asking::blocks` writes, ahead of any `text`; an ask
 names a user and asks something after its first line goes up plain, and the call's
 acknowledgement says to put the question first; one that goes up as an ask says so.
 
+An ask the agent put that was answered somewhere other than its thread stays open until the agent
+records the answer: `chat_post`'s optional `closes_asks` (each `{channel, seq}`) sends one chat
+`CloseAsk` per ask ahead of the post, so each leaves the open asks of everyone it names. A close
+chat refuses (not the agent's ask, no such message) fails the call before anything is posted.
+
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
 write records its originating conversation and tool call. Once that call's model turn is

@@ -255,3 +255,55 @@ fn a_post_that_ends_the_chain_or_names_someone_goes_up() {
         assert!(posted(chain, thread, call).is_some(), "{call}");
     }
 }
+
+#[test]
+fn a_post_that_records_an_answer_given_elsewhere_closes_its_ask_for_everyone_it_names() {
+    let world = world();
+    let chain = &world.chain;
+    let text = format!("<@{}> Do we keep the redis cache?", world.bo);
+    let asked = json!({ "channel": "general", "text": text });
+    let thread = agent_posts(&world, &[("toolu_q", asked)], &["toolu_q"]);
+    let ask = posted(chain, thread, "toolu_q").expect("the ask went up");
+    assert_eq!(open_asks(chain, world.bo), vec![ask.seq]);
+    let recorded = json!({
+        "channel": "general",
+        "text": format!("<@{}> keeping redis, as you said in its job room", world.bo),
+        "closes_asks": [{ "channel": "general", "seq": ask.seq }]
+    });
+    let calls = json!([tool_use("toolu_c", "chat_post", recorded)]);
+    model_says(chain, calls, "tool_use");
+    chain.at(5, 0);
+    let_call_run(chain, "toolu_c");
+    let (said, failed) = result_of(chain, thread, "toolu_c");
+    assert!(!failed, "{said}");
+    assert!(posted(chain, thread, "toolu_c").is_some());
+    assert!(open_asks(chain, world.bo).is_empty());
+}
+
+#[test]
+fn a_post_closing_an_ask_another_put_is_refused_and_posts_nothing() {
+    let world = world();
+    let chain = &world.chain;
+    world.post(
+        BO,
+        "general",
+        "b1",
+        &format!("<@{}> **Ship it?** #ask", world.ada),
+    );
+    let by_id = chat::Query::MessageById {
+        message_id: "b1".into(),
+    };
+    let chat::Reply::Message(Some(bos)) = chain.query(chat::PROGRAM, &by_id).unwrap() else {
+        panic!()
+    };
+    let closing = json!({
+        "channel": "general",
+        "text": format!("<@{}> shipped", world.ada),
+        "closes_asks": [{ "channel": "general", "seq": bos.seq }]
+    });
+    let thread = agent_posts(&world, &[("toolu_x", closing)], &["toolu_x"]);
+    let (said, failed) = result_of(chain, thread, "toolu_x");
+    assert!(failed, "{said}");
+    assert!(posted(chain, thread, "toolu_x").is_none());
+    assert_eq!(open_asks(chain, world.ada), vec![bos.seq]);
+}

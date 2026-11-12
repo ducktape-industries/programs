@@ -205,3 +205,36 @@ fn a_message_is_its_authors_and_the_channels_owner_deletes_it() {
     .unwrap();
     run(&chain, CY, &edit(2)).unwrap();
 }
+
+#[test]
+fn an_ask_is_its_askers_to_close_for_everyone_unless_its_list_names_others() {
+    let chain = chain();
+    let ask = |id: &str| Op::PostMessage {
+        channel_id: "general".into(),
+        message_id: id.into(),
+        blocks: crate::parse_message("<@1> **Ship it?** #ask"),
+        thread: None,
+    };
+    run(&chain, BO, &ask("a1")).unwrap();
+    run(&chain, BO, &ask("a2")).unwrap();
+    let close = |seq| Op::CloseAsk {
+        channel_id: "general".into(),
+        seq,
+    };
+    let unauthorized = Err(code::UNAUTHORIZED.to_owned());
+    assert_eq!(run(&chain, CY, &close(1)), unauthorized);
+    assert_eq!(
+        run(&chain, ADA, &close(1)),
+        unauthorized,
+        "the one asked dismisses it for itself alone"
+    );
+    run(&chain, BO, &close(1)).unwrap();
+    list(
+        &chain,
+        BO,
+        message_key("general", 2),
+        Ownership::Listed(vec![Party::Account(3)]),
+    )
+    .unwrap();
+    run(&chain, CY, &close(2)).unwrap();
+}

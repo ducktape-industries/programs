@@ -1,6 +1,6 @@
 //! The asks still open for each account they are put to, in rooms the account may answer in: an ask
-//! is open for an addressee from when it names them until they dismiss it or reply in its thread
-//! with anything but an ask back to its asker; each thread is kept by its oldest open ask's time.
+//! is open for an addressee from when it names them until its asker closes it, they dismiss it or
+//! they reply in its thread with anything but an ask back to its asker, kept by oldest open ask.
 use ::program::{Error, ExecCtx, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
@@ -133,6 +133,16 @@ pub(crate) fn dismiss(
     }
     OPEN_ASKS.remove(ctx, &key);
     rewait(ctx, account, &key.1, root)
+}
+
+pub(crate) fn close_for_everyone_asked(
+    ctx: &ExecCtx,
+    channel_id: String,
+    seq: u64,
+) -> Result<(), Error> {
+    let ask = message(ctx, &channel_id, seq)?;
+    let root = ask.thread.unwrap_or(ask.seq);
+    forget(ctx, &ask, root, &put_to(&ask))
 }
 
 fn rewait(

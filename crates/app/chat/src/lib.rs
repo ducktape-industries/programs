@@ -416,6 +416,8 @@ pub enum Op {
     },
     #[tool_op(description = "Open the pond room of a link another network joined here over: pond@<link>, linked to pond@<their link> on that network, open to every poster, and post greeting there as crosspond, which carries it to the other network like any linked room's post. Only crosspond sends it, as its door's welcome once a Join is admitted, with the new link's handle appended (pond_welcome builds the welcome's op). A pond room opened already is left as it is.", example = examples::pond)]
     Pond { greeting: Vec<Block>, link: LinkId },
+    #[tool_op(description = "Close an ask you put for every account it names, as when its answer reached you somewhere other than its thread: the ask at seq in channel_id is no longer open for any of them, so Asks leaves it out; nothing is posted and Answered notes nothing. A message chat does not hold is refused; an ask open for no one is left as it is. Whoever may edit the message: its author, or whom its access list names.", example = examples::close_ask)]
+    CloseAsk { channel_id: String, seq: u64 },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1538,6 +1540,7 @@ fn op_variants_only_append() {
             "DismissAsk",
             "Delivered",
             "Pond",
+            "CloseAsk",
         ]
     );
 }
