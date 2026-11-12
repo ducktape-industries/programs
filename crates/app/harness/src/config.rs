@@ -42,8 +42,8 @@ pub struct PromptConfig {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolContinuation {
-    Async,
     #[default]
+    Async,
     Sync,
 }
 
@@ -250,8 +250,8 @@ impl PromptConfig {
 
     fn front(&self) -> String {
         let mut front = self.config.front(&self.pin);
-        if self.tool_continuation == ToolContinuation::Async {
-            front.push_str("tool_continuation = \"async\"\n");
+        if self.tool_continuation == ToolContinuation::Sync {
+            front.push_str("tool_continuation = \"sync\"\n");
         }
         if !self.also_posts_in.is_empty() {
             let rooms = self.also_posts_in.iter().cloned().map(toml::Value::String);
