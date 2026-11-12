@@ -332,7 +332,6 @@ fn who(by: &Principal) -> String {
     match by {
         Principal::Account(number) => format!("account {number}"),
         Principal::Root => "the chain".into(),
-        Principal::Foreign(_) => "a user of another network".into(),
     }
 }
 

@@ -205,7 +205,6 @@ fn entry_row(
             let meta = meta(frame.seq, frame_meta(frame), cx);
             let role = match who {
                 program::Principal::Root => "System",
-                program::Principal::Foreign(_) => "Another network",
                 _ => "User",
             };
             let head = said_by(name, role.into(), frame.time, theme, ladder);

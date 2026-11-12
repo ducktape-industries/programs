@@ -38,7 +38,6 @@ pub enum Actor {
     Key(Vec<u8>),
     Program(ProgramId),
     System,
-    Foreign(::program::Foreign),
 }
 
 #[derive(

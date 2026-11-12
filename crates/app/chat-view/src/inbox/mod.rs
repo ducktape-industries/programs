@@ -381,7 +381,6 @@ pub(crate) fn unnamed(peer: &Principal) -> String {
     match peer {
         Principal::Account(account) => words::account(*account),
         Principal::Root => "root".into(),
-        Principal::Foreign(_) => "a user of another network".into(),
     }
 }
 
@@ -406,7 +405,7 @@ impl Inbox {
 pub(crate) fn mention_token(principal: &Principal) -> String {
     match principal {
         Principal::Account(account) => format!("<@{account}>"),
-        Principal::Root | Principal::Foreign(_) => String::new(),
+        Principal::Root => String::new(),
     }
 }
 

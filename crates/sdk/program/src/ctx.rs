@@ -365,9 +365,6 @@ impl ExecCtx {
             Principal::Root => Err(crate::unauthorized(
                 "only an account does this, not the chain",
             )),
-            Principal::Foreign(_) => Err(crate::unauthorized(
-                "a user of another network acts here as its identity account",
-            )),
         }
     }
 

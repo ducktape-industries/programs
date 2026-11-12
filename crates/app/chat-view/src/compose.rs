@@ -505,7 +505,7 @@ impl Chat {
             chat::Principal::Account(counterpart) => {
                 Some(chat::Op::CreateDmChannel { counterpart, name })
             }
-            chat::Principal::Root | chat::Principal::Foreign(_) => None,
+            chat::Principal::Root => None,
         }
     }
 }

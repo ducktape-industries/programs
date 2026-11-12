@@ -304,7 +304,7 @@ fn answers(ctx: &QueryCtx, agent: &Agent, actor: &Principal) -> Result<bool, Err
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     let from = match actor {
         Principal::Account(from) => *from,
-        Principal::Root | Principal::Foreign(_) => return Ok(false),
+        Principal::Root => return Ok(false),
     };
     let asked = identity::Query::Hears {
         account: agent.number,
@@ -509,7 +509,6 @@ pub(crate) fn sender_words(ctx: &ExecCtx) -> String {
     match &ctx.env().sender {
         Some(Principal::Account(number)) => account_words(ctx, *number),
         Some(Principal::Root) | None => "the network".to_owned(),
-        Some(Principal::Foreign(_)) => "a user of another network".to_owned(),
     }
 }
 
@@ -521,14 +520,13 @@ fn name_of(ctx: &QueryCtx, actor: &Principal) -> String {
             _ => format!("account {number}"),
         },
         Principal::Root => "the network".to_owned(),
-        Principal::Foreign(_) => "a user of another network".to_owned(),
     }
 }
 
 fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
         Principal::Account(number) => account_words(ctx, *number),
-        Principal::Root | Principal::Foreign(_) => name_of(ctx, actor),
+        Principal::Root => name_of(ctx, actor),
     }
 }
 
@@ -828,9 +826,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let added = change.kind == Changed::Added;
     let actor = match &change.actor {
         Actor::Account(number) => Principal::Account(*number),
-        Actor::Key(_) | Actor::Program(_) | Actor::System | Actor::Foreign(_) => {
-            return Ok(Hearing::default());
-        }
+        Actor::Key(_) | Actor::Program(_) | Actor::System => return Ok(Hearing::default()),
     };
     let Some(why) = heard_as(&change.reason) else {
         return Ok(Hearing::default());

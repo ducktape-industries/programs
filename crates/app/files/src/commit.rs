@@ -225,7 +225,6 @@ fn moved_since(
     let by = match &row.author {
         Principal::Account(number) => format!("account {number}"),
         Principal::Root => "the network".to_owned(),
-        Principal::Foreign(_) => "a user of another network".to_owned(),
     };
     Ok(stale(format!(
         "{} changed since the base snapshot: snapshot {} (seq {}, by {by} at block {}, {:?}) changed {what}; read it at the head and retry",

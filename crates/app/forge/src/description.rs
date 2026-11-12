@@ -351,6 +351,5 @@ fn principal(principal: &Principal) -> Value {
     match principal {
         Principal::Account(number) => Value::Account(*number),
         Principal::Root => Value::text("system"),
-        Principal::Foreign(_) => Value::text("a user of another network"),
     }
 }

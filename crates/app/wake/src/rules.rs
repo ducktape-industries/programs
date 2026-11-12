@@ -494,7 +494,6 @@ fn who(by: Option<&Principal>) -> String {
     match by {
         Some(Principal::Account(number)) => format!("account {number}"),
         Some(Principal::Root) => "the network".to_owned(),
-        Some(Principal::Foreign(_)) => "a user of another network".to_owned(),
         None => "someone".to_owned(),
     }
 }

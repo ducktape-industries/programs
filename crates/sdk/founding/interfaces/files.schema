@@ -433,25 +433,6 @@
       }
     ],
     [
-      "Foreign",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "network",
-                "[u8; 32]"
-              ],
-              [
-                "account",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Hit",
       {
         "struct": {
@@ -1486,11 +1467,6 @@
               1,
               "Root",
               "Principal__Root"
-            ],
-            [
-              2,
-              "Foreign",
-              "Principal__Foreign"
             ]
           ]
         }
@@ -1503,18 +1479,6 @@
           "fields": {
             "unnamed_fields": [
               "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Principal__Foreign",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Foreign"
             ]
           }
         }

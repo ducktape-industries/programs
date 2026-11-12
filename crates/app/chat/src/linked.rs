@@ -364,7 +364,7 @@ impl Sending {
                 }
                 _ => unmarked(span),
             },
-            Some(Principal::Root | Principal::Foreign(_)) | None => span.clone(),
+            Some(Principal::Root) | None => span.clone(),
         }))
     }
 
@@ -593,7 +593,7 @@ pub(crate) fn reacted(
 fn sent_from(ctx: &QueryCtx, sender: &Principal, channel_id: &str) -> Result<LinkId, Error> {
     let afar = match sender {
         Principal::Account(number) => foreign_of(ctx, *number)?,
-        Principal::Root | Principal::Foreign(_) => None,
+        Principal::Root => None,
     };
     let Some((link, account)) = afar else {
         return Err(unauthorized(

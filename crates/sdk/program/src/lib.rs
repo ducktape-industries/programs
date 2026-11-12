@@ -31,7 +31,7 @@ pub use awaiting::{Awaiting, Ctx, all};
 pub use chain::{MAX_DEPTH, MockChain, OpenPreparation, OpenRead, Roster};
 pub use ctx::{ExecCtx, QueryCtx, Reply};
 pub use kernel::{
-    AccountNumber, Cause, EntryId, Env, Error, Foreign, FrameId, MessageId, NetworkId, Order, Origin,
+    AccountNumber, Cause, EntryId, Env, Error, FrameId, MessageId, NetworkId, Order, Origin,
     Outcome, Principal, ProgramId, Range, Roles, Ticket, access_checker, code,
 };
 #[cfg(not(target_arch = "wasm32"))]

@@ -433,7 +433,7 @@ fn change_resource(ctx: &QueryCtx, repo: &str, n: u64) -> Result<Resource, Error
     };
     let owner = match change.author {
         Principal::Account(number) => Some(Party::Account(number)),
-        Principal::Root | Principal::Foreign(_) => None,
+        Principal::Root => None,
     };
     Ok(Resource {
         owner,

@@ -92,7 +92,7 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
     };
     let owner = owner.and_then(|owner| match owner {
         Principal::Account(number) => Some(Party::Account(number)),
-        Principal::Root | Principal::Foreign(_) => None,
+        Principal::Root => None,
     });
     Ok(Resource {
         owner,

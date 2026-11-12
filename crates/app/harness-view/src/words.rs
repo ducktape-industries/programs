@@ -687,7 +687,6 @@ pub(crate) fn author(author: &harness::Principal, roster: Option<&Roster>) -> St
             roster.map_or_else(|| format!("account {number}"), |r| r.name(*number))
         }
         harness::Principal::Root => "the chain".to_owned(),
-        harness::Principal::Foreign(_) => "a user of another network".to_owned(),
     }
 }
 

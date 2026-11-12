@@ -101,25 +101,12 @@ impl KeyCodec for program::Principal {
                 number.encode_key(out);
             }
             program::Principal::Root => out.push(1),
-            program::Principal::Foreign(foreign) => {
-                out.push(2);
-                foreign.network.encode_key(out);
-                foreign.account.encode_key(out);
-            }
         }
     }
     fn decode_key(bytes: &mut &[u8]) -> Option<Self> {
         match take(bytes, 1)? {
             [0] => u64::decode_key(bytes).map(program::Principal::Account),
             [1] => Some(program::Principal::Root),
-            [2] => {
-                let network = <[u8; 32]>::decode_key(bytes)?;
-                let account = u64::decode_key(bytes)?;
-                Some(program::Principal::Foreign(program::Foreign {
-                    network,
-                    account,
-                }))
-            }
             _ => None,
         }
     }

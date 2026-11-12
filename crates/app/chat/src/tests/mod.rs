@@ -111,7 +111,7 @@ fn signer(who: &Principal) -> Origin {
     }
     match who {
         Principal::Account(number) => Origin::Signed(number.to_be_bytes().to_vec()),
-        Principal::Root | Principal::Foreign(_) => Origin::Root,
+        Principal::Root => Origin::Root,
     }
 }
 

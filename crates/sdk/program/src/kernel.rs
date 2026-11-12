@@ -71,29 +71,6 @@ pub type AccountNumber = abi::role::identity::AccountNumber;
 
 pub type NetworkId = abi::NetworkId;
 
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(deny_unknown_fields)
-)]
-pub struct Foreign {
-    pub network: NetworkId,
-    pub account: AccountNumber,
-}
-
 /// There is no default principal: "nobody" is `Option<Principal>::None`,
 /// never the most trusted variant.
 #[derive(
@@ -118,7 +95,6 @@ pub enum Principal {
     Account(AccountNumber),
     /// genesis and system-internal writes.
     Root,
-    Foreign(Foreign),
 }
 
 impl Principal {
@@ -126,7 +102,7 @@ impl Principal {
     pub fn account(&self) -> Option<AccountNumber> {
         match self {
             Principal::Account(account) => Some(*account),
-            Principal::Root | Principal::Foreign(_) => None,
+            Principal::Root => None,
         }
     }
 
@@ -154,12 +130,11 @@ impl From<abi::Principal> for Principal {
     }
 }
 
-impl Principal {
-    pub fn kernel(&self) -> Option<abi::Principal> {
-        match self {
-            Principal::Account(number) => Some(abi::Principal::Account(*number)),
-            Principal::Root => Some(abi::Principal::System),
-            Principal::Foreign(_) => None,
+impl From<Principal> for abi::Principal {
+    fn from(p: Principal) -> Self {
+        match p {
+            Principal::Account(number) => abi::Principal::Account(number),
+            Principal::Root => abi::Principal::System,
         }
     }
 }
@@ -313,7 +288,7 @@ impl From<Env> for abi::Env {
             time: e.time,
             me: e.program,
             origin: e.origin.into(),
-            sender: e.sender.as_ref().and_then(Principal::kernel),
+            sender: e.sender.map(Into::into),
             roles: e.roles,
             cause: e.cause.into(),
         }

@@ -171,7 +171,6 @@ pub(crate) fn report(
     let actor = match sender {
         Principal::Account(number) => Actor::Account(*number),
         Principal::Root => Actor::System,
-        Principal::Foreign(_) => return Ok(()),
     };
     let update = Update {
         object: Object {
