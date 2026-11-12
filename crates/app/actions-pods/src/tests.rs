@@ -646,7 +646,8 @@ fn an_offered_check_is_claimed_and_asks_compute_one_run_of_its_job() {
     assert_eq!(run.keep, kept_at());
     let body = node.body();
     assert_eq!(body["toolchain"], "toolchain");
-    let forged = json!({"path": "programs", "forge": {"repo": "programs", "commit": COMMIT}});
+    let forge = json!({"repo": "programs", "commit": COMMIT, "depth": 1});
+    let forged = json!({"path": "programs", "forge": forge});
     assert_eq!(body["inputs"][0], forged);
     let given =
         json!({"path": "/work/fixture-input", "files": {"path": "/shared/work/fixture-input"}});

@@ -54,7 +54,9 @@ check's commit at `$WORK/<repo>`, each job input, and each output of a job it ne
 `$WORK/needs/<job>/<path>` (`$NEEDS` names that folder), and a `label`, `check <id>
 <repo>/<workflow>/<job>`. The machine sets `$WORK`, `$OUT`, `$TMPDIR`, `$HOME` and `$CACHE`
 itself. A job's `cpu`, `memory` and `scratch` asks are not the machine's to honor: a run writes
-only its own folders.
+only its own folders. The repository is the check's commit alone (a forge input of `depth` 1:
+no history and no branch heads), so a job that compares with another commit fetches that commit
+itself, as `interfaces.toml` fetches dev's tip with `git fetch --depth=1 origin dev`.
 
 ## Where a check's log goes
 

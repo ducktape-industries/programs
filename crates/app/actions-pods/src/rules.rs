@@ -502,7 +502,7 @@ fn past_its_limit(ctx: &QueryCtx, check: &CheckRow, minutes: u64, ran: u64, tail
 fn run_body(check: &CheckRow, needed: Vec<Value>) -> Value {
     let mut inputs = vec![json!({
         "path": check.repo,
-        "forge": {"repo": check.repo, "commit": check.commit},
+        "forge": {"repo": check.repo, "commit": check.commit, "depth": 1},
     })];
     for input in &check.job.inputs {
         inputs.push(json!({"path": input.path, "files": {"path": input.files}}));
