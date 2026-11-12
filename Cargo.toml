@@ -73,6 +73,8 @@ fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "9bb9f81789a
 state = { git = "duck://duckpond-725bcad1/forge/core", rev = "9bb9f81789adfc9172635f5f4ba6388169bbd666" }
 node = { git = "duck://duckpond-725bcad1/forge/core", rev = "9bb9f81789adfc9172635f5f4ba6388169bbd666" }
 consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
+# ---- age files and their ASCII armor: chat-view's armored data (J-840)
+delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "e83b81ac412dbcc37d26b14457a2c24709e4f74c" }
 
 # ---- external
 commonware-codec = { version = "2026.9.0", default-features = false }

@@ -62,6 +62,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) code_cards: crate::code_cards::CodeCards,
     #[serde(skip)]
+    pub(crate) armor: crate::armored::Armoring,
+    #[serde(skip)]
     pub(crate) canvas_cards: crate::canvas_cards::CanvasCards,
     #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
@@ -376,6 +378,10 @@ impl Chat {
             return;
         }
         if self.adding.take().is_some() {
+            return;
+        }
+        if self.armor.ask.is_some() {
+            self.cancel_armor();
             return;
         }
         if std::mem::take(&mut self.folds.settings) {

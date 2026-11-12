@@ -589,3 +589,34 @@ pub(crate) fn joined(by: Option<&str>) -> String {
         None => "joined the channel".to_owned(),
     }
 }
+
+pub(crate) const ARMOR_FOR: &str = "Armor for…";
+pub(crate) const ARMOR_SEND: &str = "Armor and send";
+pub(crate) const ARMOR_WHAT: &str = "What to send";
+pub(crate) const ARMOR_WHAT_HINT: &str = "A key, a password, a note";
+pub(crate) const ARMOR_HOW: &str = "It's sealed with age to each person's device keys and yours. Only they open it; anyone can copy the armor.";
+pub(crate) const ARMOR_READING: &str = "Reading device keys…";
+pub(crate) const ARMOR_NO_ONE: &str = "No one else here can be picked.";
+pub(crate) const ARMOR_NO_KEY: &str = "No device key yet";
+pub(crate) const ARMOR_MISSING: &str = "Someone you picked has no device key now.";
+pub(crate) const ARMOR_OPEN: &str = "Open";
+pub(crate) const ARMOR_HIDE: &str = "Hide";
+pub(crate) const ARMOR_COPY: &str = "Copy armor";
+pub(crate) const ARMOR_COPY_TEXT: &str = "Copy";
+pub(crate) const ARMOR_COPIED: &str = "armor";
+pub(crate) const ARMOR_COPIED_TEXT: &str = "text";
+pub(crate) const ARMOR_ELSEWHERE: &str = "It isn't sealed to this device.";
+pub(crate) const ARMOR_UNREAD: &str = "This armor doesn't read as an age file.";
+pub(crate) const ARMOR_THEIRS: &str = "Only they can open it.";
+pub(crate) const ARMOR_YOU: &str = "you";
+
+pub(crate) fn armored_for(names: &str) -> String {
+    format!("Armored for {names}")
+}
+
+pub(crate) fn armor_devices(n: usize) -> String {
+    match n {
+        1 => "1 device".to_owned(),
+        n => format!("{n} devices"),
+    }
+}

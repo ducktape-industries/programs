@@ -364,7 +364,9 @@ fn body(
                 .into_any_element(),
         ],
         (Some(post), false) => vec![program_line(chat, message, post, cx, theme)],
-        (None, false) => match crate::ui::join::line(message, theme, ladder) {
+        (None, false) => match crate::ui::join::line(message, theme, ladder)
+            .or_else(|| crate::ui::armored::card(chat, message, cx, theme, ladder))
+        {
             Some(card) => vec![card],
             None => {
                 let pieces = rich::blocks(chat, message, pane, cx, theme, ladder);

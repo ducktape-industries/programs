@@ -16,6 +16,7 @@ mod activity;
 mod agents;
 mod answering;
 mod archived;
+mod armored;
 mod asks;
 mod attachments;
 mod bursts;

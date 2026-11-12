@@ -45,6 +45,7 @@ pub(crate) struct Seen {
     files: Vec<FileSeen>,
     answering: Vec<String>,
     ask: Option<Shown>,
+    armored: Option<crate::armored::Card>,
     working: Option<String>,
     current_find: bool,
     diagnostics: Option<String>,
@@ -128,6 +129,7 @@ impl Seen {
                 .collect(),
             answering: answering_under(chat, pane, seq),
             ask: chat.ask_shown(message),
+            armored: chat.armor_card(message),
             working: crate::activity::under(chat, pane, message),
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
@@ -755,6 +757,9 @@ fn blocks(
     }
     if let Some(line) = crate::ui::join::line(message, theme, &design::POINTER) {
         return vec![(false, line)];
+    }
+    if let Some(card) = crate::ui::armored::card(chat, message, cx, theme, &design::POINTER) {
+        return vec![(false, card)];
     }
     if message.blocks.is_empty() {
         let text = div()

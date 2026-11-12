@@ -294,7 +294,7 @@ fn said(refusal: Error) -> Option<String> {
     design::failure(&Err(refusal))
 }
 
-async fn random(host: &Host, n: usize) -> Result<Vec<u8>, Error> {
+pub(crate) async fn random(host: &Host, n: usize) -> Result<Vec<u8>, Error> {
     let drawn = host.ask::<HostRandom>(n as u32).await?;
     match drawn.len() == n {
         true => Ok(drawn),
@@ -313,7 +313,7 @@ async fn submit(host: &Host, op: Op) -> Result<(), Error> {
     }
 }
 
-async fn device(host: &Host) -> Result<Device, Error> {
+pub(crate) async fn device(host: &Host) -> Result<Device, Error> {
     if let Some(secret) = view::store::secret_get::<[u8; 32]>(host, DEVICE_SECRET).await? {
         return Ok(Device::of(secret));
     }

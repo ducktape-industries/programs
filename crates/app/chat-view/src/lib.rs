@@ -19,6 +19,8 @@ mod actions;
 mod activity;
 mod answered;
 #[cfg(not(feature = "notifier"))]
+mod armored;
+#[cfg(not(feature = "notifier"))]
 mod asks;
 #[cfg(not(feature = "notifier"))]
 mod attach;

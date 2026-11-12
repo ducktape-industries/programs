@@ -32,6 +32,7 @@ fn lowered_in(draft: &Draft, choices: &[MentionChoice], pane: Place) -> (wire::N
             None,
             true,
             false,
+            false,
             choices,
             Some(pane),
             view::design::ROOT as f32,

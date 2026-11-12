@@ -40,6 +40,7 @@ pub(super) fn band(
     let target = editing.unwrap_or(post);
     let key = target.key();
     let above = crate::ui::join::above(chat, &target, cx, theme, ladder);
+    let armors = chat.armors(&target);
     let offers_channel = matches!(
         &target,
         Target::Post {
@@ -87,7 +88,29 @@ pub(super) fn band(
         true => None,
         false => {
             let click = press(editable, "attach".into(), &editor_id, &handle, cx);
-            Some(attach_button(&key, click, theme, ladder))
+            let attach = tool_button(
+                &key,
+                "attach",
+                "paperclip",
+                words::ATTACH,
+                click,
+                theme,
+                ladder,
+            );
+            let armor = armors.then(|| {
+                let click = press(editable, "armor".into(), &editor_id, &handle, cx);
+                tool_button(
+                    &key,
+                    "armor",
+                    "lock",
+                    words::ARMOR_FOR,
+                    click,
+                    theme,
+                    ladder,
+                )
+            });
+            let tools = div().flex().items_center().child(attach).children(armor);
+            Some(tools.into_any_element())
         }
     };
     let chips = chips(draft, &key, editable, &handle, cx, ladder);
@@ -412,12 +435,20 @@ fn field_row(
         .child(card)
 }
 
-fn attach_button(key: &str, click: Option<Click>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn tool_button(
+    key: &str,
+    tag: &str,
+    glyph: &str,
+    label: &'static str,
+    click: Option<Click>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let enabled = click.is_some();
     let click: Click = click.unwrap_or_else(|| Box::new(|_, _, _| {}));
-    let glyph = design::icon("paperclip", ladder.icon);
-    let id = ElementId::Name(format!("{key}/attach").into());
-    design::icon_button(id, glyph, words::ATTACH, ladder, theme, click)
+    let glyph = design::icon(glyph, ladder.icon);
+    let id = ElementId::Name(format!("{key}/{tag}").into());
+    design::icon_button(id, glyph, label, ladder, theme, click)
         .enabled(enabled)
         .into_any_element()
 }
