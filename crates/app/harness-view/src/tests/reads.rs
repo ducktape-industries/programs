@@ -281,3 +281,19 @@ fn transcript_queries_do_not_wait_for_service_metadata() {
             .any(|q| matches!(q, harness::Query::Partial { thread: 7 }))
     );
 }
+
+#[test]
+fn the_list_and_a_conversation_take_serving_from_harness_and_ask_model_nothing() {
+    let net = Net {
+        serving: Vec::new(),
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    open_thread(&mut cx);
+    let asked = cx.host().requests::<Query<model::Model>>();
+    let ready = asked
+        .iter()
+        .filter(|query| matches!(query, model::Query::Ready { .. }));
+    assert_eq!(ready.count(), 0, "{asked:?}");
+    assert!(cx.has_text("No node"), "{:?}", cx.texts());
+}

@@ -103,3 +103,14 @@ fn an_agent_is_stuck_only_while_harness_lists_one_of_its_conversations_in_final_
     assert!(!cx.has_text("Stuck"), "{:?}", cx.texts());
     assert!(cx.has_text("Working"), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_stuck_agents_row_says_where_and_why() {
+    let net = Net {
+        failing: vec![failing(7, 2)],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let row = "stuck in #general · invalid_request_error: prompt is too long";
+    assert!(cx.has_text(row), "{row}: {:?}", cx.texts());
+}

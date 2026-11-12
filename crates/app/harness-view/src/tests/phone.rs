@@ -49,7 +49,7 @@ fn the_root_lists_the_agents_with_their_state_then_what_else_the_view_holds() {
         "My agents",
         "Scout",
         "Working",
-        "in #general · waiting for the model",
+        &format!("in #general · waiting for the model {}", since()),
         "5m",
         "Other agents",
         "Atlas",
@@ -93,7 +93,7 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
     tap(&mut cx, &["agent-12", "agent-tab-conversations"]);
     for text in [
         "account 12 · managed by Eddy",
-        "In #general · waiting for the model",
+        &format!("In #general · waiting for the model {}", since()),
         "claude-sonnet-5-5 · 2 tools",
         "Send a DM",
         "Conversations",

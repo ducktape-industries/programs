@@ -91,11 +91,8 @@ fn a_conversation_reads_by_its_number_and_its_room_by_the_name_chat_gives_it() {
     net.threads[0].place = format!("chat/{ROOM}");
     net.threads[0].title = format!("chat channel {ROOM}");
     let (mut cx, _) = seated(net, EDDY);
-    assert!(
-        cx.has_text("in #payments · waiting for the model"),
-        "{:?}",
-        cx.texts()
-    );
+    let sentence = format!("in #payments · waiting for the model {}", since());
+    assert!(cx.has_text(&sentence), "{sentence}: {:?}", cx.texts());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
@@ -209,7 +206,7 @@ fn the_agents_topic_shows_beside_its_conversation_and_never_in_place_of_its_name
     };
     let quoted = format!("“{TOPIC}”");
     let (mut cx, _) = seated(net, EDDY);
-    let sentence = format!("in #general · waiting for the model · {quoted}");
+    let sentence = format!("in #general · waiting for the model {} · {quoted}", since());
     assert!(cx.has_text(&sentence), "{sentence}: {:?}", cx.texts());
     cx.simulate_click("agent-12");
     cx.run_until_parked();

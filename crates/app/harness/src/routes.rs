@@ -12,7 +12,9 @@ use crate::state::{
     ANSWERED, ASKED, PASSED, PICKS, PREFERRED, PROVIDER_ROUTES, Pick, ROUTES, THREADS,
 };
 use crate::turns::serves;
-use crate::{AccountNumber, Answerer, Asking, PlacedTurn, Route, Routed, ThreadRow, Wire};
+use crate::{
+    AccountNumber, Answerer, Asking, PlacedTurn, Route, RouteService, Routed, ThreadRow, Wire,
+};
 
 pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Option<Route>, Error> {
     ROUTES.get(ctx, &thread)
@@ -93,6 +95,14 @@ pub(crate) fn placed(
         items: turns,
         next: rows.next,
     })
+}
+
+pub(crate) fn ready_over(ctx: &QueryCtx, route: &[RouteService]) -> Result<u64, Error> {
+    let mut ready = 0;
+    for entry in route {
+        ready += crate::turns::ready(ctx, &entry.service)?;
+    }
+    Ok(ready)
 }
 
 pub(crate) fn pick(

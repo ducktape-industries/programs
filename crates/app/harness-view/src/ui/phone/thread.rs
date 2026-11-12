@@ -74,9 +74,8 @@ fn thread(
 ) -> AnyElement {
     let details = crate::ui::opened(view, "thread-details", false);
     let roster = view.roster.ready();
-    let stopped = shown
-        .reach()
-        .and_then(|_| no_node_words(shown.serving.unwrap_or_default()));
+    let serving = crate::words::serving_of(view, shown.thread.agent);
+    let stopped = shown.reach().and(serving).and_then(no_node_words);
     let problem = shown
         .setup
         .as_ref()
@@ -127,7 +126,7 @@ fn thread(
         .flex()
         .flex_col()
         .children(topic)
-        .child(strip(shown, theme, ladder))
+        .child(strip(shown, serving, theme, ladder))
         .child(crate::ui::fold(
             "thread-details".into(),
             details,
@@ -154,11 +153,16 @@ fn thread(
         .into_any_element()
 }
 
-fn strip(shown: &Transcript, theme: &Theme, ladder: &Ladder) -> impl IntoElement + use<> {
+fn strip(
+    shown: &Transcript,
+    serving: Option<usize>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
     let row = &shown.thread;
     let window = shown.reach().and_then(|reached| reached.window.tokens());
     let threshold = shown.threshold();
-    let status = status(shown);
+    let status = status(shown, serving);
     let failing = !row.closed && shown.failing.is_some();
     let badge = match status.state {
         Some(state) => state_badge("thread-state", state, theme, ladder),

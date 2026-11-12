@@ -1,13 +1,13 @@
 //! `Cards`: every agent harness runs or keeps conversations for as a list of agents draws it, in one read: its setup without
 //! its system prompt, its conversations counted, its newest and each open one asking with their
-//! topics, and how many member nodes serve its model's service.
+//! topics, and the ready accounts model holds over the services its turns are routed to.
 use ::program::{Error, QueryCtx, not_found, unexpected_reply};
 use abi::role::identity::{self, AccountNumber};
 use store::{PageRequest, PageResponse};
 
 use crate::agents::{card, harnessed};
 use crate::queries::{threads, topic};
-use crate::{AgentCard, Asking, Spoken, ThreadRow};
+use crate::{AgentCard, Asking, Configured, Spoken, ThreadRow};
 
 // A page of the agents, in account order: the cursor is the last agent's number.
 pub(crate) fn cards(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<AgentCard>, Error> {
@@ -66,9 +66,15 @@ fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error>
         .filter(|row| !row.closed && row.asking != Asking::Idle)
         .map(spoken)
         .collect::<Result<Vec<_>, _>>()?;
-    let serving = match setup.configured.reached() {
-        Some(reached) => Some(crate::turns::ready(ctx, reached.service)?),
-        None => None,
+    let serving = match &setup.configured {
+        Configured::Routed {
+            provider, route, ..
+        } => {
+            let route =
+                crate::providers::reached_by(ctx, setup.manager, provider, route.clone())?;
+            Some(crate::routes::ready_over(ctx, &route)?)
+        }
+        _ => None,
     };
     Ok(AgentCard {
         open,

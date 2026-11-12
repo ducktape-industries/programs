@@ -162,7 +162,7 @@ fn detail(
         .children(setup.configured.reached().and_then(|reached| {
             no_node(
                 "agent-no-node",
-                reached.service,
+                &crate::words::route_services(reached),
                 card.and_then(|card| card.serving).unwrap_or_default(),
                 theme,
             )

@@ -429,7 +429,6 @@ pub struct Reached<'a> {
     pub name: &'a str,
     pub provider: &'a str,
     pub route: &'a [RouteService],
-    pub service: &'a str,
     pub window: Window,
 }
 
@@ -443,10 +442,6 @@ pub struct AgentSetup {
     pub current: Option<u64>,
 }
 
-// An agent as a list of agents draws it (`Query::Cards`): its setup with the system prompt left
-// out, its conversations counted, when one last moved, its newest and each open one asking, and
-// how many of its model's service's accounts model holds ready (`None` while its configuration
-// names no model).
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct AgentCard {
     pub setup: AgentSetup,
@@ -549,7 +544,6 @@ impl Configured {
             name: &config.model,
             provider,
             route,
-            service: &route.first()?.service,
             window: *window,
         })
     }
@@ -1374,7 +1368,7 @@ pub enum Query {
     AgentTools { agent: AccountNumber },
     // every agent harness runs, as a list of agents draws each, in one read
     #[ask(Reply::Cards(PageResponse<AgentCard>))]
-    #[tool_query(description = "Every agent harness runs, as a list of agents draws each: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many member nodes serve its model's service.", example = examples::cards)]
+    #[tool_query(description = "Every agent harness runs, as a list of agents draws each: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready over the services its turns are routed to.", example = examples::cards)]
     Cards { page: PageRequest },
     #[ask(Reply::ProviderRoute(Option<ProviderRouteRow>))]
     #[reads(state::PROVIDER_ROUTES)]

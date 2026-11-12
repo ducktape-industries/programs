@@ -199,7 +199,7 @@ fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
                 .map(|(_, topic)| topic.clone()),
         };
         let open = rows.iter().filter(|thread| !thread.closed).count() as u64;
-        let service = setup.configured.reached().map(|reached| reached.service);
+        let route = setup.configured.reached().map(|reached| reached.route);
         Some(harness::AgentCard {
             setup: card(setup.clone()),
             open,
@@ -215,9 +215,12 @@ fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
                 .filter(|thread| !thread.closed && thread.asking != Asking::Idle)
                 .map(spoken)
                 .collect(),
-            serving: service.map(|service| {
-                let served = net.serving.iter().find(|(name, _)| name == service);
-                served.map_or(0, |(_, count)| *count as u64)
+            serving: route.map(|route| {
+                let ready = |entry: &RouteService| {
+                    let served = net.serving.iter().find(|(name, _)| *name == entry.service);
+                    served.map_or(0, |(_, count)| *count as u64)
+                };
+                route.iter().map(ready).sum()
             }),
         })
     });
@@ -252,6 +255,10 @@ fn thread(id: u64, agent: u64, manager: u64, place: &str) -> ThreadRow {
 }
 
 const LAST_TIME: u64 = 1_760_000_003_000;
+
+fn since() -> String {
+    format!("since {}", design::clock(LAST_TIME))
+}
 
 /// The newest block's time: five minutes after the threads last moved.
 const NOW: u64 = LAST_TIME + 300_000;
@@ -816,7 +823,14 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     facts: net.facts.clone(),
                 })
             }
-            harness::Query::Waits { .. } => harness::Reply::Waits(page(Vec::new())),
+            harness::Query::Waits { agent, .. } => harness::Reply::Waits(page(
+                net.armed
+                    .iter()
+                    .filter(|row| row.agent == agent)
+                    .filter(|row| row.ended.is_none())
+                    .cloned()
+                    .collect(),
+            )),
             harness::Query::Armed { thread, .. } => harness::Reply::Waits(page(
                 net.armed
                     .iter()
@@ -1108,7 +1122,7 @@ fn the_list_shows_each_agent_with_its_state() {
         "Eddy",
         "(you)",
         "Working",
-        "in #general · waiting for the model",
+        &format!("in #general · waiting for the model {}", since()),
         "1 open · 1 closed",
         // the newest block came five minutes after the threads last moved
         "5m ago",

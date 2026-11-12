@@ -90,58 +90,93 @@ pub(crate) fn place_label(agent: u64, place: &str, roster: Option<&Roster>) -> S
 }
 
 pub(crate) fn agent_sentence(card: &Card, roster: &Roster) -> String {
-    let state = agent_state(card);
-    let busiest = busiest(card).map(|said| &said.thread);
-    let model = card.setup.configured.reached();
-    match (state, busiest, model) {
-        (State::Unconfigured, _, _) => card
-            .setup
-            .configured
-            .problem(&card.setup.path)
-            .unwrap_or_default(),
-        (State::NoNode, _, Some(model)) => {
-            format!("No node holds a ready {} account", model.service)
-        }
-        (State::NoNode, _, None) => "No node holds a ready account of its model".to_owned(),
-        (_, Some(thread), _) => format!(
-            "in {} · {}",
-            conversation_place(thread, roster),
-            asking_lower(thread.asking)
-        ),
-        (_, None, _) => match card.newest.as_ref().map(|said| &said.thread) {
-            Some(newest) => format!("last in {}", conversation_place(newest, roster)),
-            None => "no conversation yet".to_owned(),
-        },
-    }
-}
-
-// the conversation an agent is busiest in: one failing, else one working, the newest first
-fn busiest(card: &Card) -> Option<&Spoken> {
-    let open = card.asking.iter().filter(|said| !said.thread.closed);
-    open.clone()
-        .find(|said| card.failing.contains(&said.thread.id))
-        .or_else(|| {
-            open.clone()
-                .find(|said| thread_state(&said.thread) == State::Working)
-        })
-}
-
-// the conversation its sentence names: the busiest, else the newest
-fn spoken_of(card: &Card) -> Option<&Spoken> {
-    busiest(card).or(card.newest.as_ref())
+    sentence(card, roster, false)
 }
 
 pub(crate) fn agent_sentence_topic(card: &Card, roster: &Roster) -> String {
-    let sentence = agent_sentence(card, roster);
-    let names = matches!(
-        agent_state(card),
-        State::Idle | State::Working | State::Stuck
-    );
-    let topic = spoken_of(card).and_then(|said| said.topic.as_ref());
-    match (topic, names) {
-        (Some(topic), true) => format!("{sentence} · {}", quoted(topic)),
-        _ => sentence,
+    sentence(card, roster, true)
+}
+
+fn sentence(card: &Card, roster: &Roster, with_topic: bool) -> String {
+    let configured = &card.setup.configured;
+    let (doing, reason) = match (agent_state(card), configured.reached()) {
+        (State::Unconfigured, _) => {
+            return configured.problem(&card.setup.path).unwrap_or_default();
+        }
+        (State::NoNode, Some(model)) => {
+            return format!("No node holds a ready {} account", route_services(model));
+        }
+        (State::NoNode, None) => return "No node holds a ready account of its model".to_owned(),
+        (State::Stuck, _) => match card.failing.first() {
+            Some(failing) => (
+                stuck_words(failing, roster),
+                Some(failing.error.text.clone()),
+            ),
+            None => (doing_words(card, roster), None),
+        },
+        (State::Working | State::Idle, _) => (doing_words(card, roster), None),
+    };
+    let topic = spoken_of(card)
+        .and_then(|said| said.topic.as_deref())
+        .filter(|_| with_topic)
+        .map(quoted);
+    let parts = [Some(doing), topic, waits_words(card), reason];
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    parts.join(" · ")
+}
+
+fn doing_words(card: &Card, roster: &Roster) -> String {
+    if let Some(said) = busiest(card) {
+        let thread = &said.thread;
+        return format!(
+            "in {} · {} since {}",
+            conversation_place(thread, roster),
+            asking_lower(thread.asking),
+            design::clock(thread.last_time)
+        );
     }
+    match card.newest.as_ref() {
+        Some(newest) => format!("last in {}", conversation_place(&newest.thread, roster)),
+        None => "no conversation yet".to_owned(),
+    }
+}
+
+fn stuck_words(failing: &crate::stats::Failing, roster: &Roster) -> String {
+    match &failing.channel {
+        Some(channel) => {
+            let place = format!("chat/{channel}");
+            let label = place_label(failing.agent, &place, Some(roster));
+            format!("stuck in {label}")
+        }
+        None => format!("stuck in conversation {}", failing.error.thread),
+    }
+}
+
+fn busiest(card: &Card) -> Option<&Spoken> {
+    let mut open = card.asking.iter().filter(|said| !said.thread.closed);
+    open.find(|said| thread_state(&said.thread) == State::Working)
+}
+
+fn spoken_of(card: &Card) -> Option<&Spoken> {
+    let Some(failing) = card.failing.first() else {
+        return busiest(card).or(card.newest.as_ref());
+    };
+    let mut spoken = card.asking.iter().chain(card.newest.as_ref());
+    spoken.find(|said| said.thread.id == failing.error.thread)
+}
+
+fn waits_words(card: &Card) -> Option<String> {
+    let newest = card.armed.last()?;
+    let what = wait_for_words(&newest.event);
+    Some(match card.armed.len() {
+        1 => format!("waits for {what}"),
+        more => format!("waits for {what} and {} more", more - 1),
+    })
+}
+
+pub(crate) fn route_services(reached: harness::Reached<'_>) -> String {
+    let services = reached.route.iter().map(|entry| entry.service.as_str());
+    services.collect::<Vec<_>>().join(" or ")
 }
 
 pub(crate) fn quoted(topic: &str) -> String {
@@ -548,19 +583,24 @@ pub(crate) struct Status {
     pub caption: String,
 }
 
-pub(crate) fn conversation_state(shown: &Transcript) -> State {
+pub(crate) fn conversation_state(shown: &Transcript, serving: Option<usize>) -> State {
     let asks_a_model = shown
         .setup
         .as_ref()
         .is_none_or(|setup| runs_here(&setup.configured));
-    match (asks_a_model, shown.serving) {
-        (true, None) => State::Unconfigured,
-        (true, Some(0)) => State::NoNode,
+    let routed = shown.reach().is_some();
+    match (asks_a_model, routed, serving) {
+        (true, false, _) => State::Unconfigured,
+        (true, true, Some(0)) => State::NoNode,
         _ => thread_state(&shown.thread),
     }
 }
 
-pub(crate) fn status(shown: &Transcript) -> Status {
+pub(crate) fn serving_of(view: &Agents, agent: u64) -> Option<usize> {
+    view.roster.ready()?.card(agent)?.serving
+}
+
+pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {
     let row = &shown.thread;
     let frames = design::plural(row.frames, "frame", "frames");
     let turns = shown
@@ -580,7 +620,7 @@ pub(crate) fn status(shown: &Transcript) -> Status {
             ),
         };
     }
-    let state = conversation_state(shown);
+    let state = conversation_state(shown, serving);
     let (words, caption) = match thread_state(row) {
         State::Working => (
             match row.held {
@@ -813,23 +853,23 @@ pub(crate) fn armed_words(shown: &Transcript) -> Option<String> {
         .armed
         .iter()
         .map(|row| {
-            let what = match &row.event {
-                harness::WaitFor::Height { height } => {
-                    format!("block {}", design::grouped(*height))
-                }
-                harness::WaitFor::Pod { name } => format!("pod {name} to end"),
-                harness::WaitFor::Message { channel, .. } => {
-                    format!("a message in chat channel {channel}")
-                }
-                harness::WaitFor::Change { repo, n } => format!("change {n} in {repo}"),
-                harness::WaitFor::Ref { repo, reference } => format!("{reference} in {repo}"),
-                harness::WaitFor::File { path } => format!("{path} in files"),
-                harness::WaitFor::Settled { repo, n, .. } => format!("change {n} in {repo}"),
-            };
+            let what = wait_for_words(&row.event);
             format!("{what} (since block {})", design::grouped(row.made))
         })
         .collect();
     Some(format!("Waits for {}", each.join(" · ")))
+}
+
+fn wait_for_words(event: &harness::WaitFor) -> String {
+    match event {
+        harness::WaitFor::Height { height } => format!("block {}", design::grouped(*height)),
+        harness::WaitFor::Pod { name } => format!("pod {name} to end"),
+        harness::WaitFor::Message { channel, .. } => format!("a message in chat channel {channel}"),
+        harness::WaitFor::Change { repo, n } => format!("change {n} in {repo}"),
+        harness::WaitFor::Ref { repo, reference } => format!("{reference} in {repo}"),
+        harness::WaitFor::File { path } => format!("{path} in files"),
+        harness::WaitFor::Settled { repo, n, .. } => format!("change {n} in {repo}"),
+    }
 }
 
 pub(crate) fn compacts_words(threshold: Option<u64>) -> String {

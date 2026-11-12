@@ -74,3 +74,25 @@ fn a_phone_says_what_its_agent_waits_for() {
     assert!(cx.has_text(WAITS), "{:?}", cx.texts());
     assert!(cx.find("thread-armed").is_some());
 }
+
+#[test]
+fn an_agents_row_says_what_it_waits_for_and_follows_a_new_wait() {
+    let net = Net {
+        armed: vec![waiting(1, 9002, pod())],
+        ..Net::default()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    let working = format!("in #general · waiting for the model {}", since());
+    let row = format!("{working} · waits for pod duckpond-7 to end");
+    assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
+    let height = harness::WaitFor::Height { height: 12_000 };
+    shared.borrow_mut().armed.push(waiting(2, 9003, height));
+    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    changes.send(Some(Change {
+        height: 12,
+        keys: vec![Written::Armed(7).key()],
+    }));
+    cx.run_until_parked();
+    let both = format!("{working} · waits for block 12,000 and 1 more");
+    assert!(cx.has_text(&both), "{both}: {:?}", cx.texts());
+}

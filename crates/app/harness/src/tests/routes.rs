@@ -317,6 +317,63 @@ fn an_open_service_down_beside_a_kept_one_waits_as_unserved_not_kept() {
     assert!(retried, "{told:?}");
 }
 
+fn card_serving(chain: &MockChain, agent: AccountNumber) -> Option<u64> {
+    let asked = Query::Cards {
+        page: PageRequest::every(),
+    };
+    let Reply::Cards(cards) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness lists its agents")
+    };
+    let card = cards.items.into_iter().find(|card| card.setup.agent == agent);
+    card.and_then(|card| card.serving)
+}
+
+#[test]
+fn a_card_counts_the_ready_accounts_a_call_could_pick_over_the_whole_route() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relay_served(chain);
+    routed(
+        chain,
+        "shared",
+        &[("down", Wire::Harness), (BO_RELAY, Wire::Harness)],
+    )
+    .unwrap();
+    provided(chain, "shared");
+    assert_eq!(
+        card_serving(chain, world.agent),
+        Some(1),
+        "the ready account behind an empty first service is counted"
+    );
+}
+
+#[test]
+fn a_route_kept_from_the_agent_counts_its_ready_account_and_says_why_in_final_errors() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relays(chain);
+    managed(chain, BO, BO_RELAY, true).unwrap();
+    assert_eq!(
+        card_serving(chain, world.agent),
+        Some(1),
+        "a node still holds the kept service's account"
+    );
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    let asked = Query::FinalErrors {
+        agent: world.agent,
+        page: PageRequest::every(),
+    };
+    let Reply::FinalErrors(errors) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness lists the agent's final errors")
+    };
+    let kept = errors
+        .items
+        .iter()
+        .any(|error| error.thread == thread && error.text.contains("serves only the agents its owner"));
+    assert!(kept, "why no call is asked is the conversation's final error: {errors:?}");
+}
+
 fn shared(
     chain: &MockChain,
     key: &[u8],

@@ -158,6 +158,7 @@ fn thread(
                 }),
         );
     let reached = shown.reach();
+    let serving = crate::words::serving_of(view, shown.thread.agent);
     div()
         .flex_1()
         .min_h(px(0.))
@@ -167,11 +168,11 @@ fn thread(
         .child(head)
         .children(closing(view, shown, cx, theme, ladder))
         .child(strip(view, shown, cx, theme, ladder))
-        .children(reached.and_then(|reached| {
+        .children(reached.zip(serving).and_then(|(reached, serving)| {
             no_node(
                 "thread-no-node",
-                reached.service,
-                shown.serving.unwrap_or_default(),
+                &crate::words::route_services(reached),
+                serving,
                 theme,
             )
         }))
@@ -196,7 +197,7 @@ fn strip(
     let row = &shown.thread;
     let window = shown.reach().and_then(|reached| reached.window.tokens());
     let threshold = shown.threshold();
-    let status = status(shown);
+    let status = status(shown, crate::words::serving_of(view, row.agent));
     let failing = !row.closed && shown.failing.is_some();
     let wait = waiting_words(shown);
     let lost = wait.as_ref().is_some_and(|(_, lost)| *lost);

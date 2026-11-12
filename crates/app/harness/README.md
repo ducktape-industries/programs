@@ -256,6 +256,10 @@ service, the call is asked again at the next block and goes to it, never waiting
 room; else it waits for the reported reset, and an answer on any service of the route, for its
 provider, pulls a waiting conversation in at the next block. No service from front matter or a
 kept model pins a call.
+An agent's card (`Cards`) counts as `serving` the ready accounts model holds over every service
+its calls are routed to, in the order `pick` tries them: its manager's preferred ones, then the
+route. 0 means no node holds an account for it. A service kept from the agent still counts, since
+its nodes hold accounts. Why a call found none it may use is its conversation's `FinalErrors`.
 `Query::Placed { page }` lists the calls asked now, each with its conversation, agent, place,
 service and account (none until an answer names it).
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume

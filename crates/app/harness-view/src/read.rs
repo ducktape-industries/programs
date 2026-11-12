@@ -15,6 +15,8 @@ use policy_view::link;
 use program::Writers;
 use view::prelude::*;
 
+use crate::stats::Failing;
+
 pub(crate) fn page(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest {
         after,
@@ -47,9 +49,9 @@ pub(crate) struct Card {
     pub newest: Option<Spoken>,
     // each open conversation asking, newest first
     pub asking: Vec<Spoken>,
-    pub failing: Vec<u64>,
-    // ready accounts of its model's service, once its configuration names a model
+    pub failing: Vec<Failing>,
     pub serving: Option<usize>,
+    pub armed: Vec<WaitRow>,
     // "suspended" or "revoked", for an agent that is
     pub note: Option<&'static str>,
 }
@@ -138,6 +140,8 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
         .query_all(|after| harness::ask::Cards { page: page(after) })
         .await?;
     let failing = crate::stats::failing_now(&host, &rooms).await?;
+    let armed = cards.iter().map(|card| open_waits(&host, card.setup.agent));
+    let armed = futures::future::try_join_all(armed).await?;
     let spoken = cards
         .iter()
         .flat_map(|card| card.newest.iter().chain(&card.asking));
@@ -145,7 +149,8 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
     name_rooms(&host, &rooms, channels.collect()).await?;
     let agents = cards
         .into_iter()
-        .map(|card| {
+        .zip(armed)
+        .map(|(card, armed)| {
             let number = card.setup.agent;
             let account = accounts.iter().find(|account| account.number == number);
             Card {
@@ -162,9 +167,10 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
                 failing: failing
                     .iter()
                     .filter(|failing| failing.agent == number)
-                    .map(|failing| failing.error.thread)
+                    .cloned()
                     .collect(),
                 serving: card.serving.map(|serving| serving as usize),
+                armed,
                 setup: card.setup,
             }
         })
@@ -261,6 +267,14 @@ async fn served(host: &Host, service: &str) -> Result<usize, Error> {
         provider: service.to_owned(),
     };
     Ok(host.query(asked).await? as usize)
+}
+
+async fn open_waits(host: &Host, agent: u64) -> Result<Vec<WaitRow>, Error> {
+    host.query_all(|after| harness::ask::Waits {
+        agent,
+        page: page(after),
+    })
+    .await
 }
 
 /// The line `thread`'s agent last set with `thread_topic`, if it set one.
@@ -521,8 +535,6 @@ pub(crate) struct Transcript {
     /// the frames left out of the model's view, which it reads in parts
     pub withheld: Vec<WithheldFrame>,
     pub setup: Option<AgentSetup>,
-    /// ready accounts of the agent's model's service, once it names one
-    pub serving: Option<usize>,
     pub partial: Option<Partial>,
     pub topic: Option<String>,
     pub tally: Tally,
@@ -594,9 +606,8 @@ impl Transcript {
         if let Some(failing) = delta.failing {
             self.failing = failing;
         }
-        if let Some((setup, serving)) = delta.setup {
+        if let Some(setup) = delta.setup {
             self.setup = setup;
-            self.serving = serving;
         }
     }
 
@@ -633,22 +644,6 @@ async fn opened_at(host: &Host, thread: u64) -> Result<Option<u64>, Error> {
     Ok(opened.items.first().map(|frame| frame.time))
 }
 
-async fn served_setup(
-    host: &Host,
-    thread: u64,
-) -> Result<(Option<AgentSetup>, Option<usize>), Error> {
-    let setup = card(host, thread).await?;
-    let service = setup
-        .as_ref()
-        .and_then(|setup| setup.configured.reached())
-        .map(|reached| reached.service.to_owned());
-    let serving = match service {
-        Some(service) => Some(served(host, &service).await?),
-        None => None,
-    };
-    Ok((setup, serving))
-}
-
 // a conversation opened: its row, its frames from `from` on (from the frame after its last,
 // none, unless a read before held more), and all else its screen shows besides its calls
 pub(crate) async fn transcript(
@@ -677,7 +672,7 @@ pub(crate) async fn transcript(
         partial,
         topic,
         tally,
-        (setup, serving),
+        setup,
         waits,
         armed,
         failing,
@@ -689,7 +684,7 @@ pub(crate) async fn transcript(
         host.query(harness::ask::Partial { thread: id }),
         topic(&host, id),
         tally(&host, id),
-        served_setup(&host, id),
+        card(&host, id),
         waits(&host, &thread),
         armed(&host, id),
         failing_of(&host, &thread),
@@ -702,7 +697,6 @@ pub(crate) async fn transcript(
         held,
         withheld,
         setup,
-        serving,
         partial,
         topic,
         tally,
@@ -776,7 +770,7 @@ pub(crate) struct Delta {
     pub partial: Option<Option<Partial>>,
     pub topic: Option<Option<String>>,
     pub tally: Option<Tally>,
-    pub setup: Option<(Option<AgentSetup>, Option<usize>)>,
+    pub setup: Option<Option<AgentSetup>>,
     pub waits: Option<Vec<Wait>>,
     pub armed: Option<Vec<WaitRow>>,
     pub failing: Option<Option<FinalError>>,
@@ -821,7 +815,7 @@ pub(crate) async fn delta(
         false => None,
     };
     let setup = match touched.setup {
-        true => Some(served_setup(&host, id).await?),
+        true => Some(card(&host, id).await?),
         false => None,
     };
     let armed = match touched.armed {
@@ -877,7 +871,7 @@ pub(crate) struct Route {
 
 impl Route {
     pub fn serving(&self) -> usize {
-        self.nodes.first().copied().unwrap_or_default()
+        self.nodes.iter().sum()
     }
 }
 

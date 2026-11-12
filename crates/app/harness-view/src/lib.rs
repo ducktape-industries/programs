@@ -429,6 +429,7 @@ impl Agents {
                     | Written::Topic(_)
                     | Written::Route
                     | Written::FinalError { .. }
+                    | Written::Armed(_)
             )
         });
         if roster {
