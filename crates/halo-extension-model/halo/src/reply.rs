@@ -1,5 +1,5 @@
-//! How a call answers, as this node's ops: a response whole, or its events a chunk at a time and
-//! then the response that ends the stream; a failure that leaves no response answers as one.
+//! How a call answers, as this node's ops: a response whole, its body the events it folded, or its
+//! events a chunk at a time and then the response that ends the stream; a failure answers as one.
 use abi::role::egress::http::Response;
 use contract::{Answer, End, Event, Op};
 use program::{Ctx, Error};
@@ -11,6 +11,7 @@ pub(crate) struct Replying {
     streamed: bool,
     seq: u64,
     held: Vec<Event>,
+    whole: Vec<u8>,
 }
 
 impl Replying {
@@ -20,11 +21,15 @@ impl Replying {
             streamed,
             seq: 0,
             held: Vec::new(),
+            whole: Vec::new(),
         }
     }
 
     pub(crate) fn event(&mut self, lines: &str) {
         if !self.streamed {
+            if !lines.starts_with(':') {
+                self.whole.extend_from_slice(lines.as_bytes());
+            }
             return;
         }
         let lines = lines.strip_suffix('\n').unwrap_or(lines);
@@ -44,9 +49,16 @@ impl Replying {
         hosted::submit(ctx, &Op::Events(events)).await
     }
 
+    pub(crate) fn whole(&mut self, mut response: Response) -> Response {
+        let mut body = std::mem::take(&mut self.whole);
+        body.append(&mut response.body);
+        response.body = body;
+        response
+    }
+
     pub(crate) async fn respond(mut self, ctx: &Ctx, response: Response) -> Result<(), Error> {
         if !self.streamed {
-            let answer = Answer::Output(abi::encode(&response));
+            let answer = Answer::Output(abi::encode(&self.whole(response)));
             return hosted::submit(
                 ctx,
                 &Op::Answer {

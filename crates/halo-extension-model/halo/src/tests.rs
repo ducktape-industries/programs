@@ -1,8 +1,9 @@
-use abi::role::egress::http::{Head, Method};
+use abi::role::egress::http::{Head, Method, Response};
 use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
 use crate::answer::{Asking, merged_into, named, reset_of};
+use crate::reply::Replying;
 use crate::split::Splitter;
 use crate::taking;
 
@@ -231,4 +232,30 @@ fn only_a_login_account_speaks_as_the_agent_sdk() {
         ..account("anthropic", "login")
     };
     assert_eq!(login.credential(), Credential::Login);
+}
+
+#[test]
+fn a_turn_answered_whole_carries_every_folded_event_and_no_keep_alive() {
+    let mut whole = Replying::new(7, false);
+    whole.event("event: delta\ndata: {\"a\":1}\n\n");
+    whole.event(": ping\n\n");
+    whole.event("event: reply\ndata: {\"b\":2}\n\n");
+    let ended = Response {
+        status: 200,
+        headers: vec![("content-type".to_owned(), "text/event-stream".to_owned())],
+        body: Vec::new(),
+    };
+    let answered = whole.whole(ended);
+    let body = String::from_utf8(answered.body).unwrap();
+    assert_eq!(body, "event: delta\ndata: {\"a\":1}\n\nevent: reply\ndata: {\"b\":2}\n\n");
+    assert_eq!(answered.status, 200);
+
+    let mut streamed = Replying::new(8, true);
+    streamed.event("event: reply\ndata: {}\n\n");
+    let read = Response {
+        status: 200,
+        headers: Vec::new(),
+        body: b"{}".to_vec(),
+    };
+    assert_eq!(streamed.whole(read).body, b"{}".to_vec());
 }
