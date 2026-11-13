@@ -292,6 +292,13 @@ pub struct Run {
     pub blocks: Vec<(BlockId, Before, After)>,
 }
 
+/// A block someone is editing now: the author whose open run of edits holds it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Editor {
+    pub block: BlockId,
+    pub by: AccountNumber,
+}
+
 /// A frozen version of a page: its number, the page seq it froze at, who froze it and its note.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Version {
@@ -491,6 +498,10 @@ pub enum Query {
         thread: u64,
         list: PageRequest,
     },
+    #[ask(Reply::Editing(PageResponse<crate::Editor>))]
+    #[reads(state::OPEN_BLOCK)]
+    #[tool_query(description = "A page of the blocks of a page someone is editing now, in block order: each with the author whose open run of edits holds it, until another author edits the block, the author moves to other blocks, or the page is frozen.", example = crate::examples::editing)]
+    Editing { page: PageId, list: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -507,6 +518,7 @@ pub enum Reply {
     Unread(PageResponse<Unread>),
     Threads(PageResponse<Threaded>),
     Notes(PageResponse<Note>),
+    Editing(PageResponse<Editor>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -571,7 +583,7 @@ fn query_variants_only_append() {
         describe::variants::<Query>(),
         [
             "Page", "Blocks", "Since", "Placed", "Runs", "Versions", "Frozen", "Shapes", "Unseen",
-            "Behind", "Threads", "Notes"
+            "Behind", "Threads", "Notes", "Editing"
         ]
     );
 }
@@ -582,7 +594,7 @@ fn reply_variants_only_append() {
         describe::variants::<Reply>(),
         [
             "Page", "Blocks", "Since", "Pages", "Runs", "Versions", "Frozen", "Shapes", "Unseen",
-            "Unread", "Threads", "Notes"
+            "Unread", "Threads", "Notes", "Editing"
         ]
     );
 }

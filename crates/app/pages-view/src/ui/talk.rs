@@ -1,48 +1,61 @@
-//! A page's comments, beside the page on a desktop and in a sheet on a phone: one block's threads
-//! with a field to open another, or every thread of the page; each thread's notes, the open one's
-//! reply field, and Resolve.
-use pages::{BlockId, Note, Threaded};
-use view::design::{self, space};
+//! A block's discussion, floating at the pin of the block it is on (in a sheet on a phone): its
+//! notes in order with their mentions drawn, a note still landing, the field to add one with the
+//! shared @ picker, and Resolve.
+use mention_view::MentionChoice;
+use pages::{BlockId, Marked, Style};
+use view::design::{self, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful, Textarea};
+use view::{Div, FontWeight, Textarea};
 
-use crate::{Cx, Kit, Pages, Side, words};
+use crate::{Cx, Kit, Pages, words};
 
-fn excerpt(view: &Pages, block: BlockId) -> Option<String> {
-    let doc = view.doc.as_ref()?;
-    let text = doc.row(block)?.block.inline.text.clone();
-    let line = text.lines().next().unwrap_or_default().trim().to_owned();
-    Some(match line.is_empty() {
-        true => words::UNTITLED.to_owned(),
-        false => line,
-    })
+pub(crate) const DRAFT: &str = "pages-comment-draft";
+
+pub(crate) fn popover(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> AnyElement {
+    deferred(
+        div()
+            .id("pages-talk")
+            .absolute()
+            .top_full()
+            .right_0()
+            .mt(space::XS)
+            .w(rem(320.))
+            .max_h(rem(440.))
+            .flex()
+            .flex_col()
+            .bg(k.theme.surface_raised)
+            .border_1()
+            .border_color(k.theme.border)
+            .rounded_md()
+            .shadow_md()
+            .occlude()
+            .child(discussion(view, block, cx, k)),
+    )
+    .into_any_element()
 }
 
-pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
+pub(crate) fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
     let theme = k.theme;
-    let on = view.comments_on();
-    let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        let side = view.side;
-        view.show_side(side, cx)
-    });
-    let whole = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.side = Side::Comments(None);
-        view.talk.open = None;
-        cx.notify();
-    });
-    let copy = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        let link = view.comments_on().and_then(|block| view.block_link(block));
-        if let Some(link) = link {
+    let resolved = view
+        .discussion_of(block)
+        .is_some_and(|threaded| threaded.thread.resolved);
+    let discussed = view.discussion_of(block).is_some();
+    let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close_comments(cx));
+    let copy = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        if let Some(link) = view.block_link(block) {
             cx.host().notify::<view::methods::ClipboardWrite>(link);
         }
     });
-    let about = match on {
-        Some(block) => excerpt(view, block).unwrap_or_else(|| words::REMOVED.to_owned()),
-        None => words::ALL_COMMENTS.to_owned(),
+    let resolve = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.resolve(block, !resolved, cx)
+    });
+    let (glyph, label) = match resolved {
+        true => ("rotate-ccw", words::REOPEN),
+        false => ("check", words::RESOLVE),
     };
     let head = div()
-        .px(space::BLOCK)
-        .py(space::MD)
+        .px(space::MD)
+        .py(space::SM)
         .flex()
         .items_center()
         .gap(space::SM)
@@ -51,30 +64,27 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .child(
             div()
                 .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(div().font_weight(FontWeight::MEDIUM).child(words::COMMENTS))
-                .child(div().text_color(theme.muted).truncate().child(about)),
+                .font_weight(FontWeight::MEDIUM)
+                .child(words::COMMENTS),
         )
-        .when(on.is_some(), |head| {
+        .when(discussed, |head| {
             head.child(design::icon_button(
-                "pages-talk-link",
-                design::icon("link", k.ladder.icon_row),
-                words::COPY_LINK,
+                "pages-talk-resolve",
+                design::icon(glyph, k.ladder.icon_row),
+                label,
                 &k.ladder,
                 &theme,
-                copy,
-            ))
-            .child(design::icon_button(
-                "pages-talk-all",
-                design::icon("list", k.ladder.icon_row),
-                words::ALL_COMMENTS,
-                &k.ladder,
-                &theme,
-                whole,
+                resolve,
             ))
         })
+        .child(design::icon_button(
+            "pages-talk-link",
+            design::icon("link", k.ladder.icon_row),
+            words::COPY_LINK,
+            &k.ladder,
+            &theme,
+            copy,
+        ))
         .when(!k.ladder.touch, |head| {
             head.child(design::icon_button(
                 "pages-talk-close",
@@ -85,80 +95,63 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                 close,
             ))
         });
-    let threads: Vec<Threaded> = view
+    let notes = view.talk.notes.ready().cloned().unwrap_or_default();
+    let pending = view
         .talk
-        .threads
-        .ready()
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|threaded| on.is_none_or(|block| threaded.thread.block == block))
-        .collect();
-    let empty = threads.is_empty();
+        .pending
+        .as_ref()
+        .filter(|pending| pending.block == block);
+    let me = view.me.unwrap_or_default();
+    let landing = pending.map(|pending| {
+        said(view, me, &pending.text, &pending.marks, k)
+            .opacity(0.6)
+            .child(design::quiet(words::SENDING, &theme))
+    });
+    let list = div()
+        .id("pages-talk-list")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .p(space::MD)
+        .flex()
+        .flex_col()
+        .gap(space::MD)
+        .when(resolved, |list| list.opacity(0.6))
+        .children(
+            notes
+                .iter()
+                .map(|note| said(view, note.by, &note.text, &note.marks, k)),
+        )
+        .children(landing);
+    let refused = view.talk.refused.clone().map(|why| {
+        div()
+            .px(space::MD)
+            .py(space::XS)
+            .bg(theme.warning_soft)
+            .child(why)
+    });
     div()
-        .id("pages-talk")
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
         .child(head)
-        .children(on.map(|_| draft(view, cx, k)))
-        .child(
-            div()
-                .id("pages-talk-list")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .p(space::MD)
-                .flex()
-                .flex_col()
-                .gap(space::MD)
-                .children(
-                    threads
-                        .iter()
-                        .map(|threaded| card(view, threaded, on.is_none(), cx, k)),
-                )
-                .when(empty, |list| {
-                    list.child(
-                        div()
-                            .text_color(theme.muted)
-                            .text_size(design::text::SECONDARY)
-                            .child(words::NO_COMMENTS),
-                    )
-                }),
-        )
+        .child(list)
+        .children(refused)
+        .child(draft(view, cx, k))
 }
 
-fn draft(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
-    let theme = k.theme;
-    let send = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.send_comment(cx));
-    let field = Textarea::new("pages-comment-draft", &view.talk.draft, words::COMMENT_ON)
-        .placeholder(words::MENTION_HINT);
-    div()
-        .id("pages-talk-draft")
-        .p(space::MD)
-        .flex()
-        .flex_col()
-        .gap(space::SM)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(design::field(field, &k.ladder, &theme))
-        .child(
-            div().flex().justify_end().child(
-                design::button("pages-talk-send", words::COMMENT, &k.ladder, &theme, send)
-                    .small()
-                    .busy(view.talk.sending),
-            ),
-        )
-        .into_any_element()
-}
-
-fn said(view: &Pages, note: &Note, k: &Kit) -> Div {
+fn said(view: &Pages, by: u64, text: &str, marks: &[Marked], k: &Kit) -> Div {
     let name = view
         .names
-        .get(&note.by)
+        .get(&by)
         .cloned()
-        .unwrap_or_else(|| note.by.to_string());
+        .unwrap_or_else(|| by.to_string());
+    let mentions = marks
+        .iter()
+        .filter(|marked| matches!(marked.style, Style::Mention(_)))
+        .map(|marked| marked.start as usize..marked.end as usize);
+    let words = mention_view::drawn(text.to_owned(), mentions, &k.theme);
     div()
         .flex()
         .gap(space::SM)
@@ -170,112 +163,83 @@ fn said(view: &Pages, note: &Note, k: &Kit) -> Div {
                 .flex()
                 .flex_col()
                 .child(div().font_weight(FontWeight::MEDIUM).child(name))
-                .child(div().whitespace_normal().child(note.text.clone())),
+                .child(div().whitespace_normal().child(words)),
         )
 }
 
-fn card(view: &Pages, threaded: &Threaded, whole_page: bool, cx: Cx, k: &Kit) -> AnyElement {
+fn draft(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let thread = threaded.thread.thread;
-    let block = threaded.thread.block;
-    let open = view.talk.open == Some(thread);
-    let resolved = threaded.thread.resolved;
-    let opens = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.open_thread(thread, block, cx)
+    let send = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.send_comment(cx));
+    let keyed = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
+        view.comment_key(event, window, cx)
     });
-    let resolve = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.resolve(thread, !resolved, cx)
-    });
-    let notes: Vec<Note> = match open {
-        true => view
-            .talk
-            .notes
-            .ready()
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|note| note.n > 0)
-            .collect(),
-        false => Vec::new(),
-    };
-    let replies = threaded.thread.notes.saturating_sub(1);
-    let gone = excerpt(view, block).is_none();
-    let reply = open.then(|| {
-        let send = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.send_reply(cx));
-        let field =
-            Textarea::new("pages-reply", &view.talk.reply, words::REPLY).placeholder(words::REPLY);
-        div()
-            .flex()
-            .flex_col()
-            .gap(space::SM)
-            .child(design::field(field, &k.ladder, &theme))
-            .child(
-                div().flex().justify_end().child(
-                    design::button("pages-reply-send", words::SEND, &k.ladder, &theme, send)
-                        .small()
-                        .busy(view.talk.sending),
-                ),
-            )
-    });
-    let (glyph, label) = match resolved {
-        true => ("rotate-ccw", words::REOPEN),
-        false => ("check", words::RESOLVE),
-    };
-    let about = match whole_page | gone {
-        true => Some(excerpt(view, block).unwrap_or_else(|| words::REMOVED.to_owned())),
-        false => None,
-    };
+    let changed =
+        cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| view.comment_changed(cx));
+    let choices = view.comment_menu();
+    let menu_open = !choices.is_empty();
+    let mut field = Textarea::new(DRAFT, &view.talk.draft, words::COMMENT_ON)
+        .placeholder(words::MENTION_HINT)
+        .on_change(changed)
+        .on_key(keyed);
+    if menu_open {
+        field = field.claims(mention_view::menu_claims());
+    }
+    let menu = menu_open.then(|| people(view, &choices, cx, k));
     div()
-        .id(ElementId::Name(format!("pages-thread-{thread}").into()))
+        .id("pages-talk-draft")
+        .relative()
         .p(space::MD)
         .flex()
         .flex_col()
         .gap(space::SM)
-        .rounded_md()
-        .border_1()
-        .border_color(match open {
-            true => theme.accent,
-            false => theme.border,
-        })
-        .when(resolved, |card| card.opacity(0.6))
+        .border_t_1()
+        .border_color(theme.border)
+        .child(design::field(field, &k.ladder, &theme))
+        .children(menu)
         .child(
-            div()
-                .id(ElementId::Name(
-                    format!("pages-thread-{thread}-open").into(),
-                ))
-                .flex()
-                .flex_col()
-                .gap(space::SM)
-                .cursor_pointer()
-                .on_click(opens)
-                .children(about.map(|about| {
-                    div()
-                        .border_l_2()
-                        .border_color(theme.warning)
-                        .pl(space::SM)
-                        .text_color(theme.muted)
-                        .truncate()
-                        .child(about)
-                }))
-                .child(said(view, &threaded.opening, k)),
+            div().flex().justify_end().child(
+                design::button("pages-talk-send", words::COMMENT, &k.ladder, &theme, send)
+                    .small()
+                    .busy(view.talk.pending.is_some()),
+            ),
         )
-        .children(notes.iter().map(|note| said(view, note, k)))
-        .when(!open & (replies > 0), |card| {
-            card.child(
-                div()
-                    .text_color(theme.muted)
-                    .text_size(design::text::CAPTION)
-                    .child(format!("{replies} ↩")),
-            )
+        .into_any_element()
+}
+
+fn people(view: &Pages, choices: &[MentionChoice], cx: Cx, k: &Kit) -> AnyElement {
+    let active = view.talk.menu_active;
+    let rows: Vec<mention_view::Item> = choices
+        .iter()
+        .enumerate()
+        .map(|(index, choice)| {
+            let pick = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
+                view.pick_for_comment(index, window, cx)
+            });
+            let click: mention_view::Click = Box::new(pick);
+            mention_view::Item {
+                id: ElementId::Name(format!("pages-talk-mention-{index}").into()),
+                label: choice.shown().into(),
+                hint: choice.hint.clone().map(Into::into),
+                picture: choice.picture.clone(),
+                selected: index == active,
+                on_click: Some(click),
+            }
         })
-        .children(reply)
-        .child(div().flex().justify_end().child(design::icon_button(
-            ElementId::Name(format!("pages-thread-{thread}-resolve").into()),
-            design::icon(glyph, k.ladder.icon_row),
-            label,
-            &k.ladder,
-            &theme,
-            resolve,
-        )))
+        .collect();
+    div()
+        .id("pages-talk-mentions")
+        .absolute()
+        .bottom_full()
+        .left_0()
+        .w_full()
+        .max_h(rem(240.))
+        .overflow_y_scroll()
+        .bg(k.theme.background)
+        .border_1()
+        .border_color(k.theme.border)
+        .shadow_lg()
+        .role(Role::ListBox)
+        .aria_label(words::PEOPLE)
+        .children(rows)
         .into_any_element()
 }

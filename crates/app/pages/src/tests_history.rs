@@ -789,3 +789,36 @@ fn a_mention_an_edit_adds_to_a_block_is_told_once_and_one_it_takes_out_is_withdr
     edit(&host, BO, 6, vec![cut]).unwrap();
     assert_eq!(told(&host), vec![("block/7.11".to_owned(), Vec::new())]);
 }
+
+#[test]
+fn the_blocks_being_edited_name_whose_open_run_holds_each() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "a"), paragraph(12, "b")]).unwrap();
+    let editing = |host: &MockHost| {
+        let Reply::Editing(page) = ask(
+            host,
+            Query::Editing {
+                page: PAGE,
+                list: PageRequest::first(20),
+            },
+        ) else {
+            panic!()
+        };
+        page.items
+            .iter()
+            .filter(|editor| editor.block != TITLE)
+            .map(|editor| (editor.block, editor.by))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(editing(&host), vec![(11, ADA), (12, ADA)]);
+    edit(&host, BO, 3, vec![typing(&host, 12, "x")]).unwrap();
+    assert_eq!(editing(&host), vec![(12, BO)]);
+    let freeze = Op::Freeze {
+        page: PAGE,
+        note: String::new(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 4, freeze).unwrap();
+    assert_eq!(editing(&host), Vec::new());
+}

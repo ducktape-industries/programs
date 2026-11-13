@@ -14,18 +14,15 @@ pub(crate) const SAVING: &str = "Saving…";
 pub(crate) const COMMENTS: &str = "Comments";
 pub(crate) const MARKDOWN: &str = "Markdown";
 pub(crate) const CLOSE: &str = "Close";
-pub(crate) const NO_COMMENTS: &str = "No comments yet: press a block's comment to start one";
-pub(crate) const ALL_COMMENTS: &str = "Every comment on this page";
 pub(crate) const REMOVED: &str = "Removed";
 pub(crate) const ADDED: &str = "Added";
-pub(crate) const REPLY: &str = "Reply, @name to call someone";
 pub(crate) const MENTION_HINT: &str = "Comment on this block, @name to call someone";
 pub(crate) const COMMENT: &str = "Comment";
 pub(crate) const COMMENT_ON: &str = "Add a comment";
-pub(crate) const SEND: &str = "Send";
 pub(crate) const RESOLVE: &str = "Resolve";
 pub(crate) const REOPEN: &str = "Reopen";
 pub(crate) const COPY_LINK: &str = "Copy a link to this block";
+pub(crate) const SENDING: &str = "Sending…";
 pub(crate) const HISTORY: &str = "History";
 pub(crate) const NO_HISTORY: &str = "No edits yet";
 pub(crate) const FREEZE_NOTE: &str = "What this version is, @name to tell someone";
@@ -59,6 +56,10 @@ pub(crate) const NOT_SAVED: &str = "The last edit was refused: the next one send
 pub(crate) const OPEN_PAGE: &str = "Open page";
 pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
+
+pub(crate) fn editing(name: &str) -> String {
+    format!("{name} is editing this block")
+}
 
 pub(crate) fn count(n: usize) -> String {
     n.to_string()

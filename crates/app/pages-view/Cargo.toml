@@ -11,6 +11,9 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+# the @ picker every view shares, over chat's roster of who a mention may name
+mention-view = { path = "../../sdk/mention-view" }
+chat = { path = "../chat" }
 view = { path = "../../sdk/view" }
 serde.workspace = true
 # each page's blocks, the edits sent and what landed on it

@@ -8,8 +8,7 @@ use chat::message::{Attachment, Markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use view::{
-    Bounds, ElementId, Modifiers, Pixels, ScrollStrategy, TextField, UniformListScrollHandle,
-    Window, wire,
+    ElementId, Modifiers, ScrollStrategy, TextField, UniformListScrollHandle, Window, wire,
 };
 use wire::keyboard::{Key, Named};
 
@@ -24,48 +23,7 @@ pub fn focus(window: &mut Window, key: &str) {
     window.focus(ElementId::Name(editor_id(key).into()));
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MentionChoice {
-    pub token: String,
-    pub label: String,
-    /// a word beside the label, said before the pick: why an agent would
-    /// not answer the writer
-    pub hint: Option<String>,
-    #[serde(default)]
-    pub picture: Option<String>,
-    // false for a name `@` does not offer (a program's own account, an
-    // agent that does not act): it still names a mention already written
-    pub offered: bool,
-    // what is typed before it: `@` for an account, `#` for a room
-    pub sigil: char,
-    // offered only once something is typed after its sigil: a work room, or
-    // one the reader is not in
-    #[serde(default)]
-    pub typed: bool,
-}
-
-impl MentionChoice {
-    // How the field and the menu show it: `@ada`, `#general`, `:partyduck:`, `👍`.
-    pub(crate) fn shown(&self) -> String {
-        match self.sigil {
-            ':' => self.token.clone(),
-            sigil => format!("{sigil}{}", self.label),
-        }
-    }
-
-    // Whether a body's `token` names what this choice does: its own token,
-    // or a link to the same room under an older label.
-    fn stands_for(&self, token: &str) -> bool {
-        self.token == token
-            || room_link(&self.token).is_some_and(|link| room_link(token) == Some(link))
-    }
-}
-
-// The link of a room's token, `[#name](link)`.
-fn room_link(token: &str) -> Option<&str> {
-    let (_, link) = token.strip_prefix("[#")?.split_once("](")?;
-    link.strip_suffix(')')
-}
+pub use mention_view::{MentionChoice, Place};
 
 // The length of the token `text` opens with: an account's `<@n>`, or a
 // room's `[#name](link)`.
@@ -85,25 +43,6 @@ pub struct Send {
     pub quote: Option<String>,
     #[serde(default)]
     pub to_channel: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Place {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
-impl From<&Bounds<Pixels>> for Place {
-    fn from(bounds: &Bounds<Pixels>) -> Self {
-        Self {
-            x: bounds.origin.x.into(),
-            y: bounds.origin.y.into(),
-            width: bounds.size.width.into(),
-            height: bounds.size.height.into(),
-        }
-    }
 }
 
 #[derive(Clone, Default)]
@@ -229,39 +168,25 @@ pub(crate) fn matching_choices<'a>(
     sigil: char,
     partial: &str,
 ) -> Vec<&'a MentionChoice> {
+    let names_an_emoji = sigil == ':';
+    if !names_an_emoji {
+        return mention_view::matching_choices(choices, sigil, partial);
+    }
     let needle = partial.to_lowercase();
+    let too_short_to_be_a_name = needle.chars().count() < 2;
+    if too_short_to_be_a_name {
+        return Vec::new();
+    }
     let offered = |choice: &&MentionChoice| {
         choice.sigil == sigil && choice.offered && !(choice.typed && needle.is_empty())
     };
-    let names_an_emoji = sigil == ':';
-    if names_an_emoji {
-        let too_short_to_be_a_name = needle.chars().count() < 2;
-        if too_short_to_be_a_name {
-            return Vec::new();
-        }
-        let mut ranked: Vec<(u8, &MentionChoice)> = (choices.iter().filter(offered))
-            .filter_map(|choice| {
-                crate::emoji::rank([choice.label.as_str()], &needle).map(|rank| (rank, choice))
-            })
-            .collect();
-        ranked.sort_by_key(|(rank, _)| *rank);
-        return ranked.into_iter().map(|(_, choice)| choice).collect();
-    }
-    (choices.iter().filter(offered))
-        .filter(|choice| words_start(&choice.label.to_lowercase(), &needle))
-        .collect()
-}
-
-// Whether a word of `name` starts with `needle`: the name's start, or the
-// place after a space, `-`, `_`, `.` or a folder's `/`.
-fn words_start(name: &str, needle: &str) -> bool {
-    let after_break = name
-        .char_indices()
-        .filter(|(_, c)| matches!(c, ' ' | '-' | '_' | '.' | '/'))
-        .map(|(at, c)| at + c.len_utf8());
-    std::iter::once(0)
-        .chain(after_break)
-        .any(|at| name[at..].starts_with(needle))
+    let mut ranked: Vec<(u8, &MentionChoice)> = (choices.iter().filter(offered))
+        .filter_map(|choice| {
+            crate::emoji::rank([choice.label.as_str()], &needle).map(|rank| (rank, choice))
+        })
+        .collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    ranked.into_iter().map(|(_, choice)| choice).collect()
 }
 
 impl Draft {
@@ -407,49 +332,14 @@ impl Draft {
         Some(self.field.replace(target, range, text, None, caret))
     }
 
-    // The `@name` or `#room` being typed at the caret, if any: its span and
-    // the name so far. None with a selection, inside a mention, or after
-    // Escape.
+    // What the query asks for: the sigil typed, and the name so far.
     pub(crate) fn query(&self) -> Option<(Range<usize>, String)> {
-        let cursor = self.field.selection();
-        if self.menu_dismissed || cursor.start != cursor.end {
-            return None;
+        match self.menu_dismissed {
+            true => None,
+            false => mention_view::query(&self.field),
         }
-        let text = self.field.text();
-        let at = cursor.start;
-        let before = text.get(..at)?;
-        let after = text.get(at..)?;
-        let handle_char = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '.');
-        if after.chars().next().is_some_and(handle_char) {
-            return None;
-        }
-        let line = before.rsplit('\n').next()?;
-        let start = line.rfind(['@', '#', ':'])?;
-        let partial = &line[start + 1..];
-        let names_a_room = line[start..].starts_with('#');
-        let names_an_emoji = line[start..].starts_with(':');
-        let in_name = |c: char| {
-            handle_char(c) || c == ' ' || (names_a_room && c == '/') || (names_an_emoji && c == '+')
-        };
-        let valid = partial.chars().all(in_name)
-            && line[..start]
-                .chars()
-                .next_back()
-                .is_none_or(char::is_whitespace);
-        if !valid {
-            return None;
-        }
-        let range = before.len() - line.len() + start..at;
-        let overlaps = self.field.tokens().iter().any(|token| {
-            range.start < token.range.end as usize && range.end > token.range.start as usize
-        });
-        if overlaps {
-            return None;
-        }
-        Some((range, partial.into()))
     }
 
-    // What the query asks for: the sigil typed, and the name so far.
     pub(crate) fn typed(&self) -> Option<(char, String)> {
         let (range, partial) = self.query()?;
         let sigil = self.field.text()[range.start..].chars().next()?;
@@ -725,27 +615,7 @@ impl Draft {
     /// The `@name` being typed becomes the mention `choice`, a space after
     /// it for the next word.
     fn mention(&self, choice: &MentionChoice, target: &ElementId) -> Vec<wire::WidgetCommand> {
-        let Some((range, _)) = self.query() else {
-            return Vec::new();
-        };
-        let label = choice.shown();
-        let end = range.start + label.len();
-        vec![
-            self.field.replace(
-                target.clone(),
-                range.clone(),
-                label,
-                Some(choice.token.clone()),
-                end,
-            ),
-            self.field.replace(
-                target.clone(),
-                range.end..range.end,
-                " ",
-                None,
-                range.end + 1,
-            ),
-        ]
+        mention_view::pick(&self.field, target, choice)
     }
 
     pub fn failed(&mut self, send: Send) {

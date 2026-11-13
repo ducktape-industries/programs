@@ -162,6 +162,13 @@ pub(crate) fn threads() -> Query {
     }
 }
 
+pub(crate) fn editing() -> Query {
+    Query::Editing {
+        page: 7,
+        list: PageRequest::first(20),
+    }
+}
+
 pub(crate) fn notes() -> Query {
     Query::Notes {
         page: 7,

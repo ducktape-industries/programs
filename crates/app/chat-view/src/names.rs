@@ -7,59 +7,7 @@ use chat::view::Names;
 use chat::{Category, Kind, Principal, Standing};
 use identity::{Ownership, Party};
 
-/// Autocomplete candidates: every account ([`Names::people`]), then the
-/// room's other members, labelled without the `@`.
-pub fn mention_choices(names: &Names, members: &[Principal]) -> Vec<MentionChoice> {
-    let accounts = names.people().map(Principal::Account);
-    let members = members.iter().filter(|principal| names.pickable(principal));
-    let mut choices: Vec<MentionChoice> = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for principal in accounts.chain(members.cloned()) {
-        if seen.insert(principal.clone()) {
-            choices.push(MentionChoice {
-                label: names.mention(&principal)[1..].to_string(),
-                offered: offered(names, &principal),
-                principal,
-            });
-        }
-    }
-    choices.sort_by_cached_key(|choice| choice.label.to_lowercase());
-    choices
-}
-
-fn offered(names: &Names, principal: &Principal) -> bool {
-    matches!(
-        names.kind(principal),
-        Some(
-            Kind::User
-                | Kind::Program {
-                    category: Category::Agent,
-                    standing: Standing::Active,
-                    ..
-                }
-        )
-    )
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MentionChoice {
-    pub label: String,
-    pub principal: Principal,
-    pub offered: bool,
-}
-
-/// The canonical token the composer inserts: `<@account>`.
-pub fn mention_token(principal: &Principal) -> String {
-    match principal {
-        Principal::Account(account) => format!("<@{account}>"),
-        Principal::Root => String::new(),
-    }
-}
-
-/// The account a [`mention_token`] names.
-pub fn mentioned(token: &str) -> Option<u64> {
-    token.strip_prefix("<@")?.strip_suffix('>')?.parse().ok()
-}
+pub use mention_view::roster::{mention_choices, mention_token, mentioned};
 
 pub fn unanswered(
     names: &Names,

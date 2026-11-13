@@ -1,12 +1,16 @@
-//! A page's comments, kept by the pages program: threads on blocks, each with its notes in order.
-//! An `@name` naming exactly one account becomes a mention, which pages tells that account.
+//! A page's comments, kept by the pages program: one discussion on each block with its notes in
+//! order, the one open at its block, a note shown at once while it lands, and its mentions picked
+//! whole from the shared @ picker. A version's note still names an `@name` by its words.
+use mention_view::MentionChoice;
 use pages::{BlockId, Marked, Note, Op, PageId, PageRequest, Style, Threaded};
+use view::TextField;
 use view::design;
 use view::methods::Submit;
 use view::prelude::*;
 
 use crate::inline::Names;
-use crate::{Pages, Side};
+use crate::ui::talk::DRAFT;
+use crate::{Pages, Pending};
 
 fn name_ends(byte: u8) -> bool {
     !(byte.is_ascii_alphanumeric() | matches!(byte, b'-' | b'_' | b'.'))
@@ -42,10 +46,42 @@ pub(crate) fn marked(text: &str, names: &Names) -> Vec<Marked> {
     marks
 }
 
+pub(crate) fn note_of(field: &TextField) -> (String, Vec<Marked>) {
+    let typed = field.text();
+    let lead = typed.len() - typed.trim_start().len();
+    let text = typed.trim().to_owned();
+    let marks = field
+        .tokens()
+        .into_iter()
+        .filter_map(|token| {
+            mention_view::mentioned(&token.id)?;
+            let start = (token.range.start as usize).checked_sub(lead)?;
+            let end = (token.range.end as usize).checked_sub(lead)?;
+            (end <= text.len()).then(|| Marked {
+                start: start as u32,
+                end: end as u32,
+                style: Style::Mention(token.id.clone()),
+            })
+        })
+        .collect();
+    (text, marks)
+}
+
 pub(crate) async fn threads(host: Host, page: PageId) -> Result<Vec<Threaded>, Error> {
     host.query_all(|after| pages::ask::Threads {
         page,
         block: None,
+        list: PageRequest {
+            after,
+            ..PageRequest::every()
+        },
+    })
+    .await
+}
+
+pub(crate) async fn editing(host: Host, page: PageId) -> Result<Vec<pages::Editor>, Error> {
+    host.query_all(|after| pages::ask::Editing {
+        page,
         list: PageRequest {
             after,
             ..PageRequest::every()
@@ -66,27 +102,64 @@ pub(crate) async fn notes(host: Host, page: PageId, thread: u64) -> Result<Vec<N
     .await
 }
 
+async fn discussion(host: Host, page: PageId, block: BlockId) -> Result<Vec<Note>, Error> {
+    let mut threads = host
+        .query_all(|after| pages::ask::Threads {
+            page,
+            block: Some(block),
+            list: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
+        })
+        .await?;
+    threads.sort_by_key(|threaded| threaded.thread.thread);
+    let mut said = Vec::new();
+    for threaded in threads {
+        said.extend(notes(host.clone(), page, threaded.thread.thread).await?);
+    }
+    Ok(said)
+}
+
 impl Pages {
     pub(crate) fn read_threads(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let read = threads(cx.host(), doc.page.id);
-        cx.load(self, read, |view| &mut view.talk.threads);
-        if let Some(open) = self.talk.open {
-            self.read_notes(open, cx);
+        self.read_pins(cx);
+        if let Some(block) = self.talk.on {
+            self.read_notes(block, cx);
         }
     }
 
-    fn read_notes(&mut self, thread: u64, cx: &mut Context<Self>) {
+    fn read_pins(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+            return;
+        };
+        let read = threads(cx.host(), page);
+        cx.load(self, read, |view| &mut view.talk.threads);
+        let read = editing(cx.host(), page);
+        cx.load(self, read, |view| &mut view.editing);
+    }
+
+    fn read_notes(&mut self, block: BlockId, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let read = notes(cx.host(), doc.page.id, thread);
+        let read = discussion(cx.host(), doc.page.id, block);
         cx.load(self, read, |view| &mut view.talk.notes);
     }
 
-    pub(crate) fn comments_on(&self) -> Option<BlockId> {
-        match self.side {
-            Side::Comments(block) => block,
-            _ => None,
-        }
+    pub(crate) fn editor_of(&self, block: BlockId) -> Option<u64> {
+        self.editing
+            .ready()?
+            .iter()
+            .find(|editor| editor.block == block)
+            .map(|editor| editor.by)
+    }
+
+    pub(crate) fn discussion_of(&self, block: BlockId) -> Option<&Threaded> {
+        self.talk
+            .threads
+            .ready()?
+            .iter()
+            .filter(|threaded| threaded.thread.block == block)
+            .max_by_key(|threaded| threaded.thread.thread)
     }
 
     pub(crate) fn open_comments(
@@ -95,10 +168,21 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.side = Side::Comments(Some(block));
-        self.talk.open = None;
+        if self.talk.on == Some(block) {
+            return self.close_comments(cx);
+        }
+        self.talk.on = Some(block);
         self.talk.notes = Loadable::Idle;
-        window.focus("pages-comment-draft");
+        self.talk.refused = None;
+        self.talk.take_unsent();
+        self.read_notes(block, cx);
+        window.focus(DRAFT);
+        cx.notify();
+    }
+
+    pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
+        self.talk.on = None;
+        self.talk.notes = Loadable::Idle;
         cx.notify();
     }
 
@@ -114,35 +198,153 @@ impl Pages {
         self.pending_focus = Some(block);
     }
 
-    pub(crate) fn open_thread(&mut self, thread: u64, block: BlockId, cx: &mut Context<Self>) {
-        let same = self.talk.open == Some(thread);
-        self.talk.open = match same {
-            true => None,
-            false => Some(thread),
-        };
-        self.talk.notes = Loadable::Idle;
-        if !same {
-            self.read_notes(thread, cx);
-            self.reveal_block(block);
-        }
-        cx.notify();
-    }
-
     pub(crate) fn block_link(&self, block: BlockId) -> Option<String> {
         let doc = self.doc.as_ref()?;
         let (page, block) = (doc.page.id.to_string(), block.to_string());
         ducklink::mint(&self.chain, pages::PROGRAM, &[&page, &block])
     }
 
-    fn send(&mut self, op: Op, sent: fn(&mut Pages), cx: &mut Context<Self>) {
-        self.talk.sending = true;
+    pub(crate) fn people(&self) -> Vec<MentionChoice> {
+        mention_view::roster::mention_choices(&self.roster, &[])
+            .iter()
+            .map(|person| person.menu_choice())
+            .collect()
+    }
+
+    pub(crate) fn comment_menu(&self) -> Vec<MentionChoice> {
+        if self.talk.menu_closed {
+            return Vec::new();
+        }
+        let Some((sigil, partial)) = mention_view::typed(&self.talk.draft) else {
+            return Vec::new();
+        };
+        let people = self.people();
+        mention_view::matching_choices(&people, sigil, &partial)
+            .into_iter()
+            .cloned()
+            .collect()
+    }
+
+    pub(crate) fn comment_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let count = self.comment_menu().len();
+        let Some(last) = count.checked_sub(1) else {
+            return;
+        };
+        let active = self.talk.menu_active.min(last);
+        match event.keystroke.key.as_str() {
+            "up" => self.talk.menu_active = (active + last) % count,
+            "down" => self.talk.menu_active = (active + 1) % count,
+            "enter" => return self.pick_for_comment(active, window, cx),
+            "escape" => self.talk.menu_closed = true,
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn comment_changed(&mut self, cx: &mut Context<Self>) {
+        self.talk.menu_closed = false;
+        self.talk.menu_active = 0;
+        cx.notify();
+    }
+
+    pub(crate) fn pick_for_comment(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(choice) = self.comment_menu().into_iter().nth(index) else {
+            return;
+        };
+        let target = ElementId::Name(DRAFT.into());
+        for command in mention_view::pick(&self.talk.draft, &target, &choice) {
+            window.dispatch(command);
+        }
+        self.talk.menu_active = 0;
+        window.focus(target);
+        cx.notify();
+    }
+
+    pub(crate) fn send_comment(&mut self, cx: &mut Context<Self>) {
+        let (Some(doc), Some(block)) = (&self.doc, self.talk.on) else {
+            return;
+        };
+        let (text, marks) = note_of(&self.talk.draft);
+        let busy = self.talk.pending.is_some();
+        if text.is_empty() | busy {
+            return;
+        }
+        let page = doc.page.id;
+        let op = Op::Comment {
+            page,
+            block,
+            text: text.clone(),
+            marks: marks.clone(),
+        };
+        self.talk.pending = Some(Pending {
+            block,
+            text,
+            marks,
+            typed: self.talk.draft.text(),
+            tokens: self.talk.draft.tokens(),
+        });
+        self.talk.refused = None;
+        self.talk.draft.reset("");
+        let host = cx.host();
+        let work = async move {
+            host.clone().ask::<Submit<pages::Pages>>(op).await?;
+            Ok::<_, Error>(discussion(host, page, block).await)
+        };
+        cx.land(work, move |view, answer, cx| {
+            let here = view.talk.on == Some(block);
+            match answer {
+                Ok(Ok(said)) if here => {
+                    view.talk.notes = Loadable::Ready(said);
+                    view.talk.pending = None;
+                }
+                Ok(_) => {
+                    view.talk.pending = None;
+                    if here {
+                        view.read_notes(block, cx);
+                    }
+                }
+                Err(refusal) => {
+                    if here {
+                        view.talk.refused = Some(design::sentence(&refusal));
+                    }
+                    if let Some(pending) = view.talk.pending.take() {
+                        view.talk.give_back(pending);
+                    }
+                }
+            }
+            view.read_pins(cx);
+            cx.notify();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn resolve(&mut self, block: BlockId, resolved: bool, cx: &mut Context<Self>) {
+        let (Some(doc), Some(threaded)) = (&self.doc, self.discussion_of(block)) else {
+            return;
+        };
+        let op = Op::Resolve {
+            page: doc.page.id,
+            thread: threaded.thread.thread,
+            resolved,
+        };
         let host = cx.host();
         let work = async move { host.ask::<Submit<pages::Pages>>(op).await };
         cx.land(work, move |view, answer, cx| {
-            view.talk.sending = false;
-            match answer {
-                Ok(_) => sent(view),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
+            if let Err(refusal) = &answer
+                && view.talk.on == Some(block)
+            {
+                view.talk.refused = Some(design::sentence(refusal));
             }
             view.read_threads(cx);
             cx.notify();
@@ -150,55 +352,64 @@ impl Pages {
         .detach();
         cx.notify();
     }
+}
 
-    pub(crate) fn send_comment(&mut self, cx: &mut Context<Self>) {
-        let (Some(doc), Some(block)) = (&self.doc, self.comments_on()) else {
-            return;
-        };
-        let text = self.talk.draft.text().trim().to_owned();
-        if text.is_empty() | self.talk.sending {
-            return;
+impl crate::Talk {
+    fn give_back(&mut self, pending: Pending) {
+        let here = self.on == Some(pending.block);
+        match here & self.draft.text().is_empty() {
+            true => self.draft.reset_with_tokens(pending.typed, pending.tokens),
+            false => self.unsent.push(pending),
         }
-        let op = Op::Comment {
-            page: doc.page.id,
-            block,
-            marks: marked(&text, &self.names),
-            text,
-        };
-        self.send(op, |view| view.talk.draft.reset(""), cx);
     }
 
-    pub(crate) fn send_reply(&mut self, cx: &mut Context<Self>) {
-        let (Some(doc), Some(thread)) = (&self.doc, self.talk.open) else {
-            return;
-        };
-        let text = self.talk.reply.text().trim().to_owned();
-        if text.is_empty() | self.talk.sending {
-            return;
+    fn take_unsent(&mut self) {
+        let Some(block) = self.on else { return };
+        let at = self.unsent.iter().position(|unsent| unsent.block == block);
+        if let Some(at) = at.filter(|_| self.draft.text().is_empty()) {
+            let pending = self.unsent.remove(at);
+            self.draft.reset_with_tokens(pending.typed, pending.tokens);
         }
-        let op = Op::Reply {
-            page: doc.page.id,
-            thread,
-            marks: marked(&text, &self.names),
-            text,
-        };
-        self.send(op, |view| view.talk.reply.reset(""), cx);
-    }
-
-    pub(crate) fn resolve(&mut self, thread: u64, resolved: bool, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let op = Op::Resolve {
-            page: doc.page.id,
-            thread,
-            resolved,
-        };
-        self.send(op, |_| {}, cx);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Talk;
+
+    fn refused_note(block: BlockId, typed: &str) -> Pending {
+        Pending {
+            block,
+            text: typed.to_owned(),
+            marks: Vec::new(),
+            typed: typed.to_owned(),
+            tokens: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_refused_note_comes_back_only_into_its_own_blocks_empty_box() {
+        let mut talk = Talk {
+            on: Some(1),
+            ..Talk::default()
+        };
+        talk.give_back(refused_note(1, "first"));
+        assert_eq!(talk.draft.text(), "first");
+        talk.draft.reset("typed since");
+        talk.give_back(refused_note(1, "second"));
+        assert_eq!(talk.draft.text(), "typed since");
+        talk.draft.reset("");
+        talk.on = Some(2);
+        talk.take_unsent();
+        assert_eq!(talk.draft.text(), "");
+        talk.on = Some(1);
+        talk.take_unsent();
+        assert_eq!(
+            (talk.draft.text().as_str(), talk.unsent.len()),
+            ("second", 0)
+        );
+    }
 
     fn names() -> Names {
         Names::from([
@@ -207,6 +418,29 @@ mod tests {
             (5, "twin".to_owned()),
             (6, "twin".to_owned()),
         ])
+    }
+
+    #[test]
+    fn a_note_takes_its_mentions_from_the_field_tokens_and_trims_around_them() {
+        let mut field = TextField::default();
+        let token = |range: std::ops::Range<usize>, id: &str| view::wire::TextToken {
+            range: view::wire::TextRange::from(range),
+            id: id.into(),
+        };
+        field.reset_with_tokens(
+            "  hi @tech look ",
+            vec![token(5..10, "<@21>"), token(11..15, "[#x](y)")],
+        );
+        let (text, marks) = note_of(&field);
+        assert_eq!(text, "hi @tech look");
+        assert_eq!(
+            marks,
+            vec![Marked {
+                start: 3,
+                end: 8,
+                style: Style::Mention("<@21>".into()),
+            }]
+        );
     }
 
     #[test]

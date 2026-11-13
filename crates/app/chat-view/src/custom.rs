@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use image::codecs::gif::GifDecoder;
 use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageReader};
+use view::TextField;
 use view::methods::{BlobBody, FilePick, FileRead, FileRelease, NewBlob, Pick, PutBlobs, ReadFile};
 use view::prelude::*;
-use view::{Img, Rems, TextField};
 
 use crate::composer::MentionChoice;
 use crate::{Chat, emoji, words};
@@ -186,18 +186,7 @@ pub(crate) fn is_name(name: &str) -> bool {
     !name.is_empty() && spelled
 }
 
-pub(crate) fn height(text: design::Type) -> Rems {
-    text.line.unwrap_or(Rems(text.size.0 * 1.25))
-}
-
-pub(crate) fn picture(shown: &str, blob: &str, height: Rems) -> Img {
-    let shown = shown.to_owned();
-    blob_img(vec![blob.to_owned()])
-        .size(height)
-        .flex_none()
-        .object_fit(ObjectFit::Contain)
-        .with_fallback(move || div().child(shown.clone()).into_any_element())
-}
+pub(crate) use mention_view::{height, picture};
 
 pub(crate) struct Adding {
     pub(crate) name: TextField,

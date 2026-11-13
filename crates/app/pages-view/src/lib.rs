@@ -53,8 +53,6 @@ pub(crate) enum Side {
     None,
     /// The page's runs and versions.
     History,
-    /// The page's comment threads, or one block's.
-    Comments(Option<pages::BlockId>),
     Markdown,
 }
 
@@ -75,15 +73,29 @@ pub(crate) struct Menu {
     pub(crate) active: usize,
 }
 
-/// The page's comments: its threads, the one open with its notes, and what is being written.
+/// The page's comments: its threads, the block whose discussion is open with its notes, the note
+/// being written and its @ menu, a note sent and not yet landed, and refused notes waiting for
+/// their block's empty box.
 #[derive(Default)]
 pub(crate) struct Talk {
     pub(crate) threads: Loadable<Vec<pages::Threaded>>,
-    pub(crate) open: Option<u64>,
+    pub(crate) on: Option<pages::BlockId>,
     pub(crate) notes: Loadable<Vec<pages::Note>>,
-    pub(crate) reply: TextField,
     pub(crate) draft: TextField,
-    pub(crate) sending: bool,
+    pub(crate) pending: Option<Pending>,
+    pub(crate) unsent: Vec<Pending>,
+    pub(crate) refused: Option<String>,
+    pub(crate) menu_active: usize,
+    pub(crate) menu_closed: bool,
+}
+
+/// A note sent and not yet landed: its block, its text and marks, and the field as it was typed.
+pub(crate) struct Pending {
+    pub(crate) block: pages::BlockId,
+    pub(crate) text: String,
+    pub(crate) marks: Vec<pages::Marked>,
+    pub(crate) typed: String,
+    pub(crate) tokens: Vec<view::wire::TextToken>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -97,6 +109,10 @@ pub struct Pages {
     pub(crate) my_name: Option<String>,
     #[serde(skip)]
     pub(crate) names: Names,
+    #[serde(skip)]
+    pub(crate) roster: chat::view::Names,
+    #[serde(skip)]
+    pub(crate) editing: Loadable<Vec<pages::Editor>>,
     #[serde(skip)]
     pub(crate) shared: Loadable<Vec<Found>>,
     #[serde(skip)]
@@ -151,6 +167,8 @@ impl Default for Pages {
             me: None,
             my_name: None,
             names: Names::new(),
+            roster: chat::view::Names::empty(),
+            editing: Loadable::Idle,
             shared: Loadable::Idle,
             mine: Loadable::Idle,
             search: TextField::default(),

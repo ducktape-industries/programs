@@ -40,9 +40,7 @@ pub(crate) fn rich_line(
                 return Run::of(span, style, Some(target));
             }
             SpanStyle::Mention(account) => {
-                style.color = Some(theme.link);
-                style.font_weight = Some(FontWeight::MEDIUM);
-                return Run::of(span, style, Some(account));
+                return Run::of(span, mention_view::mention_style(&theme), Some(account));
             }
             SpanStyle::Code => {
                 style.background_color = Some(theme.code);

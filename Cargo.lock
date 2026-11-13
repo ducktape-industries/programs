@@ -693,6 +693,7 @@ dependencies = [
  "image",
  "json-render",
  "markdown",
+ "mention-view",
  "ownership",
  "policy-view",
  "program",
@@ -3789,6 +3790,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mention-view"
+version = "0.1.0"
+dependencies = [
+ "chat",
+ "serde",
+ "view",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4287,9 +4297,11 @@ dependencies = [
 name = "pages-view"
 version = "0.1.0"
 dependencies = [
+ "chat",
  "ducklink",
  "files",
  "identity",
+ "mention-view",
  "pages",
  "serde",
  "serde_json",

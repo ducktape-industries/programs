@@ -73,8 +73,9 @@ impl Pages {
     pub(crate) fn read_names(&mut self, cx: &mut Context<Self>) {
         let read = store::names(cx.host());
         cx.land(read, |view, names, cx| {
-            if let Ok(names) = names {
+            if let Ok((names, roster)) = names {
                 view.names = names;
+                view.roster = roster;
                 cx.notify();
             }
         })

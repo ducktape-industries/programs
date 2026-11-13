@@ -1,0 +1,71 @@
+//! Who a mention may name, read from chat's roster: every account but a revoked one and the room's
+//! members, the menu offering people and active agents only, and the `<@N>` token naming one.
+use std::collections::HashSet;
+
+use chat::view::Names;
+use chat::{Category, Kind, Principal, Standing};
+
+/// One principal a mention may name, its label without the `@`, and whether `@` offers it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MentionChoice {
+    pub label: String,
+    pub principal: Principal,
+    pub offered: bool,
+}
+
+impl MentionChoice {
+    pub fn menu_choice(&self) -> crate::MentionChoice {
+        crate::MentionChoice {
+            token: mention_token(&self.principal),
+            label: self.label.clone(),
+            hint: None,
+            picture: None,
+            offered: self.offered,
+            sigil: '@',
+            typed: false,
+        }
+    }
+}
+
+pub fn mention_choices(names: &Names, members: &[Principal]) -> Vec<MentionChoice> {
+    let accounts = names.people().map(Principal::Account);
+    let members = members.iter().filter(|principal| names.pickable(principal));
+    let mut choices: Vec<MentionChoice> = Vec::new();
+    let mut seen = HashSet::new();
+    for principal in accounts.chain(members.cloned()) {
+        if seen.insert(principal.clone()) {
+            choices.push(MentionChoice {
+                label: names.mention(&principal)[1..].to_string(),
+                offered: offered(names, &principal),
+                principal,
+            });
+        }
+    }
+    choices.sort_by_cached_key(|choice| choice.label.to_lowercase());
+    choices
+}
+
+fn offered(names: &Names, principal: &Principal) -> bool {
+    matches!(
+        names.kind(principal),
+        Some(
+            Kind::User
+                | Kind::Program {
+                    category: Category::Agent,
+                    standing: Standing::Active,
+                    ..
+                }
+        )
+    )
+}
+
+pub fn mention_token(principal: &Principal) -> String {
+    match principal {
+        Principal::Account(account) => format!("<@{account}>"),
+        Principal::Root => String::new(),
+    }
+}
+
+pub fn mentioned(token: &str) -> Option<u64> {
+    token.strip_prefix("<@")?.strip_suffix('>')?.parse().ok()
+}

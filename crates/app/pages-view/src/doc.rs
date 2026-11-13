@@ -857,6 +857,40 @@ impl Doc {
         landing.or_else(|| self.rows.first().map(|row| row.id))
     }
 
+    pub(crate) fn shift(&mut self, ids: &[u64], down: bool) -> bool {
+        let mut order: Vec<(Vec<usize>, u64)> = ids
+            .iter()
+            .filter_map(|id| Some((self.locate(*id)?, *id)))
+            .collect();
+        order.sort();
+        if down {
+            order.reverse();
+        }
+        let mut moved = false;
+        for (_, id) in order {
+            let Some(at) = self.locate(id) else { continue };
+            let Some((last, above)) = at.split_last() else {
+                continue;
+            };
+            let list = self.list_mut(above);
+            let other = match down {
+                true => last + 1,
+                false => match last.checked_sub(1) {
+                    Some(other) => other,
+                    None => continue,
+                },
+            };
+            let free = list
+                .get(other)
+                .is_some_and(|row| !ids.contains(&row.id) & (row.block.kind != Kind::Title));
+            if free & (list[*last].block.kind != Kind::Title) {
+                list.swap(*last, other);
+                moved = true;
+            }
+        }
+        moved
+    }
+
     pub(crate) fn toggle_mark(&mut self, id: u64, mark: Mark, range: std::ops::Range<usize>) {
         let Some(row) = self.row_mut(id) else {
             return;
@@ -1286,6 +1320,25 @@ mod tests {
         let empty = page.rows[1].id;
         page.split(empty, 0).expect("an empty item leaves the list");
         assert_eq!(page.rows[1].block.kind, Kind::Paragraph);
+    }
+
+    #[test]
+    fn selected_blocks_move_together_past_their_neighbour_and_stop_at_the_ends() {
+        let mut page = doc("one\n\ntwo\n\nthree\n\nfour\n");
+        let texts = |page: &Doc| -> Vec<String> {
+            page.rows
+                .iter()
+                .map(|row| row.block.inline.text.clone())
+                .collect()
+        };
+        let picked = [page.rows[1].id, page.rows[2].id];
+        assert!(page.shift(&picked, true));
+        assert_eq!(texts(&page), ["one", "four", "two", "three"]);
+        assert!(!page.shift(&picked, true));
+        assert!(page.shift(&picked, false));
+        assert!(page.shift(&picked, false));
+        assert_eq!(texts(&page), ["two", "three", "one", "four"]);
+        assert!(!page.shift(&picked, false));
     }
 
     #[test]

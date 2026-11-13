@@ -1,6 +1,6 @@
 //! A page's blocks as the editor draws them, under a pointer and a finger: each block's field
-//! styled by its kind, what leads it (a bullet, a number, a box, a chevron), its open threads'
-//! count, its mark when changed since a version, the menu it opened and its words' toolbar.
+//! styled by its kind, what leads it (a bullet, a number, a box, a chevron), its comments' pin,
+//! who else is in it, its mark when changed since a version, its menu and its words' toolbar.
 use std::sync::Arc;
 
 use view::design::{self, space};
@@ -59,7 +59,7 @@ fn counts(view: &Pages) -> std::collections::BTreeMap<u64, usize> {
     let threads = view.talk.threads.ready().cloned().unwrap_or_default();
     let mut counts = std::collections::BTreeMap::new();
     for threaded in threads.iter().filter(|threaded| !threaded.thread.resolved) {
-        *counts.entry(threaded.thread.block).or_insert(0) += 1;
+        *counts.entry(threaded.thread.block).or_insert(0) += threaded.thread.notes as usize;
     }
     counts
 }
@@ -74,6 +74,8 @@ fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx
     match (key, command, shift) {
         ("c", true, _) => view.copy_selected(cx),
         ("backspace" | "delete", false, _) => view.delete_selected(window, cx),
+        ("up", true, true) => view.move_selected(false, cx),
+        ("down", true, true) => view.move_selected(true, cx),
         ("up", false, true) => view.select_more(false, cx),
         ("down", false, true) => view.select_more(true, cx),
         ("escape", _, _) => {
@@ -133,6 +135,25 @@ fn block(
                 .child(design::icon("message-square", k.ladder.icon_row))
                 .when(count > 0, |gutter| gutter.child(words::count(count))),
         );
+    }
+    let someone_else = view.editor_of(id).filter(|by| Some(*by) != view.me);
+    if let Some(by) = someone_else {
+        let name = view
+            .names
+            .get(&by)
+            .cloned()
+            .unwrap_or_else(|| by.to_string());
+        line = line.child(
+            div()
+                .id(ElementId::Name(format!("pages-row-{id}-editing").into()))
+                .flex_none()
+                .aria_label(words::editing(&name))
+                .child(design::avatar(&name, k.ladder.avatar, &theme)),
+        );
+    }
+    let talking = (view.talk.on == Some(id)) & !k.ladder.touch;
+    if talking {
+        line = line.child(super::talk::popover(view, id, cx, k));
     }
     if let Some(by) = view.history.changed.get(&id).copied() {
         let name = by
@@ -573,15 +594,26 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         _ => words::BLOCKS,
     };
     let rows = choices.iter().enumerate().map(|(index, choice)| {
+        let pick = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
+            view.pick(index, window, cx)
+        });
         let (glyph, label) = match choice {
             Choice::Block(label, glyph, _) => (*glyph, (*label).to_owned()),
             Choice::SubPage => ("file-plus", words::SUB_PAGE.to_owned()),
             Choice::Page(_, title) => ("file-text", title.clone()),
-            Choice::Person(_, name) => ("at-sign", name.clone()),
+            Choice::Person(person) => {
+                let click: mention_view::Click = Box::new(pick);
+                return mention_view::Item {
+                    id: ElementId::Name(format!("pages-menu-{index}").into()),
+                    label: person.shown().into(),
+                    hint: person.hint.clone().map(Into::into),
+                    picture: person.picture.clone(),
+                    selected: index == active,
+                    on_click: Some(click),
+                }
+                .into_any_element();
+            }
         };
-        let pick = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
-            view.pick(index, window, cx)
-        });
         div()
             .id(ElementId::Name(format!("pages-menu-{index}").into()))
             .min_h(k.ladder.row)
@@ -595,6 +627,7 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             .on_click(pick)
             .child(design::icon(glyph, k.ladder.icon_row).text_color(theme.muted))
             .child(div().flex_1().min_w_0().truncate().child(label))
+            .into_any_element()
     });
     let empty = choices.is_empty();
     div()

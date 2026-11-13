@@ -76,6 +76,10 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   and a pick writes the word, which chat stores as a room mention (chat
   README, Room mentions). A message draws one as a mention pill with no
   account behind it.
+- The @ picker (`crates/sdk/mention-view`): who a mention may name, the
+  words typed after `@`, the anchored menu with its rows and keys, the
+  `<@N>` token a pick inserts and how a mention is drawn. The composer and
+  the pages view (page editor and comment box) use it alike.
 - Sender profiles: tapping a phone message’s avatar or author name opens that
   account’s identity profile, in the room and its thread. Message-body taps stay
   in the room; long presses keep their message actions. The author name keeps

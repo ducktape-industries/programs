@@ -1,0 +1,14 @@
+[package]
+name = "mention-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+view = { path = "../view" }
+serde.workspace = true
+# the roster a mention names: chat's Names, read by every view that names chat principals
+chat = { path = "../../app/chat" }
+
+[dev-dependencies]
+view = { path = "../view", features = ["rig"] }

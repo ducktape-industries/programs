@@ -1,5 +1,5 @@
 //! What a page's blocks do as they are edited: each change the host tells, the keys and menus a
-//! block runs, the blocks selected, and the page's pictures and links.
+//! block runs, the blocks selected and moved, and the page's pictures and links.
 use view::methods::{ClipboardRead, ClipboardWrite};
 use view::prelude::*;
 use view::wire::{self, Mark, TextChange, TextMark, TextRange, WidgetCommand};
@@ -263,12 +263,14 @@ impl Pages {
                 .filter(|found| hit(&found.title))
                 .map(|found| Choice::Page(found.page, found.title))
                 .collect(),
-            MenuKind::People => self
-                .names
-                .iter()
-                .filter(|(_, name)| hit(name))
-                .map(|(number, name)| Choice::Person(*number, name.clone()))
-                .collect(),
+            MenuKind::People => {
+                let people = self.people();
+                mention_view::matching_choices(&people, '@', &query)
+                    .into_iter()
+                    .cloned()
+                    .map(Choice::Person)
+                    .collect()
+            }
         }
     }
 
@@ -340,19 +342,18 @@ impl Pages {
                 joined.append(&tail);
                 self.reseed(menu.row, joined, at, window);
             }
-            Choice::Person(number, name) => {
-                let start = joined.text.len();
+            Choice::Person(person) => {
+                let shown = person.shown();
                 let mention = Inline {
-                    text: format!("@{name}"),
                     marks: Vec::new(),
                     tokens: vec![wire::TextToken {
-                        range: TextRange::from(0..name.len() + 1),
-                        id: format!("<@{number}>"),
+                        range: TextRange::from(0..shown.len()),
+                        id: person.token.clone(),
                     }],
+                    text: shown,
                 };
                 joined.append(&mention);
                 joined.append(&Inline::plain(" "));
-                let _ = start;
                 let at = joined.text.len();
                 joined.append(&tail);
                 self.reseed(menu.row, joined, at, window);
@@ -420,6 +421,14 @@ impl Pages {
             self.land(Caret { row, at: 0 }, Vec::new(), window);
         }
         cx.notify();
+    }
+
+    pub(crate) fn move_selected(&mut self, down: bool, cx: &mut Context<Self>) {
+        let Some(doc) = &mut self.doc else { return };
+        if doc.shift(&self.selected, down) {
+            self.edited(cx);
+            cx.notify();
+        }
     }
 
     pub(crate) fn select_more(&mut self, down: bool, cx: &mut Context<Self>) {
@@ -584,7 +593,7 @@ pub(crate) enum Choice {
     Block(&'static str, &'static str, Kind),
     SubPage,
     Page(pages::PageId, String),
-    Person(u64, String),
+    Person(mention_view::MentionChoice),
 }
 
 fn link_under(change: &TextChange) -> Option<String> {

@@ -577,6 +577,25 @@
       }
     ],
     [
+      "Editor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Event",
       {
         "struct": {
@@ -1407,6 +1426,29 @@
       }
     ],
     [
+      "PageResponse<Editor>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Editor>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<FrozenBlock>",
       {
         "struct": {
@@ -1695,6 +1737,11 @@
               11,
               "Notes",
               "Query__Notes"
+            ],
+            [
+              12,
+              "Editing",
+              "Query__Editing"
             ]
           ]
         }
@@ -1725,6 +1772,25 @@
     ],
     [
       "Query__Blocks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Editing",
       {
         "struct": {
           "fields": {
@@ -2013,6 +2079,11 @@
               11,
               "Notes",
               "Reply__Notes"
+            ],
+            [
+              12,
+              "Editing",
+              "Reply__Editing"
             ]
           ]
         }
@@ -2025,6 +2096,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Block>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Editing",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Editor>"
             ]
           }
         }
@@ -2747,6 +2830,19 @@
       {
         "sequence": {
           "elements": "Change",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Editor>",
+      {
+        "sequence": {
+          "elements": "Editor",
           "length_range": {
             "end": 4294967295,
             "start": 0

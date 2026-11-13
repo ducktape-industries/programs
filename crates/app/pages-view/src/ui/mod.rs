@@ -1,6 +1,6 @@
 //! Pages under a pointer: the pages down the side (a search, Shared and Mine, each under its
-//! folder), the open page with its state and actions, and beside it its history, comments or
-//! markdown. Blocks `blocks.rs`, history `history.rs`, comments `talk.rs`, phone `phone.rs`.
+//! folder), the open page with its state and actions, and beside it its history or markdown.
+//! Blocks `blocks.rs`, history `history.rs`, a block's discussion `talk.rs`, phone `phone.rs`.
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -218,9 +218,6 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         Saving::Sending => words::SAVING.to_owned(),
         Saving::Refused(why) => why.clone(),
     };
-    let comments = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.show_side(Side::Comments(None), cx)
-    });
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
     let source =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Markdown, cx));
@@ -255,14 +252,6 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             words::HISTORY,
             view.side == Side::History,
             history,
-            k,
-        ))
-        .action(action(
-            "pages-comments",
-            "message-square",
-            words::COMMENTS,
-            matches!(view.side, Side::Comments(_)),
-            comments,
             k,
         ))
         .action(action(
@@ -338,7 +327,6 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     match view.side {
         Side::None => None,
         Side::History => Some(aside.child(history::panel(view, cx, k)).into_any_element()),
-        Side::Comments(_) => Some(aside.child(talk::panel(view, cx, k)).into_any_element()),
         Side::Markdown => Some(
             aside
                 .child(div().px(space::BLOCK).py(space::MD).child(design::eyebrow(

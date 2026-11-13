@@ -7,9 +7,7 @@ use crate::words;
 use std::rc::Rc;
 use view::design::Ladder;
 use view::prelude::*;
-use view::{
-    Anchor, AnchoredPositionMode, Deferred, Div, Edges, Point, Stateful, UniformList, wire,
-};
+use view::{Deferred, Div, Stateful, wire};
 
 // What the composer hears: the host's text moved, a key it claimed went
 // down, or a control was pressed (`bold`, `italic`, `code`, `code-block`, `link`,
@@ -168,78 +166,6 @@ impl RenderOnce for ActionButton {
     }
 }
 
-#[derive(IntoElement)]
-struct MentionItem {
-    id: ElementId,
-    label: SharedString,
-    hint: Option<SharedString>,
-    picture: Option<String>,
-    selected: bool,
-    on_click: Option<Click>,
-}
-
-impl RenderOnce for MentionItem {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.global::<Theme>();
-        let picture = self.picture.as_ref().map(|blob| {
-            let text = design::Type::size(design::text::BODY);
-            crate::custom::picture(&self.label, blob, crate::custom::height(text))
-        });
-        let name = match &self.hint {
-            Some(hint) => format!("{}, {hint}", self.label).into(),
-            None => self.label.clone(),
-        };
-        let hint = self.hint.map(|hint| {
-            let id = ElementId::Name(format!("{}/hint", self.id).into());
-            // the row is drawn at the pointer's sizes, its badge too
-            design::badge(
-                id,
-                hint,
-                &design::POINTER,
-                theme.warning,
-                theme.warning_soft,
-            )
-        });
-        let mut row = div()
-            .id(self.id)
-            .role(Role::ListBoxOption)
-            .aria_label(name)
-            .aria_selected(self.selected)
-            .focusable()
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .min_h(design::size::ROW)
-            .px_2()
-            .bg(if self.selected {
-                theme.accent_soft
-            } else {
-                theme.background
-            })
-            .text_color(if self.selected {
-                theme.accent_foreground
-            } else {
-                theme.foreground
-            })
-            .text_size(design::text::BODY)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .children(picture)
-                    .child(self.label),
-            )
-            .children(hint);
-        if let Some(on_click) = self.on_click {
-            row = row.on_click(on_click);
-        }
-        row
-    }
-}
-
 /// A press that acts on the draft. A pointer press focuses the control it
 /// lands on, so the press hands the keys back to `editor` first: the
 /// typing goes on where it was.
@@ -368,36 +294,7 @@ pub(crate) fn editor<V: 'static>(
     area.w_full().whitespace_normal()
 }
 
-const MENU_ROWS: f32 = 12.;
-
-pub(crate) struct Opening {
-    at: Point<Pixels>,
-    anchor: Anchor,
-    width: Pixels,
-    room: Pixels,
-}
-
-pub(crate) fn opening(composer: Place, pane: Place, rem: f32, row: view::Rems) -> Option<Opening> {
-    let margin = f32::from(design::space::SM.to_pixels(px(rem)));
-    let above = composer.y - pane.y - margin;
-    let below = pane.y + pane.height - (composer.y + composer.height) - margin;
-    let upward = above >= below;
-    let (anchor, y, room) = match upward {
-        true => (Anchor::BottomLeft, composer.y, above),
-        false => (Anchor::TopLeft, composer.y + composer.height, below),
-    };
-    let fits = room > 0.;
-    let most = f32::from(row.to_pixels(px(rem))) * MENU_ROWS + 2.;
-    fits.then(|| Opening {
-        at: Point {
-            x: px(composer.x),
-            y: px(y),
-        },
-        anchor,
-        width: px(composer.width),
-        room: px(room.min(most)),
-    })
-}
+pub(crate) use mention_view::{opening, popup as mention_popup};
 
 #[allow(clippy::too_many_arguments)]
 fn mention_menu<V: 'static>(
@@ -417,68 +314,23 @@ fn mention_menu<V: 'static>(
         .into_iter()
         .cloned()
         .collect();
-    let count = matches.len();
-    let last = count.checked_sub(1)?;
+    let last = matches.len().checked_sub(1)?;
     let selected = draft.menu_index.min(last);
-    let presses = presses(editable, editor, handle, cx);
-    let menu_key = key.to_owned();
-    let rows = uniform_list(
-        ElementId::Name(format!("{key}/mentions").into()),
-        count,
-        move |range, _, _| {
-            range
-                .map(|index| {
-                    let choice = &matches[index];
-                    let tag = format!("mention:{}", choice.token);
-                    let on_click = presses.as_ref().map(|presses| picks(presses, tag));
-                    MentionItem {
-                        id: ElementId::Name(format!("{menu_key}/mention/{}", choice.token).into()),
-                        label: choice.shown().into(),
-                        hint: choice.hint.clone().map(Into::into),
-                        picture: choice.picture.clone(),
-                        selected: index == selected,
-                        on_click,
-                    }
-                })
-                .collect::<Vec<_>>()
-        },
-    )
-    .track_scroll(&draft.menu_scroll.0);
-    Some(mention_popup(key, opening, rows, cx.global::<Theme>()))
-}
-
-pub(crate) fn mention_popup(
-    key: &str,
-    opening: Opening,
-    rows: UniformList,
-    theme: &Theme,
-) -> Deferred {
-    let rows = rows
-        .with_sizing_behavior(ListSizingBehavior::Infer)
-        .flex_shrink(1.)
-        .min_h(px(0.));
-    let frame = div()
-        .id(ElementId::Name(format!("{key}/mention-menu").into()))
-        .role(Role::ListBox)
-        .aria_label(words::PEOPLE)
-        .w(opening.width)
-        .max_h(opening.room)
-        .flex()
-        .flex_col()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .shadow_lg()
-        .occlude()
-        .child(rows);
-    deferred(
-        anchored()
-            .position(opening.at)
-            .anchor(opening.anchor)
-            .position_mode(AnchoredPositionMode::Window)
-            .snap_to_window_with_margin(Edges::all(design::space::SM))
-            .child(frame),
-    )
+    let on_pick = presses(editable, editor, handle, cx).map(|presses| {
+        let pick: mention_view::Pick = Rc::new(move |token: &str, window, cx| {
+            presses(&format!("mention:{token}"), window, cx)
+        });
+        pick
+    });
+    Some(mention_view::menu(
+        key,
+        opening,
+        matches,
+        selected,
+        on_pick,
+        &draft.menu_scroll.0,
+        cx.global::<Theme>(),
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]

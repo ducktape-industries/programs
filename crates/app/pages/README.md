@@ -128,5 +128,7 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   at a time, so a page of answers may hold fewer than its limit and still go on).
 - `Threads { page, block, list }` (newest first, each with its opening note; one block's when
   given), `Notes { page, thread, list }`.
+- `Editing { page, list }` (in block order, each block an open run holds with that run's
+  author: who is editing which block now, as History's runs say).
 
 Cursors are on chain, so who has read which page through which seq is public.

@@ -11,8 +11,8 @@ use crate::state::{
     SHAPES,
 };
 use crate::{
-    After, Before, BlockEdit, BlockId, FrozenBlock, Hash, KeptShape, Marked, PageId, Run, RunState,
-    Shape, Version, notes, shape_hash, text,
+    After, Before, BlockEdit, BlockId, Editor, FrozenBlock, Hash, KeptShape, Marked, PageId, Run,
+    RunState, Shape, Version, notes, shape_hash, text,
 };
 
 /// A run closing: its author, its number and its row with every after filled in.
@@ -156,6 +156,16 @@ impl Plan {
             }
         }
     }
+}
+
+pub(crate) fn editing(
+    ctx: &QueryCtx,
+    page: PageId,
+    list: &PageRequest,
+) -> Result<PageResponse<Editor>, Error> {
+    Ok(OPEN_BLOCK
+        .range_of(ctx, &page, list)?
+        .map(|((_, block), by)| Editor { block, by }))
 }
 
 fn named(edit: &BlockEdit) -> BlockId {

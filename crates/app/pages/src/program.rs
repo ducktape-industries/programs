@@ -4,7 +4,7 @@ use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
-use crate::history::{freeze, frozen, runs, shapes, unseen, versions};
+use crate::history::{editing, freeze, frozen, runs, shapes, unseen, versions};
 use crate::notes::{comment, notes, reply, resolve, threads};
 use crate::rules::{blocks, create_page, edit, page, pages, since};
 use crate::seen::{behind, seen};
@@ -79,6 +79,7 @@ impl Program for Pages {
                 Reply::Threads(threads(ctx, page, block, &list)?)
             }
             Query::Notes { page, thread, list } => Reply::Notes(notes(ctx, page, thread, &list)?),
+            Query::Editing { page, list } => Reply::Editing(editing(ctx, page, &list)?),
         })
     }
 }
