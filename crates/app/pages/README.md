@@ -50,7 +50,10 @@ list over another read at the same text: text both sides insert at one offset ke
 text first, and a stale delete keeps what was typed inside its span since. Either side carried
 over the other ends on one text, so a client that carries its pending edits over what it hears
 lands where the program lands them. Marks and tokens move with every edit: bold, italic and
-strike take in what is typed at their end, and a token an edit cuts into is gone.
+strike take in what is typed at their end. A mention is one token: `text::apply_keeping_tokens_whole`,
+which `EditText` applies once an edit is carried, lands text typed inside a mention at its end
+and widens a delete that reaches into one to the whole mention, carrying the edit's later splices
+over each such move, so no edit ever splits one.
 
 ## History
 
@@ -92,15 +95,23 @@ this one.
 - `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
   page's seq is refused.
 - `Comment { page, block, text, marks }`, `Reply { page, thread, text, marks }`,
-  `Resolve { page, thread, resolved }` — whoever may edit the page. A comment opens a thread on an
-  existing block and answers its number; a reply answers its note's number. A thread keeps its
-  block id when the block is removed.
+  `Resolve { page, thread, resolved }` — whoever may edit the page. A block has one discussion: a
+  comment on an existing block adds its note to the block's newest thread, opening one when it has
+  none, and answers that thread's number; a reply answers its note's number. A new note opens a
+  resolved thread again. A thread keeps its block id when the block is removed. Threads opened
+  on one block before this rule stay as they are, each with its notes.
 
 Each `Style::Mention("<@N>")` in a note's or a version's marks is told to attribution as one
 `Attribute` with reason `mention` (object `note` `<page>.<thread>.<n>`, or `version`
 `<page>.v<n>`), the sender left out; harness hands it to account N if N is an agent. Nothing is
-sent when no one is mentioned, and nothing wakes on an edit: an agent reads `Behind` and `Unseen`
-and then sends `Seen`.
+sent when no one is mentioned.
+
+An `Edit` that changes the set of accounts a block's marks mention (each block it names, and every
+block under a removed one) tells attribution that block's whole set as one `Attribute` (object
+`block` `<page>.<block>`, revision the edit's seq), the sender left out unless the block already
+mentioned them. Attribution records only who was added or withdrawn, so a mention that stays
+through later edits, moves or rebases is told once. Other edits wake no one: an agent reads
+`Behind` and `Unseen` and then sends `Seen`.
 
 ## Queries (anyone)
 

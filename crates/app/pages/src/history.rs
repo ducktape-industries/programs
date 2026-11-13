@@ -182,7 +182,11 @@ fn descendants(ctx: &QueryCtx, page: PageId, block: BlockId) -> Result<Vec<Block
     Ok(found)
 }
 
-fn touched(ctx: &QueryCtx, page: PageId, edits: &[BlockEdit]) -> Result<Vec<BlockId>, Error> {
+pub(crate) fn touched(
+    ctx: &QueryCtx,
+    page: PageId,
+    edits: &[BlockEdit],
+) -> Result<Vec<BlockId>, Error> {
     let mut seen = BTreeSet::new();
     let mut touched = Vec::new();
     for edit in edits {

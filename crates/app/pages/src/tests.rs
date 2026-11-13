@@ -401,7 +401,7 @@ fn a_mention_moves_whole_and_an_edit_inside_it_takes_it_out() {
     let mention = Marked {
         start: 3,
         end: 7,
-        style: Style::Mention("account:15".into()),
+        style: Style::Mention("<@15>".into()),
     };
     let mut marks = vec![mention.clone()];
     text::carry_marks(&mut marks, &[splice(0, 0, "hi ")]);
@@ -410,4 +410,120 @@ fn a_mention_moves_whole_and_an_edit_inside_it_takes_it_out() {
     assert_eq!((marks[0].start, marks[0].end), (6, 10));
     text::carry_marks(&mut marks, &[splice(8, 0, "x")]);
     assert!(marks.is_empty());
+}
+
+fn mention_at(start: u32, end: u32) -> Marked {
+    Marked {
+        start,
+        end,
+        style: Style::Mention("<@15>".into()),
+    }
+}
+
+fn applied_around_a_mention(edits: &[Splice]) -> (String, Vec<Splice>, Vec<Marked>) {
+    let mut text = "hi @bo there".to_owned();
+    let mut marks = vec![mention_at(3, 6)];
+    let applied = text::apply_keeping_tokens_whole(&mut text, &mut marks, edits).unwrap();
+    (text, applied, marks)
+}
+
+#[test]
+fn a_mention_takes_no_text_inside_it_and_a_delete_that_reaches_it_takes_it_whole() {
+    assert_eq!(
+        applied_around_a_mention(&[splice(5, 0, "x")]),
+        (
+            "hi @box there".to_owned(),
+            vec![splice(6, 0, "x")],
+            vec![mention_at(3, 6)]
+        )
+    );
+    assert_eq!(
+        applied_around_a_mention(&[splice(5, 3, "")]),
+        ("hi here".to_owned(), vec![splice(3, 5, "")], Vec::new())
+    );
+    let around = [splice(6, 0, "!"), splice(3, 0, "<")];
+    assert_eq!(
+        applied_around_a_mention(&around),
+        (
+            "hi <@bo! there".to_owned(),
+            around.to_vec(),
+            vec![mention_at(4, 7)]
+        )
+    );
+}
+
+#[test]
+fn the_splices_after_one_kept_off_a_mention_follow_where_it_landed() {
+    let replaced = [splice(5, 4, ""), splice(5, 0, "X")];
+    assert_eq!(
+        applied_around_a_mention(&replaced),
+        (
+            "hi Xere".to_owned(),
+            vec![splice(3, 6, ""), splice(3, 0, "X")],
+            Vec::new()
+        )
+    );
+    let typed_on = [splice(5, 0, "x"), splice(6, 0, "y")];
+    assert_eq!(
+        applied_around_a_mention(&typed_on),
+        (
+            "hi @boxy there".to_owned(),
+            vec![splice(6, 0, "x"), splice(7, 0, "y")],
+            vec![mention_at(3, 6)]
+        )
+    );
+}
+
+#[test]
+fn a_stale_replace_that_reaches_into_a_mention_takes_it_whole_and_lands_its_text() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let made = BlockEdit::Insert {
+        block: 11,
+        parent: None,
+        after: None,
+        kind: Kind::Paragraph,
+        text: "hi @bo there".into(),
+        marks: vec![mention_at(3, 6)],
+    };
+    run(&host, ADA, 2, edit(vec![made])).unwrap();
+    let ahead = typed(11, 0, vec![splice(0, 0, "so ")]);
+    run(&host, ADA, 3, edit(vec![ahead])).unwrap();
+    let replace = typed(11, 0, vec![splice(5, 4, "X")]);
+    run(&host, BO, 4, edit(vec![replace])).unwrap();
+    let landed = block(&host, 11);
+    assert_eq!(landed.text, "so hi Xere");
+    assert!(landed.marks.is_empty());
+}
+
+#[test]
+fn an_edit_carried_into_a_mention_lands_at_its_end_and_the_mention_stays_whole() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let mention = |start, end| Marked {
+        start,
+        end,
+        style: Style::Mention("<@2>".into()),
+    };
+    let made = BlockEdit::Insert {
+        block: 11,
+        parent: None,
+        after: None,
+        kind: Kind::Paragraph,
+        text: "hi @bo there".into(),
+        marks: vec![mention(3, 6)],
+    };
+    run(&host, ADA, 2, edit(vec![made])).unwrap();
+    let ahead = typed(11, 0, vec![splice(0, 0, "so ")]);
+    run(&host, ADA, 3, edit(vec![ahead])).unwrap();
+    let inside = typed(11, 0, vec![splice(5, 0, "x")]);
+    run(&host, BO, 4, edit(vec![inside])).unwrap();
+    let landed = block(&host, 11);
+    assert_eq!(landed.text, "so hi @box there");
+    assert_eq!(landed.marks, vec![mention(6, 9)]);
+    let reaching_in = typed(11, 1, vec![splice(7, 1, "")]);
+    run(&host, ADA, 5, edit(vec![reaching_in])).unwrap();
+    let landed = block(&host, 11);
+    assert_eq!(landed.text, "so hi x there");
+    assert!(landed.marks.is_empty());
 }

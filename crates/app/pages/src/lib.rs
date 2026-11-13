@@ -367,7 +367,7 @@ pub enum Op {
         parent: Option<PageId>,
         title: String,
     },
-    #[tool_op(description = "Apply edits to one page's blocks, in order and all or none: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Answers each edit's block revision after it. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
+    #[tool_op(description = "Apply edits to one page's blocks, in order and all or none: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Text never splits a mention: what is typed inside one lands at its end, and a delete that reaches into one takes it whole. A Mention mark of <@N> an edit adds to a block tells account N through attribution (object block <page>.<block>), once while it stays. Answers each edit's block revision after it. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
     Edit {
         page: PageId,
         tag: u64,
@@ -381,14 +381,14 @@ pub enum Op {
     },
     #[tool_op(description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 },
-    #[tool_op(description = "Open a comment thread on a block of a page with its first note, text and marks as a block's (a Mention mark of <@N> tells account N through attribution). Answers the thread's number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
+    #[tool_op(description = "Comment on a block of a page, text and marks as a block's (a Mention mark of <@N> tells account N through attribution): the note joins the block's discussion, opening one if the block has none and opening it again if it was resolved. Answers the discussion's thread number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
     Comment {
         page: PageId,
         block: BlockId,
         text: String,
         marks: Vec<Marked>,
     },
-    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's (a Mention mark of <@N> tells account N through attribution). Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
+    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's (a Mention mark of <@N> tells account N through attribution), opening it again if it was resolved. Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
     Reply {
         page: PageId,
         thread: u64,

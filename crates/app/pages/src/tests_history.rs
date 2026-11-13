@@ -704,3 +704,88 @@ fn the_view_hashes_a_block_as_the_program_kept_it() {
         assert_eq!(kept.hash, shape_hash(&Shape::of(block)));
     }
 }
+
+#[test]
+fn a_comment_on_a_block_with_a_discussion_joins_it_and_opens_it_again() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "ada")]).unwrap();
+    let comment = |text: &str, marks: Vec<Marked>| Op::Comment {
+        page: PAGE,
+        block: 11,
+        text: text.into(),
+        marks,
+    };
+    run(&host, ADA, 3, comment("first", Vec::new())).unwrap();
+    let resolve = Op::Resolve {
+        page: PAGE,
+        thread: 1,
+        resolved: true,
+    };
+    run(&host, ADA, 4, resolve).unwrap();
+    host.take_emissions();
+    let again = comment("@ada again", vec![mention(0, 4, ADA)]);
+    run(&host, BO, 5, again).unwrap();
+    assert_eq!(told(&host), vec![("note/7.1.1".to_owned(), vec![ADA])]);
+    let Reply::Threads(page) = ask(
+        &host,
+        Query::Threads {
+            page: PAGE,
+            block: Some(11),
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    let threads: Vec<_> = page
+        .items
+        .iter()
+        .map(|t| (t.thread.thread, t.thread.resolved, t.thread.notes))
+        .collect();
+    assert_eq!(threads, vec![(1, false, 2)]);
+}
+
+#[test]
+fn a_mention_an_edit_adds_to_a_block_is_told_once_and_one_it_takes_out_is_withdrawn() {
+    let host = MockHost::default();
+    shared_page(&host);
+    host.take_emissions();
+    let mentioning = BlockEdit::Insert {
+        block: 11,
+        parent: None,
+        after: None,
+        kind: Kind::Paragraph,
+        text: "@bo look".into(),
+        marks: vec![mention(0, 3, BO)],
+    };
+    edit(&host, ADA, 2, vec![mentioning, paragraph(12, "two")]).unwrap();
+    assert_eq!(told(&host), vec![("block/7.11".to_owned(), vec![BO])]);
+    edit(&host, BO, 3, vec![typing(&host, 11, "so ")]).unwrap();
+    let moved = BlockEdit::Move {
+        block: 11,
+        parent: None,
+        after: Some(12),
+    };
+    edit(&host, ADA, 4, vec![moved]).unwrap();
+    let self_mention = BlockEdit::Mark {
+        block: 12,
+        rev: rev_of(&host, 12),
+        start: 0,
+        end: 3,
+        style: Style::Mention(format!("<@{ADA}>")),
+        on: true,
+    };
+    edit(&host, ADA, 5, vec![self_mention]).unwrap();
+    assert_eq!(told(&host), Vec::new());
+    let cut = BlockEdit::EditText {
+        block: 11,
+        rev: rev_of(&host, 11),
+        edits: vec![Splice {
+            at: 4,
+            delete: 1,
+            insert: String::new(),
+        }],
+    };
+    edit(&host, BO, 6, vec![cut]).unwrap();
+    assert_eq!(told(&host), vec![("block/7.11".to_owned(), Vec::new())]);
+}

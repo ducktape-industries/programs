@@ -1,5 +1,7 @@
 //! What each op checks and writes: who edits a page, each block edit carried over what landed
 //! since it was read, and the log and feed entry every edit leaves.
+use std::collections::BTreeSet;
+
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, already_exists, corrupt, invalid, not_found, stale,
     unauthorized,
@@ -11,7 +13,7 @@ use crate::state::{BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED};
 use crate::text::{self, Misfit};
 use crate::{
     Block, BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed,
-    Marked, Page, PageId, Place, Since, Splice, Style, TITLE, order,
+    Marked, Page, PageId, Place, Since, Splice, Style, TITLE, notes, order,
 };
 
 pub(crate) fn misfit(misfit: Misfit) -> Error {
@@ -98,6 +100,8 @@ pub(crate) fn edit(
 ) -> Result<(), Error> {
     let (sender, mut row) = editor(ctx, page)?;
     let history = history::plan(ctx, page, sender, row.seq + 1, &edits)?;
+    let touched = history::touched(ctx, page, &edits)?;
+    let mentioned_before = mentions_of(ctx, page, &touched)?;
     let editing = Editing {
         ctx,
         page,
@@ -113,6 +117,10 @@ pub(crate) fn edit(
     }
     history.write(ctx, page);
     row.seq += 1;
+    let mentioned_after = mentions_of(ctx, page, &touched)?;
+    for ((block, before), after) in touched.iter().zip(&mentioned_before).zip(&mentioned_after) {
+        notes::tell_block_mentions(ctx, sender, (page, *block), row.seq, before, after);
+    }
     let event = Event {
         seq: row.seq,
         height: editing.height,
@@ -125,6 +133,23 @@ pub(crate) fn edit(
     editing.prune_feed()?;
     ctx.set_return_data(abi::encode(&revs));
     Ok(())
+}
+
+fn mentions_of(
+    ctx: &QueryCtx,
+    page: PageId,
+    blocks: &[BlockId],
+) -> Result<Vec<BTreeSet<AccountNumber>>, Error> {
+    blocks
+        .iter()
+        .map(|block| {
+            let marks = BLOCKS
+                .get(ctx, &(page, *block))?
+                .map(|row| row.marks)
+                .unwrap_or_default();
+            Ok(notes::mentioned(&marks))
+        })
+        .collect()
 }
 
 struct Editing<'a> {
@@ -310,9 +335,9 @@ impl Editing<'_> {
     ) -> Result<(Change, u64), Error> {
         let mut row = self.block(block)?;
         let landed = self.landed_since(&row, rev)?;
-        let edits = text::carry(&edits, landed.iter().map(Vec::as_slice));
-        text::apply(&mut row.text, &edits).map_err(misfit)?;
-        text::carry_marks(&mut row.marks, &edits);
+        let carried = text::carry(&edits, landed.iter().map(Vec::as_slice));
+        let edits = text::apply_keeping_tokens_whole(&mut row.text, &mut row.marks, &carried)
+            .map_err(misfit)?;
         let rev = self.logged(&mut row, edits.clone())?;
         Ok((Change::Text { block, rev, edits }, rev))
     }
