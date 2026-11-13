@@ -133,7 +133,7 @@ fn notice(
             .flex()
             .items_center()
             .gap_2()
-            .child(div().flex_1().child(said))
+            .child(div().flex_1().min_w_0().child(said))
             .child(button(
                 "chat-room-notice-dismiss",
                 words::DISMISS,
@@ -609,7 +609,7 @@ pub fn write_gate(
         .flex()
         .items_center()
         .gap_2()
-        .child(div().flex_1().child(why));
+        .child(div().flex_1().min_w_0().child(why));
     if gate == Gate::Archived {
         let reopen = cx.listener(|chat, _: &ClickEvent, _window, cx| {
             cx.notify();
