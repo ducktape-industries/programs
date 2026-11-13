@@ -91,6 +91,7 @@ pub(crate) struct Talk {
 
 /// A note sent and not yet landed: its block, its text and marks, and the field as it was typed.
 pub(crate) struct Pending {
+    pub(crate) sent: u64,
     pub(crate) block: pages::BlockId,
     pub(crate) text: String,
     pub(crate) marks: Vec<pages::Marked>,
@@ -146,6 +147,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) reveals: u64,
     #[serde(skip)]
+    pub(crate) sends: u64,
+    #[serde(skip)]
     pub(crate) pictures: std::collections::BTreeMap<String, Loadable<Option<Arc<Image>>>>,
     #[serde(skip)]
     pub(crate) note: Option<String>,
@@ -185,6 +188,7 @@ impl Default for Pages {
             landing: None,
             reveal: None,
             reveals: 0,
+            sends: 0,
             pictures: Default::default(),
             note: None,
             link_under: None,

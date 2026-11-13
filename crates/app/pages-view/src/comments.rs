@@ -286,7 +286,10 @@ impl Pages {
             text: text.clone(),
             marks: marks.clone(),
         };
+        self.sends += 1;
+        let sent = self.sends;
         self.talk.pending = Some(Pending {
+            sent,
             block,
             text,
             marks,
@@ -301,6 +304,9 @@ impl Pages {
             Ok::<_, Error>(discussion(host, page, block).await)
         };
         cx.land(work, move |view, answer, cx| {
+            if !view.talk.sending(sent) {
+                return;
+            }
             let here = view.talk.on == Some(block);
             match answer {
                 Ok(Ok(said)) if here => {
@@ -333,14 +339,18 @@ impl Pages {
         let (Some(doc), Some(threaded)) = (&self.doc, self.discussion_of(block)) else {
             return;
         };
+        let page = doc.page.id;
         let op = Op::Resolve {
-            page: doc.page.id,
+            page,
             thread: threaded.thread.thread,
             resolved,
         };
         let host = cx.host();
         let work = async move { host.ask::<Submit<pages::Pages>>(op).await };
         cx.land(work, move |view, answer, cx| {
+            if view.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
+                return;
+            }
             if let Err(refusal) = &answer
                 && view.talk.on == Some(block)
             {
@@ -355,6 +365,12 @@ impl Pages {
 }
 
 impl crate::Talk {
+    fn sending(&self, sent: u64) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|pending| pending.sent == sent)
+    }
+
     fn give_back(&mut self, pending: Pending) {
         let here = self.on == Some(pending.block);
         match here & self.draft.text().is_empty() {
@@ -380,12 +396,29 @@ mod tests {
 
     fn refused_note(block: BlockId, typed: &str) -> Pending {
         Pending {
+            sent: 1,
             block,
             text: typed.to_owned(),
             marks: Vec::new(),
             typed: typed.to_owned(),
             tokens: Vec::new(),
         }
+    }
+
+    #[test]
+    fn only_the_send_still_pending_takes_its_answer_after_the_page_was_left_and_opened_again() {
+        let mut talk = Talk {
+            pending: Some(refused_note(1, "first")),
+            ..Talk::default()
+        };
+        assert!(talk.sending(1));
+        talk = Talk::default();
+        talk.pending = Some(Pending {
+            sent: 2,
+            ..refused_note(1, "second")
+        });
+        assert!(!talk.sending(1));
+        assert!(talk.sending(2));
     }
 
     #[test]
