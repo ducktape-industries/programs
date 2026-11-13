@@ -714,6 +714,13 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::VoiceOutputRoute>(
+            methods::VoiceOutput {
+                call: 1,
+                output: Some("earpiece".into()),
+            },
+            (),
+        ),
         exchange::<methods::OpAllow>("chat".into(), ()),
         exchange::<methods::HostRandom>(4, vec![9, 8, 7, 6]),
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),

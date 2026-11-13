@@ -253,11 +253,29 @@ fn the_owner_opens_a_session_handed_sealed_to_its_node_with_the_programs_own_cli
     assert_eq!(body["session"], setup);
     let channel = &setup["client"]["data_channel"];
     assert_eq!(channel["allowed_client_events"], json!(CLIENT_EVENTS));
-    let server: Vec<Value> = SERVER_EVENTS
+    let allowed = channel["allowed_server_events"].as_array().unwrap();
+    for event in SERVER_EVENTS {
+        assert!(allowed.contains(&json!({ "type": event })), "{event}");
+    }
+    let selected =
+        json!({ "type": "response.event", "response_event": "response.output_item.done" });
+    assert!(allowed.contains(&selected), "{allowed:?}");
+    let unselected = allowed
         .iter()
-        .map(|event| json!({ "type": event }))
-        .collect();
-    assert_eq!(channel["allowed_server_events"], json!(server));
+        .filter(|event| event["type"] == "response.event")
+        .all(|event| event["response_event"].is_string());
+    assert!(
+        unselected,
+        "a response.event without a response_event selector is a 400: {allowed:?}"
+    );
+    let selector_elsewhere = allowed
+        .iter()
+        .filter(|event| event["type"] != "response.event")
+        .any(|event| event.get("response_event").is_some());
+    assert!(
+        !selector_elsewhere,
+        "a selector on another type is a 400: {allowed:?}"
+    );
     world.after(1);
     let theirs = Op::Answer {
         id: row.id,
@@ -630,12 +648,12 @@ fn the_app_hears_every_server_event_speech_view_reads() {
         "session.delegation.created",
         "session.usage.updated",
         "session.closed",
-        "response.event",
         "error",
     ];
     for event in read_by_the_view {
         assert!(SERVER_EVENTS.contains(&event), "{event} is not allowed");
     }
+    assert!(RESPONSE_EVENTS.contains(&"response.output_item.done"));
     let sent_by_the_view = [
         "session.commentary.append",
         "session.thinking.append",

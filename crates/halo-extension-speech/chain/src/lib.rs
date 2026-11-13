@@ -49,9 +49,10 @@ pub const SERVER_EVENTS: &[&str] = &[
     "session.input_audio.muted",
     "session.input_audio.unmuted",
     "session.usage.updated",
-    "response.event",
     "error",
 ];
+
+pub const RESPONSE_EVENTS: &[&str] = &["response.output_item.done"];
 
 /// `init`'s params: the service's name, the keys' owner, the first setup.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

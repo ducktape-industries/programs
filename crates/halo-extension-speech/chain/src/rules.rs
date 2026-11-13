@@ -11,8 +11,8 @@ use store::{Item, Map, Set};
 
 use crate::{
     Asked, CLIENT_EVENTS, Config, Created, Endpoint, Listed, Op, PROGRAM, PageRequest,
-    PageResponse, RECIPIENT, RING_BLOCKS, Ring, RingAnswer, SEALED, SERVER_EVENTS, Served, Session,
-    Spending, Standing, seconds,
+    PageResponse, RECIPIENT, RESPONSE_EVENTS, RING_BLOCKS, Ring, RingAnswer, SEALED, SERVER_EVENTS,
+    Served, Session, Spending, Standing, seconds,
 };
 
 pub(crate) const CONFIG: Item<Config> = Item::new("config");
@@ -46,9 +46,13 @@ fn setup_object(setup: &str) -> Result<Object<String, Value>, Error> {
 
 pub(crate) fn session_of(setup: &str) -> Result<String, Error> {
     let mut session = setup_object(setup)?;
+    let response_events = RESPONSE_EVENTS
+        .iter()
+        .map(|nested| json!({ "type": "response.event", "response_event": nested }));
     let server_events: Vec<Value> = SERVER_EVENTS
         .iter()
         .map(|event| json!({ "type": event }))
+        .chain(response_events)
         .collect();
     let client = json!({
         "data_channel": {

@@ -44,6 +44,7 @@ pub enum Route {
 }
 
 pub const ASK_CHIEF: &str = "ask_chief";
+pub const HANG_UP: &str = "hang_up";
 const TAKEN: &str = "Chief has the ask and is on it. Say in one short sentence that you asked chief; chief's answer comes later.";
 const NO_QUESTION: &str = "The ask reached chief with no question. Call ask_chief again with the question in your own words.";
 
@@ -92,6 +93,7 @@ pub enum Heard {
     Billed,
     Delegated(Delegation),
     Reply(Vec<String>),
+    HangUp,
     Closed(String),
 }
 
@@ -243,8 +245,13 @@ impl Talk {
         let event = &envelope["event"];
         let item = &event["item"];
         let finished = event["type"] == "response.output_item.done";
-        let asks_chief = item["type"] == "function_call" && item["name"] == ASK_CHIEF;
-        let Some(call_id) = item["call_id"].as_str().filter(|_| finished && asks_chief) else {
+        let called = finished && item["type"] == "function_call";
+        let function = item["name"].as_str().filter(|_| called);
+        if function == Some(HANG_UP) {
+            return Heard::HangUp;
+        }
+        let asks_chief = function == Some(ASK_CHIEF);
+        let Some(call_id) = item["call_id"].as_str().filter(|_| asks_chief) else {
             return Heard::Nothing;
         };
         let arguments: Value = item["arguments"]
@@ -473,6 +480,18 @@ mod tests {
         assert_eq!(spoken.len(), 1);
         assert_eq!(spoken[0]["type"], "session.commentary.append");
         assert_eq!(spoken[0]["delegation_id"], Value::Null);
+    }
+
+    #[test]
+    fn a_hang_up_call_is_the_call_ending_and_no_ask() {
+        let mut talk = Talk::default();
+        let item =
+            json!({ "type": "function_call", "call_id": "c2", "name": HANG_UP, "arguments": "{}" });
+        let done = json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.done", "item": item } });
+        assert_eq!(talk.heard(&done.to_string()), Heard::HangUp);
+        let started = json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.added", "item": item } });
+        assert_eq!(talk.heard(&started.to_string()), Heard::Nothing);
+        assert!(talk.open.is_empty());
     }
 
     #[test]

@@ -1509,6 +1509,14 @@ pub struct VoiceFarewell {
     pub call: u64,
     pub event: String,
 }
+
+/// `voice.output`'s ask: call `call` plays on `output`, an id `microphone.devices` lists, or the system's default.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceOutput {
+    pub call: u64,
+    pub output: Option<String>,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Signing {
@@ -1916,6 +1924,7 @@ methods! {
     VoiceSealOffer, "voice.seal", VoiceSeal, VoiceSealed;
     VoiceAcceptAnswer, "voice.accept", VoiceAccept, ();
     VoiceFarewellEvent, "voice.farewell", VoiceFarewell, ();
+    VoiceOutputRoute, "voice.output", VoiceOutput, ();
     HostRandom, "host.random", u32, Vec<u8>;
     StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();

@@ -1,11 +1,11 @@
 // speech-view on the view rig: the rooms to call across pages, a call from Talk to the agent's
 // spoken reply, completions that land for a call already gone, and the ring notifier's bounds.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use chat::{Block, MsgRow, PageResponse, Principal, Span};
 use speech::{Listed, Ring, RingAnswer, Session as Row, Standing};
-use view::methods::{NotifyPost, NotifySeen, Session, Submitted, VoiceItem};
+use view::methods::{AudioDevices, NotifyPost, NotifySeen, Session, Submitted, VoiceItem};
 use view::prelude::Query as Asked;
 use view::testing::{TestAppContext, TestNotifier};
 
@@ -20,6 +20,8 @@ const ROOM: &str = "dm-17-18";
 const NODE: [u8; 32] = [7; 32];
 const SEALED_OFFER: &[u8] = b"age-encryption.org/v1\noffer";
 const SEALED_ANSWER: &[u8] = b"age-encryption.org/v1\nanswer";
+const CLIENT_SETUP: &str =
+    r#"{"model":"gpt-live-1","delegation":{"type":"client"},"instructions":"Be brief."}"#;
 
 fn applied() -> Submitted {
     Submitted::Applied {
@@ -77,8 +79,11 @@ fn open_row_billed(query: speech::Query, this_call_billed: u64) -> speech::Reply
             next: None,
         });
     }
+    if let speech::Query::Setup = query {
+        return speech::Reply::Setup(CLIENT_SETUP.into());
+    }
     let speech::Query::Session { .. } = query else {
-        panic!("the view reads its serving node, session and spending alone: {query:?}");
+        panic!("the view reads its serving node, session, spending and setup alone: {query:?}");
     };
     speech::Reply::Session(Some(Row {
         by: ME,
@@ -160,6 +165,55 @@ fn kind_of(number: u64) -> identity::Kind {
     }
 }
 
+fn output(id: &str, kind: AudioKind) -> AudioDevice {
+    AudioDevice {
+        id: id.into(),
+        name: id.into(),
+        default: kind == AudioKind::Speaker,
+        kind,
+    }
+}
+
+fn speakers(outputs: Vec<AudioDevice>) -> AudioDevices {
+    AudioDevices {
+        inputs: Vec::new(),
+        outputs,
+    }
+}
+
+fn a_phone_on(playing: Option<AudioKind>) -> AudioDevices {
+    let listed = |id: &str, kind: AudioKind| AudioDevice {
+        default: playing == Some(kind),
+        ..output(id, kind)
+    };
+    speakers(vec![
+        listed("speaker", AudioKind::Speaker),
+        listed("earpiece", AudioKind::Earpiece),
+    ])
+}
+
+fn a_phone_playing_where_it_was_routed(cx: &mut TestAppContext) {
+    let playing = Rc::new(RefCell::new(AudioKind::Speaker));
+    let routed = playing.clone();
+    cx.host().handle::<VoiceOutputRoute>(move |ask| {
+        *routed.borrow_mut() = match ask.output.as_deref() {
+            Some("earpiece") => AudioKind::Earpiece,
+            _ => AudioKind::Speaker,
+        };
+        Ok(())
+    });
+    cx.host()
+        .handle::<MicrophoneDevices>(move |_| Ok(a_phone_on(Some(*playing.borrow()))));
+}
+
+fn routed(cx: &TestAppContext) -> Vec<Option<String>> {
+    cx.host()
+        .requests::<VoiceOutputRoute>()
+        .into_iter()
+        .map(|ask| ask.output)
+        .collect()
+}
+
 fn rigged() -> TestAppContext {
     rigged_view().0
 }
@@ -186,6 +240,10 @@ fn rigged_view() -> (TestAppContext, Entity<Voice>) {
     cx.host().handle::<VoiceSendEvent>(|_| Ok(()));
     cx.host().handle::<VoiceFarewellEvent>(|_| Ok(()));
     cx.host().handle::<OpAllow>(|_| Ok(()));
+    cx.host().handle::<MicrophoneDevices>(|_| {
+        Ok(speakers(vec![output("built-in", AudioKind::Speaker)]))
+    });
+    cx.host().handle::<VoiceOutputRoute>(|_| Ok(()));
     cx.host().handle::<Asked<SpeechProgram>>(move |query| {
         Ok(open_row_billed(query, this_call_billed.get()))
     });
@@ -647,6 +705,118 @@ fn debug_shows_each_event_that_crossed_and_the_session_ids() {
     for line in ["received session.usage.updated", "18.abcd", "sess_1"] {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
+}
+
+#[test]
+fn a_phone_call_shows_where_the_host_plays_it_and_moves_at_a_press() {
+    let mut cx = rigged();
+    a_phone_playing_where_it_was_routed(&mut cx);
+    live(&mut cx);
+    for line in ["Plays on", "Speaker", "Earpiece"] {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
+    cx.simulate_click("voice-output-speaker");
+    cx.run_until_parked();
+    assert!(
+        routed(&cx).is_empty(),
+        "the call plays on the speaker already"
+    );
+    cx.simulate_click("voice-output-earpiece");
+    cx.run_until_parked();
+    cx.simulate_click("voice-output-speaker");
+    cx.run_until_parked();
+    assert_eq!(
+        routed(&cx),
+        [Some("earpiece".to_owned()), Some("speaker".to_owned())]
+    );
+}
+
+#[test]
+fn a_call_on_a_headset_picks_neither_and_speaker_moves_it_to_the_loudspeaker() {
+    let mut cx = rigged();
+    cx.host()
+        .handle::<MicrophoneDevices>(|_| Ok(a_phone_on(None)));
+    live(&mut cx);
+    cx.simulate_click("voice-output-speaker");
+    cx.run_until_parked();
+    assert_eq!(routed(&cx), [Some("speaker".to_owned())]);
+}
+
+#[test]
+fn a_call_whose_host_lists_no_earpiece_offers_no_choice_of_speaker() {
+    let mut cx = rigged();
+    live(&mut cx);
+    assert!(!cx.has_text("Earpiece"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_speaker_the_host_refuses_to_switch_to_is_a_problem_on_the_call() {
+    let mut cx = rigged();
+    cx.host()
+        .handle::<MicrophoneDevices>(|_| Ok(a_phone_on(Some(AudioKind::Speaker))));
+    cx.host()
+        .refuse::<VoiceOutputRoute>(view::methods::refusal::HOST_FAULT, "the earpiece is gone");
+    live(&mut cx);
+    cx.simulate_click("voice-output-earpiece");
+    cx.run_until_parked();
+    let told = cx
+        .texts()
+        .iter()
+        .any(|text| text.contains("the earpiece is gone"));
+    assert!(told, "{:?}", cx.texts());
+}
+
+#[test]
+fn the_owner_turns_ask_chief_delegation_on_from_the_budget_sheet_with_the_shipped_setup() {
+    let mut cx = rigged();
+    cx.simulate_click("voice-budget");
+    cx.run_until_parked();
+    assert!(cx.has_text("Use ask_chief delegation"), "{:?}", cx.texts());
+    cx.simulate_click("voice-ask-chief");
+    cx.run_until_parked();
+    let set: Vec<String> = cx
+        .host()
+        .requests::<Submit<SpeechProgram>>()
+        .into_iter()
+        .filter_map(|op| match op {
+            speech::Op::SetSetup { setup } => Some(setup),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(set, [ASK_CHIEF_SETUP.trim_end().to_owned()]);
+}
+
+#[test]
+fn turning_ask_chief_off_sets_the_shipped_client_route_setup_whose_voice_cant_hang_up() {
+    let on = ASK_CHIEF_SETUP.trim_end();
+    let off = CLIENT_ROUTE_SETUP.trim_end();
+    assert!(delegates_by_responses(on));
+    assert!(!delegates_by_responses(off));
+    assert_eq!(next_setup(CLIENT_SETUP), on);
+    assert_eq!(next_setup(on), off);
+    let on: serde_json::Value = serde_json::from_str(on).unwrap();
+    let off: serde_json::Value = serde_json::from_str(off).unwrap();
+    assert_eq!(off["delegation"], serde_json::json!({ "type": "client" }));
+    let tools = on["delegation"]["responses"]["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|tool| tool["name"] == talk::HANG_UP));
+    let told = off["instructions"].as_str().unwrap();
+    assert!(told.contains("tap Hang up"), "{told}");
+    assert!(!told.contains("three things"), "{told}");
+}
+
+#[test]
+fn the_voice_calling_hang_up_ends_the_call_as_the_hang_up_button_does() {
+    let mut cx = rigged();
+    live(&mut cx);
+    let item = serde_json::json!({ "type": "function_call", "call_id": "c9", "name": talk::HANG_UP, "arguments": "{}" });
+    let called = serde_json::json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.done", "item": item } });
+    cx.host()
+        .stream::<VoiceConnect>()
+        .send(VoiceItem::Event(called.to_string()));
+    cx.run_until_parked();
+    let told = sent(&cx);
+    assert_eq!(told.last().unwrap()["type"], "session.close");
+    assert!(cx.has_text("Hanging up"), "{:?}", cx.texts());
 }
 
 #[test]

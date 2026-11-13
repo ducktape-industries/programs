@@ -17,10 +17,12 @@ media flows, then each text message the peer sends on the data channel named
 refused (the call stays up), and last `Closed {reason}`. Dropping the
 subscription hangs up. `voice.send {call, event}` puts one text message on
 the data channel and answers once it was taken. `voice.mute {call, muted}`
-stops or starts sending the microphone. A second `voice.open` for a call the
-view has open, and an answer, send or mute for no open call, are
-`malformed_request`. A host without calls refuses the four as
-`unknown_request`.
+stops or starts sending the microphone. `voice.output {call, output}` (level
+42) moves a live call to another speaker: an id `microphone.devices` lists,
+such as a phone's loudspeaker or earpiece, or `None` for the system's default.
+A second `voice.open` for a call the view has open, and an answer, send, mute
+or output for no open call, are `malformed_request`. A host without calls
+refuses them all as `unknown_request`.
 
 A `Node::Field` carries `marks` (styles and comments over byte ranges of its
 text) and `edge_claims` (keys the view takes only with the caret on the field's

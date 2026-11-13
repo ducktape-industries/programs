@@ -7,10 +7,10 @@ use chat::{MsgRow, PageRequest, Principal};
 use serde::{Deserialize, Serialize};
 use speech::{Speech as SpeechProgram, Standing};
 use view::methods::{
-    HostRandom, HostRoute, HostSession, OpAllow, Session as HostSessionInfo, Submitted,
-    VoiceAccept, VoiceAcceptAnswer, VoiceConnect, VoiceFarewell, VoiceFarewellEvent, VoiceItem,
-    VoiceMute, VoiceMuting, VoiceOpen, VoiceSeal, VoiceSealOffer, VoiceSealed, VoiceSend,
-    VoiceSendEvent,
+    AudioDevice, AudioKind, HostRandom, HostRoute, HostSession, MicrophoneDevices, OpAllow,
+    Session as HostSessionInfo, Submitted, VoiceAccept, VoiceAcceptAnswer, VoiceConnect,
+    VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceMute, VoiceMuting, VoiceOpen, VoiceOutput,
+    VoiceOutputRoute, VoiceSeal, VoiceSealOffer, VoiceSealed, VoiceSend, VoiceSendEvent,
 };
 use view::prelude::*;
 
@@ -34,6 +34,8 @@ pub const REPLIES_PAGE: u64 = 50;
 pub const ROOMS_PAGE: u64 = 100;
 pub const WORK_PAGE: u64 = 4;
 pub const CENTS_PER_MINUTE: u64 = 5;
+pub const ASK_CHIEF_SETUP: &str = include_str!("ask_chief_setup.json");
+pub const CLIENT_ROUTE_SETUP: &str = include_str!("client_setup.json");
 
 /// Where the call stands, as the person sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +95,14 @@ pub struct Left {
     pub end: Option<String>,
 }
 
+/// A phone's loudspeaker and earpiece by their `microphone.devices` ids, and which the host plays on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outputs {
+    pub speaker: String,
+    pub earpiece: String,
+    pub plays_on: Option<AudioKind>,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Voice {
     pub account: Option<u64>,
@@ -116,6 +126,10 @@ pub struct Voice {
     pub unfolded: BTreeSet<usize>,
     pub budgeting: bool,
     pub budget_problem: Option<String>,
+    #[serde(skip)]
+    pub setup: Option<String>,
+    #[serde(skip)]
+    pub setup_problem: Option<String>,
     pub scrolled_up: bool,
     #[serde(skip)]
     touch: bool,
@@ -143,6 +157,8 @@ pub struct Voice {
     chat_feed: Option<Task<()>>,
     #[serde(skip)]
     reconnecting: bool,
+    #[serde(skip)]
+    outputs: Option<Outputs>,
 }
 
 impl View for Voice {
@@ -156,6 +172,7 @@ impl View for Voice {
         Capability::Program,
         Capability::Op,
         Capability::Voice,
+        Capability::Microphone,
         Capability::Link,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(300.);
@@ -483,6 +500,7 @@ impl Voice {
         self.unposted_end = None;
         self.unfolded.clear();
         self.muted = false;
+        self.outputs = None;
         self.reconnecting = false;
         self.scrolled_up = false;
         self.timeline = None;
@@ -515,7 +533,23 @@ impl Voice {
                 view.heard(item, cx);
             }
         }));
+        self.list_outputs(cx);
         cx.notify();
+    }
+
+    fn list_outputs(&mut self, cx: &mut Context<Self>) {
+        let call = self.call;
+        let listing = cx.host().ask::<MicrophoneDevices>(());
+        cx.land(listing, move |view, listed, cx| match listed {
+            Ok(listed) => {
+                if view.on(call) {
+                    view.outputs = phone_outputs(&listed.outputs);
+                    cx.notify();
+                }
+            }
+            Err(refusal) => cx.log_refused("the speakers", &refusal),
+        })
+        .detach();
     }
 
     fn heard(&mut self, item: Result<VoiceItem, Error>, cx: &mut Context<Self>) {
@@ -528,6 +562,7 @@ impl Voice {
             Ok(VoiceItem::Reconnecting) => self.reconnecting = true,
             Ok(VoiceItem::Connected) => {
                 self.stage = Stage::Live;
+                self.list_outputs(cx);
                 self.post_root(cx);
                 if self.language != Language::Auto {
                     self.tell_language(cx);
@@ -727,6 +762,7 @@ impl Voice {
                     self.send(event, cx);
                 }
             }
+            Heard::HangUp => self.hang_up(cx),
             Heard::Closed(code) => {
                 let reason = talk::closed_because(&code, &self.agent_name());
                 self.finish(reason, cx);
@@ -988,6 +1024,35 @@ impl Voice {
         cx.notify();
     }
 
+    pub(crate) fn pick_output(&mut self, earpiece: bool, cx: &mut Context<Self>) {
+        let Some(outputs) = &self.outputs else {
+            return;
+        };
+        let (kind, output) = match earpiece {
+            true => (AudioKind::Earpiece, outputs.earpiece.clone()),
+            false => (AudioKind::Speaker, outputs.speaker.clone()),
+        };
+        if outputs.plays_on == Some(kind) {
+            return;
+        }
+        let call = self.call;
+        let routing = cx.host().ask::<VoiceOutputRoute>(VoiceOutput {
+            call,
+            output: Some(output),
+        });
+        cx.land(routing, move |view, routed, cx| {
+            if !view.on(call) {
+                return;
+            }
+            if let Err(refusal) = routed {
+                view.problem(call, "Speaker", sentence(&refusal), cx);
+            }
+            view.list_outputs(cx);
+        })
+        .detach();
+        cx.notify();
+    }
+
     pub(crate) fn hang_up(&mut self, cx: &mut Context<Self>) {
         match self.stage {
             Stage::Live => {
@@ -1158,6 +1223,8 @@ impl Voice {
         self.budget_field = Some(view::TextField::new(now));
         self.budget_problem = None;
         self.budgeting = true;
+        self.setup_problem = None;
+        self.read_setup(cx);
         cx.notify();
     }
 
@@ -1196,6 +1263,41 @@ impl Voice {
             }
             Err(refusal) => {
                 view.budget_problem = Some(sentence(&refusal));
+                cx.notify();
+            }
+        })
+        .detach();
+    }
+
+    fn read_setup(&mut self, cx: &mut Context<Self>) {
+        let reading = cx.host().query(speech::ask::Setup);
+        cx.land(reading, |view, setup, cx| {
+            match setup {
+                Ok(setup) => view.setup = Some(setup),
+                Err(refusal) => view.setup_problem = Some(sentence(&refusal)),
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub fn delegates_to_ask_chief(&self) -> bool {
+        self.setup.as_deref().is_some_and(delegates_by_responses)
+    }
+
+    pub(crate) fn toggle_ask_chief(&mut self, cx: &mut Context<Self>) {
+        let Some(setup) = &self.setup else {
+            return;
+        };
+        let next = next_setup(setup).to_owned();
+        self.setup_problem = None;
+        let saving = cx
+            .host()
+            .ask::<Submit<SpeechProgram>>(speech::Op::SetSetup { setup: next });
+        cx.land(saving, |view, saved, cx| match applied(saved) {
+            Ok(()) => view.read_setup(cx),
+            Err(refusal) => {
+                view.setup_problem = Some(sentence(&refusal));
                 cx.notify();
             }
         })
@@ -1257,6 +1359,32 @@ pub fn budget_cents(typed: &str) -> Result<Option<u64>, String> {
         return Err("The top-up is an amount of zero dollars or more.".to_owned());
     }
     Ok(Some((dollars * 100.).round() as u64))
+}
+
+pub fn phone_outputs(listed: &[AudioDevice]) -> Option<Outputs> {
+    let of_kind = |kind: AudioKind| listed.iter().find(|device| device.kind == kind);
+    let (speaker, earpiece) = (of_kind(AudioKind::Speaker)?, of_kind(AudioKind::Earpiece)?);
+    let plays_on = [speaker, earpiece]
+        .into_iter()
+        .find(|device| device.default)
+        .map(|device| device.kind);
+    Some(Outputs {
+        speaker: speaker.id.clone(),
+        earpiece: earpiece.id.clone(),
+        plays_on,
+    })
+}
+
+pub fn delegates_by_responses(setup: &str) -> bool {
+    let parsed: serde_json::Value = serde_json::from_str(setup).unwrap_or_default();
+    parsed["delegation"]["type"] == "responses"
+}
+
+pub fn next_setup(current: &str) -> &'static str {
+    match delegates_by_responses(current) {
+        true => CLIENT_ROUTE_SETUP.trim_end(),
+        false => ASK_CHIEF_SETUP.trim_end(),
+    }
 }
 
 fn paragraphs(row: &MsgRow) -> (String, String) {

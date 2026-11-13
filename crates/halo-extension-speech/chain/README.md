@@ -45,9 +45,11 @@ Every query is answered for anyone.
 session's id, its setup, the sealed offer, `to`, and the node's `Endpoint`. The
 setup is the owner's JSON object (model, instructions, voice, delegation); the
 program replaces its `client` with its own `data_channel` lists
-(`CLIENT_EVENTS`, `SERVER_EVENTS`), so an app cannot widen what its side of a
-session may send or hear. Under Responses delegation the backend's events arrive
-as `response.event` and the view answers its client function with
+(`CLIENT_EVENTS`, `SERVER_EVENTS`, and `RESPONSE_EVENTS` as `response.event`
+selectors, each `{type: "response.event", response_event: <nested type>}` as
+OpenAI requires), so an app cannot widen what its side of a session may send or
+hear. Under Responses delegation the backend's events arrive as `response.event`
+(only `response.output_item.done`) and the view answers its client function with
 `response.item.create` and `response.create`. The placed code opens the offer and the key with the
 node's key (`SecretAsk::Open`), posts `{"session": setup, "transport":
 {"type": "webrtc", "sdp": offer}}` to the endpoint's url, seals the answer sdp

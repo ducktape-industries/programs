@@ -88,6 +88,7 @@ voice.answer None VoiceAnswer -> ()
 voice.farewell None VoiceFarewell -> ()
 voice.mute None VoiceMute -> ()
 voice.open None VoiceOpen -> VoiceItem
+voice.output None VoiceOutput -> ()
 voice.seal None VoiceSeal -> VoiceSealed
 voice.send None VoiceSend -> ()
 
@@ -409,6 +410,7 @@ VoiceItem__Offer = Struct { fields: NamedFields([("sdp", "String")]) }
 VoiceItem__Reconnecting = Struct { fields: Empty }
 VoiceMute = Struct { fields: NamedFields([("call", "u64"), ("muted", "bool")]) }
 VoiceOpen = Struct { fields: NamedFields([("call", "u64"), ("input", "Option<String>"), ("output", "Option<String>"), ("channel", "String")]) }
+VoiceOutput = Struct { fields: NamedFields([("call", "u64"), ("output", "Option<String>")]) }
 VoiceSeal = Struct { fields: NamedFields([("call", "u64"), ("node", "Vec<u8>"), ("program", "String")]) }
 VoiceSealed = Struct { fields: NamedFields([("offer", "Vec<u8>"), ("to", "Vec<u8>")]) }
 VoiceSend = Struct { fields: NamedFields([("call", "u64"), ("event", "String")]) }

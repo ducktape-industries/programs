@@ -34,7 +34,8 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   `question`, `intent` and `opinion`), the backend calls `ask_chief` inside a
   `response.event`; the view posts exactly those three as a "Voice ask" and
   answers the call at once (`response.item.create`, then `response.create`). A
-  call without a question is sent back to ask again. Under client delegation,
+  call without a question is sent back to ask again. The backend's `hang_up`
+  function ends the call as Hang up does. Under client delegation,
   whose `session.delegation.created` carries no task text (OpenAI's live
   delegation guide), the ask is the person's words since the last delegation,
   up to its `offset_ms`. The call's end posts only how it ended.
@@ -46,6 +47,20 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 - **Cost:** the call's status line reads Live · time billed · its cost, beside
   the cost figures; the figure is the service's billed voice audio, which
   does not count a Responses backend's tokens.
+- **Speaker:** a call on a host that lists both a loudspeaker and an earpiece
+  (`microphone.devices`, a phone's) shows Plays on Speaker | Earpiece. The
+  choice marks where the host says the call plays (the listing's `default`;
+  neither while a headset plays it), read again once the call is live and
+  after each pick. A pick asks `voice.output` unless the call plays there
+  already, and a refusal is a Problem row. A host that lists no earpiece shows
+  no choice.
+- **Owner setup:** the Budget sheet's Use ask_chief delegation switch reads
+  speech `Setup`. On sets the shipped Responses setup
+  (`src/ask_chief_setup.json`: `ask_chief` and `hang_up`, and a voice that
+  never claims an action it can't do) with speech `SetSetup`; off sets the same
+  shipped client-route setup (`src/client_setup.json`), whose voice tells the
+  person to tap Hang up rather than claim it. Only the budget's owner sees the
+  sheet, and speech refuses anyone else's setup.
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.
 - **Failures:** every refused post, read, bill or close is a Problem row on

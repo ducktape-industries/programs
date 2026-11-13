@@ -1694,6 +1694,14 @@
     }
   },
   {
+    "kind": "voice.output",
+    "reply": null,
+    "request": {
+      "call": 1,
+      "output": "earpiece"
+    }
+  },
+  {
     "kind": "op.allow",
     "reply": null,
     "request": "chat"
