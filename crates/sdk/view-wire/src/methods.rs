@@ -1499,6 +1499,14 @@ pub struct VoiceMute {
     pub call: u64,
     pub muted: bool,
 }
+
+/// `voice.farewell`'s ask: the text call `call` puts on its data channel as the host hangs it up.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceFarewell {
+    pub call: u64,
+    pub event: String,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Signing {
@@ -1877,6 +1885,9 @@ methods! {
     /// `op.model_seal`: a model account's sign-in, or its key, sealed for the node that will hold
     /// it; the view sends it as model's Add.
     OpModelSeal, "op.model_seal", ModelSealAsk, ModelSealAnswer;
+    /// `op.allow`: the person's one yes, under a press, to this view's ops on the role program it
+    /// names, for as long as the view is open; answered once given.
+    OpAllow, "op.allow", String, ();
     FileRelease, "file.release", Vec<u64>, ();
     FileSave, "file.save", SaveFile, bool;
     ClipboardFiles, "clipboard.files", (), Pasted;
@@ -1902,6 +1913,7 @@ methods! {
     VoiceMuting, "voice.mute", VoiceMute, ();
     VoiceSealOffer, "voice.seal", VoiceSeal, VoiceSealed;
     VoiceAcceptAnswer, "voice.accept", VoiceAccept, ();
+    VoiceFarewellEvent, "voice.farewell", VoiceFarewell, ();
     HostRandom, "host.random", u32, Vec<u8>;
     StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();

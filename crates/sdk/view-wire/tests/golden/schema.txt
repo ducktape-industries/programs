@@ -59,6 +59,7 @@ notify.answered None () -> Answered
 notify.needs None Needs -> ()
 notify.post None Notification -> Delivery
 notify.seen None String -> ()
+op.allow None String -> ()
 op.catalog_put None CatalogPut -> ()
 op.model_seal None ModelSealAsk -> ModelSealAnswer
 op.put None PutBlobs -> Putting
@@ -84,6 +85,7 @@ store.secret_set None (String, Option<Vec<u8>>) -> ()
 store.set None (String, Option<Vec<u8>>) -> ()
 voice.accept None VoiceAccept -> ()
 voice.answer None VoiceAnswer -> ()
+voice.farewell None VoiceFarewell -> ()
 voice.mute None VoiceMute -> ()
 voice.open None VoiceOpen -> VoiceItem
 voice.seal None VoiceSeal -> VoiceSealed
@@ -397,6 +399,7 @@ Vec<u8> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u
 ViewCost = Struct { fields: NamedFields([("seat", "Seat"), ("memory", "Option<u64>"), ("fuel", "Samples"), ("tick_micros", "Samples"), ("frame_bytes", "Samples"), ("events_bytes", "Samples"), ("render_micros", "Samples"), ("host_calls", "Vec<HostCalls>")]) }
 VoiceAccept = Struct { fields: NamedFields([("call", "u64"), ("sealed", "Vec<u8>")]) }
 VoiceAnswer = Struct { fields: NamedFields([("call", "u64"), ("sdp", "String")]) }
+VoiceFarewell = Struct { fields: NamedFields([("call", "u64"), ("event", "String")]) }
 VoiceItem = Enum { tag_width: 1, variants: [(0, "Offer", "VoiceItem__Offer"), (1, "Connected", "VoiceItem__Connected"), (2, "Event", "VoiceItem__Event"), (3, "Microphone", "VoiceItem__Microphone"), (4, "Closed", "VoiceItem__Closed")] }
 VoiceItem__Closed = Struct { fields: NamedFields([("reason", "String")]) }
 VoiceItem__Connected = Struct { fields: Empty }

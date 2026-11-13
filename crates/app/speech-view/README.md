@@ -15,8 +15,12 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   A room with a person offers no Talk, and speech `Open` refuses a `with` that
   isn't an agent. A refused read says so, with Try again, rather than an empty
   list.
-- **Talk** (a press) opens `voice.open` on the app's voice I/O with the data
-  channel `oai-events`. On the host's offer the view reads the first node
+- **Talk** (a press) first asks `op.allow` for chat: the person's one yes, for
+  as long as the view is open, to the call's posts, which come from the call's
+  events and never from a press. A no ends the call before it opens. Then it
+  opens `voice.open` on the app's voice I/O with the data
+  channel `oai-events`, and hands `voice.farewell` the `session.close` the host
+  sends if the window closes mid-call. On the host's offer the view reads the first node
   speech `Serving` names and asks `voice.seal` for the offer sealed to that
   node for speech, with the call's one-time key; both go to speech `Open {
   session, room, with: agent, node, offer, to, answers }`. The session id is
@@ -34,6 +38,10 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   still open. Its first paragraph is spoken (`session.commentary.append` for
   the newest delegation, `session.thinking.append` for older ones), and the
   rest stays in chat.
+- **Billing:** each `session.usage.updated` records speech `Bill` with the
+  service's cumulative seconds, and the call's end records the last.
+- **Failures:** every refused post, read, bill or close is a Problem row on
+  the call's timeline, not only a log line.
 - **Ending:** Hang up, the model's `session.closed`, or the speech session's
   row reading `Closed` all end the call. The agent may close the session (it
   is the session's `with`) when the person asked it to end the call, and

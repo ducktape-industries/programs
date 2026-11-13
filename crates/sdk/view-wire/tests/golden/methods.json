@@ -1676,6 +1676,19 @@
     }
   },
   {
+    "kind": "voice.farewell",
+    "reply": null,
+    "request": {
+      "call": 1,
+      "event": "{\"type\":\"session.close\"}"
+    }
+  },
+  {
+    "kind": "op.allow",
+    "reply": null,
+    "request": "chat"
+  },
+  {
     "kind": "host.random",
     "reply": [
       9,

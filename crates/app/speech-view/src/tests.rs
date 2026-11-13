@@ -53,11 +53,15 @@ fn session() -> Session {
 }
 
 fn open_row(query: speech::Query) -> speech::Reply {
+    open_row_billed(query, 0)
+}
+
+fn open_row_billed(query: speech::Query, this_call_billed: u64) -> speech::Reply {
     if let speech::Query::Spending = query {
         return speech::Reply::Spending(speech::Spending {
             owner: ME,
             budget_cents: Some(1000),
-            billed_seconds: 600,
+            billed_seconds: 600 + this_call_billed,
         });
     }
     if let speech::Query::Serving { .. } = query {
@@ -162,8 +166,15 @@ fn rigged() -> TestAppContext {
 
 fn rigged_view() -> (TestAppContext, Entity<Voice>) {
     let mut cx = TestAppContext::new();
+    let this_call_billed = Rc::new(Cell::new(0));
+    let billing = this_call_billed.clone();
     cx.host().handle::<HostRandom>(|_| Ok(vec![0xab, 0xcd]));
-    cx.host().handle::<Submit<SpeechProgram>>(|_| Ok(applied()));
+    cx.host().handle::<Submit<SpeechProgram>>(move |op| {
+        if let speech::Op::Bill { seconds, .. } = op {
+            billing.set(seconds.to_owned());
+        }
+        Ok(applied())
+    });
     cx.host().handle::<Submit<chat::Chat>>(|_| Ok(applied()));
     cx.host().handle::<VoiceSealOffer>(|_| {
         Ok(VoiceSealed {
@@ -173,8 +184,11 @@ fn rigged_view() -> (TestAppContext, Entity<Voice>) {
     });
     cx.host().handle::<VoiceAcceptAnswer>(|_| Ok(()));
     cx.host().handle::<VoiceSendEvent>(|_| Ok(()));
-    cx.host()
-        .handle::<Asked<SpeechProgram>>(|query| Ok(open_row(query)));
+    cx.host().handle::<VoiceFarewellEvent>(|_| Ok(()));
+    cx.host().handle::<OpAllow>(|_| Ok(()));
+    cx.host().handle::<Asked<SpeechProgram>>(move |query| {
+        Ok(open_row_billed(query, this_call_billed.get()))
+    });
     cx.host()
         .handle::<Asked<chat::Chat>>(|query| Ok(chat_reply(query)));
     cx.host()
@@ -584,6 +598,8 @@ fn the_cost_line_shows_this_call_what_voice_spent_and_what_is_left_of_the_top_up
         r#"{"type":"session.usage.updated","usage":{"seconds":61.25}}"#.into(),
     ));
     cx.run_until_parked();
+    cx.host().stream::<Changes<SpeechProgram>>().send(None);
+    cx.run_until_parked();
     for line in [
         "This call",
         "$0.05",
@@ -808,4 +824,61 @@ fn a_refused_profile_read_says_so_and_reads_again() {
     assert!(cx.has_text("chief"), "{:?}", cx.texts());
     assert!(!cx.has_text("tech"), "{:?}", cx.texts());
     assert!(!cx.has_text("Try again"), "{:?}", cx.texts());
+}
+
+fn shows(cx: &TestAppContext, words: &str) -> bool {
+    cx.texts().iter().any(|text| text.contains(words))
+}
+
+#[test]
+fn talk_asks_once_for_the_calls_chat_posts_and_a_no_ends_it_before_any_call_opens() {
+    let mut cx = rigged();
+    cx.host()
+        .refuse::<OpAllow>("consent_refused", "the person did not confirm");
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<OpAllow>(),
+        vec![chat::PROGRAM.to_owned()]
+    );
+    assert!(cx.host().requests::<VoiceConnect>().is_empty());
+    assert!(shows(&cx, "the person did not confirm"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_call_whose_thread_chat_refuses_says_so_on_the_call_screen() {
+    let mut cx = rigged();
+    cx.host().refuse::<Submit<chat::Chat>>(
+        "needs_gesture",
+        "this op asks the person and needs a press or key",
+    );
+    live(&mut cx);
+    assert!(shows(&cx, "no ask reaches the agent"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_live_call_hands_its_farewell_and_bills_each_usage_update() {
+    let mut cx = rigged();
+    live(&mut cx);
+    let [farewell] = cx
+        .host()
+        .requests::<VoiceFarewellEvent>()
+        .try_into()
+        .expect("one farewell");
+    let farewell: serde_json::Value = serde_json::from_str(&farewell.event).unwrap();
+    assert_eq!(farewell["type"], "session.close");
+    let usage = r#"{"type":"session.usage.updated","usage":{"seconds":61.2}}"#;
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(usage.into()));
+    cx.run_until_parked();
+    let bills: Vec<u64> = cx
+        .host()
+        .requests::<Submit<SpeechProgram>>()
+        .into_iter()
+        .filter_map(|op| match op {
+            speech::Op::Bill { seconds, .. } => Some(seconds),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(bills, vec![62]);
 }

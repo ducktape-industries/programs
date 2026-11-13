@@ -7,9 +7,10 @@ use chat::{MsgRow, PageRequest, Principal};
 use serde::{Deserialize, Serialize};
 use speech::{Speech as SpeechProgram, Standing};
 use view::methods::{
-    HostRandom, HostRoute, HostSession, Session as HostSessionInfo, Submitted, VoiceAccept,
-    VoiceAcceptAnswer, VoiceConnect, VoiceItem, VoiceMute, VoiceMuting, VoiceOpen, VoiceSeal,
-    VoiceSealOffer, VoiceSealed, VoiceSend, VoiceSendEvent,
+    HostRandom, HostRoute, HostSession, OpAllow, Session as HostSessionInfo, Submitted,
+    VoiceAccept, VoiceAcceptAnswer, VoiceConnect, VoiceFarewell, VoiceFarewellEvent, VoiceItem,
+    VoiceMute, VoiceMuting, VoiceOpen, VoiceSeal, VoiceSealOffer, VoiceSealed, VoiceSend,
+    VoiceSendEvent,
 };
 use view::prelude::*;
 
@@ -119,7 +120,6 @@ pub struct Voice {
     #[serde(skip)]
     touch: bool,
     call: u64,
-    billed: bool,
     answered: bool,
     root: Option<u64>,
     seen: u64,
@@ -388,12 +388,7 @@ impl Voice {
 
     pub fn spent_cents(&self) -> Option<f64> {
         let spent = self.spent.as_ref()?;
-        let recorded = spent.billed_seconds as f64 * CENTS_PER_MINUTE as f64 / 60.;
-        let unrecorded = match self.billed {
-            true => 0.,
-            false => self.call_cents(),
-        };
-        Some(recorded + unrecorded)
+        Some(spent.billed_seconds as f64 * CENTS_PER_MINUTE as f64 / 60.)
     }
 
     pub(crate) fn choose(&mut self, room: String, cx: &mut Context<Self>) {
@@ -432,7 +427,6 @@ impl Voice {
         self.session = None;
         self.live = None;
         self.answered = false;
-        self.billed = false;
         self.root = None;
         self.rooting = false;
         self.seen = 0;
@@ -443,6 +437,22 @@ impl Voice {
         self.scrolled_up = false;
         self.timeline = None;
         self.stage = Stage::Offering;
+        let call = self.call;
+        let allowing = cx.host().ask::<OpAllow>(chat::PROGRAM.to_owned());
+        cx.land(allowing, move |view, allowed, cx| {
+            if !view.on(call) {
+                return;
+            }
+            match allowed {
+                Ok(()) => view.open_call(cx),
+                Err(refusal) => view.finish(sentence(&refusal), cx),
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn open_call(&mut self, cx: &mut Context<Self>) {
         let call = self.call;
         let open = VoiceOpen {
             call,
@@ -460,7 +470,10 @@ impl Voice {
 
     fn heard(&mut self, item: Result<VoiceItem, Error>, cx: &mut Context<Self>) {
         match item {
-            Ok(VoiceItem::Offer { .. }) => self.offered(cx),
+            Ok(VoiceItem::Offer { .. }) => {
+                self.hand_farewell(cx);
+                self.offered(cx);
+            }
             Ok(VoiceItem::Connected) => {
                 self.stage = Stage::Live;
                 self.post_root(cx);
@@ -543,6 +556,49 @@ impl Voice {
         ongoing && self.call == call
     }
 
+    fn hand_farewell(&mut self, cx: &mut Context<Self>) {
+        let farewell = VoiceFarewell {
+            call: self.call,
+            event: serde_json::json!({ "type": "session.close" }).to_string(),
+        };
+        let handing = cx.host().ask::<VoiceFarewellEvent>(farewell);
+        let call = self.call;
+        cx.land(handing, move |view, handed, cx| {
+            if let (Err(refusal), true) = (handed, view.on(call)) {
+                let why = format!(
+                    "closing this window won't end the call: {}",
+                    sentence(&refusal)
+                );
+                view.problem(call, "Hanging up", why, cx);
+            }
+        })
+        .detach();
+    }
+
+    fn problem(&mut self, call: u64, what: &str, sentence: String, cx: &mut Context<Self>) {
+        if self.call == call {
+            self.talk.problem(what, sentence);
+            cx.notify();
+        }
+    }
+
+    fn bill(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.session.clone() else {
+            return;
+        };
+        let seconds = self.talk.billed_ms.div_ceil(1000);
+        let billing = cx
+            .host()
+            .ask::<Submit<SpeechProgram>>(speech::Op::Bill { session, seconds });
+        let call = self.call;
+        cx.land(billing, move |view, billed, cx| {
+            if let Err(refusal) = applied(billed) {
+                view.problem(call, "Billing", sentence(&refusal), cx);
+            }
+        })
+        .detach();
+    }
+
     fn read_session(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.session.clone() else {
             return;
@@ -556,7 +612,13 @@ impl Voice {
                 }
             }
             Ok(None) => {}
-            Err(refusal) => cx.log_refused("the voice session", &refusal),
+            Err(refusal) => {
+                cx.log_refused("the voice session", &refusal);
+                if view.on(call) {
+                    let why = format!("the call's session wasn't read: {}", sentence(&refusal));
+                    view.problem(call, "Session", why, cx);
+                }
+            }
         })
         .detach();
     }
@@ -600,6 +662,7 @@ impl Voice {
     fn event(&mut self, event: &str, cx: &mut Context<Self>) {
         match self.talk.heard(event) {
             Heard::Nothing => {}
+            Heard::Billed => self.bill(cx),
             Heard::Delegated(delegation) => {
                 self.unposted.push(delegation);
                 self.post_delegations(cx);
@@ -662,9 +725,18 @@ impl Voice {
                 }
                 cx.notify();
             }
-            Ok(None) => view.unrooted(call),
+            Ok(None) => {
+                let why = "the call's thread was posted but chat has no such message".to_owned();
+                view.problem(call, "Chat", why, cx);
+                view.unrooted(call);
+            }
             Err(refusal) => {
                 cx.log_refused("the call's thread", &refusal);
+                let why = format!(
+                    "the call's thread wasn't posted, so no ask reaches the agent: {}",
+                    sentence(&refusal)
+                );
+                view.problem(call, "Chat", why, cx);
                 view.unrooted(call);
             }
         })
@@ -694,9 +766,12 @@ impl Voice {
                 thread: Some(root),
             };
             let posting = cx.host().ask::<Submit<chat::Chat>>(post);
-            cx.land(posting, |_, posted, cx| {
+            let call = self.call;
+            cx.land(posting, move |view, posted, cx| {
                 if let Err(refusal) = applied(posted) {
                     cx.log_refused("posting the ask", &refusal);
+                    let why = format!("an ask wasn't posted to the agent: {}", sentence(&refusal));
+                    view.problem(call, "Chat", why, cx);
                 }
             })
             .detach();
@@ -796,7 +871,11 @@ impl Voice {
             move |view, replies: Result<Vec<MsgRow>, Error>, cx| match replies {
                 Ok(_) if !view.on(call) => {}
                 Ok(replies) => view.replied(replies, agent, cx),
-                Err(refusal) => cx.log_refused("the call's thread", &refusal),
+                Err(refusal) => {
+                    cx.log_refused("the call's thread", &refusal);
+                    let why = format!("the agent's replies weren't read: {}", sentence(&refusal));
+                    view.problem(call, "Chat", why, cx);
+                }
             },
         )
         .detach();
@@ -906,10 +985,15 @@ impl Voice {
                         .await,
                 )
             };
-            self.billed = true;
-            cx.land(closing, |view, closed, cx| {
+            let call = self.call;
+            cx.land(closing, move |view, closed, cx| {
                 if let Err(refusal) = closed {
                     cx.log_refused("closing the session", &refusal);
+                    let why = format!(
+                        "the session wasn't billed and closed: {}",
+                        sentence(&refusal)
+                    );
+                    view.problem(call, "Closing", why, cx);
                 }
                 view.read_spent(cx);
             })
@@ -944,9 +1028,15 @@ impl Voice {
                 thread: Some(root),
             };
             let posting = cx.host().ask::<Submit<chat::Chat>>(post);
-            cx.land(posting, |_, posted, cx| {
+            let current = self.call;
+            cx.land(posting, move |view, posted, cx| {
                 if let Err(refusal) = applied(posted) {
                     cx.log_refused("posting what an ended call left", &refusal);
+                    let why = format!(
+                        "the last call's asks weren't posted: {}",
+                        sentence(&refusal)
+                    );
+                    view.problem(current, "Chat", why, cx);
                 }
             })
             .detach();
@@ -966,9 +1056,12 @@ impl Voice {
             thread: Some(root),
         };
         let posting = cx.host().ask::<Submit<chat::Chat>>(post);
-        cx.land(posting, |_, posted, cx| {
+        let call = self.call;
+        cx.land(posting, move |view, posted, cx| {
             if let Err(refusal) = applied(posted) {
                 cx.log_refused("posting the end of the call", &refusal);
+                let why = format!("the call's ending wasn't posted: {}", sentence(&refusal));
+                view.problem(call, "Chat", why, cx);
             }
         })
         .detach();

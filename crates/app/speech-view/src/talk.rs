@@ -70,6 +70,7 @@ impl Raw {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Heard {
     Nothing,
+    Billed,
     Delegated(Delegation),
     Closed(String),
 }
@@ -102,7 +103,7 @@ impl Talk {
             Some("session.delegation.created") => self.delegated(&event),
             Some("session.usage.updated") => {
                 self.billed(&event);
-                Heard::Nothing
+                Heard::Billed
             }
             Some("session.closed") => {
                 self.billed(&event);

@@ -706,6 +706,14 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::VoiceFarewellEvent>(
+            methods::VoiceFarewell {
+                call: 1,
+                event: r#"{"type":"session.close"}"#.into(),
+            },
+            (),
+        ),
+        exchange::<methods::OpAllow>("chat".into(), ()),
         exchange::<methods::HostRandom>(4, vec![9, 8, 7, 6]),
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),
         exchange::<methods::StoreSecretSet>(("dc/2".into(), Some(vec![1, 2, 3])), ()),

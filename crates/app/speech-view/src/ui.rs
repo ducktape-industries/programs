@@ -399,8 +399,17 @@ impl Voice {
             })
     }
 
-    fn debug_area(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+    fn debug_area(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let mut area = div()
+            .id("voice-debug-events")
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(design::space::XXS)
