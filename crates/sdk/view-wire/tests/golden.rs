@@ -667,6 +667,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 reason: "remote_hangup".into(),
             },
         ),
+        exchange::<methods::VoiceConnect>(voice_open(), methods::VoiceItem::Reconnecting),
         exchange::<methods::VoiceAnswerOffer>(
             methods::VoiceAnswer {
                 call: 1,

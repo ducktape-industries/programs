@@ -776,6 +776,45 @@ impl<C: Method> StreamSender<C> {
     pub fn subscribed(&self) -> bool {
         !self.state.borrow().ids.is_empty()
     }
+    pub fn subscriptions(&self) -> usize {
+        self.state.borrow().ids.len()
+    }
+    pub fn refuse(&self, code: &str, message: &str) {
+        let refusal = Error::new(code, message);
+        let state = self.state.borrow();
+        assert!(
+            !state.ids.is_empty(),
+            "no subscription to `{}` is open: nothing hears the refusal",
+            C::KIND
+        );
+        self.host
+            .0
+            .borrow_mut()
+            .events
+            .extend(state.ids.iter().map(|id| Event::Response {
+                id: *id,
+                result: Err(refusal.clone()),
+                done: false,
+            }));
+    }
+    pub fn end_refused(&self, code: &str, message: &str) {
+        let refusal = Error::new(code, message);
+        let ids: Vec<u64> = self.state.borrow_mut().ids.drain(..).collect();
+        assert!(
+            !ids.is_empty(),
+            "no subscription to `{}` is open: nothing hears the refusal",
+            C::KIND
+        );
+        self.host
+            .0
+            .borrow_mut()
+            .events
+            .extend(ids.into_iter().map(|id| Event::Response {
+                id,
+                result: Err(refusal.clone()),
+                done: true,
+            }));
+    }
     pub fn close(&self) {
         let mut state = self.state.borrow_mut();
         state.closed = true;

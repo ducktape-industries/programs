@@ -533,6 +533,12 @@ for something only the view can judge.
   starts a read draws nothing; the read draws when it lands. The `Task` it
   returns is the subscription, as gpui's `Subscription` is: `.detach()` it to
   follow for as long as the view runs, or keep it and drop it to stop.
+- `cx.follow_then::<D>(request, each, ended)` follows the same way and, once
+  the stream ends (the host's last item, or none), runs `ended` with the
+  refusal it ended on if its last item was one. A refused item alone is not
+  the end: a host may refuse an item and go on. Keep its `Task` in a field
+  and clear the field in `ended`, and the field says whether the view still
+  hears the stream.
   `cx.log_refused(what, &refusal)` writes a refusal nothing on screen waits
   for to the host's log, under the view's `NAME`.
 - `cx.load(self, work, |view| &mut view.slot)` reads `work` into a `Loadable`
@@ -818,7 +824,8 @@ An ask waits for its answer, so a test says what comes back:
 nothing answers fails the test, naming it. `answer_held::<Method>()` answers
 the asks `never` held, with the handler given since: a host slow to answer. A subscription nothing feeds
 stays open; `stream::<Method>()` is its feed, and a feed nobody hears
-fails the test. `requests::<Method>()` is everything the view sent,
+fails the test; `end_refused(code, message)` ends every open subscription
+with the host's refusal, as a feed the node refused ends. `requests::<Method>()` is everything the view sent,
 notifies too (`HostLog`, `LinkOpen`, `HostWidget`). The store is the one
 ask answered with no handler: a `store.get`, `store.set` or `store.list`
 nothing handles reads and writes the host's own store in memory, as the

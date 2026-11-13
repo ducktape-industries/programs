@@ -1445,6 +1445,8 @@ pub enum VoiceItem {
     Microphone { problem: String },
     /// The peer or the network ended the call.
     Closed { reason: String },
+    /// The network dropped and the call is finding a path again; `Connected` follows once it has.
+    Reconnecting,
 }
 
 /// `voice.answer`'s ask: the peer's answer to call `call`'s offer.

@@ -1520,6 +1520,16 @@
     }
   },
   {
+    "kind": "voice.open",
+    "reply": "Reconnecting",
+    "request": {
+      "call": 1,
+      "channel": "oai-events",
+      "input": null,
+      "output": null
+    }
+  },
+  {
     "kind": "voice.answer",
     "reply": null,
     "request": {

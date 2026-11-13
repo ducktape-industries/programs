@@ -882,3 +882,114 @@ fn a_live_call_hands_its_farewell_and_bills_each_usage_update() {
         .collect();
     assert_eq!(bills, vec![62]);
 }
+
+#[test]
+fn a_connecting_call_whose_speech_feed_ends_says_why_and_the_next_talk_hears_again() {
+    let mut cx = rigged();
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(|query| match query {
+            speech::Query::Session { .. } => Ok(speech::Reply::Session(Some(Row {
+                by: ME,
+                room: ROOM.into(),
+                with: AGENT,
+                answers: None,
+                opened: 1,
+                standing: Standing::Connecting,
+            }))),
+            query => Ok(open_row(query)),
+        });
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Offer {
+        sdp: "v=0 offer".into(),
+    });
+    cx.run_until_parked();
+    let changes = cx.host().stream::<Changes<SpeechProgram>>();
+    changes.end_refused(
+        "anchor",
+        "the frame's anchor is not one of the 256 blocks before block 9",
+    );
+    cx.run_until_parked();
+    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
+    assert!(
+        shows(&cx, "the app stopped hearing the speech program"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.host().requests::<VoiceAcceptAnswer>().is_empty());
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    assert_eq!(changes.subscriptions(), 1);
+}
+
+#[test]
+fn a_refusal_the_speech_feed_outlives_leaves_the_connecting_call_and_its_one_feed() {
+    let mut cx = rigged();
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(|query| match query {
+            speech::Query::Session { .. } => Ok(speech::Reply::Session(Some(Row {
+                by: ME,
+                room: ROOM.into(),
+                with: AGENT,
+                answers: None,
+                opened: 1,
+                standing: Standing::Connecting,
+            }))),
+            query => Ok(open_row(query)),
+        });
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Offer {
+        sdp: "v=0 offer".into(),
+    });
+    cx.run_until_parked();
+    let changes = cx.host().stream::<Changes<SpeechProgram>>();
+    changes.refuse("unexpected_reply", "one change did not decode");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
+    assert!(!shows(&cx, "the app stopped hearing"), "{:?}", cx.texts());
+    assert_eq!(changes.subscriptions(), 1);
+}
+
+#[test]
+fn a_live_call_whose_chat_feed_closes_without_a_word_says_the_agents_replies_wont_arrive() {
+    let mut cx = rigged();
+    live(&mut cx);
+    cx.host().stream::<Changes<chat::Chat>>().close();
+    cx.run_until_parked();
+    assert!(
+        shows(&cx, "the app stopped hearing chat"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_live_call_whose_chat_feed_ends_says_the_agents_replies_wont_arrive() {
+    let mut cx = rigged();
+    live(&mut cx);
+    cx.host()
+        .stream::<Changes<chat::Chat>>()
+        .end_refused("anchor", "the frame's anchor aged out");
+    cx.run_until_parked();
+    assert!(
+        shows(&cx, "the app stopped hearing chat"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_live_call_that_loses_its_network_says_reconnecting_and_comes_back_live() {
+    let mut cx = rigged();
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Reconnecting);
+    cx.run_until_parked();
+    assert!(cx.has_text("Reconnecting…"), "{:?}", cx.texts());
+    let posted = cx.host().requests::<Submit<chat::Chat>>().len();
+    call.send(VoiceItem::Connected);
+    cx.run_until_parked();
+    assert!(!cx.has_text("Reconnecting…"), "{:?}", cx.texts());
+    assert_eq!(cx.host().requests::<Submit<chat::Chat>>().len(), posted);
+}

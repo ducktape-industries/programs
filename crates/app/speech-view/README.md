@@ -41,7 +41,13 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.
 - **Failures:** every refused post, read, bill or close is a Problem row on
-  the call's timeline, not only a log line.
+  the call's timeline, not only a log line. A speech changes feed that ends
+  ends a call still connecting with why (its answer can no longer arrive)
+  and is a Problem row on a live one; a chat feed that ends is a Problem row
+  (the agent's replies won't arrive). The next Talk follows each again.
+- **Reconnecting:** a live call whose network drops shows Reconnecting… and
+  goes on; the host's `Connected` brings it back to Live (the host ends it
+  once the path has been gone for RFC 7675's 30 s consent window).
 - **Ending:** Hang up, the model's `session.closed`, or the speech session's
   row reading `Closed` all end the call. The agent may close the session (it
   is the session's `with`) when the person asked it to end the call, and

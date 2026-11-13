@@ -376,15 +376,27 @@ impl<V: 'static> Context<'_, V> {
     pub fn follow<D: Method>(
         &mut self,
         request: D::Request,
+        each: impl FnMut(&mut V, Result<D::Reply, Error>, &mut Context<V>) + 'static,
+    ) -> Task<()> {
+        self.follow_then::<D>(request, each, |_, _, _| {})
+    }
+
+    pub fn follow_then<D: Method>(
+        &mut self,
+        request: D::Request,
         mut each: impl FnMut(&mut V, Result<D::Reply, Error>, &mut Context<V>) + 'static,
+        ended: impl FnOnce(&mut V, Option<Error>, &mut Context<V>) + 'static,
     ) -> Task<()> {
         let mut stream = self.host().subscribe::<D>(request);
         self.spawn(async move |this, cx| {
+            let mut ended_on = None;
             while let Some(item) = stream.next().await {
+                ended_on = item.as_ref().err().cloned();
                 if this.update(cx, |view, cx| each(view, item, cx)).is_err() {
-                    break;
+                    return;
                 }
             }
+            let _ = this.update(cx, |view, cx| ended(view, ended_on, cx));
         })
     }
 

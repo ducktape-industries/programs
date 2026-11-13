@@ -137,6 +137,12 @@ pub struct Voice {
     budget_field: Option<view::TextField>,
     #[serde(skip)]
     timeline: Option<(usize, view::ListState)>,
+    #[serde(skip)]
+    speech_feed: Option<Task<()>>,
+    #[serde(skip)]
+    chat_feed: Option<Task<()>>,
+    #[serde(skip)]
+    reconnecting: bool,
 }
 
 impl View for Voice {
@@ -165,26 +171,8 @@ impl View for Voice {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
-        cx.follow::<Changes<SpeechProgram>>((), |view, change, cx| match change {
-            Ok(_) => {
-                view.read_session(cx);
-                view.read_spent(cx);
-            }
-            Err(refusal) => cx.log_refused("speech's changes", &refusal),
-        })
-        .detach();
-        cx.follow::<Changes<chat::Chat>>((), |view, change, cx| match change {
-            Ok(change) => {
-                let touched = view.thread_ask().is_some_and(|ask| {
-                    change.is_none_or(|change| change.touches::<chat::Chat, _>(&ask))
-                });
-                if touched {
-                    view.read_replies(cx);
-                }
-            }
-            Err(refusal) => cx.log_refused("chat's changes", &refusal),
-        })
-        .detach();
+        self.hear_speech(cx);
+        self.hear_chat(cx);
         self.read_spent(cx);
     }
 }
@@ -407,10 +395,71 @@ impl Voice {
         cx.notify();
     }
 
+    fn hear_speech(&mut self, cx: &mut Context<Self>) {
+        let feed = cx.follow_then::<Changes<SpeechProgram>>(
+            (),
+            |view, change, cx| match change {
+                Ok(_) => {
+                    view.read_session(cx);
+                    view.read_spent(cx);
+                }
+                Err(refusal) => cx.log_refused("speech's changes", &refusal),
+            },
+            |view, ended_on, cx| {
+                view.speech_feed = None;
+                let why = format!(
+                    "the app stopped hearing the speech program, so the call's answer can't reach it{}",
+                    because(ended_on)
+                );
+                match view.stage {
+                    Stage::Offering | Stage::Connecting => view.finish(why, cx),
+                    Stage::Live | Stage::Ending => view.problem(view.call, "Session", why, cx),
+                    Stage::Idle | Stage::Ended(_) => {}
+                }
+            },
+        );
+        self.speech_feed = Some(feed);
+    }
+
+    fn hear_chat(&mut self, cx: &mut Context<Self>) {
+        let feed = cx.follow_then::<Changes<chat::Chat>>(
+            (),
+            |view, change, cx| match change {
+                Ok(change) => {
+                    let touched = view.thread_ask().is_some_and(|ask| {
+                        change.is_none_or(|change| change.touches::<chat::Chat, _>(&ask))
+                    });
+                    if touched {
+                        view.read_replies(cx);
+                    }
+                }
+                Err(refusal) => cx.log_refused("chat's changes", &refusal),
+            },
+            |view, ended_on, cx| {
+                view.chat_feed = None;
+                let why = format!(
+                    "the app stopped hearing chat, so the agent's replies won't arrive{}",
+                    because(ended_on)
+                );
+                let ongoing = !matches!(view.stage, Stage::Idle | Stage::Ended(_));
+                if ongoing {
+                    view.problem(view.call, "Chat", why, cx);
+                }
+            },
+        );
+        self.chat_feed = Some(feed);
+    }
+
     pub(crate) fn start(&mut self, cx: &mut Context<Self>) {
         let ready = matches!(self.stage, Stage::Idle | Stage::Ended(_));
         if !ready {
             return;
+        }
+        if self.speech_feed.is_none() {
+            self.hear_speech(cx);
+        }
+        if self.chat_feed.is_none() {
+            self.hear_chat(cx);
         }
         let owed = self.rooting && self.root.is_none();
         if let (true, Some(room), Some(session)) = (owed, self.room.clone(), self.session.clone()) {
@@ -434,6 +483,7 @@ impl Voice {
         self.unposted_end = None;
         self.unfolded.clear();
         self.muted = false;
+        self.reconnecting = false;
         self.scrolled_up = false;
         self.timeline = None;
         self.stage = Stage::Offering;
@@ -474,6 +524,8 @@ impl Voice {
                 self.hand_farewell(cx);
                 self.offered(cx);
             }
+            Ok(VoiceItem::Connected) if self.reconnecting => self.reconnecting = false,
+            Ok(VoiceItem::Reconnecting) => self.reconnecting = true,
             Ok(VoiceItem::Connected) => {
                 self.stage = Stage::Live;
                 self.post_root(cx);
@@ -1229,6 +1281,10 @@ fn applied(submitted: Result<Submitted, Error>) -> Result<(), Error> {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn because(ended_on: Option<Error>) -> String {
+    ended_on.map_or_else(String::new, |refusal| format!(": {}", sentence(&refusal)))
 }
 
 fn sentence(refusal: &Error) -> String {
