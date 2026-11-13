@@ -15,14 +15,16 @@ fn stage_status(voice: &Voice, theme: &Theme) -> Stateful<Div> {
         Stage::Offering => ("Calling".to_owned(), Tone::Quiet),
         Stage::Connecting => ("Connecting".to_owned(), Tone::Quiet),
         Stage::Live if voice.reconnecting => ("Reconnecting…".to_owned(), Tone::Warning),
-        Stage::Live => (
-            format!("Live · {} billed", clock(voice.talk.billed_ms)),
-            Tone::Good,
-        ),
+        Stage::Live => (live_line(voice), Tone::Good),
         Stage::Ending => ("Hanging up".to_owned(), Tone::Warning),
         Stage::Ended(_) => ("Ended".to_owned(), Tone::Quiet),
     };
     design::status("voice-state", word, tone, theme)
+}
+
+fn live_line(voice: &Voice) -> String {
+    let billed = clock(voice.talk.billed_ms);
+    format!("Live · {billed} · {}", dollars(voice.call_cents()))
 }
 
 fn budget_status(left: f64, budget: f64, theme: &Theme) -> Option<Stateful<Div>> {
@@ -49,7 +51,7 @@ impl Voice {
     fn cost(&self, ladder: &Ladder, theme: &Theme, touch: bool) -> Div {
         let this_call = design::figure(
             "voice-this-call",
-            "This call",
+            "This call (voice audio)",
             dollars(self.call_cents()),
             ladder,
             theme,
@@ -712,7 +714,7 @@ impl Render for Voice {
         }
         let caption = match &self.stage {
             Stage::Live if self.reconnecting => "Reconnecting…".to_owned(),
-            Stage::Live => format!("Live · {} billed", clock(self.talk.billed_ms)),
+            Stage::Live => live_line(self),
             Stage::Ended(_) => "Ended".to_owned(),
             Stage::Idle => "Ready".to_owned(),
             Stage::Offering => "Calling".to_owned(),

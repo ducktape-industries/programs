@@ -630,10 +630,21 @@ fn the_app_hears_every_server_event_speech_view_reads() {
         "session.delegation.created",
         "session.usage.updated",
         "session.closed",
+        "response.event",
         "error",
     ];
     for event in read_by_the_view {
         assert!(SERVER_EVENTS.contains(&event), "{event} is not allowed");
+    }
+    let sent_by_the_view = [
+        "session.commentary.append",
+        "session.thinking.append",
+        "session.close",
+        "response.item.create",
+        "response.create",
+    ];
+    for event in sent_by_the_view {
+        assert!(CLIENT_EVENTS.contains(&event), "{event} may not be sent");
     }
 }
 

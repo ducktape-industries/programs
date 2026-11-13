@@ -19,14 +19,33 @@ pub struct Fragment {
     pub text: String,
 }
 
-/// A piece of work the voice model handed to the agent, with the ask its transcript holds and what
-/// was said since the agent last read the call.
+/// A piece of work the voice model handed to the agent: the ask, and under Responses delegation the
+/// voice's read of what the person wants and its own view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Delegation {
     pub id: String,
     pub ask: String,
-    pub said: Vec<(Speaker, String)>,
+    #[serde(default)]
+    pub intent: Option<String>,
+    #[serde(default)]
+    pub opinion: Option<String>,
+    #[serde(default)]
+    pub route: Route,
 }
+
+/// How the service handed the work over, which says how its answer goes back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Route {
+    /// Client delegation: the ask is the person's words, answered as commentary on the delegation.
+    #[default]
+    Client,
+    /// Responses delegation: the backend called `ask_chief`, answered as commentary on no delegation.
+    Responses,
+}
+
+pub const ASK_CHIEF: &str = "ask_chief";
+const TAKEN: &str = "Chief has the ask and is on it. Say in one short sentence that you asked chief; chief's answer comes later.";
+const NO_QUESTION: &str = "The ask reached chief with no question. Call ask_chief again with the question in your own words.";
 
 /// One step of the call as its timeline shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +91,7 @@ pub enum Heard {
     Nothing,
     Billed,
     Delegated(Delegation),
+    Reply(Vec<String>),
     Closed(String),
 }
 
@@ -80,7 +100,6 @@ pub enum Heard {
 pub struct Talk {
     pub fragments: Vec<Fragment>,
     cut: usize,
-    posted: usize,
     pub open: Vec<Delegation>,
     pub rows: Vec<Row>,
     pub raw: Vec<Raw>,
@@ -101,6 +120,7 @@ impl Talk {
             Some("session.input_transcript.delta") => self.said(Speaker::Person, &event),
             Some("session.output_transcript.delta") => self.said(Speaker::Model, &event),
             Some("session.delegation.created") => self.delegated(&event),
+            Some("response.event") => self.called(&event),
             Some("session.usage.updated") => {
                 self.billed(&event);
                 Heard::Billed
@@ -205,22 +225,62 @@ impl Talk {
                 .filter(|fragment| fragment.speaker == Speaker::Person),
         );
         self.cut += before;
-        let said = turns(&self.fragments[self.posted.min(self.cut)..self.cut]);
-        self.posted = self.posted.max(self.cut);
         let delegation = Delegation {
             id: id.to_owned(),
-            ask: ask.clone(),
-            said,
+            ask,
+            intent: None,
+            opinion: None,
+            route: Route::Client,
         };
         let at_ms = match offset {
             u64::MAX => self.now_ms,
             offset => offset,
         };
+        self.asked(at_ms, delegation)
+    }
+
+    fn called(&mut self, envelope: &Value) -> Heard {
+        let event = &envelope["event"];
+        let item = &event["item"];
+        let finished = event["type"] == "response.output_item.done";
+        let asks_chief = item["type"] == "function_call" && item["name"] == ASK_CHIEF;
+        let Some(call_id) = item["call_id"].as_str().filter(|_| finished && asks_chief) else {
+            return Heard::Nothing;
+        };
+        let arguments: Value = item["arguments"]
+            .as_str()
+            .and_then(|arguments| serde_json::from_str(arguments).ok())
+            .unwrap_or_default();
+        let field = |name: &str| {
+            arguments[name]
+                .as_str()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let Some(ask) = field("question") else {
+            self.problem(
+                "Voice model",
+                "the voice model asked chief without a question",
+            );
+            return Heard::Reply(called_back(call_id, NO_QUESTION));
+        };
+        let delegation = Delegation {
+            id: call_id.to_owned(),
+            ask,
+            intent: field("intent"),
+            opinion: field("opinion"),
+            route: Route::Responses,
+        };
+        self.asked(self.now_ms, delegation)
+    }
+
+    fn asked(&mut self, at_ms: u64, delegation: Delegation) -> Heard {
         self.rows.push(Row {
             at_ms,
             step: Step::Asked {
-                delegation: id.to_owned(),
-                ask,
+                delegation: delegation.id.clone(),
+                ask: delegation.ask.clone(),
             },
         });
         self.open.push(delegation.clone());
@@ -238,6 +298,7 @@ impl Talk {
         });
         let mut events: Vec<String> = older
             .iter()
+            .filter(|delegation| delegation.route == Route::Client)
             .map(|delegation| {
                 json!({
                     "type": "session.thinking.append",
@@ -247,19 +308,17 @@ impl Talk {
                 .to_string()
             })
             .collect();
+        let answering = match newest.route {
+            Route::Client => Value::from(newest.id.clone()),
+            Route::Responses => Value::Null,
+        };
         let speak = json!({
             "type": "session.commentary.append",
-            "delegation_id": newest.id,
+            "delegation_id": answering,
             "content": first,
         });
         events.push(speak.to_string());
         events
-    }
-
-    pub fn unposted(&mut self) -> Vec<(Speaker, String)> {
-        let said = turns(&self.fragments[self.posted..]);
-        self.posted = self.fragments.len();
-        said
     }
 
     pub fn turns(&self) -> Vec<(Speaker, String)> {
@@ -310,37 +369,42 @@ fn turns(fragments: &[Fragment]) -> Vec<(Speaker, String)> {
         .collect()
 }
 
-fn quoted(said: &[(Speaker, String)]) -> String {
-    said.iter()
-        .map(|(speaker, text)| {
-            let who = match speaker {
-                Speaker::Person => "Them",
-                Speaker::Model => "Voice",
-            };
-            format!("> {who}: {text}\n")
-        })
-        .collect()
+pub fn taken(delegation: &Delegation) -> Vec<String> {
+    match delegation.route {
+        Route::Client => Vec::new(),
+        Route::Responses => called_back(&delegation.id, TAKEN),
+    }
+}
+
+fn called_back(call_id: &str, output: &str) -> Vec<String> {
+    let output = json!({
+        "type": "response.item.create",
+        "item": { "type": "function_call_output", "call_id": call_id, "output": output },
+    });
+    vec![
+        output.to_string(),
+        json!({ "type": "response.create" }).to_string(),
+    ]
 }
 
 pub fn post(delegation: &Delegation, session: &str) -> String {
-    let mut text = quoted(&delegation.said);
-    if !text.is_empty() {
-        text.push('\n');
+    let mut text = format!("**Voice ask** (call `{session}`): {}", delegation.ask);
+    if let Some(intent) = &delegation.intent {
+        text.push_str(&format!(
+            "\n\n**What they want, as the voice reads it:** {intent}"
+        ));
+    }
+    if let Some(opinion) = &delegation.opinion {
+        text.push_str(&format!("\n\n**The voice's view:** {opinion}"));
     }
     text.push_str(&format!(
-        "**Voice ask** (call `{session}`): {}\n\nAnswer in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. The quoted lines above are the call so far since you last read it. If they asked you to hang up, answer, then close the call (speech `Close {{ session: \"{session}\" }}`), and ring them back (speech `Ring`) once it is done.",
-        delegation.ask
+        "\n\nAnswer in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. If they asked you to hang up, answer, then close the call (speech `Close {{ session: \"{session}\" }}`), and ring them back (speech `Ring`) once it is done."
     ));
     text
 }
 
-pub fn ending_post(said: &[(Speaker, String)], session: &str, reason: &str) -> String {
-    let mut text = format!("**Voice call `{session}` ended:** {reason}.");
-    if !said.is_empty() {
-        text.push_str(" What was said after the last ask:\n");
-        text.push_str(&quoted(said));
-    }
-    text
+pub fn ending_post(session: &str, reason: &str) -> String {
+    format!("**Voice call `{session}` ended:** {reason}.")
 }
 
 #[cfg(test)]
@@ -368,25 +432,61 @@ mod tests {
         };
         assert_eq!(first.ask, "Hi there. Check the release and call me back.");
         assert_eq!(
-            first.said,
-            vec![
-                (Speaker::Person, "Hi there.".to_owned()),
-                (Speaker::Model, "Hello!".to_owned()),
-                (
-                    Speaker::Person,
-                    "Check the release and call me back.".to_owned()
-                ),
-            ]
+            (first.intent.as_deref(), first.route),
+            (None, Route::Client)
         );
+        assert!(taken(&first).is_empty());
         let Heard::Delegated(second) = talk.heard(&delegated("d2", 4500)) else {
             panic!("a client delegation");
         };
         assert_eq!(second.ask, "No, Thursday.");
-        assert_eq!(
-            second.said,
-            vec![(Speaker::Person, "No, Thursday.".to_owned())]
-        );
-        assert!(talk.unposted().is_empty());
+    }
+
+    fn asked_chief(call_id: &str, arguments: Value) -> String {
+        let item = json!({ "type": "function_call", "call_id": call_id, "name": ASK_CHIEF, "arguments": arguments.to_string() });
+        json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.done", "item": item } }).to_string()
+    }
+
+    #[test]
+    fn an_ask_chief_call_is_the_voices_own_ask_answered_at_once_and_spoken_on_no_delegation() {
+        let mut talk = Talk::default();
+        talk.heard(&said("input", 0, "Did it ship? I need it for the demo."));
+        let arguments = json!({ "question": " Has the release shipped? ", "intent": "They want to demo it today.", "opinion": "Check the nightly tag." });
+        let Heard::Delegated(asked) = talk.heard(&asked_chief("c1", arguments)) else {
+            panic!("an ask_chief call");
+        };
+        assert_eq!(asked.ask, "Has the release shipped?");
+        assert_eq!(asked.intent.as_deref(), Some("They want to demo it today."));
+        assert_eq!(asked.opinion.as_deref(), Some("Check the nightly tag."));
+        let answered: Vec<Value> = taken(&asked)
+            .iter()
+            .map(|event| serde_json::from_str(event).unwrap())
+            .collect();
+        assert_eq!(answered[0]["type"], "response.item.create");
+        assert_eq!(answered[0]["item"]["call_id"], "c1");
+        assert_eq!(answered[1]["type"], "response.create");
+        let spoken: Vec<Value> = talk
+            .replied("It shipped.", "")
+            .iter()
+            .map(|event| serde_json::from_str(event).unwrap())
+            .collect();
+        assert_eq!(spoken.len(), 1);
+        assert_eq!(spoken[0]["type"], "session.commentary.append");
+        assert_eq!(spoken[0]["delegation_id"], Value::Null);
+    }
+
+    #[test]
+    fn an_ask_chief_call_without_a_question_is_sent_back_and_posts_nothing() {
+        let mut talk = Talk::default();
+        let Heard::Reply(events) = talk.heard(&asked_chief("c2", json!({ "intent": "unclear" })))
+        else {
+            panic!("a call sent back");
+        };
+        let output: Value = serde_json::from_str(&events[0]).unwrap();
+        assert_eq!(output["item"]["call_id"], "c2");
+        assert!(talk.open.is_empty());
+        let other = json!({ "type": "response.event", "event": { "type": "response.output_text.delta", "delta": "hi" } });
+        assert_eq!(talk.heard(&other.to_string()), Heard::Nothing);
     }
 
     #[test]
@@ -494,23 +594,21 @@ mod tests {
     }
 
     #[test]
-    fn the_posts_carry_the_call_so_far_the_ask_and_what_was_said_after_it() {
+    fn the_posts_carry_the_ask_the_voices_read_and_view_and_never_the_transcript() {
         let delegation = Delegation {
-            id: "d1".into(),
+            id: "c1".into(),
             ask: "Check the release.".into(),
-            said: vec![(Speaker::Model, "Sure.".into())],
+            intent: Some("They want to demo it.".into()),
+            opinion: Some("Look at the nightly tag.".into()),
+            route: Route::Responses,
         };
         let text = post(&delegation, "18.ab12");
-        assert!(
-            text.starts_with(
-                "> Voice: Sure.\n\n**Voice ask** (call `18.ab12`): Check the release."
-            )
-        );
+        assert!(text.starts_with("**Voice ask** (call `18.ab12`): Check the release.\n\n**What they want, as the voice reads it:** They want to demo it.\n\n**The voice's view:** Look at the nightly tag."), "{text}");
         assert!(text.contains("Close { session: \"18.ab12\" }"));
-        let ending = ending_post(&[(Speaker::Person, "Thanks.".into())], "18.ab12", "hung up");
+        assert!(!text.contains("> "));
         assert_eq!(
-            ending,
-            "**Voice call `18.ab12` ended:** hung up. What was said after the last ask:\n> Them: Thanks.\n"
+            ending_post("18.ab12", "hung up"),
+            "**Voice call `18.ab12` ended:** hung up."
         );
     }
 }

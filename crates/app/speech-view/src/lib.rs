@@ -716,8 +716,16 @@ impl Voice {
             Heard::Nothing => {}
             Heard::Billed => self.bill(cx),
             Heard::Delegated(delegation) => {
+                for event in talk::taken(&delegation) {
+                    self.send(event, cx);
+                }
                 self.unposted.push(delegation);
                 self.post_delegations(cx);
+            }
+            Heard::Reply(events) => {
+                for event in events {
+                    self.send(event, cx);
+                }
             }
             Heard::Closed(code) => {
                 let reason = talk::closed_because(&code, &self.agent_name());
@@ -1016,8 +1024,7 @@ impl Voice {
         match (self.root, self.session.clone()) {
             (Some(_), _) => self.post_ending(&reason, cx),
             (None, Some(session)) => {
-                let said = self.talk.unposted();
-                self.unposted_end = Some(talk::ending_post(&said, &session, &reason));
+                self.unposted_end = Some(talk::ending_post(&session, &reason));
             }
             (None, None) => {}
         }
@@ -1058,8 +1065,7 @@ impl Voice {
         let Some(session) = self.session.clone() else {
             return;
         };
-        let said = self.talk.unposted();
-        self.post_text(talk::ending_post(&said, &session, reason), "end", cx);
+        self.post_text(talk::ending_post(&session, reason), "end", cx);
     }
 
     fn post_left(&mut self, call: u64, root: u64, cx: &mut Context<Self>) {

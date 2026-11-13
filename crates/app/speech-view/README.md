@@ -29,15 +29,23 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   opened before sealing ends the call.
 - **Connected:** the view posts a call header in the room, and each ask goes
   into that header's thread.
-- **Delegation:** the model's `session.delegation.created` carries no task
-  text (OpenAI's live delegation guide). The view cuts the ask from the
-  person's transcript fragments since the last delegation, up to the
-  delegation's `offset_ms`, with the last `RECENT_TURNS` turns as context. It
-  posts that as a "Voice ask" asking for a short spoken first paragraph.
+- **Delegation:** no ask carries the transcript. Under Responses delegation
+  (the owner's setup names a backend model and an `ask_chief` function with
+  `question`, `intent` and `opinion`), the backend calls `ask_chief` inside a
+  `response.event`; the view posts exactly those three as a "Voice ask" and
+  answers the call at once (`response.item.create`, then `response.create`). A
+  call without a question is sent back to ask again. Under client delegation,
+  whose `session.delegation.created` carries no task text (OpenAI's live
+  delegation guide), the ask is the person's words since the last delegation,
+  up to its `offset_ms`. The call's end posts only how it ended.
 - **Reply:** the agent's next reply in the thread answers every delegation
   still open. Its first paragraph is spoken (`session.commentary.append` for
-  the newest delegation, `session.thinking.append` for older ones), and the
-  rest stays in chat.
+  the newest client delegation, `session.thinking.append` for older ones;
+  under Responses delegation one commentary on no delegation), and the rest
+  stays in chat.
+- **Cost:** the call's status line reads Live · time billed · its cost, beside
+  the cost figures; the figure is the service's billed voice audio, which
+  does not count a Responses backend's tokens.
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.
 - **Failures:** every refused post, read, bill or close is a Problem row on

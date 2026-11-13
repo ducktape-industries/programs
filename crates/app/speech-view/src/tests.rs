@@ -370,9 +370,11 @@ fn a_call_relays_its_offer_posts_the_ask_to_the_agent_and_speaks_its_first_parag
     cx.run_until_parked();
     let texts = posts(&cx);
     assert_eq!(texts[0], ("🎙️ Voice call `18.abcd`".to_owned(), None));
-    assert!(texts[1].0.starts_with(
-        "> Them: Did the release ship?\n\n**Voice ask** (call `18.abcd`): Did the release ship?"
-    ));
+    assert!(
+        texts[1]
+            .0
+            .starts_with("**Voice ask** (call `18.abcd`): Did the release ship?")
+    );
     assert_eq!(texts[1].1, Some(5));
     cx.host().stream::<Changes<chat::Chat>>().send(None);
     cx.run_until_parked();
@@ -567,7 +569,8 @@ fn hanging_up_asks_the_service_to_close_then_bills_its_final_seconds_and_closes(
         r#"{"type":"session.usage.updated","usage":{"seconds":12.4}}"#.into(),
     ));
     cx.run_until_parked();
-    assert!(cx.has_text("Live · 0:12 billed"), "{:?}", cx.texts());
+    let live = format!("Live · 0:12 · {}", crate::dollars(crate::cents(12_400)));
+    assert!(cx.has_text(&live), "{:?}", cx.texts());
     cx.simulate_click("hang-up");
     cx.run_until_parked();
     assert_eq!(sent(&cx).last().unwrap()["type"], "session.close");
@@ -601,7 +604,8 @@ fn the_cost_line_shows_this_call_what_voice_spent_and_what_is_left_of_the_top_up
     cx.host().stream::<Changes<SpeechProgram>>().send(None);
     cx.run_until_parked();
     for line in [
-        "This call",
+        "This call (voice audio)",
+        "Live · 1:01 · $0.05",
         "$0.05",
         "$0.55 of $10.00",
         "≈ $9.45",
@@ -677,11 +681,12 @@ fn a_call_that_ends_before_its_thread_exists_posts_its_asks_and_its_end_once_it_
     });
     let end = texts.iter().any(|(text, thread)| {
         text.starts_with("**Voice call `18.abcd` ended:** the other side hung up.")
-            && text.contains("> Them: Thanks, bye.")
             && *thread == Some(5)
     });
     assert!(ask, "{texts:?}");
     assert!(end, "{texts:?}");
+    let quoted = texts.iter().any(|(text, _)| text.contains("Thanks, bye."));
+    assert!(!quoted, "no post quotes the call: {texts:?}");
 }
 
 #[test]
@@ -992,4 +997,51 @@ fn a_live_call_that_loses_its_network_says_reconnecting_and_comes_back_live() {
     cx.run_until_parked();
     assert!(!cx.has_text("Reconnecting…"), "{:?}", cx.texts());
     assert_eq!(cx.host().requests::<Submit<chat::Chat>>().len(), posted);
+}
+
+#[test]
+fn an_ask_chief_call_posts_the_voices_ask_and_answers_its_call() {
+    let mut cx = rigged();
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(said(
+        100,
+        "Did it ship? I need it for the demo.",
+    )));
+    let arguments = serde_json::json!({
+        "question": "Has the release shipped?",
+        "intent": "They want to demo it today.",
+        "opinion": "Check the nightly tag.",
+    });
+    let item = serde_json::json!({
+        "type": "function_call",
+        "call_id": "c1",
+        "name": "ask_chief",
+        "arguments": arguments.to_string(),
+    });
+    let envelope = serde_json::json!({
+        "type": "response.event",
+        "delegation_id": "r1",
+        "event": { "type": "response.output_item.done", "item": item },
+    });
+    call.send(VoiceItem::Event(envelope.to_string()));
+    cx.run_until_parked();
+    let texts = posts(&cx);
+    let (ask, _) = texts.last().expect("the ask is posted");
+    assert!(
+        ask.starts_with("**Voice ask** (call `18.abcd`): Has the release shipped?"),
+        "{ask}"
+    );
+    assert!(ask.contains("They want to demo it today."), "{ask}");
+    assert!(ask.contains("Check the nightly tag."), "{ask}");
+    assert!(!ask.contains("for the demo"), "{ask}");
+    let kinds: Vec<serde_json::Value> = sent(&cx)
+        .iter()
+        .map(|event| event["type"].clone())
+        .collect();
+    let answered = [
+        serde_json::json!("response.item.create"),
+        serde_json::json!("response.create"),
+    ];
+    assert!(kinds.ends_with(&answered), "{kinds:?}");
 }

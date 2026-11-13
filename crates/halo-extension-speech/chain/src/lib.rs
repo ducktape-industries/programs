@@ -34,6 +34,8 @@ pub const CLIENT_EVENTS: &[&str] = &[
     "session.input_audio.mute",
     "session.input_audio.unmute",
     "session.close",
+    "response.item.create",
+    "response.create",
 ];
 
 pub const SERVER_EVENTS: &[&str] = &[
@@ -47,6 +49,7 @@ pub const SERVER_EVENTS: &[&str] = &[
     "session.input_audio.muted",
     "session.input_audio.unmuted",
     "session.usage.updated",
+    "response.event",
     "error",
 ];
 
