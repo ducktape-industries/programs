@@ -59,7 +59,8 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   (`src/ask_chief_setup.json`: `ask_chief` and `hang_up`, and a voice that
   never claims an action it can't do) with speech `SetSetup`; off sets the same
   shipped client-route setup (`src/client_setup.json`), whose voice tells the
-  person to tap Hang up rather than claim it. Only the budget's owner sees the
+  person to tap Hang up rather than claim it. In both setups the voice answers
+  and delegates only speech addressed to it, not people talking nearby. Only the budget's owner sees the
   sheet, and speech refuses anyone else's setup.
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.

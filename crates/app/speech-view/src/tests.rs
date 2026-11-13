@@ -805,6 +805,24 @@ fn turning_ask_chief_off_sets_the_shipped_client_route_setup_whose_voice_cant_ha
 }
 
 #[test]
+fn both_shipped_setups_leave_speech_not_addressed_to_the_voice_undelegated() {
+    let addressed = "Only speech addressed to you counts";
+    for setup in [ASK_CHIEF_SETUP, CLIENT_ROUTE_SETUP] {
+        let setup: serde_json::Value = serde_json::from_str(setup).unwrap();
+        let told = setup["instructions"].as_str().unwrap();
+        assert!(told.contains(addressed), "{told}");
+    }
+    let on: serde_json::Value = serde_json::from_str(ASK_CHIEF_SETUP).unwrap();
+    let backend = on["delegation"]["responses"]["instructions"]
+        .as_str()
+        .unwrap();
+    assert!(
+        backend.contains("never for speech that wasn't addressed to you"),
+        "{backend}"
+    );
+}
+
+#[test]
 fn the_voice_calling_hang_up_ends_the_call_as_the_hang_up_button_does() {
     let mut cx = rigged();
     live(&mut cx);
