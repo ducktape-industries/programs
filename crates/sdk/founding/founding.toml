@@ -103,9 +103,9 @@ name = "explorer"
 code = "explorer_view.wasm"
 
 [[views]]
-name = "apps"
+name = "ducktape-industries/apps"
 code = "apps_view.wasm"
 
 [[views]]
-name = "browser"
+name = "ducktape-industries/browser"
 code = "browser_view.wasm"

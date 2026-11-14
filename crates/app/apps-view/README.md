@@ -23,5 +23,5 @@ A holder read the node refuses (a programs without `Namespace`) shows under Addi
 shelf.
 
 A role app is `Publish`ed with its roles, a view-only app `SetView`, the rest `Set`. The view
-ships alone (no `rides`): the founding lists it under `[[views]]` as `apps`, and the catalog offers
+ships alone (no `rides`): the founding lists it under `[[views]]` as `ducktape-industries/apps`, and the catalog offers
 it as a view.

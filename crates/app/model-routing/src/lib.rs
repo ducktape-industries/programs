@@ -16,7 +16,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::{FULL, PINS, POOLS};
 
-pub const PROGRAM: &str = "model-routing";
+pub const PROGRAM: &str = "ducktape-industries/model-routing";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct GatewayAccount {

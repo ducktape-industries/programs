@@ -249,7 +249,7 @@ fn prepare_env() -> Env {
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .chain(std::iter::once((
             abi::role::SESSIONS.into(),
-            "sessions".into(),
+            sessions::PROGRAM.into(),
         )))
         .collect();
     env
@@ -264,7 +264,7 @@ fn prepare_hosts() -> (MockHost, MockHost) {
         name: "Town program".into(),
         kind: Kind::System(town::PROGRAM.into()),
     }]);
-    town.sibling::<sessions::Sessions>("sessions", &sessions);
+    town.sibling::<sessions::Sessions>(sessions::PROGRAM, &sessions);
     (town, sessions)
 }
 
@@ -276,7 +276,7 @@ fn deliver_declaration(town: &MockHost, sessions: &MockHost) {
     let messages = town.take_emissions();
     assert_eq!(messages.len(), 1);
     let message = &messages[0];
-    assert_eq!(message.target, "sessions");
+    assert_eq!(message.target, sessions::PROGRAM);
     let op: abi::session::Op = abi::decode(&message.payload).unwrap();
     assert_eq!(
         op,
@@ -288,7 +288,7 @@ fn deliver_declaration(town: &MockHost, sessions: &MockHost) {
             }),
         }
     );
-    let e = MockHost::env("sessions").from_program(town::PROGRAM, Some(TOWN_ACCOUNT));
+    let e = MockHost::env(sessions::PROGRAM).from_program(town::PROGRAM, Some(TOWN_ACCOUNT));
     sessions
         .attempt(|| sessions::Sessions::execute(&sessions.exec(e), op))
         .unwrap();
@@ -299,7 +299,7 @@ fn session_row(sessions: &MockHost) -> abi::session::Row {
         program: town::PROGRAM.into(),
         room: town::ROOM.into(),
     });
-    match sessions::Sessions::query(&sessions.query(MockHost::env("sessions")), query).unwrap() {
+    match sessions::Sessions::query(&sessions.query(MockHost::env(sessions::PROGRAM)), query).unwrap() {
         abi::session::Reply::Session(Some(row)) => row,
         other => panic!("expected Town session, got {other:?}"),
     }
@@ -353,7 +353,7 @@ fn repeated_prepare_and_grant_repair_preserve_leader_tip_and_replay_queue() {
     row.tip.present = vec![21, 98];
     row.redo = vec![9, 10];
     sessions::SESSIONS.put(
-        &sessions.exec(MockHost::env("sessions")),
+        &sessions.exec(MockHost::env(sessions::PROGRAM)),
         &(town::PROGRAM.into(), town::ROOM.into()),
         &row,
     );
@@ -410,7 +410,7 @@ fn prepare_missing_identity_or_program_account_makes_no_write() {
 fn unexpected_role_or_identity_replies_fail_closed() {
     let (town, _sessions) = prepare_hosts();
     town.borrow_mut().siblings.insert(
-        "sessions".into(),
+        sessions::PROGRAM.into(),
         Box::new(|_, _| Ok(abi::encode(&abi::session::Reply::Commits(Vec::new())))),
     );
     assert_eq!(prepare(&town).unwrap_err().code, code::UNEXPECTED_REPLY);

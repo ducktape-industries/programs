@@ -15,7 +15,7 @@ use abi::session::{
 use abi::view_sign::VIEW_SIGN;
 use store::{Map, Set};
 
-pub const PROGRAM: &str = "sessions";
+pub const PROGRAM: &str = "ducktape-industries/sessions";
 pub const LOG_KIND: &str = "session-log";
 
 type Key = (String, String);
