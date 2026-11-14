@@ -84,6 +84,27 @@ pub trait Program {
         Ok(())
     }
 
+    fn carrier(_ctx: &ExecCtx, _act: abi::carrier::Act) -> Result<(), Error> {
+        Err(Error::new(
+            code::UNSUPPORTED,
+            "this program takes no carrier act",
+        ))
+    }
+
+    fn carrier_access(_ctx: &QueryCtx, _act: &abi::carrier::Act) -> Result<Vec<Need>, Error> {
+        Err(Error::new(
+            code::UNSUPPORTED,
+            "this program takes no carrier act",
+        ))
+    }
+
+    fn read(_ctx: &QueryCtx, _read: abi::carrier::Read) -> Result<abi::carrier::Answer, Error> {
+        Err(Error::new(
+            code::UNSUPPORTED,
+            "this program answers no carrier read",
+        ))
+    }
+
     fn answer(ctx: &QueryCtx, query: Self::Query) -> Result<Vec<u8>, Error> {
         Ok(abi::encode(&Self::query(ctx, query)?))
     }
@@ -198,6 +219,16 @@ pub fn resource<M: Program>(ctx: &QueryCtx, key: &str) -> Result<(), Error> {
     Ok(())
 }
 
+pub fn carried<M: Program>(ctx: &QueryCtx, read: abi::carrier::Read) -> Result<(), Error> {
+    ctx.respond(abi::encode(&M::read(ctx, read)?));
+    Ok(())
+}
+
+pub fn carried_access<M: Program>(ctx: &QueryCtx, act: &abi::carrier::Act) -> Result<(), Error> {
+    ctx.respond(abi::encode(&M::carrier_access(ctx, act)?));
+    Ok(())
+}
+
 /// The two wasm exports' bodies, over the host's calling convention: the
 /// host writes an [`Invocation`](abi::Invocation) into memory `alloc` gave
 /// it, and `call` answers a [`ProgramReply`](abi::ProgramReply) as `ptr << 32 | len`.
@@ -205,7 +236,7 @@ pub fn resource<M: Program>(ctx: &QueryCtx, key: &str) -> Result<(), Error> {
 pub mod exports {
     use abi::{Invocation, ProgramCall, ProgramReply, Refusal, reason};
 
-    use super::{Program, access, execute, hook, hooks, query, resource};
+    use super::{Program, access, carried, carried_access, execute, hook, hooks, query, resource};
     use crate::{ExecCtx, QueryCtx};
 
     pub fn alloc(len: u32) -> u32 {
@@ -236,6 +267,9 @@ pub mod exports {
             ProgramCall::Hooks(records) => hooks::<M>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => M::session(&ExecCtx::new(env), call),
             ProgramCall::Renamed { from, to } => M::renamed(&ExecCtx::new(env), &from, &to),
+            ProgramCall::Carrier(act) => M::carrier(&ExecCtx::new(env), act),
+            ProgramCall::Read(read) => carried::<M>(&QueryCtx::new(env), read),
+            ProgramCall::CarrierAccess(act) => carried_access::<M>(&QueryCtx::new(env), &act),
             ProgramCall::Resume { .. } => Err(crate::Error::new(
                 crate::code::UNSUPPORTED,
                 "this program awaits nothing",

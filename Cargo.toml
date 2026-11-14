@@ -59,19 +59,19 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "e41a779c3a19eab4c3620db083e9176a0a36e3e5" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "ef905e77598e9036b62d1d92bdb18c2d3fc1873c" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the host the founding suite runs the boot set on and
 # the key schemes it signs with, and the probe fixture it seats
 # (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "e41a779c3a19eab4c3620db083e9176a0a36e3e5" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "e41a779c3a19eab4c3620db083e9176a0a36e3e5" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "e41a779c3a19eab4c3620db083e9176a0a36e3e5" }
-light = { git = "duck://duckpond-725bcad1/forge/core", rev = "e41a779c3a19eab4c3620db083e9176a0a36e3e5" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "e41a779c3a19eab4c3620db083e9176a0a36e3e5" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "e41a779c3a19eab4c3620db083e9176a0a36e3e5" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "e41a779c3a19eab4c3620db083e9176a0a36e3e5" }
+host = { git = "duck://duckpond-725bcad1/forge/core", rev = "ef905e77598e9036b62d1d92bdb18c2d3fc1873c" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "ef905e77598e9036b62d1d92bdb18c2d3fc1873c" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "ef905e77598e9036b62d1d92bdb18c2d3fc1873c" }
+light = { git = "duck://duckpond-725bcad1/forge/core", rev = "ef905e77598e9036b62d1d92bdb18c2d3fc1873c" }
+fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "ef905e77598e9036b62d1d92bdb18c2d3fc1873c" }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "ef905e77598e9036b62d1d92bdb18c2d3fc1873c" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "ef905e77598e9036b62d1d92bdb18c2d3fc1873c" }
 consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
 # ---- age files and their ASCII armor: chat-view's armored data (J-840)
 delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "e83b81ac412dbcc37d26b14457a2c24709e4f74c" }

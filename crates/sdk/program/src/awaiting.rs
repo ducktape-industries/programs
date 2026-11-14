@@ -250,7 +250,10 @@ pub mod exports {
     use abi::{Invocation, ProgramCall, ProgramReply, Refusal, reason};
 
     use super::{Awaiting, Step, Suspended, resume, start};
-    use crate::{Error, ExecCtx, QueryCtx, access, code, hook, hooks, query, resource};
+    use crate::{
+        Error, ExecCtx, QueryCtx, access, carried, carried_access, code, hook, hooks, query,
+        resource,
+    };
 
     #[link(wasm_import_module = "ducktape")]
     unsafe extern "C" {
@@ -289,6 +292,9 @@ pub mod exports {
             ProgramCall::Hooks(records) => hooks::<A>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => A::session(&ExecCtx::new(env), call),
             ProgramCall::Renamed { from, to } => A::renamed(&ExecCtx::new(env), &from, &to),
+            ProgramCall::Carrier(act) => A::carrier(&ExecCtx::new(env), act),
+            ProgramCall::Read(read) => carried::<A>(&QueryCtx::new(env), read),
+            ProgramCall::CarrierAccess(act) => carried_access::<A>(&QueryCtx::new(env), &act),
         };
         reply.map_err(crate::kernel::refusal_from)
     }
