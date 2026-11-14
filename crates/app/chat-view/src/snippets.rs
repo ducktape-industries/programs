@@ -8,7 +8,8 @@ pub(crate) fn is_snippet(file: &Attachment) -> bool {
     let kind = file.content_type.as_str();
     let page = kind == "text/html";
     let text = kind.starts_with("text/") && !page;
-    text || kind == "application/json"
+    let json = kind == "application/json" || kind.ends_with("+json");
+    text || json
 }
 
 pub(crate) fn text(chunk: &[u8]) -> Option<String> {

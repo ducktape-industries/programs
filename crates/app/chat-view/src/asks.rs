@@ -35,9 +35,10 @@ impl Chat {
             .filter(|row| row.thread == Some(message.seq));
         let landed = read.into_iter().flatten();
         let reply = landed.chain(sent).find(|reply| addressed(&ask, reply));
+        let proposes = crate::proposals::proposed(&message.blocks).is_some();
         let may_pick = read.is_some() && self.may_write();
         match reply {
-            Some(reply) => Some(Shown::Answered(answered(&ask, reply))),
+            Some(reply) => Some(Shown::Answered(answered(&ask, reply, proposes))),
             None if may_pick => Some(Shown::Open(ask)),
             None => None,
         }
@@ -80,10 +81,14 @@ fn addressed(ask: &Ask, reply: &MsgRow) -> bool {
     matches!(reply.author, Principal::Account(account) if ask.to.contains(&account))
 }
 
-fn answered(ask: &Ask, reply: &MsgRow) -> Option<String> {
+fn answered(ask: &Ask, reply: &MsgRow, proposes: bool) -> Option<String> {
     if reply.deleted {
         return None;
     }
-    let at = asking::answer(ask, &chat::plain_text(&reply.blocks))?;
+    let said = chat::plain_text(&reply.blocks);
+    if proposes {
+        return said.lines().next().map(str::to_owned);
+    }
+    let at = asking::answer(ask, &said)?;
     ask.options.get(at).map(|choice| choice.label.clone())
 }

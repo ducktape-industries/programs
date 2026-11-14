@@ -576,6 +576,7 @@ impl Chat {
         };
         let now = match found {
             Ok(Found::Shown(shown)) => {
+                self.read_proposal(&file, shown.text.as_deref(), cx);
                 self.shown_files.insert(key.clone(), shown);
                 None
             }

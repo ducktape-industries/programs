@@ -69,6 +69,8 @@ pub struct Chat {
     pub(crate) canvas_cards: crate::canvas_cards::CanvasCards,
     #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
+    #[serde(skip)]
+    pub(crate) proposals: crate::proposals::Proposals,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"
@@ -979,6 +981,12 @@ pub enum Control {
     Pick(usize),
     /// an ask's Other: its thread, the reply field taking the keys
     Other,
+    /// an ask's proposed op: signed and sent as the reader, its outcome posted in the ask's thread
+    Approve,
+    /// an ask's proposed op declined: Declined posted in the ask's thread
+    Decline,
+    /// an ask's sent op: the outcome it holds posted in the ask's thread again
+    PostOutcome,
     /// a long message's Show more or Show less, by the message's id
     Fold(String),
 }

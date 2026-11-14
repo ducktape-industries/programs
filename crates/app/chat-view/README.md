@@ -167,6 +167,22 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   too: the buttons then give way to
   "Answered: <option>", or "Answered in the thread" for words of their own.
   Anyone else reads the ask as its text.
+- Proposed ops (`proposals.rs`, `ui/proposal.rs`): an ask that carries a file of
+  content type `application/vnd.ducktape.op+json`, `{program, op, why}` with `op`
+  in the program's JSON op shape, draws a card in place of its options: the op
+  encoded by the program's live schema (`program_schema::read`) and told in its
+  own words (`program.describe`), or, where the program describes nothing, as its
+  arguments read back by that schema; each account by name,
+  who signs it (the reader) and who proposed it, the reason set apart. Approve
+  sends the encoded op as the reader (`NamedSubmit`; the host's own confirm still
+  asks for the ops it guards) and posts `Approved: applied (frame <hex>)`,
+  `Approved: refused: <reason>` or `Approved: sent, no answer yet (frame <hex>)`
+  in the ask's thread; Decline posts `Declined`. Either reply answers the ask, and
+  the card gives way to "Answered: <its first line>". A sent op's outcome stays
+  held until its reply is in the thread: if that post fails, the card shows the
+  outcome with **Post the outcome** and never offers Approve again. A send the host refuses (its
+  confirm cancelled) posts nothing and says why on the card. A file that is no
+  such op says why and offers no Approve. Nothing expires.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping
   query pages retain one row per reply in sequence order.
 - Also in the channel: a thread's reply box offers **Also send to channel**

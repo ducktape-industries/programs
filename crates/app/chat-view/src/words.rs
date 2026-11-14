@@ -87,6 +87,60 @@ pub(crate) fn answered(option: Option<&str>) -> String {
     }
 }
 
+pub(crate) const APPROVE: &str = "Approve";
+pub(crate) const DECLINE: &str = "Decline";
+pub(crate) const DECLINED: &str = "Declined";
+pub(crate) const POST_OUTCOME: &str = "Post the outcome";
+pub(crate) const ARGUMENTS: &str = "Arguments";
+pub(crate) const PROGRAM: &str = "Program";
+pub(crate) const READING_PROPOSAL: &str = "Reading the proposed op…";
+pub(crate) const PROPOSAL_ABSENT: &str = "The proposal's file is not in files.";
+pub(crate) const PROPOSAL_NOT_TEXT: &str = "The proposal's file does not read as text.";
+
+pub(crate) fn proposal_not_json(why: &str) -> String {
+    format!("The proposal is not {{program, op, why}} JSON: {why}")
+}
+
+pub(crate) fn proposed_op(program: &str, op: &str) -> String {
+    format!("{op} on {program}")
+}
+
+pub(crate) fn fact_label(label: &str) -> String {
+    format!("{label}:")
+}
+
+pub(crate) fn named_account(name: &str, number: u64) -> String {
+    format!("{name} (#{number})")
+}
+
+pub(crate) fn bytes_of(len: u64, preview: &str) -> String {
+    format!("{len} bytes: {preview}")
+}
+
+pub(crate) fn signed_as(name: &str, account: u64) -> String {
+    format!("Signed as you ({name}, #{account})")
+}
+
+pub(crate) fn proposed_by(name: &str) -> String {
+    format!("Proposed by {name}")
+}
+
+pub(crate) fn outcome_unposted(said: &str) -> String {
+    format!("Sent. Its outcome is not in the thread yet: {said}")
+}
+
+pub(crate) fn approved_applied(frame: &str) -> String {
+    format!("Approved: applied (frame {frame})")
+}
+
+pub(crate) fn approved_refused(why: &str) -> String {
+    format!("Approved: refused: {why}")
+}
+
+pub(crate) fn approved_in_doubt(frame: &str) -> String {
+    format!("Approved: sent, no answer yet (frame {frame})")
+}
+
 // someone answering in a room before they post: who, and what they say they are doing
 pub(crate) const ANSWERING: &str = "is answering…";
 

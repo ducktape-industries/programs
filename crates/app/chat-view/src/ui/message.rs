@@ -7,6 +7,7 @@ use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle}
 
 use crate::asks::Shown;
 use crate::message::{ChatMessage, SpanStyle, SystemLine};
+use crate::proposals::{Pressed, Read};
 use crate::ui::badge;
 use crate::{Chat, Control, Mode, Pane};
 use chat::view::Names;
@@ -45,6 +46,7 @@ pub(crate) struct Seen {
     files: Vec<FileSeen>,
     answering: Vec<String>,
     ask: Option<Shown>,
+    proposal: Option<(Read, Option<Pressed>)>,
     armored: Option<crate::armored::Card>,
     working: Option<String>,
     current_find: bool,
@@ -129,6 +131,7 @@ impl Seen {
                 .collect(),
             answering: answering_under(chat, pane, seq),
             ask: chat.ask_shown(message),
+            proposal: chat.proposal(message),
             armored: chat.armor_card(message),
             working: crate::activity::under(chat, pane, message),
             diagnostics: chat.post_debug_line(message),
@@ -688,6 +691,9 @@ fn ask_controls(
             return Some(said.into_any_element());
         }
     };
+    if let Some(card) = proposal_controls(chat, message, pane, cells, cx, theme, ladder) {
+        return Some(card);
+    }
     let (seq, rev) = (message.seq, message.rev);
     let mut row = div().id(id.clone()).flex().flex_wrap().gap_1().pt_1();
     for (at, choice) in ask.options.iter().enumerate() {
@@ -716,6 +722,60 @@ fn ask_controls(
         .item(active);
     row = row.child(cell(&other, true, button));
     Some(row.into_any_element())
+}
+
+fn proposal_controls(
+    chat: &Chat,
+    message: &ChatMessage,
+    pane: Pane,
+    cells: &mut Cells,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let proposal = chat.proposal(message)?;
+    let id = format!("chat-message-{}-proposal", message.id);
+    let (seq, rev) = (message.seq, message.rev);
+    let sending = proposal.1 == Some(Pressed::Sending);
+    let sent = matches!(proposal.1, Some(Pressed::Sent(_)));
+    let readable = matches!(proposal.0, Read::Op { .. });
+    let approvable = readable && !sent;
+    let declinable = !sending && !sent;
+    let mut verbs = div().flex().flex_wrap().gap_1();
+    if approvable {
+        let active = cells.push(Control::Approve);
+        let approve = format!("{id}-approve");
+        let click = acts(pane, seq, rev, Control::Approve, cx);
+        let button = design::button(approve.clone(), words::APPROVE, ladder, theme, click)
+            .kind(design::Kind::Primary)
+            .small()
+            .busy(sending)
+            .item(active);
+        verbs = verbs.child(cell(&approve, !sending, button));
+    }
+    if sent {
+        let active = cells.push(Control::PostOutcome);
+        let post = format!("{id}-post");
+        let click = acts(pane, seq, rev, Control::PostOutcome, cx);
+        let button = design::button(post.clone(), words::POST_OUTCOME, ladder, theme, click)
+            .kind(design::Kind::Primary)
+            .small()
+            .item(active);
+        verbs = verbs.child(cell(&post, true, button));
+    }
+    if declinable {
+        let active = cells.push(Control::Decline);
+        let decline = format!("{id}-decline");
+        let click = acts(pane, seq, rev, Control::Decline, cx);
+        let button = design::button(decline.clone(), words::DECLINE, ladder, theme, click)
+            .kind(design::Kind::Outline)
+            .small()
+            .item(active);
+        verbs = verbs.child(cell(&decline, true, button));
+    }
+    let verbs = verbs.into_any_element();
+    let card = crate::ui::proposal::card(chat, &id, message, &proposal, verbs, theme, ladder);
+    Some(card)
 }
 
 fn fold_control(

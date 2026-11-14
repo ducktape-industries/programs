@@ -79,6 +79,8 @@ mod previews;
 #[cfg(not(feature = "notifier"))]
 mod program_schema;
 #[cfg(not(feature = "notifier"))]
+mod proposals;
+#[cfg(not(feature = "notifier"))]
 mod queries;
 #[cfg(not(feature = "notifier"))]
 mod questions;
