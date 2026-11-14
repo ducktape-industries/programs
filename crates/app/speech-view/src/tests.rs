@@ -778,6 +778,10 @@ fn the_shipped_setup_delegates_through_ask_chief_speaks_english_yields_to_the_pe
         .filter_map(|tool| tool["name"].as_str())
         .collect();
     assert_eq!(named, [talk::ASK_CHIEF, talk::HANG_UP]);
+    assert_eq!(
+        setup["audio"]["output"]["voice"]["id"],
+        "voice_6af85b8e68a081919a4e655868263c80"
+    );
     let told = setup["instructions"].as_str().unwrap();
     for said in [
         "Only speech addressed to you counts",
