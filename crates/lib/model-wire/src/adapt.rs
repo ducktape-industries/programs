@@ -1,13 +1,13 @@
-//! The adapter as pure steps: a harness-wire ask spelled in a provider's wire, each streamed provider
-//! event folded back into harness-wire events, and a whole provider answer read back. No I/O: the
-//! caller sends what `spell` answers and hands every answer to `translate` or `read`.
+//! The adapter as pure steps: a harness-wire ask spelled in a provider's wire, a turn's streamed
+//! events folded back into harness-wire events, a summary's read to its outcome, and a whole answer
+//! read back. No I/O: the caller sends what `spell` answers and hands the answer to these steps.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::anthropic::{self, Ask as AnthropicAsk};
 use crate::{
     Block, Class, Event, Failure, Message, Model, Request, Stop, Summarized, SummaryEvent, Usage,
-    UserBlock, codex, event_data, sse, summary_sse,
+    UserBlock, codex,
 };
 
 pub const SUMMARIZE: &str = "Summarize this conversation so far for yourself, to continue it from the summary alone: what was asked, what was decided and done, what is open, and every detail the rest of the work needs. Answer with the summary only.";
@@ -94,19 +94,38 @@ impl Folding {
             Folding::Codex(fold) => fold.end(),
         }
     }
-
-    pub fn reported_usage(&self) -> Option<Usage> {
-        match self {
-            Folding::Anthropic(_) => None,
-            Folding::Codex(fold) => fold.reported_usage(),
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
-pub struct Translated {
-    pub folding: Folding,
-    pub lines: Vec<String>,
+pub enum Summarizing {
+    Anthropic(anthropic::Gather),
+    Codex(codex::Fold),
+}
+
+impl Summarizing {
+    pub fn new(provider: Provider, model: &str) -> Summarizing {
+        match provider {
+            Provider::Anthropic => Summarizing::Anthropic(anthropic::Gather::new(model)),
+            Provider::Codex => Summarizing::Codex(codex::Fold::new(model)),
+        }
+    }
+
+    pub fn event(&mut self, data: &str) -> Option<Result<Summarized, Failure>> {
+        match self {
+            Summarizing::Anthropic(gather) => gather.event(data),
+            Summarizing::Codex(fold) => {
+                let ended = fold.event(data).into_iter().find(Event::ends)?;
+                Some(summary_of(Some(ended), fold.reported_usage()))
+            }
+        }
+    }
+
+    pub fn end(&mut self) -> Result<Summarized, Failure> {
+        match self {
+            Summarizing::Anthropic(gather) => Err(gather.end()),
+            Summarizing::Codex(fold) => summary_of(fold.end(), fold.reported_usage()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,7 +155,7 @@ pub fn head(
                 let beta = anthropic::COMPACTION_BETA.to_owned();
                 headers.push(("anthropic-beta".to_owned(), beta));
             }
-            posted(anthropic::MESSAGES, headers, *ask == Ask::Turn)
+            posted(anthropic::MESSAGES, headers, true)
         }
         (Provider::Codex, Ask::Turn | Ask::Summary) => {
             posted(codex::RESPONSES, codex::headers(request), true)
@@ -244,33 +263,6 @@ pub fn known(provider: Provider, ask: &Ask) -> Option<Model> {
     }
 }
 
-pub fn translate(
-    provider: Provider,
-    ask: &Ask,
-    mut folding: Folding,
-    events: &[Vec<u8>],
-) -> Translated {
-    let summarizing = provider == Provider::Codex && *ask == Ask::Summary;
-    let mut lines = Vec::with_capacity(events.len());
-    for event in events {
-        let folded = event_data(event)
-            .map(|data| folding.event(&data))
-            .unwrap_or_default();
-        let line = match summarizing {
-            true => {
-                let ending = folded.into_iter().find(Event::ends);
-                let usage = folding.reported_usage();
-                let read = ending.map(|event| summary_of(Some(event), usage));
-                read.map(|read| summary_line(&SummaryEvent::from(read)))
-                    .unwrap_or_default()
-            }
-            false => folded.iter().map(sse).collect(),
-        };
-        lines.push(line);
-    }
-    Translated { folding, lines }
-}
-
 pub fn refused(
     provider: Provider,
     status: u16,
@@ -287,7 +279,6 @@ pub fn refused(
 pub fn read(
     provider: Provider,
     ask: &Ask,
-    model: &str,
     status: u16,
     headers: &[(String, String)],
     body: &[u8],
@@ -301,10 +292,6 @@ pub fn read(
         },
     };
     match (provider, ask) {
-        (Provider::Anthropic, Ask::Summary) => {
-            let summary = anthropic::summarized(model, status, headers, body, now);
-            whole(summary.map(|summary| json_bytes(&summary)))
-        }
         (Provider::Anthropic, Ask::Model { .. }) => {
             let read = anthropic::model(status, headers, body, now);
             whole(read.map(|model| json_bytes(&model)))
@@ -339,10 +326,6 @@ fn error_status(status: u16) -> u16 {
         200 => 502,
         status => status,
     }
-}
-
-fn summary_line(event: &SummaryEvent) -> String {
-    summary_sse(event).unwrap_or_default()
 }
 
 impl From<Result<Summarized, Failure>> for SummaryEvent {
@@ -392,7 +375,7 @@ fn summary_turn(asked: &Request) -> Result<Request, Failure> {
     Ok(asked)
 }
 
-pub fn summary_of(ended: Option<Event>, usage: Option<Usage>) -> Result<Summarized, Failure> {
+fn summary_of(ended: Option<Event>, usage: Option<Usage>) -> Result<Summarized, Failure> {
     let reply = match ended {
         Some(Event::Reply(reply)) => reply,
         Some(Event::Failed(failure)) => return Err(failure),

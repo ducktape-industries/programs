@@ -1,7 +1,7 @@
 //! The Anthropic adapter against the streams harness's own Anthropic wire was recorded from: each
 //! folds into the reply harness reads today, a request goes out as harness writes it today, and what
 //! another model or provider sealed is left out or goes as its words.
-use model_wire::anthropic::{self, Ask, Fold};
+use model_wire::anthropic::{self, Ask, Fold, Gather};
 use model_wire::budget::{Budget, Window};
 use model_wire::{
     Block, Class, Event, Failure, Lane, Message, Pictures, Reply, Request, Shown, Stop, Thinking,
@@ -450,7 +450,7 @@ fn another_models_reasoning_is_left_out_and_another_providers_seals_go_as_words(
         "another model's reasoning never goes as words"
     );
     assert_eq!(body["compaction"], json!({ "type": "summarize" }));
-    assert!(body.get("stream").is_none());
+    assert_eq!(body["stream"], true);
 
     let openai = Lane::of("openai", "gpt-x");
     let body = anthropic::body(&request(vec![assistant(openai, said())]), Ask::Turn);
@@ -515,17 +515,64 @@ fn a_refusal_reads_as_the_class_harness_acts_on() {
     );
 }
 
+fn gathered(events: &[Value]) -> Result<model_wire::Summarized, Failure> {
+    let mut gather = Gather::new(MODEL);
+    let read = events
+        .iter()
+        .find_map(|event| gather.event(&event.to_string()));
+    read.unwrap_or_else(|| Err(gather.end()))
+}
+
+fn summary_stream(opened: Value, grown: Option<Value>, stop_reason: &str) -> Vec<Value> {
+    let mut events = vec![
+        json!({ "type": "message_start", "message": { "model": MODEL, "content": [], "usage": { "input_tokens": 110_000, "output_tokens": 1 } } }),
+        json!({ "type": "ping" }),
+        json!({ "type": "content_block_start", "index": 0, "content_block": opened }),
+    ];
+    let delta = |delta: Value| json!({ "type": "content_block_delta", "index": 0, "delta": delta });
+    events.extend(grown.map(delta));
+    events.extend([
+        json!({ "type": "content_block_stop", "index": 0 }),
+        json!({ "type": "message_delta", "delta": { "stop_reason": stop_reason }, "usage": { "output_tokens": 42, "iterations": [{ "type": "compaction", "output_tokens": 42 }] } }),
+        json!({ "type": "message_stop" }),
+    ]);
+    events
+}
+
 #[test]
-fn a_summary_reads_back_its_compaction_block_and_its_words() {
-    let answer = json!({
-        "stop_reason": "compaction",
-        "content": [{ "type": "compaction", "content": "We did things.", "encrypted": null }],
-        "usage": { "iterations": [{ "type": "compaction", "output_tokens": 42 }] },
-    });
-    let summary = anthropic::summarized(MODEL, 200, &[], answer.to_string().as_bytes(), 0).unwrap();
+fn a_summary_carried_whole_in_its_block_start_reads_back_as_its_compaction() {
+    let opened = json!({ "type": "compaction", "content": "We did things." });
+    let summary = gathered(&summary_stream(opened, None, "compaction")).unwrap();
+    assert_eq!(summary.text, "We did things.");
+    assert_eq!(summary.tokens, 42);
+}
+
+#[test]
+fn a_summary_cut_off_errored_or_not_summarized_fails_with_its_class() {
+    let opened = json!({ "type": "compaction", "content": "We did things." });
+    let mut cut = summary_stream(opened, None, "compaction");
+    cut.pop();
+    assert_eq!(gathered(&cut).unwrap_err().class, Class::Dropped);
+    let error = json!({ "type": "overloaded_error", "message": "Overloaded" });
+    let overloaded = json!({ "type": "error", "error": error });
+    assert_eq!(
+        gathered(&[overloaded]).unwrap_err().class,
+        Class::Overloaded
+    );
+    let answered = summary_stream(json!({ "type": "text", "text": "hi" }), None, "end_turn");
+    assert_eq!(gathered(&answered).unwrap_err().class, Class::Provider);
+}
+
+#[test]
+fn a_streamed_summary_reads_back_its_compaction_block_and_its_words() {
+    let opened = json!({ "type": "compaction", "content": null });
+    let grown = json!({ "type": "compaction_delta", "content": "We did things." });
+    let summary = gathered(&summary_stream(opened, Some(grown), "compaction")).unwrap();
     assert_eq!(summary.lane, lane());
     assert_eq!(summary.text, "We did things.");
     assert_eq!(summary.tokens, 42);
+    let usage = summary.usage.map(|usage| (usage.input, usage.output));
+    assert_eq!(usage, Some((110_000, 42)));
     let sealed = json!({ "type": "compaction", "content": "We did things." }).to_string();
     assert_eq!(summary.sealed, Some(sealed));
 }

@@ -3,10 +3,10 @@
 //! one's events sent as they fold; an account its provider limits goes back to model to hand on.
 use abi::role::egress::http::{Head, Method, Opened, Response};
 use contract::{Ask, Op};
-use model_wire::adapt::{self, Ask as Asked, Folding, Provider};
+use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
 use model_wire::{
-    Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, SummaryEvent, TURN, Target,
-    event_data, sse, summary_sse,
+    Class, Event, Failure, LISTED, MODELS, Request, SUMMARY, Summarized, SummaryEvent, TURN,
+    Target, event_data, sse, summary_sse,
 };
 use program::{Ctx, Error};
 
@@ -246,7 +246,6 @@ async fn answered(
         let read = adapt::read(
             asking.provider,
             &asking.ask,
-            &asking.request.model,
             opened.status,
             &opened.headers,
             &bytes,
@@ -256,11 +255,11 @@ async fn answered(
             .respond(ctx, response(read.status, headers, JSON, read.body))
             .await;
     }
-    let summary = asking.ask == Asked::Summary;
+    if asking.ask == Asked::Summary {
+        return answered_summary(ctx, replying, asking, opened.stream, headers).await;
+    }
     let mut folded = Folded {
         folding: Folding::new(asking.provider, &asking.request.model),
-        summary,
-        quiet: summary && !asking.events,
         ended: None,
     };
     let mut split = Splitter::default();
@@ -273,8 +272,32 @@ async fn answered(
     for event in split.finish() {
         folded.heard(&mut replying, &event);
     }
-    if folded.quiet {
-        let read = adapt::summary_of(folded.ending(), folded.folding.reported_usage());
+    folded.last(&mut replying);
+    replying
+        .respond(ctx, response(200, headers, EVENT_STREAM, Vec::new()))
+        .await
+}
+
+async fn answered_summary(
+    ctx: &Ctx,
+    mut replying: Replying,
+    asking: &Asking,
+    stream: u64,
+    headers: Vec<(String, String)>,
+) -> Result<(), Error> {
+    let mut summary = Summary::new(asking);
+    let mut split = Splitter::default();
+    while let Some(chunk) = hosted::next(ctx, stream).await? {
+        for event in split.push(&chunk) {
+            summary.heard(&mut replying, &event);
+        }
+        replying.flush(ctx).await?;
+    }
+    for event in split.finish() {
+        summary.heard(&mut replying, &event);
+    }
+    let read = summary.outcome();
+    if !asking.events {
         let said = match read {
             Ok(summarized) => {
                 let body = serde_json::to_vec(&summarized).unwrap_or_default();
@@ -284,16 +307,50 @@ async fn answered(
         };
         return replying.respond(ctx, said).await;
     }
-    folded.last(&mut replying);
+    let lines = summary_sse(&SummaryEvent::from(read)).unwrap_or_default();
+    replying.event(&lines);
     replying
         .respond(ctx, response(200, headers, EVENT_STREAM, Vec::new()))
         .await
 }
 
+pub(crate) struct Summary {
+    summarizing: Summarizing,
+    events: bool,
+    read: Option<Result<Summarized, Failure>>,
+}
+
+impl Summary {
+    pub(crate) fn new(asking: &Asking) -> Summary {
+        Summary {
+            summarizing: Summarizing::new(asking.provider, &asking.request.model),
+            events: asking.events,
+            read: None,
+        }
+    }
+
+    pub(crate) fn heard(&mut self, replying: &mut Replying, event: &[u8]) {
+        if self.read.is_some() {
+            return;
+        }
+        let data = event_data(event);
+        self.read = data.and_then(|data| self.summarizing.event(&data));
+        let silent = self.events && self.read.is_none();
+        if silent {
+            replying.event(&format!(": {}\n\n", named(event)));
+        }
+    }
+
+    pub(crate) fn outcome(mut self) -> Result<Summarized, Failure> {
+        match self.read.take() {
+            Some(read) => read,
+            None => self.summarizing.end(),
+        }
+    }
+}
+
 struct Folded {
     folding: Folding,
-    summary: bool,
-    quiet: bool,
     ended: Option<Event>,
 }
 
@@ -308,38 +365,24 @@ impl Folded {
                 break;
             }
             let ends = event.ends();
-            if !self.summary {
-                replying.event(&sse(&event));
-                said = true;
-            }
+            replying.event(&sse(&event));
+            said = true;
             if ends {
                 self.ended = Some(event);
             }
         }
-        let silent = !said && self.ended.is_none() && !self.quiet;
+        let silent = !said && self.ended.is_none();
         if silent {
             replying.event(&format!(": {}\n\n", named(event)));
         }
     }
 
-    fn ending(&mut self) -> Option<Event> {
-        if self.ended.is_none() {
-            self.ended = self.folding.end();
-        }
-        self.ended.clone()
-    }
-
     fn last(&mut self, replying: &mut Replying) {
-        let unended = self.ended.is_none();
-        let ending = self.ending();
-        let ends_now = !self.summary && unended;
-        if let (true, Some(event)) = (ends_now, ending.as_ref()) {
-            replying.event(&sse(event));
+        if self.ended.is_some() {
+            return;
         }
-        if self.summary {
-            let read = adapt::summary_of(self.ended.take(), self.folding.reported_usage());
-            let lines = summary_sse(&SummaryEvent::from(read)).unwrap_or_default();
-            replying.event(&lines);
+        if let Some(event) = self.folding.end() {
+            replying.event(&sse(&event));
         }
     }
 }

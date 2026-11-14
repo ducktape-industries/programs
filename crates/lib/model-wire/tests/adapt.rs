@@ -1,4 +1,4 @@
-use model_wire::adapt::{self, Ask, CLAUDE_AGENT_IDENTITY, Credential, Folding, Provider};
+use model_wire::adapt::{self, Ask, CLAUDE_AGENT_IDENTITY, Credential, Provider, Summarizing};
 use model_wire::{Message, Request, Target, UserBlock};
 
 fn request(target: Target) -> Request {
@@ -86,28 +86,30 @@ fn the_budget_names_the_answering_account_and_its_pool_in_harness_words() {
 }
 
 #[test]
-fn each_event_folds_into_its_own_lines_and_the_fold_carries_across_calls() {
-    let start = br#"event: message_start
-data: {"type":"message_start","message":{"model":"claude-test","usage":{"input_tokens":3,"output_tokens":0}}}"#;
-    let open = br#"event: content_block_start
-data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#;
-    let ping = b"event: ping\ndata: {\"type\":\"ping\"}".to_vec();
-    let folding = Folding::new(Provider::Anthropic, "claude-test");
-    let first = adapt::translate(
-        Provider::Anthropic,
-        &Ask::Turn,
-        folding,
-        &[start.to_vec(), ping],
-    );
-    assert_eq!(first.lines.len(), 2);
-    assert!(first.lines[1].is_empty());
-    let next = adapt::translate(
-        Provider::Anthropic,
-        &Ask::Turn,
-        first.folding,
-        &[open.to_vec()],
-    );
-    assert!(next.lines[0].contains("\"block\""), "{:?}", next.lines);
+fn an_anthropic_summary_streams_under_the_compaction_beta_and_reads_to_its_compaction() {
+    let asked = request(Target::Unpinned);
+    let ask = Ask::Summary;
+    let spelled = adapt::spell(Provider::Anthropic, &ask, &asked, Credential::Key).unwrap();
+    assert!(spelled.head.streams);
+    let beta = ("anthropic-beta".to_owned(), "compact-2026-09-04".to_owned());
+    assert!(spelled.head.headers.contains(&beta));
+    let body: serde_json::Value = serde_json::from_slice(&spelled.body).unwrap();
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["compaction"]["type"], "summarize");
+    let events = [
+        r#"{"type":"message_start","message":{"model":"claude-test","content":[],"usage":{"input_tokens":3,"output_tokens":1}}}"#,
+        r#"{"type":"ping"}"#,
+        r#"{"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"So far."}}"#,
+        r#"{"type":"content_block_stop","index":0}"#,
+        r#"{"type":"message_delta","delta":{"stop_reason":"compaction"},"usage":{"output_tokens":7}}"#,
+        r#"{"type":"message_stop"}"#,
+    ];
+    let mut summarizing = Summarizing::new(Provider::Anthropic, "claude-test");
+    let read = events.iter().find_map(|event| summarizing.event(event));
+    let summary = read.unwrap().unwrap();
+    assert_eq!(summary.text, "So far.");
+    let usage = summary.usage.map(|usage| (usage.input, usage.output));
+    assert_eq!(usage, Some((3, 7)));
 }
 
 #[test]
@@ -127,7 +129,7 @@ fn a_providers_own_list_is_asked_and_read_as_ids_and_names() {
     let openai = adapt::head(Provider::Codex, &Ask::Models, &asked, false).unwrap();
     assert_eq!(openai.target, "/models?client_version=0.165.0");
     let read = |provider: Provider, body: &str| {
-        let read = adapt::read(provider, &Ask::Models, "", 200, &[], body.as_bytes(), 0);
+        let read = adapt::read(provider, &Ask::Models, 200, &[], body.as_bytes(), 0);
         let listed: serde_json::Value = serde_json::from_slice(&read.body).unwrap();
         (read.status, listed)
     };

@@ -14,7 +14,7 @@ prompt rides as the developer's message, no `max_output_tokens`, `store: false`)
 | | request | answer |
 |---|---|---|
 | `POST /turn` | a `Request` | server-sent events, each `data:` one `Event`; the stream ends with exactly one `reply` or `failed`. A comment line (`: <name>`) carries no `Event`: the adapter sends one for each provider event that makes none, so model hears a model that thinks in silence |
-| `POST /summary` | a `Request`; `Accept: text/event-stream` asks for progress | a `Summarized` (200), else a `Failure`; a streaming provider sends progress comments and one `SummaryEvent` (`summary` or `failed`), then ends |
+| `POST /summary` | a `Request`; `Accept: text/event-stream` asks for progress | a `Summarized` (200), else a `Failure`; every provider's summary is asked streamed (Anthropic's compaction too, so its connection never sits silent), and with progress asked the answer is a comment per provider event and one `SummaryEvent` (`summary` or `failed`), then ends |
 | `GET /models/{name}` | | a `Model` (200), else a `Failure` |
 
 An answer that is no reply carries a `Failure` as its body, under the provider's own status, with

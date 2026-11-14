@@ -2,7 +2,7 @@ use abi::role::egress::http::{Head, Method, Response};
 use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
-use crate::answer::{Asking, merged_into, named, reset_of};
+use crate::answer::{Asking, Summary, merged_into, named, reset_of};
 use crate::reply::Replying;
 use crate::split::Splitter;
 use crate::taking;
@@ -258,4 +258,36 @@ fn a_turn_answered_whole_carries_every_folded_event_and_no_keep_alive() {
         body: b"{}".to_vec(),
     };
     assert_eq!(streamed.whole(read).body, b"{}".to_vec());
+}
+
+#[test]
+fn an_anthropic_summary_streamed_in_chunks_reads_back_as_its_compaction() {
+    let body = serde_json::to_vec(&model_wire::Request::default()).unwrap();
+    let asked = head(model_wire::SUMMARY, "application/json");
+    let asking = Asking::of("anthropic", &asked, &body).unwrap();
+    let stream = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"m\",\"content\":[],\"usage\":{\"input_tokens\":9,\"output_tokens\":1}}}\n\n",
+        "event: ping\ndata: {\"type\":\"ping\"}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"compaction\",\"content\":null}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"compaction_delta\",\"content\":\"So far.\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"compaction\"},\"usage\":{\"output_tokens\":5}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    );
+    let mut summary = Summary::new(&asking);
+    let mut replying = Replying::new(1, false);
+    let mut split = Splitter::default();
+    for chunk in stream.as_bytes().chunks(7) {
+        for event in split.push(chunk) {
+            summary.heard(&mut replying, &event);
+        }
+    }
+    for event in split.finish() {
+        summary.heard(&mut replying, &event);
+    }
+    let summarized = summary.outcome().unwrap();
+    assert_eq!(summarized.text, "So far.");
+    let sealed: serde_json::Value = serde_json::from_str(&summarized.sealed.unwrap()).unwrap();
+    let compaction = serde_json::json!({ "type": "compaction", "content": "So far." });
+    assert_eq!(sealed, compaction);
 }

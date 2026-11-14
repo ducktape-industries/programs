@@ -149,16 +149,14 @@ pub fn body(request: &Request, ask: Ask) -> Value {
         mark(last.and_then(|message| message["content"].as_array_mut()?.last_mut()));
     }
     body.insert("messages".into(), Value::Array(messages));
-    match ask {
-        Ask::Turn => body.insert("stream".into(), json!(true)),
-        Ask::Summary => {
-            let mut compaction = json!({"type":"summarize"});
-            if let Some(instruction) = &request.compaction_instruction {
-                compaction["instructions"] = json!(instruction);
-            }
-            body.insert("compaction".into(), compaction)
+    body.insert("stream".into(), json!(true));
+    if ask == Ask::Summary {
+        let mut compaction = json!({"type":"summarize"});
+        if let Some(instruction) = &request.compaction_instruction {
+            compaction["instructions"] = json!(instruction);
         }
-    };
+        body.insert("compaction".into(), compaction);
+    }
     Value::Object(body)
 }
 
@@ -759,23 +757,97 @@ pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64)
     }
 }
 
-// a summary's whole answer: the compaction block this provider takes back, and its words
-pub fn summarized(
-    asked: &str,
-    status: u16,
-    headers: &[(String, String)],
-    body: &[u8],
-    now: u64,
-) -> Result<Summarized, Failure> {
-    if status != 200 {
-        return Err(refused(status, headers, body, now));
+#[derive(Clone, Debug)]
+pub struct Gather {
+    asked: String,
+    message: Value,
+    events: u64,
+}
+
+impl Gather {
+    pub fn new(asked: &str) -> Gather {
+        Gather {
+            asked: asked.to_owned(),
+            message: json!({ "content": [] }),
+            events: 0,
+        }
     }
-    let value: Value = serde_json::from_slice(body).map_err(|error| {
-        Failure::new(
-            Class::Wire,
-            format!("the model's answer is not JSON: {error}"),
-        )
-    })?;
+
+    pub fn event(&mut self, data: &str) -> Option<Result<Summarized, Failure>> {
+        self.events += 1;
+        let Ok(event) = serde_json::from_str::<Value>(data) else {
+            let message = format!("event {} is not JSON", self.events);
+            return Some(Err(Failure::new(Class::Wire, message)));
+        };
+        match event["type"].as_str().unwrap_or_default() {
+            "message_start" => self.message = event["message"].clone(),
+            "content_block_start" => self.block_started(&event["content_block"]),
+            "content_block_delta" => self.block_grown(&event["index"], &event["delta"]),
+            "message_delta" => self.message_grown(&event),
+            "message_stop" => return Some(summary_read(&self.asked, &self.message)),
+            "error" => return Some(Err(stream_failure(&event["error"]))),
+            _ => {}
+        }
+        None
+    }
+
+    pub fn end(&self) -> Failure {
+        let message = format!(
+            "the summary's stream ended after {} events, before the model finished it",
+            self.events
+        );
+        Failure::new(Class::Dropped, message)
+    }
+
+    fn content(&mut self) -> Option<&mut Vec<Value>> {
+        let message = self.message.as_object_mut()?;
+        let content = message.entry("content").or_insert_with(|| json!([]));
+        content.as_array_mut()
+    }
+
+    fn block_started(&mut self, block: &Value) {
+        if let Some(content) = self.content() {
+            content.push(block.clone());
+        }
+    }
+
+    fn block_grown(&mut self, index: &Value, delta: &Value) {
+        if delta["type"] != "compaction_delta" {
+            return;
+        }
+        let Some(place) = index.as_u64().and_then(|index| usize::try_from(index).ok()) else {
+            return;
+        };
+        let block = self.content().and_then(|content| content.get_mut(place));
+        let Some(Value::Object(block)) = block else {
+            return;
+        };
+        for (key, value) in delta.as_object().into_iter().flatten() {
+            let carried = key != "type" && !value.is_null();
+            if carried {
+                block.insert(key.clone(), value.clone());
+            }
+        }
+    }
+
+    fn message_grown(&mut self, event: &Value) {
+        let Some(message) = self.message.as_object_mut() else {
+            return;
+        };
+        for (key, value) in event["delta"].as_object().into_iter().flatten() {
+            message.insert(key.clone(), value.clone());
+        }
+        let usage = message.entry("usage").or_insert_with(|| json!({}));
+        let Some(usage) = usage.as_object_mut() else {
+            return;
+        };
+        for (key, value) in event["usage"].as_object().into_iter().flatten() {
+            usage.insert(key.clone(), value.clone());
+        }
+    }
+}
+
+fn summary_read(asked: &str, value: &Value) -> Result<Summarized, Failure> {
     let stopped = value["stop_reason"].as_str().unwrap_or_default();
     if stopped != "compaction" {
         let message = format!("the model did not summarize the thread: it stopped with {stopped}");

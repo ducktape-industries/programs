@@ -177,9 +177,17 @@ fn turn(response: http::Response, output: Vec<u8>) -> Adapted {
 
 fn summary(chain: &MockChain, row: &Called, response: http::Response) -> Adapted {
     let headers = budgeted(response.headers);
-    let asked = asked_model(chain, row);
-    let read = adapter::summarized(&asked, response.status, &headers, &response.body, 0);
-    let output = match read {
+    if response.status != 200 {
+        let failure = adapter::refused(response.status, &headers, &response.body, 0);
+        return Adapted::Whole(whole(response.status, headers, &failure));
+    }
+    let message: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
+    let mut gather = adapter::Gather::new(&asked_model(chain, row));
+    let events = streamed(&message);
+    let each = events.iter();
+    let mut data = each.filter_map(|event| model_wire::event_data(event));
+    let read = data.find_map(|data| gather.event(&data));
+    let output = match read.unwrap_or_else(|| Err(gather.end())) {
         Ok(summary) => whole(200, headers, &summary),
         Err(failure) => whole(error_status(response.status), headers, &failure),
     };
