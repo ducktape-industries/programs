@@ -27,6 +27,15 @@ pub struct Delegation {
     pub intent: Option<String>,
     #[serde(default)]
     pub opinion: Option<String>,
+    #[serde(default)]
+    pub huddle: Option<Asked>,
+}
+
+/// Who asked an ask in a huddle, the last people the call heard speaking, and who was in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asked {
+    pub by: Vec<String>,
+    pub here: Vec<String>,
 }
 
 pub const ASK_CHIEF: &str = "ask_chief";
@@ -230,6 +239,7 @@ impl Talk {
             ask,
             intent: field("intent"),
             opinion: field("opinion"),
+            huddle: None,
         };
         self.asked(self.now_ms, delegation)
     }
@@ -327,7 +337,35 @@ pub fn post(delegation: &Delegation, session: &str) -> String {
     if let Some(opinion) = &delegation.opinion {
         text.push_str(&format!("\n\n**The voice's view:** {opinion}"));
     }
+    if let Some(asked) = &delegation.huddle {
+        let by = match asked.by.is_empty() {
+            true => "no one the call heard".to_owned(),
+            false => asked.by.join(", "),
+        };
+        text.push_str(&format!("\n\n**Asked by:** {by}"));
+        text.push_str(&format!("\n\n**In the huddle:** {}", asked.here.join(", ")));
+    }
     text
+}
+
+pub fn speakers_cue(speaking: &[String]) -> String {
+    let content = match speaking {
+        [one] => format!("Speaking now: {one}."),
+        many => format!("Speaking at once: {}.", many.join(", ")),
+    };
+    thinking(&content)
+}
+
+pub fn huddle_cue(here: &[String]) -> String {
+    thinking(&format!(
+        "You are in a group huddle with {}. You hear everyone's microphones mixed, and you are told who is speaking whenever that changes. Speak only when someone calls you by name or plainly speaks to you; otherwise stay silent and keep listening. Each ask you hand chief names who asked.",
+        here.join(", ")
+    ))
+}
+
+fn thinking(content: &str) -> String {
+    json!({ "type": "session.thinking.append", "delegation_id": Value::Null, "content": content })
+        .to_string()
 }
 
 pub fn root_post(session: &str) -> String {
@@ -517,6 +555,7 @@ mod tests {
             ask: "Check the release.".into(),
             intent: Some("They want to demo it.".into()),
             opinion: Some("Look at the nightly tag.".into()),
+            huddle: None,
         };
         let text = post(&delegation, "18.ab12");
         assert_eq!(
@@ -532,6 +571,37 @@ mod tests {
         assert_eq!(
             ending_post("18.ab12", "hung up"),
             "**Voice call `18.ab12` ended:** hung up."
+        );
+    }
+
+    #[test]
+    fn a_huddle_ask_names_who_asked_and_who_was_there_and_cues_name_each_speaker() {
+        let delegation = Delegation {
+            id: "c1".into(),
+            ask: "Check the release.".into(),
+            intent: None,
+            opinion: None,
+            huddle: Some(Asked {
+                by: vec!["eddy (18)".into()],
+                here: vec!["eddy (18)".into(), "orthory (15)".into()],
+            }),
+        };
+        assert_eq!(
+            post(&delegation, "18.ab12"),
+            "**Voice ask** (call `18.ab12`): Check the release.\n\n**Asked by:** eddy (18)\n\n**In the huddle:** eddy (18), orthory (15)"
+        );
+        let one: Value = serde_json::from_str(&speakers_cue(&["eddy (18)".into()])).unwrap();
+        assert_eq!(one["type"], "session.thinking.append");
+        assert_eq!(one["content"], "Speaking now: eddy (18).");
+        let two = speakers_cue(&["eddy (18)".into(), "orthory (15)".into()]);
+        let two: Value = serde_json::from_str(&two).unwrap();
+        assert_eq!(two["content"], "Speaking at once: eddy (18), orthory (15).");
+        let told: Value = serde_json::from_str(&huddle_cue(&["eddy (18)".into()])).unwrap();
+        assert!(
+            told["content"]
+                .as_str()
+                .unwrap()
+                .contains("Speak only when someone calls you by name")
         );
     }
 }

@@ -39,6 +39,7 @@ mod folds;
 mod gallery;
 mod held;
 mod history;
+mod huddles;
 mod in_channel;
 mod inbox;
 mod joining;
@@ -227,6 +228,12 @@ fn quiet_methods(cx: &mut TestAppContext) {
         .refuse::<view::methods::LinkRead>("unsupported", "no link is read here");
     let _ = cx.host().stream::<LiveTracks>();
     let _ = cx.host().stream::<LivePublishTrack>();
+    cx.host()
+        .handle::<view::methods::Query<huddle::Huddle>>(|asked| match asked {
+            huddle::Query::InPlace { .. } => Ok(huddle::Reply::Placed(None)),
+            huddle::Query::InChannels { .. } => Ok(huddle::Reply::LiveChannels(Vec::new())),
+            _ => panic!("unexpected huddle question"),
+        });
     let _ = cx.host().stand::<harness::Harness>();
     cx.host()
         .handle::<view::methods::Query<harness::Harness>>(|asked| match asked {

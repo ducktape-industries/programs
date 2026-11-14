@@ -49,6 +49,8 @@ mod find;
 #[cfg(not(feature = "notifier"))]
 mod folds;
 #[cfg(not(feature = "notifier"))]
+mod huddles;
+#[cfg(not(feature = "notifier"))]
 mod inbox;
 #[cfg(not(feature = "notifier"))]
 mod joining;
@@ -208,6 +210,7 @@ impl Render for Chat {
         self.seat_drafts();
         self.settle_quotes(cx);
         self.settle_previews(cx);
+        self.settle_huddles(cx);
         self.settle_code_cards(cx);
         self.settle_canvas_cards(cx);
         self.stand_post_facts(cx);

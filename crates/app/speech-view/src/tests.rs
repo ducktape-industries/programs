@@ -1302,3 +1302,128 @@ fn an_ask_chief_call_posts_the_voices_ask_and_answers_its_call() {
     ];
     assert!(kinds.ends_with(&answered), "{kinds:?}");
 }
+
+fn huddle_room(query: chat::Query) -> chat::Reply {
+    match query {
+        chat::Query::Channel { channel_id } => chat::Reply::Channel(Some(chat::ChannelInfo {
+            channel: chat::ChannelRow {
+                id: channel_id.clone(),
+                name: channel_id,
+                created_at: 1,
+                post_policy: chat::PostPolicy::MembersOnly,
+                owner: Principal::Account(15),
+                archived: false,
+            },
+            head_seq: 41,
+            meta: Default::default(),
+        })),
+        chat::Query::Seated { channel_ids, .. } => chat::Reply::Seated(channel_ids),
+        chat::Query::PostedIn { .. } => chat::Reply::PostedIn(PageResponse {
+            height: 1,
+            items: vec![ROOM.into(), "team".into()],
+            next: None,
+        }),
+        other => chat_reply(other),
+    }
+}
+
+#[test]
+fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_thread() {
+    assert_eq!(
+        huddle_route("huddle/call-1/team/40"),
+        Some(Huddle {
+            call: "call-1".into(),
+            channel: "team".into(),
+            thread: Some(40),
+        })
+    );
+    assert_eq!(huddle_route("huddle/call-1"), None);
+    assert_eq!(huddle_route(ROOM), None);
+    let (mut cx, voice) = rigged_view();
+    cx.host()
+        .handle::<Asked<chat::Chat>>(|query| Ok(huddle_room(query)));
+    cx.host()
+        .stream::<HostRoute>()
+        .send("huddle/call-1/team/40".into());
+    cx.run_until_parked();
+    assert!(!cx.update(&voice, |voice, _, _| voice.picked()));
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    let picked = cx.update(&voice, |voice, _, _| {
+        (voice.with, voice.room.clone(), voice.barred.clone())
+    });
+    assert_eq!(picked, (Some(AGENT), Some("team".to_owned()), None));
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    let call = cx.host().stream::<VoiceJoinRoom>();
+    call.send(VoiceItem::Room {
+        here: vec![ME, 15],
+        speaking: Vec::new(),
+    });
+    call.send(VoiceItem::Offer {
+        sdp: "v=0 offer".into(),
+    });
+    cx.run_until_parked();
+    call.send(VoiceItem::Connected);
+    cx.run_until_parked();
+    let (header, thread) = posts(&cx)
+        .first()
+        .cloned()
+        .expect("the call header is posted");
+    assert!(header.starts_with("🎙️ Voice call"), "{header}");
+    assert_eq!(thread, Some(40));
+    let told = sent(&cx);
+    let cue = told
+        .iter()
+        .find(|event| event["type"] == "session.thinking.append")
+        .expect("the model hears it is in a huddle");
+    assert!(
+        cue["content"].as_str().unwrap().contains("Account 15 (15)"),
+        "{cue}"
+    );
+    call.send(VoiceItem::Room {
+        here: vec![ME, 15],
+        speaking: vec![15],
+    });
+    cx.run_until_parked();
+    let speaking = sent(&cx)
+        .into_iter()
+        .filter(|event| event["type"] == "session.thinking.append")
+        .map(|event| event["content"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        speaking.last(),
+        Some(&serde_json::json!("Speaking now: Account 15 (15)."))
+    );
+    call.send(VoiceItem::Room {
+        here: vec![ME, 15],
+        speaking: Vec::new(),
+    });
+    call.send(VoiceItem::Event(delegated("c1", "Is the release out?")));
+    cx.run_until_parked();
+    let (ask, thread) = posts(&cx).last().cloned().expect("the ask is posted");
+    assert_eq!(thread, Some(40));
+    assert!(ask.contains("**Asked by:** Account 15 (15)"), "{ask}");
+    assert!(ask.contains("**In the huddle:** "), "{ask}");
+}
+
+#[test]
+fn a_huddle_in_a_room_that_hasnt_seated_the_agent_offers_no_talk() {
+    let (mut cx, voice) = rigged_view();
+    cx.host().handle::<Asked<chat::Chat>>(|query| {
+        Ok(match query {
+            chat::Query::Seated { .. } => chat::Reply::Seated(Vec::new()),
+            other => huddle_room(other),
+        })
+    });
+    cx.host()
+        .stream::<HostRoute>()
+        .send("huddle/call-1/team".into());
+    cx.run_until_parked();
+    cx.simulate_click("room-dm-17-18");
+    cx.run_until_parked();
+    let barred = cx.update(&voice, |voice, _, _| voice.barred.clone());
+    let barred = barred.expect("the agent can't post there");
+    assert!(barred.starts_with("chief can't answer here"), "{barred}");
+    assert!(shows(&cx, "chief can't answer here"));
+}

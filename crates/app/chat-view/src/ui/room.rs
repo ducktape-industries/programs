@@ -303,6 +303,13 @@ fn header(
             .text_color(theme.muted)
             .child(line)
     });
+    let huddle_line = chat.huddles.room.as_ref().map(|placed| {
+        div()
+            .id("chat-room-huddle-live")
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.success)
+            .child(words::huddle_live(placed.joined))
+    });
     let named = div()
         .flex_1()
         .min_w_0()
@@ -325,6 +332,7 @@ fn header(
         )
         .children(unanswered)
         .children(seal_line)
+        .children(huddle_line)
         .children(super::widget::line(chat, theme, ladder));
     let buttons = div()
         .flex()
@@ -338,6 +346,11 @@ fn header(
             });
             button("chat-room-join", words::JOIN, ladder, theme, join).kind(design::Kind::Primary)
         }))
+        .child({
+            let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
+            let label = crate::huddles::label(chat.huddles.room.as_ref());
+            button("chat-room-huddle", label, ladder, theme, open)
+        })
         .child(button(
             "chat-room-details",
             if direct {

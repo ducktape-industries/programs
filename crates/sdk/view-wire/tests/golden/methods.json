@@ -1702,6 +1702,54 @@
     }
   },
   {
+    "kind": "voice.lend",
+    "reply": "Claimed",
+    "request": {
+      "hears": [
+        "mic/"
+      ],
+      "room": "call-1",
+      "to": "ducktape-industries/speech",
+      "track": "voice/18"
+    }
+  },
+  {
+    "kind": "voice.lend",
+    "reply": {
+      "Ended": {
+        "reason": "the call ended"
+      }
+    },
+    "request": {
+      "hears": [
+        "mic/"
+      ],
+      "room": "call-1",
+      "to": "ducktape-industries/speech",
+      "track": "voice/18"
+    }
+  },
+  {
+    "kind": "voice.join",
+    "reply": {
+      "Room": {
+        "here": [
+          15,
+          18
+        ],
+        "speaking": [
+          18
+        ]
+      }
+    },
+    "request": {
+      "call": 1,
+      "channel": "oai-events",
+      "program": "huddle",
+      "room": "call-1"
+    }
+  },
+  {
     "kind": "op.allow",
     "reply": null,
     "request": "chat"

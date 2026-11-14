@@ -154,6 +154,7 @@ struct DrawnRoom {
     count: Option<String>,
     waits: bool,
     selected: bool,
+    huddle: bool,
 }
 
 #[derive(PartialEq)]
@@ -196,6 +197,7 @@ fn drawn_room(chat: &Chat, info: &ChannelInfo, open: Option<&str>) -> DrawnRoom 
         count: chat.unread_count(info),
         waits: super::room_menu::waits(chat, id),
         selected: open == Some(id.as_str()),
+        huddle: chat.huddles.live.contains(id),
     }
 }
 
@@ -673,6 +675,7 @@ fn channel_row(
         chat.unread(info),
         chat.unread_count(info),
         super::room_menu::waits(chat, room),
+        chat.huddles.live.contains(room),
     );
     let deps = (info.clone(), depth, selected, active, landing, read);
     let (info, theme, ladder) = (info.clone(), *theme, *ladder);
@@ -828,6 +831,18 @@ fn channel_button(
                 .child(count),
             None => mark.size_2().rounded_full().bg(theme.accent),
         });
+    }
+    if chat.huddles.live.contains(&info.channel.id) {
+        row = row.child(
+            div()
+                .id(format!("chat-sidebar-channel-{}-huddle", info.channel.id))
+                .flex()
+                .role(Role::Image)
+                .aria_label(words::HUDDLE_LIVE)
+                .child(
+                    design::icon("headphones", design::POINTER.icon_row).text_color(theme.success),
+                ),
+        );
     }
     let row = super::room_menu::row(row, &info.channel.id, chat, cx);
     let row = placed(

@@ -27,6 +27,8 @@ ducklink = { path = "../../sdk/ducklink" }
 # a forge link to lines of a file at a commit: its parse and forge's Lines read
 forge = { path = "../forge" }
 chat = { path = "../chat", features = ["document"] }
+# the huddle live in a room and the rooms holding one: huddle's places, `program` off
+huddle = { path = "../huddle" }
 files = { path = "../files" }
 # a canvas link's card: where the canvas view keeps each frame's picture and their index
 canvas-files = { path = "../../lib/canvas-files" }

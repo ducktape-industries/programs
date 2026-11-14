@@ -1447,6 +1447,8 @@ pub enum VoiceItem {
     Closed { reason: String },
     /// The network dropped and the call is finding a path again; `Connected` follows once it has.
     Reconnecting,
+    /// A joined room's people by account and those of them speaking now, told on each change.
+    Room { here: Vec<u64>, speaking: Vec<u64> },
 }
 
 /// `voice.answer`'s ask: the peer's answer to call `call`'s offer.
@@ -1516,6 +1518,39 @@ pub struct VoiceFarewell {
 pub struct VoiceOutput {
     pub call: u64,
     pub output: Option<String>,
+}
+
+/// `voice.lend`'s ask: this view's room `room` lent to one voice call of a view of program `to`,
+/// whose audio the host publishes as this view's track `track` in it. The call hears the room's
+/// tracks whose names start with one of `hears` (`mic/`), mixed, and never `track` itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceLend {
+    pub room: String,
+    pub track: String,
+    pub to: String,
+    pub hears: Vec<String>,
+}
+
+/// What a lent room tells the view that lent it, in order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum VoiceLent {
+    /// A voice call took the room: its audio is on the lent track from now.
+    Claimed,
+    /// The call that took the room ended, in the host's words; the lend is over.
+    Ended { reason: String },
+}
+
+/// `voice.join`'s ask: call `call` of this view, hearing the room `room` of program `program` that
+/// a view of that program lent to this one, and speaking on the track it lent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceJoin {
+    pub call: u64,
+    pub channel: String,
+    pub program: String,
+    pub room: String,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
@@ -1955,6 +1990,15 @@ methods! {
     /// otherwise it opens nothing and answers [`Pressed::Preview`]; `unknown_request` before.
     LinkPress, "link.press", String, Pressed;
     LinkWrite, "link.write", LinkPut, LinkWritten;
+    /// `voice.lend`: a subscription that IS the lend of this view's room to one voice call that a
+    /// view of program `to` joins (`voice.join`); dropping it ends that call. The host publishes
+    /// the call's audio as the lent track while it is claimed. `unknown_request` before.
+    VoiceLendRoom, "voice.lend", VoiceLend, VoiceLent;
+    /// `voice.join`: `voice.open` whose call hears a room lent to this view's program (its
+    /// people's microphones mixed with this person's) and speaks on the lent track as well as
+    /// the speaker, telling [`VoiceItem::Room`]. Refused `malformed_request` when no lend of
+    /// that room waits for this view's program; `unknown_request` before.
+    VoiceJoinRoom, "voice.join", VoiceJoin, VoiceItem;
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest

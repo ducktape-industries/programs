@@ -126,6 +126,17 @@ pub(crate) const CREATE_NEEDS_ACCOUNT: &str = "Create an account to create a cha
 
 pub(crate) const OPEN: &str = "Open";
 pub(crate) const MEMBERS_ONLY: &str = "Members only";
+
+/// A room's huddle control, the line under its name while one is live, and the mark beside a
+/// room in the list holding one.
+pub(crate) const HUDDLE: &str = "Huddle";
+pub(crate) fn join_huddle(joined: u64) -> String {
+    format!("Join huddle \u{b7} {joined}")
+}
+pub(crate) fn huddle_live(joined: u64) -> String {
+    format!("A huddle is live \u{b7} {joined} in it")
+}
+pub(crate) const HUDDLE_LIVE: &str = "Huddle live";
 pub(crate) const ARCHIVED: &str = "Archived";
 pub(crate) const WHO_MAY_POST: &str = "Who may post";
 

@@ -1,0 +1,1531 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<huddle>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "Answer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Admitted",
+              "Answer__Admitted"
+            ],
+            [
+              1,
+              "TurnedAway",
+              "Answer__TurnedAway"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Answer__Admitted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Answer__TurnedAway",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "caller",
+                "u64"
+              ],
+              [
+                "invited",
+                "Vec<Invitee>"
+              ],
+              [
+                "joined",
+                "Vec<u64>"
+              ],
+              [
+                "declined",
+                "Vec<u64>"
+              ],
+              [
+                "started",
+                "u64"
+              ],
+              [
+                "ended",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Door",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "waiting",
+                "Vec<Knocker>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Invitee",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Knock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "answer",
+                "Option<Answer>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Knocker",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "knock",
+                "Knock"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Knocking",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "standing",
+                "Standing"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "call",
+                "Call"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Start",
+              "Op__Start"
+            ],
+            [
+              1,
+              "Invite",
+              "Op__Invite"
+            ],
+            [
+              2,
+              "Join",
+              "Op__Join"
+            ],
+            [
+              3,
+              "Leave",
+              "Op__Leave"
+            ],
+            [
+              4,
+              "Decline",
+              "Op__Decline"
+            ],
+            [
+              5,
+              "End",
+              "Op__End"
+            ],
+            [
+              6,
+              "Knock",
+              "Op__Knock"
+            ],
+            [
+              7,
+              "Admit",
+              "Op__Admit"
+            ],
+            [
+              8,
+              "TurnAway",
+              "Op__TurnAway"
+            ],
+            [
+              9,
+              "StartPublic",
+              "Op__StartPublic"
+            ],
+            [
+              10,
+              "StartIn",
+              "Op__StartIn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Admit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Decline",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__End",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Invite",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Join",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Knock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Leave",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Start",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "invited",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__StartIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "invited",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__StartPublic",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "title",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__TurnAway",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Answer>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Answer"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Call>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Call"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Place>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Place"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Placed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Placed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PublicRoom>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PublicRoom"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<Knocking>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Knocking>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<PublicRoom>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<PublicRoom>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Placed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "caller",
+                "u64"
+              ],
+              [
+                "joined",
+                "u64"
+              ],
+              [
+                "started",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PublicRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "title",
+                "Option<String>"
+              ],
+              [
+                "creator",
+                "u64"
+              ],
+              [
+                "participants",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Call",
+              "Query__Call"
+            ],
+            [
+              1,
+              "Mine",
+              "Query__Mine"
+            ],
+            [
+              2,
+              "Ringing",
+              "Query__Ringing"
+            ],
+            [
+              3,
+              "Knocks",
+              "Query__Knocks"
+            ],
+            [
+              4,
+              "Doors",
+              "Query__Doors"
+            ],
+            [
+              5,
+              "LetIn",
+              "Query__LetIn"
+            ],
+            [
+              6,
+              "PublicRooms",
+              "Query__PublicRooms"
+            ],
+            [
+              7,
+              "PublicRoom",
+              "Query__PublicRoom"
+            ],
+            [
+              8,
+              "InPlace",
+              "Query__InPlace"
+            ],
+            [
+              9,
+              "InChannels",
+              "Query__InChannels"
+            ],
+            [
+              10,
+              "HeldAt",
+              "Query__HeldAt"
+            ],
+            [
+              11,
+              "LinkPreviews",
+              "Query__LinkPreviews"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Call",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Doors",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HeldAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__InChannels",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channels",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__InPlace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Knocks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LetIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Mine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PublicRoom",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PublicRooms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Ringing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Call",
+              "Reply__Call"
+            ],
+            [
+              1,
+              "Calls",
+              "Reply__Calls"
+            ],
+            [
+              2,
+              "Knocks",
+              "Reply__Knocks"
+            ],
+            [
+              3,
+              "Doors",
+              "Reply__Doors"
+            ],
+            [
+              4,
+              "PublicRooms",
+              "Reply__PublicRooms"
+            ],
+            [
+              5,
+              "PublicRoom",
+              "Reply__PublicRoom"
+            ],
+            [
+              6,
+              "Placed",
+              "Reply__Placed"
+            ],
+            [
+              7,
+              "LiveChannels",
+              "Reply__LiveChannels"
+            ],
+            [
+              8,
+              "HeldAt",
+              "Reply__HeldAt"
+            ],
+            [
+              9,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Call",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Call>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Calls",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Listed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Doors",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Door>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HeldAt",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Place>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Knocks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<Knocking>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LiveChannels",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Placed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Placed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PublicRoom",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<PublicRoom>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PublicRooms",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<PublicRoom>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "Standing",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Waiting",
+              "Standing__Waiting"
+            ],
+            [
+              1,
+              "RanOut",
+              "Standing__RanOut"
+            ],
+            [
+              2,
+              "Admitted",
+              "Standing__Admitted"
+            ],
+            [
+              3,
+              "TurnedAway",
+              "Standing__TurnedAway"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Standing__Admitted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__RanOut",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__TurnedAway",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Standing__Waiting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<huddle>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<huddle>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<huddle>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call/",
+                "Call"
+              ],
+              [
+                "mine/",
+                "()"
+              ],
+              [
+                "knock/",
+                "Knock"
+              ],
+              [
+                "wait/",
+                "u64"
+              ],
+              [
+                "public/",
+                "Option<String>"
+              ],
+              [
+                "place/",
+                "Place"
+              ],
+              [
+                "here/",
+                "String"
+              ],
+              [
+                "seen/",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Door>",
+      {
+        "sequence": {
+          "elements": "Door",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Invitee>",
+      {
+        "sequence": {
+          "elements": "Invitee",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Knocker>",
+      {
+        "sequence": {
+          "elements": "Knocker",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Knocking>",
+      {
+        "sequence": {
+          "elements": "Knocking",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Listed>",
+      {
+        "sequence": {
+          "elements": "Listed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PublicRoom>",
+      {
+        "sequence": {
+          "elements": "PublicRoom",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

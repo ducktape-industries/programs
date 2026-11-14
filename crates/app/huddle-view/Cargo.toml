@@ -1,0 +1,46 @@
+[package]
+name = "huddle-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# The `huddle` program's view. Exported as a dynamically loaded wasm module
+# by `export_view!`; the rlib is what its native tests link.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Builds huddle's notifier alone (`notifier.rs`, `export_notifier!`) in
+# place of the view: what a founding packs as the program's
+# `ducktape.notify` section. Never on in the view's build.
+notifier = []
+
+[dependencies]
+view = { path = "../../sdk/view" }
+# `relative` for the view's line height, which the SDK does not re-export
+gpui.workspace = true
+serde.workspace = true
+# the program's types, linked with `program` off
+huddle = { path = "../huddle" }
+# a huddle's place: its start post, and the direct room a call to one person is held in
+chat = { path = "../chat" }
+# the speech program a huddle lends its room to, by its id
+speech = { path = "../../halo-extension-speech/chain" }
+# `Reads`: which tables a query reads, asked of each block's change
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+# the identity program the names are asked of: its types, its exports off
+identity = { path = "../../system/identity" }
+# a ring's link (`duck://<chain>/huddle/call/<id>`)
+ducklink = { path = "../../sdk/ducklink" }
+
+[dev-dependencies]
+# `examples/live.rs`: the view in the real app over the fake node
+view = { path = "../../sdk/view", features = ["rig"] }
+# `examples/frames.rs`: the frames the view draws as the JSON the app's
+# `--render-tree` reads
+serde_json.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "huddle"

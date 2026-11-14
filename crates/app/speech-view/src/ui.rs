@@ -526,6 +526,8 @@ impl Voice {
             let name = self.agent_name();
             let person = format!("{name} isn't an agent: Voice calls agents only.");
             buttons = buttons.child(design::quiet(person, theme));
+        } else if let Some(barred) = self.barred.clone().filter(|_| idle) {
+            buttons = buttons.child(design::quiet(barred, theme));
         } else if idle && callable == Some(true) {
             let talk = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.start(cx));
             buttons = buttons
@@ -752,16 +754,17 @@ impl Render for Voice {
         let touch = window.touch();
         self.touch = touch;
         let ladder = &design::ladder(touch);
-        let title = match self.room {
-            Some(_) => format!("Voice · with {}", self.agent_name()),
-            None => "Voice".to_owned(),
+        let title = match (self.picked(), &self.huddle) {
+            (true, Some(_)) => format!("Voice in the huddle · with {}", self.agent_name()),
+            (true, None) => format!("Voice · with {}", self.agent_name()),
+            (false, _) => "Voice".to_owned(),
         };
         let budget = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.open_budget(cx));
         let owns_budget = self.owns_budget();
         let mut body = div().flex_1().min_h(px(0.)).flex().flex_col();
-        match &self.room {
-            None => body = body.child(self.rooms_list(ladder, &theme, cx)),
-            Some(_) => {
+        match self.picked() {
+            false => body = body.child(self.rooms_list(ladder, &theme, cx)),
+            true => {
                 body = body
                     .child(self.cost(ladder, &theme, touch))
                     .child(self.timeline(ladder, &theme, cx))

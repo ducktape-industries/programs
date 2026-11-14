@@ -76,6 +76,29 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   is the session's `with`) when the person asked it to end the call, and
   then rings them back with speech `Ring`.
 
+## In a huddle
+
+- **Where:** the route `huddle/<call>/<channel>[/<thread>]`, which the huddle
+  view opens when someone in a call presses its voice button. The agent is
+  picked from the same list of agents the reader writes to; the session's
+  room is the huddle's channel, `with` the agent. A members-only channel whose
+  owner hasn't seated the agent (chat `Channel` and `Seated`, `admits`) offers
+  no Talk and says why.
+- **Audio:** `voice.join` in place of `voice.open`: the host hears the huddle
+  room the huddle view lent to speech (`voice.lend`), mixing everyone's
+  microphone with the reader's, and plays the voice on the reader's speaker
+  and on the lent track for everyone. The lend ending (the reader leaves the
+  call) ends the call; nothing ends it on a timer.
+- **Who speaks:** each `VoiceItem::Room` names who is in the room and who
+  speaks; a change of speakers is told to the model as silent context
+  (`session.thinking.append`, "Speaking now: eddy (18)."), and at connect it is
+  told it is in a group huddle and speaks only when called by name or plainly
+  spoken to. Each Voice ask posted adds who asked (the last speakers heard) and
+  who was in the huddle.
+- **Thread:** the call header is a reply in the huddle's thread (the thread
+  the huddle is in, or its start post's), and the asks follow it there; with
+  no thread named it is a new post in the channel, as in a direct room.
+
 ## Rings
 
 The notifier follows speech and posts each ring that rings the reader as a

@@ -54,6 +54,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) previews: crate::previews::Previews,
     #[serde(skip)]
+    pub(crate) huddles: crate::huddles::Huddles,
+    #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,

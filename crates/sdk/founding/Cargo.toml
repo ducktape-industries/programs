@@ -38,6 +38,7 @@ forge = { path = "../../app/forge" }
 forge-chat = { path = "../../app/forge-chat" }
 halo = { path = "../../system/halo" }
 harness = { path = "../../app/harness" }
+huddle = { path = "../../app/huddle" }
 identity = { path = "../../system/identity" }
 model = { path = "../../halo-extension-model/chain" }
 model-routing = { path = "../../app/model-routing" }

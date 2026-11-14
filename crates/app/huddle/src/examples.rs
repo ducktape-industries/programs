@@ -1,0 +1,142 @@
+//! A working value of each huddle op and query, as `#[tool_op]` and `#[tool_query]` name them:
+//! what an agent edits rather than build one from the schema.
+use crate::{Op, PageRequest, Place, Query};
+
+const CALL: &str = "call-7f3a";
+
+fn call() -> String {
+    CALL.into()
+}
+
+fn page() -> PageRequest {
+    PageRequest {
+        after: None,
+        limit: Some(20),
+    }
+}
+
+fn place() -> Place {
+    Place {
+        channel: "team".into(),
+        thread: None,
+    }
+}
+
+pub(crate) fn start() -> Op {
+    Op::Start {
+        call: call(),
+        invited: vec![18],
+    }
+}
+
+pub(crate) fn invite() -> Op {
+    Op::Invite {
+        call: call(),
+        accounts: vec![15],
+    }
+}
+
+pub(crate) fn join() -> Op {
+    Op::Join { call: call() }
+}
+
+pub(crate) fn leave() -> Op {
+    Op::Leave { call: call() }
+}
+
+pub(crate) fn decline() -> Op {
+    Op::Decline { call: call() }
+}
+
+pub(crate) fn end() -> Op {
+    Op::End { call: call() }
+}
+
+pub(crate) fn knock() -> Op {
+    Op::Knock { call: call() }
+}
+
+pub(crate) fn admit() -> Op {
+    Op::Admit {
+        call: call(),
+        account: 15,
+    }
+}
+
+pub(crate) fn turn_away() -> Op {
+    Op::TurnAway {
+        call: call(),
+        account: 15,
+    }
+}
+
+pub(crate) fn start_public() -> Op {
+    Op::StartPublic {
+        call: call(),
+        title: Some("Office hours".into()),
+    }
+}
+
+pub(crate) fn start_in() -> Op {
+    Op::StartIn {
+        call: call(),
+        place: place(),
+        invited: vec![],
+    }
+}
+
+pub(crate) fn of_call() -> Query {
+    Query::Call { id: call() }
+}
+
+pub(crate) fn mine() -> Query {
+    Query::Mine { account: 18 }
+}
+
+pub(crate) fn ringing() -> Query {
+    Query::Ringing { account: 18 }
+}
+
+pub(crate) fn knocks() -> Query {
+    Query::Knocks { call: call() }
+}
+
+pub(crate) fn doors() -> Query {
+    Query::Doors { account: 18 }
+}
+
+pub(crate) fn let_in() -> Query {
+    Query::LetIn { account: 18 }
+}
+
+pub(crate) fn public_rooms() -> Query {
+    Query::PublicRooms { page: page() }
+}
+
+pub(crate) fn public_room() -> Query {
+    Query::PublicRoom { id: call() }
+}
+
+pub(crate) fn in_place() -> Query {
+    Query::InPlace { place: place() }
+}
+
+pub(crate) fn in_channels() -> Query {
+    Query::InChannels {
+        channels: vec!["team".into(), "lobby".into()],
+    }
+}
+
+pub(crate) fn held_at() -> Query {
+    Query::HeldAt { call: call() }
+}
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews {
+        paths: vec![vec!["call".into(), call()]],
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    }
+}

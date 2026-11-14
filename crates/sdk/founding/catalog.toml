@@ -168,6 +168,12 @@ summary = "a field members walk together"
 needs = ["ducktape-industries/sessions"]
 
 [[programs]]
+id = "huddle"
+title = "Huddle"
+summary = "calls with camera and microphone"
+needs = ["chat"]
+
+[[programs]]
 id = "explorer"
 view = "explorer_view"
 title = "Explorer"
@@ -220,10 +226,3 @@ packed = "programs-lab"
 roles = ["arcade"]
 title = "Arcade"
 summary = "six classic games and their high scores"
-
-[[programs]]
-id = "huddle"
-packed = "programs-lab"
-roles = ["huddle"]
-title = "Huddle"
-summary = "calls with camera and microphone"

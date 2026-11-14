@@ -721,6 +721,38 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::VoiceLendRoom>(
+            methods::VoiceLend {
+                room: "call-1".into(),
+                track: "voice/18".into(),
+                to: "ducktape-industries/speech".into(),
+                hears: vec!["mic/".into()],
+            },
+            methods::VoiceLent::Claimed,
+        ),
+        exchange::<methods::VoiceLendRoom>(
+            methods::VoiceLend {
+                room: "call-1".into(),
+                track: "voice/18".into(),
+                to: "ducktape-industries/speech".into(),
+                hears: vec!["mic/".into()],
+            },
+            methods::VoiceLent::Ended {
+                reason: "the call ended".into(),
+            },
+        ),
+        exchange::<methods::VoiceJoinRoom>(
+            methods::VoiceJoin {
+                call: 1,
+                channel: "oai-events".into(),
+                program: "huddle".into(),
+                room: "call-1".into(),
+            },
+            methods::VoiceItem::Room {
+                here: vec![15, 18],
+                speaking: vec![18],
+            },
+        ),
         exchange::<methods::OpAllow>("chat".into(), ()),
         exchange::<methods::HostRandom>(4, vec![9, 8, 7, 6]),
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),

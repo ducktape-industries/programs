@@ -24,6 +24,7 @@ pub(super) fn screen(
         ladder,
         theme,
     )
+    .trailing(huddle(chat, cx, theme, ladder))
     .trailing(info(chat, cx, theme, ladder));
     let picture = chat.dm_peer_picture(cx);
     let page = match chat.dm_peer() {
@@ -36,6 +37,14 @@ pub(super) fn screen(
         },
     };
     page.children(parts::names_notice(chat, theme, ladder))
+        .children(chat.huddles.room.as_ref().map(|placed| {
+            div()
+                .id("chat-room-huddle-live")
+                .px(design::space::BLOCK)
+                .text_size(design::text::SECONDARY)
+                .text_color(theme.success)
+                .child(words::huddle_live(placed.joined))
+        }))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))
         .children(crate::ui::widget::line(chat, theme, ladder))
@@ -100,4 +109,22 @@ fn info(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> 
         }),
     )
     .into_any_element()
+}
+
+/// The room's huddle: start one, or join the one live, in huddle's view.
+fn huddle(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
+    design::icon_button(
+        "chat-room-huddle",
+        design::icon("headphones", ladder.icon),
+        crate::huddles::label(chat.huddles.room.as_ref()),
+        ladder,
+        theme,
+        open,
+    )
 }

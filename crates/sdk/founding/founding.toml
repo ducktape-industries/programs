@@ -98,6 +98,11 @@ code = "wake.wasm"
 id = "harness"
 code = "harness.wasm"
 
+[[programs]]
+id = "huddle"
+code = "huddle.wasm"
+roles = ["huddle"]
+
 [[views]]
 name = "explorer"
 code = "explorer_view.wasm"

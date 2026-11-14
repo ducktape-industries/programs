@@ -10,8 +10,9 @@ use view::methods::ChainHeads;
 use view::methods::{
     AudioDevice, AudioKind, HostRandom, HostRoute, HostSession, MicrophoneDevices, OpAllow,
     Session as HostSessionInfo, Submitted, VoiceAccept, VoiceAcceptAnswer, VoiceConnect,
-    VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceMute, VoiceMuting, VoiceOpen, VoiceOutput,
-    VoiceOutputRoute, VoiceSeal, VoiceSealOffer, VoiceSealed, VoiceSend, VoiceSendEvent,
+    VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin, VoiceJoinRoom, VoiceMute, VoiceMuting,
+    VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal, VoiceSealOffer, VoiceSealed, VoiceSend,
+    VoiceSendEvent,
 };
 use view::prelude::*;
 
@@ -36,6 +37,7 @@ pub const ROOMS_PAGE: u64 = 100;
 pub const WORK_PAGE: u64 = 4;
 pub const CENTS_PER_MINUTE: u64 = 5;
 pub const ASK_CHIEF_SETUP: &str = include_str!("ask_chief_setup.json");
+pub const HUDDLE: &str = "huddle";
 
 /// Where the call stands, as the person sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +105,14 @@ pub struct Outputs {
     pub plays_on: Option<AudioKind>,
 }
 
+/// The huddle a call joins, as its route `huddle/<call>/<channel>[/<thread>]` names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Huddle {
+    pub call: String,
+    pub channel: String,
+    pub thread: Option<u64>,
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Voice {
     pub account: Option<u64>,
@@ -127,6 +137,18 @@ pub struct Voice {
     pub budgeting: bool,
     pub budget_problem: Option<String>,
     pub scrolled_up: bool,
+    #[serde(default)]
+    pub huddle: Option<Huddle>,
+    #[serde(default)]
+    pub with: Option<u64>,
+    #[serde(skip)]
+    pub barred: Option<String>,
+    #[serde(skip)]
+    pub here: Vec<u64>,
+    #[serde(skip)]
+    pub speaking: Vec<u64>,
+    #[serde(skip)]
+    last_speaking: Vec<u64>,
     #[serde(skip)]
     touch: bool,
     call: u64,
@@ -200,6 +222,24 @@ pub fn route_parts(route: &str) -> (Option<String>, Option<String>) {
     (room, ring)
 }
 
+pub fn huddle_route(route: &str) -> Option<Huddle> {
+    let mut parts = route.split('/').filter(|part| !part.is_empty());
+    if parts.next() != Some(HUDDLE) {
+        return None;
+    }
+    let call = parts.next()?.to_owned();
+    let channel = parts.next()?.to_owned();
+    let thread = match parts.next() {
+        Some(thread) => Some(thread.parse().ok()?),
+        None => None,
+    };
+    Some(Huddle {
+        call,
+        channel,
+        thread,
+    })
+}
+
 pub fn other_of(room: &str, me: u64) -> Option<u64> {
     let rest = room.strip_prefix("dm-")?;
     let (low, high) = rest.split_once('-')?;
@@ -242,8 +282,23 @@ impl Voice {
     }
 
     fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
+        if let Some(huddle) = huddle_route(route) {
+            if self.huddle.as_ref() != Some(&huddle) {
+                self.with = None;
+                self.barred = None;
+            }
+            self.room = Some(huddle.channel.clone());
+            self.huddle = Some(huddle);
+            self.answers = None;
+            self.read_rooms(cx);
+            cx.notify();
+            return;
+        }
         let (room, ring) = route_parts(route);
         if room.is_some() {
+            self.huddle = None;
+            self.with = None;
+            self.barred = None;
             self.room = room;
             self.answers = ring;
             self.read_name(cx);
@@ -252,8 +307,24 @@ impl Voice {
     }
 
     pub fn other(&self) -> Option<u64> {
+        if self.huddle.is_some() {
+            return self.with;
+        }
         let me = self.account?;
         other_of(self.room.as_deref()?, me)
+    }
+
+    pub fn picked(&self) -> bool {
+        match self.huddle {
+            Some(_) => self.with.is_some(),
+            None => self.room.is_some(),
+        }
+    }
+
+    fn named(&self, account: u64) -> String {
+        let name = self.names.get(&account).cloned();
+        let name = name.unwrap_or_else(|| format!("Account {account}"));
+        format!("{name} ({account})")
     }
 
     pub fn agent(&self) -> Option<u64> {
@@ -396,17 +467,71 @@ impl Voice {
     }
 
     pub(crate) fn choose(&mut self, room: String, cx: &mut Context<Self>) {
+        if self.huddle.is_some() {
+            self.with = self.account.and_then(|me| other_of(&room, me));
+            self.barred = None;
+            self.read_name(cx);
+            self.read_bar(cx);
+            cx.notify();
+            return;
+        }
         self.room = Some(room);
         self.answers = None;
         self.read_name(cx);
         cx.notify();
     }
 
+    fn read_bar(&mut self, cx: &mut Context<Self>) {
+        let (Some(huddle), Some(agent)) = (self.huddle.clone(), self.with) else {
+            return;
+        };
+        let host = cx.host();
+        let reading = async move {
+            let asked = chat::ask::Channel {
+                channel_id: huddle.channel.clone(),
+            };
+            let Some(room) = host.query(asked).await? else {
+                return Ok(Some("the huddle's room is gone".to_owned()));
+            };
+            let principal = Principal::Account(agent);
+            let seats = chat::ask::Seated {
+                principal: principal.clone(),
+                channel_ids: vec![huddle.channel],
+            };
+            let seated = !host.query(seats).await?.is_empty();
+            let admitted = room.channel.admits(&principal, seated);
+            Ok((!admitted).then(|| {
+                "only this room's members post here, and its owner hasn't seated the agent"
+                    .to_owned()
+            }))
+        };
+        cx.land(
+            reading,
+            move |view, barred: Result<Option<String>, Error>, cx| {
+                if view.with != Some(agent) {
+                    return;
+                }
+                view.barred = match barred {
+                    Ok(None) => None,
+                    Ok(Some(why)) => {
+                        Some(format!("{} can't answer here: {why}.", view.agent_name()))
+                    }
+                    Err(refusal) => Some(format!(
+                        "Couldn't read who may post in this room: {}",
+                        sentence(&refusal)
+                    )),
+                };
+                cx.notify();
+            },
+        )
+        .detach();
+    }
+
     pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
         self.unread = None;
-        match self.room {
-            Some(_) => self.read_name(cx),
-            None => self.read_rooms(cx),
+        match self.picked() {
+            true => self.read_name(cx),
+            false => self.read_rooms(cx),
         }
         cx.notify();
     }
@@ -551,17 +676,33 @@ impl Voice {
 
     fn open_call(&mut self, cx: &mut Context<Self>) {
         let call = self.call;
-        let open = VoiceOpen {
-            call,
-            input: None,
-            output: None,
-            channel: CHANNEL.to_owned(),
-        };
-        self.connection = Some(cx.follow::<VoiceConnect>(open, move |view, item, cx| {
-            if view.call == call {
-                view.heard(item, cx);
+        let heard =
+            move |view: &mut Voice, item: Result<VoiceItem, Error>, cx: &mut Context<Voice>| {
+                if view.call == call {
+                    view.heard(item, cx);
+                }
+            };
+        let connection = match self.huddle.clone() {
+            Some(huddle) => {
+                let join = VoiceJoin {
+                    call,
+                    channel: CHANNEL.to_owned(),
+                    program: HUDDLE.to_owned(),
+                    room: huddle.call,
+                };
+                cx.follow::<VoiceJoinRoom>(join, heard)
             }
-        }));
+            None => {
+                let open = VoiceOpen {
+                    call,
+                    input: None,
+                    output: None,
+                    channel: CHANNEL.to_owned(),
+                };
+                cx.follow::<VoiceConnect>(open, heard)
+            }
+        };
+        self.connection = Some(connection);
         self.list_outputs(cx);
         cx.notify();
     }
@@ -593,10 +734,12 @@ impl Voice {
                 self.stage = Stage::Live;
                 self.list_outputs(cx);
                 self.post_root(cx);
+                self.tell_huddle(cx);
                 if self.language != Language::Auto {
                     self.tell_language(cx);
                 }
             }
+            Ok(VoiceItem::Room { here, speaking }) => self.room_heard(here, speaking, cx),
             Ok(VoiceItem::Event(event)) => self.event(&event, cx),
             Ok(VoiceItem::Microphone { problem }) => self.talk.problem("Microphone", problem),
             Ok(VoiceItem::Closed { reason }) => self.finish(reason, cx),
@@ -787,7 +930,8 @@ impl Voice {
         match self.talk.heard(event) {
             Heard::Nothing => {}
             Heard::Billed => self.bill(cx),
-            Heard::Delegated(delegation) => {
+            Heard::Delegated(mut delegation) => {
+                delegation.huddle = self.asked_in_huddle();
                 for event in talk::taken(&delegation) {
                     self.send(event, cx);
                 }
@@ -805,6 +949,61 @@ impl Voice {
                 self.finish(reason, cx);
             }
         }
+    }
+
+    fn asked_in_huddle(&self) -> Option<talk::Asked> {
+        self.huddle.as_ref()?;
+        Some(talk::Asked {
+            by: self
+                .last_speaking
+                .iter()
+                .map(|account| self.named(*account))
+                .collect(),
+            here: self
+                .here
+                .iter()
+                .map(|account| self.named(*account))
+                .collect(),
+        })
+    }
+
+    fn tell_huddle(&mut self, cx: &mut Context<Self>) {
+        if self.huddle.is_none() {
+            return;
+        }
+        let here: Vec<String> = self
+            .here
+            .iter()
+            .map(|account| self.named(*account))
+            .collect();
+        self.send(talk::huddle_cue(&here), cx);
+    }
+
+    fn room_heard(&mut self, here: Vec<u64>, speaking: Vec<u64>, cx: &mut Context<Self>) {
+        let unnamed: Vec<u64> = here
+            .iter()
+            .copied()
+            .filter(|account| !self.names.contains_key(account))
+            .collect();
+        if !unnamed.is_empty() {
+            self.read_names(unnamed, cx);
+        }
+        self.here = here;
+        let someone_speaks = !speaking.is_empty();
+        let cue_due = someone_speaks && speaking != self.speaking && self.stage == Stage::Live;
+        self.speaking = speaking;
+        if someone_speaks {
+            self.last_speaking = self.speaking.clone();
+        }
+        if cue_due {
+            let speaking: Vec<String> = self
+                .speaking
+                .iter()
+                .map(|account| self.named(*account))
+                .collect();
+            self.send(talk::speakers_cue(&speaking), cx);
+        }
+        cx.notify();
     }
 
     fn send(&mut self, event: String, cx: &mut Context<Self>) {
@@ -828,27 +1027,28 @@ impl Voice {
         };
         self.rooting = true;
         let message_id = format!("voice-{session}");
+        let thread = self.huddle.as_ref().and_then(|huddle| huddle.thread);
         let post = chat::Op::Post {
             channel_id: room,
             message_id: message_id.clone(),
             text: talk::root_post(&session),
-            thread: None,
+            thread,
         };
         let host = cx.host();
         let posting = async move {
             applied(host.ask::<Submit<chat::Chat>>(post).await)?;
             let row = host.query(chat::ask::MessageById { message_id }).await?;
-            Ok(row.map(|row| row.seq))
+            Ok(row.map(|row| (thread.unwrap_or(row.seq), row.seq)))
         };
         let call = self.call;
         cx.land(posting, move |view, root, cx| match root {
-            Ok(Some(root)) if view.call != call => {
+            Ok(Some((root, _))) if view.call != call => {
                 view.post_left(call, root, cx);
                 cx.notify();
             }
-            Ok(Some(root)) => {
+            Ok(Some((root, header))) => {
                 view.root = Some(root);
-                view.seen = root;
+                view.seen = header;
                 if view.on(call) {
                     view.stand_work(cx);
                 }

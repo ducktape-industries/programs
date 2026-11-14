@@ -38,7 +38,30 @@ pub fn thread(
                         .role(Role::Heading)
                         .aria_level(2)
                         .child(words::THREAD),
-                    button("chat-thread-close", "Close thread", ladder, theme, close),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(design::space::SM)
+                        .children(
+                            chat.room
+                                .as_ref()
+                                .and_then(|room| room.thread.as_ref())
+                                .map(|thread| {
+                                    let root = thread.root;
+                                    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+                                        chat.open_huddle(Some(root), cx)
+                                    });
+                                    let label = crate::huddles::label(chat.huddles.thread.as_ref());
+                                    button("chat-thread-huddle", label, ladder, theme, open)
+                                }),
+                        )
+                        .child(button(
+                            "chat-thread-close",
+                            "Close thread",
+                            ladder,
+                            theme,
+                            close,
+                        )),
                 )),
         );
     if let Some(room) = &chat.room
