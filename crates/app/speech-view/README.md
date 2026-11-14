@@ -27,23 +27,21 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   `<account>.<random hex>`. The view follows the session's row and hands its
   sealed answer to `voice.accept`, which the host opens with that key. A row
   opened before sealing ends the call.
-- **Connected:** the view posts a call header in the room, and each ask goes
-  into that header's thread.
-- **Delegation:** no ask carries the transcript. Under Responses delegation
-  (the owner's setup names a backend model and an `ask_chief` function with
-  `question`, `intent` and `opinion`), the backend calls `ask_chief` inside a
-  `response.event`; the view posts exactly those three as a "Voice ask" and
-  answers the call at once (`response.item.create`, then `response.create`). A
-  call without a question is sent back to ask again. The backend's `hang_up`
-  function ends the call as Hang up does. Under client delegation,
-  whose `session.delegation.created` carries no task text (OpenAI's live
-  delegation guide), the ask is the person's words since the last delegation,
-  up to its `offset_ms`. The call's end posts only how it ended.
-- **Reply:** the agent's next reply in the thread answers every delegation
-  still open. Its first paragraph is spoken (`session.commentary.append` for
-  the newest client delegation, `session.thinking.append` for older ones;
-  under Responses delegation one commentary on no delegation), and the rest
-  stays in chat.
+- **Connected:** the view posts a call header in the room, which tells the
+  agent once how to answer (in the thread, first paragraph spoken; speech
+  `Close` and `Ring` for a call-back), and each ask goes into that header's
+  thread.
+- **Delegation:** Responses delegation is the only path, and no ask carries
+  the transcript. The setup names a backend model and an `ask_chief` function
+  with `question`, `intent` and `opinion`; the backend calls `ask_chief` inside
+  a `response.event`, and the view posts exactly those three as a "Voice ask"
+  and answers the call at once (`response.item.create`, then
+  `response.create`). A call without a question is sent back to ask again. The
+  backend's `hang_up` function ends the call as Hang up does. The call's end
+  posts only how it ended.
+- **Reply:** the agent's next reply in the thread answers every ask still
+  open. Its first paragraph is spoken (one `session.commentary.append` on no
+  delegation), and the rest stays in chat.
 - **Cost:** the call's status line reads Live · time billed · its cost, beside
   the cost figures; the figure is the service's billed voice audio, which
   does not count a Responses backend's tokens.
@@ -54,20 +52,21 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   after each pick. A pick asks `voice.output` unless the call plays there
   already, and a refusal is a Problem row. A host that lists no earpiece shows
   no choice.
-- **Owner setup:** the Budget sheet's Use ask_chief delegation switch reads
-  speech `Setup`. On sets the shipped Responses setup
-  (`src/ask_chief_setup.json`: `ask_chief` and `hang_up`, and a voice that
-  never claims an action it can't do) with speech `SetSetup`; off sets the same
-  shipped client-route setup (`src/client_setup.json`), whose voice tells the
-  person to tap Hang up rather than claim it. In both setups the voice answers
-  and delegates only speech addressed to it, not people talking nearby. Only the budget's owner sees the
-  sheet, and speech refuses anyone else's setup.
+- **Setup:** the shipped setup is `src/ask_chief_setup.json`: `ask_chief`
+  and `hang_up`, the voice it speaks in, English unless the person asks for
+  another language, an interruption policy that holds while the agent's
+  answer is spoken, a voice that answers and delegates only speech addressed
+  to it, and one that never claims an action it can't do. When the speech
+  owner starts a call and speech `Setup` is not the shipped one, the view
+  sets it with speech `SetSetup` before `Open`; anyone else's call uses the
+  setup speech holds.
 - **Billing:** each `session.usage.updated` records speech `Bill` with the
   service's cumulative seconds, and the call's end records the last.
 - **Failures:** every refused post, read, bill or close is a Problem row on
   the call's timeline, not only a log line. A speech changes feed that ends
-  ends a call still connecting with why (its answer can no longer arrive)
-  and is a Problem row on a live one; a chat feed that ends is a Problem row
+  ends a call still connecting with why (its answer can no longer arrive);
+  on a live one the view follows speech again and reads the session, so a
+  close made meanwhile still ends the call; a chat feed that ends is a Problem row
   (the agent's replies won't arrive). The next Talk follows each again.
 - **Reconnecting:** a live call whose network drops shows Reconnecting… and
   goes on; the host's `Connected` brings it back to Live (the host ends it

@@ -1,6 +1,6 @@
 //! What a call heard and owes: its timeline (each step of person → voice model → agent → voice
-//! model), the transcript the agent reads, each delegation with its ask cut from the person's words
-//! before it, the agent's replies that answer them, and the audio the service bills.
+//! model), its transcript, each ask the voice hands the agent through `ask_chief`, the agent's
+//! replies that answer them, and the audio the service bills.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -19,8 +19,6 @@ pub struct Fragment {
     pub text: String,
 }
 
-/// A piece of work the voice model handed to the agent: the ask, and under Responses delegation the
-/// voice's read of what the person wants and its own view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Delegation {
     pub id: String,
@@ -29,18 +27,6 @@ pub struct Delegation {
     pub intent: Option<String>,
     #[serde(default)]
     pub opinion: Option<String>,
-    #[serde(default)]
-    pub route: Route,
-}
-
-/// How the service handed the work over, which says how its answer goes back.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Route {
-    /// Client delegation: the ask is the person's words, answered as commentary on the delegation.
-    #[default]
-    Client,
-    /// Responses delegation: the backend called `ask_chief`, answered as commentary on no delegation.
-    Responses,
 }
 
 pub const ASK_CHIEF: &str = "ask_chief";
@@ -101,7 +87,6 @@ pub enum Heard {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Talk {
     pub fragments: Vec<Fragment>,
-    cut: usize,
     pub open: Vec<Delegation>,
     pub rows: Vec<Row>,
     pub raw: Vec<Raw>,
@@ -121,7 +106,6 @@ impl Talk {
         match event["type"].as_str() {
             Some("session.input_transcript.delta") => self.said(Speaker::Person, &event),
             Some("session.output_transcript.delta") => self.said(Speaker::Model, &event),
-            Some("session.delegation.created") => self.delegated(&event),
             Some("response.event") => self.called(&event),
             Some("session.usage.updated") => {
                 self.billed(&event);
@@ -210,37 +194,6 @@ impl Talk {
         Heard::Nothing
     }
 
-    fn delegated(&mut self, event: &Value) -> Heard {
-        let to_the_client = event["delegation"]["target"].as_str() == Some("client");
-        let Some(id) = event["delegation"]["id"].as_str().filter(|_| to_the_client) else {
-            return Heard::Nothing;
-        };
-        let offset = event["offset_ms"].as_u64().unwrap_or(u64::MAX);
-        let before = self.fragments[self.cut..]
-            .iter()
-            .take_while(|fragment| fragment.start_ms <= offset)
-            .count();
-        let asked = &self.fragments[self.cut..self.cut + before];
-        let ask = words(
-            asked
-                .iter()
-                .filter(|fragment| fragment.speaker == Speaker::Person),
-        );
-        self.cut += before;
-        let delegation = Delegation {
-            id: id.to_owned(),
-            ask,
-            intent: None,
-            opinion: None,
-            route: Route::Client,
-        };
-        let at_ms = match offset {
-            u64::MAX => self.now_ms,
-            offset => offset,
-        };
-        self.asked(at_ms, delegation)
-    }
-
     fn called(&mut self, envelope: &Value) -> Heard {
         let event = &envelope["event"];
         let item = &event["item"];
@@ -277,7 +230,6 @@ impl Talk {
             ask,
             intent: field("intent"),
             opinion: field("opinion"),
-            route: Route::Responses,
         };
         self.asked(self.now_ms, delegation)
     }
@@ -295,37 +247,19 @@ impl Talk {
     }
 
     pub fn replied(&mut self, first: &str, rest: &str) -> Vec<String> {
-        let answered = std::mem::take(&mut self.open);
-        let Some((newest, older)) = answered.split_last() else {
+        if std::mem::take(&mut self.open).is_empty() {
             return Vec::new();
-        };
+        }
         self.push(Step::Answered {
             first: first.to_owned(),
             rest: rest.to_owned(),
         });
-        let mut events: Vec<String> = older
-            .iter()
-            .filter(|delegation| delegation.route == Route::Client)
-            .map(|delegation| {
-                json!({
-                    "type": "session.thinking.append",
-                    "delegation_id": delegation.id,
-                    "content": first,
-                })
-                .to_string()
-            })
-            .collect();
-        let answering = match newest.route {
-            Route::Client => Value::from(newest.id.clone()),
-            Route::Responses => Value::Null,
-        };
         let speak = json!({
             "type": "session.commentary.append",
-            "delegation_id": answering,
+            "delegation_id": Value::Null,
             "content": first,
         });
-        events.push(speak.to_string());
-        events
+        vec![speak.to_string()]
     }
 
     pub fn turns(&self) -> Vec<(Speaker, String)> {
@@ -353,14 +287,6 @@ pub fn first_paragraph(text: &str) -> String {
         .to_owned()
 }
 
-fn words<'a>(fragments: impl Iterator<Item = &'a Fragment>) -> String {
-    fragments
-        .map(|fragment| fragment.text.as_str())
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
-
 fn turns(fragments: &[Fragment]) -> Vec<(Speaker, String)> {
     let mut turns: Vec<(Speaker, String)> = Vec::new();
     for fragment in fragments {
@@ -377,10 +303,7 @@ fn turns(fragments: &[Fragment]) -> Vec<(Speaker, String)> {
 }
 
 pub fn taken(delegation: &Delegation) -> Vec<String> {
-    match delegation.route {
-        Route::Client => Vec::new(),
-        Route::Responses => called_back(&delegation.id, TAKEN),
-    }
+    called_back(&delegation.id, TAKEN)
 }
 
 fn called_back(call_id: &str, output: &str) -> Vec<String> {
@@ -404,10 +327,13 @@ pub fn post(delegation: &Delegation, session: &str) -> String {
     if let Some(opinion) = &delegation.opinion {
         text.push_str(&format!("\n\n**The voice's view:** {opinion}"));
     }
-    text.push_str(&format!(
-        "\n\nAnswer in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. If they asked you to hang up, answer, then close the call (speech `Close {{ session: \"{session}\" }}`), and ring them back (speech `Ring`) once it is done."
-    ));
     text
+}
+
+pub fn root_post(session: &str) -> String {
+    format!(
+        "🎙️ Voice call `{session}`\n\nAnswer each ask in this thread: your first paragraph is spoken in the call, so keep it short; the rest stays here. If they ask you to go and do something and call them back, answer, then close the call (speech `Close {{ session: \"{session}\" }}`) and ring them back (speech `Ring`) once it is done."
+    )
 }
 
 pub fn ending_post(session: &str, reason: &str) -> String {
@@ -420,33 +346,6 @@ mod tests {
 
     fn said(speaker: &str, start_ms: u64, delta: &str) -> String {
         json!({ "type": format!("session.{speaker}_transcript.delta"), "start_ms": start_ms, "end_ms": start_ms + 100, "delta": delta }).to_string()
-    }
-
-    fn delegated(id: &str, offset_ms: u64) -> String {
-        json!({ "type": "session.delegation.created", "offset_ms": offset_ms, "delegation": { "id": id, "type": "delegation", "target": "client" } }).to_string()
-    }
-
-    #[test]
-    fn an_ask_is_the_persons_words_up_to_the_delegation_and_no_later() {
-        let mut talk = Talk::default();
-        talk.heard(&said("input", 0, "Hi there."));
-        talk.heard(&said("output", 500, "Hello!"));
-        talk.heard(&said("input", 1000, " Check the release"));
-        talk.heard(&said("input", 1500, " and call me back."));
-        talk.heard(&said("input", 4000, " No, Thursday."));
-        let Heard::Delegated(first) = talk.heard(&delegated("d1", 2000)) else {
-            panic!("a client delegation");
-        };
-        assert_eq!(first.ask, "Hi there. Check the release and call me back.");
-        assert_eq!(
-            (first.intent.as_deref(), first.route),
-            (None, Route::Client)
-        );
-        assert!(taken(&first).is_empty());
-        let Heard::Delegated(second) = talk.heard(&delegated("d2", 4500)) else {
-            panic!("a client delegation");
-        };
-        assert_eq!(second.ask, "No, Thursday.");
     }
 
     fn asked_chief(call_id: &str, arguments: Value) -> String {
@@ -513,7 +412,7 @@ mod tests {
         let mut talk = Talk::default();
         talk.heard(&said("input", 0, "Did it"));
         talk.heard(&said("input", 200, " ship?"));
-        talk.heard(&delegated("d1", 400));
+        talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
         talk.heard(&said("output", 500, "Asking."));
         talk.replied("It shipped.", "Details here.");
         talk.heard(r#"{"type":"error","error":{"message":"bad event"}}"#);
@@ -533,9 +432,9 @@ mod tests {
                     }
                 ),
                 (
-                    400,
+                    300,
                     Step::Asked {
-                        delegation: "d1".into(),
+                        delegation: "c1".into(),
                         ask: "Did it ship?".into()
                     }
                 ),
@@ -565,20 +464,19 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_speaks_its_first_paragraph_for_the_newest_delegation_and_closes_the_older() {
+    fn a_reply_speaks_its_first_paragraph_once_and_answers_every_open_ask() {
         let mut talk = Talk::default();
-        talk.heard(&delegated("d1", 0));
-        talk.heard(&delegated("d2", 0));
+        talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
+        talk.heard(&asked_chief("c2", json!({ "question": "When?" })));
         let events = talk.replied("It shipped this morning.", "Change 821.");
         let events: Vec<Value> = events
             .iter()
             .map(|event| serde_json::from_str(event).unwrap())
             .collect();
-        assert_eq!(events[0]["type"], "session.thinking.append");
-        assert_eq!(events[0]["delegation_id"], "d1");
-        assert_eq!(events[1]["type"], "session.commentary.append");
-        assert_eq!(events[1]["delegation_id"], "d2");
-        assert_eq!(events[1]["content"], "It shipped this morning.");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["type"], "session.commentary.append");
+        assert_eq!(events[0]["delegation_id"], Value::Null);
+        assert_eq!(events[0]["content"], "It shipped this morning.");
         assert!(talk.open.is_empty());
         assert!(talk.replied("late", "").is_empty());
     }
@@ -603,7 +501,7 @@ mod tests {
     }
 
     #[test]
-    fn delegations_to_other_targets_and_unknown_events_are_nothing_to_the_call() {
+    fn a_delegation_to_the_backend_and_unknown_events_are_nothing_to_the_call() {
         let mut talk = Talk::default();
         let responses = json!({ "type": "session.delegation.created", "offset_ms": 0, "delegation": { "id": "r", "type": "delegation", "target": "responses" } });
         assert_eq!(talk.heard(&responses.to_string()), Heard::Nothing);
@@ -619,12 +517,18 @@ mod tests {
             ask: "Check the release.".into(),
             intent: Some("They want to demo it.".into()),
             opinion: Some("Look at the nightly tag.".into()),
-            route: Route::Responses,
         };
         let text = post(&delegation, "18.ab12");
-        assert!(text.starts_with("**Voice ask** (call `18.ab12`): Check the release.\n\n**What they want, as the voice reads it:** They want to demo it.\n\n**The voice's view:** Look at the nightly tag."), "{text}");
-        assert!(text.contains("Close { session: \"18.ab12\" }"));
-        assert!(!text.contains("> "));
+        assert_eq!(
+            text,
+            "**Voice ask** (call `18.ab12`): Check the release.\n\n**What they want, as the voice reads it:** They want to demo it.\n\n**The voice's view:** Look at the nightly tag."
+        );
+        let root = root_post("18.ab12");
+        assert!(
+            root.starts_with("🎙️ Voice call `18.ab12`\n\nAnswer each ask in this thread"),
+            "{root}"
+        );
+        assert!(root.contains("Close { session: \"18.ab12\" }"), "{root}");
         assert_eq!(
             ending_post("18.ab12", "hung up"),
             "**Voice call `18.ab12` ended:** hung up."

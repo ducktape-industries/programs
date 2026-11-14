@@ -667,39 +667,6 @@ impl Voice {
                 .child(cancel)
                 .child(save),
         };
-        let toggle =
-            cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.toggle_ask_chief(cx));
-        let ask_chief = design::switch(
-            "voice-ask-chief",
-            "Use ask_chief delegation",
-            self.delegates_to_ask_chief(),
-            self.setup.is_some(),
-            ladder,
-            theme,
-            toggle,
-        );
-        let delegation = div()
-            .flex()
-            .flex_col()
-            .gap(design::space::XS)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(design::space::SM)
-                    .child(
-                        div()
-                            .text_type(ladder.label)
-                            .child("Use ask_chief delegation"),
-                    )
-                    .child(ask_chief),
-            )
-            .children(
-                self.setup_problem
-                    .clone()
-                    .map(|problem| design::quiet(problem, theme)),
-            );
         design::sheet("voice-budget-sheet", "Budget", ladder, theme)
             .on_dismiss(close)
             .child(
@@ -713,7 +680,6 @@ impl Voice {
                             .label("Top-up, in dollars")
                             .when_some(problem, design::Field::problem),
                     )
-                    .child(delegation)
                     .child(verbs),
             )
             .into_any_element()

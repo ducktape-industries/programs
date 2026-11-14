@@ -5,7 +5,9 @@ use std::rc::Rc;
 
 use chat::{Block, MsgRow, PageResponse, Principal, Span};
 use speech::{Listed, Ring, RingAnswer, Session as Row, Standing};
-use view::methods::{AudioDevices, NotifyPost, NotifySeen, Session, Submitted, VoiceItem};
+use view::methods::{
+    AudioDevices, ChainHeads, Head, NotifyPost, NotifySeen, Session, Submitted, VoiceItem,
+};
 use view::prelude::Query as Asked;
 use view::testing::{TestAppContext, TestNotifier};
 
@@ -20,8 +22,6 @@ const ROOM: &str = "dm-17-18";
 const NODE: [u8; 32] = [7; 32];
 const SEALED_OFFER: &[u8] = b"age-encryption.org/v1\noffer";
 const SEALED_ANSWER: &[u8] = b"age-encryption.org/v1\nanswer";
-const CLIENT_SETUP: &str =
-    r#"{"model":"gpt-live-1","delegation":{"type":"client"},"instructions":"Be brief."}"#;
 
 fn applied() -> Submitted {
     Submitted::Applied {
@@ -80,7 +80,7 @@ fn open_row_billed(query: speech::Query, this_call_billed: u64) -> speech::Reply
         });
     }
     if let speech::Query::Setup = query {
-        return speech::Reply::Setup(CLIENT_SETUP.into());
+        return speech::Reply::Setup(ASK_CHIEF_SETUP.trim_end().into());
     }
     let speech::Query::Session { .. } = query else {
         panic!("the view reads its serving node, session, spending and setup alone: {query:?}");
@@ -131,10 +131,17 @@ fn said(start_ms: u64, delta: &str) -> String {
     )
 }
 
-fn delegated(id: &str, offset_ms: u64) -> String {
-    format!(
-        r#"{{"type":"session.delegation.created","offset_ms":{offset_ms},"delegation":{{"id":"{id}","type":"delegation","target":"client"}}}}"#
-    )
+fn delegated(call_id: &str, question: &str) -> String {
+    let arguments = serde_json::json!({ "question": question }).to_string();
+    let item = serde_json::json!({ "type": "function_call", "call_id": call_id, "name": talk::ASK_CHIEF, "arguments": arguments });
+    serde_json::json!({ "type": "response.event", "delegation_id": "r1", "event": { "type": "response.output_item.done", "item": item } }).to_string()
+}
+
+fn spoken(cx: &TestAppContext) -> Vec<serde_json::Value> {
+    sent(cx)
+        .into_iter()
+        .filter(|event| event["type"] == "session.commentary.append")
+        .collect()
 }
 
 fn named(query: identity::Query) -> identity::Reply {
@@ -424,30 +431,26 @@ fn a_call_relays_its_offer_posts_the_ask_to_the_agent_and_speaks_its_first_parag
     assert_eq!(accepted.sealed, SEALED_ANSWER);
     let call = cx.host().stream::<VoiceConnect>();
     call.send(VoiceItem::Event(said(100, "Did the release ship?")));
-    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    call.send(VoiceItem::Event(delegated("c1", "Did the release ship?")));
     cx.run_until_parked();
     let texts = posts(&cx);
-    assert_eq!(texts[0], ("🎙️ Voice call `18.abcd`".to_owned(), None));
-    assert!(
-        texts[1]
-            .0
-            .starts_with("**Voice ask** (call `18.abcd`): Did the release ship?")
+    assert_eq!(texts[0], (talk::root_post("18.abcd"), None));
+    assert!(texts[0].0.contains("Answer each ask in this thread"));
+    assert_eq!(
+        texts[1],
+        (
+            "**Voice ask** (call `18.abcd`): Did the release ship?".to_owned(),
+            Some(5)
+        )
     );
-    assert_eq!(texts[1].1, Some(5));
     cx.host().stream::<Changes<chat::Chat>>().send(None);
     cx.run_until_parked();
-    let [spoken] = cx
-        .host()
-        .requests::<VoiceSendEvent>()
-        .try_into()
-        .expect("one spoken reply");
-    let spoken: serde_json::Value = serde_json::from_str(&spoken.event).unwrap();
-    assert_eq!(spoken["type"], "session.commentary.append");
-    assert_eq!(spoken["delegation_id"], "d1");
-    assert_eq!(spoken["content"], "It shipped this morning.");
+    let [said] = spoken(&cx).try_into().expect("one spoken reply");
+    assert_eq!(said["delegation_id"], serde_json::Value::Null);
+    assert_eq!(said["content"], "It shipped this morning.");
     cx.host().stream::<Changes<chat::Chat>>().send(None);
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<VoiceSendEvent>().len(), 1);
+    assert_eq!(spoken(&cx).len(), 1);
 }
 
 #[test]
@@ -490,17 +493,13 @@ fn a_reply_read_for_a_call_that_ended_is_not_spoken_into_the_next() {
     cx.run_until_parked();
     cx.host()
         .stream::<VoiceConnect>()
-        .send(VoiceItem::Event(delegated("d-new", 10)));
+        .send(VoiceItem::Event(delegated("c-new", "Anything new?")));
     cx.run_until_parked();
     cx.host()
         .handle::<Asked<chat::Chat>>(|query| Ok(chat_reply(query)));
     cx.host().answer_held::<Asked<chat::Chat>>();
     cx.run_until_parked();
-    let spoken = sent(&cx)
-        .into_iter()
-        .filter(|event| event["type"] == "session.commentary.append")
-        .count();
-    assert_eq!(spoken, 0);
+    assert!(spoken(&cx).is_empty());
 }
 
 fn listed(n: u64, answer: Option<RingAnswer>) -> Listed {
@@ -605,7 +604,7 @@ fn the_agents_live_work_shows_as_a_working_row_under_the_ask() {
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
     call.send(VoiceItem::Event(said(100, "Did the release ship?")));
-    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    call.send(VoiceItem::Event(delegated("c1", "Did the release ship?")));
     cx.run_until_parked();
     for line in [
         "Asked",
@@ -767,59 +766,129 @@ fn a_speaker_the_host_refuses_to_switch_to_is_a_problem_on_the_call() {
 }
 
 #[test]
-fn the_owner_turns_ask_chief_delegation_on_from_the_budget_sheet_with_the_shipped_setup() {
-    let mut cx = rigged();
-    cx.simulate_click("voice-budget");
-    cx.run_until_parked();
-    assert!(cx.has_text("Use ask_chief delegation"), "{:?}", cx.texts());
-    cx.simulate_click("voice-ask-chief");
-    cx.run_until_parked();
-    let set: Vec<String> = cx
-        .host()
-        .requests::<Submit<SpeechProgram>>()
-        .into_iter()
-        .filter_map(|op| match op {
-            speech::Op::SetSetup { setup } => Some(setup),
-            _ => None,
-        })
+fn the_shipped_setup_delegates_through_ask_chief_speaks_english_yields_to_the_person_and_names_its_voice()
+ {
+    let setup: serde_json::Value = serde_json::from_str(ASK_CHIEF_SETUP).unwrap();
+    assert_eq!(setup["delegation"]["type"], "responses");
+    let tools = setup["delegation"]["responses"]["tools"]
+        .as_array()
+        .unwrap();
+    let named: Vec<&str> = tools
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
         .collect();
-    assert_eq!(set, [ASK_CHIEF_SETUP.trim_end().to_owned()]);
-}
-
-#[test]
-fn turning_ask_chief_off_sets_the_shipped_client_route_setup_whose_voice_cant_hang_up() {
-    let on = ASK_CHIEF_SETUP.trim_end();
-    let off = CLIENT_ROUTE_SETUP.trim_end();
-    assert!(delegates_by_responses(on));
-    assert!(!delegates_by_responses(off));
-    assert_eq!(next_setup(CLIENT_SETUP), on);
-    assert_eq!(next_setup(on), off);
-    let on: serde_json::Value = serde_json::from_str(on).unwrap();
-    let off: serde_json::Value = serde_json::from_str(off).unwrap();
-    assert_eq!(off["delegation"], serde_json::json!({ "type": "client" }));
-    let tools = on["delegation"]["responses"]["tools"].as_array().unwrap();
-    assert!(tools.iter().any(|tool| tool["name"] == talk::HANG_UP));
-    let told = off["instructions"].as_str().unwrap();
-    assert!(told.contains("tap Hang up"), "{told}");
-    assert!(!told.contains("three things"), "{told}");
-}
-
-#[test]
-fn both_shipped_setups_leave_speech_not_addressed_to_the_voice_undelegated() {
-    let addressed = "Only speech addressed to you counts";
-    for setup in [ASK_CHIEF_SETUP, CLIENT_ROUTE_SETUP] {
-        let setup: serde_json::Value = serde_json::from_str(setup).unwrap();
-        let told = setup["instructions"].as_str().unwrap();
-        assert!(told.contains(addressed), "{told}");
+    assert_eq!(named, [talk::ASK_CHIEF, talk::HANG_UP]);
+    assert!(
+        setup["audio"]["output"]["voice"].is_string()
+            || setup["audio"]["output"]["voice"]["id"].is_string()
+    );
+    let told = setup["instructions"].as_str().unwrap();
+    for said in [
+        "Only speech addressed to you counts",
+        "Speak English.",
+        "switch to it",
+        "Interruption policy",
+        "while you speak chief's answer",
+    ] {
+        assert!(told.contains(said), "{said}: {told}");
     }
-    let on: serde_json::Value = serde_json::from_str(ASK_CHIEF_SETUP).unwrap();
-    let backend = on["delegation"]["responses"]["instructions"]
+    let backend = setup["delegation"]["responses"]["instructions"]
         .as_str()
         .unwrap();
     assert!(
         backend.contains("never for speech that wasn't addressed to you"),
         "{backend}"
     );
+}
+
+#[test]
+fn the_owners_call_writes_the_shipped_setup_before_it_opens_when_speech_holds_another() {
+    let mut cx = rigged();
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(|query| match query {
+            speech::Query::Setup => Ok(speech::Reply::Setup(r#"{"model":"gpt-live-1"}"#.into())),
+            query => Ok(open_row(query)),
+        });
+    live(&mut cx);
+    let ops = cx.host().requests::<Submit<SpeechProgram>>();
+    let set = ops.iter().position(
+        |op| matches!(op, speech::Op::SetSetup { setup } if setup == ASK_CHIEF_SETUP.trim_end()),
+    );
+    let open = ops
+        .iter()
+        .position(|op| matches!(op, speech::Op::Open { .. }));
+    assert!(
+        matches!((set, open), (Some(set), Some(open)) if set < open),
+        "{ops:?}"
+    );
+}
+
+#[test]
+fn a_live_call_ends_when_the_agent_closes_its_session() {
+    let mut cx = rigged();
+    live(&mut cx);
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(|query| match query {
+            speech::Query::Session { .. } => Ok(speech::Reply::Session(Some(Row {
+                by: ME,
+                room: ROOM.into(),
+                with: AGENT,
+                answers: None,
+                opened: 1,
+                standing: Standing::Closed { at: 2 },
+            }))),
+            query => Ok(open_row(query)),
+        });
+    cx.host().stream::<Changes<SpeechProgram>>().send(None);
+    cx.run_until_parked();
+    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
+    assert!(cx.has_text("the call was closed"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_speech_feed_that_ends_mid_call_is_followed_again_once_a_block_and_a_close_still_ends_the_call()
+{
+    let mut cx = rigged();
+    live(&mut cx);
+    let changes = cx.host().stream::<Changes<SpeechProgram>>();
+    let heads = cx.host().stream::<ChainHeads>();
+    changes.end_refused("refused", "the node refused the watch");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Call ended"), "{:?}", cx.texts());
+    assert!(shows(&cx, "the node refused the watch"), "{:?}", cx.texts());
+    assert_eq!(changes.subscriptions(), 0);
+    for _ in 0..3 {
+        heads.send(Head::default());
+        cx.run_until_parked();
+        assert_eq!(changes.subscriptions(), 1);
+        changes.end_refused("refused", "the node refused the watch");
+        cx.run_until_parked();
+        assert_eq!(changes.subscriptions(), 0);
+    }
+    let told = cx
+        .texts()
+        .iter()
+        .filter(|text| text.contains("the node refused the watch"))
+        .count();
+    assert_eq!(told, 1, "{:?}", cx.texts());
+    heads.send(Head::default());
+    cx.run_until_parked();
+    assert_eq!(changes.subscriptions(), 1);
+    cx.host()
+        .handle::<Asked<SpeechProgram>>(|query| match query {
+            speech::Query::Session { .. } => Ok(speech::Reply::Session(Some(Row {
+                by: ME,
+                room: ROOM.into(),
+                with: AGENT,
+                answers: None,
+                opened: 1,
+                standing: Standing::Closed { at: 2 },
+            }))),
+            query => Ok(open_row(query)),
+        });
+    changes.send(None);
+    cx.run_until_parked();
+    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -853,7 +922,7 @@ fn a_call_that_ends_before_its_thread_exists_posts_its_asks_and_its_end_once_it_
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
     call.send(VoiceItem::Event(said(100, "Check the release.")));
-    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    call.send(VoiceItem::Event(delegated("c1", "Check the release.")));
     call.send(VoiceItem::Event(said(1500, "Thanks, bye.")));
     call.send(VoiceItem::Closed {
         reason: "the other side hung up".into(),
@@ -884,7 +953,7 @@ fn a_call_ended_before_its_thread_landed_still_posts_there_after_the_next_call_s
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
     call.send(VoiceItem::Event(said(100, "Check the release.")));
-    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    call.send(VoiceItem::Event(delegated("c1", "Check the release.")));
     call.send(VoiceItem::Closed {
         reason: "the other side hung up".into(),
     });
@@ -930,7 +999,7 @@ fn a_thread_root_that_never_lands_retires_what_its_call_still_owed() {
     cx.host().never::<Submit<chat::Chat>>();
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
-    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    call.send(VoiceItem::Event(delegated("c1", "Check the release.")));
     call.send(VoiceItem::Closed {
         reason: "the other side hung up".into(),
     });
