@@ -450,3 +450,46 @@ fn an_ended_session_keeps_its_commits_and_goes_on_from_them_when_declared_again(
     assert_eq!((again.commits, again.tip.next), (1, 10));
     assert_eq!(committed(&host, 0).commit.to, 9);
 }
+
+#[test]
+fn a_node_claims_commits_reads_and_releases_as_carrier_entries() {
+    use ::program::Program;
+    use abi::carrier::{self, sessions};
+    let host = host();
+    declared(&host);
+    let act = |height: u64, act: sessions::Act| {
+        let ctx = host.exec(at(height).signed(NODE, None));
+        host.attempt(|| crate::Sessions::carrier(&ctx, carrier::Act::Sessions(act)))
+    };
+    let claim = carrier::Act::Sessions(sessions::Act::Claim(session()));
+    let asked = host.query(at(5).signed(NODE, None));
+    assert!(
+        crate::Sessions::carrier_access(&asked, &claim)
+            .unwrap()
+            .is_empty()
+    );
+    act(5, sessions::Act::Claim(session())).expect("a member claims through the carrier");
+    act(8, sessions::Act::Commit(first_log(&host)))
+        .expect("the leader commits through the carrier");
+    let read =
+        |read| crate::Sessions::read(&host.query(at(9)), carrier::Read::Sessions(read)).unwrap();
+    let listed = sessions::Read::Sessions {
+        after: None,
+        limit: 8,
+    };
+    assert_eq!(
+        read(listed),
+        carrier::Answer::Sessions(sessions::Answer::Sessions(vec![(session(), row(&host))]))
+    );
+    let commits = sessions::Read::Commits {
+        session: session(),
+        after: None,
+        limit: 8,
+    };
+    assert_eq!(
+        read(commits),
+        carrier::Answer::Sessions(sessions::Answer::Commits(vec![(0, committed(&host, 0))]))
+    );
+    act(9, sessions::Act::Release(session())).expect("the leader releases through the carrier");
+    assert_eq!(row(&host).leader, None);
+}

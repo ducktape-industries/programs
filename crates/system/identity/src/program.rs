@@ -3,7 +3,7 @@
 use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
-use abi::kernel;
+use abi::{carrier, kernel};
 
 use crate::rules::{
     ACCOUNTS, ANSWERS, MANAGED, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key, add_reader_key,
@@ -113,6 +113,19 @@ impl Program for Identity {
             other => return Err(::program::kernel_unasked(&other)),
         };
         Ok(abi::encode(&kernel::identity::Reply::Account(account)))
+    }
+
+    fn read(ctx: &QueryCtx, read: carrier::Read) -> Result<carrier::Answer, Error> {
+        use carrier::identity::{Answer, Read};
+        let account = match read {
+            carrier::Read::Identity(Read::Account(key)) => of_key(ctx, &key)?,
+            carrier::Read::Identity(Read::OfProgram(program)) => OF_PROGRAM.get(ctx, &program)?,
+            carrier::Read::Identity(Read::OfForeign { link, account }) => {
+                OF_FOREIGN.get(ctx, &(link, account))?
+            }
+            other => return Err(::program::carrier_unasked(&other)),
+        };
+        Ok(carrier::Answer::Identity(Answer::Account(account)))
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

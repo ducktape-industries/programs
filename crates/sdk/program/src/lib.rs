@@ -42,8 +42,8 @@ pub use mock::{
 #[cfg(target_arch = "wasm32")]
 pub use program::exports;
 pub use program::{
-    Ask, Program, Reads, access, carried, carried_access, execute, hook, hooks, is_id, is_name,
-    kernel_answered, kernel_unasked, query, resource, slug,
+    Ask, Program, Reads, access, carried, carried_access, carrier_unasked, execute, hook, hooks,
+    is_id, is_name, kernel_answered, kernel_unasked, query, resource, slug,
 };
 pub use program_derive::{Ask, Described};
 pub use refuse::{

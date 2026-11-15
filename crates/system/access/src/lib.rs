@@ -8,7 +8,8 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
-use ::program::{AccountNumber, Need, Ownership, Party, ProgramId, Resource, Writers};
+use ::program::{Need, Ownership, Party, ProgramId, Resource, Writers};
+pub use abi::role::access::{Readable, Reader};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::Access;
 pub use reads::{OwnershipAnswer, OwnershipAsk};
@@ -92,18 +93,6 @@ pub enum Query {
     #[ask(Reply::Readers(PageResponse<ReadList>))]
     #[tool_query(description = "Every name that carries a read list, with its policy, a page at a time.", example = examples::readers)]
     Readers { page: PageRequest },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Reader {
-    Key(Vec<u8>),
-    Account(AccountNumber),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Readable {
-    pub account: Option<AccountNumber>,
-    pub unread: Vec<ProgramId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

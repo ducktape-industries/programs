@@ -1,7 +1,7 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, Resource};
-use abi::kernel;
+use abi::{carrier, kernel};
 
 use crate::reads::{readable, readers, set_readers};
 use crate::rules::{check, index, list, lists, migrate, moved, resource_of, set, writers_of};
@@ -63,6 +63,15 @@ impl Program for Access {
                 needs,
             }) => check(ctx, program, actor, needs),
             other => Err(::program::kernel_unasked(&other)),
+        }
+    }
+
+    fn read(ctx: &QueryCtx, read: carrier::Read) -> Result<carrier::Answer, Error> {
+        match read {
+            carrier::Read::Access(carrier::access::Read::Readable { reader }) => Ok(
+                carrier::Answer::Access(carrier::access::Answer::Readable(readable(ctx, &reader)?)),
+            ),
+            other => Err(::program::carrier_unasked(&other)),
         }
     }
 

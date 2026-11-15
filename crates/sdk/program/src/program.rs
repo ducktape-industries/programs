@@ -244,6 +244,13 @@ pub fn kernel_unasked(asked: &impl Debug) -> Error {
     )
 }
 
+pub fn carrier_unasked(asked: &impl Debug) -> Error {
+    Error::new(
+        code::UNSUPPORTED,
+        format!("this program answers no carrier entry {asked:?}"),
+    )
+}
+
 pub fn carried_access<M: Program>(ctx: &QueryCtx, act: &abi::carrier::Act) -> Result<(), Error> {
     ctx.respond(abi::encode(&M::carrier_access(ctx, act)?));
     Ok(())

@@ -140,3 +140,32 @@ fn only_crosspond_runs_a_foreign_account_and_it_holds_no_keys_or_name_of_its_own
     };
     assert_eq!(refused(&store, &itself, rename).code, code::WRONG_STATE);
 }
+
+#[test]
+fn a_node_reads_a_key_s_a_program_s_and_a_link_user_s_account_as_carrier_reads() {
+    use abi::carrier::{self, identity};
+    let store = memory();
+    let alice = create(&store, ALICE, "Alice");
+    let forge = account_of(&store, "forge");
+    let eddy = issue(&store, 1, 18, "eddy");
+    let read = |read| {
+        let env = Env {
+            roles: roles(),
+            ..env(Origin::Root, None, 100)
+        };
+        Identity::read(&store.query(env), carrier::Read::Identity(read)).unwrap()
+    };
+    let account = |number| carrier::Answer::Identity(identity::Answer::Account(number));
+    assert_eq!(
+        read(identity::Read::Account(ALICE.to_vec())),
+        account(Some(alice))
+    );
+    assert_eq!(read(identity::Read::Account(BOB.to_vec())), account(None));
+    assert_eq!(
+        read(identity::Read::OfProgram("forge".into())),
+        account(Some(forge))
+    );
+    let foreign = |link| identity::Read::OfForeign { link, account: 18 };
+    assert_eq!(read(foreign(1)), account(Some(eddy)));
+    assert_eq!(read(foreign(3)), account(None));
+}

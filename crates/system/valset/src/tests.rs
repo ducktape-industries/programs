@@ -999,3 +999,47 @@ fn another_roles_op_is_described_by_the_role_name() {
     };
     assert_eq!(title(other), "Vote · egress");
 }
+
+#[test]
+fn a_node_enrolls_and_reads_the_set_as_carrier_entries() {
+    use abi::carrier::{self, valset};
+    let store = founded();
+    let act = carrier::Act::Valset(valset::Act::Enroll {
+        address: Some("node-3".to_owned()),
+        halo: halo(3),
+        invite: Some(invite(1, 7)),
+    });
+    let node = || env(Origin::Signed(key(3)));
+    assert!(
+        Valset::carrier_access(&store.query(node()), &act)
+            .unwrap()
+            .is_empty()
+    );
+    store
+        .attempt(|| Valset::carrier(&store.exec(node()), act))
+        .unwrap();
+    assert_eq!(held(&store, 3), Some(membership(3, Role::Resident)));
+    let read =
+        |read| Valset::read(&store.query(env(Origin::Root)), carrier::Read::Valset(read)).unwrap();
+    let answer = carrier::Answer::Valset;
+    assert_eq!(
+        read(valset::Read::Members),
+        answer(valset::Answer::Members(vec![
+            member(1),
+            member(2),
+            member(3)
+        ]))
+    );
+    assert_eq!(
+        read(valset::Read::Validators),
+        answer(valset::Answer::Validators(vec![key(1), key(2)]))
+    );
+    assert_eq!(
+        read(valset::Read::QueryPolicy),
+        answer(valset::Answer::QueryPolicy(QueryPolicy::Signed))
+    );
+    assert_eq!(
+        read(valset::Read::HaloCleared),
+        answer(valset::Answer::HaloCleared(Vec::new()))
+    );
+}

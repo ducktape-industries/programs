@@ -1,8 +1,8 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, decoded};
-use abi::kernel;
+use ::program::{Error, ExecCtx, MessageId, Need, Outcome, Program, QueryCtx, decoded};
+use abi::{carrier, kernel};
 
 use crate::rules::{
     MEMBERS, account_of, execute, halo_cleared, init, memberships, motions, query_policy,
@@ -35,6 +35,45 @@ impl Program for Valset {
     /// motion stays gone from the pending set, so a vote never enacts it again.
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
         Ok(())
+    }
+
+    fn carrier(ctx: &ExecCtx, act: carrier::Act) -> Result<(), Error> {
+        match act {
+            carrier::Act::Valset(carrier::valset::Act::Enroll {
+                address,
+                halo,
+                invite,
+            }) => execute(
+                ctx,
+                Op::Enroll {
+                    address,
+                    halo,
+                    invite,
+                },
+            ),
+            other => Err(::program::carrier_unasked(&other)),
+        }
+    }
+
+    fn carrier_access(_ctx: &QueryCtx, act: &carrier::Act) -> Result<Vec<Need>, Error> {
+        match act {
+            carrier::Act::Valset(_) => Ok(Vec::new()),
+            other => Err(::program::carrier_unasked(other)),
+        }
+    }
+
+    fn read(ctx: &QueryCtx, read: carrier::Read) -> Result<carrier::Answer, Error> {
+        use carrier::valset::{Answer, Read};
+        let answer = match read {
+            carrier::Read::Valset(Read::Members) => {
+                Answer::Members(memberships(ctx)?.iter().map(Membership::member).collect())
+            }
+            carrier::Read::Valset(Read::Validators) => Answer::Validators(validators(ctx)?),
+            carrier::Read::Valset(Read::QueryPolicy) => Answer::QueryPolicy(query_policy(ctx)?),
+            carrier::Read::Valset(Read::HaloCleared) => Answer::HaloCleared(halo_cleared(ctx)?),
+            other => return Err(::program::carrier_unasked(&other)),
+        };
+        Ok(carrier::Answer::Valset(answer))
     }
 
     fn kernel_read(ctx: &QueryCtx, read: kernel::Read) -> Result<Vec<u8>, Error> {

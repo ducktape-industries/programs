@@ -17,6 +17,7 @@ use crate::rules::{
     relays as set_relays, repin, replied, send, send_for, take_header,
 };
 use crate::{LinkId, Op, PROGRAM, Query, Reply};
+use abi::carrier;
 
 pub struct Crosspond;
 
@@ -44,6 +45,23 @@ impl Program for Crosspond {
     #[cfg(feature = "program")]
     fn reply(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
         replied(ctx, id, outcome)
+    }
+
+    fn read(ctx: &QueryCtx, read: carrier::Read) -> Result<carrier::Answer, Error> {
+        use carrier::crosspond::{Answer, Read};
+        let answer = match read {
+            carrier::Read::Crosspond(Read::Link { link }) => Answer::Link(link_row(ctx, link)?),
+            carrier::Read::Crosspond(Read::To {
+                network,
+                after,
+                limit,
+            }) => {
+                let (links, next) = to(ctx, network, after, limit)?;
+                Answer::Linked { links, next }
+            }
+            other => return Err(::program::carrier_unasked(&other)),
+        };
+        Ok(carrier::Answer::Crosspond(answer))
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

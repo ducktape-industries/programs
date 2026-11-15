@@ -318,3 +318,36 @@ fn to_pages_the_links_to_one_network() {
     assert_eq!(rest, vec![LINK + 2]);
     assert_eq!(to(&chain, ELSEWHERE, None).0, vec![LINK + 1]);
 }
+
+#[test]
+fn a_node_reads_a_link_and_the_links_to_a_network_as_carrier_reads() {
+    use abi::carrier::{self, crosspond};
+    let chain = chain();
+    open(&chain, &[1]);
+    let read = |read| {
+        let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+        Crosspond::read(&ctx, carrier::Read::Crosspond(read)).unwrap()
+    };
+    let answer = carrier::Answer::Crosspond;
+    assert_eq!(
+        read(crosspond::Read::Link { link: LINK }),
+        answer(crosspond::Answer::Link(link_of(&chain, LINK)))
+    );
+    assert!(link_of(&chain, LINK).is_some());
+    assert_eq!(
+        read(crosspond::Read::Link { link: LINK + 1 }),
+        answer(crosspond::Answer::Link(None))
+    );
+    let to = crosspond::Read::To {
+        network: THERE,
+        after: None,
+        limit: None,
+    };
+    assert_eq!(
+        read(to),
+        answer(crosspond::Answer::Linked {
+            links: vec![LINK],
+            next: None
+        })
+    );
+}

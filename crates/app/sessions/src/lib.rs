@@ -5,7 +5,8 @@ mod rules;
 mod tests;
 mod tools;
 
-use ::program::{Error, ExecCtx, Program, QueryCtx};
+use ::program::{Error, ExecCtx, Need, Program, QueryCtx, carrier_unasked};
+use abi::carrier;
 use abi::session::{Op, Query, Reply};
 
 pub use rules::{BARRED, COMMITS, LOG_KIND, PROGRAM, SESSIONS};
@@ -44,6 +45,51 @@ impl Program for Sessions {
                 input,
             } => rules::unsigned(ctx, session, commit, position, input),
         }
+    }
+
+    fn carrier(ctx: &ExecCtx, act: carrier::Act) -> Result<(), Error> {
+        use carrier::sessions::Act;
+        let op = match act {
+            carrier::Act::Sessions(Act::Claim(session)) => Op::Claim(session),
+            carrier::Act::Sessions(Act::Commit(log)) => Op::Commit(log),
+            carrier::Act::Sessions(Act::Release(session)) => Op::Release(session),
+            carrier::Act::Sessions(Act::Settle {
+                session,
+                commit,
+                position,
+                state,
+            }) => Op::Settle {
+                session,
+                commit,
+                position,
+                state,
+            },
+            other => return Err(carrier_unasked(&other)),
+        };
+        Self::execute(ctx, op)
+    }
+
+    fn carrier_access(_ctx: &QueryCtx, act: &carrier::Act) -> Result<Vec<Need>, Error> {
+        match act {
+            carrier::Act::Sessions(_) => Ok(Vec::new()),
+            other => Err(carrier_unasked(other)),
+        }
+    }
+
+    fn read(ctx: &QueryCtx, read: carrier::Read) -> Result<carrier::Answer, Error> {
+        use carrier::sessions::{Answer, Read};
+        let answer = match read {
+            carrier::Read::Sessions(Read::Commits {
+                session,
+                after,
+                limit,
+            }) => Answer::Commits(rules::commits(ctx, &session, after, limit)?),
+            carrier::Read::Sessions(Read::Sessions { after, limit }) => {
+                Answer::Sessions(rules::sessions(ctx, after.as_ref(), limit)?)
+            }
+            other => return Err(carrier_unasked(&other)),
+        };
+        Ok(carrier::Answer::Sessions(answer))
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
