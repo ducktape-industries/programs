@@ -1225,13 +1225,13 @@ impl Agents {
     fn settle_title(&mut self, cx: &mut Context<Self>) {
         let roster = self.roster.ready();
         let title = match self.screen {
-            Screen::List => "Agents".to_owned(),
+            Screen::List => String::new(),
             Screen::Create if self.draft.again => format!("Edit {}", self.draft.name.text()),
             Screen::Create => "Create an agent".to_owned(),
             Screen::Routes => "Routes".to_owned(),
             Screen::SetRoute => "Set a route".to_owned(),
-            Screen::Stats => "Agents · Stats".to_owned(),
-            Screen::Budget => "Agents · Model budget".to_owned(),
+            Screen::Stats => "Stats".to_owned(),
+            Screen::Budget => "Model budget".to_owned(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
             Screen::Thread(id) | Screen::Usage(id) => match self.transcript.ready() {
                 Some(Some(shown)) => format!(

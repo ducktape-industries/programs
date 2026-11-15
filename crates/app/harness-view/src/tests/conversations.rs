@@ -310,3 +310,12 @@ fn an_agent_shows_its_open_conversations_and_its_closed_ones_a_page_at_a_time() 
     });
     assert_eq!(whole.count(), 0, "the agent page reads no whole history");
 }
+
+#[test]
+fn the_list_titles_nothing_past_the_views_own_name() {
+    let (cx, _) = seated(Net::default(), EDDY);
+    assert_eq!(
+        cx.host().requests::<HostTitle>().last().map(String::as_str),
+        Some("")
+    );
+}

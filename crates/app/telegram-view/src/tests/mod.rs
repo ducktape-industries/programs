@@ -74,6 +74,29 @@ fn a_connection_refusal_is_explained() {
 }
 
 #[test]
+fn a_first_connection_waits_for_the_connect_press() {
+    let mut cx = view::testing::TestAppContext::new();
+    cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
+    cx.host().handle::<ChainStatus>(|_| {
+        Ok(view::methods::NodeStatus {
+            time: 1_800_000_000_000,
+            ..Default::default()
+        })
+    });
+    cx.host()
+        .refuse::<SocketConnect>("needs_gesture", "needs a press or key");
+    cx.open::<Telegram>();
+    server::seat(&mut cx, "a key");
+    assert!(cx.has_text(words::PRESS_CONNECT), "{:?}", cx.texts());
+    let refusal_shown = cx.texts().iter().any(|text| text.contains("needs a press"));
+    assert!(!refusal_shown, "{:?}", cx.texts());
+    let asked = cx.host().requests::<SocketConnect>().len();
+    cx.simulate_click("connect");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<SocketConnect>().len(), asked + 1);
+}
+
+#[test]
 fn the_obfuscated_dh_exchange_establishes_the_servers_key() {
     let mut cx = server::Server::context();
     let mut server = server::Server::default();

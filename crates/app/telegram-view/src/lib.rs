@@ -454,6 +454,7 @@ impl Telegram {
                     }
                     Ok(SocketItem::Text(_)) => view.disconnected(words::TEXT_FRAME.into(), cx),
                     Ok(SocketItem::Closed { reason, .. }) => view.disconnected(reason, cx),
+                    Err(error) if error.code == "needs_gesture" => view.waits_for_connect_press(cx),
                     Err(error) => {
                         view.failed = Some(design::sentence(&error));
                         view.live.connection = None;
@@ -529,6 +530,16 @@ impl Telegram {
             }
             transport::Failure::Invalid(why) => self.disconnected(why, cx),
         }
+    }
+
+    fn waits_for_connect_press(&mut self, cx: &mut Context<Self>) {
+        self.failed = None;
+        self.live.connection = None;
+        self.live.ready = false;
+        self.live.subscription = None;
+        self.live.ticks = None;
+        self.status = words::PRESS_CONNECT.into();
+        cx.notify();
     }
 
     fn disconnected(&mut self, why: String, cx: &mut Context<Self>) {

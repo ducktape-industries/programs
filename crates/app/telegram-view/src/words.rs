@@ -27,6 +27,7 @@ pub(crate) const READ_REFUSED: &str =
     "Telegram didn't mark that chat as read. Open it again to retry.";
 
 pub(crate) const CONNECT: &str = "Connect";
+pub(crate) const PRESS_CONNECT: &str = "Telegram connects when you press Connect.";
 pub(crate) const HOME_KEY_LOST: &str =
     "Telegram no longer knows this device's home key. Sign in again.";
 pub(crate) const DC_KEY_LOST: &str =
