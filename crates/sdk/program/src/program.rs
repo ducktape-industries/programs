@@ -105,6 +105,14 @@ pub trait Program {
         ))
     }
 
+    fn kernel(_ctx: &ExecCtx, ask: abi::kernel::Ask) -> Result<(), Error> {
+        Err(kernel_unasked(&ask))
+    }
+
+    fn kernel_read(_ctx: &QueryCtx, read: abi::kernel::Read) -> Result<Vec<u8>, Error> {
+        Err(kernel_unasked(&read))
+    }
+
     fn answer(ctx: &QueryCtx, query: Self::Query) -> Result<Vec<u8>, Error> {
         Ok(abi::encode(&Self::query(ctx, query)?))
     }
@@ -224,6 +232,18 @@ pub fn carried<M: Program>(ctx: &QueryCtx, read: abi::carrier::Read) -> Result<(
     Ok(())
 }
 
+pub fn kernel_answered<M: Program>(ctx: &QueryCtx, read: abi::kernel::Read) -> Result<(), Error> {
+    ctx.respond(M::kernel_read(ctx, read)?);
+    Ok(())
+}
+
+pub fn kernel_unasked(asked: &impl Debug) -> Error {
+    Error::new(
+        code::UNSUPPORTED,
+        format!("this program answers no kernel ask {asked:?}"),
+    )
+}
+
 pub fn carried_access<M: Program>(ctx: &QueryCtx, act: &abi::carrier::Act) -> Result<(), Error> {
     ctx.respond(abi::encode(&M::carrier_access(ctx, act)?));
     Ok(())
@@ -236,7 +256,10 @@ pub fn carried_access<M: Program>(ctx: &QueryCtx, act: &abi::carrier::Act) -> Re
 pub mod exports {
     use abi::{Invocation, ProgramCall, ProgramReply, Refusal, reason};
 
-    use super::{Program, access, carried, carried_access, execute, hook, hooks, query, resource};
+    use super::{
+        Program, access, carried, carried_access, execute, hook, hooks, kernel_answered, query,
+        resource,
+    };
     use crate::{ExecCtx, QueryCtx};
 
     pub fn alloc(len: u32) -> u32 {
@@ -270,6 +293,8 @@ pub mod exports {
             ProgramCall::Carrier(act) => M::carrier(&ExecCtx::new(env), act),
             ProgramCall::Read(read) => carried::<M>(&QueryCtx::new(env), read),
             ProgramCall::CarrierAccess(act) => carried_access::<M>(&QueryCtx::new(env), &act),
+            ProgramCall::Kernel(ask) => M::kernel(&ExecCtx::new(env), ask),
+            ProgramCall::KernelRead(read) => kernel_answered::<M>(&QueryCtx::new(env), read),
             ProgramCall::Resume { .. } => Err(crate::Error::new(
                 crate::code::UNSUPPORTED,
                 "this program awaits nothing",

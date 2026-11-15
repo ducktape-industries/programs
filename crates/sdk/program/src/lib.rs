@@ -43,7 +43,7 @@ pub use mock::{
 pub use program::exports;
 pub use program::{
     Ask, Program, Reads, access, carried, carried_access, execute, hook, hooks, is_id, is_name,
-    query, resource, slug,
+    kernel_answered, kernel_unasked, query, resource, slug,
 };
 pub use program_derive::{Ask, Described};
 pub use refuse::{

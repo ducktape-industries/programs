@@ -2,6 +2,7 @@
 
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
+use abi::kernel;
 
 use crate::rules::{close, migrate, owed, park, resolve, ticket};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -37,6 +38,30 @@ impl Program for Awaits {
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
         crate::rules::renamed(ctx, from, to)
+    }
+
+    fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
+        match ask {
+            kernel::Ask::Awaits(kernel::awaits::Ask::Park {
+                frame,
+                program,
+                calls,
+            }) => park(ctx, frame, program, calls),
+            kernel::Ask::Awaits(kernel::awaits::Ask::Resolve { ticket, answer }) => {
+                resolve(ctx, ticket, answer)
+            }
+            kernel::Ask::Awaits(kernel::awaits::Ask::Close { frame }) => close(ctx, frame),
+            other => Err(::program::kernel_unasked(&other)),
+        }
+    }
+
+    fn kernel_read(ctx: &QueryCtx, read: kernel::Read) -> Result<Vec<u8>, Error> {
+        match read {
+            kernel::Read::Awaits(kernel::awaits::Read::Ticket { ticket: number }) => Ok(
+                abi::encode(&kernel::awaits::Reply::Ticket(ticket(ctx, number)?)),
+            ),
+            other => Err(::program::kernel_unasked(&other)),
+        }
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

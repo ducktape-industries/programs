@@ -2,6 +2,7 @@
 
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, decoded};
+use abi::kernel;
 
 use crate::rules::{
     MEMBERS, account_of, execute, halo_cleared, init, memberships, motions, query_policy,
@@ -34,6 +35,21 @@ impl Program for Valset {
     /// motion stays gone from the pending set, so a vote never enacts it again.
     fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
         Ok(())
+    }
+
+    fn kernel_read(ctx: &QueryCtx, read: kernel::Read) -> Result<Vec<u8>, Error> {
+        let reply = match read {
+            kernel::Read::Validators(kernel::validators::Read::Validators) => {
+                kernel::validators::Reply::Validators(validators(ctx)?)
+            }
+            kernel::Read::Validators(kernel::validators::Read::Members) => {
+                kernel::validators::Reply::Members(
+                    memberships(ctx)?.iter().map(Membership::member).collect(),
+                )
+            }
+            other => return Err(::program::kernel_unasked(&other)),
+        };
+        Ok(abi::encode(&reply))
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

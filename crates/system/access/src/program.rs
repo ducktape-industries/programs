@@ -1,6 +1,7 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, Resource};
+use abi::kernel;
 
 use crate::reads::{readable, readers, set_readers};
 use crate::rules::{check, index, list, lists, migrate, moved, resource_of, set, writers_of};
@@ -52,6 +53,17 @@ impl Program for Access {
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
         crate::rules::renamed(ctx, from, to)?;
         crate::reads::renamed(ctx, from, to)
+    }
+
+    fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
+        match ask {
+            kernel::Ask::Access(kernel::access::Ask::Check {
+                program,
+                actor,
+                needs,
+            }) => check(ctx, program, actor, needs),
+            other => Err(::program::kernel_unasked(&other)),
+        }
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

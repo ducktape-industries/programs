@@ -3,6 +3,7 @@
 use ::program::schema::{Return, returns};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
+use abi::kernel;
 
 use crate::rules::{self, create, edit, relink, retire, set_default, switch, transfer};
 use crate::{GroupId, Op, PROGRAM, PolicyId, Query, Reply};
@@ -68,6 +69,15 @@ impl Program for Ownership {
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
         crate::rules::renamed(ctx, from, to)
+    }
+
+    fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
+        match ask {
+            kernel::Ask::Ownership(kernel::ownership::Ask::Guard(guard)) => {
+                rules::guard(ctx, guard)
+            }
+            other => Err(::program::kernel_unasked(&other)),
+        }
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

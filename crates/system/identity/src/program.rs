@@ -3,6 +3,7 @@
 use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
+use abi::kernel;
 
 use crate::rules::{
     ACCOUNTS, ANSWERS, MANAGED, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key, add_reader_key,
@@ -86,6 +87,32 @@ impl Program for Identity {
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
         crate::rules::renamed(ctx, from, to)
+    }
+
+    fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
+        match ask {
+            kernel::Ask::Identity(kernel::identity::Ask::RegisterProgram { program }) => {
+                register_program(ctx, program)
+            }
+            kernel::Ask::Identity(kernel::identity::Ask::RenameProgram { from, to }) => {
+                rename_program(ctx, from, to)
+            }
+            other => Err(::program::kernel_unasked(&other)),
+        }
+    }
+
+    fn kernel_read(ctx: &QueryCtx, read: kernel::Read) -> Result<Vec<u8>, Error> {
+        let account = match read {
+            kernel::Read::Identity(kernel::identity::Read::Account(key)) => of_key(ctx, &key)?,
+            kernel::Read::Identity(kernel::identity::Read::OfProgram(program)) => {
+                OF_PROGRAM.get(ctx, &program)?
+            }
+            kernel::Read::Identity(kernel::identity::Read::Runs { program, account }) => {
+                runs(ctx, &program, account)?
+            }
+            other => return Err(::program::kernel_unasked(&other)),
+        };
+        Ok(abi::encode(&kernel::identity::Reply::Account(account)))
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

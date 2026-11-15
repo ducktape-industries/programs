@@ -3,6 +3,7 @@
 
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx, decoded};
+use abi::kernel;
 
 use crate::readers::Shown;
 use crate::rules::{
@@ -46,6 +47,30 @@ impl Program for Programs {
             Op::Fold => Ok(()),
             Op::OwnNamespace { namespace, holder } => own_namespace(ctx, namespace, holder),
         }
+    }
+
+    fn kernel_read(ctx: &QueryCtx, read: kernel::Read) -> Result<Vec<u8>, Error> {
+        let kernel::Read::Programs(read) = read else {
+            return Err(::program::kernel_unasked(&read));
+        };
+        let reply = match read {
+            kernel::programs::Read::At(height) => {
+                let shown = Shown::to(ctx)?;
+                kernel::programs::Reply::Programs(
+                    shown.only(at(ctx, height)?, |entry| &entry.program),
+                )
+            }
+            kernel::programs::Read::Roles => {
+                kernel::programs::Reply::Roles(roles_at(ctx, ctx.env().height)?)
+            }
+            kernel::programs::Read::Hooks(height) => {
+                kernel::programs::Reply::Hooks(hooks_at(ctx, height)?)
+            }
+            kernel::programs::Read::Renames(height) => {
+                kernel::programs::Reply::Renames(renames_at(ctx, height)?)
+            }
+        };
+        Ok(abi::encode(&reply))
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

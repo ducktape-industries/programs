@@ -3,6 +3,7 @@
 use ::program::schema::{Return, returns};
 use ::program::tools::Tools;
 use ::program::{EntryId, Error, ExecCtx, Program, QueryCtx};
+use abi::kernel;
 
 use crate::rules::{cancel, due, entry, index, migrate, ran, renamed, schedule};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -44,6 +45,33 @@ impl Program for Scheduler {
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
         renamed(ctx, from, to)
+    }
+
+    fn kernel(ctx: &ExecCtx, ask: kernel::Ask) -> Result<(), Error> {
+        match ask {
+            kernel::Ask::Scheduler(kernel::scheduler::Ask::Ran { entry: id, receipt }) => {
+                ran(ctx, id, receipt)
+            }
+            other => Err(::program::kernel_unasked(&other)),
+        }
+    }
+
+    fn kernel_read(ctx: &QueryCtx, read: kernel::Read) -> Result<Vec<u8>, Error> {
+        let reply = match read {
+            kernel::Read::Scheduler(kernel::scheduler::Read::Due {
+                height,
+                after,
+                limit,
+            }) => match due(ctx, height, after, limit)? {
+                Reply::Due { entries, next } => kernel::scheduler::Reply::Due { entries, next },
+                Reply::Entry(entry) => kernel::scheduler::Reply::Entry(entry),
+            },
+            kernel::Read::Scheduler(kernel::scheduler::Read::Entry { id }) => {
+                kernel::scheduler::Reply::Entry(entry(ctx, id)?)
+            }
+            other => return Err(::program::kernel_unasked(&other)),
+        };
+        Ok(abi::encode(&reply))
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

@@ -251,8 +251,8 @@ pub mod exports {
 
     use super::{Awaiting, Step, Suspended, resume, start};
     use crate::{
-        Error, ExecCtx, QueryCtx, access, carried, carried_access, code, hook, hooks, query,
-        resource,
+        Error, ExecCtx, QueryCtx, access, carried, carried_access, code, hook, hooks,
+        kernel_answered, query, resource,
     };
 
     #[link(wasm_import_module = "ducktape")]
@@ -295,6 +295,8 @@ pub mod exports {
             ProgramCall::Carrier(act) => A::carrier(&ExecCtx::new(env), act),
             ProgramCall::Read(read) => carried::<A>(&QueryCtx::new(env), read),
             ProgramCall::CarrierAccess(act) => carried_access::<A>(&QueryCtx::new(env), &act),
+            ProgramCall::Kernel(ask) => A::kernel(&ExecCtx::new(env), ask),
+            ProgramCall::KernelRead(read) => kernel_answered::<A>(&QueryCtx::new(env), read),
         };
         reply.map_err(crate::kernel::refusal_from)
     }
