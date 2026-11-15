@@ -117,27 +117,7 @@ pub fn block(key: &str, block: &Block, theme: &Theme, on_link: &OnLink) -> AnyEl
             heading.into_any_element()
         }
         Block::Paragraph(text) => rich(key.to_owned(), text, theme, on_link),
-        Block::Item(marker, body) => div()
-            .id(id(format!("{key}-li")))
-            .flex()
-            .gap_2()
-            .child(
-                div()
-                    .id(id(format!("{key}-marker")))
-                    .min_w(LIST_MARKER_W)
-                    .role(Role::ListMarker)
-                    .text_color(theme.muted)
-                    .font_family(design::fonts::FAMILY_MONO)
-                    .text_size(design::text::SECONDARY)
-                    .child(marker.clone()),
-            )
-            .child(
-                column(key, body, theme, on_link)
-                    .gap_1()
-                    .flex_1()
-                    .min_w(px(0.)),
-            )
-            .into_any_element(),
+        Block::Item(marker, body) => item(key, marker, body, theme, on_link),
         Block::Code(lang, text) => code(key, lang, text, theme),
         Block::Quote(body) => div()
             .id(id(format!("{key}-quote")))
@@ -150,6 +130,58 @@ pub fn block(key: &str, block: &Block, theme: &Theme, on_link: &OnLink) -> AnyEl
         Block::Rule => div().h(px(1.)).bg(theme.border).into_any_element(),
         Block::Table(rows) => table(key, rows, theme, on_link),
     }
+}
+
+fn item(key: &str, marker: &str, body: &[Block], theme: &Theme, on_link: &OnLink) -> AnyElement {
+    let is_item = |block: &Block| matches!(block, Block::Item(..));
+    let said_until = body.iter().position(is_item).unwrap_or(body.len());
+    let (said, under) = body.split_at(said_until);
+    let line = div()
+        .id(id(format!("{key}-li")))
+        .flex()
+        .gap_2()
+        .child(
+            div()
+                .id(id(format!("{key}-marker")))
+                .min_w(LIST_MARKER_W)
+                .role(Role::ListMarker)
+                .text_color(theme.muted)
+                .font_family(design::fonts::FAMILY_MONO)
+                .text_size(design::text::SECONDARY)
+                .child(marker.to_owned()),
+        )
+        .child(
+            column(key, said, theme, on_link)
+                .gap_1()
+                .flex_1()
+                .min_w(px(0.)),
+        );
+    if under.is_empty() {
+        return line.into_any_element();
+    }
+    let under = under.iter().enumerate().map(|(at, each)| {
+        let under_key = format!("{key}-under-{at}");
+        let drawn = block(&format!("{under_key}-block"), each, theme, on_link);
+        match is_item(each) {
+            true => div()
+                .id(id(under_key))
+                .pl(crate::NESTED_LIST_STEP)
+                .child(drawn),
+            false => div()
+                .id(id(under_key))
+                .flex()
+                .gap_2()
+                .child(div().min_w(LIST_MARKER_W).flex_none())
+                .child(div().flex_1().min_w(px(0.)).child(drawn)),
+        }
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(line)
+        .children(under)
+        .into_any_element()
 }
 
 // A fenced block: a bordered panel on `surface`, one line per line in the
@@ -284,6 +316,41 @@ mod view_tests {
             doc.read(|doc| doc.pressed.clone()),
             ["duck://net-1/forge/rfcs", "../a.md", "https://x.example"]
         );
+    }
+
+    #[derive(Default, serde::Serialize, serde::Deserialize)]
+    struct Nested;
+
+    impl View for Nested {
+        const NAME: &'static str = "Nested";
+    }
+
+    impl Render for Nested {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = *cx.global::<view::Theme>();
+            let on_link: crate::OnLink = std::rc::Rc::new(|_, _, _| {});
+            super::render("nested", "- a\n  - b\n\n  more about a", &theme, &on_link)
+        }
+    }
+
+    #[test]
+    fn a_nested_item_steps_in_and_a_block_after_it_keeps_its_items_text_inset() {
+        let mut cx = TestAppContext::new();
+        cx.open::<Nested>();
+        cx.run_until_parked();
+        assert!(cx.has_text("more about a"), "{:?}", cx.texts());
+        let mut stepped = view::div().pl(crate::NESTED_LIST_STEP);
+        assert_eq!(
+            cx.style("nested-0-under-0").padding.left,
+            stepped.style().padding.left
+        );
+        let after = cx.node("nested-0-under-1");
+        assert_eq!(
+            after.children().len(),
+            2,
+            "a marker-wide gutter, then the block"
+        );
+        assert_eq!(cx.style("nested-0-under-1").padding.left, None);
     }
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]

@@ -151,7 +151,10 @@ fn item(
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    div()
+    let is_item = |block: &Block| matches!(block, Block::Item(..));
+    let said_until = body.iter().position(is_item).unwrap_or(body.len());
+    let (said, under) = body.split_at(said_until);
+    let line = div()
         .id(id(format!("{key}-li")))
         .flex()
         .gap(design::space::SM)
@@ -167,10 +170,42 @@ fn item(
                 .child(marker.to_owned()),
         )
         .child(
-            column(key, body, voice, on_link, ladder, theme)
+            column(key, said, voice, on_link, ladder, theme)
                 .flex_1()
                 .min_w(px(0.)),
-        )
+        );
+    if under.is_empty() {
+        return line.into_any_element();
+    }
+    let under = under.iter().enumerate().map(|(at, each)| {
+        let under_key = format!("{key}-under-{at}");
+        let drawn = block_element(
+            &format!("{under_key}-block"),
+            each,
+            voice,
+            on_link,
+            ladder,
+            theme,
+        );
+        match is_item(each) {
+            true => div()
+                .id(id(under_key))
+                .pl(crate::NESTED_LIST_STEP)
+                .child(drawn),
+            false => div()
+                .id(id(under_key))
+                .flex()
+                .gap(design::space::SM)
+                .child(div().min_w(MARKER_W).flex_none())
+                .child(div().flex_1().min_w(px(0.)).child(drawn)),
+        }
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::MD)
+        .child(line)
+        .children(under)
         .into_any_element()
 }
 

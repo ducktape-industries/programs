@@ -899,8 +899,7 @@ fn nested(key: &str, index: usize, depth: usize, drawn: AnyElement) -> AnyElemen
     div()
         .id(format!("{key}-block-{index}-nested"))
         .flex()
-        .gap_2()
-        .children((0..depth).map(|_| div().w(LIST_MARKER).flex_none()))
+        .children((0..depth).map(|_| div().w(markdown::NESTED_LIST_STEP).flex_none()))
         .child(div().flex_1().min_w(px(0.)).child(drawn))
         .into_any_element()
 }

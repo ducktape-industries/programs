@@ -78,6 +78,8 @@ impl Text {
     }
 }
 
+pub const NESTED_LIST_STEP: view::Rems = design::space::LG;
+
 // What a pressed link does, given its raw destination.
 pub type OnLink = Rc<dyn Fn(&String, &mut Window, &mut App)>;
 
