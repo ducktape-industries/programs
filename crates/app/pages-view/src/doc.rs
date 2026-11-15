@@ -857,6 +857,29 @@ impl Doc {
         landing.or_else(|| self.rows.first().map(|row| row.id))
     }
 
+    pub(crate) fn span(&self, from: u64, to: u64) -> Vec<u64> {
+        for down in [true, false] {
+            let mut ids = vec![from];
+            let mut at = from;
+            while at != to {
+                let next = match down {
+                    true => self.below(at),
+                    false => self.above(at),
+                };
+                let Some(next) = next else { break };
+                ids.push(next);
+                at = next;
+            }
+            if at == to {
+                if !down {
+                    ids.reverse();
+                }
+                return ids;
+            }
+        }
+        vec![to]
+    }
+
     pub(crate) fn shift(&mut self, ids: &[u64], down: bool) -> bool {
         let mut order: Vec<(Vec<usize>, u64)> = ids
             .iter()
@@ -1339,6 +1362,15 @@ mod tests {
         assert!(page.shift(&picked, false));
         assert_eq!(texts(&page), ["two", "three", "one", "four"]);
         assert!(!page.shift(&picked, false));
+    }
+
+    #[test]
+    fn a_span_dragged_upward_lists_and_copies_its_blocks_in_page_order() {
+        let page = doc("one\n\ntwo\n\nthree\n");
+        let ids: Vec<u64> = page.rows.iter().map(|row| row.id).collect();
+        assert_eq!(page.span(ids[2], ids[0]), ids);
+        assert_eq!(page.span(ids[0], ids[2]), ids);
+        assert_eq!(page.copy(&page.span(ids[2], ids[0])), "one\n\ntwo\n\nthree");
     }
 
     #[test]

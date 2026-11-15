@@ -1,5 +1,5 @@
 //! Pages under a pointer: the pages down the side (a search, Shared and Mine, each under its
-//! folder), the open page with its state and actions, and beside it its history or markdown.
+//! folder), the open page with its state and actions, and beside it its history.
 //! Blocks `blocks.rs`, history `history.rs`, a block's discussion `talk.rs`, phone `phone.rs`.
 use view::design::{self, space};
 use view::prelude::*;
@@ -15,6 +15,19 @@ pub(crate) mod talk;
 
 const NAV_W: f32 = 240.;
 const SIDE_W: f32 = 340.;
+
+pub(crate) fn pane_width(view: &Pages) -> f32 {
+    let narrow = view.width < NAV_W + 560.;
+    let nav = match !narrow | view.doc.is_none() {
+        true => NAV_W,
+        false => 0.,
+    };
+    let side = match view.side {
+        Side::None => 0.,
+        _ => SIDE_W,
+    };
+    view.width - nav - side
+}
 
 pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
     let k = &Kit {
@@ -219,9 +232,10 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         Saving::Refused(why) => why.clone(),
     };
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
-    let source =
-        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Markdown, cx));
-    let sub = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.sub_page(cx));
+    let wide = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.wide = !view.wide;
+        cx.notify();
+    });
     let copy = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         if let Some(doc) = &view.doc {
             cx.host()
@@ -231,14 +245,6 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     design::page_header("pages-head", title, &k.ladder, &theme)
         .state(design::quiet(state, &theme))
         .action(action(
-            "pages-sub-page",
-            "file-plus",
-            words::SUB_PAGE,
-            false,
-            sub,
-            k,
-        ))
-        .action(action(
             "pages-copy",
             "copy",
             words::COPY_MARKDOWN,
@@ -247,19 +253,19 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             k,
         ))
         .action(action(
+            "pages-wide",
+            "maximize",
+            words::WIDE,
+            view.wide,
+            wide,
+            k,
+        ))
+        .action(action(
             "pages-history",
             "history",
             words::HISTORY,
             view.side == Side::History,
             history,
-            k,
-        ))
-        .action(action(
-            "pages-markdown",
-            "code",
-            words::MARKDOWN,
-            view.side == Side::Markdown,
-            source,
             k,
         ))
         .into_any_element()
@@ -314,7 +320,7 @@ fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
 
 fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let theme = k.theme;
-    let doc = view.doc.as_ref()?;
+    view.doc.as_ref()?;
     let aside = div()
         .id("pages-side")
         .flex_none()
@@ -327,27 +333,5 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     match view.side {
         Side::None => None,
         Side::History => Some(aside.child(history::panel(view, cx, k)).into_any_element()),
-        Side::Markdown => Some(
-            aside
-                .child(div().px(space::BLOCK).py(space::MD).child(design::eyebrow(
-                    words::MARKDOWN.to_owned(),
-                    &k.ladder,
-                    &theme,
-                )))
-                .child(
-                    div()
-                        .id("pages-source")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .px(space::BLOCK)
-                        .pb(space::BLOCK)
-                        .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::MONO)
-                        .whitespace_normal()
-                        .child(doc.markdown()),
-                )
-                .into_any_element(),
-        ),
     }
 }

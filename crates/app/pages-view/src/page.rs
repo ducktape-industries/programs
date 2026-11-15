@@ -31,7 +31,10 @@ impl Pages {
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.head(head.height, cx),
+            Ok(head) => {
+                view.comment_head(head.height, cx);
+                view.head(head.height, cx)
+            }
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
@@ -176,14 +179,6 @@ impl Pages {
 
     pub(crate) fn new_page(&mut self, place: Place, cx: &mut Context<Self>) {
         self.make(place, None, None, cx);
-    }
-
-    pub(crate) fn sub_page(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        let Some(last) = self.focus.or_else(|| doc.rows.last().map(|row| row.id)) else {
-            return;
-        };
-        self.sub_page_from(last, cx);
     }
 
     pub(crate) fn sub_page_from(&mut self, after: u64, cx: &mut Context<Self>) {

@@ -1,37 +1,63 @@
-//! A block's discussion, floating at the pin of the block it is on (in a sheet on a phone): its
-//! notes in order with their mentions drawn, a note still landing, the field to add one with the
-//! shared @ picker, and Resolve.
+//! A block's discussion, in the margin beside its block where the pane has room for the rail and
+//! under it otherwise: its notes in order with their mentions drawn, a note still landing, the
+//! field to add one with the shared @ picker, and Resolve.
 use mention_view::MentionChoice;
 use pages::{BlockId, Marked, Style};
 use view::design::{self, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Textarea};
+use view::{Div, FontWeight, MouseDownEvent, Stateful, Textarea};
 
 use crate::{Cx, Kit, Pages, words};
 
 pub(crate) const DRAFT: &str = "pages-comment-draft";
 
-pub(crate) fn popover(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> AnyElement {
-    deferred(
-        div()
-            .id("pages-talk")
-            .absolute()
-            .top_full()
-            .right_0()
-            .mt(space::XS)
-            .w(rem(320.))
-            .max_h(rem(440.))
-            .flex()
-            .flex_col()
-            .bg(k.theme.surface_raised)
-            .border_1()
-            .border_color(k.theme.border)
-            .rounded_md()
-            .shadow_md()
-            .occlude()
-            .child(discussion(view, block, cx, k)),
-    )
-    .into_any_element()
+pub(crate) const RAIL: f32 = 320.;
+pub(crate) const GUTTER: f32 = 12.;
+const TALL: f64 = 440.;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    Beside,
+    Inline,
+}
+
+pub(crate) fn placement(view: &Pages, k: &Kit) -> Place {
+    let margins = super::pane_width(view) - super::blocks::column_w(view);
+    match !k.ladder.touch & (margins >= 2. * (RAIL + 2. * GUTTER)) {
+        true => Place::Beside,
+        false => Place::Inline,
+    }
+}
+
+pub(crate) fn beside(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> AnyElement {
+    card(view, block, cx, k)
+        .absolute()
+        .top_0()
+        .left_full()
+        .ml(px(GUTTER))
+        .w(px(RAIL))
+        .into_any_element()
+}
+
+pub(crate) fn inline(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> AnyElement {
+    card(view, block, cx, k).w_full().into_any_element()
+}
+
+fn card(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Stateful<Div> {
+    let away = cx.listener(|view: &mut Pages, _: &MouseDownEvent, _, cx| view.pressed_away(cx));
+    div()
+        .id("pages-talk")
+        .max_h(rem(TALL))
+        .flex()
+        .flex_col()
+        .bg(k.theme.surface_raised)
+        .border_1()
+        .border_color(k.theme.border)
+        .rounded_md()
+        .shadow_md()
+        .occlude()
+        .on_mouse_down_out(away)
+        .child(discussion(view, block, cx, k))
 }
 
 pub(crate) fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
@@ -107,6 +133,26 @@ pub(crate) fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
             .opacity(0.6)
             .child(design::quiet(words::SENDING, &theme))
     });
+    let folded = (notes.len() > 3) & !view.talk.unfolded;
+    let unfold = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.talk.unfolded = true;
+        cx.notify();
+    });
+    let hidden = notes.len().saturating_sub(2);
+    let shown: Vec<&pages::Note> = match folded {
+        true => notes.iter().take(1).chain(notes.last()).collect(),
+        false => notes.iter().collect(),
+    };
+    let more = folded.then(|| {
+        div()
+            .id("pages-talk-more")
+            .role(Role::Button)
+            .focusable()
+            .aria_label(words::more(hidden))
+            .cursor_pointer()
+            .on_click(unfold)
+            .child(design::quiet(words::more(hidden), &theme))
+    });
     let list = div()
         .id("pages-talk-list")
         .flex_1()
@@ -118,9 +164,11 @@ pub(crate) fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
         .gap(space::MD)
         .when(resolved, |list| list.opacity(0.6))
         .children(
-            notes
-                .iter()
-                .map(|note| said(view, note.by, &note.text, &note.marks, k)),
+            (shown.iter().take(1)).map(|note| said(view, note.by, &note.text, &note.marks, k)),
+        )
+        .children(more)
+        .children(
+            (shown.iter().skip(1)).map(|note| said(view, note.by, &note.text, &note.marks, k)),
         )
         .children(landing);
     let refused = view.talk.refused.clone().map(|why| {
@@ -200,7 +248,7 @@ fn draft(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             div().flex().justify_end().child(
                 design::button("pages-talk-send", words::COMMENT, &k.ladder, &theme, send)
                     .small()
-                    .busy(view.talk.pending.is_some()),
+                    .busy(!view.talk.can_send()),
             ),
         )
         .into_any_element()

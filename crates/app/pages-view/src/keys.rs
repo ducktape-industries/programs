@@ -19,6 +19,7 @@ pub(crate) enum Act {
     Save,
     Paste,
     Copy,
+    Comment,
     Escape,
     MenuUp,
     MenuDown,
@@ -46,6 +47,14 @@ const CHORDS: [&str; 7] = ["b", "i", "e", "k", "s", "v", "c"];
 
 pub(crate) fn claims(kind: &Kind, menu_open: bool) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
     let mut anywhere: Vec<KeyClaim> = CHORDS.iter().map(|key| chord(key)).collect();
+    anywhere.push(KeyClaim {
+        key: Key::Character("m".into()),
+        modifiers: Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+        command: true,
+    });
     anywhere.push(bare(Named::Escape));
     let code = matches!(kind, Kind::Code { .. } | Kind::Raw);
     if !code {
@@ -83,6 +92,7 @@ pub(crate) fn act(key: &KeyState, menu_open: bool) -> Option<Act> {
             "s" => Some(Act::Save),
             "v" => Some(Act::Paste),
             "c" => Some(Act::Copy),
+            "m" if key.modifiers.shift => Some(Act::Comment),
             _ => None,
         };
     }

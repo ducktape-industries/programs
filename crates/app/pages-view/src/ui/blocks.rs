@@ -6,28 +6,43 @@ use std::sync::Arc;
 use view::design::{self, space};
 use view::prelude::*;
 use view::wire::{Edge, Mark};
-use view::{Div, FontWeight, Stateful, Textarea};
+use view::{Div, FontWeight, MouseDownEvent, MouseMoveEvent, Stateful, Textarea};
 
+use super::talk::{GUTTER, Place};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::md::Kind;
 use crate::{Cx, Kit, MenuKind, Pages, words};
+
+const LANE_ROOM: f32 = 72.;
+
+pub(crate) fn column_w(view: &Pages) -> f32 {
+    match view.wide {
+        true => 960.,
+        false => 720.,
+    }
+}
 
 pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let Some(doc) = &view.doc else {
         return div().id("pages-paper");
     };
     let counts = counts(view);
+    let lane_room = super::pane_width(view) < column_w(view) + 2. * LANE_ROOM;
+    let beside_open = view.talk.on.is_some() & (super::talk::placement(view, k) == Place::Beside);
     let mut column = div()
         .id("pages-paper")
+        .role(Role::Document)
+        .aria_label(doc.title().unwrap_or_else(|| words::UNTITLED.to_owned()))
         .focusable()
         .w_full()
-        .max_w(rem(720.))
+        .max_w(rem(column_w(view) as f64))
         .mx_auto()
         .px(match k.ladder.touch {
             true => space::BLOCK,
             false => space::XL,
         })
+        .when(lane_room, |column| column.pr(px(LANE_ROOM)))
         .py(space::XL)
         .flex()
         .flex_col()
@@ -40,15 +55,24 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     column = column.child(
         div()
             .id("pages-end")
+            .role(Role::Button)
+            .aria_label(words::WRITE_AT_END)
+            .focusable()
             .w_full()
-            .h(rem(120.))
+            .h(rem(match beside_open {
+                true => 460.,
+                false => 120.,
+            }))
             .cursor_text()
             .on_click(end),
     );
     let keys = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
         selection_key(view, event, window, cx)
     });
-    column.on_key_down(keys)
+    let pressed = cx.listener(|view: &mut Pages, event: &MouseDownEvent, window, cx| {
+        view.pressed(None, event.modifiers.shift, window, cx)
+    });
+    column.on_key_down(keys).capture_any_mouse_down(pressed)
 }
 
 fn rem(px: f64) -> view::Rems {
@@ -76,11 +100,12 @@ fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx
         ("backspace" | "delete", false, _) => view.delete_selected(window, cx),
         ("up", true, true) => view.move_selected(false, cx),
         ("down", true, true) => view.move_selected(true, cx),
-        ("up", false, true) => view.select_more(false, cx),
-        ("down", false, true) => view.select_more(true, cx),
+        ("m", true, true) => view.comment_selected(window, cx),
+        ("up", false, true) => view.select_more(false, window, cx),
+        ("down", false, true) => view.select_more(true, window, cx),
         ("escape", _, _) => {
             view.selected.clear();
-            cx.notify();
+            view.close_comments(cx);
         }
         _ => {}
     }
@@ -97,7 +122,18 @@ fn block(
     let id = row.id;
     let theme = k.theme;
     let selected = view.selected.contains(&id);
+    let count = counts.get(&id).copied().unwrap_or(0);
     let indent = row.block.kind.indent() as usize + depth;
+    let pressed = cx.listener(
+        move |view: &mut Pages, event: &MouseDownEvent, window, cx| {
+            view.pressed(Some(id), event.modifiers.shift, window, cx)
+        },
+    );
+    let moved = cx.listener(
+        move |view: &mut Pages, event: &MouseMoveEvent, window, cx| {
+            view.moved(id, event.pressed_button.is_some(), window, cx)
+        },
+    );
     let mut line = div()
         .id(ElementId::Name(format!("pages-row-{id}").into()))
         .relative()
@@ -106,63 +142,43 @@ fn block(
         .gap(space::SM)
         .pl(rem(24. * indent as f64))
         .rounded_sm()
+        .role(Role::Group)
+        .aria_label(words::BLOCK)
+        .capture_any_mouse_down(pressed)
+        .on_mouse_move(moved)
+        .when(count > 0, |line| line.bg(theme.warning_soft))
         .when(selected, |line| line.bg(theme.accent_soft));
     if let Some(lead) = lead(view, row, cx, k) {
         line = line.child(lead);
     }
     let words = body(view, row, cx, k);
-    line = match todo_drop(&row.block.kind, &k.ladder) {
-        Some(drop) => line.child(div().flex_1().min_w_0().pt(drop).child(words)),
-        None => line.child(words),
-    };
-    let count = counts.get(&id).copied().unwrap_or(0);
-    let offers_a_comment = (view.focus == Some(id)) & !k.ladder.touch;
-    if (count > 0) | offers_a_comment {
-        let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
-            view.open_comments(id, window, cx)
-        });
+    let drop = todo_drop(&row.block.kind, &k.ladder);
+    line = line.child(
+        div()
+            .id(ElementId::Name(format!("pages-row-{id}-words").into()))
+            .flex_1()
+            .min_w_0()
+            .when_some(drop, |words, drop| words.pt(drop))
+            .child(words),
+    );
+    let place = super::talk::placement(view, k);
+    let talking = view.talk.on == Some(id);
+    if talking & (place == Place::Beside) {
+        line = line.child(super::talk::beside(view, id, cx, k));
+    }
+    if view.talk.on.is_none() | (place == Place::Inline) {
+        line = line.children(lane(view, id, count, cx, k));
+    }
+    if view.history.changed.contains_key(&id) {
         line = line.child(
             div()
-                .id(ElementId::Name(format!("pages-row-{id}-comments").into()))
-                .flex_none()
-                .cursor_pointer()
-                .on_click(open)
-                .aria_label(words::COMMENTS)
-                .flex()
-                .items_center()
-                .gap(space::XXS)
-                .text_color(theme.muted)
-                .child(design::icon("message-square", k.ladder.icon_row))
-                .when(count > 0, |gutter| gutter.child(words::count(count))),
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(-8.))
+                .w(px(2.))
+                .bg(theme.accent),
         );
-    }
-    let someone_else = view.editor_of(id).filter(|by| Some(*by) != view.me);
-    if let Some(by) = someone_else {
-        let name = view
-            .names
-            .get(&by)
-            .cloned()
-            .unwrap_or_else(|| by.to_string());
-        line = line.child(
-            div()
-                .id(ElementId::Name(format!("pages-row-{id}-editing").into()))
-                .flex_none()
-                .aria_label(words::editing(&name))
-                .child(design::avatar(&name, k.ladder.avatar, &theme)),
-        );
-    }
-    let talking = (view.talk.on == Some(id)) & !k.ladder.touch;
-    if talking {
-        line = line.child(super::talk::popover(view, id, cx, k));
-    }
-    if let Some(by) = view.history.changed.get(&id).copied() {
-        let name = by
-            .and_then(|by| view.names.get(&by).cloned())
-            .unwrap_or_default();
-        line = line
-            .border_l_2()
-            .border_color(theme.accent)
-            .child(design::avatar(&name, k.ladder.avatar, &theme).flex_none());
     }
     if view.reveal.is_some_and(|(row, _)| row == id) {
         let (_, n) = view.reveal.unwrap_or_default();
@@ -215,20 +231,81 @@ fn block(
         );
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
-    match open & !row.children.is_empty() {
+    let inline = talking & (place == Place::Inline);
+    match (open & !row.children.is_empty()) | inline {
         true => div()
             .flex()
             .flex_col()
             .gap(space::XS)
             .child(line)
+            .children(inline.then(|| super::talk::inline(view, id, cx, k)))
             .children(
-                row.children
-                    .iter()
+                (row.children.iter())
+                    .filter(|_| open)
                     .map(|child| block(view, child, depth + 1, counts, cx, k)),
             )
             .into_any_element(),
         false => line.into_any_element(),
     }
+}
+
+fn lane(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    let theme = k.theme;
+    let other = |by: &u64| Some(*by) != view.me;
+    let changed_by = view.history.changed.get(&id).copied().flatten();
+    let face = (view.editor_of(id).filter(other).map(|by| (by, true)))
+        .or_else(|| changed_by.map(|by| (by, false)))
+        .or_else(|| view.writer_of(id).filter(other).map(|by| (by, false)));
+    if face.is_none() & (count == 0) {
+        return None;
+    }
+    let face = face.map(|(by, live)| {
+        let name = (view.names.get(&by).cloned()).unwrap_or_else(|| by.to_string());
+        let label = match live {
+            true => words::editing(&name),
+            false => words::written_by(&name),
+        };
+        div()
+            .id(ElementId::Name(format!("pages-row-{id}-face").into()))
+            .flex_none()
+            .when(!live, |face| face.opacity(0.6))
+            .role(Role::Image)
+            .aria_label(label)
+            .child(design::avatar(&name, k.ladder.avatar, &theme))
+    });
+    let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
+        view.open_comments(id, window, cx)
+    });
+    let bubble = (count > 0).then(|| {
+        div()
+            .id(ElementId::Name(format!("pages-row-{id}-comments").into()))
+            .flex_none()
+            .cursor_pointer()
+            .on_click(open)
+            .role(Role::Button)
+            .focusable()
+            .aria_label(words::COMMENTS)
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .text_color(theme.muted)
+            .child(design::icon("message-square", k.ladder.icon_row))
+            .child(words::count(count))
+    });
+    Some(
+        div()
+            .id(ElementId::Name(format!("pages-row-{id}-lane").into()))
+            .absolute()
+            .top_0()
+            .left_full()
+            .ml(px(GUTTER))
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .children(bubble)
+            .children(face)
+            .into_any_element(),
+    )
 }
 
 fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -418,11 +495,22 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
 fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     let id = row.id;
     let theme = k.theme;
+    let columns = row.cells.iter().map(Vec::len).max().unwrap_or(0);
+    let shares: Vec<f32> = (0..columns)
+        .map(|column| {
+            let longest = (row.cells.iter())
+                .filter_map(|cells| cells.get(column))
+                .map(|cell| cell.text().chars().count())
+                .max();
+            longest.unwrap_or(0).max(1) as f32
+        })
+        .collect();
     let lines = row.cells.iter().enumerate().map(|(line, cells)| {
         div()
             .flex()
-            .border_b_1()
-            .border_color(theme.border)
+            .when(line > 0, |line| {
+                line.border_t_1().border_color(theme.border)
+            })
             .when(line == 0, |head| {
                 head.font_weight(FontWeight::SEMIBOLD).bg(theme.surface)
             })
@@ -431,22 +519,26 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     cx.listener(move |view: &mut Pages, _: &view::wire::TextChange, _, cx| {
                         view.cell_changed(id, line, column, cx)
                     });
-                div()
-                    .flex_1()
+                let mut boxed = div()
                     .min_w_0()
-                    .p(space::XS)
-                    .border_r_1()
-                    .border_color(theme.border)
-                    .child(
-                        view::Input::new(
-                            ElementId::Name(cell_id(id, line, column).into()),
-                            cell,
-                            words::TABLE_CELL,
-                        )
-                        .caret_only()
-                        .on_change(changed)
-                        .w_full(),
+                    .px(space::SM)
+                    .py(space::XS)
+                    .when(column > 0, |boxed| {
+                        boxed.border_l_1().border_color(theme.border)
+                    });
+                boxed.style().flex_grow = shares.get(column).copied();
+                boxed.style().flex_shrink = Some(1.);
+                boxed.style().flex_basis = Some(px(0.).into());
+                boxed.child(
+                    Textarea::new(
+                        ElementId::Name(cell_id(id, line, column).into()),
+                        cell,
+                        words::TABLE_CELL,
                     )
+                    .quiet()
+                    .caret_only()
+                    .on_change(changed),
+                )
             }))
     });
     div()
@@ -694,5 +786,83 @@ mod tests {
         assert_eq!(drop.0 * 2. + line.0, ladder.hit.0);
         assert_eq!(todo_drop(&todo, &design::POINTER), None);
         assert_eq!(todo_drop(&Kind::Paragraph, &ladder), None);
+    }
+}
+
+#[cfg(test)]
+mod row_tests {
+    use view::prelude::*;
+    use view::testing::TestAppContext;
+
+    use crate::Pages;
+    use crate::doc::Doc;
+    use crate::sync::{Sync, Tree};
+
+    fn page() -> pages::Page {
+        pages::Page {
+            id: 1,
+            place: pages::Place::Shared,
+            parent: None,
+            by: 15,
+            made: 0,
+            seq: 0,
+        }
+    }
+
+    fn tree() -> Tree {
+        let block = |id, kind, text: &str, pos, by| pages::Block {
+            id,
+            parent: None,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by,
+        };
+        Tree::of(vec![
+            block(pages::TITLE, pages::Kind::Title, "T", 1, 15),
+            block(5, pages::Kind::Paragraph, "words that stay put", 2, 17),
+        ])
+    }
+
+    #[test]
+    fn a_blocks_words_keep_their_box_whatever_is_drawn_beside_them() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        let mut words = Vec::new();
+        for state in 0..5 {
+            cx.update(&pages, |view, _, cx| {
+                view.me = Some(15);
+                view.width = 1800.;
+                let mut sync = Sync::of(1, 0, tree());
+                sync.writers = [(5, 17)].into();
+                view.doc = Some(Doc::of(page(), sync, 100));
+                view.focus = (state == 1).then_some(5);
+                view.editing = match state == 2 {
+                    true => Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]),
+                    false => Loadable::Idle,
+                };
+                view.history.changed = match state == 3 {
+                    true => [(5, Some(17))].into(),
+                    false => Default::default(),
+                };
+                view.talk.on = (state == 4).then_some(5);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            words.push(cx.style("pages-row-5-words").clone());
+            let drawn = match state {
+                4 => "pages-talk",
+                _ => "pages-row-5-lane",
+            };
+            assert!(cx.find(drawn).is_some(), "state {state}");
+        }
+        assert!(words.windows(2).all(|pair| pair[0] == pair[1]));
     }
 }

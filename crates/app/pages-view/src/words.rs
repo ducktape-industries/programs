@@ -12,7 +12,6 @@ pub(crate) const SAVED: &str = "Saved";
 pub(crate) const EDITED: &str = "Edited";
 pub(crate) const SAVING: &str = "Saving…";
 pub(crate) const COMMENTS: &str = "Comments";
-pub(crate) const MARKDOWN: &str = "Markdown";
 pub(crate) const CLOSE: &str = "Close";
 pub(crate) const REMOVED: &str = "Removed";
 pub(crate) const ADDED: &str = "Added";
@@ -23,6 +22,8 @@ pub(crate) const RESOLVE: &str = "Resolve";
 pub(crate) const REOPEN: &str = "Reopen";
 pub(crate) const COPY_LINK: &str = "Copy a link to this block";
 pub(crate) const SENDING: &str = "Sending…";
+pub(crate) const COMMENT_REFUSED: &str = "The comment was refused: it is back in the box";
+pub(crate) const COMMENT_LAPSED: &str = "No block took the comment: it is back in the box";
 pub(crate) const HISTORY: &str = "History";
 pub(crate) const NO_HISTORY: &str = "No edits yet";
 pub(crate) const FREEZE_NOTE: &str = "What this version is, @name to tell someone";
@@ -56,6 +57,18 @@ pub(crate) const NOT_SAVED: &str = "The last edit was refused: the next one send
 pub(crate) const OPEN_PAGE: &str = "Open page";
 pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
+
+pub(crate) const WIDE: &str = "Wide page";
+pub(crate) const BLOCK: &str = "Block";
+pub(crate) const WRITE_AT_END: &str = "Write at the end of the page";
+
+pub(crate) fn more(n: usize) -> String {
+    format!("{n} more")
+}
+
+pub(crate) fn written_by(name: &str) -> String {
+    format!("Written by {name}")
+}
 
 pub(crate) fn editing(name: &str) -> String {
     format!("{name} is editing this block")

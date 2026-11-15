@@ -8,7 +8,7 @@ use crate::doc::{Caret, field_id};
 use crate::inline::Inline;
 use crate::md::Kind;
 use crate::store;
-use crate::{Menu, MenuKind, Pages, Side, words};
+use crate::{Menu, MenuKind, Pages, Selection, Side, words};
 
 impl Pages {
     pub(crate) fn changed(
@@ -18,8 +18,15 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.focus = Some(id);
-        self.selected.clear();
+        let arrived = self.focus != Some(id);
+        let across = self.pointer.across();
+        if !across {
+            self.focus = Some(id);
+            self.selected.clear();
+        }
+        if arrived & !across {
+            self.talk_follows(id, cx);
+        }
         let Some(doc) = &mut self.doc else { return };
         let (moved, ask) = doc.changed(id, change);
         self.pending.extend(ask);
@@ -174,9 +181,14 @@ impl Pages {
                 }
                 return;
             }
+            Act::Comment => {
+                self.menu = None;
+                return self.open_comments(id, window, cx);
+            }
+            Act::Escape if self.talk.on.is_some() => return self.close_comments(cx),
             Act::Escape => {
                 self.menu = None;
-                self.selected = vec![id];
+                self.selected = Selection::new(id, id, vec![id]);
                 window.focus("pages-paper");
                 return cx.notify();
             }
@@ -407,13 +419,14 @@ impl Pages {
         if self.selected.is_empty() {
             return;
         }
-        cx.host().notify::<ClipboardWrite>(doc.copy(&self.selected));
+        cx.host()
+            .notify::<ClipboardWrite>(doc.copy(self.selected.ids()));
     }
 
     pub(crate) fn delete_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
         let mut landing = None;
-        for id in std::mem::take(&mut self.selected) {
+        for id in self.selected.take() {
             landing = doc.remove_row(id);
         }
         self.edited(cx);
@@ -425,24 +438,64 @@ impl Pages {
 
     pub(crate) fn move_selected(&mut self, down: bool, cx: &mut Context<Self>) {
         let Some(doc) = &mut self.doc else { return };
-        if doc.shift(&self.selected, down) {
+        if doc.shift(self.selected.ids(), down) {
             self.edited(cx);
             cx.notify();
         }
     }
 
-    pub(crate) fn select_more(&mut self, down: bool, cx: &mut Context<Self>) {
+    pub(crate) fn select_more(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let Some(last) = self.selected.last().copied() else {
+        let (Some(anchor), Some(head)) = (self.selected.anchor(), self.selected.head()) else {
             return;
         };
         let next = match down {
-            true => doc.below(last),
-            false => doc.above(last),
+            true => doc.below(head),
+            false => doc.above(head),
         };
-        if let Some(next) = next.filter(|next| !self.selected.contains(next)) {
-            self.selected.push(next);
+        if let Some(next) = next {
+            self.select_span(anchor, next, window, cx);
         }
+    }
+
+    pub(crate) fn pressed(
+        &mut self,
+        row: Option<u64>,
+        shift: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let anchor = self.selected.anchor().or(self.focus);
+        let (pointer, span) = self.pointer.press(row, shift, anchor);
+        self.pointer = pointer;
+        if let Some((from, to)) = span {
+            self.select_span(from, to, window, cx);
+        }
+    }
+
+    pub(crate) fn moved(
+        &mut self,
+        row: u64,
+        held: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (pointer, span) = self.pointer.moved(row, held);
+        self.pointer = pointer;
+        if let Some((from, to)) = span {
+            self.select_span(from, to, window, cx);
+        }
+    }
+
+    fn select_span(&mut self, from: u64, to: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.doc else { return };
+        let span = Selection::new(from, to, doc.span(from, to));
+        if span == self.selected {
+            return;
+        }
+        self.selected = span;
+        self.menu = None;
+        window.focus("pages-paper");
         cx.notify();
     }
 

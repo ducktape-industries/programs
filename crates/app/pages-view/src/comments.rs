@@ -5,12 +5,12 @@ use mention_view::MentionChoice;
 use pages::{BlockId, Marked, Note, Op, PageId, PageRequest, Style, Threaded};
 use view::TextField;
 use view::design;
-use view::methods::Submit;
+use view::methods::{Submit, Submitted};
 use view::prelude::*;
 
 use crate::inline::Names;
 use crate::ui::talk::DRAFT;
-use crate::{Pages, Pending};
+use crate::{Pages, Pending, words};
 
 fn name_ends(byte: u8) -> bool {
     !(byte.is_ascii_alphanumeric() | matches!(byte, b'-' | b'_' | b'.'))
@@ -141,8 +141,47 @@ impl Pages {
 
     fn read_notes(&mut self, block: BlockId, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
-        let read = discussion(cx.host(), doc.page.id, block);
-        cx.load(self, read, |view| &mut view.talk.notes);
+        let page = doc.page.id;
+        let read = discussion(cx.host(), page, block);
+        cx.land(read, move |view, said, cx| {
+            if view.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
+                return;
+            }
+            match said {
+                Ok(said) => {
+                    let me = view.me.unwrap_or_default();
+                    view.talk.heard(block, said, me);
+                }
+                Err(refusal) => cx.log_refused("the block's comments", &refusal),
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    pub(crate) fn comment_head(&mut self, height: u64, cx: &mut Context<Self>) {
+        let Some(pending) = &self.talk.pending else {
+            return;
+        };
+        let (sent, block) = (pending.sent, pending.block);
+        let Some((frame, until)) = pending.frame else {
+            return;
+        };
+        let read = crate::store::landed(cx.host(), frame);
+        cx.land(read, move |view, landed, cx| {
+            let Ok(landed) = landed else { return };
+            if !view.talk.sending(sent) {
+                return;
+            }
+            let carried = view.talk.carried(landed, height > until);
+            match (carried, view.talk.on == Some(block)) {
+                (true, true) => view.read_notes(block, cx),
+                (true, false) => view.talk.pending = None,
+                (false, _) => {}
+            }
+            cx.notify();
+        })
+        .detach();
     }
 
     pub(crate) fn editor_of(&self, block: BlockId) -> Option<u64> {
@@ -168,22 +207,55 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.show_comments(block, cx);
+        window.focus(DRAFT);
+    }
+
+    fn show_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
         if self.talk.on == Some(block) {
-            return self.close_comments(cx);
+            return;
         }
+        self.talk.stash_draft();
         self.talk.on = Some(block);
         self.talk.notes = Loadable::Idle;
         self.talk.refused = None;
+        self.talk.unfolded = false;
         self.talk.take_unsent();
         self.read_notes(block, cx);
-        window.focus(DRAFT);
         cx.notify();
     }
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
+        self.talk.stash_draft();
         self.talk.on = None;
         self.talk.notes = Loadable::Idle;
         cx.notify();
+    }
+
+    pub(crate) fn talk_follows(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        let discussed =
+            (self.discussion_of(block)).is_some_and(|threaded| !threaded.thread.resolved);
+        match (discussed, self.talk.on) {
+            (true, _) => self.show_comments(block, cx),
+            (false, Some(_)) => self.close_comments(cx),
+            (false, None) => {}
+        }
+    }
+
+    pub(crate) fn pressed_away(&mut self, cx: &mut Context<Self>) {
+        if self.pointer.row() != self.talk.on {
+            self.close_comments(cx);
+        }
+    }
+
+    pub(crate) fn comment_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(block) = self.selected.ids().first().copied() {
+            self.open_comments(block, window, cx);
+        }
+    }
+
+    pub(crate) fn writer_of(&self, block: BlockId) -> Option<u64> {
+        self.doc.as_ref()?.sync.writers.get(&block).copied()
     }
 
     pub(crate) fn start_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -275,8 +347,7 @@ impl Pages {
             return;
         };
         let (text, marks) = note_of(&self.talk.draft);
-        let busy = self.talk.pending.is_some();
-        if text.is_empty() | busy {
+        if text.is_empty() {
             return;
         }
         let page = doc.page.id;
@@ -286,47 +357,30 @@ impl Pages {
             text: text.clone(),
             marks: marks.clone(),
         };
-        self.sends += 1;
-        let sent = self.sends;
-        self.talk.pending = Some(Pending {
+        let sent = self.sends + 1;
+        let pending = Pending {
             sent,
             block,
             text,
             marks,
             typed: self.talk.draft.text(),
             tokens: self.talk.draft.tokens(),
-        });
-        self.talk.refused = None;
-        self.talk.draft.reset("");
-        let host = cx.host();
-        let work = async move {
-            host.clone().ask::<Submit<pages::Pages>>(op).await?;
-            Ok::<_, Error>(discussion(host, page, block).await)
+            frame: None,
+            known: 0,
         };
+        if !self.talk.send(pending, self.me.unwrap_or_default()) {
+            return;
+        }
+        self.sends = sent;
+        let host = cx.host();
+        let work = async move { host.ask::<Submit<pages::Pages>>(op).await };
         cx.land(work, move |view, answer, cx| {
             if !view.talk.sending(sent) {
                 return;
             }
-            let here = view.talk.on == Some(block);
-            match answer {
-                Ok(Ok(said)) if here => {
-                    view.talk.notes = Loadable::Ready(said);
-                    view.talk.pending = None;
-                }
-                Ok(_) => {
-                    view.talk.pending = None;
-                    if here {
-                        view.read_notes(block, cx);
-                    }
-                }
-                Err(refusal) => {
-                    if here {
-                        view.talk.refused = Some(design::sentence(&refusal));
-                    }
-                    if let Some(pending) = view.talk.pending.take() {
-                        view.talk.give_back(pending);
-                    }
-                }
+            view.talk.submitted(answer);
+            if view.talk.sending(sent) & (view.talk.on == Some(block)) {
+                view.read_notes(block, cx);
             }
             view.read_pins(cx);
             cx.notify();
@@ -364,7 +418,87 @@ impl Pages {
     }
 }
 
+fn held(notes: &[Note], me: u64, pending: &Pending) -> usize {
+    notes
+        .iter()
+        .filter(|note| {
+            (note.by == me) & (note.text == pending.text) & (note.marks == pending.marks)
+        })
+        .count()
+}
+
 impl crate::Talk {
+    pub(crate) fn can_send(&self) -> bool {
+        self.pending.is_none() & self.notes.ready().is_some()
+    }
+
+    fn send(&mut self, mut pending: Pending, me: u64) -> bool {
+        let Some(notes) = self.notes.ready().filter(|_| self.pending.is_none()) else {
+            return false;
+        };
+        pending.known = held(notes, me, &pending);
+        self.pending = Some(pending);
+        self.refused = None;
+        self.draft.reset("");
+        true
+    }
+
+    fn submitted(&mut self, answer: Result<Submitted, Error>) {
+        let here = (self.pending.as_ref()).is_some_and(|pending| self.on == Some(pending.block));
+        let (frame, refusal) = match answer {
+            Ok(Submitted::Applied { frame, until, .. } | Submitted::InDoubt { frame, until }) => {
+                (Some((frame, until)), None)
+            }
+            Ok(Submitted::Refused {
+                frame,
+                until,
+                refusal,
+            }) => (Some((frame, until)), Some(refusal)),
+            Err(refusal) => (None, Some(refusal)),
+        };
+        if here {
+            self.refused = refusal.map(|refusal| design::sentence(&refusal));
+        }
+        match (frame, self.pending.take()) {
+            (Some(frame), Some(mut pending)) => {
+                pending.frame = Some(frame);
+                self.pending = Some(pending);
+            }
+            (None, Some(pending)) => self.give_back(pending),
+            (_, None) => {}
+        }
+    }
+
+    fn carried(&mut self, landed: Option<bool>, past: bool) -> bool {
+        let why = match landed {
+            Some(true) => return true,
+            Some(false) => words::COMMENT_REFUSED,
+            None if past => words::COMMENT_LAPSED,
+            None => return false,
+        };
+        if let Some(pending) = self.pending.take() {
+            if self.on == Some(pending.block) {
+                self.refused = Some(why.into());
+            }
+            self.give_back(pending);
+        }
+        false
+    }
+
+    fn heard(&mut self, block: BlockId, said: Vec<Note>, me: u64) {
+        if self.on != Some(block) {
+            return;
+        }
+        let landed = (self.pending.as_ref())
+            .filter(|pending| pending.block == block)
+            .is_some_and(|pending| held(&said, me, pending) > pending.known);
+        if landed {
+            self.pending = None;
+            self.refused = None;
+        }
+        self.notes = Loadable::Ready(said);
+    }
+
     fn sending(&self, sent: u64) -> bool {
         self.pending
             .as_ref()
@@ -377,6 +511,24 @@ impl crate::Talk {
             true => self.draft.reset_with_tokens(pending.typed, pending.tokens),
             false => self.unsent.push(pending),
         }
+    }
+
+    fn stash_draft(&mut self) {
+        let Some(block) = self.on else { return };
+        if self.draft.text().trim().is_empty() {
+            return;
+        }
+        self.unsent.push(Pending {
+            sent: 0,
+            block,
+            text: String::new(),
+            marks: Vec::new(),
+            typed: self.draft.text(),
+            tokens: self.draft.tokens(),
+            frame: None,
+            known: 0,
+        });
+        self.draft.reset("");
     }
 
     fn take_unsent(&mut self) {
@@ -402,7 +554,102 @@ mod tests {
             marks: Vec::new(),
             typed: typed.to_owned(),
             tokens: Vec::new(),
+            frame: None,
+            known: 0,
         }
+    }
+
+    fn note(n: u64, text: &str) -> Note {
+        Note {
+            n,
+            by: 21,
+            height: 0,
+            text: text.to_owned(),
+            marks: Vec::new(),
+        }
+    }
+
+    fn shown(talk: &Talk, text: &str) -> bool {
+        let listed = (talk.notes.ready()).is_some_and(|notes| notes.iter().any(|n| n.text == text));
+        listed
+            | talk
+                .pending
+                .as_ref()
+                .is_some_and(|pending| pending.text == text)
+    }
+
+    #[test]
+    fn a_sent_note_stays_listed_through_each_answer_and_a_stale_read_until_a_read_holds_it() {
+        let answers = [
+            Submitted::Applied {
+                frame: [7; 32],
+                until: 10,
+                output: Vec::new(),
+            },
+            Submitted::Refused {
+                frame: [7; 32],
+                until: 10,
+                refusal: view::host::malformed("refused by the test".to_owned()),
+            },
+            Submitted::InDoubt {
+                frame: [7; 32],
+                until: 10,
+            },
+        ];
+        for answer in answers {
+            let predicted_refusal = matches!(answer, Submitted::Refused { .. });
+            let mut talk = Talk {
+                on: Some(1),
+                notes: Loadable::Ready(vec![note(0, "again")]),
+                ..Talk::default()
+            };
+            assert!(talk.send(refused_note(1, "again"), 21));
+            talk.submitted(Ok(answer));
+            assert_eq!(talk.refused.is_some(), predicted_refusal);
+            talk.heard(1, vec![note(0, "again")], 21);
+            assert!(talk.pending.is_some() & shown(&talk, "again"));
+            assert!(!talk.carried(None, false));
+            assert!(talk.pending.is_some());
+            assert!(talk.carried(Some(true), false));
+            talk.heard(1, vec![note(0, "again"), note(1, "again")], 21);
+            assert!(talk.pending.is_none() & shown(&talk, "again"));
+            assert_eq!(talk.draft.text(), "");
+        }
+    }
+
+    #[test]
+    fn no_note_is_sent_before_the_block_s_notes_are_read_or_while_one_is_pending() {
+        let mut talk = Talk {
+            on: Some(1),
+            ..Talk::default()
+        };
+        talk.draft.reset("again");
+        assert!(!talk.can_send() & !talk.send(refused_note(1, "again"), 21));
+        assert!(talk.pending.is_none());
+        assert_eq!(talk.draft.text(), "again");
+        talk.notes = Loadable::Ready(vec![note(0, "again")]);
+        assert!(talk.can_send() & talk.send(refused_note(1, "again"), 21));
+        assert_eq!(talk.pending.as_ref().map(|pending| pending.known), Some(1));
+        assert!(!talk.can_send() & !talk.send(refused_note(1, "more"), 21));
+    }
+
+    #[test]
+    fn a_note_goes_back_to_its_box_only_once_no_block_carried_it_by_its_last_height() {
+        let mut talk = Talk {
+            on: Some(1),
+            ..Talk::default()
+        };
+        talk.pending = Some(refused_note(1, "first"));
+        talk.submitted(Ok(Submitted::InDoubt {
+            frame: [7; 32],
+            until: 10,
+        }));
+        assert!(!talk.carried(None, false));
+        assert!(talk.pending.is_some() & talk.draft.text().is_empty());
+        assert!(!talk.carried(None, true));
+        assert!(talk.pending.is_none());
+        assert_eq!(talk.draft.text(), "first");
+        assert_eq!(talk.refused.as_deref(), Some(words::COMMENT_LAPSED));
     }
 
     #[test]
@@ -441,6 +688,26 @@ mod tests {
         assert_eq!(
             (talk.draft.text().as_str(), talk.unsent.len()),
             ("second", 0)
+        );
+    }
+
+    #[test]
+    fn a_draft_left_unsent_waits_for_its_block_and_comes_back_when_it_opens_again() {
+        let mut talk = Talk {
+            on: Some(1),
+            ..Talk::default()
+        };
+        talk.draft.reset("half a thought");
+        talk.stash_draft();
+        talk.on = Some(2);
+        talk.take_unsent();
+        assert_eq!(talk.draft.text(), "");
+        talk.stash_draft();
+        talk.on = Some(1);
+        talk.take_unsent();
+        assert_eq!(
+            (talk.draft.text().as_str(), talk.unsent.len()),
+            ("half a thought", 0)
         );
     }
 

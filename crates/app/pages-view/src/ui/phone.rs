@@ -25,17 +25,8 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         let side = view.side;
         view.show_side(side, cx)
     });
-    let unpinned = cx.listener(|view: &mut Pages, _: &(), _, cx| view.close_comments(cx));
-    let talking = view.talk.on.filter(|_| view.doc.is_some());
-    let sheet = match (talking, &view.doc, view.side) {
-        (Some(block), _, _) => Some(
-            design::sheet("pages-talk-sheet", words::COMMENTS, &k.ladder, &k.theme)
-                .detents(DETENTS)
-                .on_dismiss(unpinned)
-                .child(super::talk::discussion(view, block, cx, k))
-                .into_any_element(),
-        ),
-        (None, Some(_), Side::History) => Some(
+    let sheet = match (&view.doc, view.side) {
+        (Some(_), Side::History) => Some(
             design::sheet("pages-history-sheet", words::HISTORY, &k.ladder, &k.theme)
                 .detents(DETENTS)
                 .on_dismiss(dismiss)

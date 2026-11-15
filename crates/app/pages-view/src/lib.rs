@@ -10,6 +10,7 @@ mod inline;
 mod keys;
 mod md;
 mod page;
+mod pointer;
 mod store;
 mod sync;
 mod ui;
@@ -26,6 +27,7 @@ use crate::doc::Doc;
 use crate::edit::Target;
 use crate::history::History;
 use crate::inline::Names;
+use crate::pointer::{Pointer, Selection};
 use crate::store::Found;
 
 pub(crate) type Cx<'a, 'b> = &'a mut Context<'b, Pages>;
@@ -53,7 +55,6 @@ pub(crate) enum Side {
     None,
     /// The page's runs and versions.
     History,
-    Markdown,
 }
 
 /// The menu a block opened: blocks after `/`, pages after `[[`, people after `@`, or Turn into.
@@ -87,9 +88,11 @@ pub(crate) struct Talk {
     pub(crate) refused: Option<String>,
     pub(crate) menu_active: usize,
     pub(crate) menu_closed: bool,
+    pub(crate) unfolded: bool,
 }
 
-/// A note sent and not yet landed: its block, its text and marks, and the field as it was typed.
+/// A note sent and not yet read back: its block, its text and marks, the field as it was typed,
+/// the frame and last height the node named, and how many notes like it were read before.
 pub(crate) struct Pending {
     pub(crate) sent: u64,
     pub(crate) block: pages::BlockId,
@@ -97,6 +100,8 @@ pub(crate) struct Pending {
     pub(crate) marks: Vec<pages::Marked>,
     pub(crate) typed: String,
     pub(crate) tokens: Vec<view::wire::TextToken>,
+    pub(crate) frame: Option<([u8; 32], u64)>,
+    pub(crate) known: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -131,7 +136,11 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) focus: Option<u64>,
     #[serde(skip)]
-    pub(crate) selected: Vec<u64>,
+    pub(crate) selected: Selection,
+    #[serde(skip)]
+    pub(crate) pointer: Pointer,
+    #[serde(default)]
+    pub(crate) wide: bool,
     #[serde(skip)]
     pub(crate) menu: Option<Menu>,
     #[serde(skip)]
@@ -180,7 +189,9 @@ impl Default for Pages {
             saving: Saving::Saved,
             stale: false,
             focus: None,
-            selected: Vec::new(),
+            selected: Selection::default(),
+            pointer: Pointer::Up,
+            wide: false,
             menu: None,
             side: Side::None,
             talk: Talk::default(),
@@ -208,6 +219,7 @@ impl View for Pages {
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
+        Capability::Chain,
         Capability::Op,
         Capability::Clipboard,
     ];

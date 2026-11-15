@@ -278,6 +278,18 @@ impl Tree {
     }
 }
 
+fn block_of(change: &Change) -> BlockId {
+    match change {
+        Change::Inserted(block) => block.id,
+        Change::Removed { block }
+        | Change::Text { block, .. }
+        | Change::Marked { block, .. }
+        | Change::Moved { block, .. }
+        | Change::Kind { block, .. }
+        | Change::Checked { block, .. } => *block,
+    }
+}
+
 fn node(block: Block) -> Node {
     Node {
         parent: block.parent,
@@ -522,6 +534,7 @@ pub(crate) struct Sync {
     pub(crate) heard: Tree,
     pub(crate) shadow: Tree,
     pub(crate) flight: Option<Flight>,
+    pub(crate) writers: BTreeMap<BlockId, u64>,
 }
 
 impl Sync {
@@ -532,6 +545,7 @@ impl Sync {
             shadow: heard.clone(),
             heard,
             flight: None,
+            writers: BTreeMap::new(),
         }
     }
 
@@ -564,6 +578,9 @@ impl Sync {
         mut shown: BTreeMap<BlockId, String>,
     ) -> Result<Vec<Shown>, Gap> {
         self.seq = event.seq;
+        for change in &event.changes {
+            self.writers.insert(block_of(change), event.by);
+        }
         let ours = self
             .flight
             .as_ref()

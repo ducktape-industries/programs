@@ -73,7 +73,10 @@ pub(crate) async fn open(host: Host, page: PageId) -> Result<Option<(pages::Page
         })
         .await?;
     let seq = row.seq;
-    Ok(Some((row, Sync::of(page, seq, Tree::of(blocks)))))
+    let writers = blocks.iter().map(|block| (block.id, block.by)).collect();
+    let mut sync = Sync::of(page, seq, Tree::of(blocks));
+    sync.writers = writers;
+    Ok(Some((row, sync)))
 }
 
 pub(crate) async fn since(host: Host, page: PageId, after: u64) -> Result<pages::Since, Error> {
