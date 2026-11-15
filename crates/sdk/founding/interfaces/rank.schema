@@ -22,6 +22,11 @@
               1,
               "Failed",
               "Answer__Failed"
+            ],
+            [
+              2,
+              "Lost",
+              "Answer__Lost"
             ]
           ]
         }
@@ -29,6 +34,18 @@
     ],
     [
       "Answer__Failed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__Lost",
       {
         "struct": {
           "fields": {

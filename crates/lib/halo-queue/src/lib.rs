@@ -23,6 +23,7 @@ use state::{
 pub const EXPIRED: &str = "queue_expired";
 pub const CUT: &str = "queue_stream_cut";
 pub const WITHDRAWN: &str = "queue_withdrawn";
+pub const NODE_LOST: &str = "queue_node_lost";
 pub const DEFAULT_WAIT: u64 = 64;
 
 pub use abi::role::egress::{Delivery, Event};
@@ -67,12 +68,14 @@ pub struct Queued {
 pub enum Answer {
     Output(Vec<u8>),
     Failed(String),
+    Lost(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum End {
     Complete(Vec<u8>),
     Cut(String),
+    Lost(String),
 }
 
 pub fn expiry_height(made: u64, wait: u64) -> Result<u64, Error> {
@@ -448,6 +451,13 @@ pub async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
             "node {} failed request {id}: {reason}",
             abi::hex(&stored.row.node)
         ))),
+        Answer::Lost(reason) => Err(Error::new(
+            NODE_LOST,
+            format!(
+                "node {} lost request {id}: {reason}",
+                abi::hex(&stored.row.node)
+            ),
+        )),
     };
     ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
     close(ctx, stored, answered)
@@ -713,6 +723,10 @@ async fn finish(ctx: &Ctx, stored: Stored, events: u64, end: End) -> Result<(), 
         End::Cut(reason) => Err(Error::new(
             CUT,
             format!("the stream broke off after {events} events: {reason}"),
+        )),
+        End::Lost(reason) => Err(Error::new(
+            NODE_LOST,
+            format!("the node lost the stream after {events} events: {reason}"),
         )),
     };
     close(ctx, stored, ended)

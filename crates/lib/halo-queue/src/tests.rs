@@ -538,3 +538,38 @@ fn a_node_puts_a_claimed_request_back_in_the_queue_telling_its_asker_and_a_claim
     let heard = asker(&chain).1;
     assert_eq!(heard.last().unwrap().data, b"again", "a restarted stream is heard from 0");
 }
+
+#[test]
+fn a_node_that_lost_a_request_ends_it_with_the_lost_code_whole_or_streamed() {
+    let chain = chain();
+    ask(&chain, asked(NODE, Delivery::Whole, None));
+    let deliver = tag(&Ask::Heard(event(0, b"")));
+    ask(&chain, asked(NODE, Delivery::Events { deliver }, None));
+    chain.at(2, 0);
+    let whole = Work::Answer {
+        id: 1,
+        answer: Answer::Lost("the halo restarted".into()),
+    };
+    work(&chain, NODE, &whole).unwrap();
+    let second = Event {
+        id: 2,
+        ..event(0, b"a")
+    };
+    work(&chain, NODE, &Work::Events(vec![second])).unwrap();
+    let streamed = Work::End {
+        id: 2,
+        events: 1,
+        end: End::Lost("the halo restarted".into()),
+    };
+    work(&chain, NODE, &streamed).unwrap();
+    let (answers, heard) = asker(&chain);
+    let codes: Vec<String> = answers
+        .into_iter()
+        .map(|answer| answer.unwrap_err().code.as_str().to_owned())
+        .collect();
+    assert_eq!(codes, [NODE_LOST, NODE_LOST]);
+    assert_eq!(heard.len(), 1);
+    assert!(pending_ids(&chain).is_empty());
+    chain.at(2 + DEFAULT_WAIT + 1, 0);
+    assert_eq!(asker(&chain).0.len(), 2, "no expiry is left behind");
+}

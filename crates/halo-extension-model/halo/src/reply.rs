@@ -77,9 +77,18 @@ impl Replying {
         hosted::submit(ctx, &end).await
     }
 
-    pub(crate) async fn failed(mut self, ctx: &Ctx, reason: String) -> Result<(), Error> {
+    pub(crate) async fn failed(self, ctx: &Ctx, reason: String) -> Result<(), Error> {
+        self.unanswered(ctx, Answer::Failed(reason.clone()), End::Cut(reason))
+            .await
+    }
+
+    pub(crate) async fn lost(self, ctx: &Ctx, reason: String) -> Result<(), Error> {
+        self.unanswered(ctx, Answer::Lost(reason.clone()), End::Lost(reason))
+            .await
+    }
+
+    async fn unanswered(mut self, ctx: &Ctx, answer: Answer, end: End) -> Result<(), Error> {
         if !self.streamed {
-            let answer = Answer::Failed(reason);
             return hosted::submit(
                 ctx,
                 &Op::Answer {
@@ -93,7 +102,7 @@ impl Replying {
         let end = Op::End {
             id: self.id,
             events: self.seq,
-            end: End::Cut(reason),
+            end,
         };
         hosted::submit(ctx, &end).await
     }

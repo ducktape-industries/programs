@@ -235,6 +235,7 @@ impl Awaiting for Machine {
                 let answer = match end {
                     compute::End::Complete(output) => Ok(output),
                     compute::End::Cut(why) => Err(Error::new("queue_stream_cut", why)),
+                    compute::End::Lost(why) => Err(Error::new("queue_node_lost", why)),
                 };
                 closed(&ctx, id, answer)
             }

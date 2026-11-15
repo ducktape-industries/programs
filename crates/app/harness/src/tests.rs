@@ -727,7 +727,7 @@ impl Sent for RequestRow {
     fn answered(&self, chain: &MockChain, answer: Answer) {
         let answer = match answer {
             Answer::Output(output) => egress::Answer::Output(output),
-            Answer::Failed(failure) => egress::Answer::Failed(failure),
+            Answer::Failed(failure) | Answer::Lost(failure) => egress::Answer::Failed(failure),
         };
         let op = egress::Op::Answer {
             id: self.id,

@@ -75,10 +75,10 @@ impl Awaiting for ModelHalo {
             Event::Placed { .. } => {
                 let took = taking::taken(&ctx, &placement.node).await;
                 let rows = left(pending(&ctx, &placement.node)?, loaded);
-                let failed = rows
+                let lost = rows
                     .iter()
-                    .map(|row| replying(row).failed(&ctx, RESTARTED.to_owned()));
-                first_refusal([vec![took], program::all(failed).await].concat())
+                    .map(|row| replying(row).lost(&ctx, RESTARTED.to_owned()));
+                first_refusal([vec![took], program::all(lost).await].concat())
             }
             Event::Head { height, since } => {
                 let took = taking::taken(&ctx, &placement.node).await;

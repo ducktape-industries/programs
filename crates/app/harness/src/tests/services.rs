@@ -642,3 +642,27 @@ fn a_service_that_fails_to_connect_is_passed_over_for_the_routes_next_until_an_a
     says(chain, SERVICE, None, "a", FINE);
     assert_eq!(route(chain, thread), on(SERVICE, "a"));
 }
+
+#[test]
+fn a_call_its_node_lost_is_asked_again_on_the_same_service() {
+    let mut world = world();
+    offered(&mut world, &["a"]);
+    two_services(&world);
+    let chain = &world.chain;
+    let thread = world.mention("m1", "hello");
+    chain.at(10, 0);
+    learned(chain, SERVICE);
+    chain.at(11, 0);
+    says(chain, SERVICE, None, "a", FINE);
+    world.mention("m2", "and now?");
+    chain.at(12, 0);
+    let (request, _) = open(chain, SERVICE, model_wire::TURN);
+    answer(chain, &request, Answer::Lost("the halo restarted".into()));
+    let told = notices(chain, thread);
+    let again = "harness asks the model again at block 13 (attempt 1)";
+    assert!(told.last().unwrap().ends_with(again), "{told:?}");
+    chain.at(13, 0);
+    chain.at(14, 0);
+    open(chain, SERVICE, model_wire::TURN);
+    assert!(none_open(chain, TWO, model_wire::TURN));
+}

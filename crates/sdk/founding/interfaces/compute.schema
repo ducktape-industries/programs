@@ -174,6 +174,11 @@
               1,
               "Cut",
               "End__Cut"
+            ],
+            [
+              2,
+              "Lost",
+              "End__Lost"
             ]
           ]
         }
@@ -193,6 +198,18 @@
     ],
     [
       "End__Cut",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "End__Lost",
       {
         "struct": {
           "fields": {

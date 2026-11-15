@@ -22,6 +22,11 @@
               1,
               "Failed",
               "Answer__Failed"
+            ],
+            [
+              2,
+              "Lost",
+              "Answer__Lost"
             ]
           ]
         }
@@ -29,6 +34,18 @@
     ],
     [
       "Answer__Failed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__Lost",
       {
         "struct": {
           "fields": {
@@ -148,6 +165,11 @@
               1,
               "Cut",
               "End__Cut"
+            ],
+            [
+              2,
+              "Lost",
+              "End__Lost"
             ]
           ]
         }
@@ -167,6 +189,18 @@
     ],
     [
       "End__Cut",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "End__Lost",
       {
         "struct": {
           "fields": {

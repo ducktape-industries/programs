@@ -98,7 +98,7 @@ fn a_retry_its_suspended_agent_cannot_take_is_spent_and_leaves_no_wake() {
     chain.at(6, 0);
     fail(chain, &open_request(chain).0);
     let told = notices(chain, thread);
-    let again = "again at block 8 (attempt 2)";
+    let again = "again at block 7 (attempt 2)";
     assert!(
         told.last().is_some_and(|told| told.ends_with(again)),
         "{told:?}"
@@ -106,7 +106,7 @@ fn a_retry_its_suspended_agent_cannot_take_is_spent_and_leaves_no_wake() {
 }
 
 #[test]
-fn the_wait_doubles_with_each_attempt_and_a_new_input_asks_at_once() {
+fn a_retry_waits_one_block_and_a_new_input_asks_at_once() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
@@ -115,7 +115,7 @@ fn the_wait_doubles_with_each_attempt_and_a_new_input_asks_at_once() {
     chain.at(5, 0);
     fail(chain, &open_request(chain).0);
     let told = notices(chain, thread);
-    let again = "again at block 7 (attempt 2)";
+    let again = "again at block 6 (attempt 2)";
     assert!(told[1].ends_with(again), "{}", told[1]);
     world.mention("m2", "are you back?");
     chain.at(6, 0);
@@ -495,7 +495,7 @@ fn harness_own_wakes_never_ask_again_about_input_a_turn_gave_up_on() {
 }
 
 #[test]
-fn the_wait_doubles_within_the_automatic_retry_allowance() {
+fn each_automatic_retry_goes_on_the_next_block() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
@@ -504,11 +504,10 @@ fn the_wait_doubles_within_the_automatic_retry_allowance() {
     chain.at(height, 0);
     for attempt in 1..=past {
         fail(chain, &open_request(chain).0);
-        let gap = (1u64 << (attempt - 1)).min(egress::DEFAULT_WAIT);
         let told = notices(chain, thread);
-        let again = format!("again at block {} (attempt {attempt})", height + gap);
+        let again = format!("again at block {} (attempt {attempt})", height + 1);
         assert!(told.last().unwrap().ends_with(&again), "{told:?}");
-        height += gap + 1;
+        height += 2;
         chain.at(height, 0);
     }
 }

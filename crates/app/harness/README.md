@@ -269,7 +269,10 @@ its nodes hold accounts. Why a call found none it may use is its conversation's 
 `Query::Placed { page }` lists the calls asked now, each with its conversation, agent, place,
 service and account (none until an answer names it).
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
-that allowance across account and service moves and ordinary Resume calls. A failure that moves
+that allowance across account and service moves and ordinary Resume calls. Each retry within it
+goes on the next block, or once the model's own named wait ends. A call the node answering it
+lost (model's `NODE_LOST`, `queue_node_lost`: its halo restarted) is asked again on the same
+service, not passed over, as a refusal at capacity is. A failure that moves
 the call and is not a 429 (a 5xx, a broken stream, an unreached service) passes its service over
 (`routes::pass_over`): the next attempts go unpinned to the first served service of the provider
 route not passed over, until the conversation is answered, closed or changes model; once every

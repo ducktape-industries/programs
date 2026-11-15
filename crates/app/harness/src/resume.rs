@@ -114,7 +114,7 @@ impl Failure {
     pub fn unreached(error: &Error) -> Failure {
         let text = format!("the model was not reached: {}", refusal(error));
         let unchanged = error.code == code::INVALID_INPUT || error.code == code::UNAUTHORIZED;
-        let framed = error.code == code::CAPACITY;
+        let framed = error.code == code::CAPACITY || error.code == model::NODE_LOST;
         let failure = match (unchanged, framed) {
             (true, _) => Failure::last(text),
             (false, true) => Failure::lost(text),
@@ -487,10 +487,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     let gap = match until {
         _ if spent => DEFAULT_WAIT,
         Some(_) => 1,
-        None if moved => 1,
-        None => 1u64
-            .checked_shl(attempt - 1)
-            .map_or(DEFAULT_WAIT, |gap| gap.min(DEFAULT_WAIT)),
+        None => 1,
     };
     let at = height.saturating_add(gap);
     let booked = ctx.schedule(at, &ctx.env().program, &wake(id)).await;
