@@ -132,3 +132,21 @@ fn only_the_fixed_sealed_paragraph_reads_as_a_sealed_row() {
     let two = vec![Block::paragraph(chat::SEALED), Block::paragraph("x")];
     assert!(!sealed_row(&row(two, false)));
 }
+
+#[test]
+fn a_room_sealed_before_mls_waits_for_no_key_and_an_mls_room_waits_until_this_device_joined() {
+    let seal = |mls, joined| RoomSeal {
+        slot: Slot::default(),
+        channel: "dm-1-2".into(),
+        me: 1,
+        mls,
+        joined,
+        owed: false,
+        keys: BTreeMap::new(),
+        opened: BTreeMap::new().into(),
+        asked: BTreeSet::new(),
+    };
+    assert!(!seal(false, false).waiting());
+    assert!(seal(true, false).waiting());
+    assert!(!seal(true, true).waiting());
+}

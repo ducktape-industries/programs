@@ -75,7 +75,7 @@ pub(crate) struct RoomSeal {
 
 impl RoomSeal {
     pub(crate) fn waiting(&self) -> bool {
-        !(self.mls && self.joined)
+        self.mls && !self.joined
     }
 }
 
