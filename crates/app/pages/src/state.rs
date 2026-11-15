@@ -1,6 +1,6 @@
 //! Everything pages keeps, each table keyed by page first: pages, their blocks and order, the live
 //! log and feed, the pages of a place, each page's runs and versions over shared block shapes, read
-//! cursors, and comment threads.
+//! cursors, comment threads and removed pages.
 use store::{Map, Set};
 
 use crate::{
@@ -38,6 +38,15 @@ pub struct OpenRun {
     pub to_seq: u64,
 }
 
+/// Who removed a page, and the height it was removed at.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
+pub struct Removed {
+    pub by: AccountNumber,
+    pub height: u64,
+}
+
 pub type Place = Option<crate::AccountNumber>;
 
 pub const PAGES: Map<PageId, Page> = Map::new("page/");
@@ -57,6 +66,7 @@ pub const SEEN: Map<(AccountNumber, PageId), u64> = Map::new("seen/");
 pub const THREADS: Map<(PageId, u64), Thread> = Map::new("thread/");
 pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
 pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("note/");
+pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
 
 pub const TABLES: &[::program::schema::Table] = &[
     PAGES.table(),
@@ -76,4 +86,5 @@ pub const TABLES: &[::program::schema::Table] = &[
     THREADS.table(),
     ON_BLOCK.table(),
     NOTES.table(),
+    REMOVED.table(),
 ];

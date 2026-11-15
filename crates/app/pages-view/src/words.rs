@@ -59,6 +59,14 @@ pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
 
 pub(crate) const WIDE: &str = "Wide page";
+pub(crate) const DELETE_PAGE: &str = "Delete page";
+pub(crate) const DELETE_ASK: &str =
+    "Delete this page and every page under it? Deleted pages can't be restored.";
+pub(crate) const DELETE: &str = "Delete";
+pub(crate) const CANCEL: &str = "Cancel";
+pub(crate) const PAGE_DELETED: &str = "The page was deleted";
+pub(crate) const REMOVE_IN_DOUBT: &str =
+    "No answer from the node yet: the page may still be deleted";
 pub(crate) const BLOCK: &str = "Block";
 pub(crate) const WRITE_AT_END: &str = "Write at the end of the page";
 

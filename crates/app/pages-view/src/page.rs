@@ -114,6 +114,7 @@ impl Pages {
             return;
         }
         self.reading = Some(page);
+        self.removing = false;
         self.menu = None;
         self.selected.clear();
         self.talk = Default::default();
@@ -149,6 +150,7 @@ impl Pages {
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
         self.save(cx);
         self.doc = None;
+        self.removing = false;
         self.kept = None;
         self.focus = None;
         self.menu = None;
@@ -175,6 +177,42 @@ impl Pages {
         {
             self.arrive(target, cx);
         }
+    }
+
+    pub(crate) fn may_remove(&self) -> bool {
+        let Some(doc) = &self.doc else { return false };
+        let keeper = match &doc.page.place {
+            Place::Shared => doc.page.by,
+            Place::Home(owner) => *owner,
+        };
+        self.me == Some(keeper)
+    }
+
+    pub(crate) fn remove_page(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+            return;
+        };
+        self.removing = false;
+        let removed = store::remove(cx.host(), page);
+        cx.land(removed, move |view, removed, cx| {
+            match removed {
+                Ok(Submitted::Applied { .. }) => {
+                    if view.doc.as_ref().is_some_and(|doc| doc.page.id == page) {
+                        view.close(cx);
+                    }
+                    view.note = Some(words::PAGE_DELETED.into());
+                    view.read_tree(cx);
+                }
+                Ok(Submitted::Refused { refusal, .. }) => {
+                    view.note = Some(design::sentence(&refusal));
+                }
+                Ok(Submitted::InDoubt { .. }) => view.note = Some(words::REMOVE_IN_DOUBT.into()),
+                Err(refusal) => view.note = Some(design::sentence(&refusal)),
+            }
+            cx.notify();
+        })
+        .detach();
+        cx.notify();
     }
 
     pub(crate) fn new_page(&mut self, place: Place, cx: &mut Context<Self>) {

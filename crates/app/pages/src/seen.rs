@@ -29,7 +29,7 @@ fn unread(ctx: &QueryCtx, account: AccountNumber, id: PageId) -> Result<Option<U
         .get(ctx, &id)?
         .ok_or_else(|| corrupt(PLACED.prefix(), &id.to_be_bytes(), "a page with no row"))?;
     let seen = SEEN.get(ctx, &(account, id))?.unwrap_or(0);
-    if page.seq <= seen {
+    if (page.seq <= seen) || crate::rules::removed(ctx, &page)? {
         return Ok(None);
     }
     let title = BLOCKS

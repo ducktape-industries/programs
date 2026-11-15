@@ -141,6 +141,7 @@ pub struct Pages {
     pub(crate) pointer: Pointer,
     #[serde(default)]
     pub(crate) wide: bool,
+    pub(crate) removing: bool,
     #[serde(skip)]
     pub(crate) menu: Option<Menu>,
     #[serde(skip)]
@@ -192,6 +193,7 @@ impl Default for Pages {
             selected: Selection::default(),
             pointer: Pointer::Up,
             wide: false,
+            removing: false,
             menu: None,
             side: Side::None,
             talk: Talk::default(),

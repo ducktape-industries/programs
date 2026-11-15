@@ -100,6 +100,11 @@ this one.
   none, and answers that thread's number; a reply answers its note's number. A new note opens a
   resolved thread again. A thread keeps its block id when the block is removed. Threads opened
   on one block before this rule stay as they are, each with its notes.
+- `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. The page and every
+  page under it leave `Placed` and `Behind`, `Page` answers null for them, and `Edit`, `Freeze`,
+  `Comment`, `Reply` and `Resolve` on them are refused, as is a page made under one. There is no
+  restore, and nothing is erased: blocks, threads and history still read, and the chain keeps
+  every write.
 
 Each `Style::Mention("<@N>")` in a note's or a version's marks is told to attribution as one
 `Attribute` with reason `mention` (object `note` `<page>.<thread>.<n>`, or `version`
@@ -119,7 +124,8 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 
 - `Page { page }`, `Blocks { page, list }` (a page of block rows), `Since { page, after, limit }`
   (feed events after a seq, or `Behind`), `Placed { place, list }` (a place's pages, each with
-  its parent and title).
+  its parent and title; pages under a removed one are left out, so a page of answers may hold
+  fewer than its limit and still go on). `Page` answers null for a removed page.
 - `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
   `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
   shapes asked for, a page of the hashes at a time).

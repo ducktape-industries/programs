@@ -6,7 +6,7 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::history::{editing, freeze, frozen, runs, shapes, unseen, versions};
 use crate::notes::{comment, notes, reply, resolve, threads};
-use crate::rules::{blocks, create_page, edit, page, pages, since};
+use crate::rules::{blocks, create_page, edit, page, pages, remove_page, since};
 use crate::seen::{behind, seen};
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -52,6 +52,7 @@ impl Program for Pages {
                 thread,
                 resolved,
             } => resolve(ctx, page, thread, resolved),
+            Op::RemovePage { page } => remove_page(ctx, page),
         }
     }
 

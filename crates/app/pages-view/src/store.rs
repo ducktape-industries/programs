@@ -104,6 +104,11 @@ pub(crate) async fn make(
     host.ask::<Submit<pages::Pages>>(op).await
 }
 
+pub(crate) async fn remove(host: Host, page: PageId) -> Result<Submitted, Error> {
+    host.ask::<Submit<pages::Pages>>(pages::Op::RemovePage { page })
+        .await
+}
+
 pub(crate) async fn edit(
     host: Host,
     page: PageId,

@@ -11,6 +11,10 @@ pub(crate) fn create_page() -> Op {
     }
 }
 
+pub(crate) fn remove_page() -> Op {
+    Op::RemovePage { page: 7 }
+}
+
 pub(crate) fn edit() -> Op {
     Op::Edit {
         page: 7,

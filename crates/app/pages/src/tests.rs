@@ -527,3 +527,88 @@ fn an_edit_carried_into_a_mention_lands_at_its_end_and_the_mention_stays_whole()
     assert_eq!(landed.text, "so hi x there");
     assert!(landed.marks.is_empty());
 }
+
+#[test]
+fn a_removed_page_leaves_its_place_with_the_pages_under_it_and_takes_no_more_writes() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let under = Op::CreatePage {
+        page: 8,
+        place: Place::Shared,
+        parent: Some(PAGE),
+        title: "Under".into(),
+    };
+    run(&host, BO, 2, under).unwrap();
+    let by_another = run(&host, BO, 3, Op::RemovePage { page: PAGE }).unwrap_err();
+    assert_eq!(by_another.code, code::UNAUTHORIZED);
+    run(&host, ADA, 4, Op::RemovePage { page: PAGE }).unwrap();
+    let Reply::Pages(listed) = ask(
+        &host,
+        Query::Placed {
+            place: Place::Shared,
+            list: PageRequest::every(),
+        },
+    ) else {
+        panic!()
+    };
+    assert!(listed.items.is_empty());
+    let Reply::Page(found) = ask(&host, Query::Page { page: 8 }) else {
+        panic!()
+    };
+    assert!(found.is_none());
+    let late = Op::Edit {
+        page: 8,
+        tag: 0,
+        edits: vec![paragraph(1, None, "late")],
+    };
+    assert_eq!(run(&host, BO, 5, late).unwrap_err().code, code::NOT_FOUND);
+    let comment = Op::Comment {
+        page: PAGE,
+        block: TITLE,
+        text: "late".into(),
+        marks: Vec::new(),
+    };
+    assert_eq!(
+        run(&host, ADA, 6, comment).unwrap_err().code,
+        code::NOT_FOUND
+    );
+    let again = run(&host, ADA, 7, Op::RemovePage { page: PAGE }).unwrap_err();
+    assert_eq!(again.code, code::NOT_FOUND);
+    let beneath = Op::CreatePage {
+        page: 9,
+        place: Place::Shared,
+        parent: Some(8),
+        title: "Beneath".into(),
+    };
+    assert_eq!(
+        run(&host, BO, 8, beneath).unwrap_err().code,
+        code::NOT_FOUND
+    );
+    assert_eq!(blocks(&host).len(), 1);
+}
+
+#[test]
+fn only_its_account_removes_a_home_page() {
+    let host = MockHost::default();
+    let home = Op::CreatePage {
+        page: PAGE,
+        place: Place::Home(BO),
+        parent: None,
+        title: "Mine".into(),
+    };
+    run(&host, BO, 1, home).unwrap();
+    let by_another = run(&host, ADA, 2, Op::RemovePage { page: PAGE }).unwrap_err();
+    assert_eq!(by_another.code, code::UNAUTHORIZED);
+    run(&host, BO, 3, Op::RemovePage { page: PAGE }).unwrap();
+    let Reply::Unread(behind) = ask(
+        &host,
+        Query::Behind {
+            account: ADA,
+            place: Place::Home(BO),
+            list: PageRequest::every(),
+        },
+    ) else {
+        panic!()
+    };
+    assert!(behind.items.is_empty());
+}

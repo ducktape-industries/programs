@@ -1075,6 +1075,11 @@
               6,
               "Resolve",
               "Op__Resolve"
+            ],
+            [
+              7,
+              "RemovePage",
+              "Op__RemovePage"
             ]
           ]
         }
@@ -1174,6 +1179,21 @@
               [
                 "marks",
                 "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RemovePage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
               ]
             ]
           }
@@ -2015,6 +2035,25 @@
       }
     ],
     [
+      "Removed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -2703,6 +2742,10 @@
               [
                 "note/",
                 "Note"
+              ],
+              [
+                "removed/",
+                "Removed"
               ]
             ]
           }

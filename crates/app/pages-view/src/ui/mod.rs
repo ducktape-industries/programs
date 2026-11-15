@@ -43,6 +43,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         .flex()
         .flex_col()
         .child(header(view, cx, k))
+        .children(removing(view, cx, k))
         .children(note(view, cx, k))
         .child(
             div()
@@ -242,6 +243,20 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
                 .notify::<view::methods::ClipboardWrite>(doc.markdown());
         }
     });
+    let remove = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.removing = !view.removing;
+        cx.notify();
+    });
+    let removable = view.may_remove().then(|| {
+        action(
+            "pages-remove",
+            "trash",
+            words::DELETE_PAGE,
+            view.removing,
+            remove,
+            k,
+        )
+    });
     design::page_header("pages-head", title, &k.ladder, &theme)
         .state(design::quiet(state, &theme))
         .action(action(
@@ -268,7 +283,51 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             history,
             k,
         ))
+        .when_some(removable, |head, removable| head.action(removable))
         .into_any_element()
+}
+
+fn removing(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    (view.removing & view.may_remove()).then_some(())?;
+    let cancel = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.removing = false;
+        cx.notify();
+    });
+    let delete = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.remove_page(cx));
+    Some(
+        div()
+            .id("pages-removing")
+            .px(space::BLOCK)
+            .py(space::SM)
+            .flex()
+            .items_center()
+            .gap(space::MD)
+            .bg(k.theme.warning_soft)
+            .child(div().flex_1().child(words::DELETE_ASK))
+            .child(
+                design::button(
+                    "pages-remove-cancel",
+                    words::CANCEL,
+                    &k.ladder,
+                    &k.theme,
+                    cancel,
+                )
+                .kind(design::Kind::Quiet)
+                .small(),
+            )
+            .child(
+                design::button(
+                    "pages-remove-confirm",
+                    words::DELETE,
+                    &k.ladder,
+                    &k.theme,
+                    delete,
+                )
+                .kind(design::Kind::Primary)
+                .small(),
+            )
+            .into_any_element(),
+    )
 }
 
 fn action(

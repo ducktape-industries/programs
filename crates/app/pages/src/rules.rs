@@ -9,7 +9,7 @@ use ::program::{
 use store::{PageRequest, PageResponse};
 
 use crate::history;
-use crate::state::{BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED};
+use crate::state::{BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED, REMOVED, Removed};
 use crate::text::{self, Misfit};
 use crate::{
     Block, BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed,
@@ -34,6 +34,32 @@ fn expired(landed_at: u64, height: u64) -> bool {
     landed_at + KEPT_FOR_THE_FRAME_ANCHOR_WINDOW < height
 }
 
+pub(crate) fn removed(ctx: &QueryCtx, page: &Page) -> Result<bool, Error> {
+    let mut at = page.clone();
+    loop {
+        if REMOVED.has(ctx, &at.id) {
+            return Ok(true);
+        }
+        let Some(parent) = at.parent else {
+            return Ok(false);
+        };
+        at = PAGES.get(ctx, &parent)?.ok_or_else(|| {
+            corrupt(
+                PAGES.prefix(),
+                &parent.to_be_bytes(),
+                "a parent page with no row",
+            )
+        })?;
+    }
+}
+
+pub(crate) fn live(ctx: &QueryCtx, page: PageId) -> Result<Option<Page>, Error> {
+    let Some(row) = PAGES.get(ctx, &page)? else {
+        return Ok(None);
+    };
+    Ok((!removed(ctx, &row)?).then_some(row))
+}
+
 pub(crate) fn create_page(
     ctx: &ExecCtx,
     page: PageId,
@@ -47,9 +73,8 @@ pub(crate) fn create_page(
         return Err(already_exists(format!("page {page} is taken")));
     }
     if let Some(parent) = parent {
-        let above = PAGES
-            .get(ctx, &parent)?
-            .ok_or_else(|| not_found(format!("there is no page {parent}")))?;
+        let above =
+            live(ctx, parent)?.ok_or_else(|| not_found(format!("there is no page {parent}")))?;
         let same_place = above.place == place;
         if !same_place {
             return Err(invalid(format!(
@@ -85,11 +110,27 @@ pub(crate) fn create_page(
 
 pub(crate) fn editor(ctx: &ExecCtx, page: PageId) -> Result<(AccountNumber, Page), Error> {
     let sender = ctx.sender_account()?;
-    let row = PAGES
-        .get(ctx, &page)?
-        .ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    let row = live(ctx, page)?.ok_or_else(|| not_found(format!("there is no page {page}")))?;
     may_edit(sender, &row.place)?;
     Ok((sender, row))
+}
+
+pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
+    let sender = ctx.sender_account()?;
+    let row = live(ctx, page)?.ok_or_else(|| not_found(format!("there is no page {page}")))?;
+    let keeper = match &row.place {
+        Place::Shared => row.by,
+        Place::Home(owner) => *owner,
+    };
+    if keeper != sender {
+        return Err(unauthorized(format!(
+            "only account {keeper} removes page {page}"
+        )));
+    }
+    let height = ctx.env().height;
+    REMOVED.put(ctx, &page, &Removed { by: sender, height });
+    PLACED.remove(ctx, &(row.place.key(), page));
+    Ok(())
 }
 
 pub(crate) fn edit(
@@ -483,7 +524,7 @@ impl Editing<'_> {
 }
 
 pub(crate) fn page(ctx: &QueryCtx, page: PageId) -> Result<Option<Page>, Error> {
-    PAGES.get(ctx, &page)
+    live(ctx, page)
 }
 
 pub(crate) fn blocks(
@@ -532,16 +573,24 @@ pub(crate) fn pages(
     place: &Place,
     list: &PageRequest,
 ) -> Result<PageResponse<Listed>, Error> {
-    PLACED
+    let listed = PLACED
         .range_of(ctx, &place.key(), list)?
         .try_map(|(_, id)| {
             let page = PAGES
                 .get(ctx, &id)?
                 .ok_or_else(|| corrupt(PLACED.prefix(), &id.to_be_bytes(), "a page with no row"))?;
+            if removed(ctx, &page)? {
+                return Ok(None);
+            }
             let title = BLOCKS
                 .get(ctx, &(id, TITLE))?
                 .map(|title| title.text)
                 .unwrap_or_default();
-            Ok(Listed { page, title })
-        })
+            Ok(Some(Listed { page, title }))
+        })?;
+    Ok(PageResponse {
+        height: listed.height,
+        items: listed.items.into_iter().flatten().collect(),
+        next: listed.next,
+    })
 }

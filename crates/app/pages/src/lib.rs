@@ -408,6 +408,8 @@ pub enum Op {
         thread: u64,
         resolved: bool,
     },
+    #[tool_op(description = "Remove a page with every page under it: it leaves placed and behind, page answers null for it, and edits, comments, replies, resolves and freezes on it are refused. Nothing is erased: what was written stays readable in the chain's history, and its blocks and threads still read. A shared page only its maker may remove; a home page only its account.", example = crate::examples::remove_page)]
+    RemovePage { page: PageId },
 }
 
 #[derive(
@@ -424,8 +426,8 @@ pub enum Op {
 #[ask(Pages)]
 pub enum Query {
     #[ask(Reply::Page(Option<crate::Page>))]
-    #[reads(state::PAGES)]
-    #[tool_query(description = "One page: its place, parent, maker and the seq of its latest edit; null for none.", example = crate::examples::page)]
+    #[reads(state::PAGES, state::REMOVED)]
+    #[tool_query(description = "One page: its place, parent, maker and the seq of its latest edit; null for none or for a removed page.", example = crate::examples::page)]
     Page { page: PageId },
     #[ask(Reply::Blocks(PageResponse<Block>))]
     #[reads(state::BLOCKS)]
@@ -440,8 +442,8 @@ pub enum Query {
         limit: Option<u64>,
     },
     #[ask(Reply::Pages(PageResponse<Listed>))]
-    #[reads(state::PLACED, state::PAGES, state::BLOCKS)]
-    #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title.", example = crate::examples::placed)]
+    #[reads(state::PLACED, state::PAGES, state::BLOCKS, state::REMOVED)]
+    #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title; a page under a removed one is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::placed)]
     Placed { place: Place, list: PageRequest },
     #[ask(Reply::Runs(PageResponse<crate::Run>))]
     #[reads(state::LATEST, state::RUNS)]
@@ -475,7 +477,13 @@ pub enum Query {
         list: PageRequest,
     },
     #[ask(Reply::Unread(PageResponse<crate::Unread>))]
-    #[reads(state::PLACED, state::PAGES, state::SEEN, state::BLOCKS)]
+    #[reads(
+        state::PLACED,
+        state::PAGES,
+        state::SEEN,
+        state::BLOCKS,
+        state::REMOVED
+    )]
     #[tool_query(description = "The pages of a place edited past an account's read cursor (a page never read counts from 0), in id order, each with its title and the seq the cursor is at; a page of the place is read at a time, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::behind)]
     Behind {
         account: AccountNumber,
@@ -555,6 +563,7 @@ pub fn describe(op: &Op) -> describe::Description {
             };
             (title.to_owned(), vec![page_field(page)])
         }
+        Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),
     };
     describe::Description { title, fields }
 }
@@ -572,7 +581,8 @@ fn op_variants_only_append() {
             "Seen",
             "Comment",
             "Reply",
-            "Resolve"
+            "Resolve",
+            "RemovePage"
         ]
     );
 }
