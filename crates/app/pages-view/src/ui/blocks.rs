@@ -23,12 +23,47 @@ pub(crate) fn column_w(view: &Pages) -> f32 {
     }
 }
 
+pub(crate) fn lane_shown(view: &Pages) -> bool {
+    super::pane_width(view) >= column_w(view) + 2. * LANE_ROOM
+}
+
+pub(crate) fn editors(view: &Pages, k: &Kit) -> Option<AnyElement> {
+    if lane_shown(view) {
+        return None;
+    }
+    let mut by: Vec<u64> = (view.editing.ready()?.iter())
+        .map(|editor| editor.by)
+        .filter(|by| Some(*by) != view.me)
+        .collect();
+    by.sort_unstable();
+    by.dedup();
+    let faces = by.into_iter().map(|by| {
+        let name = (view.names.get(&by).cloned()).unwrap_or_else(|| by.to_string());
+        div()
+            .id(ElementId::Name(format!("pages-editor-{by}").into()))
+            .flex_none()
+            .role(Role::Image)
+            .aria_label(words::editing(&name))
+            .child(design::avatar(&name, k.ladder.avatar, &k.theme))
+    });
+    let faces: Vec<_> = faces.collect();
+    (!faces.is_empty()).then(|| {
+        div()
+            .id("pages-editors")
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .children(faces)
+            .into_any_element()
+    })
+}
+
 pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let Some(doc) = &view.doc else {
         return div().id("pages-paper");
     };
     let counts = counts(view);
-    let lane_room = super::pane_width(view) < column_w(view) + 2. * LANE_ROOM;
     let beside_open = view.talk.on.is_some() & (super::talk::placement(view, k) == Place::Beside);
     let mut column = div()
         .id("pages-paper")
@@ -42,7 +77,6 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             true => space::BLOCK,
             false => space::XL,
         })
-        .when(lane_room, |column| column.pr(px(LANE_ROOM)))
         .py(space::XL)
         .flex()
         .flex_col()
@@ -166,7 +200,7 @@ fn block(
     if talking & (place == Place::Beside) {
         line = line.child(super::talk::beside(view, id, cx, k));
     }
-    if view.talk.on.is_none() | (place == Place::Inline) {
+    if lane_shown(view) & (view.talk.on.is_none() | (place == Place::Inline)) {
         line = line.children(lane(view, id, count, cx, k));
     }
     if view.history.changed.contains_key(&id) {
@@ -519,13 +553,9 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                     cx.listener(move |view: &mut Pages, _: &view::wire::TextChange, _, cx| {
                         view.cell_changed(id, line, column, cx)
                     });
-                let mut boxed = div()
-                    .min_w_0()
-                    .px(space::SM)
-                    .py(space::XS)
-                    .when(column > 0, |boxed| {
-                        boxed.border_l_1().border_color(theme.border)
-                    });
+                let mut boxed = div().px(space::SM).py(space::XS).when(column > 0, |boxed| {
+                    boxed.border_l_1().border_color(theme.border)
+                });
                 boxed.style().flex_grow = shares.get(column).copied();
                 boxed.style().flex_shrink = Some(1.);
                 boxed.style().flex_basis = Some(px(0.).into());
@@ -542,13 +572,14 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
             }))
     });
     div()
+        .id(ElementId::Name(format!("pages-table-{id}").into()))
         .flex_1()
         .min_w_0()
         .border_1()
         .border_color(theme.border)
         .flex()
-        .flex_col()
-        .children(lines)
+        .overflow_x_scroll()
+        .child(div().flex_1().flex().flex_col().children(lines))
         .into_any_element()
 }
 
@@ -835,11 +866,11 @@ mod row_tests {
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
         let mut words = Vec::new();
         for state in 0..5 {
             cx.update(&pages, |view, _, cx| {
                 view.me = Some(15);
-                view.width = 1800.;
                 let mut sync = Sync::of(1, 0, tree());
                 sync.writers = [(5, 17)].into();
                 view.doc = Some(Doc::of(page(), sync, 100));
@@ -864,5 +895,57 @@ mod row_tests {
             assert!(cx.find(drawn).is_some(), "state {state}");
         }
         assert!(words.windows(2).all(|pair| pair[0] == pair[1]));
+    }
+
+    fn table() -> Tree {
+        let block = |id, parent, kind, text: &str, pos| pages::Block {
+            id,
+            parent,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        let table = pages::Kind::Table {
+            aligns: vec![String::new(); 2],
+        };
+        Tree::of(vec![
+            block(pages::TITLE, None, pages::Kind::Title, "T", 1),
+            block(5, None, pages::Kind::Paragraph, "words that stay put", 2),
+            block(6, None, table, "", 3),
+            block(7, Some(6), pages::Kind::Row, "", 1),
+            block(8, Some(7), pages::Kind::Cell, "When", 1),
+            block(9, Some(7), pages::Kind::Cell, "What", 2),
+            block(10, Some(6), pages::Kind::Row, "", 2),
+            block(11, Some(10), pages::Kind::Cell, "Tuesday", 1),
+            block(12, Some(10), pages::Kind::Cell, "the plan for tomorrow", 2),
+        ])
+    }
+
+    #[test]
+    fn at_phone_width_the_words_take_the_pane_and_a_column_keeps_its_longest_word() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(390., 844.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, table()), 100));
+            view.editing = Loadable::Ready(vec![pages::Editor { block: 5, by: 17 }]);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-row-5-lane").is_none());
+        assert!(cx.find("pages-editor-17").is_some());
+        let paper = cx.style("pages-paper");
+        assert_eq!(paper.padding.right, paper.padding.left);
+        let frame = cx.node("pages-table-6").style();
+        assert!(frame.is_some());
     }
 }

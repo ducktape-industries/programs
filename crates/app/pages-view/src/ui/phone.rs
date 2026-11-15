@@ -116,6 +116,9 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close(cx));
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
     design::page("pages-page", title, Nav::back(1, back), &k.ladder, &theme)
+        .when_some(super::blocks::editors(view, k), |page, faces| {
+            page.trailing(faces)
+        })
         .trailing(design::icon_button(
             "pages-history",
             design::icon("history", k.ladder.icon),

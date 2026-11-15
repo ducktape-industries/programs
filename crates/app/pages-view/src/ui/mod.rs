@@ -259,6 +259,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     });
     design::page_header("pages-head", title, &k.ladder, &theme)
         .state(design::quiet(state, &theme))
+        .when_some(blocks::editors(view, k), |head, faces| head.action(faces))
         .action(action(
             "pages-copy",
             "copy",
