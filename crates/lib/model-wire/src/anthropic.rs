@@ -89,12 +89,13 @@ fn mark(block: Option<&mut Value>) {
     }
 }
 
-fn server_definition(tool: &ServerTool) -> Value {
+fn server_definition(tool: &ServerTool) -> Option<Value> {
     let kind = match tool {
         ServerTool::WebSearch => WEB_SEARCH,
         ServerTool::WebFetch => WEB_FETCH,
+        ServerTool::ImageGeneration(_) => return None,
     };
-    json!({ "type": kind, "name": tool.word() })
+    Some(json!({ "type": kind, "name": tool.word() }))
 }
 
 fn thought(body: &mut Map<String, Value>, thinking: Thinking) {
@@ -125,7 +126,7 @@ pub fn body(request: &Request, ask: Ask) -> Value {
             })
         })
         .collect();
-    tools.extend(request.server_tools.iter().map(server_definition));
+    tools.extend(request.server_tools.iter().filter_map(server_definition));
     mark(tools.last_mut());
     let mut body = Map::new();
     body.insert("model".into(), json!(request.model));
@@ -286,6 +287,7 @@ fn block_json(block: &Block) -> Option<Value> {
             ..
         } => serde_json::from_str(sealed).ok(),
         Block::Summary { text, .. } => text_block(text),
+        Block::Image { .. } => None,
     }
 }
 

@@ -410,7 +410,7 @@ async fn repass(
                 continue;
             }
         };
-        match streamed_whole(entry.wire, &response) {
+        match crate::wire::whole(entry.wire, &response) {
             crate::wire::Answered::Reply(reply) => return read_answer(&answer_text(&reply.said)),
             crate::wire::Answered::Failed(text)
             | crate::wire::Answered::Pictures(text)
@@ -427,18 +427,6 @@ async fn repass(
         "repass: no service of {provider} answered: {}",
         tried.join("; ")
     )))
-}
-
-fn streamed_whole(wire: crate::Wire, response: &http::Response) -> crate::wire::Answered {
-    if response.status != 200 {
-        return crate::wire::answered(wire, response);
-    }
-    let mut partial = crate::Partial::new(wire);
-    let body = String::from_utf8_lossy(&response.body);
-    for event in body.split("\n\n").filter(|event| !event.trim().is_empty()) {
-        crate::wire::fold(&mut partial, event.as_bytes());
-    }
-    crate::wire::folded(partial)
 }
 
 fn read_answer(text: &str) -> Result<(String, String), Error> {

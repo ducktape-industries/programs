@@ -38,6 +38,7 @@ mod gather;
 mod gather_measure;
 mod handoff;
 mod held;
+mod image_generate;
 mod idle_compaction;
 mod kept;
 mod line_slices;

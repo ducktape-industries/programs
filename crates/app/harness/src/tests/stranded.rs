@@ -118,7 +118,7 @@ fn a_whole_network_call_an_update_cut_off_fails_past_egress_deadline_and_the_mod
     let (text, failed) = result_of(chain, thread, "n1");
     assert!(failed, "{text}");
     let why = format!(
-        "harness heard no answer by block {deadline}, egress's deadline for what this call sent at block {}",
+        "harness heard no answer by block {deadline}, the deadline of what this call sent at block {}",
         request.made
     );
     assert!(text.starts_with(&why), "{text}");

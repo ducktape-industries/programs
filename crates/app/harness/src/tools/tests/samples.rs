@@ -120,6 +120,13 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             ],
         ),
         (
+            "image_generate",
+            vec![
+                json!({ "prompt": "a duck's \"pond\" at dusk\n🦆" }),
+                json!({ "prompt": PROSE, "size": "1024x1024", "quality": "high", "background": null }),
+            ],
+        ),
+        (
             "chat_channels",
             vec![
                 json!({}),

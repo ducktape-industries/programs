@@ -205,6 +205,24 @@ pub(crate) fn answered(wire: Wire, response: &Response) -> Answered {
     }
 }
 
+// a turn's answer delivered whole, its stream's events in its body
+pub(crate) fn whole(wire: Wire, response: &Response) -> Answered {
+    match wire {
+        Wire::AnthropicMessages => {
+            if response.status != 200 {
+                return anthropic::answered(response);
+            }
+            let mut partial = Partial::new(wire);
+            let body = String::from_utf8_lossy(&response.body);
+            for event in body.split("\n\n").filter(|event| !event.trim().is_empty()) {
+                fold(&mut partial, event.as_bytes());
+            }
+            folded(partial)
+        }
+        Wire::Harness | Wire::Adapted => harness::whole_turn(response),
+    }
+}
+
 pub(crate) fn summarized(wire: Wire, response: &Response) -> Summarized {
     match wire {
         Wire::AnthropicMessages => anthropic::summarized(response),

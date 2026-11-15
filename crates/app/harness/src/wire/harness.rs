@@ -226,7 +226,7 @@ fn said(block: Block) -> Option<Said> {
         }
         Block::ServerToolUse { id, name, input } => Some(Said::ServerToolUse { id, name, input }),
         Block::ServerToolResult { sealed } => Some(Said::ServerToolResult(sealed)),
-        Block::Summary { .. } => None,
+        Block::Summary { .. } | Block::Image { .. } => None,
     }
 }
 
@@ -430,19 +430,7 @@ pub(crate) fn fold(partial: &mut Partial, data: &str) {
         Event::Block { index, block } => opened(partial, index, block),
         Event::Delta { index, text } => grew(partial, index, &text),
         Event::End { index } => ended(partial, index),
-        Event::Reply(reply) => {
-            partial.model = reply.model;
-            partial.said = reply.said.into_iter().filter_map(said).collect();
-            partial.forming = Forming::Nothing;
-            partial.stop = Some(stop(reply.stop));
-            partial.usage = crate::Usage {
-                input: reply.usage.input,
-                output: reply.usage.output,
-                cache_read: reply.usage.cache_read,
-                cache_write: reply.usage.cache_write,
-            };
-            partial.flow = Flow::Ended;
-        }
+        Event::Reply(reply) => took(partial, reply),
         Event::Failed(failure) => {
             partial.flow = match failure.class {
                 Class::Overflow => Flow::Overflowed,
@@ -459,6 +447,53 @@ pub(crate) fn fold(partial: &mut Partial, data: &str) {
             }
         }
     }
+}
+
+fn took(partial: &mut Partial, reply: model_wire::Reply) {
+    partial.model = reply.model;
+    partial.said = reply.said.into_iter().filter_map(said).collect();
+    partial.forming = Forming::Nothing;
+    partial.stop = Some(stop(reply.stop));
+    partial.usage = crate::Usage {
+        input: reply.usage.input,
+        output: reply.usage.output,
+        cache_read: reply.usage.cache_read,
+        cache_write: reply.usage.cache_write,
+    };
+    partial.flow = Flow::Ended;
+}
+
+// a turn's answer delivered whole: the reply its stream ends in, which is the authority on the
+// turn, else why there is none, a refusal read as `answered` reads it and a failed or unreadable
+// event as `fold` reads it
+pub(crate) fn whole(response: &Response) -> Result<model_wire::Reply, Answered> {
+    if response.status != 200 {
+        return Err(answered(response));
+    }
+    let mut partial = Partial::new(crate::Wire::Harness);
+    let body = String::from_utf8_lossy(&response.body);
+    let events = body.split("\n\n");
+    for data in events.filter_map(|event| model_wire::event_data(event.as_bytes())) {
+        match serde_json::from_str::<Event>(&data) {
+            Ok(Event::Reply(reply)) => return Ok(reply),
+            Ok(Event::Block { .. } | Event::Delta { .. } | Event::End { .. }) => {}
+            Ok(Event::Failed(_)) | Err(_) => {
+                fold(&mut partial, &data);
+                break;
+            }
+        }
+    }
+    Err(super::folded(partial))
+}
+
+pub(crate) fn whole_turn(response: &Response) -> Answered {
+    let reply = match whole(response) {
+        Ok(reply) => reply,
+        Err(answered) => return answered,
+    };
+    let mut partial = Partial::new(crate::Wire::Harness);
+    took(&mut partial, reply);
+    super::folded(partial)
 }
 
 fn stop(stop: model_wire::Stop) -> crate::Stop {

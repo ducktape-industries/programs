@@ -1,7 +1,9 @@
 //! Turns and tool calls a node restart or a harness update cut off. A model call, a tool call's
-//! write and a watched stream keep egress's deadline, and new code's first run wakes each turn
+//! write or model call and a watched stream keep their deadline, and new code's first run wakes each turn
 //! under way before it: harness records what streamed whole, reruns, fails or asks again.
-use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
+use ::program::{
+    BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, ProgramId, QueryCtx, all, code,
+};
 use ::program::{Range, unexpected_reply, wrong_state};
 use abi::role::egress::{self, DEFAULT_WAIT, http};
 use abi::role::identity::AccountNumber;
@@ -184,24 +186,44 @@ pub(crate) async fn awaiting(ctx: &Ctx, id: u64, call: &str, writes: &[Write]) {
 }
 
 fn answered_by(ctx: &QueryCtx, height: u64, writes: &[Write]) -> Option<u64> {
-    let egress = ctx.env().roles.get(abi::role::EGRESS).cloned()?;
+    let egress = ctx.env().roles.get(abi::role::EGRESS).cloned();
+    let model = ProgramId::from(model::PROGRAM);
     let mut blocks = 0u64;
     for write in writes {
-        if write.target != egress {
-            return None;
-        }
-        let op = abi::decode::<egress::Op>(&write.payload).ok()?;
-        let egress::Op::Request {
-            delivery: egress::Delivery::Whole,
-            wait,
-            ..
-        } = op
-        else {
-            return None;
+        let wait = match &write.target {
+            target if Some(target) == egress.as_ref() => egress_wait(&write.payload)?,
+            target if *target == model => model_wait(&write.payload)?,
+            _ => return None,
         };
-        blocks = blocks.saturating_add(wait.unwrap_or(DEFAULT_WAIT));
+        blocks = blocks.saturating_add(wait);
     }
     (blocks > 0).then_some(height.saturating_add(blocks))
+}
+
+fn egress_wait(payload: &[u8]) -> Option<u64> {
+    let egress::Op::Request {
+        delivery: egress::Delivery::Whole,
+        wait,
+        ..
+    } = abi::decode::<egress::Op>(payload).ok()?
+    else {
+        return None;
+    };
+    Some(wait.unwrap_or(DEFAULT_WAIT))
+}
+
+// a model call's own wait: one that names none waits as model's queue has it, which harness does
+// not hold, so it keeps no deadline
+fn model_wait(payload: &[u8]) -> Option<u64> {
+    let model::Op::Request {
+        delivery: model::Delivery::Whole,
+        wait,
+        ..
+    } = abi::decode::<model::Op>(payload).ok()?
+    else {
+        return None;
+    };
+    wait
 }
 
 fn lost_why(awaited: &Awaited, code: Option<BlobId>, height: u64) -> Option<String> {
@@ -214,7 +236,7 @@ fn lost_why(awaited: &Awaited, code: Option<BlobId>, height: u64) -> Option<Stri
     }
     let deadline = awaited.deadline.filter(|deadline| height > *deadline)?;
     Some(format!(
-        "harness heard no answer by block {deadline}, egress's deadline for what this call sent at block {sent}: a harness update cut off the run awaiting it"
+        "harness heard no answer by block {deadline}, the deadline of what this call sent at block {sent}: a harness update cut off the run awaiting it"
     ))
 }
 

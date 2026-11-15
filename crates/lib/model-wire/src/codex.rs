@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use crate::budget::{self, Budget, Window, header};
 use crate::{
-    Block, Class, Event, Failure, Lane, Message, Offered, Reply, Request, ServerTool, Shown, Stop,
-    Thinking, Usage, UserBlock,
+    Block, Class, Event, Failure, Image, Lane, Message, Offered, Reply, Request, ServerTool, Shown,
+    Stop, Thinking, Usage, UserBlock,
 };
 
 pub const PROVIDER: &str = "openai";
@@ -16,6 +16,7 @@ pub const INSTRUCTIONS: &str = "The developer message that opens this conversati
 pub const RESPONSES: &str = "/responses";
 pub const CLIENT_VERSION: &str = "0.165.0";
 const RETRY_AFTER: &str = "retry-after";
+const IMAGE_MEDIA: &str = "image/png";
 const SESSION_HEADERS: [&str; 3] = ["session-id", "thread-id", "x-client-request-id"];
 
 pub fn listed() -> String {
@@ -107,6 +108,25 @@ fn assistant_text(text: &str, citations: &[String]) -> Option<Value> {
         .flatten()
 }
 
+fn image_tool(image: &Image) -> Value {
+    let mut tool = json!({
+        "type": "image_generation",
+        "model": image.model,
+        "output_format": "png",
+    });
+    let asked = [
+        ("size", &image.size),
+        ("quality", &image.quality),
+        ("background", &image.background),
+    ];
+    for (key, value) in asked {
+        if let Some(value) = value {
+            tool[key] = json!(value);
+        }
+    }
+    tool
+}
+
 pub fn body(request: &Request) -> Value {
     let request = &crate::fit::fit(request, PROVIDER);
     let mut input: Vec<Value> = Vec::new();
@@ -134,6 +154,7 @@ pub fn body(request: &Request) -> Value {
     tools.extend(request.server_tools.iter().filter_map(|tool| match tool {
         ServerTool::WebSearch => Some(json!({ "type": "web_search" })),
         ServerTool::WebFetch => None,
+        ServerTool::ImageGeneration(image) => Some(image_tool(image)),
     }));
     let mut body = json!({
         "model": request.model,
@@ -206,7 +227,7 @@ fn assistant(input: &mut Vec<Value>, blocks: &[Block]) {
             Block::ServerToolResult { sealed } => serde_json::from_str::<Value>(sealed)
                 .ok()
                 .filter(|item| item["type"] == "web_search_call"),
-            Block::Redacted { .. } | Block::ServerToolUse { .. } => None,
+            Block::Redacted { .. } | Block::ServerToolUse { .. } | Block::Image { .. } => None,
         };
         input.extend(item);
     }
@@ -244,6 +265,11 @@ fn read_item(item: &Value) -> Option<Block> {
         }
         "web_search_call" => Some(Block::ServerToolResult {
             sealed: item.to_string(),
+        }),
+        "image_generation_call" => Some(Block::Image {
+            media: IMAGE_MEDIA.to_owned(),
+            data: text_of(item, "result"),
+            revised_prompt: text_of(item, "revised_prompt"),
         }),
         "function_call" => Some(Block::ToolUse {
             id: text_of(item, "call_id"),

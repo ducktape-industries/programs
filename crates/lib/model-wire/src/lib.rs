@@ -91,20 +91,35 @@ pub enum Thinking {
     Max,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerTool {
     WebSearch,
     WebFetch,
+    ImageGeneration(Image),
 }
 
 impl ServerTool {
-    pub fn word(self) -> &'static str {
+    pub fn word(&self) -> &'static str {
         match self {
             ServerTool::WebSearch => "web_search",
             ServerTool::WebFetch => "web_fetch",
+            ServerTool::ImageGeneration(_) => "image_generation",
         }
     }
+}
+
+// the image a turn's image tool draws: its model, and the size, quality and background asked,
+// each the provider's own word, the provider's default where none is asked
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Image {
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -203,6 +218,12 @@ pub enum Block {
         text: String,
         #[serde(default)]
         sealed: Option<String>,
+    },
+    Image {
+        media: String,
+        data: String,
+        #[serde(default)]
+        revised_prompt: String,
     },
 }
 

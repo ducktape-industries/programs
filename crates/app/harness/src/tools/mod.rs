@@ -83,6 +83,10 @@ pub(crate) enum Run {
         body: Option<String>,
         about: String,
     },
+    Model {
+        request: model::Op,
+        then: Following,
+    },
 }
 
 pub(crate) fn write(target: impl Into<ProgramId>, payload: Vec<u8>) -> Run {
@@ -234,6 +238,7 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<files::Move>(),
     entry::<files::Diff>(),
     entry::<image::View>(),
+    entry::<image::Generate>(),
     entry::<chat::Channels>(),
     entry::<chat::Members>(),
     entry::<chat::Messages>(),

@@ -239,3 +239,13 @@ fn the_samples_write_untyped_fields_and_awkward_text() {
         assert!(text.contains(awkward), "no sample writes {awkward}");
     }
 }
+
+#[test]
+fn a_block_time_reads_as_its_utc_date() {
+    let day = super::image::day;
+    assert_eq!(day(0), "1970-01-01");
+    assert_eq!(day(1_709_164_800_000), "2024-02-29");
+    assert_eq!(day(1_709_251_199_999), "2024-02-29");
+    assert_eq!(day(1_709_251_200_000), "2024-03-01");
+    assert_eq!(day(1_794_701_452_907), "2026-11-15");
+}

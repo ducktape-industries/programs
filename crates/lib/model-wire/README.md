@@ -80,6 +80,15 @@ Provider entitlement and search availability are determined by the serving accou
 request serialization. Harness uses `fit::words` for foreign server blocks and citations
 before it sends history to an adapter, so both layers use the originating provider's conversion.
 
+## Codex image generation
+
+`ServerTool::ImageGeneration(Image { model, size, quality, background })` adds the Codex
+`image_generation` hosted tool with PNG output, naming only the fields asked; the provider's
+defaults hold for the rest. The completed `image_generation_call` item reads as
+`Block::Image { media: "image/png", data, revised_prompt }`, the image as base64 in the reply.
+No adapter sends it back to a provider (codex, anthropic and `fit` leave it out of history), and
+the Anthropic adapter, which has no image tool, leaves `ImageGeneration` out of its request.
+
 ## The lane rule (`fit`)
 
 Each adapter fits a request before it spells it, by who wrote each assistant block and who reads
