@@ -23,6 +23,7 @@ use rich::rich_line;
 use view::design::Ladder;
 
 const PENDING_OPACITY: f32 = 0.5;
+const LIST_MARKER: Pixels = px(16.);
 
 #[derive(PartialEq)]
 pub(crate) struct RowDeps {
@@ -880,16 +881,28 @@ fn found_drawn(
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
+    let depths = chat::list_depths(blocks);
     pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
         .map(|(index, piece)| {
             let folds = piece.folds(chat);
-            (
-                folds,
-                piece_view(chat, (key, index), piece, whose, found, cx, theme),
-            )
+            let drawn = piece_view(chat, (key, index), piece, whose, found, cx, theme);
+            (folds, nested(key, index, depths[index], drawn))
         })
         .collect()
+}
+
+fn nested(key: &str, index: usize, depth: usize, drawn: AnyElement) -> AnyElement {
+    if depth == 0 {
+        return drawn;
+    }
+    div()
+        .id(format!("{key}-block-{index}-nested"))
+        .flex()
+        .gap_2()
+        .children((0..depth).map(|_| div().w(LIST_MARKER).flex_none()))
+        .child(div().flex_1().min_w(px(0.)).child(drawn))
+        .into_any_element()
 }
 
 fn piece_view(
@@ -1370,7 +1383,7 @@ fn block_view(
                 .gap_2()
                 .child(
                     div()
-                        .min_w(px(16.))
+                        .min_w(LIST_MARKER)
                         .text_color(theme.muted)
                         .child(match marker {
                             chat::ListMarker::Bullet => "•".to_owned(),

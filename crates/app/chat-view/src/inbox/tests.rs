@@ -215,9 +215,10 @@ fn export(cx: &mut TestAppContext, name: &str) {
     let Some(out) = view::testing::screens("DESK_SCREEN_EXPORT", "desk/fixtures") else {
         return;
     };
-    let (width, height) = match name.contains("phone") {
-        true => (390., 844.),
-        false => (1100., 760.),
+    let (width, height) = match (name.contains("phone"), name.contains("narrow")) {
+        (true, _) => (390., 844.),
+        (false, true) => (440., 760.),
+        (false, false) => (1100., 760.),
     };
     cx.simulate_resize(width, height);
     for (theme, look) in [(Theme::dark(), "dark"), (Theme::light(), "light")] {
@@ -327,6 +328,50 @@ fn a_reply_keeps_its_lines_and_its_list() {
     for said in ["Two things:", "first", "second"] {
         assert!(cx.has_text(said), "{said:?} in {:?}", cx.texts());
     }
+}
+
+#[test]
+fn a_long_reply_and_its_nested_list_show_whole_in_the_card() {
+    let mut place = ask_place();
+    let long = "맥락부터 설명할게요. 파일 내용을 암호화해도 경로는 그대로 보여요. 예를 들어 `/acme/hr/salaries/2026-ceo.xlsx`라면 내용은 못 봐도 \"CEO 연봉 파일이 있다\"는 건 다 보여요. P3는 이 이름을 어떻게 가릴지예요.";
+    let item = "- 이름 한 칸마다 폴더의 이름 키로 HMAC을 씌워요. 그러면 `/acme/x7f3/k29a/q81b`처럼 돼요. 진짜 이름은 암호화해서 옆에 붙여요.";
+    let english = "- Every name segment gets an HMAC under its folder's name key, so the path reads `/acme/x7f3/k29a/q81b` and the real name rides beside it, sealed.";
+    let text = format!("{long}\n1. 정해진 id\n   {item}\n2. A random id\n   {english}");
+    let blocks = chat::parse_message(&text);
+    place.rows = vec![MsgRow {
+        text: chat::plain_text(&blocks),
+        blocks,
+        thread: Some(3),
+        ..row(4, 8)
+    }];
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.simulate_resize(1100., 760.);
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    assert!(cx.has_text("정해진 id"), "{:?}", cx.texts());
+    view.read(|desk| {
+        let said = &desk.stacks[0].cards[0].replies[0].said;
+        let [
+            _,
+            markdown::Block::Item(_, fixed),
+            markdown::Block::Item(_, random),
+        ] = said.as_slice()
+        else {
+            panic!("a paragraph and two items: {said:?}");
+        };
+        for item in [fixed, random] {
+            let nests = matches!(
+                item.as_slice(),
+                [markdown::Block::Paragraph(_), markdown::Block::Item(..)]
+            );
+            assert!(nests, "{item:?}");
+        }
+    });
+    export(&mut cx, "desk-card-long-reply-desktop");
+    export(&mut cx, "desk-card-long-reply-narrow");
+    cx.simulate_touch(true);
+    export(&mut cx, "desk-card-long-reply-phone");
 }
 
 #[test]

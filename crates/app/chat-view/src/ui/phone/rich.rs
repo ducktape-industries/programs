@@ -77,6 +77,7 @@ fn whose_drawn(
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
+    let depths = chat::list_depths(blocks);
     pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
         .map(|(index, piece)| {
@@ -116,9 +117,21 @@ fn whose_drawn(
                     markdown::phone::block(&id, &block, &opens(cx), ladder, theme)
                 }
             };
-            (folds, drawn)
+            (folds, nested(key, index, depths[index], drawn))
         })
         .collect()
+}
+
+fn nested(key: &str, index: usize, depth: usize, drawn: AnyElement) -> AnyElement {
+    if depth == 0 {
+        return drawn;
+    }
+    div()
+        .id(format!("{key}-block-{index}-nested"))
+        .flex()
+        .children((0..depth).map(|_| div().w(MARKER).flex_none()))
+        .child(div().flex_1().min_w(px(0.)).child(drawn))
+        .into_any_element()
 }
 
 fn block_view(

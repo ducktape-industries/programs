@@ -331,34 +331,16 @@ impl Status {
     }
 }
 
-/// A one-level list item's marker: `- ` / `* ` bullets and `1. ` numbers.
+/// A list item's marker: `- ` / `* ` bullets and `1. ` numbers; the spaces before it are its indent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListMarker {
     Bullet,
     Ordered(u64),
 }
 
-/// A paragraph that opens with a list marker, read at display time: the
-/// marker and the item's spans without it. Chat keeps the line as typed —
-/// a list item is a [`Block::Paragraph`] on the wire — so a view reads it
-/// here. One level: no nesting, no checkboxes; a marker inside a mark
-/// (`**- x**`) is text.
 pub fn list_item(spans: &[Span]) -> Option<(ListMarker, Vec<Span>)> {
     let first = spans.first().filter(|span| span.marks.is_empty())?;
-    let (marker, rest) = if let Some(rest) = first
-        .text
-        .strip_prefix("- ")
-        .or_else(|| first.text.strip_prefix("* "))
-    {
-        (ListMarker::Bullet, rest)
-    } else {
-        let digits = first.text.bytes().take_while(u8::is_ascii_digit).count();
-        let rest = first.text[digits..].strip_prefix(". ")?;
-        (
-            ListMarker::Ordered(first.text[..digits].parse().ok()?),
-            rest,
-        )
-    };
+    let (marker, rest) = list_marker(first.text.trim_start())?;
     let rest = rest.trim_start();
     let mut item: Vec<Span> = (!rest.is_empty())
         .then(|| Span::plain(rest))
@@ -366,6 +348,43 @@ pub fn list_item(spans: &[Span]) -> Option<(ListMarker, Vec<Span>)> {
         .collect();
     item.extend(spans[1..].iter().cloned());
     (!item.is_empty()).then_some((marker, item))
+}
+
+pub fn list_depths(blocks: &[Block]) -> Vec<usize> {
+    let mut open_indents: Vec<usize> = Vec::new();
+    blocks
+        .iter()
+        .map(|block| {
+            let Some(indent) = list_indent(block) else {
+                open_indents.clear();
+                return 0;
+            };
+            while open_indents.last().is_some_and(|&open| open >= indent) {
+                open_indents.pop();
+            }
+            open_indents.push(indent);
+            open_indents.len() - 1
+        })
+        .collect()
+}
+
+fn list_indent(block: &Block) -> Option<usize> {
+    let Block::Paragraph(spans) = block else {
+        return None;
+    };
+    list_item(spans)?;
+    let first = &spans[0].text;
+    Some(first.len() - first.trim_start().len())
+}
+
+fn list_marker(text: &str) -> Option<(ListMarker, &str)> {
+    let bullet = text.strip_prefix("- ").or_else(|| text.strip_prefix("* "));
+    if let Some(rest) = bullet {
+        return Some((ListMarker::Bullet, rest));
+    }
+    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
+    let rest = text[digits..].strip_prefix(". ")?;
+    Some((ListMarker::Ordered(text[..digits].parse().ok()?), rest))
 }
 
 /// Parse composer text into wire `Block`s: fenced ```code``` (optional language),
@@ -546,7 +565,11 @@ fn push_paragraph_block(lines: &[&str], start: usize, blocks: &mut Vec<Block>) -
         if breaks {
             break;
         }
-        blocks.push(Block::Paragraph(inline_spans(trimmed)));
+        let kept = match list_marker(trimmed) {
+            Some(_) => lines[index].trim_end(),
+            None => trimmed,
+        };
+        blocks.push(Block::Paragraph(inline_spans(kept)));
         index += 1;
     }
     index

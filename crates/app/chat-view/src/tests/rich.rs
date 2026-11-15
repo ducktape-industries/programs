@@ -300,6 +300,35 @@ fn list_lines_render_as_list_rows() {
     );
 }
 
+#[test]
+fn an_indented_list_line_nests_under_the_item_above_it_on_a_desk_and_a_phone() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        let mut list = parsed_row(3, 7, "- fruit\n  - apples\n    - green\n- nuts");
+        list.message_id = "list".into();
+        chat.room
+            .as_mut()
+            .unwrap()
+            .messages
+            .ready_mut()
+            .unwrap()
+            .push(list);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for touch in [false, true] {
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        assert!(cx.find("chat-message-list-block-0-nested").is_none());
+        let indents = |cx: &TestAppContext, block: usize| {
+            let node = cx.node(&format!("chat-message-list-block-{block}-nested"));
+            node.children().len() - 1
+        };
+        assert_eq!((indents(&cx, 1), indents(&cx, 2)), (1, 2), "touch {touch}");
+        assert!(cx.find("chat-message-list-block-3-nested").is_none());
+    }
+}
+
 /// The reader's offset landing after the rows moves the day dividers onto
 /// the reader's midnights without a refresh.
 #[test]

@@ -5,7 +5,7 @@
 use markdown::{Marks, Text};
 
 use crate::view::Names;
-use crate::{Block, ListMarker, Mark, Principal, Span, list_item};
+use crate::{Block, ListMarker, Mark, Principal, Span, list_depths, list_item};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mentions {
@@ -15,6 +15,7 @@ pub enum Mentions {
 
 pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown::Block> {
     let mut document: Vec<markdown::Block> = Vec::new();
+    let depths = list_depths(blocks);
     let mut at = 0;
     while at < blocks.len() {
         if let Some((rows, taken)) = table(&blocks[at..], names, mentions) {
@@ -23,6 +24,7 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
             continue;
         }
         let block = &blocks[at];
+        let depth = depths[at];
         at += 1;
         if let Some((level, title)) = heading(block, names, mentions) {
             document.push(markdown::Block::Heading(level, title));
@@ -30,10 +32,12 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
         }
         let drawn = match block {
             Block::Paragraph(spans) => match list_item(spans) {
-                Some((marker, item)) => markdown::Block::Item(
-                    list_marker(marker),
-                    vec![markdown::Block::Paragraph(text(&item, names, mentions))],
-                ),
+                Some((marker, item)) => {
+                    let paragraph = markdown::Block::Paragraph(text(&item, names, mentions));
+                    let item = markdown::Block::Item(list_marker(marker), vec![paragraph]);
+                    nest(&mut document, depth, item);
+                    continue;
+                }
                 None => markdown::Block::Paragraph(text(spans, names, mentions)),
             },
             Block::Quote(spans) => {
@@ -235,6 +239,17 @@ fn run(span: &Span, names: &Names, mentions: Mentions) -> (String, Marks) {
     (words, marks)
 }
 
+fn nest(blocks: &mut Vec<markdown::Block>, depth: usize, item: markdown::Block) {
+    let parent = match blocks.last_mut() {
+        Some(markdown::Block::Item(_, body)) if depth > 0 => Some(body),
+        _ => None,
+    };
+    match parent {
+        Some(body) => nest(body, depth - 1, item),
+        None => blocks.push(item),
+    }
+}
+
 fn list_marker(marker: ListMarker) -> String {
     match marker {
         ListMarker::Bullet => "•".into(),
@@ -318,6 +333,48 @@ mod tests {
             .collect();
         assert_eq!(quoted, ["a", "b"]);
         assert_eq!(document.len(), 3);
+    }
+
+    #[test]
+    fn an_indented_item_nests_under_the_item_above_it_and_a_plain_line_stays_trimmed() {
+        let blocks = crate::parse_message(
+            "1. fixed\n   - same name, same id\n     - shape shows\n2. random\n  plain stays trimmed",
+        );
+        assert_eq!(list_depths(&blocks), [0, 1, 2, 0, 0]);
+        assert_eq!(crate::plain_text(&blocks[4..]), "plain stays trimmed");
+        let document = read(&blocks, &roster(), Mentions::NameOnly);
+        let [
+            markdown::Block::Item(first, fixed),
+            markdown::Block::Item(second, _),
+            markdown::Block::Paragraph(plain),
+        ] = document.as_slice()
+        else {
+            panic!("two items and a line: {document:?}");
+        };
+        assert_eq!((first.as_str(), second.as_str()), ("1.", "2."));
+        assert_eq!(plain.text, "plain stays trimmed");
+        let [
+            markdown::Block::Paragraph(_),
+            markdown::Block::Item(_, same),
+        ] = fixed.as_slice()
+        else {
+            panic!("fixed holds its item: {fixed:?}");
+        };
+        let [
+            markdown::Block::Paragraph(said),
+            markdown::Block::Item(_, shape),
+        ] = same.as_slice()
+        else {
+            panic!("the item holds its own: {same:?}");
+        };
+        assert_eq!(said.text, "same name, same id");
+        assert_eq!(paragraph(&shape[0]).text, "shape shows");
+    }
+
+    #[test]
+    fn an_item_back_out_to_a_shallower_indent_sits_beside_the_item_it_dedents_to() {
+        let blocks = crate::parse_message("- a\n    - b\n  - c\n- d");
+        assert_eq!(list_depths(&blocks), [0, 1, 1, 0]);
     }
 
     #[test]

@@ -90,7 +90,7 @@ pub use linked::{copied, copy_id, foreign_handle, foreign_of, is_foreign};
 pub use live::typing_room;
 pub use message::{
     Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
-    every_block, list_item, parse_message,
+    every_block, list_depths, list_item, parse_message,
 };
 pub use program::Chat;
 pub use queries::{replies_after, roots_below, text_search_after};
