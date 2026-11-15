@@ -215,6 +215,7 @@ impl Program for Harness {
             Query::Waits { agent, page } => Ok(Reply::Waits(waits::waits(ctx, agent, &page)?)),
             Query::Wait { wait } => Ok(Reply::Wait(waits::wait_row(ctx, wait)?)),
             Query::Armed { thread, page } => Ok(Reply::Waits(waits::armed(ctx, thread, &page)?)),
+            Query::WaitsNotOver { agent } => Ok(Reply::WaitsNotOver(waits::not_over(ctx, agent)?)),
             Query::Card { agent } => Ok(Reply::Agent(card(ctx, agent)?)),
             Query::Wakes { thread } => Ok(Reply::Wakes(crate::wakes::wakes(ctx, thread)?)),
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),
@@ -272,6 +273,7 @@ impl Awaiting for Harness {
             Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
             Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,
             Op::FillUsageStats { limit } => crate::usage::stats::fill(&ctx, limit).await,
+            Op::FillWaitsNotOver { limit } => crate::waits::fill_not_over(&ctx, limit).await,
             Op::IndexChannels { limit } => crate::channels::index(&ctx, limit).await,
             Op::StoreTranscripts { after, limit } => {
                 crate::payloads::store_transcripts(&ctx, after, limit)

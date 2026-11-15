@@ -3640,6 +3640,11 @@
               66,
               "Restore",
               "Op__Restore"
+            ],
+            [
+              67,
+              "FillWaitsNotOver",
+              "Op__FillWaitsNotOver"
             ]
           ]
         }
@@ -3876,6 +3881,21 @@
     ],
     [
       "Op__FillUsageStats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FillWaitsNotOver",
       {
         "struct": {
           "fields": {
@@ -6959,6 +6979,11 @@
               75,
               "Preferred",
               "Query__Preferred"
+            ],
+            [
+              76,
+              "WaitsNotOver",
+              "Query__WaitsNotOver"
             ]
           ]
         }
@@ -8148,6 +8173,21 @@
       }
     ],
     [
+      "Query__WaitsNotOver",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Wakes",
       {
         "struct": {
@@ -8622,6 +8662,11 @@
               63,
               "Preferred",
               "Reply__Preferred"
+            ],
+            [
+              64,
+              "WaitsNotOver",
+              "Reply__WaitsNotOver"
             ]
           ]
         }
@@ -9258,6 +9303,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<WaitRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__WaitsNotOver",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "WaitsNotOver"
             ]
           }
         }
@@ -10873,6 +10930,14 @@
               [
                 "wait-count",
                 "u64"
+              ],
+              [
+                "not-over-filled",
+                "Vec<u8>"
+              ],
+              [
+                "not-over-fill-done",
+                "bool"
               ],
               [
                 "awaited/",
@@ -13706,6 +13771,25 @@
               [
                 "ended",
                 "Option<Ended>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "WaitsNotOver",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "count",
+                "u64"
+              ],
+              [
+                "newest",
+                "Option<WaitRow>"
               ]
             ]
           }

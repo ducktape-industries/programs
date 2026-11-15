@@ -96,3 +96,20 @@ fn an_agents_row_says_what_it_waits_for_and_follows_a_new_wait() {
     let both = format!("{working} · waits for block 12,000 and 1 more");
     assert!(cx.has_text(&both), "{both}: {:?}", cx.texts());
 }
+
+#[test]
+fn an_agents_row_counts_only_the_waits_not_over() {
+    let mut over = waiting(1, 9001, harness::WaitFor::Height { height: 9_005 });
+    over.ended = Some(harness::Ended {
+        height: 9_005,
+        text: "block 9005 has come".into(),
+    });
+    let net = Net {
+        armed: vec![over, waiting(2, 9002, pod())],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let working = format!("in #general · waiting for the model {}", since());
+    let row = format!("{working} · waits for pod duckpond-7 to end");
+    assert!(cx.has_text(&row), "{row}: {:?}", cx.texts());
+}

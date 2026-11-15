@@ -114,6 +114,10 @@ pub const WAITS: Map<u64, WaitRow> = Map::new("wait/");
 pub const WAITING: Set<(AccountNumber, u64)> = Set::new("waiting/");
 // each conversation's waits not over yet
 pub const ARMED: Set<(u64, u64)> = Set::new("armed/");
+// each agent's waits not over yet, and how far `FillWaitsNotOver` has walked `waiting/`
+pub const NOT_OVER: Set<(AccountNumber, u64)> = Set::new("not-over/");
+pub const NOT_OVER_FILLED: Item<Vec<u8>> = Item::new("not-over-filled");
+pub const NOT_OVER_FILL_DONE: Item<bool> = Item::new("not-over-fill-done");
 pub const PAIRED_WITH_SETTLED_RECEIPTS: Set<u64> = Set::new("paired-with-settled-receipts/");
 pub const WAIT_COUNT: Item<u64> = Item::new("wait-count");
 // each agent's open message waits, by channel
@@ -580,6 +584,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CLOCK.table(),
     WAITS.table(),
     WAIT_COUNT.table(),
+    NOT_OVER_FILLED.table(),
+    NOT_OVER_FILL_DONE.table(),
     AWAITED.table(),
     STREAMING.table(),
     RUNNING.table(),

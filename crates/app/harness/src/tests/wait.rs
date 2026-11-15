@@ -41,6 +41,14 @@ fn armed(chain: &MockChain, thread: u64) -> Vec<u64> {
     page.items.iter().map(|row| row.id).collect()
 }
 
+fn not_over(chain: &MockChain, agent: AccountNumber) -> (u64, Option<u64>) {
+    let asked = Query::WaitsNotOver { agent };
+    let Reply::WaitsNotOver(open) = chain.query(&harness(), &asked).unwrap() else {
+        panic!("harness answers an agent's waits not over")
+    };
+    (open.count, open.newest.map(|row| row.id))
+}
+
 fn height(height: u64) -> Value {
     json!({ "event": { "height": height } })
 }
@@ -855,4 +863,33 @@ fn opened_in_thread(world: &World, channel: &str, root: u64) -> u64 {
 fn post(id: &str, channel: &str, thread: Option<u64>) -> Value {
     let op = json!({ "post": { "channel_id": channel, "message_id": id, "text": "hi", "thread": thread } });
     json!({ "program": "chat", "op": op })
+}
+
+#[test]
+fn an_agents_waits_not_over_count_each_until_it_ends_and_fill_once_for_older_ones() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "wake me at blocks 10 and 30", Some(WINDOW));
+    turn(
+        &world,
+        3,
+        &[
+            ("w1", "wait_for", height(10)),
+            ("w2", "wait_for", height(30)),
+        ],
+    );
+    let (first, second) = (waited(chain, thread, "w1"), waited(chain, thread, "w2"));
+    settled(chain, 5);
+    assert_eq!(not_over(chain, world.agent), (2, Some(second)));
+    chain.at(11, 0);
+    assert!(wait_row(chain, first).unwrap().ended.is_some());
+    assert_eq!(not_over(chain, world.agent), (1, Some(second)));
+    let kept = crate::state::NOT_OVER.key(&(world.agent, second));
+    chain.host(PROGRAM).borrow_mut().state.remove(&kept);
+    assert_eq!(not_over(chain, world.agent), (0, None));
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::FillWaitsNotOver { limit: 1 })
+        .unwrap();
+    chain.at(20, 0);
+    assert_eq!(not_over(chain, world.agent), (1, Some(second)));
 }

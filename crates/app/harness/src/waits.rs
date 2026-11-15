@@ -12,11 +12,12 @@ use crate::agents::{configured, harnessed_agent, thread};
 use crate::conversations::current;
 use crate::pictures::Picture;
 use crate::state::{
-    ARMED, MESSAGE_WAITS, THREADS, WAIT_COUNT, WAIT_WAKES, WAITING, WAITS, WAKE_WAITS, WATCHED,
+    ARMED, MESSAGE_WAITS, NOT_OVER, NOT_OVER_FILL_DONE, NOT_OVER_FILLED, THREADS, WAIT_COUNT,
+    WAIT_WAKES, WAITING, WAITS, WAKE_WAITS, WATCHED,
 };
 use crate::turns::converse;
 use crate::woken::{self, Arming, Call};
-use crate::{Body, Ended, ThreadRow, Until, WaitFor, WaitRow, listening};
+use crate::{Body, Ended, ThreadRow, Until, WaitFor, WaitRow, WaitsNotOver, listening};
 
 pub(crate) fn what(event: &WaitFor) -> String {
     match event {
@@ -166,6 +167,7 @@ pub(crate) async fn wait(ctx: &Ctx, thread_id: u64, event: WaitFor) -> Result<()
     WAITS.put(ctx, &id, &waiting);
     WAITING.insert(ctx, &(agent, id));
     ARMED.insert(ctx, &(thread_id, id));
+    NOT_OVER.insert(ctx, &(agent, id));
     match waking(&waiting.event) {
         Some(event) => arm(ctx, &waiting, event).await?,
         None => listen_for(ctx, &waiting)?,
@@ -218,6 +220,7 @@ fn wake_row(ctx: &QueryCtx, woke: u64) -> Result<Option<wake::WakeRow>, Error> {
 
 fn disarm(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
     ARMED.remove(ctx, &(row.thread, row.id));
+    NOT_OVER.remove(ctx, &(row.agent, row.id));
     if let Some(woke) = WAIT_WAKES.get(ctx, &row.id)? {
         WAIT_WAKES.remove(ctx, &row.id);
         WAKE_WAITS.remove(ctx, &woke);
@@ -406,6 +409,62 @@ pub(crate) fn armed(
     })
 }
 
+pub(crate) fn not_over(ctx: &QueryCtx, agent: AccountNumber) -> Result<WaitsNotOver, Error> {
+    let ids = NOT_OVER.scan(ctx, NOT_OVER.prefix_of(&agent))?;
+    let newest = match ids.last() {
+        Some((_, id)) => WAITS.get(ctx, id)?,
+        None => None,
+    };
+    Ok(WaitsNotOver {
+        count: ids.len() as u64,
+        newest,
+    })
+}
+
+pub(crate) async fn fill_not_over(ctx: &Ctx, limit: u64) -> Result<(), Error> {
+    if fill_not_over_page(ctx, limit)? {
+        let env = ctx.env();
+        let next = crate::Op::FillWaitsNotOver { limit };
+        ctx.schedule(env.height + 1, &env.program, &next).await?;
+    }
+    Ok(())
+}
+
+fn fill_not_over_page(ctx: &ExecCtx, limit: u64) -> Result<bool, Error> {
+    if limit == 0 {
+        return Err(invalid(
+            "filling the waits not over needs a nonzero page limit",
+        ));
+    }
+    if NOT_OVER_FILL_DONE.get(ctx)?.unwrap_or(false) {
+        return Ok(false);
+    }
+    let page = PageRequest {
+        after: NOT_OVER_FILLED.get(ctx)?,
+        limit: Some(limit),
+    };
+    let batch = WAITING.range(ctx, &page)?;
+    for (agent, id) in batch.items {
+        let Some(row) = ctx.get(WAITS.key(&id)) else {
+            continue;
+        };
+        let armed = owners(&row).is_some_and(|(_, thread)| ARMED.has(ctx, &(thread, id)));
+        if armed {
+            NOT_OVER.insert(ctx, &(agent, id));
+        }
+    }
+    match batch.next {
+        Some(next) => {
+            NOT_OVER_FILLED.put(ctx, &next);
+            Ok(true)
+        }
+        None => {
+            NOT_OVER_FILL_DONE.put(ctx, &true);
+            Ok(false)
+        }
+    }
+}
+
 pub(crate) fn wait_row(ctx: &QueryCtx, wait: u64) -> Result<Option<WaitRow>, Error> {
     WAITS.get(ctx, &wait)
 }
@@ -424,6 +483,7 @@ pub(crate) fn retire_unreadable(ctx: &ExecCtx, ids: Vec<u64>) -> Result<(), Erro
         if let Some((agent, thread)) = owners(&row) {
             WAITING.remove(ctx, &(agent, id));
             ARMED.remove(ctx, &(thread, id));
+            NOT_OVER.remove(ctx, &(agent, id));
         }
         if let Some(woke) = WAIT_WAKES.get(ctx, &id)? {
             WAIT_WAKES.remove(ctx, &id);

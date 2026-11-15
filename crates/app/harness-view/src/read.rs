@@ -9,7 +9,7 @@ use std::rc::Rc;
 use harness::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
     Partial, ProviderModel, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow,
-    ToolInfo, Usage, WaitRow, WithheldFrame,
+    ToolInfo, Usage, WaitRow, WaitsNotOver, WithheldFrame,
 };
 use identity::{Ownership, PageRequest};
 use policy_view::link;
@@ -52,7 +52,7 @@ pub(crate) struct Card {
     pub asking: Vec<Spoken>,
     pub failing: Vec<Failing>,
     pub serving: Option<usize>,
-    pub armed: Vec<WaitRow>,
+    pub waits: WaitsNotOver,
     // "suspended" or "revoked", for an agent that is
     pub note: Option<&'static str>,
 }
@@ -141,8 +141,8 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
         .query_all(|after| harness::ask::Cards { page: page(after) })
         .await?;
     let failing = crate::stats::failing_now(&host, &rooms).await?;
-    let armed = cards.iter().map(|card| open_waits(&host, card.setup.agent));
-    let armed = futures::future::try_join_all(armed).await?;
+    let waits = cards.iter().map(|card| not_over(&host, card.setup.agent));
+    let waits = futures::future::try_join_all(waits).await?;
     let spoken = cards
         .iter()
         .flat_map(|card| card.newest.iter().chain(&card.asking));
@@ -150,8 +150,8 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
     name_rooms(&host, &rooms, channels.collect()).await?;
     let agents = cards
         .into_iter()
-        .zip(armed)
-        .map(|(card, armed)| {
+        .zip(waits)
+        .map(|(card, waits)| {
             let number = card.setup.agent;
             let account = accounts.iter().find(|account| account.number == number);
             Card {
@@ -171,7 +171,7 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
                     .cloned()
                     .collect(),
                 serving: card.serving.map(|serving| serving as usize),
-                armed,
+                waits,
                 setup: card.setup,
             }
         })
@@ -270,12 +270,9 @@ async fn served(host: &Host, service: &str) -> Result<usize, Error> {
     Ok(host.query(asked).await? as usize)
 }
 
-async fn open_waits(host: &Host, agent: u64) -> Result<Vec<WaitRow>, Error> {
-    host.query_all(|after| harness::ask::Waits {
-        agent,
-        page: page(after),
-    })
-    .await
+// how many of `agent`'s waits are not over, on any of its conversations, and the newest of them
+async fn not_over(host: &Host, agent: u64) -> Result<WaitsNotOver, Error> {
+    host.query(harness::ask::WaitsNotOver { agent }).await
 }
 
 /// The line `thread`'s agent last set with `thread_topic`, if it set one.

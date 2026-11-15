@@ -166,9 +166,9 @@ fn spoken_of(card: &Card) -> Option<&Spoken> {
 }
 
 fn waits_words(card: &Card) -> Option<String> {
-    let newest = card.armed.last()?;
+    let newest = card.waits.newest.as_ref()?;
     let what = wait_for_words(&newest.event);
-    Some(match card.armed.len() {
+    Some(match card.waits.count {
         1 => format!("waits for {what}"),
         more => format!("waits for {what} and {} more", more - 1),
     })

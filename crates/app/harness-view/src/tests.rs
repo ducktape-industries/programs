@@ -828,14 +828,28 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                 net.armed
                     .iter()
                     .filter(|row| row.agent == agent)
-                    .filter(|row| row.ended.is_none())
                     .cloned()
                     .collect(),
             )),
+            harness::Query::WaitsNotOver { agent } => {
+                let open: Vec<&harness::WaitRow> = net
+                    .armed
+                    .iter()
+                    .filter(|row| row.agent == agent && row.ended.is_none())
+                    .collect();
+                harness::Reply::WaitsNotOver(harness::WaitsNotOver {
+                    count: open.len() as u64,
+                    newest: open
+                        .iter()
+                        .max_by_key(|row| row.id)
+                        .map(|row| (*row).clone()),
+                })
+            }
             harness::Query::Armed { thread, .. } => harness::Reply::Waits(page(
                 net.armed
                     .iter()
                     .filter(|row| row.thread == thread)
+                    .filter(|row| row.ended.is_none())
                     .cloned()
                     .collect(),
             )),

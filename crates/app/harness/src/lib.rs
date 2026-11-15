@@ -319,6 +319,10 @@ mod op {
             returns = Revised
         )]
         Restore { path: String, snapshot: BlobId },
+        #[tool_op(
+            description = "Add each wait not over from before harness kept them by agent to the set WaitsNotOver reads, walking at most limit of the agents' waits a block, continuing in later blocks until done. Anyone may. A wait is added once, and an ended one never."
+        )]
+        FillWaitsNotOver { limit: u64 },
     }
 }
 pub use op::Op;
@@ -1249,6 +1253,13 @@ pub struct Ended {
     pub text: String,
 }
 
+// an agent's waits not over, on any of its conversations: how many, and the newest of them
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct WaitsNotOver {
+    pub count: u64,
+    pub newest: Option<WaitRow>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -1739,6 +1750,12 @@ pub enum Query {
         manager: AccountNumber,
         provider: String,
     },
+    #[ask(Reply::WaitsNotOver(WaitsNotOver))]
+    #[reads(state::NOT_OVER, state::WAITS)]
+    #[tool_query(
+        description = "An agent's waits not over yet, on any of its conversations: how many, and the newest of them. Anyone may."
+    )]
+    WaitsNotOver { agent: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1800,6 +1817,7 @@ pub enum Reply {
     Extensions(Vec<Extension>),
     Inherited(u64),
     Preferred(Vec<RouteService>),
+    WaitsNotOver(WaitsNotOver),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2074,6 +2092,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Restore {path}"),
             vec![field("path", Value::text(path))],
         ),
+        Op::FillWaitsNotOver { limit } => (
+            "Fill the waits not over".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::PreferServices { provider, services } => (
             format!(
                 "Have your agents try {} services first for provider {provider}",
@@ -2203,6 +2225,7 @@ fn op_variants_only_append() {
             "Adopt",
             "AdoptContext",
             "Restore",
+            "FillWaitsNotOver",
         ]
     );
 }
@@ -2288,6 +2311,7 @@ fn query_variants_only_append() {
             "Extensions",
             "Inherited",
             "Preferred",
+            "WaitsNotOver",
         ]
     );
 }

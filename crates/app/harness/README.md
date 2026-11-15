@@ -698,8 +698,13 @@ about the underlying work. Ordinary booked runs, event waits, note delivery, boa
 per-agent summary directives are unchanged.
 
 `RetireWaits { ids }` (anyone) removes each named wait whose stored row this code can no longer
-read, as one written with a wait event since dropped, with its agent's (`waits`), thread's (`armed`)
+read, as one written with a wait event since dropped, with its agent's (`waits`, `not-over`), thread's (`armed`)
 and wake's index entries, and answers the ids it removed. A row that still reads stays as it is.
+An agent's waits not over are kept by agent in `not-over/`, beside each conversation's (`armed`),
+written and removed with them: `WaitsNotOver { agent }` answers how many and the newest of them,
+which the Agents list draws, while `Waits` keeps answering every wait, open and ended.
+`FillWaitsNotOver { limit }` (anyone) adds the waits armed before that set began, walking at most
+`limit` of `waiting/` a block and booking itself until done; an ended wait is never added.
 Each table harness keeps is named in its `TABLES`, so schema-diff marks a variant dropped from any
 kept row's type `!` before code that drops it ships.
 
