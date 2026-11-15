@@ -16,3 +16,20 @@ execution environment, never caller-supplied provenance. `Status { account }`
 answers the text and setter parties to anyone, or null when unset. It does not
 assert connection presence, observed activity or execution. Existing account,
 card and identity-role profile encodings are unchanged.
+
+## Device records
+
+Each signing key may carry a device record: its account, its kind (`Person` or `Node`, which
+the app shows) and one entry per program that keeps device keys on it, each the program's X25519
+agreement key and Ed25519 MLS signature key with the signature that put them there.
+`PublishDeviceEntry` puts or replaces one entry on the frame's own signing key, a key the sender
+holds; the key signs the entry under VIEW_SIGN over `device_entry_statement` (borsh of the
+program, `device-entry/v1` and borsh(chain id, account, key, agreement key, MLS signature key)),
+as that program's view signs with `key.sign`, so anyone can check it again. `RetireDeviceEntry`
+takes one entry off the frame's own key. `Device { key }` and `Devices { account, page }` read
+them to anyone.
+
+The removal log numbers, from 1, each record that went with its key (`RemoveKey`, `Revoke`,
+`RevokeMany`; `program` null) and each entry that was replaced or retired (`program` names it).
+`Removals { after, limit }` reads it with its head. Programs whose MLS groups hold device leaves
+(chat, files) sweep it to mark the groups those devices sat in.

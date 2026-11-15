@@ -269,6 +269,100 @@
       }
     ],
     [
+      "Device",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "kind",
+                "DeviceKind"
+              ],
+              [
+                "entries",
+                "Vec<DeviceEntry>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "DeviceEntry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "agreement_key",
+                "[u8; 32]"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "signature",
+                "Vec<u8>"
+              ],
+              [
+                "added_at",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "DeviceKind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Person",
+              "DeviceKind__Person"
+            ],
+            [
+              1,
+              "Node",
+              "DeviceKind__Node"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "DeviceKind__Node",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DeviceKind__Person",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -586,6 +680,16 @@
               19,
               "Foreign",
               "Op__Foreign"
+            ],
+            [
+              20,
+              "PublishDeviceEntry",
+              "Op__PublishDeviceEntry"
+            ],
+            [
+              21,
+              "RetireDeviceEntry",
+              "Op__RetireDeviceEntry"
             ]
           ]
         }
@@ -737,6 +841,37 @@
       }
     ],
     [
+      "Op__PublishDeviceEntry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "DeviceKind"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "agreement_key",
+                "[u8; 32]"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "signature",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RegisterProgram",
       {
         "struct": {
@@ -798,6 +933,21 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RetireDeviceEntry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
               ]
             ]
           }
@@ -1002,6 +1152,26 @@
               1,
               "Some",
               "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Device>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Device"
             ]
           ]
         }
@@ -1266,6 +1436,29 @@
       }
     ],
     [
+      "PageResponse<Device>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Device>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<ReaderKey>",
       {
         "struct": {
@@ -1455,6 +1648,21 @@
               18,
               "ForeignNamed",
               "Query__ForeignNamed"
+            ],
+            [
+              19,
+              "Device",
+              "Query__Device"
+            ],
+            [
+              20,
+              "Devices",
+              "Query__Devices"
+            ],
+            [
+              21,
+              "Removals",
+              "Query__Removals"
             ]
           ]
         }
@@ -1469,6 +1677,40 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Device",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Devices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1733,6 +1975,25 @@
       }
     ],
     [
+      "Query__Removals",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Resolve",
       {
         "struct": {
@@ -1880,6 +2141,33 @@
       }
     ],
     [
+      "Removed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "program",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1954,6 +2242,21 @@
               13,
               "Numbers",
               "Reply__Numbers"
+            ],
+            [
+              14,
+              "Device",
+              "Reply__Device"
+            ],
+            [
+              15,
+              "Devices",
+              "Reply__Devices"
+            ],
+            [
+              16,
+              "Removals",
+              "Reply__Removals"
             ]
           ]
         }
@@ -1990,6 +2293,30 @@
           "fields": {
             "unnamed_fields": [
               "Option<Ownership>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Device",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Device>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Devices",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Device>"
             ]
           }
         }
@@ -2112,6 +2439,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<RemovalAgreement>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Removals",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "removed",
+                "Vec<Removed>"
+              ],
+              [
+                "head",
+                "u64"
+              ]
             ]
           }
         }
@@ -2357,6 +2703,32 @@
       }
     ],
     [
+      "Vec<Device>",
+      {
+        "sequence": {
+          "elements": "Device",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<DeviceEntry>",
+      {
+        "sequence": {
+          "elements": "DeviceEntry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Key>",
       {
         "sequence": {
@@ -2439,6 +2811,19 @@
       {
         "sequence": {
           "elements": "RemovalAgreement",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Removed>",
+      {
+        "sequence": {
+          "elements": "Removed",
           "length_range": {
             "end": 4294967295,
             "start": 0

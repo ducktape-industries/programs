@@ -96,16 +96,19 @@ pub const DELIVERIES: Map<(ChannelId, String), crate::PeerDelivery> = Map::new("
 pub const WORDS: Set<(String, u64, Seq, ChannelId)> = Set::new("word/");
 pub const ROOM_WORDS: Set<(ChannelId, String, u64, Seq)> = Set::new("room-word/");
 pub const INDEX_BUILT: Item<()> = Item::new("index-built");
-pub const DEVICES: Map<[u8; 32], Device> = Map::new("device/");
-pub const ACCOUNT_DEVICES: Set<(AccountNumber, [u8; 32])> = Set::new("account-device/");
-pub const DEVICE_COUNTS: Map<AccountNumber, u64> = Map::new("device-count/");
 pub const ROOM_EPOCHS: Map<ChannelId, u64> = Map::new("room-epoch/");
 pub const WRAPS: Map<(ChannelId, [u8; 32], u64), Wrapping> = Map::new("wrap/");
-pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
-    Map::new("wrap-by-epoch/");
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
 pub const SEALED_READERS: Set<(AccountNumber, ChannelId)> = Set::new("sealed-reader/");
-pub const ROOM_DEVICES: Map<ChannelId, u64> = Map::new("room-devices/");
+pub const GROUPS: Map<ChannelId, crate::Group> = Map::new("mls-group/");
+pub const DEVICE_ROOMS: Set<(Vec<u8>, ChannelId)> = Set::new("mls-device-room/");
+pub const KEY_PACKAGES: Map<[u8; 32], KeyPackageRow> = Map::new("mls-key-package/");
+pub type DevicePackage = (Vec<u8>, [u8; 32], u8, [u8; 32]);
+pub const DEVICE_KEY_PACKAGES: Set<DevicePackage> = Set::new("mls-device-key-package/");
+pub const COMMITS: Map<(ChannelId, u64), Vec<u8>> = Map::new("mls-commit/");
+pub const WELCOMES: Map<(ChannelId, u64), Vec<u8>> = Map::new("mls-welcome/");
+pub const MLS_BODIES: Map<(ChannelId, Seq), Vec<u8>> = Map::new("mls-body/");
+pub const SWEPT: Item<Swept> = Item::new("mls-swept");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
 pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
@@ -147,13 +150,15 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PEERS.table(),
     DELIVERIES.table(),
     INDEX_BUILT.table(),
-    DEVICES.table(),
-    DEVICE_COUNTS.table(),
     ROOM_EPOCHS.table(),
     WRAPS.table(),
-    WRAPS_BY_EPOCH.table(),
     SEALED_BODIES.table(),
-    ROOM_DEVICES.table(),
+    GROUPS.table(),
+    KEY_PACKAGES.table(),
+    COMMITS.table(),
+    WELCOMES.table(),
+    MLS_BODIES.table(),
+    SWEPT.table(),
     EMOJIS.table(),
     ATTACHED.table(),
     ROOM_NAMES.table(),
@@ -355,14 +360,16 @@ pub struct Lease {
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Device {
-    pub(crate) account: AccountNumber,
-    pub(crate) signer: Vec<u8>,
-    pub(crate) scheme: ::program::Scheme,
-    pub(crate) sig: Vec<u8>,
-    pub(crate) height: u64,
-    pub(crate) retired: bool,
-    pub(crate) framed_under: String,
+pub struct KeyPackageRow {
+    pub(crate) device: Vec<u8>,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) last_resort: bool,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Swept {
+    pub(crate) seq: u64,
+    pub(crate) after_room: Option<ChannelId>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

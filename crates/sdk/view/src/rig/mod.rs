@@ -352,6 +352,17 @@ impl Network {
             .to_vec()
     }
 
+    /// What the app's `key.sign` answers a view of `view` signed in as `who`: that key's signature
+    /// under VIEW_SIGN over the statement naming the view, the purpose and the message.
+    pub fn view_sign(&self, who: AccountNumber, view: &str, signing: &methods::Signing) -> Vec<u8> {
+        let statement = abi::view_sign::statement(view, &signing.purpose, &signing.message);
+        let state = self.0.borrow();
+        let key = (state.keys.get(&who)).unwrap_or_else(|| panic!("account {who} holds no key here"));
+        key.sign(abi::view_sign::VIEW_SIGN.as_bytes(), &statement)
+            .as_ref()
+            .to_vec()
+    }
+
     /// Pins the next block's time (unix ms); unpinned, a block is at the
     /// later of now and the block before.
     pub fn at(&self, time_ms: u64) {

@@ -17,15 +17,18 @@ fn theirs() -> Device {
     Device::of([4; 32])
 }
 
-fn live(account: u64, device: &Device) -> chat::DeviceKey {
-    chat::DeviceKey {
+fn live(account: u64, device: &Device) -> identity::Device {
+    identity::Device {
         account,
-        key: device.public,
-        height: 1,
-        signer: Vec::new(),
-        scheme: ::program::Scheme::Ed25519,
-        sig: Vec::new(),
-        framed_under: "chat".into(),
+        key: vec![account as u8; 32],
+        kind: identity::DeviceKind::Person,
+        entries: vec![identity::DeviceEntry {
+            program: chat::PROGRAM.into(),
+            agreement_key: device.public,
+            mls_signature_key: [0; 32],
+            signature: Vec::new(),
+            added_at: 0,
+        }],
     }
 }
 
@@ -50,7 +53,7 @@ fn sealed_to(devices: &[Device], recipients: &[u64]) -> String {
 
 fn served(
     rows: Vec<MsgRow>,
-    keys: Vec<chat::DeviceKey>,
+    keys: Vec<identity::Device>,
     touch: bool,
 ) -> (TestAppContext, Entity<Chat>) {
     let (mut cx, view) = opened();
@@ -61,22 +64,25 @@ fn served(
     cx.host()
         .handle::<StoreSecretGet>(|_| Ok(Some(view::methods::encode(&[3u8; 32]))));
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    let mut rest = rooms_alone(move |query| {
+    let rest = rooms_alone(move |query| {
         Ok(match query {
             Query::Roots { .. } => Reply::Roots(page(rows.clone())),
             query => chat_reply(query),
         })
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(move |query| match query {
-            Query::DeviceKeys { accounts } => Ok(Reply::DeviceKeys(
+    cx.host().handle::<Ask<::chat::Chat>>(rest);
+    cx.host().handle::<Ask<Identity>>(move |query| {
+        Ok(match query {
+            identity::Query::Devices { account, .. } => identity::Reply::Devices(page(
                 (keys.iter())
-                    .filter(|key| accounts.contains(&key.account))
+                    .filter(|device| device.account == account)
                     .cloned()
                     .collect(),
             )),
-            query => rest(query),
-        });
+            identity::Query::Device { .. } => identity::Reply::Device(None),
+            query => panic!("unexpected identity query: {query:?}"),
+        })
+    });
     cx.host()
         .stream::<Changes<::chat::Chat>>()
         .send(block(4, posted("general")));

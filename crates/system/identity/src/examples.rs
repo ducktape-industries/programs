@@ -2,7 +2,7 @@
 //! what an agent edits rather than build one from the schema.
 use ::program::Scheme;
 
-use crate::{Consent, Op, Ownership, PageRequest, Query, Reference, Script};
+use crate::{Consent, DeviceKind, Op, Ownership, PageRequest, Query, Reference, Script};
 
 fn key() -> Vec<u8> {
     vec![0; 32]
@@ -38,6 +38,40 @@ pub(crate) fn add_key() -> Op {
         scheme: Scheme::Ed25519,
         label: Some("laptop".into()),
         consent,
+    }
+}
+
+pub(crate) fn publish_device_entry() -> Op {
+    Op::PublishDeviceEntry {
+        kind: DeviceKind::Person,
+        program: "chat".into(),
+        agreement_key: [0; 32],
+        mls_signature_key: [0; 32],
+        signature: vec![0; 64],
+    }
+}
+
+pub(crate) fn retire_device_entry() -> Op {
+    Op::RetireDeviceEntry {
+        program: "chat".into(),
+    }
+}
+
+pub(crate) fn device() -> Query {
+    Query::Device { key: key() }
+}
+
+pub(crate) fn devices() -> Query {
+    Query::Devices {
+        account: 21,
+        page: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn removals() -> Query {
+    Query::Removals {
+        after: 0,
+        limit: 20,
     }
 }
 

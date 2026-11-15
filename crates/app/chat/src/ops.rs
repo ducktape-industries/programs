@@ -660,6 +660,7 @@ pub(crate) fn delete(
         ..old.clone()
     };
     crate::state::SEALED_BODIES.remove(ctx, &(channel_id.to_owned(), seq));
+    crate::state::MLS_BODIES.remove(ctx, &(channel_id.to_owned(), seq));
     put_message(ctx, &tombstone)?;
     if let Some(root) = old.thread {
         let mut root = message(ctx, channel_id, root)?;

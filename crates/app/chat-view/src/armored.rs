@@ -3,7 +3,7 @@
 //! armored message opened on press with this device's key. Plaintext lives only in memory here.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat::{Block, Mark, Principal, ask};
+use chat::{Block, Mark, Principal};
 use delivery::{FILE_KEY, KEY, PAYLOAD_NONCE, age, armor};
 use view::TextField;
 use view::prelude::*;
@@ -301,10 +301,10 @@ fn array<const N: usize>(bytes: &[u8]) -> Result<[u8; N], Error> {
 }
 
 async fn devices(host: Host, accounts: Vec<u64>) -> Result<BTreeMap<u64, usize>, Error> {
-    let live = host.query(ask::DeviceKeys { accounts }).await?;
+    let live = crate::sealing::agreement_keys(&host, &accounts).await?;
     let mut devices = BTreeMap::new();
-    for key in live {
-        *devices.entry(key.account).or_insert(0) += 1;
+    for (account, _) in live {
+        *devices.entry(account).or_insert(0) += 1;
     }
     Ok(devices)
 }
@@ -313,12 +313,12 @@ async fn seal(host: Host, picked: Vec<u64>, me: u64, text: String) -> Result<Str
     let device = crate::sealing::device(&host).await?;
     let mut accounts = picked.clone();
     accounts.push(me);
-    let live = host.query(ask::DeviceKeys { accounts }).await?;
-    let missing = |account: &u64| !live.iter().any(|key| key.account == *account);
+    let live = crate::sealing::agreement_keys(&host, &accounts).await?;
+    let missing = |account: &u64| !live.iter().any(|(holder, _)| holder == account);
     if picked.iter().any(missing) {
         return Err(Error::new("not_found", words::ARMOR_MISSING));
     }
-    let mut keys: Vec<[u8; KEY]> = live.iter().map(|key| key.key).collect();
+    let mut keys: Vec<[u8; KEY]> = live.iter().map(|(_, key)| *key).collect();
     keys.push(device.public);
     keys.sort_unstable();
     keys.dedup();

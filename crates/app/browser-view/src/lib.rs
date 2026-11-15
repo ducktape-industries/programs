@@ -75,6 +75,12 @@ pub struct Browser {
     sync_ready: Option<sync::Ready>,
     #[serde(skip)]
     sync_sent: Option<sync::Shared>,
+    #[serde(skip)]
+    sync_unlisted: bool,
+    #[serde(skip)]
+    joining: Option<Task<()>>,
+    #[serde(skip)]
+    session: view::methods::Session,
 }
 
 /// One tab: where its page is, as the page last said, and what it says in the page's place.
@@ -144,6 +150,7 @@ impl View for Browser {
         Capability::Program,
         Capability::Op,
         Capability::Link,
+        Capability::Key,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -201,7 +208,7 @@ impl View for Browser {
         })
         .detach();
         cx.follow::<HostSession>((), |view, session, cx| match session {
-            Ok(session) => view.signed_in(session.account, cx),
+            Ok(session) => view.signed_in(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
@@ -480,13 +487,16 @@ impl Browser {
         }
     }
 
-    fn signed_in(&mut self, account: Option<u64>, cx: &mut Context<Self>) {
+    fn signed_in(&mut self, session: view::methods::Session, cx: &mut Context<Self>) {
+        let account = session.account;
+        self.session = session;
         if account == self.me {
             return;
         }
         self.me = account;
         self.synced.clear();
         self.sync_said = None;
+        self.sync_unlisted = false;
         self.sync_ready = None;
         self.sync_sent = None;
         self.sync(cx);
@@ -531,7 +541,10 @@ impl Browser {
             });
             let landed = matches!(
                 synced,
-                Ok(sync::Synced::With(_) | sync::Synced::Waiting | sync::Synced::Refused(_))
+                Ok(sync::Synced::With(_)
+                    | sync::Synced::Unlisted
+                    | sync::Synced::Waiting
+                    | sync::Synced::Refused(_))
             );
             view.sync_sent = landed.then_some(shared);
             view.synced(synced, cx);
@@ -551,12 +564,47 @@ impl Browser {
                 cx.store().set(MARKS, &self.marks);
                 self.synced = others;
                 self.sync_said = None;
+                self.sync_unlisted = false;
             }
-            Ok(sync::Synced::Waiting) => self.sync_said = Some(sync::WAITING),
+            Ok(sync::Synced::Unlisted) => {
+                self.sync_said = None;
+                self.sync_unlisted = true;
+            }
+            Ok(sync::Synced::Waiting) => {
+                self.sync_said = Some(sync::WAITING);
+                self.sync_unlisted = false;
+            }
             Ok(sync::Synced::Moved) => self.sync_again = true,
-            Ok(sync::Synced::Refused(why)) => self.sync_said = Some(why),
+            Ok(sync::Synced::Refused(why)) => {
+                self.sync_said = Some(why);
+                self.sync_unlisted = false;
+            }
             Err(refusal) => cx.log_refused("the sync between your devices", &refusal),
         }
+    }
+
+    fn join_sync(&mut self, cx: &mut Context<Self>) {
+        let signer = sync::unhex(&self.session.signer).filter(|key| !key.is_empty());
+        let (Some(me), Some(signer)) = (self.me, signer) else {
+            return;
+        };
+        if self.joining.is_some() {
+            return;
+        }
+        let network = self.session.chain_id.clone();
+        let run = sync::publish(cx.host(), me, signer, network);
+        self.joining = Some(cx.land(run, |view, published, cx| {
+            view.joining = None;
+            match published {
+                Ok(()) => {
+                    view.sync_unlisted = false;
+                    view.sync_sent = None;
+                    view.sync(cx);
+                }
+                Err(refusal) => cx.log_refused("this device's browser entry", &refusal),
+            }
+            cx.notify();
+        }));
     }
 
     fn toggle_mark(&mut self, cx: &mut Context<Self>) {

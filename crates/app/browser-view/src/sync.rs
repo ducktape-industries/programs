@@ -1,14 +1,14 @@
 //! Sync between this account's devices, end to end: each device's tabs, pages visited and
-//! bookmarks sealed under one sync key and kept at an untrusted relay, that key wrapped to each
-//! device's own key in the account's `.browser/devices`, trusted while its owner alone writes it.
+//! bookmarks sealed under one sync key and kept at an untrusted relay, that key wrapped in
+//! `.browser/keys` to each device whose browser entry the account's key signed in identity.
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use files::{BlobId, Change, Content};
 use view::design::{self, Ladder};
 use view::methods::{
-    BlobBody, HostRandom, LinkAsk, LinkContent, LinkPut, LinkRead, LinkWrite, NewBlob, PutBlobs,
-    Submit, Submitted,
+    BlobBody, HostRandom, KeySign, LinkAsk, LinkContent, LinkPut, LinkRead, LinkWrite, NewBlob,
+    PutBlobs, Signing, Submit, Submitted,
 };
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -17,6 +17,12 @@ use crate::marks::Bookmark;
 use crate::{Browser, Visit};
 
 pub(crate) const DEVICE_SECRET: &str = "sync/device";
+
+pub(crate) const PROGRAM: &str = "ducktape-industries/browser";
+
+const NO_MLS: [u8; 32] = [0; 32];
+
+const PAGE: u64 = 50;
 
 const SEEN: &str = "sync/seen";
 
@@ -32,10 +38,13 @@ pub(crate) const WAITING: &str =
     "Open the browser on one of your other devices, and it lets this one in.";
 const NO_NAME: &str = "Sync needs your account's name for its home folder.";
 const NOT_YOURS: &str =
-    "Another account made the .browser folder in your home or its devices file, so sync stays off.";
+    "Another account made the .browser folder in your home or its keys file, so sync stays off.";
 const OPEN: &str = "Others may write the .browser folder in your home, so sync stays off.";
 const UNOPENABLE: &str = "This device can't open the sync key.";
-const MALFORMED: &str = "The devices file doesn't read, so sync stays off.";
+const MALFORMED: &str = "The keys file doesn't read, so sync stays off.";
+pub(crate) const JOIN: &str = "Sync this device";
+const JOIN_WHY: &str =
+    "Your tabs and bookmarks then reach your other devices, sealed so only they read them.";
 
 /// What one device shares: its tabs, the pages visited on it, newest first, and the bookmarks.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -62,10 +71,9 @@ struct Sealed {
     body: Vec<u8>,
 }
 
-/// The devices file: each device's key and each sync key's wraps by device.
+/// The keys file: each sync key's wraps, by the agreement key of the entry each is wrapped to.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub(crate) struct Roster {
-    devices: Vec<[u8; seal::KEY]>,
+pub(crate) struct Keys {
     wraps: BTreeMap<String, BTreeMap<[u8; seal::KEY], Vec<u8>>>,
 }
 
@@ -103,8 +111,8 @@ impl Place {
         }
     }
 
-    fn devices(&self) -> String {
-        format!("{}/devices", self.folder)
+    fn keys(&self) -> String {
+        format!("{}/keys", self.folder)
     }
 
     fn sync_file_once_kept_on_chain(&self) -> String {
@@ -116,44 +124,53 @@ impl Place {
     }
 }
 
-/// Where this device stands with the sync key: the first to make one, waiting to be let in, unable
-/// to open its wrap, or holding the key by its id.
+/// Where this device stands with the sync key: the first to make one, holding one still wrapped
+/// to a device no longer listed and so making the next, waiting to be let in, unable to open its
+/// wrap, or holding the key by its id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Standing {
     First,
+    Renew,
     Waiting,
     Unopenable,
     Holds(String, [u8; seal::KEY]),
 }
 
-pub(crate) fn standing(place: &Place, roster: &Roster, device: &Device) -> Standing {
-    let Some((id, wraps)) = roster.wraps.iter().next() else {
+pub(crate) fn standing(
+    place: &Place,
+    keys: &Keys,
+    listed: &[[u8; seal::KEY]],
+    device: &Device,
+) -> Standing {
+    let Some((id, wraps)) = keys.wraps.iter().next() else {
         return Standing::First;
     };
     let Some(wrapped) = wraps.get(&device.public) else {
         return Standing::Waiting;
     };
+    let gone = wraps.keys().any(|public| !listed.contains(public));
     let channel = place.channel();
     let at = seal::WrapContext {
         channel_id: &channel,
         epoch: EPOCH,
     };
     match seal::unwrap(&device.secret, wrapped, &at) {
+        Ok(_) if gone => Standing::Renew,
         Ok(key) => Standing::Holds(id.clone(), key),
         Err(_) => Standing::Unopenable,
     }
 }
 
-pub(crate) fn joined(roster: &Roster, device: &Device) -> Roster {
-    let mut joined = roster.clone();
-    if !joined.devices.contains(&device.public) {
-        joined.devices.push(device.public);
-    }
-    joined
+pub(crate) fn needed(listed: &[[u8; seal::KEY]]) -> usize {
+    seal::NONCE + seal::KEY * listed.len()
 }
 
-pub(crate) fn needed(roster: &Roster) -> usize {
-    seal::NONCE + seal::KEY * (roster.devices.len() + 1)
+pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
+    let digits = text.as_bytes();
+    digits.len().is_multiple_of(2).then_some(())?;
+    (digits.chunks(2))
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
+        .collect()
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -221,21 +238,20 @@ pub(crate) fn sealed(
 
 pub(crate) fn wrapped(
     place: &Place,
-    roster: &Roster,
-    device: &Device,
+    keys: &Keys,
+    listed: &[[u8; seal::KEY]],
     held: (&str, &[u8; seal::KEY]),
     seeds: &[u8],
-) -> Result<Roster, seal::Refused> {
+) -> Result<Keys, seal::Refused> {
     let (id, key) = held;
-    let mut next = joined(roster, device);
     let channel = place.channel();
     let at = seal::WrapContext {
         channel_id: &channel,
         epoch: EPOCH,
     };
     let mut seeds = seeds.chunks_exact(seal::KEY);
-    let wraps = next.wraps.entry(id.to_owned()).or_default();
-    for public in &next.devices {
+    let mut wraps = keys.wraps.get(id).cloned().unwrap_or_default();
+    for public in listed {
         if wraps.contains_key(public) {
             continue;
         }
@@ -247,7 +263,9 @@ pub(crate) fn wrapped(
         };
         wraps.insert(*public, seal::wrap(public, key, &at, &seed)?);
     }
-    Ok(next)
+    Ok(Keys {
+        wraps: BTreeMap::from([(id.to_owned(), wraps)]),
+    })
 }
 
 /// What one sync makes of the slots it read: the other devices' states it takes, the counts seen
@@ -314,17 +332,19 @@ pub(crate) fn alone(policy: Option<&ownership::Policy>, account: u64) -> bool {
     })
 }
 
-/// How one sync ended: shared with the other devices whose states it took, waiting to be let
-/// in, to be run again over what moved, or refused for the reason it says.
+/// How one sync ended: shared with the other devices whose states it took, this device not
+/// listed yet, waiting to be let in, to be run again over what moved, or refused for the reason it
+/// says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Synced {
     With(Vec<Shared>),
+    Unlisted,
     Waiting,
     Moved,
     Refused(&'static str),
 }
 
-/// A folder and devices file found to be this account's alone, and this device's key pair.
+/// A folder and keys file found to be this account's alone, and this device's key pair.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Ready {
     place: Place,
@@ -335,7 +355,7 @@ pub(crate) fn judged(
     place: &Place,
     guarded: Option<&str>,
     policy: Option<&ownership::Policy>,
-    devices_owner: Option<&files::Party>,
+    keys_owner: Option<&files::Party>,
 ) -> Result<(), &'static str> {
     let guarded_here = guarded == Some(place.folder.as_str());
     if !guarded_here {
@@ -345,7 +365,7 @@ pub(crate) fn judged(
         return Err(OPEN);
     }
     let mine = files::Party::Account(place.account);
-    match devices_owner.is_none_or(|owner| *owner == mine) {
+    match keys_owner.is_none_or(|owner| *owner == mine) {
         true => Ok(()),
         false => Err(NOT_YOURS),
     }
@@ -393,12 +413,12 @@ async fn settle(host: &Host, account: u64) -> Result<Result<Ready, Synced>, Erro
             }
         }
     }
-    let devices = place.devices();
+    let keys = place.keys();
     let guarded = (host.query(files::ask::Guarded {
-        path: devices.clone(),
+        path: keys.clone(),
     }))
     .await?;
-    let on_the_file = guarded.as_deref() == Some(devices.as_str());
+    let on_the_file = guarded.as_deref() == Some(keys.as_str());
     let above_the_folder = guarded.as_deref() != Some(place.folder.as_str());
     let guarding = above_the_folder & !on_the_file;
     let guarded = match guarding {
@@ -411,7 +431,7 @@ async fn settle(host: &Host, account: u64) -> Result<Result<Ready, Synced>, Erro
                 return Ok(Err(Synced::Moved));
             }
             (host.query(files::ask::Guarded {
-                path: devices.clone(),
+                path: keys.clone(),
             }))
             .await?
         }
@@ -421,12 +441,12 @@ async fn settle(host: &Host, account: u64) -> Result<Result<Ready, Synced>, Erro
         key: files::guard_key(&place.folder),
     }))
     .await?;
-    let devices_owner = (host.query(files::ask::Owner { path: devices })).await?;
+    let keys_owner = (host.query(files::ask::Owner { path: keys })).await?;
     let judgement = judged(
         &place,
         guarded.as_deref(),
         policy.as_ref(),
-        devices_owner.as_ref(),
+        keys_owner.as_ref(),
     );
     if let Err(why) = judgement {
         return Ok(Err(Synced::Refused(why)));
@@ -454,42 +474,39 @@ async fn unkept(host: &Host, path: &str) -> Result<bool, Error> {
 
 async fn exchange(host: &Host, ready: &Ready, shared: &Shared) -> Result<Synced, Error> {
     let Ready { place, device } = ready;
-    let (snapshot, kept) = read(host, &place.devices()).await?;
-    let roster = match kept {
-        None => Roster::default(),
+    let listed = listed(host, place.account).await?;
+    if !listed.contains(&device.public) {
+        return Ok(Synced::Unlisted);
+    }
+    let (snapshot, kept) = read(host, &place.keys()).await?;
+    let keys = match kept {
+        None => Keys::default(),
         Some(bytes) => match borsh::from_slice(&bytes) {
-            Ok(roster) => roster,
+            Ok(keys) => keys,
             Err(_) => return Ok(Synced::Refused(MALFORMED)),
         },
     };
-    let (id, key) = match standing(place, &roster, device) {
-        Standing::Holds(id, key) => (id, key),
+    let (keys, id, key) = match standing(place, &keys, &listed, device) {
+        Standing::Holds(id, key) => (keys, id, key),
         Standing::Unopenable => return Ok(Synced::Refused(UNOPENABLE)),
-        Standing::Waiting => {
-            let next = joined(&roster, device);
-            let landed = (next == roster) || write(host, snapshot, place, &next).await?;
-            return Ok(match landed {
-                true => Synced::Waiting,
-                false => Synced::Moved,
-            });
-        }
-        Standing::First => {
+        Standing::Waiting => return Ok(Synced::Waiting),
+        Standing::First | Standing::Renew => {
             let drawn = random(host, seal::KEY + KEY_ID).await?;
             let (key, id) = drawn.split_at(seal::KEY);
             let key = <[u8; seal::KEY]>::try_from(key).map_err(|_| short())?;
-            (hex(id), key)
+            (Keys::default(), hex(id), key)
         }
     };
     let held = (id.as_str(), &key);
-    let drawn = random(host, needed(&roster)).await?;
+    let drawn = random(host, needed(&listed)).await?;
     let (nonce, seeds) = drawn.split_at(seal::NONCE);
-    let next = wrapped(place, &roster, device, held, seeds).map_err(|_| unsealable())?;
-    let landed = (next == roster) || write(host, snapshot, place, &next).await?;
+    let next = wrapped(place, &keys, &listed, held, seeds).map_err(|_| unsealable())?;
+    let landed = (next == keys) || write(host, snapshot, place, &next).await?;
     if !landed {
         return Ok(Synced::Moved);
     }
     let mut slots = BTreeMap::new();
-    for public in &next.devices {
+    for public in &listed {
         if let Some(kept) = fetched(host, &slot(&key, public)).await? {
             slots.insert(*public, kept);
         }
@@ -504,6 +521,63 @@ async fn exchange(host: &Host, ready: &Ready, shared: &Shared) -> Result<Synced,
         view::store::set(host, SEEN, Some(&turn.seen));
     }
     Ok(Synced::With(turn.others))
+}
+
+async fn listed(host: &Host, account: u64) -> Result<Vec<[u8; seal::KEY]>, Error> {
+    let mut listed = Vec::new();
+    let mut page = identity::PageRequest::first(PAGE);
+    loop {
+        let asked = identity::ask::Devices {
+            account,
+            page: page.clone(),
+        };
+        let answered = host.query(asked).await?;
+        for device in answered.items {
+            let person = matches!(device.kind, identity::DeviceKind::Person);
+            let entry = device.entries.iter().find(|entry| entry.program == PROGRAM);
+            if let Some(entry) = entry.filter(|_| person) {
+                listed.push(entry.agreement_key);
+            }
+        }
+        match answered.next {
+            Some(next) => page = identity::PageRequest::resume(Some(next), PAGE),
+            None => return Ok(listed),
+        }
+    }
+}
+
+pub(crate) async fn publish(
+    host: Host,
+    account: u64,
+    signer: Vec<u8>,
+    network: String,
+) -> Result<(), Error> {
+    let device = device(&host).await?;
+    let label = (network.parse::<ducklink::ChainId>()).map_or(network, |chain| chain.label);
+    let message = identity::device_entry_message(
+        label.as_bytes(),
+        account,
+        &signer,
+        &device.public,
+        &NO_MLS,
+    );
+    let signing = Signing {
+        purpose: identity::DEVICE_ENTRY_PURPOSE.into(),
+        message,
+    };
+    let signature = host.ask::<KeySign>(signing).await?;
+    let op = identity::Op::PublishDeviceEntry {
+        kind: identity::DeviceKind::Person,
+        program: PROGRAM.into(),
+        agreement_key: device.public,
+        mls_signature_key: NO_MLS,
+        signature,
+    };
+    match host.ask::<Submit<identity::Identity>>(op).await? {
+        Submitted::Applied { .. } => Ok(()),
+        Submitted::Refused { refusal, .. } => Err(refusal),
+        Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),
+    }
 }
 
 fn short() -> Error {
@@ -593,9 +667,9 @@ async fn write(
     host: &Host,
     base: Option<BlobId>,
     place: &Place,
-    roster: &Roster,
+    keys: &Keys,
 ) -> Result<bool, Error> {
-    let bytes = borsh::to_vec(roster).map_err(|_| Error::new("unwritable", "the devices file"))?;
+    let bytes = borsh::to_vec(keys).map_err(|_| Error::new("unwritable", "the keys file"))?;
     let blobs: Vec<NewBlob> = (bytes.chunks(files::CHUNK_SIZE as usize))
         .map(|chunk| NewBlob {
             kind: files::CHUNK.into(),
@@ -607,7 +681,7 @@ async fn write(
         .map(BlobId::Sha256)
         .collect();
     let put = Change::Put {
-        path: place.devices(),
+        path: place.keys(),
         exec: false,
         meta: BTreeMap::new(),
         content: Content::Chunks {
@@ -653,6 +727,20 @@ impl Browser {
         cx: &mut Context<Self>,
     ) -> Option<Div> {
         let head = design::section_head("elsewhere", "On your other devices", ladder, theme);
+        if self.sync_unlisted {
+            let join = cx.listener(|view: &mut Browser, _: &ClickEvent, _, cx| view.join_sync(cx));
+            let words = design::row_words(design::row_title(JOIN.to_owned(), ladder, theme))
+                .child(design::row_caption(JOIN_WHY.to_owned(), ladder, theme));
+            let row = design::row("sync-join", ladder, theme)
+                .min_h(ladder.row_tall)
+                .role(Role::Button)
+                .aria_label(JOIN)
+                .focusable()
+                .cursor_pointer()
+                .on_click(join)
+                .child(words);
+            return Some(div().child(head).child(row));
+        }
         if let Some(said) = self.sync_said {
             let said = design::row("sync-said", ladder, theme).child(design::row_caption(
                 said.to_owned(),
@@ -728,16 +816,16 @@ mod tests {
         }
     }
 
-    fn held(roster: &Roster, device: &Device) -> (String, [u8; seal::KEY]) {
-        match standing(&place(), roster, device) {
+    fn held(keys: &Keys, listed: &[[u8; seal::KEY]], device: &Device) -> (String, [u8; seal::KEY]) {
+        match standing(&place(), keys, listed, device) {
             Standing::Holds(id, key) => (id, key),
             other => panic!("{other:?}"),
         }
     }
 
-    fn let_in(roster: &Roster, device: &Device, key: (&str, &[u8; seal::KEY])) -> Roster {
-        let seeds = vec![5; needed(roster) - seal::NONCE];
-        wrapped(&place(), roster, device, key, &seeds).unwrap()
+    fn let_in(keys: &Keys, listed: &[[u8; seal::KEY]], key: (&str, &[u8; seal::KEY])) -> Keys {
+        let seeds = vec![5; needed(listed) - seal::NONCE];
+        wrapped(&place(), keys, listed, key, &seeds).unwrap()
     }
 
     fn sent_by(device: &Device, count: u64, url: &str) -> Vec<u8> {
@@ -756,14 +844,15 @@ mod tests {
     fn a_second_device_waits_until_one_holding_the_key_lets_it_in_and_then_reads_its_tabs() {
         let laptop = Device::of([3; 32]);
         let phone = Device::of([4; 32]);
-        let empty = Roster::default();
-        assert_eq!(standing(&place(), &empty, &laptop), Standing::First);
-        let roster = let_in(&empty, &laptop, KEY);
-        assert_eq!(held(&roster, &laptop), ("aa".to_owned(), [9; 32]));
-        assert_eq!(standing(&place(), &roster, &phone), Standing::Waiting);
-        let roster = joined(&roster, &phone);
-        let roster = let_in(&roster, &laptop, KEY);
-        assert_eq!(held(&roster, &phone), ("aa".to_owned(), [9; 32]));
+        let empty = Keys::default();
+        let alone = [laptop.public];
+        assert_eq!(standing(&place(), &empty, &alone, &laptop), Standing::First);
+        let keys = let_in(&empty, &alone, KEY);
+        assert_eq!(held(&keys, &alone, &laptop), ("aa".to_owned(), [9; 32]));
+        let both = [laptop.public, phone.public];
+        assert_eq!(standing(&place(), &keys, &both, &phone), Standing::Waiting);
+        let keys = let_in(&keys, &both, KEY);
+        assert_eq!(held(&keys, &both, &phone), ("aa".to_owned(), [9; 32]));
         let mut slots = Slots::new();
         let first = taken(&laptop, &slots, &Seen::new(), "https://rust-lang.org/");
         assert!(first.others.is_empty());
@@ -879,18 +968,35 @@ mod tests {
             &shared("l"),
         );
         assert!(read.others.is_empty());
-        let roster = let_in(&joined(&Roster::default(), &phone), &laptop, KEY);
-        assert_eq!(standing(&theirs, &roster, &phone), Standing::Unopenable);
+        let listed = [phone.public];
+        let keys = let_in(&Keys::default(), &listed, KEY);
+        assert_eq!(standing(&theirs, &keys, &listed, &phone), Standing::Unopenable);
     }
 
     #[test]
-    fn the_least_key_id_is_the_one_every_device_takes() {
+    fn a_key_wrapped_to_a_device_no_longer_listed_is_renewed_for_the_listed_ones_alone() {
         let laptop = Device::of([3; 32]);
         let phone = Device::of([4; 32]);
-        let roster = let_in(&Roster::default(), &laptop, ("bb", &[9; 32]));
-        let roster = let_in(&roster, &phone, ("aa", &[8; 32]));
-        assert_eq!(held(&roster, &phone), ("aa".to_owned(), [8; 32]));
-        assert_eq!(held(&roster, &laptop), ("aa".to_owned(), [8; 32]));
+        let both = [laptop.public, phone.public];
+        let keys = let_in(&Keys::default(), &both, KEY);
+        let left = [laptop.public];
+        assert_eq!(standing(&place(), &keys, &left, &laptop), Standing::Renew);
+        let renewed = let_in(&Keys::default(), &left, ("bb", &[8; 32]));
+        assert_eq!(held(&renewed, &left, &laptop), ("bb".to_owned(), [8; 32]));
+        assert_eq!(standing(&place(), &renewed, &both, &phone), Standing::Waiting);
+    }
+
+    #[test]
+    fn a_holder_keeps_only_the_key_it_holds_and_wraps_it_to_each_listed_device_once() {
+        let laptop = Device::of([3; 32]);
+        let phone = Device::of([4; 32]);
+        let both = [laptop.public, phone.public];
+        let keys = let_in(&Keys::default(), &both, ("bb", &[9; 32]));
+        let mut two = keys.clone();
+        two.wraps.insert("cc".into(), BTreeMap::new());
+        let next = let_in(&two, &both, ("bb", &[9; 32]));
+        assert_eq!(next, keys);
+        assert_eq!(next.wraps["bb"].len(), 2);
     }
 
     #[test]
@@ -931,7 +1037,7 @@ mod tests {
     }
 
     #[test]
-    fn a_devices_file_another_account_made_or_guarded_is_not_trusted() {
+    fn a_keys_file_another_account_made_or_guarded_is_not_trusted() {
         let only_me = ownership::Policy {
             id: 1,
             owner: ownership::Party::Account(18),
@@ -941,7 +1047,7 @@ mod tests {
             switched_to: None,
         };
         let folder = place().folder.clone();
-        let devices = place().devices();
+        let keys = place().keys();
         let judge = |guarded: Option<&str>, owner: Option<u64>| {
             let owner = owner.map(files::Party::Account);
             judged(&place(), guarded, Some(&only_me), owner.as_ref())
@@ -949,7 +1055,7 @@ mod tests {
         assert_eq!(judge(Some(&folder), None), Ok(()));
         assert_eq!(judge(Some(&folder), Some(18)), Ok(()));
         assert_eq!(judge(Some(&folder), Some(99)), Err(NOT_YOURS));
-        assert_eq!(judge(Some(&devices), Some(18)), Err(OPEN));
+        assert_eq!(judge(Some(&keys), Some(18)), Err(OPEN));
         assert_eq!(judge(Some("/home"), None), Err(OPEN));
         assert_eq!(judge(None, None), Err(OPEN));
     }

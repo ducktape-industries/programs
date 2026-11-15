@@ -50,14 +50,13 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Take { .. }
         | Op::Release { .. }
         | Op::WatchPlaces { .. }
-        | Op::PublishDeviceKey { .. }
-        | Op::RetireDeviceKey { .. }
-        | Op::Seal { .. }
-        | Op::PostSealed { .. }
-        | Op::PostSealedAlsoInChannel { .. }
-        | Op::Rekey { .. }
-        | Op::Wrap { .. }
-        | Op::Unopenable { .. }
+        | Op::PublishKeyPackages { .. }
+        | Op::SealGroup { .. }
+        | Op::Commit { .. }
+        | Op::Sweep { .. }
+        | Op::PostMls { .. }
+        | Op::PostMlsAlsoInChannel { .. }
+        | Op::Rejoin { .. }
         | Op::PrepareLive { .. }
         | Op::IndexText { .. }
         | Op::AddEmoji { .. }

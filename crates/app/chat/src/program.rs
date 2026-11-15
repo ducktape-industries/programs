@@ -179,33 +179,34 @@ impl Program for Chat {
                 delivery,
             } => crate::linked::delivered(ctx, channel_id, message_id, delivery),
             Op::Pond { greeting, link } => crate::linked::pond(ctx, &sender, greeting, link),
-            Op::PublishDeviceKey { key, sig } => crate::sealed::publish(ctx, key, sig),
-            Op::RetireDeviceKey { key } => crate::sealed::retire(ctx, key),
-            Op::Seal { channel_id, wraps } => crate::sealed::seal(ctx, &sender, &channel_id, wraps),
-            Op::PostSealed {
+            Op::PublishKeyPackages {
+                key_packages,
+                last_resort,
+            } => crate::sealed::publish_key_packages(ctx, key_packages, last_resort),
+            Op::SealGroup { channel_id } => crate::sealed::seal_group(ctx, &sender, &channel_id),
+            Op::Commit {
+                channel_id,
+                commit,
+                welcome,
+            } => crate::sealed::commit(ctx, &sender, &channel_id, commit, welcome),
+            Op::Sweep { limit } => crate::sealed::sweep(ctx, limit),
+            Op::Rejoin { channel_id } => crate::sealed::rejoin(ctx, &channel_id),
+            Op::PostMls {
                 channel_id,
                 message_id,
                 thread,
-                epoch,
-                nonce,
-                ct,
-            } => {
-                let body = crate::state::Body { epoch, nonce, ct };
-                crate::sealed::post_sealed(
-                    ctx, &sender, channel_id, message_id, thread, body, false,
-                )
-            }
-            Op::PostSealedAlsoInChannel {
+                message,
+            } => crate::sealed::post_mls(
+                ctx, &sender, channel_id, message_id, thread, message, false,
+            ),
+            Op::PostMlsAlsoInChannel {
                 channel_id,
                 message_id,
                 thread,
-                epoch,
-                nonce,
-                ct,
+                message,
             } => {
-                let body = crate::state::Body { epoch, nonce, ct };
                 let thread = Some(thread);
-                crate::sealed::post_sealed(ctx, &sender, channel_id, message_id, thread, body, true)
+                crate::sealed::post_mls(ctx, &sender, channel_id, message_id, thread, message, true)
             }
             Op::PostAlsoInChannel {
                 channel_id,
@@ -216,17 +217,6 @@ impl Program for Chat {
                 let thread = Some(thread);
                 crate::ops::post_placed(ctx, &sender, channel_id, message_id, blocks, thread, true)
             }
-            Op::Rekey {
-                channel_id,
-                epoch,
-                wraps,
-            } => crate::sealed::rekey(ctx, &sender, &channel_id, epoch, wraps),
-            Op::Wrap { channel_id, wraps } => crate::sealed::wrap(ctx, &sender, &channel_id, wraps),
-            Op::Unopenable {
-                channel_id,
-                epoch,
-                device,
-            } => crate::sealed::unopenable(ctx, &channel_id, epoch, device),
             Op::PrepareLive { channel_id } => crate::live::prepare(ctx, &channel_id),
             Op::IndexText { after, limit } => crate::index::index_text(ctx, after, limit),
             Op::AddEmoji { name, image } => crate::custom_emoji::add(ctx, &sender, name, image),
@@ -499,10 +489,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let told = crate::linked::deliveries(ctx, &channel_id, message_ids)?;
             (Reply::Deliveries(told), vec![])
         }
-        Query::DeviceKeys { accounts } => (
-            Reply::DeviceKeys(crate::sealed::device_keys(ctx, &accounts)?),
-            vec![],
-        ),
         Query::Sealing { channel_ids } => (
             Reply::Sealing(crate::sealed::sealing(ctx, &channel_ids)?),
             vec![],
@@ -519,6 +505,41 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             reader.room(ctx, &channel_id)?;
             let sealed = crate::sealed::sealed(ctx, &channel_id, &seqs)?;
             (Reply::Sealed(sealed), vec![])
+        }
+        Query::Group { channel_id } => {
+            reader.room(ctx, &channel_id)?;
+            (Reply::Group(crate::sealed::group(ctx, &channel_id)?), vec![])
+        }
+        Query::Commits {
+            channel_id,
+            from,
+            limit,
+        } => {
+            reader.room(ctx, &channel_id)?;
+            let commits = crate::sealed::commits(ctx, &channel_id, from, limit)?;
+            (Reply::Commits(commits), vec![])
+        }
+        Query::Welcome { channel_id, epoch } => {
+            reader.room(ctx, &channel_id)?;
+            let welcome = crate::sealed::welcome(ctx, &channel_id, epoch)?;
+            (Reply::Welcome(welcome), vec![])
+        }
+        Query::KeyPackages { devices } => (
+            Reply::KeyPackages(crate::sealed::key_packages(ctx, &devices)?),
+            vec![],
+        ),
+        Query::MlsSealed {
+            channel_id,
+            after,
+            limit,
+        } => {
+            reader.room(ctx, &channel_id)?;
+            let sealed = crate::sealed::mls_sealed(ctx, &channel_id, after, limit)?;
+            (Reply::MlsSealed(sealed), vec![])
+        }
+        Query::Swept => {
+            let (swept, head) = crate::sealed::swept_to(ctx)?;
+            (Reply::Swept { swept, head }, vec![])
         }
         Query::Quotes { sources, page } => {
             (Reply::Quoted(quotes(ctx, reader, sources, &page)?), vec![])

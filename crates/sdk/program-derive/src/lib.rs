@@ -20,7 +20,7 @@ pub fn derive_ask(input: TokenStream) -> TokenStream {
 }
 
 enum Answer {
-    One(Path, Type),
+    One(Path, Box<Type>),
     Fields(Path, Vec<(Ident, Type)>),
 }
 
@@ -30,7 +30,7 @@ impl Parse for Answer {
         let content;
         if input.peek(syn::token::Paren) {
             parenthesized!(content in input);
-            return Ok(Answer::One(variant, content.parse()?));
+            return Ok(Answer::One(variant, Box::new(content.parse()?)));
         }
         if input.peek(syn::token::Brace) {
             braced!(content in input);

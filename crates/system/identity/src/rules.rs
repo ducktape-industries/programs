@@ -138,10 +138,12 @@ fn admit_key(ctx: &ExecCtx, key: &Vec<u8>, number: AccountNumber) -> Result<(), 
     Ok(())
 }
 
-fn drop_keys_preserving_generations(ctx: &ExecCtx, keys: &[Key]) {
+fn drop_keys_preserving_generations(ctx: &ExecCtx, keys: &[Key]) -> Result<(), Error> {
     for key in keys {
         OF_KEY.remove(ctx, &key.key);
+        crate::devices::forget(ctx, &key.key)?;
     }
+    Ok(())
 }
 
 fn named(name: String) -> Result<String, Error> {
@@ -812,6 +814,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
     }
     keys.retain(|held| &held.key != key);
     OF_KEY.remove(ctx, key);
+    crate::devices::forget(ctx, key)?;
     drop_reader_keys_added_by(ctx, key)?;
     forget_removal_agreements(ctx, number, |removed, agreeing| {
         removed == key.as_slice() || agreeing == key.as_slice()
@@ -857,6 +860,8 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AddKey { .. }
         | Op::AddReaderKey { .. }
         | Op::Foreign { .. }
+        | Op::PublishDeviceEntry { .. }
+        | Op::RetireDeviceEntry { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }
@@ -1023,7 +1028,7 @@ pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result
         .map(|number| revocation(ctx, number))
         .collect::<Result<Vec<_>, Error>>()?;
     for (account, keys) in revocations {
-        drop_keys_preserving_generations(ctx, &keys);
+        drop_keys_preserving_generations(ctx, &keys)?;
         for key in &keys {
             drop_reader_keys_added_by(ctx, &key.key)?;
         }

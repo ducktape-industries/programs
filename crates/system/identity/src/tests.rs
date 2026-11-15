@@ -1,6 +1,7 @@
 // The program natively over `program::MockHost`: what the founding suite checks on the host, without the host.
 
 mod agreement;
+mod devices;
 mod foreign;
 mod listed;
 mod managers;

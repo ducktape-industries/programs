@@ -80,9 +80,15 @@ RUSTC_COMMIT := $(shell rustc -vV | sed -n 's/^commit-hash: //p')
 WASM_RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build --remap-path-prefix=$(CARGO_HOME_DIR)=/cargo --remap-path-prefix=$(SYSROOT)=/rustc --remap-path-prefix=$(SYSROOT)/lib/rustlib/src/rust=/rustc/$(RUSTC_COMMIT)
 WASM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) build --target wasm32-unknown-unknown
 WASM_BUILD = $(WASM_CARGO) --profile $(WASM_PROFILE)
-TELEGRAM_CFG := --cfg getrandom_backend=\"custom\"
-TELEGRAM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(TELEGRAM_CFG)" $(CARGO) build --target wasm32-unknown-unknown
-TELEGRAM_BUILD = $(TELEGRAM_CARGO) --profile $(WASM_PROFILE)
+# A view whose wasm supplies getrandom's custom backends from host.random says `host_random = true`
+# under `[package.metadata.ducktape]` (telegram-view, chat-view): it and its notifier build with
+# getrandom's custom cfg, every other crate with none, so no other artifact's bytes move.
+HOST_RANDOM := $(call crates_with,^host_random = true)
+HOST_RANDOM_CFG := --cfg getrandom_backend=\"custom\"
+HOST_RANDOM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(HOST_RANDOM_CFG)" $(CARGO) build --target wasm32-unknown-unknown
+HOST_RANDOM_BUILD = $(HOST_RANDOM_CARGO) --profile $(WASM_PROFILE)
+view_build = $(if $(filter $1,$(HOST_RANDOM)),$(HOST_RANDOM_BUILD),$(WASM_BUILD))
+view_cfg = $(if $(filter $1,$(HOST_RANDOM)),$(HOST_RANDOM_CFG))
 # The view gate: wasm-opt, then the ABI check; `--fast` skips wasm-opt for
 # any profile but release (tools/view-gate.sh).
 VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
@@ -105,7 +111,7 @@ program_build = $(WASM_BUILD) --target-dir $(call PROGRAM_TARGET,$1) -p $1 --fea
 # place FROM,TO: an artifact lands under a temporary name and is renamed into place,
 # so a reader of $(WASM_OUT) never sees half of one.
 place = cp $1 $2.part && mv -f $2.part $2
-export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD TELEGRAM_BUILD WASM_OPT
+export CARGO BUILD_TARGET WASM_PROFILE WASM_OUT WASM_BUILD HOST_RANDOM HOST_RANDOM_BUILD WASM_OPT
 
 .PHONY: dev wasm-why new-program new-view scaffold-check
 .PHONY: program-wasm-check wasm-programs wasm-views wasm-notifiers view-wasm-check test
@@ -130,7 +136,7 @@ dev:
 wasm-why:
 	@test -n "$V" || { echo "usage: make wasm-why V=<view>"; exit 1; }
 	@command -v twiggy >/dev/null || { echo "twiggy is not on PATH: cargo install twiggy"; exit 1; }
-	@$(if $(filter telegram-view,$V),$(TELEGRAM_CARGO),$(WASM_CARGO)) --target-dir $(BUILD_TARGET) --profile why -p $V
+	@$(if $(filter $V,$(HOST_RANDOM)),$(HOST_RANDOM_CARGO),$(WASM_CARGO)) --target-dir $(BUILD_TARGET) --profile why -p $V
 	twiggy top -n 25 $(BUILD_TARGET)/wasm32-unknown-unknown/why/$(subst -,_,$V).wasm
 
 ## scaffolds crates/app/NAME in valset's shape and adds its line to founding's
@@ -305,13 +311,13 @@ wasm-reproducible:
 
 # Telegram is deployed later by SetView, outside VIEWS and genesis. view-gate
 # keeps the backend symbol internal before applying the five-export ABI gate.
-# Its notifier builds as every notifier does, with Telegram's cfg, and is
+# Its notifier builds as every notifier does, with the host-random cfg, and is
 # embedded in the view module as its `ducktape.notify` section.
 .PHONY: wasm-telegram-view
 wasm-telegram-view:
-	@$(TELEGRAM_BUILD) --locked --target-dir $(BUILD_TARGET) -p telegram-view
+	@$(HOST_RANDOM_BUILD) --locked --target-dir $(BUILD_TARGET) -p telegram-view
 	@$(VIEW_GATE) telegram-view $(WASM_OUT)/telegram_view.wasm
-	+@$(call notifier_build,telegram-view,$(TELEGRAM_CFG)) && \
+	+@$(call notifier_build,telegram-view,$(HOST_RANDOM_CFG)) && \
 	  $(call place,$(call notifier_artifact,telegram-view),$(WASM_OUT)/telegram_view.notify.wasm) && \
 	  tools/view-gate.sh telegram-view.notify $(WASM_OUT)/telegram_view.notify.wasm notifier
 	@$(CARGO) run --locked -q --release --target-dir $(BUILD_TARGET)/founding -p founding --bin embed-notify -- \
@@ -321,7 +327,7 @@ wasm-telegram-view:
 ## before wasm-opt stay beside it as <name>.wasm.unoptimized; a fast build
 ## is not optimized), ABI-checked and its size printed: `name  bytes`.
 wasm-views:
-	@$(foreach v,$(VIEWS),$(WASM_BUILD) --target-dir $(BUILD_TARGET) -p $(v) && $(VIEW_GATE) $(v) $(WASM_OUT)/$(subst -,_,$(v)).wasm || exit 1;)
+	@$(foreach v,$(VIEWS),$(call view_build,$(v)) --target-dir $(BUILD_TARGET) -p $(v) && $(VIEW_GATE) $(v) $(WASM_OUT)/$(subst -,_,$(v)).wasm || exit 1;)
 
 # Each notifier builds in a target dir of its own, for the reason
 # `PROGRAM_TARGET` gives: the view crate with `notifier` on is another unit.
@@ -345,21 +351,26 @@ wasm-notifiers: $(addprefix wasm-notifiers/,$(sort $(NOTIFIERS)))
 .PHONY: $(addprefix wasm-notifiers/,$(sort $(NOTIFIERS)))
 $(addprefix wasm-notifiers/,$(sort $(NOTIFIERS))): wasm-notifiers/%:
 	@mkdir -p $(WASM_OUT)
-	+@$(call notifier_build,$*) && $(call place,$(call notifier_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).notify.wasm) && \
+	+@$(call notifier_build,$*,$(call view_cfg,$*)) && $(call place,$(call notifier_artifact,$*),$(WASM_OUT)/$(subst -,_,$*).notify.wasm) && \
 	  tools/view-gate.sh $*.notify $(WASM_OUT)/$(subst -,_,$*).notify.wasm notifier
 
 ## builds every VIEW_LINKABLE crate for wasm32-unknown-unknown, plus the
 ## exported view probe of view, the example view and every notifier, then fails
 ## if the normal wasm32 dependency tree of any of them names a VIEW_FORBIDDEN crate.
 view-wasm-check:
-	@for crate in $(filter-out telegram-view,$(VIEW_LINKABLE)); do \
+	@for crate in $(filter-out $(HOST_RANDOM),$(VIEW_LINKABLE)); do \
 	  $(CARGO) build --target wasm32-unknown-unknown -p $$crate || exit 1; \
 	done; \
-	RUSTFLAGS="$(TELEGRAM_CFG)" $(CARGO) build --target wasm32-unknown-unknown -p telegram-view || exit 1; \
+	for crate in $(filter $(HOST_RANDOM),$(VIEW_LINKABLE)); do \
+	  RUSTFLAGS="$(HOST_RANDOM_CFG)" $(CARGO) build --target wasm32-unknown-unknown -p $$crate || exit 1; \
+	done; \
 	$(CARGO) build --target wasm32-unknown-unknown -p view --example exported_view || exit 1; \
 	$(CARGO) build --target wasm32-unknown-unknown -p example-view || exit 1; \
-	for view in $(NOTIFIERS); do \
+	for view in $(filter-out $(HOST_RANDOM),$(NOTIFIERS)); do \
 	  $(CARGO) build --target wasm32-unknown-unknown --target-dir $(call NOTIFY_TARGET,check) -p $$view --features notifier || exit 1; \
+	done; \
+	for view in $(filter $(HOST_RANDOM),$(NOTIFIERS)); do \
+	  RUSTFLAGS="$(HOST_RANDOM_CFG)" $(CARGO) build --target wasm32-unknown-unknown --target-dir $(call NOTIFY_TARGET,check) -p $$view --features notifier || exit 1; \
 	done; \
 	reached=""; \
 	for crate in $(VIEW_LINKABLE); do \

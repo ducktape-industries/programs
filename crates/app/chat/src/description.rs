@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use describe::{Description, Field, Value, field};
 
 use crate::{
-    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, hex, is_direct,
+    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, is_direct,
     notice_text, plain_text,
 };
 
@@ -424,80 +424,62 @@ pub fn describe(op: &Op) -> Description {
             ),
             None => ("Unlink channel", channel_id, vec![]),
         },
-        Op::PublishDeviceKey { key, .. } => {
+        Op::PublishKeyPackages {
+            key_packages,
+            last_resort,
+        } => {
             return Description {
-                title: "Publish a device key".into(),
-                fields: vec![field("key", Value::text(hex(key)))],
+                title: "Publish device key packages".into(),
+                fields: vec![
+                    field("one-time", Value::text(key_packages.len().to_string())),
+                    field(
+                        "last resort",
+                        Value::text(if last_resort.is_some() { "yes" } else { "no" }),
+                    ),
+                ],
             };
         }
-        Op::RetireDeviceKey { key } => {
+        Op::Sweep { limit } => {
             return Description {
-                title: "Retire a device key".into(),
-                fields: vec![field("key", Value::text(hex(key)))],
+                title: "Sweep removed devices".into(),
+                fields: vec![field("limit", Value::text(limit.to_string()))],
             };
         }
-        Op::Seal { channel_id, wraps } => (
-            "Seal conversation",
+        Op::SealGroup { channel_id } => ("Seal conversation", channel_id, vec![]),
+        Op::Rejoin { channel_id } => ("Ask to rejoin the conversation's keys", channel_id, vec![]),
+        Op::Commit {
             channel_id,
-            vec![field("devices", Value::text(wraps.len().to_string()))],
+            welcome,
+            ..
+        } => (
+            "Change who holds the conversation's keys",
+            channel_id,
+            vec![field(
+                "welcomes devices",
+                Value::text(if welcome.is_some() { "yes" } else { "no" }),
+            )],
         ),
-        Op::PostSealed {
+        Op::PostMls {
             channel_id,
             message_id,
             thread,
-            epoch,
             ..
         } => (
             "Sealed message",
             channel_id,
-            vec![
-                field("message", Value::text(message_id)),
-                field("epoch", Value::text(epoch.to_string())),
-                under(*thread),
-            ],
+            vec![field("message", Value::text(message_id)), under(*thread)],
         ),
-        Op::PostSealedAlsoInChannel {
+        Op::PostMlsAlsoInChannel {
             channel_id,
             message_id,
             thread,
-            epoch,
             ..
         } => (
             "Sealed message also in the channel",
             channel_id,
             vec![
                 field("message", Value::text(message_id)),
-                field("epoch", Value::text(epoch.to_string())),
                 under(Some(*thread)),
-            ],
-        ),
-        Op::Rekey {
-            channel_id,
-            epoch,
-            wraps,
-        } => (
-            "Rekey conversation",
-            channel_id,
-            vec![
-                field("epoch", Value::text(epoch.to_string())),
-                field("devices", Value::text(wraps.len().to_string())),
-            ],
-        ),
-        Op::Wrap { channel_id, wraps } => (
-            "Give devices the key",
-            channel_id,
-            vec![field("wraps", Value::text(wraps.len().to_string()))],
-        ),
-        Op::Unopenable {
-            channel_id,
-            epoch,
-            device,
-        } => (
-            "Key did not open",
-            channel_id,
-            vec![
-                field("epoch", Value::text(epoch.to_string())),
-                field("device", Value::text(hex(device))),
             ],
         ),
         Op::FromPeer { channel_id, write } => {

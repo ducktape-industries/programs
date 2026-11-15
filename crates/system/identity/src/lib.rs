@@ -11,6 +11,7 @@
 //! op, queries and replies are the first variants of [`Op`], [`Query`] and
 //! [`Reply`]. Who may do what, op by op: `docs/roles.md` at the repository
 //! root.
+mod devices;
 mod examples;
 mod program;
 mod rules;
@@ -87,6 +88,68 @@ pub struct ReaderKey {
     pub label: Option<String>,
     pub added_at: u64,
     pub added_by: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum DeviceKind {
+    Person,
+    Node,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct DeviceEntry {
+    pub program: ProgramId,
+    pub agreement_key: [u8; 32],
+    pub mls_signature_key: [u8; 32],
+    pub signature: Vec<u8>,
+    pub added_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Device {
+    pub account: AccountNumber,
+    pub key: Vec<u8>,
+    pub kind: DeviceKind,
+    pub entries: Vec<DeviceEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Removed {
+    pub seq: u64,
+    pub key: Vec<u8>,
+    pub account: AccountNumber,
+    pub program: Option<ProgramId>,
+}
+
+pub const DEVICE_ENTRY_PURPOSE: &str = "device-entry/v1";
+
+pub fn device_entry_message(
+    chain_id: &[u8],
+    account: AccountNumber,
+    key: &[u8],
+    agreement_key: &[u8; 32],
+    mls_signature_key: &[u8; 32],
+) -> Vec<u8> {
+    abi::encode(&(
+        chain_id.to_vec(),
+        account,
+        key.to_vec(),
+        *agreement_key,
+        *mls_signature_key,
+    ))
+}
+
+pub fn device_entry_statement(
+    program: &str,
+    chain_id: &[u8],
+    account: AccountNumber,
+    key: &[u8],
+    agreement_key: &[u8; 32],
+    mls_signature_key: &[u8; 32],
+) -> Vec<u8> {
+    let message =
+        device_entry_message(chain_id, account, key, agreement_key, mls_signature_key);
+    ::program::view_sign::statement(program, DEVICE_ENTRY_PURPOSE, &message)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -303,6 +366,16 @@ pub enum Op {
         account: AccountNumber,
         name: String,
     },
+    #[tool_op(description = "Put one program's entry on the device record of the key that signs this frame, a key your account holds: that program's X25519 agreement key and Ed25519 MLS signature key, signed by this key under VIEW_SIGN (ducktape/view-sign/v1) over device_entry_statement (borsh of program, device-entry/v1 and borsh(chain id, account, key, agreement key, MLS signature key)), as that program's view signs with key.sign. kind says whether the device is a person's or a node's. An entry the program already had is replaced, and the one replaced goes into the removal log.", example = examples::publish_device_entry)]
+    PublishDeviceEntry {
+        kind: DeviceKind,
+        program: ProgramId,
+        agreement_key: [u8; 32],
+        mls_signature_key: [u8; 32],
+        signature: Vec<u8>,
+    },
+    #[tool_op(description = "Take one program's entry off the device record of the key that signs this frame, into the removal log; a record left with no entry goes. The key's own.", example = examples::retire_device_entry)]
+    RetireDeviceEntry { program: ProgramId },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -408,6 +481,18 @@ pub enum Query {
         after: Option<AccountNumber>,
         limit: u32,
     },
+    #[ask(Reply::Device(Option<Device>))]
+    #[tool_query(description = "A signing key's device record: its account, kind and one entry per program that keeps device keys on it, or null.", example = examples::device)]
+    Device { key: Vec<u8> },
+    #[ask(Reply::Devices(PageResponse<Device>))]
+    #[tool_query(description = "An account's device records, a page at a time.", example = examples::devices)]
+    Devices {
+        account: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::Removals { removed: Vec<Removed>, head: u64 })]
+    #[tool_query(description = "The removal log, numbered from 1: each device record that went with its key (program null) or one program's entry that was replaced or retired, after after, at most limit of them; head is the newest number, 0 before any.", example = examples::removals)]
+    Removals { after: u64, limit: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -433,6 +518,12 @@ pub enum Reply {
     Numbers {
         numbers: Vec<AccountNumber>,
         next: Option<AccountNumber>,
+    },
+    Device(Option<Device>),
+    Devices(PageResponse<Device>),
+    Removals {
+        removed: Vec<Removed>,
+        head: u64,
     },
 }
 
@@ -623,6 +714,31 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("name", Value::Text(name.clone())),
             ],
         ),
+        Op::PublishDeviceEntry {
+            kind,
+            program,
+            agreement_key,
+            mls_signature_key,
+            ..
+        } => (
+            "Publish device entry".into(),
+            vec![
+                field("program", Value::Program(program.clone())),
+                field(
+                    "kind",
+                    Value::text(match kind {
+                        DeviceKind::Person => "person",
+                        DeviceKind::Node => "node",
+                    }),
+                ),
+                field("agreement key", Value::Key(agreement_key.to_vec())),
+                field("MLS signature key", Value::Key(mls_signature_key.to_vec())),
+            ],
+        ),
+        Op::RetireDeviceEntry { program } => (
+            "Retire device entry".into(),
+            vec![field("program", Value::Program(program.clone()))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -654,6 +770,8 @@ fn op_variants_only_append() {
             "AddReaderKey",
             "Index",
             "Foreign",
+            "PublishDeviceEntry",
+            "RetireDeviceEntry",
         ]
     );
 }
@@ -682,6 +800,9 @@ fn query_and_reply_variants_only_append() {
             "ReaderKeys",
             "OfForeign",
             "ForeignNamed",
+            "Device",
+            "Devices",
+            "Removals",
         ]
     );
     assert_eq!(
@@ -701,6 +822,9 @@ fn query_and_reply_variants_only_append() {
             "RemovalAgreements",
             "ReaderKeys",
             "Numbers",
+            "Device",
+            "Devices",
+            "Removals",
         ]
     );
 }

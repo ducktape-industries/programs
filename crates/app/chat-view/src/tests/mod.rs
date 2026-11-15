@@ -222,6 +222,13 @@ fn reactors(seqs: Vec<u64>) -> Reply {
 
 fn quiet_methods(cx: &mut TestAppContext) {
     cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
+    cx.host().handle::<view::methods::ChainStatus>(|()| {
+        Ok(view::methods::NodeStatus {
+            chain_id: "testnet#0a1b2c3d".into(),
+            time: 1_800_000_000_000,
+            ..Default::default()
+        })
+    });
     // an app that signs no device statement yet: nothing seals
     cx.host()
         .refuse::<KeySign>("unknown_request", "unknown request `key.sign`");
@@ -270,6 +277,8 @@ fn knowing(cx: &TestAppContext, roster: impl IntoIterator<Item = identity::Accou
     cx.host().handle::<Ask<Identity>>(move |query| match query {
         identity::Query::List { .. } => Ok(accounts(roster.clone())),
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),
+        identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
+        identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         query => panic!("unexpected identity query: {query:?}"),
     });
 }
@@ -447,6 +456,8 @@ fn owned(
             }
             identity::Query::List { .. } => accounts(roster()),
             identity::Query::Narrowed { .. } => none_narrowed(),
+            identity::Query::Device { .. } => identity::Reply::Device(None),
+            identity::Query::Devices { .. } => identity::Reply::Devices(page(Vec::new())),
             query => panic!("unexpected identity query: {query:?}"),
         })
     });
@@ -476,9 +487,12 @@ fn rooms_alone(
         Query::Emojis { .. } => Ok(Reply::Emojis(page(Vec::new()))),
         Query::Asks { .. } => Ok(Reply::Asks(page(Vec::new()))),
         Query::SavedIn { .. } => Ok(Reply::SavedIn(page(Vec::new()))),
-        // nothing is sealed and nobody holds a device key unless a test says so
+        // nothing is sealed and no device holds a KeyPackage unless a test says so
         Query::Sealing { .. } => Ok(Reply::Sealing(Vec::new())),
-        Query::DeviceKeys { .. } => Ok(Reply::DeviceKeys(Vec::new())),
+        Query::Group { .. } => Ok(Reply::Group(None)),
+        Query::KeyPackages { devices } => Ok(Reply::KeyPackages(
+            devices.into_iter().map(|device| (device, None)).collect(),
+        )),
         query => answer(query),
     }
 }

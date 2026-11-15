@@ -651,3 +651,57 @@ fn cmd_t_opens_a_tab_at_the_address_and_the_number_and_ctrl_tab_keys_pick_tabs()
         assert_eq!(shown(&mut cx), (3, at), "{stroke}");
     }
 }
+
+#[test]
+fn a_device_not_listed_yet_signs_its_browser_entry_at_a_press_and_publishes_it() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<view::methods::HostRandom>(|n| Ok(vec![7; n as usize]));
+    cx.host()
+        .handle::<view::methods::KeySign>(|_| Ok(vec![1; 64]));
+    cx.host()
+        .handle::<view::methods::Submit<identity::Identity>>(|_| {
+            Ok(view::methods::Submitted::Applied {
+                frame: [0; 32],
+                until: 1,
+                output: Vec::new(),
+            })
+        });
+    cx.host()
+        .never::<view::methods::Query<identity::Identity>>();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    cx.update(&browser, |browser, _, cx| {
+        browser.session = view::methods::Session {
+            chain_id: "testnet#0a1b2c3d".into(),
+            signer: "02".repeat(32),
+            account: Some(18),
+            ..Default::default()
+        };
+        browser.me = Some(18);
+        browser.synced(Ok(sync::Synced::Unlisted), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text(sync::JOIN), "{:?}", cx.texts());
+    cx.simulate_click("sync-join");
+    cx.run_until_parked();
+    let public = seal::device_public(&[7; 32]);
+    let signed = cx.host().requests::<view::methods::KeySign>();
+    assert_eq!(signed.len(), 1, "the press signs this device's browser entry once");
+    assert_eq!(signed[0].purpose, identity::DEVICE_ENTRY_PURPOSE);
+    let message = identity::device_entry_message(b"testnet", 18, &[2; 32], &public, &[0; 32]);
+    assert_eq!(signed[0].message, message);
+    let published = cx.host().requests::<view::methods::Submit<identity::Identity>>();
+    assert_eq!(
+        published,
+        [identity::Op::PublishDeviceEntry {
+            kind: identity::DeviceKind::Person,
+            program: sync::PROGRAM.into(),
+            agreement_key: public,
+            mls_signature_key: [0; 32],
+            signature: vec![1; 64],
+        }]
+    );
+    assert!(!cx.has_text(sync::JOIN), "{:?}", cx.texts());
+}

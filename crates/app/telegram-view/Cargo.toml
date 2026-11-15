@@ -34,3 +34,6 @@ flate2.workspace = true
 grammers-tl-types = { workspace = true, features = ["deserializable-functions"] }
 # the screen export's frames
 serde_json.workspace = true
+
+[package.metadata.ducktape]
+host_random = true

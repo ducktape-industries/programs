@@ -1,32 +1,28 @@
-//! Sealed rooms: the device keys chat keeps, a direct room or a members-only room of people sealed
-//! under an epoch key wrapped to each reader's live devices, and the ops a sealed room takes. chat
-//! checks the bookkeeping and keeps opaque bytes; each device does the crypto (the `seal` crate).
-use std::collections::{BTreeMap, BTreeSet};
+//! Sealed rooms: a direct room or a members-only room of people whose posts are MLS (RFC 9420)
+//! application messages to the room's group, one leaf per reader's device. chat checks the framing
+//! and the leaf table (mls-check); each device does the crypto. A room sealed before keeps its wraps.
+use std::collections::BTreeSet;
 
 use ::program::{
-    Error, ExecCtx, QueryCtx, Scheme, already_exists, code, invalid, not_found, unauthorized,
-    unexpected_reply, wrong_state,
+    Error, ExecCtx, QueryCtx, code, invalid, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::identity as role;
+use sha2::{Digest, Sha256};
 
 use crate::state::{
-    ACCOUNT_DEVICES, Body, DEVICE_COUNTS, DEVICES, Device, MEMBERS, MESSAGE_IDS, ROOM_DEVICES,
-    ROOM_EPOCHS, SEALED_BODIES, SEALED_READERS, WRAPS, WRAPS_BY_EPOCH, Wrapping, channel, message,
+    COMMITS, DEVICE_KEY_PACKAGES, DEVICE_ROOMS, GROUPS, KEY_PACKAGES, KeyPackageRow, MEMBERS,
+    MESSAGE_IDS, MLS_BODIES, ROOM_EPOCHS, SEALED_BODIES, SEALED_READERS, SWEPT, Swept, WELCOMES,
+    WRAPS, channel, message,
 };
 use crate::{
-    AccountNumber, Block, ChannelRow, DeviceKey, DeviceWrap, EpochWrap, Kind, Notice, Op,
-    Principal, SealedRow, WrapRow, dm_peers, rules,
+    AccountNumber, Block, ChannelRow, Group, Kind, Leaf, MlsRow, Op, Principal, SealedRow, WrapRow,
+    dm_peers, rules,
 };
 
-pub type DeviceId = [u8; 32];
+type Offered = Vec<(Vec<u8>, Option<Vec<u8>>)>;
 
-pub const WRAPPED: usize = 80;
-
-pub const DEVICE_WRAP_BYTES: usize = 32 + 4 + WRAPPED;
-
-pub const KEYS_PER_ACCOUNT: u64 = (abi::BLOCK_BYTES / (2 * DEVICE_WRAP_BYTES) - 1) as u64;
-
-pub const DEVICES_PER_ROOM: u64 = 2 * KEYS_PER_ACCOUNT;
+const ONE_TIME: u8 = 0;
+const LAST_RESORT: u8 = 1;
 
 enum Takes<'a> {
     Any,
@@ -37,12 +33,11 @@ enum Takes<'a> {
 
 fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
     let (channel_id, takes) = match op {
-        Op::Seal { channel_id, .. }
-        | Op::PostSealed { channel_id, .. }
-        | Op::PostSealedAlsoInChannel { channel_id, .. }
-        | Op::Rekey { channel_id, .. }
-        | Op::Wrap { channel_id, .. }
-        | Op::Unopenable { channel_id, .. }
+        Op::SealGroup { channel_id }
+        | Op::Rejoin { channel_id }
+        | Op::Commit { channel_id, .. }
+        | Op::PostMls { channel_id, .. }
+        | Op::PostMlsAlsoInChannel { channel_id, .. }
         | Op::RemoveReaction { channel_id, .. }
         | Op::DeleteMessage { channel_id, .. }
         | Op::SetMembership { channel_id, .. }
@@ -81,8 +76,8 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::AdoptOwners { .. }
         | Op::WatchPlaces { .. }
         | Op::IndexText { .. }
-        | Op::PublishDeviceKey { .. }
-        | Op::RetireDeviceKey { .. }
+        | Op::PublishKeyPackages { .. }
+        | Op::Sweep { .. }
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
         | Op::Migrate { .. }
@@ -124,16 +119,8 @@ pub(crate) fn admitted(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
 }
 
 pub(crate) fn is_sealed(ctx: &QueryCtx, channel_id: &str) -> bool {
-    ROOM_EPOCHS.has(ctx, &channel_id.to_owned())
-}
-
-fn current(ctx: &QueryCtx, channel_id: &str) -> Result<u64, Error> {
-    (ROOM_EPOCHS.get(ctx, &channel_id.to_owned())?)
-        .ok_or_else(|| wrong_state(format!("{channel_id} is not sealed")))
-}
-
-fn hex(device: &DeviceId) -> String {
-    abi::hex(device)
+    let id = channel_id.to_owned();
+    GROUPS.has(ctx, &id) || ROOM_EPOCHS.has(ctx, &id)
 }
 
 fn acts_as(ctx: &QueryCtx, signer: &[u8]) -> Result<Option<AccountNumber>, Error> {
@@ -162,211 +149,61 @@ fn person(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
     }
 }
 
-fn live_row(ctx: &QueryCtx, device: &DeviceId) -> Result<Option<Device>, Error> {
-    let Some(row) = DEVICES.get(ctx, device)? else {
-        return Ok(None);
-    };
-    if row.retired {
-        return Ok(None);
-    }
-    Ok((acts_as(ctx, &row.signer)? == Some(row.account)).then_some(row))
-}
-
-fn live(ctx: &QueryCtx, device: &DeviceId) -> Result<Option<AccountNumber>, Error> {
-    Ok(live_row(ctx, device)?.map(|row| row.account))
-}
-
-fn live_devices(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<(DeviceId, Device)>, Error> {
-    let held = ACCOUNT_DEVICES.scan(ctx, ACCOUNT_DEVICES.prefix_of(&account))?;
-    let mut live = Vec::new();
-    for (_, device) in held {
-        if let Some(row) = live_row(ctx, &device)? {
-            live.push((device, row));
-        }
-    }
-    Ok(live)
-}
-
-fn scheme_of(ctx: &QueryCtx, account: AccountNumber, signer: &[u8]) -> Result<Scheme, Error> {
+fn entry(ctx: &QueryCtx, device: &[u8]) -> Result<Option<(AccountNumber, [u8; 32])>, Error> {
     let registry = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = ::identity::Query::Get { number: account };
-    let held = match ctx.query::<::identity::Query, ::identity::Reply>(&registry, &asked)? {
-        ::identity::Reply::Account(held) => held,
-        other => return Err(unexpected_reply(&registry, "Account", &other)),
+    let asked = ::identity::Query::Device {
+        key: device.to_vec(),
     };
-    let key = held
-        .iter()
-        .flat_map(|held| held.keys())
-        .find(|held| held.key == signer);
-    key.map(|key| key.scheme).ok_or_else(|| {
-        unauthorized(format!(
-            "identity holds this frame's key on account {account} no more"
-        ))
-    })
-}
-
-pub(crate) fn publish(ctx: &ExecCtx, key: DeviceId, sig: Vec<u8>) -> Result<(), Error> {
-    let signer = ctx.env().signer()?;
-    let account = ctx.sender_account()?;
-    if acts_as(ctx, &signer)? != Some(account) {
-        return Err(unauthorized(
-            "this frame's key does not act as your account in identity, so a device key it published would never be live",
-        ));
+    let record = match ctx.query::<::identity::Query, ::identity::Reply>(&registry, &asked)? {
+        ::identity::Reply::Device(record) => record,
+        other => return Err(unexpected_reply(&registry, "Device", &other)),
+    };
+    let Some(record) = record else {
+        return Ok(None);
+    };
+    let a_persons_device = matches!(record.kind, ::identity::DeviceKind::Person);
+    if !a_persons_device || acts_as(ctx, device)? != Some(record.account) {
+        return Ok(None);
     }
-    person(ctx, account)?;
-    let scheme = scheme_of(ctx, account, &signer)?;
     let program = &ctx.env().program;
-    let statement = crate::device_statement(program, &ctx.env().chain_id, account, &key);
-    if !ctx.verify(
-        scheme,
-        signer.clone(),
-        crate::VIEW_SIGN,
-        statement,
-        sig.clone(),
-    )? {
-        return Err(invalid(format!(
-            "sig does not sign device key {} for account {account} on this network with this frame's key, under {} as {}'s {}",
-            hex(&key),
-            crate::VIEW_SIGN,
-            program,
-            crate::DEVICE_PURPOSE
-        )));
-    }
-    if let Some(held) = DEVICES.get(ctx, &key)? {
-        let again = held.account == account && held.signer == signer && !held.retired;
-        return match again {
-            true => Ok(()),
-            false => Err(already_exists(
-                "this device key is published already: make a fresh one",
-            )),
-        };
-    }
-    let count = DEVICE_COUNTS.get(ctx, &account)?.unwrap_or(0);
-    if count >= KEYS_PER_ACCOUNT {
-        return Err(wrong_state(format!(
-            "account {account} holds {count} device keys, the most whose wraps fit one frame beside the other member's: retire one first"
-        )));
-    }
-    let mut grown = Vec::new();
-    for room in rooms_read(ctx, account)? {
-        let devices = ROOM_DEVICES.get(ctx, &room)?.unwrap_or(0) + 1;
-        within_frame(&room, devices)?;
-        grown.push((room, devices));
-    }
-    let device = Device {
+    let chat_entry = record
+        .entries
+        .iter()
+        .find(|entry| &entry.program == program);
+    Ok(chat_entry.map(|entry| (record.account, entry.mls_signature_key)))
+}
+
+fn devices_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {
+    let registry = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = ::identity::Query::Devices {
         account,
-        signer,
-        scheme,
-        sig,
-        height: ctx.env().height,
-        retired: false,
-        framed_under: program.clone(),
+        page: store::PageRequest::every(),
     };
-    DEVICES.put(ctx, &key, &device);
-    ACCOUNT_DEVICES.insert(ctx, &(account, key));
-    DEVICE_COUNTS.put(ctx, &account, &(count + 1));
-    for (room, devices) in grown {
-        ROOM_DEVICES.put(ctx, &room, &devices);
-    }
-    Ok(())
-}
-
-pub(crate) fn retire(ctx: &ExecCtx, key: DeviceId) -> Result<(), Error> {
-    let account = ctx.sender_account()?;
-    let Some(mut held) = DEVICES.get(ctx, &key)? else {
-        return Err(not_found(format!("no device key {}", hex(&key))));
-    };
-    if held.account != account {
-        return Err(unauthorized("the device key is another account's"));
-    }
-    if held.retired {
-        return Ok(());
-    }
-    held.retired = true;
-    DEVICES.put(ctx, &key, &held);
-    ACCOUNT_DEVICES.remove(ctx, &(account, key));
-    let left = DEVICE_COUNTS
-        .get(ctx, &account)?
-        .unwrap_or(0)
-        .saturating_sub(1);
-    match left {
-        0 => DEVICE_COUNTS.remove(ctx, &account),
-        left => DEVICE_COUNTS.put(ctx, &account, &left),
-    }
-    for room in rooms_read(ctx, account)? {
-        let held = ROOM_DEVICES.get(ctx, &room)?.unwrap_or(0);
-        ROOM_DEVICES.put(ctx, &room, &held.saturating_sub(1));
-    }
-    Ok(())
-}
-
-fn rooms_read(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<String>, Error> {
-    let read = SEALED_READERS.scan(ctx, SEALED_READERS.prefix_of(&account))?;
-    Ok(read.into_iter().map(|(_, room)| room).collect())
-}
-
-fn within_frame(channel_id: &str, devices: u64) -> Result<(), Error> {
-    if devices <= DEVICES_PER_ROOM {
-        return Ok(());
-    }
-    Err(wrong_state(format!(
-        "{channel_id}'s readers would hold {devices} device keys, past the {DEVICES_PER_ROOM} whose wraps fit one frame: one of them retires a key first"
-    )))
-}
-
-fn whole(device: &DeviceId, wrapped: &[u8]) -> Result<(), Error> {
-    if wrapped.len() == WRAPPED {
-        return Ok(());
-    }
-    Err(invalid(format!(
-        "the wrap for device {} is {} bytes: a wrap is {WRAPPED}",
-        hex(device),
-        wrapped.len()
-    )))
-}
-
-fn named_once(devices: impl IntoIterator<Item = DeviceId>) -> Result<BTreeSet<DeviceId>, Error> {
-    let mut named = BTreeSet::new();
-    for device in devices {
-        if !named.insert(device) {
-            return Err(invalid(format!("device {} is wrapped twice", hex(&device))));
+    match ctx.query::<::identity::Query, ::identity::Reply>(&registry, &asked)? {
+        ::identity::Reply::Devices(page) => {
+            Ok(page.items.into_iter().map(|record| record.key).collect())
         }
+        other => Err(unexpected_reply(&registry, "Devices", &other)),
     }
-    Ok(named)
 }
 
-fn covers(given: &BTreeSet<DeviceId>, want: &BTreeSet<DeviceId>) -> Result<(), Error> {
-    if given == want {
-        return Ok(());
+fn removals(
+    ctx: &QueryCtx,
+    after: u64,
+    limit: u32,
+) -> Result<(Vec<::identity::Removed>, u64), Error> {
+    let registry = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = ::identity::Query::Removals { after, limit };
+    match ctx.query::<::identity::Query, ::identity::Reply>(&registry, &asked)? {
+        ::identity::Reply::Removals { removed, head } => Ok((removed, head)),
+        other => Err(unexpected_reply(&registry, "Removals", &other)),
     }
-    let listed = |devices: Vec<&DeviceId>| {
-        let named: Vec<String> = devices.into_iter().map(hex).collect();
-        match named.is_empty() {
-            true => "none".to_owned(),
-            false => named.join(", "),
-        }
-    };
-    Err(wrong_state(format!(
-        "the wraps must cover exactly the live devices: missing {}; not to wrap {}",
-        listed(want.difference(given).collect()),
-        listed(given.difference(want).collect()),
-    )))
 }
 
-fn put_wrap(
-    ctx: &ExecCtx,
-    channel_id: &str,
-    epoch: u64,
-    device: DeviceId,
-    wrapped: Vec<u8>,
-    account: AccountNumber,
-) {
-    let wrapping = Wrapping {
-        wrapped,
-        unopenable: false,
-    };
-    WRAPS.put(ctx, &(channel_id.to_owned(), device, epoch), &wrapping);
-    WRAPS_BY_EPOCH.put(ctx, &(channel_id.to_owned(), epoch, device), &account);
+pub(crate) fn swept_to(ctx: &QueryCtx) -> Result<(u64, u64), Error> {
+    let swept = SWEPT.get(ctx)?.map_or(0, |swept| swept.seq);
+    let (_, head) = removals(ctx, swept, 1)?;
+    Ok((swept, head))
 }
 
 fn readers(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<Principal>, Error> {
@@ -398,14 +235,17 @@ fn reader_account(ctx: &QueryCtx, principal: &Principal) -> Result<AccountNumber
     }
 }
 
-fn reads(ctx: &QueryCtx, channel_id: &str, account: AccountNumber) -> bool {
-    match dm_peers(channel_id) {
-        Some((a, b)) => account == a || account == b,
-        None => SEALED_READERS.has(ctx, &(account, channel_id.to_owned())),
+fn people(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<AccountNumber>, Error> {
+    let mut accounts = Vec::new();
+    for principal in readers(ctx, room)? {
+        let account = reader_account(ctx, &principal)?;
+        person(ctx, account)?;
+        accounts.push(account);
     }
+    Ok(accounts)
 }
 
-fn reader_accounts(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<AccountNumber>, Error> {
+fn reader_accounts(ctx: &QueryCtx, room: &ChannelRow) -> Result<BTreeSet<AccountNumber>, Error> {
     let readers = readers(ctx, room)?;
     Ok(readers
         .iter()
@@ -414,6 +254,26 @@ fn reader_accounts(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<AccountNumbe
             _ => None,
         })
         .collect())
+}
+
+fn group_of(ctx: &QueryCtx, channel_id: &str) -> Result<Group, Error> {
+    GROUPS.get(ctx, &channel_id.to_owned())?.ok_or_else(|| {
+        wrong_state(format!(
+            "{channel_id} has no MLS group yet: a reader's device starts it with SealGroup"
+        ))
+    })
+}
+
+fn mark_behind(ctx: &ExecCtx, channel_id: &str) -> Result<(), Error> {
+    let id = channel_id.to_owned();
+    let Some(mut group) = GROUPS.get(ctx, &id)? else {
+        return Ok(());
+    };
+    if !group.behind {
+        group.behind = true;
+        GROUPS.put(ctx, &id, &group);
+    }
+    Ok(())
 }
 
 pub(crate) fn seated(ctx: &ExecCtx, channel_id: &str, principal: &Principal) -> Result<(), Error> {
@@ -427,11 +287,13 @@ pub(crate) fn seated(ctx: &ExecCtx, channel_id: &str, principal: &Principal) -> 
     if SEALED_READERS.has(ctx, &key) {
         return Ok(());
     }
-    let held = ROOM_DEVICES.get(ctx, &channel_id.to_owned())?.unwrap_or(0);
-    let devices = held + DEVICE_COUNTS.get(ctx, &account)?.unwrap_or(0);
-    within_frame(channel_id, devices)?;
     SEALED_READERS.insert(ctx, &key);
-    ROOM_DEVICES.put(ctx, &channel_id.to_owned(), &devices);
+    let id = channel_id.to_owned();
+    if let Some(mut group) = GROUPS.get(ctx, &id)? {
+        group.seated.push(account);
+        group.behind = true;
+        GROUPS.put(ctx, &id, &group);
+    }
     Ok(())
 }
 
@@ -450,131 +312,431 @@ pub(crate) fn unseated(
         return Ok(());
     }
     SEALED_READERS.remove(ctx, &key);
-    let held = ROOM_DEVICES.get(ctx, &room.id)?.unwrap_or(0);
-    let gone = DEVICE_COUNTS.get(ctx, account)?.unwrap_or(0);
-    ROOM_DEVICES.put(ctx, &room.id, &held.saturating_sub(gone));
+    let Some(mut group) = GROUPS.get(ctx, &room.id)? else {
+        return Ok(());
+    };
+    group.seated.retain(|seated| seated != account);
+    let holds_a_leaf = group.leaves.iter().flatten().any(|leaf| leaf.account == *account);
+    if holds_a_leaf {
+        group.behind = true;
+    }
+    GROUPS.put(ctx, &room.id, &group);
     Ok(())
 }
 
-pub(crate) fn seal(
-    ctx: &ExecCtx,
-    sender: &Principal,
-    channel_id: &str,
-    wraps: Vec<DeviceWrap>,
+fn checked_key_package(
+    bytes: &[u8],
+    identity: &[u8],
+    mls_signature_key: &[u8; 32],
 ) -> Result<(), Error> {
-    let room = channel(ctx, channel_id)?;
-    let readers = readers(ctx, &room)?;
-    rules::writable(ctx, &room, sender)?;
-    if is_sealed(ctx, &room.id) {
-        return Err(wrong_state(format!("{} is sealed already", room.id)));
-    }
-    let direct = dm_peers(&room.id).is_some();
-    let mut want = BTreeMap::new();
-    let mut accounts = Vec::new();
-    for principal in &readers {
-        let account = reader_account(ctx, principal)?;
-        person(ctx, account)?;
-        let devices = live_devices(ctx, account)?;
-        let peer_has_no_device = direct && devices.is_empty();
-        if peer_has_no_device {
-            return Err(wrong_state(format!(
-                "account {account} has no live device key yet: sealing waits until they open chat on a device"
-            )));
-        }
-        want.extend(devices.into_iter().map(|(device, _)| (device, account)));
-        accounts.push(account);
-    }
-    let sealer = ctx.sender_account()?;
-    if !want.values().any(|account| *account == sealer) {
-        return Err(wrong_state(format!(
-            "account {sealer} has no live device key: seal from a device, which then holds the room's key"
+    let read = mls_check::key_package(bytes)
+        .map_err(|refused| invalid(format!("a KeyPackage does not read: {refused}")))?;
+    if read.cipher_suite != mls_check::X25519_SUITE {
+        return Err(invalid(format!(
+            "a KeyPackage is of cipher suite {}, not {}",
+            read.cipher_suite,
+            mls_check::X25519_SUITE
         )));
     }
-    for wrap in &wraps {
-        whole(&wrap.device, &wrap.wrapped)?;
+    let signs_with_the_entry = read.leaf.signature_key == mls_signature_key.as_slice();
+    if !signs_with_the_entry {
+        return Err(invalid(
+            "a KeyPackage's leaf signature key is not this device's chat MLS key in identity",
+        ));
     }
-    let given = named_once(wraps.iter().map(|wrap| wrap.device))?;
-    covers(&given, &want.keys().copied().collect())?;
-    let mut devices = 0;
-    for account in &accounts {
-        devices += DEVICE_COUNTS.get(ctx, account)?.unwrap_or(0);
+    let names_the_account = read.leaf.identity == identity;
+    if !names_the_account {
+        return Err(invalid(
+            "a KeyPackage's basic credential is not this network and account (chat::credential)",
+        ));
     }
-    if !direct {
-        within_frame(&room.id, devices)?;
+    Ok(())
+}
+
+pub(crate) fn publish_key_packages(
+    ctx: &ExecCtx,
+    key_packages: Vec<Vec<u8>>,
+    last_resort: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    let device = ctx.env().signer()?;
+    let account = ctx.sender_account()?;
+    let Some((holder, mls_signature_key)) = entry(ctx, &device)? else {
+        return Err(unauthorized(
+            "this frame's key has no live chat entry on a person's device in identity: publish one with identity's PublishDeviceEntry first",
+        ));
+    };
+    if holder != account {
+        return Err(unauthorized("this frame's key is another account's device"));
     }
-    for wrap in wraps {
-        put_wrap(
-            ctx,
-            &room.id,
-            0,
-            wrap.device,
-            wrap.wrapped,
-            want[&wrap.device],
-        );
+    person(ctx, account)?;
+    let identity = crate::credential(&ctx.env().chain_id, account);
+    for bytes in key_packages.iter().chain(last_resort.iter()) {
+        checked_key_package(bytes, &identity, &mls_signature_key)?;
     }
-    ROOM_EPOCHS.put(ctx, &room.id, &0);
-    if !direct {
+    if last_resort.is_some() {
+        let held = DEVICE_KEY_PACKAGES.prefix_of(&(device.clone(), mls_signature_key, LAST_RESORT));
+        for (_, _, _, hash) in DEVICE_KEY_PACKAGES.scan(ctx, held)? {
+            KEY_PACKAGES.remove(ctx, &hash);
+            DEVICE_KEY_PACKAGES.remove(ctx, &(device.clone(), mls_signature_key, LAST_RESORT, hash));
+        }
+    }
+    let rows = key_packages
+        .into_iter()
+        .map(|bytes| (bytes, ONE_TIME))
+        .chain(last_resort.map(|bytes| (bytes, LAST_RESORT)));
+    for (bytes, kind) in rows {
+        let hash: [u8; 32] = Sha256::digest(&bytes).into();
+        let row = KeyPackageRow {
+            device: device.clone(),
+            bytes,
+            last_resort: kind == LAST_RESORT,
+        };
+        KEY_PACKAGES.put(ctx, &hash, &row);
+        DEVICE_KEY_PACKAGES.insert(ctx, &(device.clone(), mls_signature_key, kind, hash));
+    }
+    Ok(())
+}
+
+pub(crate) fn seal_group(ctx: &ExecCtx, sender: &Principal, channel_id: &str) -> Result<(), Error> {
+    let room = channel(ctx, channel_id)?;
+    rules::writable(ctx, &room, sender)?;
+    if GROUPS.has(ctx, &room.id) {
+        return Err(wrong_state(format!("{} is sealed already", room.id)));
+    }
+    let accounts = people(ctx, &room)?;
+    let device = ctx.env().signer()?;
+    let sealer = ctx.sender_account()?;
+    let Some((holder, mls_signature_key)) = entry(ctx, &device)? else {
+        return Err(wrong_state(
+            "this frame's key has no live chat entry in identity: seal from a device, which becomes the group's first leaf",
+        ));
+    };
+    let sealer_reads = holder == sealer && accounts.contains(&sealer);
+    if !sealer_reads {
+        return Err(unauthorized(format!(
+            "account {sealer} does not read {}",
+            room.id
+        )));
+    }
+    let seated: Vec<AccountNumber> = accounts
+        .iter()
+        .copied()
+        .filter(|account| *account != sealer)
+        .collect();
+    let group = Group {
+        group_id: crate::group_id(&ctx.env().chain_id, &room.id),
+        epoch: 0,
+        leaves: vec![Some(Leaf {
+            device: device.clone(),
+            account: sealer,
+            mls_signature_key,
+            added: 0,
+            rejoining: false,
+        })],
+        behind: !seated.is_empty(),
+        seated,
+    };
+    GROUPS.put(ctx, &room.id, &group);
+    DEVICE_ROOMS.insert(ctx, &(device, room.id.clone()));
+    if dm_peers(&room.id).is_none() {
         for account in accounts {
             SEALED_READERS.insert(ctx, &(account, room.id.clone()));
         }
-        ROOM_DEVICES.put(ctx, &room.id, &devices);
     }
     crate::live::refresh(ctx, &room.id)
 }
 
-fn stale(ctx: &QueryCtx, channel_id: &str, epoch: u64) -> Result<Vec<DeviceId>, Error> {
-    let at = WRAPS_BY_EPOCH.prefix_of(&(channel_id.to_owned(), epoch));
-    let mut stale = Vec::new();
-    for ((_, _, device), account) in WRAPS_BY_EPOCH.scan(ctx, at)? {
-        let gone = live(ctx, &device)? != Some(account);
-        let left_the_room = !reads(ctx, channel_id, account);
-        let stale_wrap = gone || left_the_room;
-        if stale_wrap {
-            stale.push(device);
-        }
+fn take_key_package(
+    ctx: &ExecCtx,
+    group: &Group,
+    readers: &BTreeSet<AccountNumber>,
+    taken: &mut BTreeSet<Vec<u8>>,
+    add: &mls_check::Added,
+    removes: &[u32],
+) -> Result<Leaf, Error> {
+    let hash: [u8; 32] = Sha256::digest(&add.key_package_bytes).into();
+    let Some(row) = KEY_PACKAGES.get(ctx, &hash)? else {
+        return Err(invalid(
+            "an add's KeyPackage is none a device published here, or it is used up",
+        ));
+    };
+    let Some((account, mls_signature_key)) = entry(ctx, &row.device)? else {
+        return Err(wrong_state(
+            "an add's device has no live chat entry in identity",
+        ));
+    };
+    let under_the_current_key = add.key_package.leaf.signature_key == mls_signature_key.as_slice();
+    if !under_the_current_key {
+        return Err(wrong_state(
+            "an add's KeyPackage is signed under a chat MLS key its device has replaced",
+        ));
     }
-    Ok(stale)
+    if !readers.contains(&account) {
+        return Err(unauthorized(format!(
+            "account {account} does not read this room"
+        )));
+    }
+    let staying = |index: usize| !removes.iter().any(|removed| *removed as usize == index);
+    let a_leaf_already = (group.leaves.iter().enumerate()).any(|(index, leaf)| {
+        leaf.as_ref().is_some_and(|leaf| leaf.device == row.device) && staying(index)
+    });
+    let added_twice = !taken.insert(row.device.clone());
+    let held = a_leaf_already || added_twice;
+    if held {
+        return Err(invalid(format!(
+            "device {} is added twice",
+            abi::hex(&row.device)
+        )));
+    }
+    if row.last_resort {
+        let one_time = DEVICE_KEY_PACKAGES
+            .prefix_of(&(row.device.clone(), mls_signature_key, ONE_TIME))
+            .limit(1);
+        let one_time_left = !DEVICE_KEY_PACKAGES.scan(ctx, one_time)?.is_empty();
+        if one_time_left {
+            return Err(invalid(
+                "an add takes a device's last-resort KeyPackage while it has one-time ones left",
+            ));
+        }
+    } else {
+        KEY_PACKAGES.remove(ctx, &hash);
+        DEVICE_KEY_PACKAGES.remove(ctx, &(row.device.clone(), mls_signature_key, ONE_TIME, hash));
+    }
+    Ok(Leaf {
+        device: row.device,
+        account,
+        mls_signature_key,
+        added: group.epoch,
+        rejoining: false,
+    })
 }
 
-fn holders(
-    ctx: &QueryCtx,
+fn has_key_packages(ctx: &QueryCtx, device: &[u8], key: &[u8; 32]) -> Result<bool, Error> {
+    let any = DEVICE_KEY_PACKAGES.prefix_of(&(device.to_vec(), *key)).limit(1);
+    Ok(!DEVICE_KEY_PACKAGES.scan(ctx, any)?.is_empty())
+}
+
+pub(crate) fn commit(
+    ctx: &ExecCtx,
+    sender: &Principal,
     channel_id: &str,
-    epoch: u64,
-) -> Result<BTreeMap<DeviceId, AccountNumber>, Error> {
-    let at = WRAPS_BY_EPOCH.prefix_of(&(channel_id.to_owned(), epoch));
-    let mut holders = BTreeMap::new();
-    for ((_, _, device), account) in WRAPS_BY_EPOCH.scan(ctx, at)? {
-        let held = live(ctx, &device)? == Some(account);
-        let holds = held && reads(ctx, channel_id, account);
-        if holds {
-            holders.insert(device, account);
+    bytes: Vec<u8>,
+    welcome: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    let room = channel(ctx, channel_id)?;
+    rules::writable(ctx, &room, sender)?;
+    let mut group = group_of(ctx, &room.id)?;
+    let read = mls_check::commit(&bytes)
+        .map_err(|refused| invalid(format!("the commit does not read: {refused}")))?;
+    if read.group_id != group.group_id {
+        return Err(invalid(format!(
+            "the commit is for another group than {}'s",
+            room.id
+        )));
+    }
+    if read.epoch != group.epoch {
+        return Err(wrong_state(format!(
+            "{} is at epoch {}, not {}: commit on the current epoch",
+            room.id, group.epoch, read.epoch
+        )));
+    }
+    let device = ctx.env().signer()?;
+    let committer = group
+        .leaves
+        .get(read.committer as usize)
+        .cloned()
+        .flatten()
+        .ok_or_else(|| invalid(format!("leaf {} holds no member", read.committer)))?;
+    if committer.device != device {
+        return Err(unauthorized(format!(
+            "leaf {} is another device's: a commit is framed by its committer's key",
+            read.committer
+        )));
+    }
+    let Some((_, mls_signature_key)) = entry(ctx, &device)? else {
+        return Err(unauthorized(
+            "this frame's key has no live chat entry in identity",
+        ));
+    };
+    let committer_key = match &read.path_leaf {
+        Some(leaf) => leaf.signature_key.clone(),
+        None => committer.mls_signature_key.to_vec(),
+    };
+    if committer_key != mls_signature_key.as_slice() {
+        return Err(invalid(
+            "the committer's leaf signature key is not its device's chat MLS key in identity: commit with a path under the current key",
+        ));
+    }
+    if !read.adds.is_empty() && welcome.is_none() {
+        return Err(invalid(
+            "a commit that adds carries the welcome its new members join by",
+        ));
+    }
+    let readers = reader_accounts(ctx, &room)?;
+    let mut taken = BTreeSet::new();
+    let mut added = Vec::new();
+    for add in &read.adds {
+        added.push(take_key_package(
+            ctx,
+            &group,
+            &readers,
+            &mut taken,
+            add,
+            &read.removes,
+        )?);
+    }
+    let removed: Vec<Vec<u8>> = read
+        .removes
+        .iter()
+        .filter_map(|leaf| group.leaves.get(*leaf as usize).cloned().flatten())
+        .map(|leaf| leaf.device)
+        .collect();
+    mls_check::place(&mut group.leaves, &read.removes, added)
+        .map_err(|refused| invalid(format!("the commit's leaves do not place: {refused}")))?;
+    if let Some(Some(leaf)) = group.leaves.get_mut(read.committer as usize) {
+        leaf.mls_signature_key = mls_signature_key;
+    }
+    for (index, leaf) in group.leaves.iter().enumerate() {
+        let Some(leaf) = leaf else {
+            continue;
+        };
+        let live = entry(ctx, &leaf.device)? == Some((leaf.account, leaf.mls_signature_key));
+        let stays = live && readers.contains(&leaf.account) && !leaf.rejoining;
+        if !stays {
+            return Err(wrong_state(format!(
+                "leaf {index} (device {}) is no reader's live device, or asked to rejoin: remove it in this commit",
+                abi::hex(&leaf.device)
+            )));
         }
     }
-    Ok(holders)
+    for account in &group.seated {
+        for held in devices_of(ctx, *account)? {
+            let joinable = match entry(ctx, &held)? {
+                Some((_, key)) => has_key_packages(ctx, &held, &key)?,
+                None => false,
+            };
+            let left_out = joinable && !taken.contains(&held);
+            if left_out {
+                return Err(wrong_state(format!(
+                    "account {account} was seated since the last commit: add its device {}",
+                    abi::hex(&held)
+                )));
+            }
+        }
+    }
+    COMMITS.put(ctx, &(room.id.clone(), group.epoch), &bytes);
+    if let Some(welcome) = welcome {
+        WELCOMES.put(ctx, &(room.id.clone(), group.epoch), &welcome);
+    }
+    for device in removed {
+        DEVICE_ROOMS.remove(ctx, &(device, room.id.clone()));
+    }
+    for device in taken {
+        DEVICE_ROOMS.insert(ctx, &(device, room.id.clone()));
+    }
+    group.epoch += 1;
+    group.behind = false;
+    group.seated.clear();
+    GROUPS.put(ctx, &room.id, &group);
+    Ok(())
 }
 
-pub(crate) fn post_sealed(
+pub(crate) fn sweep(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
+    let mut swept = SWEPT.get(ctx)?.unwrap_or(Swept {
+        seq: 0,
+        after_room: None,
+    });
+    let (removed, head) = removals(ctx, swept.seq, limit)?;
+    let program = ctx.env().program.clone();
+    let page = u64::from(limit.max(1));
+    for gone in removed {
+        let concerns_chat = gone.program.as_ref().is_none_or(|named| *named == program);
+        if concerns_chat {
+            let mut rooms = DEVICE_ROOMS.prefix_of(&gone.key);
+            if let Some(after) = &swept.after_room {
+                rooms = rooms.after(DEVICE_ROOMS.key(&(gone.key.clone(), after.clone())));
+            }
+            let held = DEVICE_ROOMS.scan(ctx, rooms.limit(page + 1))?;
+            let more = held.len() as u64 > page;
+            for (_, room) in held.iter().take(page as usize) {
+                mark_behind(ctx, room)?;
+            }
+            if more {
+                swept.after_room = held.get(page as usize - 1).map(|(_, room)| room.clone());
+                SWEPT.put(ctx, &swept);
+                ctx.set_return_data(abi::encode(&true));
+                return Ok(());
+            }
+        }
+        swept = Swept {
+            seq: gone.seq,
+            after_room: None,
+        };
+    }
+    SWEPT.put(ctx, &swept);
+    ctx.set_return_data(abi::encode(&(swept.seq < head)));
+    Ok(())
+}
+
+pub(crate) fn rejoin(ctx: &ExecCtx, channel_id: &str) -> Result<(), Error> {
+    let account = ctx.sender_account()?;
+    let device = ctx.env().signer()?;
+    let mut group = group_of(ctx, channel_id)?;
+    let held = (group.leaves.iter_mut().flatten())
+        .find(|leaf| leaf.device == device && leaf.account == account);
+    let Some(leaf) = held else {
+        return Err(unauthorized(format!(
+            "this frame's key holds no leaf of {channel_id}'s group"
+        )));
+    };
+    leaf.rejoining = true;
+    group.behind = true;
+    GROUPS.put(ctx, &channel_id.to_owned(), &group);
+    Ok(())
+}
+
+pub(crate) fn post_mls(
     ctx: &ExecCtx,
     sender: &Principal,
     channel_id: String,
     message_id: String,
     thread: Option<u64>,
-    body: Body,
+    mls_message: Vec<u8>,
     in_channel: bool,
 ) -> Result<(), Error> {
     ctx.sender_account()?;
-    let current = current(ctx, &channel_id)?;
-    if body.epoch != current {
+    let group = group_of(ctx, &channel_id)?;
+    if group.behind {
         return Err(wrong_state(format!(
-            "{channel_id} is at epoch {current}, not {}: seal at the current epoch",
-            body.epoch
+            "commit first: {channel_id}'s readers or a device of its group moved since its last commit"
         )));
     }
-    let stale = stale(ctx, &channel_id, current)?;
-    if let Some(device) = stale.first() {
+    let device = ctx.env().signer()?;
+    if !DEVICE_ROOMS.has(ctx, &(device, channel_id.clone())) {
+        return Err(unauthorized(format!(
+            "this frame's key holds no leaf of {channel_id}'s group: post from a device a commit added"
+        )));
+    }
+    let (swept, head) = swept_to(ctx)?;
+    if swept < head {
         return Err(wrong_state(format!(
-            "rekey first: device {} holds epoch {current} and is no longer a reader's live device",
-            hex(device)
+            "sweep first: chat has swept identity's removal log to {swept} of {head}"
+        )));
+    }
+    let read = mls_check::application(&mls_message).map_err(|refused| {
+        invalid(format!(
+            "the post is no MLS application message: {refused}"
+        ))
+    })?;
+    if read.group_id != group.group_id {
+        return Err(invalid(format!(
+            "the post is for another group than {channel_id}'s"
+        )));
+    }
+    if read.epoch != group.epoch {
+        return Err(wrong_state(format!(
+            "{channel_id} is at epoch {}, not {}: encrypt at the current epoch",
+            group.epoch, read.epoch
         )));
     }
     let blocks = vec![Block::paragraph(crate::SEALED)];
@@ -590,214 +752,83 @@ pub(crate) fn post_sealed(
     let Some((_, seq)) = MESSAGE_IDS.get(ctx, &message_id)? else {
         return Err(wrong_state(format!("{message_id} was not written")));
     };
-    SEALED_BODIES.put(ctx, &(channel_id, seq), &body);
+    MLS_BODIES.put(ctx, &(channel_id, seq), &mls_message);
     Ok(())
 }
 
-pub(crate) fn rekey(
-    ctx: &ExecCtx,
-    sender: &Principal,
+pub(crate) fn group(ctx: &QueryCtx, channel_id: &str) -> Result<Option<Group>, Error> {
+    GROUPS.get(ctx, &channel_id.to_owned())
+}
+
+pub(crate) fn commits(
+    ctx: &QueryCtx,
     channel_id: &str,
-    epoch: u64,
-    wraps: Vec<DeviceWrap>,
-) -> Result<(), Error> {
-    let room = channel(ctx, channel_id)?;
-    rules::writable(ctx, &room, sender)?;
-    let current = current(ctx, &room.id)?;
-    if epoch != current + 1 {
-        return Err(wrong_state(format!(
-            "{} is at epoch {current}: a rekey installs epoch {}",
-            room.id,
-            current + 1
-        )));
-    }
-    let holders = holders(ctx, &room.id, current)?;
-    for wrap in &wraps {
-        whole(&wrap.device, &wrap.wrapped)?;
-    }
-    let given = named_once(wraps.iter().map(|wrap| wrap.device))?;
-    covers(&given, &holders.keys().copied().collect())?;
-    for wrap in wraps {
-        let account = holders[&wrap.device];
-        put_wrap(ctx, &room.id, epoch, wrap.device, wrap.wrapped, account);
-    }
-    ROOM_EPOCHS.put(ctx, &room.id, &epoch);
-    Ok(())
+    from: u64,
+    limit: u32,
+) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+    let id = channel_id.to_owned();
+    let mut range = COMMITS.prefix_of(&id);
+    range.start = COMMITS.key(&(id, from));
+    let range = range.limit(u64::from(limit.max(1)));
+    Ok(COMMITS
+        .scan(ctx, range)?
+        .into_iter()
+        .map(|((_, epoch), bytes)| (epoch, bytes))
+        .collect())
 }
 
-fn holds_good(
+pub(crate) fn welcome(
     ctx: &QueryCtx,
     channel_id: &str,
     epoch: u64,
-    account: AccountNumber,
-) -> Result<bool, Error> {
-    for (device, holder) in holders(ctx, channel_id, epoch)? {
-        if holder != account {
-            continue;
-        }
-        let wrapping = WRAPS.get(ctx, &(channel_id.to_owned(), device, epoch))?;
-        if wrapping.is_some_and(|wrapping| !wrapping.unopenable) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+) -> Result<Option<Vec<u8>>, Error> {
+    WELCOMES.get(ctx, &(channel_id.to_owned(), epoch))
 }
 
-fn wrapped_before(ctx: &QueryCtx, channel_id: &str, device: &DeviceId) -> Result<bool, Error> {
-    let at = WRAPS.prefix_of(&(channel_id.to_owned(), *device)).limit(1);
-    Ok(!WRAPS.scan(ctx, at)?.is_empty())
-}
-
-pub(crate) fn wrap(
-    ctx: &ExecCtx,
-    sender: &Principal,
-    channel_id: &str,
-    wraps: Vec<EpochWrap>,
-) -> Result<(), Error> {
-    let room = channel(ctx, channel_id)?;
-    rules::writable(ctx, &room, sender)?;
-    let current = current(ctx, &room.id)?;
-    let me = ctx.sender_account()?;
-    let mut named = BTreeSet::new();
-    let mut owners = BTreeMap::new();
-    for wrap in &wraps {
-        if !named.insert((wrap.epoch, wrap.device)) {
-            return Err(invalid(format!(
-                "device {} is wrapped twice at epoch {}",
-                hex(&wrap.device),
-                wrap.epoch
-            )));
-        }
-        whole(&wrap.device, &wrap.wrapped)?;
-        if wrap.epoch > current {
-            return Err(invalid(format!(
-                "{} is at epoch {current}: it has no epoch {}",
-                room.id, wrap.epoch
-            )));
-        }
-        let Some(account) = live(ctx, &wrap.device)? else {
-            return Err(wrong_state(format!(
-                "device {} is not live",
-                hex(&wrap.device)
-            )));
+pub(crate) fn key_packages(
+    ctx: &QueryCtx,
+    devices: &[Vec<u8>],
+) -> Result<Offered, Error> {
+    let mut answered = Vec::new();
+    for device in devices {
+        let usable = match entry(ctx, device)? {
+            Some((_, key)) => {
+                let first = DEVICE_KEY_PACKAGES.prefix_of(&(device.clone(), key)).limit(1);
+                match DEVICE_KEY_PACKAGES.scan(ctx, first)?.first() {
+                    Some((_, _, _, hash)) => KEY_PACKAGES.get(ctx, hash)?.map(|row| row.bytes),
+                    None => None,
+                }
+            }
+            None => None,
         };
-        if !reads(ctx, &room.id, account) {
-            return Err(unauthorized(format!(
-                "device {} is not a reader's",
-                hex(&wrap.device)
-            )));
-        }
-        owners.insert(wrap.device, account);
+        answered.push((device.clone(), usable));
     }
-    for account in owners.values().copied().collect::<BTreeSet<_>>() {
-        let blocked = account != me && holds_good(ctx, &room.id, current, account)?;
-        if blocked {
-            return Err(unauthorized(format!(
-                "account {account} still has a live device holding the current key: one of its own devices wraps to its new one"
-            )));
-        }
-    }
-    let mut first = Vec::new();
-    for (device, account) in &owners {
-        if !wrapped_before(ctx, &room.id, device)? {
-            first.push((*device, *account));
-        }
-    }
-    for wrap in wraps {
-        let account = owners[&wrap.device];
-        put_wrap(
-            ctx,
-            &room.id,
-            wrap.epoch,
-            wrap.device,
-            wrap.wrapped,
-            account,
-        );
-    }
-    if first.is_empty() {
-        return Ok(());
-    }
-    let concerns = reader_accounts(ctx, &room)?;
-    for (device, account) in first {
-        added(ctx, sender, &room.id, account, &device, &concerns)?;
-    }
-    Ok(())
+    Ok(answered)
 }
 
-fn added(
-    ctx: &ExecCtx,
-    sender: &Principal,
-    channel_id: &str,
-    account: AccountNumber,
-    device: &DeviceId,
-    concerns: &[AccountNumber],
-) -> Result<(), Error> {
-    let id = crate::namespace::id(
-        crate::PROGRAM,
-        &format!("device:{channel_id}:{}", hex(device)),
-    );
-    let notice = Notice {
-        kind: "device".into(),
-        group: hex(device),
-        subject: "a device was added".into(),
-        link: None,
-        status: crate::message::Status::Note,
-        detail: String::new(),
-        concerns: concerns.to_vec(),
-    };
-    let said = crate::parse_message(&format!(
-        "<@{account}> added a device; it can read this conversation's history"
-    ));
-    let blocks = std::iter::once(Block::Notice(notice)).chain(said).collect();
-    crate::ops::store(ctx, sender, channel_id.to_owned(), id, blocks, None)
-}
-
-pub(crate) fn unopenable(
-    ctx: &ExecCtx,
-    channel_id: &str,
-    epoch: u64,
-    device: DeviceId,
-) -> Result<(), Error> {
-    let signer = ctx.env().signer()?;
-    let Some(row) = DEVICES.get(ctx, &device)? else {
-        return Err(not_found(format!("no device key {}", hex(&device))));
-    };
-    if row.signer != signer {
-        return Err(unauthorized(
-            "only the key that published a device marks its wrap",
-        ));
-    }
-    let key = (channel_id.to_owned(), device, epoch);
-    let Some(mut wrapping) = WRAPS.get(ctx, &key)? else {
-        return Err(not_found(format!(
-            "{channel_id} holds no wrap for device {} at epoch {epoch}",
-            hex(&device)
-        )));
-    };
-    wrapping.unopenable = true;
-    WRAPS.put(ctx, &key, &wrapping);
-    Ok(())
-}
-
-pub(crate) fn device_keys(
+pub(crate) fn mls_sealed(
     ctx: &QueryCtx,
-    accounts: &[AccountNumber],
-) -> Result<Vec<DeviceKey>, Error> {
-    let mut keys = Vec::new();
-    for &account in accounts {
-        for (key, row) in live_devices(ctx, account)? {
-            keys.push(DeviceKey {
-                account,
-                key,
-                height: row.height,
-                signer: row.signer,
-                scheme: row.scheme,
-                sig: row.sig,
-                framed_under: row.framed_under,
-            });
-        }
+    channel_id: &str,
+    after: u64,
+    limit: u32,
+) -> Result<Vec<MlsRow>, Error> {
+    let id = channel_id.to_owned();
+    let mut range = MLS_BODIES.prefix_of(&id);
+    range.start = MLS_BODIES.key(&(id, after.saturating_add(1)));
+    let range = range.limit(u64::from(limit.max(1)));
+    let mut rows = Vec::new();
+    for ((_, seq), mls_message) in MLS_BODIES.scan(ctx, range)? {
+        let row = message(ctx, channel_id, seq)?;
+        let epoch = mls_check::application(&mls_message).map_or(0, |read| read.epoch);
+        rows.push(MlsRow {
+            seq,
+            message_id: row.message_id,
+            author: row.author,
+            epoch,
+            message: mls_message,
+        });
     }
-    Ok(keys)
+    Ok(rows)
 }
 
 pub(crate) fn sealing(ctx: &QueryCtx, channel_ids: &[String]) -> Result<Vec<(String, u64)>, Error> {
@@ -813,7 +844,7 @@ pub(crate) fn sealing(ctx: &QueryCtx, channel_ids: &[String]) -> Result<Vec<(Str
 pub(crate) fn wraps(
     ctx: &QueryCtx,
     channel_id: &str,
-    devices: &[DeviceId],
+    devices: &[[u8; 32]],
 ) -> Result<Vec<WrapRow>, Error> {
     let mut rows = Vec::new();
     for device in devices {

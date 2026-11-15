@@ -12,6 +12,7 @@ use crate::rules::{
     remove_key, rename_program, resolve, resource, resume, revoke, revoke_many, runs, set_manager,
     set_name, set_ownership, set_profile, set_script, set_status, suspend,
 };
+use crate::devices::{device, devices_of, publish, removals, retire};
 use crate::{Op, Query, Reply};
 
 pub struct Identity;
@@ -74,6 +75,21 @@ impl Program for Identity {
                 account,
                 name,
             } => foreign(ctx, link, account, name),
+            Op::PublishDeviceEntry {
+                kind,
+                program,
+                agreement_key,
+                mls_signature_key,
+                signature,
+            } => publish(
+                ctx,
+                kind,
+                program,
+                agreement_key,
+                mls_signature_key,
+                signature,
+            ),
+            Op::RetireDeviceEntry { program } => retire(ctx, program),
         }
     }
 
@@ -173,6 +189,9 @@ impl Program for Identity {
                 after,
                 limit,
             } => foreign_named(ctx, link, name, after, limit)?,
+            Query::Device { key } => Reply::Device(device(ctx, &key)?),
+            Query::Devices { account, page } => Reply::Devices(devices_of(ctx, account, &page)?),
+            Query::Removals { after, limit } => removals(ctx, after, limit)?,
         })
     }
 }

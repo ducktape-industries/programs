@@ -85,6 +85,17 @@
       }
     ],
     [
+      "(Vec<u8>, Option<Vec<u8>>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<u8>",
+            "Option<Vec<u8>>"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Option<String>)",
       {
         "tuple": {
@@ -102,6 +113,17 @@
           "elements": [
             "u64",
             "Vec<MsgRow>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Vec<u8>"
           ]
         }
       }
@@ -648,103 +670,6 @@
       }
     ],
     [
-      "Device",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "signer",
-                "Vec<u8>"
-              ],
-              [
-                "scheme",
-                "Scheme"
-              ],
-              [
-                "sig",
-                "Vec<u8>"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "retired",
-                "bool"
-              ],
-              [
-                "framed_under",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "DeviceKey",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "key",
-                "[u8; 32]"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "signer",
-                "Vec<u8>"
-              ],
-              [
-                "scheme",
-                "Scheme"
-              ],
-              [
-                "sig",
-                "Vec<u8>"
-              ],
-              [
-                "framed_under",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "DeviceWrap",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "device",
-                "[u8; 32]"
-              ],
-              [
-                "wrapped",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Emoji",
       {
         "struct": {
@@ -772,29 +697,6 @@
       }
     ],
     [
-      "EpochWrap",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "device",
-                "[u8; 32]"
-              ],
-              [
-                "wrapped",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Followed",
       {
         "struct": {
@@ -807,6 +709,37 @@
               [
                 "threads",
                 "Vec<(u64, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group_id",
+                "Vec<u8>"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "leaves",
+                "Vec<Option<Leaf>>"
+              ],
+              [
+                "behind",
+                "bool"
+              ],
+              [
+                "seated",
+                "Vec<u64>"
               ]
             ]
           }
@@ -913,6 +846,29 @@
       }
     ],
     [
+      "KeyPackageRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "last_resort",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Kind",
       {
         "enum": {
@@ -1005,6 +961,37 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Leaf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "added",
+                "u64"
+              ],
+              [
+                "rejoining",
+                "bool"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1161,6 +1148,37 @@
               [
                 "time",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MlsRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "message",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1472,41 +1490,6 @@
               "Op__NotifyWith"
             ],
             [
-              36,
-              "PublishDeviceKey",
-              "Op__PublishDeviceKey"
-            ],
-            [
-              37,
-              "RetireDeviceKey",
-              "Op__RetireDeviceKey"
-            ],
-            [
-              38,
-              "Seal",
-              "Op__Seal"
-            ],
-            [
-              39,
-              "PostSealed",
-              "Op__PostSealed"
-            ],
-            [
-              40,
-              "Rekey",
-              "Op__Rekey"
-            ],
-            [
-              41,
-              "Wrap",
-              "Op__Wrap"
-            ],
-            [
-              42,
-              "Unopenable",
-              "Op__Unopenable"
-            ],
-            [
               43,
               "IndexText",
               "Op__IndexText"
@@ -1520,11 +1503,6 @@
               45,
               "PostAlsoInChannel",
               "Op__PostAlsoInChannel"
-            ],
-            [
-              46,
-              "PostSealedAlsoInChannel",
-              "Op__PostSealedAlsoInChannel"
             ],
             [
               47,
@@ -1620,6 +1598,41 @@
               65,
               "CloseAsk",
               "Op__CloseAsk"
+            ],
+            [
+              66,
+              "PublishKeyPackages",
+              "Op__PublishKeyPackages"
+            ],
+            [
+              67,
+              "SealGroup",
+              "Op__SealGroup"
+            ],
+            [
+              68,
+              "Commit",
+              "Op__Commit"
+            ],
+            [
+              69,
+              "Sweep",
+              "Op__Sweep"
+            ],
+            [
+              70,
+              "PostMls",
+              "Op__PostMls"
+            ],
+            [
+              71,
+              "PostMlsAlsoInChannel",
+              "Op__PostMlsAlsoInChannel"
+            ],
+            [
+              72,
+              "Rejoin",
+              "Op__Rejoin"
             ]
           ]
         }
@@ -1749,6 +1762,29 @@
               [
                 "seq",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Commit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "commit",
+                "Vec<u8>"
+              ],
+              [
+                "welcome",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -2334,7 +2370,7 @@
       }
     ],
     [
-      "Op__PostSealed",
+      "Op__PostMls",
       {
         "struct": {
           "fields": {
@@ -2352,15 +2388,7 @@
                 "Option<u64>"
               ],
               [
-                "epoch",
-                "u64"
-              ],
-              [
-                "nonce",
-                "[u8; 24]"
-              ],
-              [
-                "ct",
+                "message",
                 "Vec<u8>"
               ]
             ]
@@ -2369,7 +2397,7 @@
       }
     ],
     [
-      "Op__PostSealedAlsoInChannel",
+      "Op__PostMlsAlsoInChannel",
       {
         "struct": {
           "fields": {
@@ -2387,15 +2415,7 @@
                 "u64"
               ],
               [
-                "epoch",
-                "u64"
-              ],
-              [
-                "nonce",
-                "[u8; 24]"
-              ],
-              [
-                "ct",
+                "message",
                 "Vec<u8>"
               ]
             ]
@@ -2419,18 +2439,18 @@
       }
     ],
     [
-      "Op__PublishDeviceKey",
+      "Op__PublishKeyPackages",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "key",
-                "[u8; 32]"
+                "key_packages",
+                "Vec<Vec<u8>>"
               ],
               [
-                "sig",
-                "Vec<u8>"
+                "last_resort",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -2438,7 +2458,7 @@
       }
     ],
     [
-      "Op__Rekey",
+      "Op__Rejoin",
       {
         "struct": {
           "fields": {
@@ -2446,14 +2466,6 @@
               [
                 "channel_id",
                 "String"
-              ],
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "wraps",
-                "Vec<DeviceWrap>"
               ]
             ]
           }
@@ -2556,21 +2568,6 @@
       }
     ],
     [
-      "Op__RetireDeviceKey",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "key",
-                "[u8; 32]"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__SaveMessage",
       {
         "struct": {
@@ -2594,7 +2591,7 @@
       }
     ],
     [
-      "Op__Seal",
+      "Op__SealGroup",
       {
         "struct": {
           "fields": {
@@ -2602,10 +2599,6 @@
               [
                 "channel_id",
                 "String"
-              ],
-              [
-                "wraps",
-                "Vec<DeviceWrap>"
               ]
             ]
           }
@@ -2731,6 +2724,21 @@
       }
     ],
     [
+      "Op__Sweep",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Take",
       {
         "struct": {
@@ -2796,29 +2804,6 @@
       }
     ],
     [
-      "Op__Unopenable",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "device",
-                "[u8; 32]"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Watch",
       {
         "struct": {
@@ -2846,25 +2831,6 @@
               [
                 "deliver",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Wrap",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "wraps",
-                "Vec<EpochWrap>"
               ]
             ]
           }
@@ -2932,6 +2898,26 @@
       }
     ],
     [
+      "Option<Group>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Group"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Holder>",
       {
         "enum": {
@@ -2946,6 +2932,26 @@
               1,
               "Some",
               "Holder"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Leaf>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Leaf"
             ]
           ]
         }
@@ -4139,11 +4145,6 @@
               "Query__As"
             ],
             [
-              33,
-              "DeviceKeys",
-              "Query__DeviceKeys"
-            ],
-            [
               34,
               "Sealing",
               "Query__Sealing"
@@ -4237,6 +4238,36 @@
               52,
               "Deliveries",
               "Query__Deliveries"
+            ],
+            [
+              53,
+              "Group",
+              "Query__Group"
+            ],
+            [
+              54,
+              "Commits",
+              "Query__Commits"
+            ],
+            [
+              55,
+              "Welcome",
+              "Query__Welcome"
+            ],
+            [
+              56,
+              "KeyPackages",
+              "Query__KeyPackages"
+            ],
+            [
+              57,
+              "MlsSealed",
+              "Query__MlsSealed"
+            ],
+            [
+              58,
+              "Swept",
+              "Query__Swept"
             ]
           ]
         }
@@ -4448,6 +4479,29 @@
       }
     ],
     [
+      "Query__Commits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Concerned",
       {
         "struct": {
@@ -4483,21 +4537,6 @@
               [
                 "message_ids",
                 "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__DeviceKeys",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "accounts",
-                "Vec<u64>"
               ]
             ]
           }
@@ -4570,6 +4609,21 @@
       }
     ],
     [
+      "Query__Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Holders",
       {
         "struct": {
@@ -4605,6 +4659,21 @@
               [
                 "seqs",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__KeyPackages",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "devices",
+                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -4738,6 +4807,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MlsSealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -5007,6 +5099,14 @@
       }
     ],
     [
+      "Query__Swept",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query__TagSearch",
       {
         "struct": {
@@ -5165,6 +5265,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Welcome",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "epoch",
+                "u64"
               ]
             ]
           }
@@ -5447,11 +5566,6 @@
               "Reply__Peer"
             ],
             [
-              32,
-              "DeviceKeys",
-              "Reply__DeviceKeys"
-            ],
-            [
               33,
               "Sealing",
               "Reply__Sealing"
@@ -5545,6 +5659,36 @@
               51,
               "Deliveries",
               "Reply__Deliveries"
+            ],
+            [
+              52,
+              "Group",
+              "Reply__Group"
+            ],
+            [
+              53,
+              "Commits",
+              "Reply__Commits"
+            ],
+            [
+              54,
+              "Welcome",
+              "Reply__Welcome"
+            ],
+            [
+              55,
+              "KeyPackages",
+              "Reply__KeyPackages"
+            ],
+            [
+              56,
+              "MlsSealed",
+              "Reply__MlsSealed"
+            ],
+            [
+              57,
+              "Swept",
+              "Reply__Swept"
             ]
           ]
         }
@@ -5690,6 +5834,18 @@
       }
     ],
     [
+      "Reply__Commits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(u64, Vec<u8>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Concerned",
       {
         "struct": {
@@ -5708,18 +5864,6 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(String, PeerDelivery)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__DeviceKeys",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<DeviceKey>"
             ]
           }
         }
@@ -5762,6 +5906,18 @@
       }
     ],
     [
+      "Reply__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Group>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Holders",
       {
         "struct": {
@@ -5780,6 +5936,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__KeyPackages",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Vec<u8>, Option<Vec<u8>>)>"
             ]
           }
         }
@@ -5864,6 +6032,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<MsgRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MlsSealed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<MlsRow>"
             ]
           }
         }
@@ -6038,6 +6218,25 @@
       }
     ],
     [
+      "Reply__Swept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "swept",
+                "u64"
+              ],
+              [
+                "head",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__TagHits",
       {
         "struct": {
@@ -6117,6 +6316,18 @@
       }
     ],
     [
+      "Reply__Welcome",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<u8>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Wraps",
       {
         "struct": {
@@ -6188,6 +6399,10 @@
               ],
               [
                 "UnjoinRevoked",
+                "bool"
+              ],
+              [
+                "Sweep",
                 "bool"
               ]
             ]
@@ -6273,68 +6488,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Scheme",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Ed25519",
-              "Scheme__Ed25519"
-            ],
-            [
-              1,
-              "Secp256k1",
-              "Scheme__Secp256k1"
-            ],
-            [
-              2,
-              "Secp256r1",
-              "Scheme__Secp256r1"
-            ],
-            [
-              3,
-              "Bls12381",
-              "Scheme__Bls12381"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Scheme__Bls12381",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Scheme__Ed25519",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Scheme__Secp256k1",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Scheme__Secp256r1",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -6642,6 +6795,25 @@
       }
     ],
     [
+      "Swept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "after_room",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Tables<chat>",
       {
         "struct": {
@@ -6752,14 +6924,6 @@
                 "()"
               ],
               [
-                "device/",
-                "Device"
-              ],
-              [
-                "device-count/",
-                "u64"
-              ],
-              [
                 "room-epoch/",
                 "u64"
               ],
@@ -6768,16 +6932,32 @@
                 "Wrapping"
               ],
               [
-                "wrap-by-epoch/",
-                "u64"
-              ],
-              [
                 "sealed-body/",
                 "Body"
               ],
               [
-                "room-devices/",
-                "u64"
+                "mls-group/",
+                "Group"
+              ],
+              [
+                "mls-key-package/",
+                "KeyPackageRow"
+              ],
+              [
+                "mls-commit/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-welcome/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-body/",
+                "Vec<u8>"
+              ],
+              [
+                "mls-swept",
+                "Swept"
               ],
               [
                 "emoji/",
@@ -6989,6 +7169,19 @@
       }
     ],
     [
+      "Vec<(Vec<u8>, Option<Vec<u8>>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<u8>, Option<Vec<u8>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(u64, Option<String>)>",
       {
         "sequence": {
@@ -7006,6 +7199,19 @@
       {
         "sequence": {
           "elements": "(u64, Vec<MsgRow>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u64, Vec<u8>)>",
+      {
+        "sequence": {
+          "elements": "(u64, Vec<u8>)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7106,49 +7312,10 @@
       }
     ],
     [
-      "Vec<DeviceKey>",
-      {
-        "sequence": {
-          "elements": "DeviceKey",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<DeviceWrap>",
-      {
-        "sequence": {
-          "elements": "DeviceWrap",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Emoji>",
       {
         "sequence": {
           "elements": "Emoji",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<EpochWrap>",
-      {
-        "sequence": {
-          "elements": "EpochWrap",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7197,10 +7364,36 @@
       }
     ],
     [
+      "Vec<MlsRow>",
+      {
+        "sequence": {
+          "elements": "MlsRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<MsgRow>",
       {
         "sequence": {
           "elements": "MsgRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Leaf>>",
+      {
+        "sequence": {
+          "elements": "Option<Leaf>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7357,6 +7550,19 @@
       {
         "sequence": {
           "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
           "length_range": {
             "end": 4294967295,
             "start": 0

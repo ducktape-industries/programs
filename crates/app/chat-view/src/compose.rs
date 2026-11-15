@@ -303,6 +303,7 @@ impl Chat {
             self.publish_at_press(cx);
         }
         let unsigned = self.seals.publication == crate::sealing::Publication::Unsupported;
+        let slot = self.seals.slot.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
             let filed = message.clone();
@@ -356,7 +357,7 @@ impl Chat {
                     };
                     let sealed = match person {
                         true if unsigned => return Some(words::CANT_SEAL_YET.to_owned()),
-                        true => crate::sealing::sealed_for_post(&host, channel, *me).await,
+                        true => crate::sealing::sealed_for_post(&host, &slot, channel, *me).await,
                         false => {
                             return design::failure(&host.ask::<Submit<::chat::Chat>>(op).await);
                         }

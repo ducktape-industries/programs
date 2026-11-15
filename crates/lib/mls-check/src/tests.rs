@@ -1,0 +1,223 @@
+// Each check against messages openmls makes: a group's adds, removes and self-update, a member's
+// application message, and the leaf placement every member computes.
+use openmls::prelude::KeyPackage as MlsKeyPackage;
+use openmls::prelude::{tls_codec::*, *};
+use openmls::treesync::LeafNodeParameters;
+use openmls_basic_credential::SignatureKeyPair;
+use openmls_rust_crypto::OpenMlsRustCrypto;
+use openmls_traits::OpenMlsProvider;
+
+use super::*;
+
+const SUITE: Ciphersuite = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+
+struct Device {
+    provider: OpenMlsRustCrypto,
+    signer: SignatureKeyPair,
+    credential: CredentialWithKey,
+}
+
+fn device(identity: &[u8]) -> Device {
+    let provider = OpenMlsRustCrypto::default();
+    let signer = SignatureKeyPair::new(SUITE.signature_algorithm()).unwrap();
+    signer.store(provider.storage()).unwrap();
+    let credential = CredentialWithKey {
+        credential: BasicCredential::new(identity.to_vec()).into(),
+        signature_key: signer.public().into(),
+    };
+    Device {
+        provider,
+        signer,
+        credential,
+    }
+}
+
+fn key_package_of(device: &Device) -> MlsKeyPackage {
+    MlsKeyPackage::builder()
+        .build(SUITE, &device.provider, &device.signer, device.credential.clone())
+        .unwrap()
+        .key_package()
+        .clone()
+}
+
+fn group(creator: &Device) -> MlsGroup {
+    let config = MlsGroupCreateConfig::builder()
+        .ciphersuite(SUITE)
+        .wire_format_policy(MIXED_PLAINTEXT_WIRE_FORMAT_POLICY)
+        .use_ratchet_tree_extension(true)
+        .build();
+    MlsGroup::new(
+        &creator.provider,
+        &creator.signer,
+        &config,
+        creator.credential.clone(),
+    )
+    .unwrap()
+}
+
+fn wire(message: &MlsMessageOut) -> Vec<u8> {
+    message.tls_serialize_detached().unwrap()
+}
+
+#[test]
+fn a_commit_that_adds_names_each_key_package_whole_with_its_leaf() {
+    let alice = device(b"alice");
+    let bob = device(b"bob");
+    let carol = device(b"carol");
+    let mut group = group(&alice);
+    let packages = [key_package_of(&bob), key_package_of(&carol)];
+    let (commit_out, _, _) = group
+        .add_members(&alice.provider, &alice.signer, &packages)
+        .unwrap();
+    group.merge_pending_commit(&alice.provider).unwrap();
+
+    let read = commit(&wire(&commit_out)).unwrap();
+    assert_eq!(read.group_id, group.group_id().as_slice());
+    assert_eq!(read.epoch, 0);
+    assert_eq!(read.committer, 0);
+    assert_eq!(read.removes, Vec::<u32>::new());
+    assert_eq!(read.adds.len(), 2);
+    for (added, package) in read.adds.iter().zip(&packages) {
+        assert_eq!(added.key_package_bytes, package.tls_serialize_detached().unwrap());
+        assert_eq!(added.key_package, key_package(&added.key_package_bytes).unwrap());
+        assert_eq!(added.key_package.cipher_suite, X25519_SUITE);
+        assert_eq!(
+            added.key_package.leaf.signature_key,
+            package.leaf_node().signature_key().as_slice()
+        );
+    }
+    assert_eq!(read.adds[0].key_package.leaf.identity, b"bob");
+    assert_eq!(read.adds[1].key_package.leaf.identity, b"carol");
+}
+
+#[test]
+fn a_commit_that_removes_names_the_leaf_and_carries_the_committers_new_leaf() {
+    let alice = device(b"alice");
+    let bob = device(b"bob");
+    let mut group = group(&alice);
+    group
+        .add_members(&alice.provider, &alice.signer, &[key_package_of(&bob)])
+        .unwrap();
+    group.merge_pending_commit(&alice.provider).unwrap();
+    let (commit_out, _, _) = group
+        .remove_members(&alice.provider, &alice.signer, &[LeafNodeIndex::new(1)])
+        .unwrap();
+
+    let read = commit(&wire(&commit_out)).unwrap();
+    assert_eq!(read.epoch, 1);
+    assert_eq!(read.removes, [1]);
+    assert!(read.adds.is_empty());
+    let path = read.path_leaf.expect("a remove carries a path");
+    assert_eq!(path.signature_key, alice.signer.public());
+    assert_eq!(path.identity, b"alice");
+}
+
+#[test]
+fn a_self_update_carries_only_the_path() {
+    let alice = device(b"alice");
+    let mut group = group(&alice);
+    let bundle = group
+        .self_update(&alice.provider, &alice.signer, LeafNodeParameters::default())
+        .unwrap();
+    let read = commit(&wire(bundle.commit())).unwrap();
+    assert!(read.adds.is_empty());
+    assert!(read.removes.is_empty());
+    assert_eq!(read.path_leaf.unwrap().signature_key, alice.signer.public());
+}
+
+#[test]
+fn an_application_message_tells_its_group_and_epoch_and_a_commit_is_no_application() {
+    let alice = device(b"alice");
+    let bob = device(b"bob");
+    let mut group = group(&alice);
+    let (commit_out, _, _) = group
+        .add_members(&alice.provider, &alice.signer, &[key_package_of(&bob)])
+        .unwrap();
+    group.merge_pending_commit(&alice.provider).unwrap();
+    let message = group
+        .create_message(&alice.provider, &alice.signer, b"hello")
+        .unwrap();
+
+    let read = application(&wire(&message)).unwrap();
+    assert_eq!(read.group_id, group.group_id().as_slice());
+    assert_eq!(read.epoch, 1);
+    assert_eq!(
+        application(&wire(&commit_out)),
+        Err(Refusal::WireFormat(1))
+    );
+    assert_eq!(commit(&wire(&message)), Err(Refusal::WireFormat(2)));
+}
+
+#[test]
+fn a_cut_or_padded_message_is_refused() {
+    let alice = device(b"alice");
+    let bob = device(b"bob");
+    let mut group = group(&alice);
+    let (commit_out, _, _) = group
+        .add_members(&alice.provider, &alice.signer, &[key_package_of(&bob)])
+        .unwrap();
+    let bytes = wire(&commit_out);
+    for cut in [1, bytes.len() / 2, bytes.len() - 1] {
+        assert_eq!(commit(&bytes[..cut]), Err(Refusal::Truncated), "cut at {cut}");
+    }
+    let mut padded = bytes.clone();
+    padded.push(0);
+    assert_eq!(commit(&padded), Err(Refusal::Trailing));
+}
+
+#[test]
+fn a_length_in_a_longer_form_than_it_needs_is_refused() {
+    assert_eq!(Reader::new(&[0x40, 0x05]).vector(), Err(Refusal::LongerLengthThanNeeded));
+    assert_eq!(
+        Reader::new(&[0x80, 0x00, 0x00, 0x05]).vector(),
+        Err(Refusal::LongerLengthThanNeeded)
+    );
+    assert_eq!(Reader::new(&[0xc0]).vector(), Err(Refusal::LongerLengthThanNeeded));
+    assert_eq!(Reader::new(&[0x02, 7, 8]).vector(), Ok(&[7u8, 8][..]));
+}
+
+#[test]
+fn removes_blank_their_leaves_and_adds_take_the_leftmost_blank_then_grow_the_tree() {
+    let mut leaves = vec![Some('a'), Some('b'), Some('c'), Some('d')];
+    assert_eq!(place(&mut leaves, &[1, 3], ['e']), Ok(vec![1]));
+    assert_eq!(leaves, [Some('a'), Some('e'), Some('c')]);
+    assert_eq!(place(&mut leaves, &[], ['f', 'g']), Ok(vec![3, 4]));
+    assert_eq!(place(&mut leaves, &[9], []), Err(Refusal::LeafOutsideTree(9)));
+    assert_eq!(place(&mut leaves, &[0, 0], []), Err(Refusal::RemovedTwice(0)));
+    place(&mut leaves, &[2], []).unwrap();
+    assert_eq!(place(&mut leaves, &[2], []), Err(Refusal::BlankLeafRemoved(2)));
+}
+
+#[test]
+fn the_leaves_openmls_places_are_the_ones_place_computes() {
+    let devices: Vec<Device> = [b"a".as_slice(), b"b", b"c", b"d", b"e"]
+        .iter()
+        .map(|identity| device(identity))
+        .collect();
+    let alice = &devices[0];
+    let mut group = group(alice);
+    let mut leaves = vec![Some(b"a".to_vec())];
+    let packages: Vec<_> = devices[1..4].iter().map(key_package_of).collect();
+    group.add_members(&alice.provider, &alice.signer, &packages).unwrap();
+    group.merge_pending_commit(&alice.provider).unwrap();
+    place(&mut leaves, &[], [b"b".to_vec(), b"c".to_vec(), b"d".to_vec()]).unwrap();
+    let (commit_out, _, _) = group
+        .remove_members(&alice.provider, &alice.signer, &[LeafNodeIndex::new(1), LeafNodeIndex::new(3)])
+        .unwrap();
+    group.merge_pending_commit(&alice.provider).unwrap();
+    let read = commit(&wire(&commit_out)).unwrap();
+    place(&mut leaves, &read.removes, []).unwrap();
+    let (commit_out, _, _) = group
+        .add_members(&alice.provider, &alice.signer, &[key_package_of(&devices[4])])
+        .unwrap();
+    group.merge_pending_commit(&alice.provider).unwrap();
+    let read = commit(&wire(&commit_out)).unwrap();
+    let identities = read.adds.iter().map(|added| added.key_package.leaf.identity.clone());
+    place(&mut leaves, &read.removes, identities).unwrap();
+
+    let mut held: Vec<Option<Vec<u8>>> = vec![None; leaves.len()];
+    for member in group.members() {
+        held[member.index.u32() as usize] = Some(member.credential.serialized_content().to_vec());
+    }
+    assert_eq!(held, leaves);
+}

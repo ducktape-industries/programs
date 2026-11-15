@@ -103,11 +103,11 @@ pub use text::{
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACCOUNT_DEVICES, ANSWERED, ANSWERS, ASK_THREADS, CHANNEL_META, CHANNELS, DEVICE_COUNTS,
-        DEVICES, EMOJIS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
-        MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
+        ANSWERED, ANSWERS, ASK_THREADS, CHANNEL_META, CHANNELS, COMMITS, EMOJIS, GROUPS, HEADS,
+        INDEX_BUILT, KEY_PACKAGES, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED, MESSAGE_IDS,
+        MESSAGES, MLS_BODIES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
         POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES, ROOM_WORDS,
-        ROOTS, SAVED, SAVED_AT, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
+        ROOTS, SAVED, SAVED_AT, SEALED_BODIES, SWEPT, WAITING_SINCE, WELCOMES, WORDS, WRAPS,
     };
 }
 
@@ -128,20 +128,12 @@ pub const SEALED: &str = "🔒 Sealed message";
 
 pub use ::program::view_sign::VIEW_SIGN;
 
-pub const DEVICE_PURPOSE: &str = "seal-device/v1";
-
-pub fn device_message(chain_id: &[u8], account: AccountNumber, key: &[u8; 32]) -> Vec<u8> {
-    abi::encode(&(chain_id.to_vec(), account, *key))
+pub fn group_id(chain_id: &[u8], channel_id: &str) -> Vec<u8> {
+    abi::encode(&(chain_id.to_vec(), channel_id.to_owned()))
 }
 
-pub fn device_statement(
-    program: &str,
-    chain_id: &[u8],
-    account: AccountNumber,
-    key: &[u8; 32],
-) -> Vec<u8> {
-    let message = device_message(chain_id, account, key);
-    ::program::view_sign::statement(program, DEVICE_PURPOSE, &message)
+pub fn credential(chain_id: &[u8], account: AccountNumber) -> Vec<u8> {
+    abi::encode(&(chain_id.to_vec(), account))
 }
 
 /// A write. The enum only grows at its end (see `op_variants_only_append`).
@@ -163,7 +155,7 @@ pub enum Op {
     /// A members-only room between the actor's account and `counterpart`,
     /// id [`dm_channel_id`]; creating it twice is a no-op. The only way a
     /// dm id opens.
-    #[tool_op(description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room (Seal, PostSealed) hides one, and only two people seal a room. Opening it again does nothing.", example = examples::dm)]
+    #[tool_op(description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room (SealGroup, PostMls) hides one. Opening it again does nothing.", example = examples::dm)]
     CreateDmChannel {
         counterpart: AccountNumber,
         name: String,
@@ -202,7 +194,7 @@ pub enum Op {
         seq: u64,
         emoji: String,
     },
-    #[tool_op(description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. Seating someone new writes a line in the room's timeline that they joined and who added them, told to no one. In a sealed room only a person is seated, while its readers' device keys fit one frame, and an unseated reader's wraps go stale until a Rekey. Never a direct room.", example = examples::seat)]
+    #[tool_op(description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. Seating someone new writes a line in the room's timeline that they joined and who added them, told to no one. In a sealed room only a person is seated, and a seat or an unseat of a reader holding a leaf marks the room Behind until a Commit. Never a direct room.", example = examples::seat)]
     SetMembership {
         channel_id: String,
         principal: Principal,
@@ -304,43 +296,8 @@ pub enum Op {
         by: Option<Principal>,
         text: Option<String>,
     } = 35,
-    #[tool_op(description = "Publish a device's X25519 public key for sealed rooms, under the key that signs this frame, which must act as your account in identity; only a person publishes. sig is that key's signature, in the scheme identity holds for it, under VIEW_SIGN (ducktape/view-sign/v1) over device_statement: borsh of chat's own program id (the id its view's key.sign names), seal-device/v1 and borsh(chain id, account, key). One that signs another account, network or key is refused. A key names one device: one already published is refused. It stays live while identity maps its signing key to your account.", example = examples::publish_device_key)]
-    PublishDeviceKey { key: [u8; 32], sig: Vec<u8> },
-    #[tool_op(description = "Retire one of your device keys: it takes no more wraps, and a sealed room it holds the key of rekeys before its next post.", example = examples::retire_device_key)]
-    RetireDeviceKey { key: [u8; 32] },
-    #[tool_op(description = "Seal a room for good: a direct room between two people, or a members-only room whose readers (its owner and every seated account) are all people. wraps hold the room's first key sealed to exactly the readers' live device keys (DeviceKeys), each once, one of them the sender's. From then on it takes PostSealed and the ops that carry no text.", example = examples::seal)]
-    Seal {
-        channel_id: String,
-        wraps: Vec<DeviceWrap>,
-    },
-    #[tool_op(description = "Post in a sealed room: ct is the message's blocks sealed under the room's current epoch key (the seal crate) with the 24-byte nonce. epoch must be the current one; while a device holding it is gone, it is refused 'rekey first'. message_id and thread are as PostMessage's.", example = examples::post_sealed)]
-    PostSealed {
-        channel_id: String,
-        message_id: String,
-        thread: Option<u64>,
-        epoch: u64,
-        nonce: [u8; 24],
-        ct: Vec<u8>,
-    },
-    #[tool_op(description = "Install a sealed room's next epoch (current + 1), wrapped to exactly the readers' live devices that hold the current one.", example = examples::rekey)]
-    Rekey {
-        channel_id: String,
-        epoch: u64,
-        wraps: Vec<DeviceWrap>,
-    },
-    #[tool_op(description = "Give readers' live devices the key of epochs the room has reached: your own devices, or another reader's once none of theirs holds a good key. A later wrap replaces an earlier one; a device's first wrap posts a notice that it can read the room's history.", example = examples::wrap)]
-    Wrap {
-        channel_id: String,
-        wraps: Vec<EpochWrap>,
-    },
-    #[tool_op(description = "Mark a device's wrap at an epoch as one that does not open, signed by the key that published the device, so another may replace it.", example = examples::unopenable)]
-    Unopenable {
-        channel_id: String,
-        epoch: u64,
-        device: [u8; 32],
-    },
     #[tool_op(description = "Index the messages chat kept before it kept its word index, so a search reads only the messages holding its words: indexes the next limit messages after after (null: the first) and walks on by itself, a run a block, until the last, after which search reads the index. Anyone may; a message indexed twice is indexed as it stands. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::index_text)]
-    IndexText { after: Option<Vec<u8>>, limit: u64 },
+    IndexText { after: Option<Vec<u8>>, limit: u64 } = 43,
     #[tool_op(description = "Refresh the room’s offchain typing permissions from its current read and post policy. Anyone may; this changes no membership or hearing.", example = examples::prepare_live)]
     PrepareLive { channel_id: String },
     #[tool_op(description = "Reply in a thread and show the same message in the channel's timeline too: one message in both, so its edits, delete and reactions are one. thread is its root's seq or a reply's in it, which lands under the root. message_id and blocks are as PostMessage's.", example = examples::post_also_in_channel)]
@@ -349,15 +306,6 @@ pub enum Op {
         message_id: String,
         blocks: Vec<Block>,
         thread: u64,
-    },
-    #[tool_op(description = "PostSealed for a reply the sealed room's timeline shows too, as PostAlsoInChannel shows one.", example = examples::post_sealed_also_in_channel)]
-    PostSealedAlsoInChannel {
-        channel_id: String,
-        message_id: String,
-        thread: u64,
-        epoch: u64,
-        nonce: [u8; 24],
-        ct: Vec<u8>,
     },
     #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds a confirmed open link to (counterpart: the account identity issued them here), id `dm-<you>-<their account there>@<link>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Opening it again does nothing.", example = examples::foreign_dm)]
     CreateForeignDm {
@@ -418,6 +366,37 @@ pub enum Op {
     Pond { greeting: Vec<Block>, link: LinkId },
     #[tool_op(description = "Close an ask you put for every account it names, as when its answer reached you somewhere other than its thread: the ask at seq in channel_id is no longer open for any of them, so Asks leaves it out; nothing is posted and Answered notes nothing. A message chat does not hold is refused; an ask open for no one is left as it is. Whoever may edit the message: its author, or whom its access list names.", example = examples::close_ask)]
     CloseAsk { channel_id: String, seq: u64 },
+    #[tool_op(description = "Publish one-time MLS KeyPackages, and optionally a last-resort one that replaces the device's last, for the device whose key signs this frame: a person's key holding a live chat entry in identity (identity PublishDeviceEntry). Each is a bare RFC 9420 KeyPackage of cipher suite 1 whose leaf signature key is that entry's MLS key and whose basic credential is chat::credential(chain id, account). An add takes a one-time one up; it takes the last-resort one only once none is left.", example = examples::publish_key_packages)]
+    PublishKeyPackages {
+        key_packages: Vec<Vec<u8>>,
+        last_resort: Option<Vec<u8>>,
+    },
+    #[tool_op(description = "Seal a room for good, or give a room sealed before MLS its group: a direct room, or a members-only room whose readers (its owner and every seated account) are all people. The device whose key signs this frame, a reader's with a live chat entry in identity, becomes leaf 0 at epoch 0 of the group chat::group_id(chain id, channel id); the other readers count as seated, so the room takes no post until a Commit adds their devices.", example = examples::seal_group)]
+    SealGroup { channel_id: String },
+    #[tool_op(description = "Move a sealed room's group to its next epoch. commit is an RFC 9420 PublicMessage commit at the current epoch from the leaf of the device whose key signs this frame; its path leaf, if any, signs with that device's chat MLS key in identity, and its proposals are by value, adds and removes only. Each add is a KeyPackage a reader's device published here, used up. After it every leaf is a reader's live device, and each device holding KeyPackages of an account seated since the last commit is a leaf. welcome is the Welcome for the devices it adds, needed when it adds any. It clears the room's Behind mark.", example = examples::commit)]
+    Commit {
+        channel_id: String,
+        commit: Vec<u8>,
+        welcome: Option<Vec<u8>>,
+    },
+    #[tool_op(description = "Read up to limit entries of identity's removal log past chat's cursor, and mark Behind each sealed room a gone device's leaf sits in (at most limit rooms of one device a run), so that room takes no post until a Commit removes the leaf. Anyone may. Returns whether the log goes on past where this run stopped.", returns = bool, example = examples::sweep)]
+    Sweep { limit: u32 },
+    #[tool_op(description = "Post in a sealed room: message is an RFC 9420 PrivateMessage application message to the room's group at its current epoch. Refused 'commit first' while the room is Behind, and 'sweep first' while chat has not swept identity's removal log to its head. message_id and thread are as PostMessage's.", example = examples::post_mls)]
+    PostMls {
+        channel_id: String,
+        message_id: String,
+        thread: Option<u64>,
+        message: Vec<u8>,
+    },
+    #[tool_op(description = "PostMls for a reply the sealed room's timeline shows too, as PostAlsoInChannel shows one.", example = examples::post_mls_also_in_channel)]
+    PostMlsAlsoInChannel {
+        channel_id: String,
+        message_id: String,
+        thread: u64,
+        message: Vec<u8>,
+    },
+    #[tool_op(description = "Ask to be added to a sealed room's group again, from a device holding a leaf there whose Welcome or state doesn't open: chat marks the leaf rejoining and the room Behind, so the next Commit removes that leaf, and may add the same device again in it by a KeyPackage it holds.", example = examples::rejoin)]
+    Rejoin { channel_id: String },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -681,14 +660,10 @@ pub enum Query {
     Peer { channel_id: String },
     #[tool_query(description = "One chat query, given as its borsh bytes, asked for reader. From a program chat's params list as a proxy (a borsh Vec of program ids), a direct room reads as if reader asked; from any other program it reads as that program's own account, and from a signed key as that key's account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 32,
-    #[ask(Reply::DeviceKeys(Vec<DeviceKey>))]
-    #[reads(state::DEVICES, state::ACCOUNT_DEVICES)]
-    #[tool_query(description = "The live device keys of accounts, in the order asked. Derived from identity as it is read, so a removed signing key's devices drop out with no chat write: ask it fresh before sealing, rekeying or wrapping.", example = examples::device_keys)]
-    DeviceKeys { accounts: Vec<AccountNumber> },
     #[ask(Reply::Sealing(Vec<(String, u64)>))]
     #[reads(state::ROOM_EPOCHS)]
-    #[tool_query(description = "Which of channel_ids are sealed, each with its current epoch, in the order asked; an unsealed one is left out.", example = examples::sealing)]
-    Sealing { channel_ids: Vec<String> },
+    #[tool_query(description = "Which of channel_ids were sealed before MLS, each with the last epoch its wraps reached, in the order asked; any other is left out. Group answers a room's MLS group.", example = examples::sealing)]
+    Sealing { channel_ids: Vec<String> } = 34,
     #[ask(Reply::Wraps(Vec<WrapRow>))]
     #[reads(state::WRAPS)]
     #[tool_query(description = "Every wrap a sealed room holds for each of devices, by device then epoch, with whether it was marked unopenable.", example = examples::wraps)]
@@ -855,6 +830,37 @@ pub enum Query {
         channel_id: String,
         message_ids: Vec<String>,
     },
+    #[ask(Reply::Group(Option<Group>))]
+    #[reads(state::GROUPS)]
+    #[tool_query(description = "A sealed room's MLS group: its group id, epoch, leaves (each its device key, account, MLS key, the epoch whose commit added it, the Welcome a joining device takes, and whether its device asked to rejoin; null for a blank leaf), whether it is Behind, and the accounts seated since its last commit; null for a room with no group.", example = examples::group)]
+    Group { channel_id: String },
+    #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
+    #[reads(state::COMMITS)]
+    #[tool_query(description = "A sealed room's commits from epoch from on, each with the epoch it was made at, at most limit of them: what a member applies, in order, to reach the room's epoch.", example = examples::commits)]
+    Commits {
+        channel_id: String,
+        from: u64,
+        limit: u32,
+    },
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[reads(state::WELCOMES)]
+    #[tool_query(description = "The Welcome the commit made at epoch carried, or null.", example = examples::welcome)]
+    Welcome { channel_id: String, epoch: u64 },
+    #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
+    #[reads(state::KEY_PACKAGES)]
+    #[tool_query(description = "One KeyPackage an add may take for each of devices, in the order asked: one under the device's current chat MLS key, a one-time one while any is left, else the last-resort one, else null.", example = examples::key_packages)]
+    KeyPackages { devices: Vec<Vec<u8>> },
+    #[ask(Reply::MlsSealed(Vec<MlsRow>))]
+    #[reads(state::MLS_BODIES, state::MESSAGES)]
+    #[tool_query(description = "A sealed room's MLS application messages past seq after, in seq order with thread replies among them, at most limit of them, each with its seq, author, message_id and epoch: how a member device reads the room on from where it stopped, every post of an epoch before that epoch's commit.", example = examples::mls_sealed)]
+    MlsSealed {
+        channel_id: String,
+        after: u64,
+        limit: u32,
+    },
+    #[ask(Reply::Swept { swept: u64, head: u64 })]
+    #[tool_query(description = "How far chat has swept identity's removal log (swept) and where the log ends (head). A sealed post is refused 'sweep first' while swept is below head, so a device sends Sweep only then.", example = examples::swept)]
+    Swept,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -894,8 +900,7 @@ pub enum Reply {
     Seated(Vec<String>),
     Repliers(Vec<(u64, Vec<MsgRow>)>),
     Peer(Option<Peer>),
-    DeviceKeys(Vec<DeviceKey>) = 32,
-    Sealing(Vec<(String, u64)>),
+    Sealing(Vec<(String, u64)>) = 33,
     Wraps(Vec<WrapRow>),
     Sealed(Vec<SealedRow>),
     Quoted(PageResponse<((String, u64), Option<MsgRow>)>),
@@ -914,6 +919,12 @@ pub enum Reply {
     MemberCounts(Vec<u64>),
     LinkPreview(Option<::program::preview::Preview>),
     Deliveries(Vec<(String, PeerDelivery)>),
+    Group(Option<Group>),
+    Commits(Vec<(u64, Vec<u8>)>),
+    Welcome(Option<Vec<u8>>),
+    KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>),
+    MlsSealed(Vec<MlsRow>),
+    Swept { swept: u64, head: u64 },
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -1314,9 +1325,12 @@ pub enum PeerWrite {
     PartialEq,
     Eq,
 )]
-pub struct DeviceWrap {
-    pub device: [u8; 32],
-    pub wrapped: Vec<u8>,
+pub struct Leaf {
+    pub device: Vec<u8>,
+    pub account: AccountNumber,
+    pub mls_signature_key: [u8; 32],
+    pub added: u64,
+    pub rejoining: bool,
 }
 
 #[derive(
@@ -1330,21 +1344,31 @@ pub struct DeviceWrap {
     PartialEq,
     Eq,
 )]
-pub struct EpochWrap {
+pub struct Group {
+    pub group_id: Vec<u8>,
     pub epoch: u64,
-    pub device: [u8; 32],
-    pub wrapped: Vec<u8>,
+    pub leaves: Vec<Option<Leaf>>,
+    pub behind: bool,
+    pub seated: Vec<AccountNumber>,
 }
 
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
-pub struct DeviceKey {
-    pub account: AccountNumber,
-    pub key: [u8; 32],
-    pub height: u64,
-    pub signer: Vec<u8>,
-    pub scheme: ::program::Scheme,
-    pub sig: Vec<u8>,
-    pub framed_under: String,
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct MlsRow {
+    pub seq: u64,
+    pub message_id: String,
+    pub author: Principal,
+    pub epoch: u64,
+    pub message: Vec<u8>,
 }
 
 #[derive(
@@ -1511,17 +1535,17 @@ fn op_variants_only_append() {
             "Link",
             "FromPeer",
             "NotifyWith",
-            "PublishDeviceKey",
-            "RetireDeviceKey",
-            "Seal",
-            "PostSealed",
-            "Rekey",
-            "Wrap",
-            "Unopenable",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
+            "-",
             "IndexText",
             "PrepareLive",
             "PostAlsoInChannel",
-            "PostSealedAlsoInChannel",
+            "-",
             "CreateForeignDm",
             "AddEmoji",
             "RemoveEmoji",
@@ -1541,6 +1565,13 @@ fn op_variants_only_append() {
             "Delivered",
             "Pond",
             "CloseAsk",
+            "PublishKeyPackages",
+            "SealGroup",
+            "Commit",
+            "Sweep",
+            "PostMls",
+            "PostMlsAlsoInChannel",
+            "Rejoin",
         ]
     );
 }

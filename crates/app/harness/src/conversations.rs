@@ -574,13 +574,13 @@ fn chat_channel(payload: &[u8]) -> Option<(String, Option<u64>, bool)> {
         | chat::Op::Post {
             channel_id, thread, ..
         }
-        | chat::Op::PostSealed {
+        | chat::Op::PostMls {
             channel_id, thread, ..
         } => Some((channel_id, thread, true)),
         chat::Op::PostAlsoInChannel {
             channel_id, thread, ..
         }
-        | chat::Op::PostSealedAlsoInChannel {
+        | chat::Op::PostMlsAlsoInChannel {
             channel_id, thread, ..
         } => Some((channel_id, Some(thread), true)),
         chat::Op::EditMessage {

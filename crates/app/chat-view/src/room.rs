@@ -588,12 +588,10 @@ impl Chat {
             .is_some_and(|info| info.channel.members_only());
         let resealed = self.room.as_ref().map(|room| room.id.clone()).filter(|id| {
             let seals = chat::dm_peers(id).is_some() || members_only;
-            let readers = self.known_readers(id);
-            seals && change.is_none_or(|change| crate::sealing::seal_moved(change, id, &readers))
+            seals && change.is_none_or(|change| crate::sealing::seal_moved(change, id))
         });
         if let Some(id) = resealed {
-            let readers = self.known_readers(&id);
-            if change.is_none_or(|change| crate::sealing::devices_moved(change, &readers)) {
+            if change.is_none_or(crate::sealing::devices_moved) {
                 self.seals.tried.remove(&id);
             }
             self.read_seal(id, cx);

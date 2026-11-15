@@ -7,7 +7,6 @@ use crate::{
     Block, FOREIGN, Mark, Notice, Notices, Op, PageRequest, Peer, PeerMessage, PeerWrite,
     PostPolicy, Principal, Query, Span,
 };
-use crate::{DeviceWrap, EpochWrap};
 
 const ROOM: &str = "design";
 
@@ -576,72 +575,92 @@ fn sealed_room() -> String {
     "dm-15-21".into()
 }
 
-pub(crate) fn publish_device_key() -> Op {
-    Op::PublishDeviceKey {
-        key: device(),
-        sig: vec![0x51; 64],
+pub(crate) fn publish_key_packages() -> Op {
+    Op::PublishKeyPackages {
+        key_packages: vec![vec![0; 294]],
+        last_resort: Some(vec![0; 294]),
     }
 }
 
-pub(crate) fn retire_device_key() -> Op {
-    Op::RetireDeviceKey { key: device() }
-}
-
-pub(crate) fn seal() -> Op {
-    Op::Seal {
+pub(crate) fn seal_group() -> Op {
+    Op::SealGroup {
         channel_id: sealed_room(),
-        wraps: vec![DeviceWrap {
-            device: device(),
-            wrapped: vec![0; 80],
-        }],
     }
 }
 
-pub(crate) fn post_sealed() -> Op {
-    Op::PostSealed {
+pub(crate) fn commit() -> Op {
+    Op::Commit {
+        channel_id: sealed_room(),
+        commit: vec![0; 1401],
+        welcome: Some(vec![0; 2380]),
+    }
+}
+
+pub(crate) fn rejoin() -> Op {
+    Op::Rejoin {
+        channel_id: sealed_room(),
+    }
+}
+
+pub(crate) fn sweep() -> Op {
+    Op::Sweep { limit: 20 }
+}
+
+pub(crate) fn post_mls() -> Op {
+    Op::PostMls {
         channel_id: sealed_room(),
         message_id: "hello-2".into(),
         thread: None,
+        message: vec![0; 120],
+    }
+}
+
+pub(crate) fn post_mls_also_in_channel() -> Op {
+    Op::PostMlsAlsoInChannel {
+        channel_id: sealed_room(),
+        message_id: "hello-3".into(),
+        thread: 1,
+        message: vec![0; 120],
+    }
+}
+
+pub(crate) fn group() -> Query {
+    Query::Group {
+        channel_id: sealed_room(),
+    }
+}
+
+pub(crate) fn commits() -> Query {
+    Query::Commits {
+        channel_id: sealed_room(),
+        from: 0,
+        limit: 20,
+    }
+}
+
+pub(crate) fn welcome() -> Query {
+    Query::Welcome {
+        channel_id: sealed_room(),
         epoch: 0,
-        nonce: [0; 24],
-        ct: vec![0; 40],
     }
 }
 
-pub(crate) fn rekey() -> Op {
-    Op::Rekey {
+pub(crate) fn key_packages() -> Query {
+    Query::KeyPackages {
+        devices: vec![device().to_vec()],
+    }
+}
+
+pub(crate) fn mls_sealed() -> Query {
+    Query::MlsSealed {
         channel_id: sealed_room(),
-        epoch: 1,
-        wraps: vec![DeviceWrap {
-            device: device(),
-            wrapped: vec![0; 80],
-        }],
+        after: 0,
+        limit: 50,
     }
 }
 
-pub(crate) fn wrap() -> Op {
-    Op::Wrap {
-        channel_id: sealed_room(),
-        wraps: vec![EpochWrap {
-            epoch: 0,
-            device: device(),
-            wrapped: vec![0; 80],
-        }],
-    }
-}
-
-pub(crate) fn unopenable() -> Op {
-    Op::Unopenable {
-        channel_id: sealed_room(),
-        epoch: 0,
-        device: device(),
-    }
-}
-
-pub(crate) fn device_keys() -> Query {
-    Query::DeviceKeys {
-        accounts: vec![15, 21],
-    }
+pub(crate) fn swept() -> Query {
+    Query::Swept
 }
 
 pub(crate) fn sealing() -> Query {
@@ -683,17 +702,6 @@ pub(crate) fn post_also_in_channel() -> Op {
         message_id: "m-2".into(),
         blocks: vec![Block::Paragraph(vec![Span::plain("see the thread")])],
         thread: 1,
-    }
-}
-
-pub(crate) fn post_sealed_also_in_channel() -> Op {
-    Op::PostSealedAlsoInChannel {
-        channel_id: sealed_room(),
-        message_id: "hello-3".into(),
-        thread: 1,
-        epoch: 0,
-        nonce: [0; 24],
-        ct: vec![0; 40],
     }
 }
 

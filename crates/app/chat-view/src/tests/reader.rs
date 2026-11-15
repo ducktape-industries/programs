@@ -175,6 +175,8 @@ fn a_peers_name_gained_later_replaces_its_numeric_fallback() {
             Ok(accounts(roster))
         }
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),
+        identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
+        identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         query => panic!("unexpected identity query: {query:?}"),
     });
     cx.host()
@@ -250,6 +252,8 @@ fn the_roster_is_read_past_its_first_page() {
             }))
         }
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),
+        identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
+        identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         query => panic!("unexpected identity query: {query:?}"),
     });
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
@@ -284,6 +288,8 @@ fn a_roster_that_would_not_read_says_so_where_names_show_and_reads_again_on_the_
             }
             identity::Query::List { .. } => Ok(accounts(roster())),
             identity::Query::Narrowed { .. } => Ok(none_narrowed()),
+            identity::Query::Device { .. } => Ok(identity::Reply::Device(None)),
+            identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
             query => panic!("unexpected identity query: {query:?}"),
         });
         let changes = cx.host().stream::<Changes<::chat::Chat>>();
