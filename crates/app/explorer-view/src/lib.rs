@@ -9,6 +9,7 @@ mod load;
 mod queries;
 mod sending;
 mod state;
+mod suggest;
 pub(crate) mod ui;
 mod watch;
 mod words;

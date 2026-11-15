@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use view::prelude::*;
+use view::wire::TextChange;
 use view::{Div, FontWeight, Paged, Stateful};
 
 use crate::chain::{Line, lines};
@@ -37,11 +38,13 @@ mod overview;
 pub(crate) mod phone;
 mod programs;
 mod send;
+mod suggested;
 mod transactions;
 use accounts::{account, accounts};
 use blocks::{block, blocks};
 use overview::overview;
 use programs::{program, programs};
+use suggested::{SUGGESTIONS, suggested};
 use transactions::{transactions, tx};
 use view::design::Ladder;
 
@@ -92,6 +95,11 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
         ("programs", "Programs", Route::Programs),
     ];
     let submit = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.search(cx));
+    let changed = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| {
+        view.cursor = view.cursor.filter(|(list, _)| *list != SUGGESTIONS);
+        view.suggested.scroll_to_item(0, ScrollStrategy::Top);
+        cx.notify();
+    });
     let shown = view.pages.top().tab();
     let routes: Vec<Route> = tabs.iter().map(|(_, _, route)| route.clone()).collect();
     let pressed = routes.clone();
@@ -148,6 +156,7 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
         )
         .child(
             div()
+                .relative()
                 .flex_1()
                 .min_w(SEARCH_MIN_W)
                 .max_w(SEARCH_W)
@@ -164,8 +173,10 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
                         .bg(theme.background)
                         .text_size(design::text::SECONDARY)
                         .placeholder(words::SEARCH_HINT)
-                        .on_submit(submit),
-                ),
+                        .on_submit(submit)
+                        .on_change(changed),
+                )
+                .children(suggested(view, cx, theme)),
         )
 }
 

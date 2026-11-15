@@ -313,6 +313,8 @@ pub struct Explorer {
     /// list at a time, as `cursor`; a page opens at its top (`go`)
     #[serde(skip)]
     pub(crate) scroll: UniformListScrollHandle,
+    #[serde(skip)]
+    pub(crate) suggested: UniformListScrollHandle,
     /// the page each tab showed last, which an arrow onto the tab opens
     /// again (→ then ← comes back to the block it left); `None`, the tab's
     /// own list. Kept with `route`, so a restored view comes back the same.

@@ -6,6 +6,7 @@ use view::methods::{Capability, Manifested};
 
 use crate::decode::{ago, grouped, plural, scheme, short, size};
 use crate::state::blob_kind;
+use crate::suggest::Kind;
 use crate::{Network, Note};
 
 pub(crate) const READING_CHAIN: &str = "Reading the chain…";
@@ -20,6 +21,15 @@ pub(crate) const READING_CODE: &str = "Reading the code…";
 
 pub(crate) const SEARCH: &str = "Search the chain";
 pub(crate) const SEARCH_HINT: &str = "Search by height, hash, account or program";
+pub(crate) const SUGGESTIONS: &str = "Suggestions";
+
+pub(crate) fn suggested(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Account => "account",
+        Kind::Program => "program",
+        Kind::View => "view",
+    }
+}
 
 pub(crate) const NO_VALUE: &str = "—";
 pub(crate) const NO_COUNT: &str = "–";

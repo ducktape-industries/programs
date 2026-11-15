@@ -5,14 +5,17 @@
 //! page's list ([`pages::body`]). Reads the session, the root page and the
 //! search field; writes the root page (`go`), the search (`search`) and
 //! whether the field is open.
+use std::ops::Range;
+
 use view::design::{CAPSULE_CLEARANCE, space};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use crate::suggest::{Kind, Suggestion};
 use crate::words;
 use crate::{Cx, Explorer, Note, Route};
 
-use super::parts::note;
+use super::parts::{chevron, face, list_row, module_face, note, opens};
 use super::{Look, pages};
 
 const PAGES: [(&str, &str, Route); 5] = [
@@ -24,23 +27,94 @@ const PAGES: [(&str, &str, Route); 5] = [
 ];
 
 pub(super) fn root(view: &Explorer, cx: Cx, k: &Look) -> AnyElement {
-    let strip = strip(view, cx, k);
     let outcome = view.note.as_ref().is_some_and(Note::of_a_write);
     let note = note(view, cx, k).filter(|_| !(outcome && view.pages.first() == &Route::Programs));
-    let page = pages::body(view, cx, k);
-    if view.searching {
-        searching(view, cx, k)
-            .child(strip)
+    if !view.searching {
+        return titled(view, cx, k)
+            .child(strip(view, cx, k))
             .children(note)
-            .child(page)
-            .into_any_element()
-    } else {
-        titled(view, cx, k)
-            .child(strip)
-            .children(note)
-            .child(page)
-            .into_any_element()
+            .child(pages::body(view, cx, k))
+            .into_any_element();
     }
+    let field = searching(view, cx, k);
+    match suggested(view, cx, k) {
+        Some(list) => field.children(note).child(list).into_any_element(),
+        None => field
+            .child(strip(view, cx, k))
+            .children(note)
+            .child(pages::body(view, cx, k))
+            .into_any_element(),
+    }
+}
+
+fn suggested(view: &Explorer, cx: Cx, k: &Look) -> Option<Stateful<Div>> {
+    let count = view.suggestions().len();
+    if count == 0 {
+        return None;
+    }
+    let look = *k;
+    let rows = uniform_list(
+        "explorer-suggestions-rows",
+        count,
+        cx.processor(move |view: &mut Explorer, range: Range<usize>, _, cx| {
+            let suggestions = view.suggestions();
+            suggestions
+                .get(range)
+                .unwrap_or_default()
+                .iter()
+                .map(|suggestion| suggestion_line(view, suggestion, cx, &look))
+                .collect::<Vec<_>>()
+        }),
+    )
+    .flex_1()
+    .min_h_0()
+    .pb(space::BLOCK);
+    Some(
+        div()
+            .id("explorer-suggestions")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(rows),
+    )
+}
+
+fn suggestion_line(view: &Explorer, suggestion: &Suggestion, cx: Cx, k: &Look) -> Stateful<Div> {
+    let id = format!("explorer-suggestion-{}", suggestion.route.path());
+    let row = list_row(SharedString::from(id.clone()), k);
+    let row = opens(
+        row,
+        suggestion.name.clone(),
+        suggestion.route.clone(),
+        cx,
+        k,
+    );
+    let account = match suggestion.route {
+        Route::Account(number) => view.account(number),
+        _ => None,
+    };
+    let lead = match account {
+        Some(account) => face(account, view.picture(account, cx), k.ladder.avatar, k),
+        None => module_face(&suggestion.name, k.ladder.avatar, k),
+    };
+    let title = match suggestion.kind {
+        Kind::Account => div().truncate().child(suggestion.name.clone()),
+        Kind::Program | Kind::View => design::mono(suggestion.name.clone())
+            .truncate()
+            .text_type(k.ladder.secondary),
+    };
+    let badge = design::badge(
+        SharedString::from(format!("{id}-kind")),
+        words::suggested(suggestion.kind),
+        &k.ladder,
+        k.theme.muted,
+        k.theme.surface_raised,
+    );
+    row.child(design::lead(lead))
+        .child(design::row_words(title))
+        .child(badge)
+        .child(chevron(k))
 }
 
 fn me(view: &Explorer) -> Option<&str> {

@@ -215,6 +215,30 @@ fn a_search_that_finds_nothing_says_so_under_the_field() {
 }
 
 #[test]
+fn typing_in_the_field_lists_suggestions_in_place_of_the_pages() {
+    let mut cx = on_phone();
+    click(&mut cx, "explorer-search-open");
+    cx.simulate_input("explorer-search", "sc");
+    cx.run_until_parked();
+    assert!(
+        cx.find("explorer-suggestions").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.find("explorer-tab-accounts").is_none(),
+        "the list takes the strip's place"
+    );
+    shows(&cx, "account");
+    click(&mut cx, "explorer-suggestion-account/5");
+    assert!(
+        cx.find("explorer-suggestions").is_none(),
+        "opening it closed the list"
+    );
+    assert!(cx.find("explorer-search").is_none(), "and the field");
+}
+
+#[test]
 fn the_strip_opens_each_page_as_the_root() {
     let mut cx = on_phone();
     for (tab, list) in [

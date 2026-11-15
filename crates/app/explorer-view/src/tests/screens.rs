@@ -1,5 +1,6 @@
-//! The explorer's screens for the design canvas: its overview, each tab, a block and a
-//! transaction, and loading, on a desktop, and its overview on a phone.
+//! The explorer's screens for the design canvas: its overview, each tab, a block, a
+//! transaction, loading and a search's suggestions on a desktop, and its overview and a
+//! search's suggestions on a phone.
 use super::*;
 use view::testing::{Screen, export_screens};
 
@@ -21,6 +22,22 @@ fn open(state: &str) -> TestAppContext {
         "transactions" => pressed(&["explorer-tab-transactions"]),
         "accounts" => pressed(&["explorer-tab-accounts"]),
         "programs" => pressed(&["explorer-tab-programs"]),
+        "suggesting" => {
+            let (mut cx, _) = ready();
+            cx.simulate_input("explorer-search", "e");
+            cx.run_until_parked();
+            cx
+        }
+        "suggesting on a phone" => {
+            let (mut cx, _) = ready();
+            cx.simulate_touch(true);
+            cx.run_until_parked();
+            cx.simulate_click("explorer-search-open");
+            cx.run_until_parked();
+            cx.simulate_input("explorer-search", "e");
+            cx.run_until_parked();
+            cx
+        }
         "loading" => {
             let mut cx = TestAppContext::new();
             quiet_host(&cx);
@@ -43,7 +60,7 @@ const fn screen(name: &'static str, state: &'static str, touch: bool) -> Screen 
     }
 }
 
-const SCREENS: [Screen; 9] = [
+const SCREENS: [Screen; 11] = [
     screen("desktop-overview", "overview", false),
     screen("desktop-blocks", "blocks", false),
     screen("desktop-block", "block", false),
@@ -52,7 +69,9 @@ const SCREENS: [Screen; 9] = [
     screen("desktop-accounts", "accounts", false),
     screen("desktop-programs", "programs", false),
     screen("desktop-loading", "loading", false),
+    screen("desktop-suggesting", "suggesting", false),
     screen("phone-overview", "overview", true),
+    screen("phone-suggesting", "suggesting on a phone", true),
 ];
 
 #[test]

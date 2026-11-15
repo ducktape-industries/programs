@@ -78,25 +78,8 @@ impl Explorer {
         if let Some(hash) = hash_of(&query) {
             return self.find_hash(hash, None, cx);
         }
-        let number = query
-            .strip_prefix('#')
-            .and_then(|n| n.trim().parse::<u64>().ok());
-        let lower = query.to_lowercase();
-        let accounts = self.account_list();
-        let named = |account: &&identity::Account| account.card.name.to_lowercase() == lower;
-        let account = number
-            .and_then(|number| self.account(number))
-            .or_else(|| accounts.iter().find(named))
-            .or_else(|| {
-                accounts
-                    .iter()
-                    .find(|account| account.card.name.to_lowercase().contains(&lower))
-            });
-        if let Some(account) = account {
-            return self.go(Route::Account(account.number), cx);
-        }
-        if self.code_of(&lower).is_some() {
-            return self.go(Route::Program(lower), cx);
+        if let Some(first) = self.suggestions().into_iter().next() {
+            return self.go(first.route, cx);
         }
         self.note = Some(Note::NotFound(query));
         cx.notify();

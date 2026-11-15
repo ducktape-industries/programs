@@ -153,6 +153,88 @@ fn the_search_field_holds_only_what_is_being_typed() {
 }
 
 #[test]
+fn typing_suggests_the_names_that_hold_the_text_closest_first() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let explorer = cx.open::<Explorer>();
+    cx.run_until_parked();
+    let suggested = |cx: &mut TestAppContext, text: &str| {
+        cx.simulate_input("explorer-search", text);
+        cx.run_until_parked();
+        explorer.read(|view| {
+            view.suggestions()
+                .into_iter()
+                .map(|suggestion| suggestion.route)
+                .collect::<Vec<_>>()
+        })
+    };
+    let program = |name: &str| Route::Program(name.into());
+    assert_eq!(
+        suggested(&mut cx, "e"),
+        [program("explorer"), Route::Account(6), program("identity")],
+        "a name starting with it first, then accounts, programs and views holding it"
+    );
+    assert!(
+        cx.find("explorer-suggestions").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    assert_eq!(
+        name(&cx, "explorer-suggestion-account/6").as_deref(),
+        Some("forge")
+    );
+    assert!(
+        cx.has_text("view"),
+        "each row says what it is: {:?}",
+        cx.texts()
+    );
+    assert_eq!(
+        suggested(&mut cx, "ADA"),
+        [Route::Account(3)],
+        "in either case"
+    );
+    assert_eq!(
+        suggested(&mut cx, "#13").first(),
+        Some(&Route::Account(13)),
+        "a number names its account, listed or not"
+    );
+    assert!(
+        suggested(&mut cx, "12").is_empty(),
+        "a height is not suggested; Enter opens it"
+    );
+    assert!(
+        cx.find("explorer-suggestions").is_none(),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(suggested(&mut cx, "").is_empty());
+}
+
+#[test]
+fn enter_opens_the_first_suggestion_and_a_press_opens_its_own() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let explorer = cx.open::<Explorer>();
+    cx.run_until_parked();
+    let top = |_: &TestAppContext| explorer.read(|view| view.pages.top().clone());
+    cx.simulate_input("explorer-search", "iden");
+    cx.run_until_parked();
+    cx.simulate_submit("explorer-search");
+    cx.run_until_parked();
+    assert_eq!(top(&cx), Route::Program("identity".into()));
+    assert!(
+        cx.find("explorer-suggestions").is_none(),
+        "the field cleared and the list closed"
+    );
+    cx.simulate_input("explorer-search", "o");
+    cx.run_until_parked();
+    cx.simulate_click("explorer-suggestion-account/5");
+    cx.run_until_parked();
+    assert_eq!(top(&cx), Route::Account(5));
+    assert_eq!(explorer.read(|view| view.search.text()), "");
+}
+
+#[test]
 fn a_link_opens_the_page_it_names() {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
