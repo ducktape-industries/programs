@@ -603,13 +603,17 @@ pub(crate) fn serving_of(view: &Agents, agent: u64) -> Option<usize> {
 pub(crate) fn status(shown: &Transcript, serving: Option<usize>) -> Status {
     let row = &shown.thread;
     let frames = design::plural(row.frames, "frame", "frames");
-    let turns = shown
+    let turns_since_a_post = shown
         .frames
         .iter()
         .rev()
         .take_while(|frame| !matches!(frame.body, Body::Post { .. }))
         .filter(|frame| matches!(frame.body, Body::Turn { .. }))
         .count() as u64;
+    let turns = match shown.reaches_the_tail() {
+        true => turns_since_a_post,
+        false => 0,
+    };
     if row.closed {
         return Status {
             state: None,

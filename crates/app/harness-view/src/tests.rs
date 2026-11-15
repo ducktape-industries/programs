@@ -7,6 +7,7 @@ mod conversations;
 mod faces;
 mod failing;
 mod frame_capture;
+mod held;
 mod interval_usage;
 mod live_calls;
 mod model_labels;

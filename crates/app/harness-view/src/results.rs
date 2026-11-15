@@ -1,6 +1,7 @@
 //! A read tool's result as a transcript draws it: the words of the blob harness kept it as, each
-//! blob read with `blob.get` once, and a read that failed asked again only when its thread moves.
-use std::collections::BTreeMap;
+//! blob read with `blob.get` once and kept while its frame is held, and a read that failed asked
+//! again only when its thread moves.
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use harness::BlobId;
@@ -87,6 +88,12 @@ impl Results {
         });
         self.reading.insert(id, task);
         Kept::Reading
+    }
+
+    pub(crate) fn keep(&mut self, blobs: &BTreeSet<BlobId>) {
+        self.held.retain(|blob, _| blobs.contains(blob));
+        self.unread.retain(|blob, _| blobs.contains(blob));
+        self.reading.retain(|blob, _| blobs.contains(blob));
     }
 
     pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {

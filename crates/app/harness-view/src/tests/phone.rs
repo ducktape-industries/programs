@@ -319,6 +319,7 @@ fn the_conversation_sheet_copies_its_link_opens_its_usage_and_closes_on_a_second
         "72,140 / 200,000 tokens · 36%",
         "input 1,204 · output 312 · cache read 38,410 · cache write 0 · all 39,926",
         "0 summaries",
+        "Turns in the last 200 frames",
         turn.as_str(),
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());

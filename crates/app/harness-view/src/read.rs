@@ -3,6 +3,7 @@
 //! conversations), one transcript as far as its list shows it, the models and services.
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use harness::{
@@ -525,7 +526,6 @@ async fn failing_of(host: &Host, thread: &ThreadRow) -> Result<Option<FinalError
 #[derive(PartialEq)]
 pub(crate) struct Transcript {
     pub thread: ThreadRow,
-    // the frames read, one run from frame `from` on: those the list showed, and every one since
     pub frames: Vec<Frame>,
     pub from: u64,
     // when the conversation's first frame was written: when it opened
@@ -562,15 +562,50 @@ impl Transcript {
         self.from + self.frames.len() as u64
     }
 
-    // the frames just above those read, read as the list reached them
-    pub fn reached(&mut self, mut earlier: Vec<Frame>) {
-        earlier.retain(|frame| frame.seq < self.from);
-        let Some(top) = earlier.first() else {
+    pub fn reaches_the_tail(&self) -> bool {
+        self.next() > self.thread.frames
+    }
+
+    pub fn joined(&mut self, mut read: Vec<Frame>) {
+        let (Some(first), Some(last)) = (read.first(), read.last()) else {
             return;
         };
-        self.from = top.seq;
-        earlier.append(&mut self.frames);
-        self.frames = earlier;
+        let ends_where_the_run_starts = last.seq + 1 == self.from;
+        let starts_where_the_run_ends = first.seq == self.next();
+        match (ends_where_the_run_starts, starts_where_the_run_ends) {
+            (true, _) => {
+                read.append(&mut self.frames);
+                self.frames = read;
+            }
+            (false, true) => self.frames.append(&mut read),
+            (false, false) => self.frames = read,
+        }
+        self.from = self.frames.first().map_or(self.from, |frame| frame.seq);
+        self.opened();
+    }
+
+    pub fn keep(&mut self, held: RangeInclusive<u64>) -> bool {
+        let before = self.frames.len();
+        self.frames.retain(|frame| held.contains(&frame.seq));
+        let start = *held.start();
+        self.from = self.frames.first().map_or(start, |frame| frame.seq);
+        self.frames.len() != before
+    }
+
+    pub fn release_run(&mut self) -> Run {
+        Run {
+            thread: self.thread.id,
+            from: self.from,
+            frames: std::mem::take(&mut self.frames),
+        }
+    }
+
+    pub fn hold_run(&mut self, run: Run) {
+        if run.thread != self.thread.id {
+            return;
+        }
+        self.from = run.from;
+        self.frames = run.frames;
         self.opened();
     }
 
@@ -578,10 +613,6 @@ impl Transcript {
         if let Some(thread) = delta.thread {
             self.thread = thread;
         }
-        let next = self.next();
-        let newer = delta.frames.into_iter().filter(|frame| frame.seq >= next);
-        self.frames.extend(newer);
-        self.opened();
         if let Some(held) = delta.held {
             self.held = held;
         }
@@ -619,16 +650,6 @@ impl Transcript {
     }
 }
 
-// the frames of `thread` from frame `from` on, every one
-async fn frames_from(host: &Host, thread: u64, from: u64) -> Result<Vec<Frame>, Error> {
-    host.query_all(|after| harness::ask::FramesFrom {
-        thread,
-        from,
-        page: page(after),
-    })
-    .await
-}
-
 // when `thread`'s first frame was written
 async fn opened_at(host: &Host, thread: u64) -> Result<Option<u64>, Error> {
     let first = PageRequest {
@@ -644,40 +665,22 @@ async fn opened_at(host: &Host, thread: u64) -> Result<Option<u64>, Error> {
     Ok(opened.items.first().map(|frame| frame.time))
 }
 
-// a conversation opened: its row, its frames from `from` on (from the frame after its last,
-// none, unless a read before held more), and all else its screen shows besides its calls
+pub(crate) struct Run {
+    thread: u64,
+    from: u64,
+    frames: Vec<Frame>,
+}
+
 pub(crate) async fn transcript(
     host: Host,
     id: u64,
-    from: Option<u64>,
     rooms: Rooms,
 ) -> Result<Option<Transcript>, Error> {
     let Some(thread) = host.query(harness::ask::Thread { thread: id }).await? else {
         return Ok(None);
     };
-    let from = from.unwrap_or(thread.frames + 1);
-    let frames = async {
-        let frames = frames_from(&host, id, from).await?;
-        let first = match frames.first().filter(|frame| frame.seq == 1) {
-            Some(frame) => Some(frame.time),
-            None => opened_at(&host, id).await?,
-        };
-        Ok::<_, Error>((frames, first))
-    };
-    let (
-        (frames, first),
-        _,
-        held,
-        withheld,
-        partial,
-        topic,
-        tally,
-        setup,
-        waits,
-        armed,
-        failing,
-    ) = futures::try_join!(
-        frames,
+    let (first, _, held, withheld, partial, topic, tally, setup, waits, armed, failing) = futures::try_join!(
+        opened_at(&host, id),
         name_rooms(&host, &rooms, room_of(&thread.place).into_iter().collect()),
         host.query(harness::ask::Held { thread: id }),
         host.query(harness::ask::Withheld { thread: id }),
@@ -690,9 +693,9 @@ pub(crate) async fn transcript(
         failing_of(&host, &thread),
     )?;
     Ok(Some(Transcript {
+        frames: Vec::new(),
+        from: thread.frames + 1,
         thread,
-        frames,
-        from,
         first,
         held,
         withheld,
@@ -764,7 +767,6 @@ impl Touched {
 // what a read of the touched parts brings: the row always, each other part when touched
 pub(crate) struct Delta {
     pub thread: Option<ThreadRow>,
-    pub frames: Vec<Frame>,
     pub held: Option<Vec<Body>>,
     pub withheld: Option<Vec<WithheldFrame>>,
     pub partial: Option<Option<Partial>>,
@@ -776,12 +778,7 @@ pub(crate) struct Delta {
     pub failing: Option<Option<FinalError>>,
 }
 
-pub(crate) async fn delta(
-    host: Host,
-    id: u64,
-    next: u64,
-    touched: Touched,
-) -> Result<Delta, Error> {
+pub(crate) async fn delta(host: Host, id: u64, touched: Touched) -> Result<Delta, Error> {
     let thread = host.query(harness::ask::Thread { thread: id }).await?;
     // a wait starts or ends only with a write to the row or to a call: model's writes alone
     // move none
@@ -789,10 +786,6 @@ pub(crate) async fn delta(
     let waits = match (&thread, moved) {
         (Some(row), true) => Some(waits(&host, row).await?),
         _ => None,
-    };
-    let frames = match touched.frames {
-        true => frames_from(&host, id, next).await?,
-        false => Vec::new(),
     };
     let held = match touched.held {
         true => Some(host.query(harness::ask::Held { thread: id }).await?),
@@ -828,7 +821,6 @@ pub(crate) async fn delta(
     };
     Ok(Delta {
         thread,
-        frames,
         held,
         withheld,
         partial,
@@ -841,16 +833,15 @@ pub(crate) async fn delta(
     })
 }
 
-// the frames of `thread` from `from` up to the first one read, `before`
-pub(crate) async fn earlier(
+pub(crate) async fn frames(
     host: Host,
     thread: u64,
     from: u64,
-    before: u64,
+    count: u64,
 ) -> Result<Vec<Frame>, Error> {
     let span = PageRequest {
         after: None,
-        limit: Some(before - from),
+        limit: Some(count),
     };
     let asked = harness::ask::FramesFrom {
         thread,

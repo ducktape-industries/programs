@@ -13,6 +13,7 @@ mod setup;
 mod stats;
 mod timeline;
 mod tokens;
+mod turns;
 mod ui;
 mod usage;
 mod words;
@@ -72,6 +73,8 @@ pub struct Agents {
     #[serde(skip)]
     context: context::State,
     #[serde(skip)]
+    turns: turns::State,
+    #[serde(skip)]
     transcript: Loadable<Option<Transcript>>,
     #[serde(skip)]
     routes: Loadable<Vec<Route>>,
@@ -99,13 +102,15 @@ pub struct Agents {
     #[serde(skip)]
     following: Option<Task<()>>,
     #[serde(skip)]
-    earlier: Option<Task<()>>,
+    reading_frames: Option<Task<()>>,
     #[serde(skip)]
     shown: Shown,
     #[serde(skip)]
     more: Option<Task<()>>,
     #[serde(skip)]
     wanted: RefCell<Wanted>,
+    #[serde(skip)]
+    drawn: Cell<Option<(u64, u64)>>,
     #[serde(skip)]
     rows: RefCell<Option<(u64, ListState)>>,
     #[serde(skip)]
@@ -128,7 +133,13 @@ pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
 
 #[derive(Default)]
 pub(crate) struct Wanted {
-    from: Option<u64>,
+    earlier: Option<(u64, u64)>,
+    later: Option<(u64, u64)>,
+}
+
+fn widened(span: Option<(u64, u64)>, seq: u64) -> Option<(u64, u64)> {
+    let (first, last) = span.unwrap_or((seq, seq));
+    Some((first.min(seq), last.max(seq)))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -631,19 +642,16 @@ impl Agents {
 
     fn open_transcript(&mut self, thread: u64, cx: &mut Context<Self>) {
         self.read_results_again(cx);
-        let from = match self.screen {
-            Screen::Usage(_) => Some(1),
-            _ => self
-                .transcript
-                .ready()
-                .and_then(Option::as_ref)
-                .map(|shown| shown.from),
-        };
-        let open = read::transcript(cx.host(), thread, from, self.rooms.clone());
+        let open = read::transcript(cx.host(), thread, self.rooms.clone());
         let task = cx.land(open, |view, opened, cx| {
+            let held = shown_mut(&mut view.transcript).map(Transcript::release_run);
             view.transcript = Loadable::from(opened);
+            if let Some((shown, held)) = shown_mut(&mut view.transcript).zip(held) {
+                shown.hold_run(held);
+            }
             view.read_delta(cx);
             view.follow_context(cx);
+            view.follow_turns(cx);
             cx.notify();
         });
         self.transcript = match self.transcript.take() {
@@ -670,12 +678,12 @@ impl Agents {
         let Some(Some(shown)) = self.transcript.ready() else {
             return;
         };
-        let (thread, next) = (shown.thread.id, shown.next());
+        let thread = shown.thread.id;
         let touched = std::mem::take(&mut self.touched);
         if !touched.any() {
             return;
         }
-        let read = read::delta(cx.host(), thread, next, touched);
+        let read = read::delta(cx.host(), thread, touched);
         self.following = Some(cx.land(read, |view, delta, cx| {
             view.following = None;
             match delta {
@@ -684,6 +692,7 @@ impl Agents {
                         shown.moved(delta);
                     }
                     view.follow_context(cx);
+                    view.follow_turns(cx);
                     cx.notify();
                 }
                 Err(refusal) => cx.log_refused("the conversation's changes", &refusal),
@@ -692,41 +701,109 @@ impl Agents {
         }));
     }
 
-    pub(crate) fn want_from(&self, seq: u64) {
+    pub(crate) fn drew(&self, seq: u64) {
+        self.drawn.set(widened(self.drawn.get(), seq));
+    }
+
+    pub(crate) fn forget_drawn(&self) {
+        self.drawn.set(None);
+    }
+
+    pub(crate) fn want_earlier(&self, seq: u64) {
         let mut wanted = self.wanted.borrow_mut();
-        wanted.from = Some(wanted.from.map_or(seq, |from| from.min(seq)));
+        wanted.earlier = widened(wanted.earlier, seq);
+    }
+
+    pub(crate) fn want_later(&self, seq: u64) {
+        let mut wanted = self.wanted.borrow_mut();
+        wanted.later = widened(wanted.later, seq);
+    }
+
+    fn wanted_span(&self) -> Option<(u64, u64, u64)> {
+        let shown = self.transcript.ready()?.as_ref()?;
+        let (thread, from, next) = (shown.thread.id, shown.from, shown.next());
+        let mut wanted = self.wanted.borrow_mut();
+        let earlier = wanted.earlier.take().filter(|(first, _)| *first < from);
+        if let Some((first, last)) = earlier {
+            return Some((thread, first, last.min(from - 1)));
+        }
+        let (first, last) = wanted.later.take().filter(|(_, last)| *last >= next)?;
+        Some((thread, first.max(next), last))
     }
 
     pub(crate) fn read_wanted(&mut self, cx: &mut Context<Self>) {
-        self.read_earlier(cx);
-    }
-
-    fn read_earlier(&mut self, cx: &mut Context<Self>) {
-        if self.earlier.is_some() {
+        if self.reading_frames.is_some() {
             return;
         }
+        let reading = cx.spawn(async move |this, cx| {
+            let asked = this.update(cx, |view, cx| {
+                let span = view.wanted_span();
+                if span.is_none() {
+                    view.reading_frames = None;
+                }
+                span.map(|span| (cx.host(), span))
+            });
+            let Ok(Some((host, (thread, first, last)))) = asked else {
+                return;
+            };
+            let read = read::frames(host, thread, first, last + 1 - first).await;
+            let _ = this.update(cx, |view, cx| {
+                view.reading_frames = None;
+                match read {
+                    Ok(frames) => {
+                        if let Some(shown) = shown_mut(&mut view.transcript) {
+                            shown.joined(frames);
+                        }
+                        cx.notify();
+                    }
+                    Err(refusal) => cx.log_refused("the conversation's frames", &refusal),
+                }
+                view.read_wanted(cx);
+            });
+        });
+        self.reading_frames = Some(reading);
+    }
+
+    pub(crate) fn transcript_scrolled(
+        &mut self,
+        event: &view::ListScrollEvent,
+        cx: &mut Context<Self>,
+    ) {
+        let visible = &event.visible_range;
+        if visible.is_empty() {
+            return;
+        }
+        let page = visible.len() as u64;
+        let first_visible = visible.start as u64 + 1;
+        let last_visible = visible.end as u64;
+        let drawn = self.drawn.get();
+        let (first_drawn, last_drawn) = drawn.unwrap_or((first_visible, last_visible));
+        let first = first_visible.saturating_sub(page).max(1).min(first_drawn);
+        let last = (last_visible + page).max(last_drawn);
+        let Some(shown) = shown_mut(&mut self.transcript) else {
+            return;
+        };
+        let dropped = shown.keep(first..=last);
+        self.keep_results(cx);
+        if dropped {
+            cx.notify();
+        }
+    }
+
+    fn keep_results(&self, cx: &mut Context<Self>) {
+        let Some(results) = &self.results else {
+            return;
+        };
         let Some(Some(shown)) = self.transcript.ready() else {
             return;
         };
-        let (thread, before) = (shown.thread.id, shown.from);
-        let wanted = self.wanted.borrow_mut().from.take();
-        let Some(from) = wanted.filter(|from| *from < before) else {
-            return;
-        };
-        let read = read::earlier(cx.host(), thread, from, before);
-        self.earlier = Some(cx.land(read, |view, earlier, cx| {
-            view.earlier = None;
-            match earlier {
-                Ok(earlier) => {
-                    if let Some(shown) = shown_mut(&mut view.transcript) {
-                        shown.reached(earlier);
-                    }
-                    cx.notify();
-                }
-                Err(refusal) => cx.log_refused("the conversation's earlier frames", &refusal),
-            }
-            view.read_earlier(cx);
-        }));
+        let read = shown.frames.iter().filter_map(|frame| match &frame.body {
+            harness::Body::Read { blob, .. } => Some(*blob),
+            _ => None,
+        });
+        let opened = self.payload.as_ref().and_then(|opened| opened.read);
+        let kept: BTreeSet<harness::BlobId> = read.chain(opened).collect();
+        results.update(cx, |results, _| results.keep(&kept));
     }
 
     pub(crate) fn rows_for(&self, thread: &ThreadRow) -> ListState {
@@ -764,8 +841,9 @@ impl Agents {
             self.transcript = Loadable::Idle;
             self.touched = Touched::default();
             self.following = None;
-            self.earlier = None;
+            self.reading_frames = None;
             *self.wanted.borrow_mut() = Wanted::default();
+            self.drawn.set(None);
             *self.rows.borrow_mut() = None;
         }
         self.payload = None;

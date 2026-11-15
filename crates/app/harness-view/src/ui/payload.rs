@@ -7,7 +7,7 @@ pub(crate) struct Opened {
     key: String,
     title: String,
     raw: String,
-    read: Option<harness::BlobId>,
+    pub(crate) read: Option<harness::BlobId>,
     failed: bool,
     raw_open: bool,
 }

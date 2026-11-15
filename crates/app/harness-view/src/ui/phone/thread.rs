@@ -241,10 +241,12 @@ pub(super) fn usage(
                 let window = shown.reach().and_then(|reached| reached.window.tokens());
                 let threshold = shown.threshold();
                 let summaries = shown.tally.summaries;
-                let turns = shown.frames.iter().filter_map(|frame| match &frame.body {
+                let newest = view.turns.newest.ready().into_iter().flatten();
+                let turns = newest.filter_map(|frame| match &frame.body {
                     Body::Turn { usage, .. } => Some((frame, usage)),
                     _ => None,
                 });
+                let heading = format!("Turns in the last {} frames", crate::turns::FRAMES_READ);
                 div()
                     .flex()
                     .flex_col()
@@ -280,7 +282,7 @@ pub(super) fn usage(
                             .py(space::LG)
                             .child(crate::ui::context::panel(view, cx, theme, ladder)),
                     )
-                    .child(design::section_head("usage-turns", "Turns", ladder, theme))
+                    .child(design::section_head("usage-turns", heading, ladder, theme))
                     .children(
                         view::keyed(turns, |(frame, _)| format!("turn-{}", frame.seq)).map(
                             |(id, (frame, usage))| {

@@ -22,6 +22,10 @@ pub(crate) fn transcript(
 ) -> impl IntoElement + use<> {
     let (theme, ladder) = (*theme, *ladder);
     let rows = view.rows_for(&shown.thread);
+    view.forget_drawn();
+    rows.set_scroll_handler(cx.listener(|view, event, _, cx| {
+        view.transcript_scrolled(event, cx);
+    }));
     list(
         "thread-transcript",
         rows,
@@ -54,11 +58,13 @@ fn row(
         };
         return partial_row(partial, &agent, theme, ladder).into_any_element();
     }
+    view.drew(seq);
     if seq < shown.from {
-        view.want_from(seq);
+        view.want_earlier(seq);
         return reading(seq, theme, ladder);
     }
     if seq >= shown.next() {
+        view.want_later(seq);
         return reading(seq, theme, ladder);
     }
     let Some(frame) = shown.frames.iter().find(|frame| frame.seq == seq) else {
