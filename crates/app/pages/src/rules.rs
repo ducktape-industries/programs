@@ -129,7 +129,6 @@ pub(crate) fn remove_page(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
     }
     let height = ctx.env().height;
     REMOVED.put(ctx, &page, &Removed { by: sender, height });
-    PLACED.remove(ctx, &(row.place.key(), page));
     Ok(())
 }
 
