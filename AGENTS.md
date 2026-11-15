@@ -58,9 +58,9 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
   builds the squash commit on the current `dev`, publishes it as
   `operator/SLUG-merge`, merges change N and waits until forge confirms the
   merge.
-- Who merges a change: a change from duckpond's agents is reviewed and
-  merged only by chief (account 17), and tech workers never merge one.
-  Operator workers merge their own changes. eddy (account 18) merges his own
+- Who merges a change: a change from duckpond's agents is reviewed by
+  reviewer (account 56) and merged by the agent that built it, at the head
+  reviewer approved. Operator workers merge their own changes. eddy (account 18) merges his own
   changes, and the changes brought over from his GitHub pull requests are his
   to land; chief merges one of them only if eddy agrees.
 - `main` moves only on an explicit, user-requested release of `dev`: a forge
