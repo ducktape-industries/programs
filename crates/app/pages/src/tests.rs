@@ -597,18 +597,35 @@ fn only_its_account_removes_a_home_page() {
         title: "Mine".into(),
     };
     run(&host, BO, 1, home).unwrap();
-    let by_another = run(&host, ADA, 2, Op::RemovePage { page: PAGE }).unwrap_err();
-    assert_eq!(by_another.code, code::UNAUTHORIZED);
-    run(&host, BO, 3, Op::RemovePage { page: PAGE }).unwrap();
-    let Reply::Unread(behind) = ask(
-        &host,
-        Query::Behind {
-            account: ADA,
-            place: Place::Home(BO),
-            list: PageRequest::every(),
-        },
-    ) else {
-        panic!()
+    let under = Op::CreatePage {
+        page: 8,
+        place: Place::Home(BO),
+        parent: Some(PAGE),
+        title: "Under".into(),
     };
-    assert!(behind.items.is_empty());
+    run(&host, BO, 2, under).unwrap();
+    let written = Op::Edit {
+        page: 8,
+        tag: 0,
+        edits: vec![paragraph(1, None, "words")],
+    };
+    run(&host, BO, 3, written).unwrap();
+    let behind = |host: &MockHost| {
+        let Reply::Unread(behind) = ask(
+            host,
+            Query::Behind {
+                account: ADA,
+                place: Place::Home(BO),
+                list: PageRequest::every(),
+            },
+        ) else {
+            panic!()
+        };
+        behind.items.len()
+    };
+    assert_eq!(behind(&host), 1);
+    let by_another = run(&host, ADA, 4, Op::RemovePage { page: PAGE }).unwrap_err();
+    assert_eq!(by_another.code, code::UNAUTHORIZED);
+    run(&host, BO, 5, Op::RemovePage { page: PAGE }).unwrap();
+    assert_eq!(behind(&host), 0);
 }
