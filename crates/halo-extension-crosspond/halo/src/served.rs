@@ -9,7 +9,7 @@ use crosspond::placed;
 use program::{Ctx, Error};
 
 use crate::hosted;
-use crate::relay::{prove, relays_of};
+use crate::relay::{due_acks, due_deliveries, prove, relays_of};
 use crate::wire::{Ask, Meta, Paired, Stream, Told};
 
 pub(crate) async fn serve(
@@ -60,7 +60,11 @@ async fn pairings(
                 stream.send(ctx, &told).await?;
                 break;
             }
-            Ask::Link | Ask::Outbound | Ask::Land(_) => break,
+            Ask::Link
+            | Ask::Outbound
+            | Ask::Land(_)
+            | Ask::Deliveries { .. }
+            | Ask::Acks { .. } => break,
         }
     }
     hosted::finish(ctx, stream.id).await
@@ -125,6 +129,14 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
             reason::UNAUTHORIZED,
             "a Join lands only on a pairing stream",
         )))),
+        Ask::Deliveries { theirs } => {
+            let due = due_deliveries(ctx, link, &theirs).await?;
+            Ok(Told::Due(due.map(Box::new)))
+        }
+        Ask::Acks { theirs, still } => {
+            let due = due_acks(ctx, link, &theirs, still).await?;
+            Ok(Told::Due(due.map(Box::new)))
+        }
     }
 }
 

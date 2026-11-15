@@ -1,7 +1,6 @@
-//! The near end: on each head, for every link with relays named, what this network owes the other
-//! end, proven under the newest close and carried to one of its relays, and then the acks it is
-//! owed; a link opened without a peer asks the other end for the links that paired with it and
-//! confirms each (only the one pinning this network's keys takes), or, with none, joins there.
+//! The near end: on each head, for every link whose relays have an address, what this network owes
+//! and its acks, proven and landed there, and, when no halo of ours has an address, what it is owed
+//! fetched back; a link opened without a peer confirms the links paired with it there, or joins.
 use abi::NetworkId;
 use abi::prove::{Asked, Found, Prove};
 use abi::role::crosspond::{
@@ -12,6 +11,7 @@ use crosspond::{Genesis, placed};
 use program::{Ctx, Error};
 
 use crate::hosted;
+use crate::served::landable;
 use crate::wire::{Ask, Meta, Paired, Stream, Told};
 
 pub(crate) struct Proof {
@@ -43,11 +43,19 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
     };
     let owed = outbound(ctx, link)?;
     let answered = answered(ctx, link)?;
-    let idle = owed.is_empty() && answered.is_empty();
+    let fetches = undialable(&placed::halos(ctx, &hosted::crosspond(ctx)?)?);
+    let idle = owed.is_empty() && answered.is_empty() && !fetches;
     if idle {
         return Ok(());
     }
-    let mut there = reach(ctx, &Meta::Link(peer), relays).await?;
+    let Some(mut there) = reach(ctx, &Meta::Link(peer), relays).await? else {
+        if fetches {
+            return Err(program::wrong_state(format!(
+                "link {link}: neither end names a halo with an address, so no stream can open"
+            )));
+        }
+        return Ok(());
+    };
     let theirs = match there.ask(ctx, &Ask::Link).await? {
         Told::Link(Some(row)) => row,
         Told::Link(None) => {
@@ -66,14 +74,84 @@ async fn relay(ctx: &Ctx, link: LinkId, relays: &[Relay]) -> Result<(), Error> {
         }
         Some(_) => {}
     }
+    let still: Vec<u64> = owed.iter().map(|packet| packet.seq).collect();
     let unsent = unsent(owed, theirs.next_in);
-    if !unsent.is_empty() {
-        deliver(ctx, &mut there, link, peer, &ours, &theirs, unsent).await?;
+    if let Some(op) = delivery(ctx, link, peer, &ours, &theirs, unsent).await? {
+        land(ctx, &mut there, op).await?;
     }
     if !answered.is_empty() {
-        ack(ctx, &mut there, link, peer, &ours, &theirs, answered).await?;
+        let outstanding = their_outbound(ctx, &mut there).await?;
+        let due = acks(ctx, link, peer, &ours, &theirs, answered, outstanding).await?;
+        if let Some(op) = due {
+            land(ctx, &mut there, op).await?;
+        }
+    }
+    if fetches {
+        fetch(ctx, &mut there, link, &ours, still).await?;
     }
     hosted::finish(ctx, there.id).await
+}
+
+async fn fetch(
+    ctx: &Ctx,
+    there: &mut Stream,
+    link: LinkId,
+    ours: &Link,
+    still: Vec<u64>,
+) -> Result<(), Error> {
+    let asks = [
+        Ask::Deliveries {
+            theirs: Box::new(ours.clone()),
+        },
+        Ask::Acks {
+            theirs: Box::new(ours.clone()),
+            still,
+        },
+    ];
+    for ask in asks {
+        let Told::Due(due) = there.ask(ctx, &ask).await? else {
+            return Err(program::wrong_state(
+                "the relay answered a fetch with another",
+            ));
+        };
+        let Some(op) = due else {
+            continue;
+        };
+        if !landable(&op, link) {
+            return Err(program::wrong_state(
+                "the relay answered a fetch with an op for another link",
+            ));
+        }
+        hosted::submit(ctx, &op).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn due_deliveries(
+    ctx: &Ctx,
+    link: LinkId,
+    theirs: &Link,
+) -> Result<Option<Op>, Error> {
+    let ours = our_link(ctx, link)?;
+    let Some(peer) = ours.peer else {
+        return Ok(None);
+    };
+    let unsent = unsent(outbound(ctx, link)?, theirs.next_in);
+    delivery(ctx, link, peer, &ours, theirs, unsent).await
+}
+
+pub(crate) async fn due_acks(
+    ctx: &Ctx,
+    link: LinkId,
+    theirs: &Link,
+    still: Vec<u64>,
+) -> Result<Option<Op>, Error> {
+    let ours = our_link(ctx, link)?;
+    let Some(peer) = ours.peer else {
+        return Ok(None);
+    };
+    let answered = answered(ctx, link)?;
+    acks(ctx, link, peer, &ours, theirs, answered, still).await
 }
 
 async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Result<(), Error> {
@@ -85,7 +163,11 @@ async fn confirm(ctx: &Ctx, link: LinkId, ours: &Link, relays: &[Relay]) -> Resu
         network,
         peer: link,
     };
-    let mut there = reach(ctx, &pairing, relays).await?;
+    let Some(mut there) = reach(ctx, &pairing, relays).await? else {
+        return Err(program::wrong_state(
+            "the linked network names no relay with an address, and pairing dials one",
+        ));
+    };
     let settled = match pairings(ctx, &mut there).await {
         Ok(paired) => paired_or_joined(ctx, &mut there, network, link, paired).await,
         Err(error) => Err(error),
@@ -198,15 +280,17 @@ async fn join(
     }
 }
 
-async fn deliver(
+async fn delivery(
     ctx: &Ctx,
-    there: &mut Stream,
     link: LinkId,
     peer: LinkId,
     ours: &Link,
     theirs: &Link,
     unsent: Vec<Packet>,
-) -> Result<(), Error> {
+) -> Result<Option<Op>, Error> {
+    if unsent.is_empty() {
+        return Ok(None);
+    }
     let low = low(ctx, link)?;
     let mut rows: Vec<Asked> = unsent
         .iter()
@@ -225,7 +309,7 @@ async fn deliver(
     };
     let packets = delivered(unsent, proof.found);
     if packets.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let header = carried(theirs, proof.height, proof.header);
     let deliver = |packets: Vec<Proven>| Op::DeliverProven {
@@ -235,33 +319,33 @@ async fn deliver(
         low: proven_low.clone(),
         packets,
     };
-    let op = fitted(&ours.name, packets, deliver)?;
-    land(ctx, there, op).await
+    fitted(&ours.name, packets, deliver).map(Some)
 }
 
-async fn ack(
+async fn their_outbound(ctx: &Ctx, there: &mut Stream) -> Result<Vec<u64>, Error> {
+    match there.ask(ctx, &Ask::Outbound).await? {
+        Told::Outbound(still) => Ok(still),
+        _ => Err(program::wrong_state(
+            "the relay answered Outbound with another",
+        )),
+    }
+}
+
+async fn acks(
     ctx: &Ctx,
-    there: &mut Stream,
     link: LinkId,
     peer: LinkId,
     ours: &Link,
     theirs: &Link,
     answered: Vec<u64>,
-) -> Result<(), Error> {
-    let still = match there.ask(ctx, &Ask::Outbound).await? {
-        Told::Outbound(still) => still,
-        _ => {
-            return Err(program::wrong_state(
-                "the relay answered Outbound with another",
-            ));
-        }
-    };
+    still: Vec<u64>,
+) -> Result<Option<Op>, Error> {
     let seqs: Vec<u64> = answered
         .into_iter()
         .filter(|seq| still.contains(seq))
         .collect();
     if seqs.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let rows = seqs
         .iter()
@@ -270,7 +354,7 @@ async fn ack(
     let proof = prove(ctx, rows).await?;
     let acks = settled(proof.found)?;
     if acks.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let header = carried(theirs, proof.height, proof.header);
     let acked = |acks: Vec<ProvenAck>| Op::Acked {
@@ -281,8 +365,7 @@ async fn ack(
             acks,
         },
     };
-    let op = fitted(&ours.name, acks, acked)?;
-    land(ctx, there, op).await
+    fitted(&ours.name, acks, acked).map(Some)
 }
 
 async fn land(ctx: &Ctx, there: &mut Stream, op: Op) -> Result<(), Error> {
@@ -292,14 +375,16 @@ async fn land(ctx: &Ctx, there: &mut Stream, op: Op) -> Result<(), Error> {
     }
 }
 
-async fn reach(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Stream, Error> {
+async fn reach(ctx: &Ctx, meta: &Meta, relays: &[Relay]) -> Result<Option<Stream>, Error> {
+    let addressed = dialable(relays);
+    if addressed.is_empty() {
+        return Ok(None);
+    }
     let meta = abi::encode(meta);
     let mut unreached = Vec::new();
-    for relay in relays {
-        let addressed = !relay.at.is_empty();
-        let at = addressed.then_some(relay.at.as_str());
-        match hosted::open(ctx, &relay.key, at, &meta).await {
-            Ok(stream) => return Ok(Stream::new(stream)),
+    for relay in addressed {
+        match hosted::open(ctx, &relay.key, Some(relay.at.as_str()), &meta).await {
+            Ok(stream) => return Ok(Some(Stream::new(stream))),
             Err(error) => unreached.push(format!("{}: {}", relay.at, error.message)),
         }
     }
@@ -357,6 +442,14 @@ pub(crate) async fn prove(ctx: &Ctx, rows: Vec<Asked>) -> Result<Proof, Error> {
         header: proved.header,
         found,
     })
+}
+
+pub fn dialable(relays: &[Relay]) -> Vec<&Relay> {
+    relays.iter().filter(|relay| !relay.at.is_empty()).collect()
+}
+
+pub fn undialable(halos: &[Relay]) -> bool {
+    dialable(halos).is_empty()
 }
 
 fn asked(key: Vec<u8>, value: Option<Vec<u8>>) -> Asked {

@@ -23,6 +23,8 @@ pub enum Ask {
     Land(Box<Op>),
     Opened { after: Option<[u8; 32]> },
     Join(Box<Op>),
+    Deliveries { theirs: Box<Link> },
+    Acks { theirs: Box<Link>, still: Vec<u64> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -41,6 +43,7 @@ pub enum Told {
         paired: Vec<Paired>,
         next: Option<[u8; 32]>,
     },
+    Due(Option<Box<Op>>),
 }
 
 pub fn framed<T: BorshSerialize>(value: &T) -> Vec<u8> {

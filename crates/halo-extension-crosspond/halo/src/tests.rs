@@ -1,9 +1,9 @@
 use abi::prove::Found;
 use abi::role::crosspond::{
-    CertificateKind, Header, Link, LinkId, Op, Packet, Proven, StateProof, max_packet,
+    CertificateKind, Header, Link, LinkId, Op, Packet, Proven, Relay, StateProof, max_packet,
 };
 
-use crate::relay::{carried, delivered, fitted, unsent};
+use crate::relay::{carried, delivered, dialable, fitted, undialable, unsent};
 use crate::served::landable;
 use crate::wire::{Ask, Frames, Meta, Paired, Told, framed};
 
@@ -84,6 +84,13 @@ fn frames_read_back_whole_across_any_split_and_wait_for_the_rest() {
         Ask::Outbound,
         Ask::Land(Box::new(deliver(Vec::new()))),
         Ask::Opened { after: None },
+        Ask::Deliveries {
+            theirs: Box::new(link(Some(4))),
+        },
+        Ask::Acks {
+            theirs: Box::new(link(None)),
+            still: vec![2, 3],
+        },
     ];
     let bytes: Vec<u8> = asks.iter().flat_map(framed).collect();
     let mut frames = Frames::default();
@@ -97,6 +104,34 @@ fn frames_read_back_whole_across_any_split_and_wait_for_the_rest() {
     assert_eq!(read, asks);
     frames.push(&framed(&Told::Outbound(vec![4]))[..5]);
     assert_eq!(frames.next::<Told>().unwrap(), None);
+    let mut frames = Frames::default();
+    for told in [
+        Told::Due(None),
+        Told::Due(Some(Box::new(deliver(Vec::new())))),
+    ] {
+        frames.push(&framed(&told));
+        assert_eq!(frames.next::<Told>().unwrap(), Some(told));
+    }
+}
+
+fn relay(key: u8, at: &str) -> Relay {
+    Relay {
+        key: vec![key; 32],
+        at: at.to_owned(),
+    }
+}
+
+#[test]
+fn a_relay_with_no_address_is_never_dialed_and_a_network_with_none_fetches() {
+    let relays = [relay(1, ""), relay(2, "192.0.2.7:9126"), relay(3, "")];
+    let dialed: Vec<&[u8]> = dialable(&relays)
+        .into_iter()
+        .map(|r| r.key.as_slice())
+        .collect();
+    assert_eq!(dialed, [[2u8; 32].as_slice()]);
+    assert!(!undialable(&relays));
+    assert!(undialable(&[relay(1, "")]));
+    assert!(undialable(&[]));
 }
 
 #[test]
