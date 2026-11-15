@@ -109,6 +109,16 @@ pub fn halo_lanes() -> Genesis {
                 pinned: false,
             },
             Founded {
+                name: "ducktape/state".into(),
+                cap: Class::Member,
+                pinned: false,
+            },
+            Founded {
+                name: "ducktape/halo".into(),
+                cap: Class::Member,
+                pinned: false,
+            },
+            Founded {
                 name: "crosspond/relay".into(),
                 cap: Class::Client,
                 pinned: false,
