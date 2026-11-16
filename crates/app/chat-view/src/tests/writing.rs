@@ -850,7 +850,7 @@ fn hash_offers_the_rooms_and_a_pick_is_a_link_to_one() {
 }
 
 #[test]
-fn a_letter_after_hash_offers_every_listed_room_it_starts_but_archived_and_direct_ones() {
+fn a_letter_after_hash_offers_every_listed_room_it_starts_but_archived_direct_and_program_ones() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let room = |id: &str, name: &str, owner: u64, archived: bool| {
@@ -870,6 +870,13 @@ fn a_letter_after_hash_offers_every_listed_room_it_starts_but_archived_and_direc
                         room("lobby", "Lobby", 9, false),
                         room("attic", "Attic", 7, true),
                         room("dm-7-8", "dm", 7, false),
+                        room("forge:web:3", "pr/web#3 fix", 9, false),
+                        room(
+                            "ducktape-industries-forge-chat:programs:1338",
+                            "pr/programs#1338 telegram",
+                            9,
+                            false,
+                        ),
                     ];
                     let job =
                         |n: u64| room(&format!("j-{n}"), &format!("jobs/j-{n} · job"), 7, false);
@@ -919,6 +926,7 @@ fn a_letter_after_hash_offers_every_listed_room_it_starts_but_archived_and_direc
     assert_eq!(offered("#lob"), ["Lobby"]);
     assert!(offered("#att").is_empty(), "an archived room");
     assert!(offered("#dm").is_empty(), "a direct room");
+    assert!(offered("#pr").is_empty(), "a change's own room");
 }
 
 #[test]

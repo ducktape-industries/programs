@@ -95,12 +95,13 @@ impl Chat {
                     .chars()
                     .filter(|c| !matches!(c, '[' | ']' | '\n' | '\r'))
                     .collect();
+                let made_by_people = ::chat::namespace::program(&info.channel.id).is_none();
                 let room = MentionChoice {
                     token: format!("[#{label}]({link})"),
                     label: name.clone(),
                     hint: None,
                     picture: None,
-                    offered: !info.channel.archived,
+                    offered: made_by_people && !info.channel.archived,
                     sigil: '#',
                     typed: true,
                 };
