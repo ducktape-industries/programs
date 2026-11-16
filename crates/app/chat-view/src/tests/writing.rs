@@ -831,7 +831,7 @@ fn hash_offers_the_rooms_and_a_pick_is_a_link_to_one() {
     let Some(wire::Node::UniformList { count, .. }) = cx.find("draft-general/mentions") else {
         panic!("the rooms are a list: {:?}", cx.texts())
     };
-    assert_eq!(*count, 1, "General");
+    assert_eq!(*count, 2, "the Channels head, then General");
     let token = "[#General](duck://testnet-0a1b2c3d/chat/general)";
     let general = format!("draft-general/mention/{token}");
     let row = cx.interactivity(&general);
@@ -1016,4 +1016,52 @@ fn the_room_composer_floats_at_the_timeline_foot_and_its_last_row_scrolls_up_cle
     cx.simulate_bounds("chat-room-composer", (260., 600.), (840., 160.));
     let rows = cx.style("chat-message-rows");
     assert_eq!(rows.padding.bottom, Some(px(160.).into()));
+}
+
+#[test]
+fn hash_offers_channels_then_jobs_each_under_its_head() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Channels { .. } => Reply::Channels(page(vec![
+                    channel("j-7", "jobs/j-7 · glue", 1),
+                    channel("draft-gift", "draft/gift", 1),
+                    channel("garden", "Garden", 1),
+                    channel("general", "General", 1),
+                ])),
+                Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
+                Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                query => chat_reply(query),
+            })
+        }));
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    cx.simulate_bounds("chat-pane", (260., 0.), (840., 760.));
+    cx.simulate_bounds("draft-general", (276., 640.), (808., 104.));
+    cx.simulate_input("draft-general/editor", "#g");
+    cx.run_until_parked();
+    let offered = view.read(|chat| {
+        let choices = chat.mention_choices();
+        let found = crate::composer::matching_choices(&choices, '#', "g");
+        let rooms = found.into_iter().map(|choice| {
+            let group = choice.group.clone().unwrap_or_default();
+            (group, choice.label.clone())
+        });
+        rooms.collect::<Vec<_>>()
+    });
+    let groups: Vec<&str> = offered.iter().map(|(group, _)| group.as_str()).collect();
+    assert_eq!(
+        groups,
+        ["Channels", "Channels", "Jobs", "Jobs"],
+        "{offered:?}"
+    );
+    let mut jobs: Vec<&str> = offered[2..].iter().map(|(_, room)| room.as_str()).collect();
+    jobs.sort();
+    assert_eq!(jobs, ["draft/gift", "jobs/j-7 · glue"]);
+    assert!(cx.find("draft-general/mention-group/Channels").is_some());
+    assert!(cx.find("draft-general/mention-group/Jobs").is_some());
 }

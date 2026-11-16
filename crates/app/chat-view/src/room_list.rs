@@ -103,7 +103,7 @@ pub(crate) struct FolderLine<'a> {
 // A channel's name in parts: the folder before its first `/` and the name after it, each trimmed,
 // later `/`s the name's own. A name with no `/`, or nothing on one side of the first, is one part,
 // as it is.
-fn segments(name: &str) -> Vec<&str> {
+pub(crate) fn segments(name: &str) -> Vec<&str> {
     match name.split_once('/') {
         Some((folder, rest)) if !folder.trim().is_empty() && !rest.trim().is_empty() => {
             vec![folder.trim(), rest.trim()]

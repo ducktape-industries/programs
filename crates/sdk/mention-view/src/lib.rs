@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use view::{ElementId, TextField, wire};
 
 pub use menu::{
-    Click, Item, MENU_ROWS, Opening, Pick, Place, drawn, height, mention_style, menu, menu_claims,
-    opening, picture, popup,
+    Click, Head, Item, MENU_ROWS, MenuRow, Opening, Pick, Place, drawn, height, mention_style,
+    menu, menu_claims, menu_row_of, menu_rows, opening, picture, popup,
 };
 pub use roster::{mention_token, mentioned};
 
@@ -28,6 +28,8 @@ pub struct MentionChoice {
     pub sigil: char,
     #[serde(default)]
     pub typed: bool,
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 impl MentionChoice {

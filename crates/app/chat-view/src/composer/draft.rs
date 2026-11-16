@@ -472,21 +472,27 @@ impl Draft {
             "code" if picks_lines => "code-block",
             tag => tag,
         };
-        let last = self
-            .menu(choices)
-            .map_or(0, |(matches, _)| matches.len().saturating_sub(1));
+        let (last, rows) = self.menu(choices).map_or((0, Vec::new()), |(matches, _)| {
+            let groups = matches.iter().map(|choice| choice.group.as_deref());
+            (
+                matches.len().saturating_sub(1),
+                mention_view::menu_rows(groups),
+            )
+        });
         let target = ElementId::Name(target.to_owned().into());
         let field = &self.field;
         let len = field.text().len();
         let edits = match tag {
             "menu-next" => {
                 self.menu_index = self.menu_index.saturating_add(1).min(last);
-                self.menu_scroll.reveal(self.menu_index);
+                self.menu_scroll
+                    .reveal(mention_view::menu_row_of(&rows, self.menu_index));
                 Vec::new()
             }
             "menu-previous" => {
                 self.menu_index = self.menu_index.saturating_sub(1);
-                self.menu_scroll.reveal(self.menu_index);
+                self.menu_scroll
+                    .reveal(mention_view::menu_row_of(&rows, self.menu_index));
                 Vec::new()
             }
             "menu-dismiss" => {
@@ -812,6 +818,7 @@ mod tests {
             offered: true,
             sigil: '@',
             typed: false,
+            group: None,
         }]
     }
 
@@ -933,6 +940,7 @@ mod tests {
             offered: false,
             sigil: '@',
             typed: false,
+            group: None,
         }];
         let draft = Draft::from_body("ask <@9> @fo", &forge);
         assert_eq!(draft.field.text(), "ask @forge @fo");
@@ -960,6 +968,7 @@ mod tests {
             offered: true,
             sigil: '@',
             typed: false,
+            group: None,
         });
         let every = ["Ada Lovelace", "Alan", "bo.k", "qa-mention-b"];
         assert_eq!(found(&choices, ""), every);
@@ -987,6 +996,7 @@ mod tests {
             offered: true,
             sigil: '#',
             typed: false,
+            group: None,
         };
         let choices = [roster().remove(0), room.clone()];
         let mut draft = Draft::from_body("hi #ge", &choices);
@@ -1023,6 +1033,7 @@ mod tests {
             offered: true,
             sigil: '#',
             typed: true,
+            group: None,
         };
         let found = |partial| matching_choices(std::slice::from_ref(&room), '#', partial).len();
         assert_eq!(found(""), 0);
@@ -1043,6 +1054,7 @@ mod tests {
             offered: true,
             sigil: '#',
             typed: true,
+            group: None,
         };
         let choices = [roster().remove(0), room.clone()];
         let draft = Draft::from_body("see #jobs/", &choices);
@@ -1064,6 +1076,7 @@ mod tests {
             offered: true,
             sigil: '#',
             typed: true,
+            group: None,
         };
         let choices = [room.clone()];
         assert!(matching_choices(&choices, '#', "").is_empty());

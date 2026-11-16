@@ -23,6 +23,7 @@ impl MentionChoice {
             offered: self.offered,
             sigil: '@',
             typed: false,
+            group: None,
         }
     }
 }

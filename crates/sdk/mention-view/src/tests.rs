@@ -1,6 +1,6 @@
 //! The picker over a field the rig drives: a name being typed opens it, a pick puts the mention in
 //! whole with a space after it, and the menu offers what a name's words start with.
-use crate::{MentionChoice, matching_choices};
+use crate::{MentionChoice, MenuRow, matching_choices, menu_row_of, menu_rows};
 
 fn person(label: &str) -> MentionChoice {
     MentionChoice {
@@ -11,6 +11,7 @@ fn person(label: &str) -> MentionChoice {
         offered: true,
         sigil: '@',
         typed: false,
+        group: None,
     }
 }
 
@@ -59,4 +60,21 @@ fn a_choice_stands_for_its_token_and_a_room_for_its_link_under_any_name() {
     assert!(!room.stands_for("[#general](duck://n/chat/other)"));
     assert_eq!(room.shown(), "#general");
     assert_eq!(person("ada").shown(), "@ada");
+}
+
+#[test]
+fn a_head_opens_each_group_and_a_choice_keeps_its_row() {
+    let rows = menu_rows([Some("Channels"), Some("Channels"), Some("Jobs"), None]);
+    let expected = [
+        MenuRow::Head(0),
+        MenuRow::Choice(0),
+        MenuRow::Choice(1),
+        MenuRow::Head(2),
+        MenuRow::Choice(2),
+        MenuRow::Choice(3),
+    ];
+    assert_eq!(rows, expected);
+    assert_eq!(menu_row_of(&rows, 2), 4);
+    let ungrouped = menu_rows([None, None]);
+    assert_eq!(ungrouped, [MenuRow::Choice(0), MenuRow::Choice(1)]);
 }

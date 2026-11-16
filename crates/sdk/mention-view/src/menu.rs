@@ -181,6 +181,56 @@ impl RenderOnce for Item {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuRow {
+    Head(usize),
+    Choice(usize),
+}
+
+pub fn menu_rows<'a>(groups: impl IntoIterator<Item = Option<&'a str>>) -> Vec<MenuRow> {
+    let mut rows = Vec::new();
+    let mut open = None;
+    for (index, group) in groups.into_iter().enumerate() {
+        if group.is_some() && group != open {
+            rows.push(MenuRow::Head(index));
+        }
+        open = group;
+        rows.push(MenuRow::Choice(index));
+    }
+    rows
+}
+
+pub fn menu_row_of(rows: &[MenuRow], index: usize) -> usize {
+    let row = rows.iter().position(|row| *row == MenuRow::Choice(index));
+    row.unwrap_or(index)
+}
+
+#[derive(IntoElement)]
+pub struct Head {
+    pub id: ElementId,
+    pub label: SharedString,
+}
+
+impl RenderOnce for Head {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.global::<Theme>();
+        div()
+            .id(self.id)
+            .role(Role::Heading)
+            .aria_level(2)
+            .w_full()
+            .flex()
+            .items_center()
+            .min_h(design::size::ROW)
+            .px_2()
+            .bg(theme.background)
+            .text_color(theme.muted)
+            .text_size(design::text::CAPTION)
+            .font_weight(FontWeight::MEDIUM)
+            .child(self.label)
+    }
+}
+
 pub fn menu(
     key: &str,
     opening: Opening,
@@ -191,12 +241,26 @@ pub fn menu(
     theme: &Theme,
 ) -> Deferred {
     let menu_key = key.to_owned();
+    let groups = matches.iter().map(|choice| choice.group.as_deref());
+    let shown: Rc<[MenuRow]> = menu_rows(groups).into();
     let rows = uniform_list(
         ElementId::Name(format!("{key}/mentions").into()),
-        matches.len(),
+        shown.len(),
         move |range, _, _| {
             range
-                .map(|index| {
+                .map(|row| {
+                    let index = match shown[row] {
+                        MenuRow::Head(index) => {
+                            let group = matches[index].group.clone().unwrap_or_default();
+                            let id = format!("{menu_key}/mention-group/{group}");
+                            let head = Head {
+                                id: ElementId::Name(id.into()),
+                                label: group.into(),
+                            };
+                            return head.into_any_element();
+                        }
+                        MenuRow::Choice(index) => index,
+                    };
                     let choice = &matches[index];
                     let on_click = on_pick.clone().map(|pick| {
                         let token = choice.token.clone();
@@ -214,6 +278,7 @@ pub fn menu(
                         selected: index == selected,
                         on_click,
                     }
+                    .into_any_element()
                 })
                 .collect::<Vec<_>>()
         },
