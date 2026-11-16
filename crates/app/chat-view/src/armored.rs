@@ -209,7 +209,8 @@ impl Chat {
         let picked: Vec<u64> = asking.picked.iter().copied().collect();
         let text = asking.text.text();
         let host = cx.host();
-        cx.land(seal(host, picked, me, text), |chat, sealed, cx| {
+        let slot = self.seals.slot.clone();
+        cx.land(seal(host, slot, picked, me, text), |chat, sealed, cx| {
             let Some(asking) = chat.armor.ask.take() else {
                 return;
             };
@@ -254,8 +255,9 @@ impl Chat {
         }
         self.armor.problems.remove(&id);
         let host = cx.host();
+        let slot = self.seals.slot.clone();
         let text = armored.armor.to_owned();
-        cx.land(open(host, text), move |chat, opened, cx| {
+        cx.land(open(host, slot, text), move |chat, opened, cx| {
             chat.armor.busy.remove(&id);
             match opened {
                 Ok(opened) => {
@@ -309,8 +311,14 @@ async fn devices(host: Host, accounts: Vec<u64>) -> Result<BTreeMap<u64, usize>,
     Ok(devices)
 }
 
-async fn seal(host: Host, picked: Vec<u64>, me: u64, text: String) -> Result<String, Error> {
-    let device = crate::sealing::device(&host).await?;
+async fn seal(
+    host: Host,
+    slot: crate::sealing::Slot,
+    picked: Vec<u64>,
+    me: u64,
+    text: String,
+) -> Result<String, Error> {
+    let device = crate::sealing::agreement(&host, &slot).await?;
     let mut accounts = picked.clone();
     accounts.push(me);
     let live = crate::sealing::agreement_keys(&host, &accounts).await?;
@@ -342,8 +350,8 @@ async fn seal(host: Host, picked: Vec<u64>, me: u64, text: String) -> Result<Str
     Ok(body(&picked, &armor::armor(&file)))
 }
 
-async fn open(host: Host, text: String) -> Result<Opened, Error> {
-    let device = crate::sealing::device(&host).await?;
+async fn open(host: Host, slot: crate::sealing::Slot, text: String) -> Result<Opened, Error> {
+    let device = crate::sealing::agreement(&host, &slot).await?;
     let Ok(file) = armor::dearmor(&text) else {
         return Ok(Opened::Unread);
     };

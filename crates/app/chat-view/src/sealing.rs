@@ -16,7 +16,7 @@ use crate::state::Room;
 use crate::words;
 use crate::{Chat, Pane};
 
-pub(crate) const DEVICE_SECRET: &str = "seal/device";
+const DEVICE_SECRET: &str = "seal/device";
 const STATE_KEY: &str = "mls/key";
 const STATE: &str = "mls/state";
 const PAGE: u32 = 200;
@@ -59,7 +59,7 @@ impl Held {
     }
 }
 
-pub(crate) type Slot = Rc<RefCell<Option<Rc<Held>>>>;
+pub(crate) type Slot = Rc<Mutex<Option<Rc<Held>>>>;
 
 #[derive(Debug)]
 pub(crate) struct RoomSeal {
@@ -219,7 +219,15 @@ async fn submit(host: &Host, op: Op) -> Result<Vec<u8>, Error> {
     }
 }
 
-pub(crate) async fn device(host: &Host) -> Result<Device, Error> {
+pub(crate) async fn agreement(host: &Host, slot: &Slot) -> Result<Device, Error> {
+    let made = slot.lock().await;
+    match made.as_ref() {
+        Some(held) => Ok(held.agreement),
+        None => device(host).await,
+    }
+}
+
+async fn device(host: &Host) -> Result<Device, Error> {
     if let Some(secret) = view::store::secret_get::<[u8; 32]>(host, DEVICE_SECRET).await? {
         return Ok(Device::of(secret));
     }
@@ -243,10 +251,6 @@ async fn state_key(host: &Host) -> Result<[u8; 32], Error> {
     Ok(key)
 }
 
-fn cached(slot: &Slot, chain: &[u8], account: u64) -> Option<Rc<Held>> {
-    (slot.borrow().clone()).filter(|held| held.chain == chain && held.account == account)
-}
-
 async fn ready(host: &Host, slot: &Slot, me: u64) -> Result<Rc<Held>, Error> {
     let status = host.ask::<ChainStatus>(()).await?;
     mls::set_time(status.time);
@@ -254,16 +258,18 @@ async fn ready(host: &Host, slot: &Slot, me: u64) -> Result<Rc<Held>, Error> {
         mls::random::seed(random32(host).await?);
     }
     let chain = network_of_chain(&status.chain_id).into_bytes();
-    if let Some(held) = cached(slot, &chain, me) {
+    let mut made = slot.lock().await;
+    let here = (made.clone()).filter(|held| held.chain == chain && held.account == me);
+    if let Some(held) = here {
         return Ok(held);
     }
     let agreement = device(host).await?;
     let key = state_key(host).await?;
     let kept = view::store::get::<Vec<u8>>(host, STATE).await?;
-    if let Some(held) = cached(slot, &chain, me) {
-        return Ok(held);
-    }
     let opened = kept.as_deref().and_then(|kept| mls::kept::open(&key, STATE, kept));
+    if kept.is_some() && opened.is_none() {
+        host.log("sealing: the kept MLS state does not open under this device's key, so this device starts a new member");
+    }
     let member = match &opened {
         Some(bytes) => Member::load(&chain, me, bytes).map_err(refused)?,
         None => Member::new(&chain, me).map_err(refused)?,
@@ -279,7 +285,7 @@ async fn ready(host: &Host, slot: &Slot, me: u64) -> Result<Rc<Held>, Error> {
     if opened.is_none() {
         keep(host, &held)?;
     }
-    *slot.borrow_mut() = Some(held.clone());
+    *made = Some(held.clone());
     Ok(held)
 }
 

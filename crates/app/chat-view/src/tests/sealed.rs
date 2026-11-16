@@ -6,7 +6,7 @@ use crate::mls::{Heard, Member};
 use crate::sealing::Said;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use view::methods::{ChainStatus, KeySign, NodeStatus, Signing, Submitted};
+use view::methods::{ChainStatus, KeySign, NodeStatus, Signing, StoreSecretGet, StoreSecretSet, Submitted};
 use view::rig::Network;
 
 const NET: &[u8] = b"net";
@@ -140,7 +140,7 @@ fn network() -> (Network, u64, u64) {
     (net, me, bo)
 }
 
-fn backed(net: &Network, room: &str) -> (TestAppContext, Entity<Chat>) {
+fn rigged(net: &Network) -> TestAppContext {
     let mut cx = TestAppContext::new();
     quiet_methods(&mut cx);
     net.back(&cx.host());
@@ -170,10 +170,20 @@ fn backed(net: &Network, room: &str) -> (TestAppContext, Entity<Chat>) {
         ids.set(ids.get() + 1);
         Ok(format!("{kind}-{}", ids.get()))
     });
+    cx
+}
+
+fn opened(cx: &mut TestAppContext, net: &Network) -> Entity<Chat> {
     let view = cx.open::<Chat>();
     cx.host().stream::<HostSession>().send(net.session());
     cx.host().stream::<HostVisible>().send(true);
     cx.run_until_parked();
+    view
+}
+
+fn backed(net: &Network, room: &str) -> (TestAppContext, Entity<Chat>) {
+    let mut cx = rigged(net);
+    let view = opened(&mut cx, net);
     let id = room.to_owned();
     cx.update(&view, |chat, _, cx| chat.choose(id, cx));
     cx.run_until_parked();
@@ -406,4 +416,43 @@ fn a_seal_and_its_commit_are_read_once_a_block_holds_them_not_at_their_receipt()
     let posted = block(&net, me, &pool, &mut cx, &view);
     assert!(posted.iter().any(|op| matches!(op, Op::PostMls { .. })), "{posted:?}");
     assert!(theirs.read(&net, &room).concat().contains("sealed once it landed"));
+}
+
+#[test]
+fn two_first_reads_at_once_keep_one_device_key_that_the_next_run_opens() {
+    let (net, _, _) = network();
+    let mut cx = rigged(&net);
+    let secrets: Rc<RefCell<std::collections::BTreeMap<String, Vec<u8>>>> = Rc::default();
+    let set = secrets.clone();
+    cx.host().handle::<StoreSecretSet>(move |(key, value)| {
+        match value {
+            Some(value) => set.borrow_mut().insert(key, value),
+            None => set.borrow_mut().remove(&key),
+        };
+        Ok(())
+    });
+    let drawn = Rc::new(Cell::new(0u8));
+    cx.host().handle::<HostRandom>(move |n| {
+        drawn.set(drawn.get() + 1);
+        Ok(vec![drawn.get(); n as usize])
+    });
+    cx.host().never::<StoreSecretGet>();
+    let first = opened(&mut cx, &net);
+    cx.update(&first, |chat, _, cx| chat.read_device(cx));
+    cx.run_until_parked();
+    let got = secrets.clone();
+    cx.host().handle::<StoreSecretGet>(move |key| Ok(got.borrow().get(&key).cloned()));
+    cx.host().answer_held::<StoreSecretGet>();
+    cx.run_until_parked();
+    cx.update(&first, |chat, _, cx| chat.publish_at_press(cx));
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<KeySign>().len(), 1, "the press published this device's entry");
+
+    let again = opened(&mut cx, &net);
+    let publication = cx.update(&again, |chat, _, _| chat.seals.publication);
+    assert_eq!(
+        publication,
+        crate::sealing::Publication::Live,
+        "the next run opens the MLS state the first kept, under the key it kept"
+    );
 }

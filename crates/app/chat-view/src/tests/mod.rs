@@ -719,8 +719,13 @@ fn edit(cx: &mut TestAppContext, view: &Entity<Chat>, seq: u64) {
 }
 
 fn opened() -> (TestAppContext, Entity<Chat>) {
+    opened_with(|_| {})
+}
+
+fn opened_with(prepare: impl FnOnce(&mut TestAppContext)) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
+    prepare(&mut cx);
     let view = cx.open::<Chat>();
     cx.run_until_parked();
     assert!(

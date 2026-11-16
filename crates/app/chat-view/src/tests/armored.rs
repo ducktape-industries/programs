@@ -56,13 +56,14 @@ fn served(
     keys: Vec<identity::Device>,
     touch: bool,
 ) -> (TestAppContext, Entity<Chat>) {
-    let (mut cx, view) = opened();
+    let (mut cx, view) = opened_with(|cx| {
+        cx.host()
+            .handle::<StoreSecretGet>(|_| Ok(Some(view::methods::encode(&[3u8; 32]))));
+    });
     if touch {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
     }
-    cx.host()
-        .handle::<StoreSecretGet>(|_| Ok(Some(view::methods::encode(&[3u8; 32]))));
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let rest = rooms_alone(move |query| {
         Ok(match query {
