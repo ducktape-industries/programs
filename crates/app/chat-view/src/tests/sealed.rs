@@ -4,9 +4,9 @@
 use super::*;
 use crate::mls::{Heard, Member};
 use crate::sealing::Said;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use view::methods::{ChainStatus, KeySign, NodeStatus, Signing};
+use view::methods::{ChainStatus, KeySign, NodeStatus, Signing, Submitted};
 use view::rig::Network;
 
 const NET: &[u8] = b"net";
@@ -327,4 +327,83 @@ fn a_dm_with_a_person_who_published_no_device_stays_open_and_says_so() {
             .any(|op| matches!(op, Op::SealGroup { .. }))
     );
     assert!(cx.has_text(words::SEAL_PENDING), "{:?}", cx.texts());
+}
+
+type Pool = Rc<RefCell<Vec<Op>>>;
+
+fn pooled(net: &Network) -> Pool {
+    let pool = Pool::default();
+    let held = pool.clone();
+    let until = net.height() + 256;
+    net.handle::<Submit<::chat::Chat>>(move |op| {
+        held.borrow_mut().push(op);
+        Ok(Submitted::Applied {
+            frame: [0; 32],
+            until,
+            output: Vec::new(),
+        })
+    });
+    pool
+}
+
+fn block(net: &Network, me: u64, pool: &Pool, cx: &mut TestAppContext, view: &Entity<Chat>) -> Vec<Op> {
+    let ops: Vec<Op> = pool.borrow_mut().drain(..).collect();
+    for op in &ops {
+        let _ = net.submit(me, chat::PROGRAM, op);
+    }
+    heard(cx, view);
+    ops
+}
+
+fn blocks_until(
+    net: &Network,
+    me: u64,
+    pool: &Pool,
+    cx: &mut TestAppContext,
+    view: &Entity<Chat>,
+    held: impl Fn(&Op) -> bool,
+) -> Vec<Op> {
+    let mut landed = Vec::new();
+    for _ in 0..4 {
+        landed.extend(block(net, me, pool, cx, view));
+        if landed.iter().any(&held) {
+            break;
+        }
+    }
+    landed
+}
+
+#[test]
+fn a_seal_and_its_commit_are_read_once_a_block_holds_them_not_at_their_receipt() {
+    let (net, me, bo) = network();
+    let mut theirs = phone(&net, bo);
+    let room = dm(&net, me, bo);
+    let pool = pooled(&net);
+    let (mut cx, view) = backed(&net, &room);
+    let sealing = blocks_until(&net, me, &pool, &mut cx, &view, |op| {
+        matches!(op, Op::SealGroup { .. })
+    });
+    assert!(
+        !sealing.iter().any(|op| matches!(op, Op::Commit { .. })),
+        "nothing commits before a block holds the seal: {sealing:?}"
+    );
+    let founded = group_of(&net, &room).expect("a block holds the seal");
+    assert_eq!((founded.epoch, founded.behind), (0, true));
+
+    let committing = blocks_until(&net, me, &pool, &mut cx, &view, |op| {
+        matches!(op, Op::Commit { .. })
+    });
+    assert!(
+        committing.iter().any(|op| matches!(op, Op::Commit { .. })),
+        "the seal is committed once a block holds it: {committing:?}"
+    );
+    let group = group_of(&net, &room).expect("the DM sealed");
+    assert_eq!((group.epoch, group.behind), (1, false));
+    assert_eq!(group.leaves.iter().flatten().count(), 2, "{group:?}");
+
+    theirs.join(&net, &room);
+    typed(&mut cx, &room, "sealed once it landed");
+    let posted = block(&net, me, &pool, &mut cx, &view);
+    assert!(posted.iter().any(|op| matches!(op, Op::PostMls { .. })), "{posted:?}");
+    assert!(theirs.read(&net, &room).concat().contains("sealed once it landed"));
 }
