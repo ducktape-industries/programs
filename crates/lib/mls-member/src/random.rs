@@ -8,15 +8,15 @@ thread_local! {
     static RANDOM: RefCell<Option<ChaCha20Rng>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn seeded() -> bool {
+pub fn seeded() -> bool {
     RANDOM.with(|random| random.borrow().is_some())
 }
 
-pub(crate) fn seed(bytes: [u8; 32]) {
+pub fn seed(bytes: [u8; 32]) {
     RANDOM.with(|random| *random.borrow_mut() = Some(ChaCha20Rng::from_seed(bytes)));
 }
 
-pub(crate) fn bytes<const N: usize>() -> Option<[u8; N]> {
+pub fn bytes<const N: usize>() -> Option<[u8; N]> {
     let mut bytes = [0; N];
     fill(&mut bytes).then_some(bytes)
 }

@@ -31,7 +31,7 @@ fn group_of(net: &Network, room: &str) -> Option<chat::Group> {
 }
 
 fn phone(net: &Network, account: u64) -> Phone {
-    let member = Member::new(NET, account).unwrap();
+    let member = Member::new(NET, account, chat::group_id).unwrap();
     let agreement_key = [account as u8; 32];
     let mls_signature_key = member.signature_key();
     let key = net.key_of(account);

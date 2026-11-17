@@ -270,8 +270,8 @@ async fn ready(host: &Host, slot: &Slot, me: u64) -> Result<Rc<Held>, Error> {
         host.log("sealing: the kept MLS state does not open under this device's key, so this device starts a new member");
     }
     let member = match &opened {
-        Some(bytes) => Member::load(&chain, me, bytes).map_err(refused)?,
-        None => Member::new(&chain, me).map_err(refused)?,
+        Some(bytes) => Member::load(&chain, me, chat::group_id, bytes).map_err(refused)?,
+        None => Member::new(&chain, me, chat::group_id).map_err(refused)?,
     };
     let held = Rc::new(Held {
         chain,
@@ -384,27 +384,13 @@ struct Plan {
 }
 
 fn changes(group: &Group, targets: &BTreeMap<u64, Vec<Target>>) -> (Vec<u32>, Vec<Vec<u8>>) {
-    let wanted: Vec<&Target> = targets.values().flatten().collect();
-    let removes = (group.leaves.iter().enumerate())
-        .filter_map(|(index, leaf)| {
-            let leaf = leaf.as_ref()?;
-            let kept = !leaf.rejoining
-                && wanted.iter().any(|target| {
-                target.device == leaf.device && target.mls_signature_key == leaf.mls_signature_key
-            });
-            (!kept).then_some(index as u32)
+    let wanted: Vec<mls_member::Target> = (targets.values().flatten())
+        .map(|target| mls_member::Target {
+            device: target.device.clone(),
+            mls_signature_key: target.mls_signature_key,
         })
         .collect();
-    let leafless: Vec<Vec<u8>> = (wanted.iter())
-        .filter(|target| {
-            !(group.leaves.iter().flatten()).any(|leaf| {
-                let same = leaf.device == target.device;
-                same && leaf.mls_signature_key == target.mls_signature_key && !leaf.rejoining
-            })
-        })
-        .map(|target| target.device.clone())
-        .collect();
-    (removes, leafless)
+    mls_member::changes(group, &wanted)
 }
 
 async fn plan(

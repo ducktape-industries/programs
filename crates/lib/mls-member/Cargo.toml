@@ -1,0 +1,17 @@
+[package]
+name = "mls-member"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+chacha20poly1305.workspace = true
+getrandom.workspace = true
+getrandom02 = { package = "getrandom", version = "0.2", features = ["custom"] }
+mls-groups = { path = "../mls-groups" }
+openmls = { path = "../../vendor/openmls" }
+openmls_basic_credential = "0.6.0"
+openmls_rust_crypto = "0.6.0"
+openmls_traits = "0.6.0"
+rand_chacha.workspace = true
+rand_core.workspace = true

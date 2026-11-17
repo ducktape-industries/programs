@@ -46,16 +46,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 gif = "0.14"
 # sealed DMs: device keys, wraps and bodies (J-389)
 seal = { path = "../../lib/seal" }
-# sealed rooms on MLS (J-997): openmls as vendored, over RustCrypto, its randomness from host.random
-openmls = { path = "../../vendor/openmls" }
-openmls_rust_crypto = "0.6.0"
-openmls_basic_credential = "0.6.0"
-openmls_traits = "0.6.0"
-rand_chacha.workspace = true
-rand_core.workspace = true
-getrandom.workspace = true
-getrandom02 = { package = "getrandom", version = "0.2", features = ["custom"] }
-chacha20poly1305.workspace = true
+# sealed rooms on MLS (J-997): this device's member, on openmls as vendored, its randomness from host.random
+mls-member = { path = "../../lib/mls-member" }
 # armored data: an age file to people's device keys, and its ASCII armor (J-840)
 delivery = { workspace = true }
 # who can edit a room or a message: ownership's answers, in policy-view's words
