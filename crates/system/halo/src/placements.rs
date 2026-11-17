@@ -1,13 +1,13 @@
-//! Nodes and placements: a halo lists itself by its own key and asks an account to own it, that
-//! account's Claim binds it, and only the owner (or the vote) places a program's halo code on it,
-//! one placement a program, each new Place replacing the last, sets its grants and takes it away.
+//! Nodes and placements: a halo lists itself and its Claim binds an owner, who (or the vote) places
+//! one halo code a program on it, a new Place replacing the last, with its grants and the ports a
+//! Listen grant binds (no port of a node held twice), and takes it away.
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state};
 use abi::BlobId;
 use identity_contract::AccountNumber;
 use store::{Item, Map};
 
-use crate::{Capability, Code, MAX_PAGE, Node, Placement, PlacementId};
+use crate::{Capability, Code, MAX_PAGE, Node, Placement, PlacementId, Port, Proto};
 
 pub const NODES: Map<Vec<u8>, Node> = Map::new("n/");
 const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
@@ -15,6 +15,8 @@ const NODE_OF: Map<PlacementId, Vec<u8>> = Map::new("i/");
 const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
 const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/");
 const CODES: Map<String, Code> = Map::new("c/");
+const LISTENING: Map<PlacementId, Vec<Port>> = Map::new("l/");
+const LISTENED: Map<(Vec<u8>, u8, u16), PlacementId> = Map::new("w/");
 
 pub(crate) fn seed(ctx: &ExecCtx, codes: Vec<(String, Code)>) -> Result<(), Error> {
     for (program, code) in codes {
@@ -118,6 +120,7 @@ pub(crate) fn place(
     code: BlobId,
     mut grants: Vec<Capability>,
     folder: Option<String>,
+    mut listen: Vec<Port>,
 ) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     let listed = listed_node(ctx, &node)?;
@@ -140,10 +143,28 @@ pub(crate) fn place(
     }
     grants.sort();
     grants.dedup();
+    listen.sort();
+    listen.dedup();
+    let ungranted = !listen.is_empty() && !grants.contains(&Capability::Listen);
+    if ungranted {
+        return Err(invalid(
+            "a placement binds ports only where it grants listen",
+        ));
+    }
     let slot = (node.clone(), program.clone());
     if let Some(replaced) = PLACED_AS.get(ctx, &slot)? {
         PLACED.remove(ctx, &(node.clone(), replaced));
         NODE_OF.remove(ctx, &replaced);
+        release_ports(ctx, &node, replaced)?;
+    }
+    for port in &listen {
+        if let Some(holder) = LISTENED.get(ctx, &listened(&node, port))? {
+            return Err(wrong_state(format!(
+                "placement {holder} binds {} port {} on this node",
+                proto_name(port.proto),
+                port.port
+            )));
+        }
     }
     let id = NEXT_PLACEMENT.get(ctx)?.unwrap_or(0);
     let placement = Placement {
@@ -156,11 +177,52 @@ pub(crate) fn place(
         by,
         since: ctx.env().height,
     };
+    hold_ports(ctx, &placement.node, id, listen);
     PLACED.put(ctx, &(placement.node.clone(), id), &placement);
     NODE_OF.put(ctx, &id, &placement.node);
     PLACED_AS.put(ctx, &slot, &id);
     NEXT_PLACEMENT.put(ctx, &(id + 1));
     Ok(())
+}
+
+fn listened(node: &[u8], port: &Port) -> (Vec<u8>, u8, u16) {
+    let proto = match port.proto {
+        Proto::Tcp => 0,
+        Proto::Udp => 1,
+    };
+    (node.to_vec(), proto, port.port)
+}
+
+fn proto_name(proto: Proto) -> &'static str {
+    match proto {
+        Proto::Tcp => "tcp",
+        Proto::Udp => "udp",
+    }
+}
+
+fn hold_ports(ctx: &ExecCtx, node: &[u8], id: PlacementId, listen: Vec<Port>) {
+    if listen.is_empty() {
+        return;
+    }
+    for port in &listen {
+        LISTENED.put(ctx, &listened(node, port), &id);
+    }
+    LISTENING.put(ctx, &id, &listen);
+}
+
+fn release_ports(ctx: &ExecCtx, node: &[u8], id: PlacementId) -> Result<(), Error> {
+    let Some(ports) = LISTENING.get(ctx, &id)? else {
+        return Ok(());
+    };
+    for port in &ports {
+        LISTENED.remove(ctx, &listened(node, port));
+    }
+    LISTENING.remove(ctx, &id);
+    Ok(())
+}
+
+pub(crate) fn listening(ctx: &QueryCtx, id: PlacementId) -> Result<Vec<Port>, Error> {
+    Ok(LISTENING.get(ctx, &id)?.unwrap_or_default())
 }
 
 pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {
@@ -178,6 +240,7 @@ pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {
             "placement {id} is taken away by its node's owner, the node itself or the validators' vote"
         )));
     }
+    release_ports(ctx, &placement.node, id)?;
     PLACED_AS.remove(ctx, &(placement.node.clone(), placement.program));
     PLACED.remove(ctx, &(placement.node, id));
     NODE_OF.remove(ctx, &id);

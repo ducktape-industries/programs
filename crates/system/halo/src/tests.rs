@@ -6,7 +6,7 @@ use valset::{Member, Motion, Valset, Voted};
 
 use crate::{
     Capability, Class, Code, Founded, Genesis, Halo, Lane, LaneId, MAX_NAME, Node, Op, PROGRAM,
-    Placement, PlacementId, Query, Reply,
+    Placement, PlacementId, Port, Proto, Query, Reply,
 };
 
 const VALIDATORS: [u8; 2] = [1, 2];
@@ -415,8 +415,79 @@ fn place_as(chain: &MockChain, node: u8, by: u8, program: &str) -> Result<(), Er
         code: abi::BlobId::Sha256([9; 32]),
         grants: vec![Capability::Submit, Capability::Process, Capability::Submit],
         folder: None,
+        listen: vec![],
     };
     chain.submit(as_key(by), PROGRAM, &op).map(drop)
+}
+
+fn tcp(port: u16) -> Port {
+    Port {
+        port,
+        proto: Proto::Tcp,
+    }
+}
+
+fn udp(port: u16) -> Port {
+    Port {
+        port,
+        proto: Proto::Udp,
+    }
+}
+
+fn place_listening(
+    chain: &MockChain,
+    node: u8,
+    program: &str,
+    grants: Vec<Capability>,
+    listen: Vec<Port>,
+) -> Result<(), Error> {
+    let op = Op::Place {
+        node: key(node),
+        program: program.into(),
+        code: abi::BlobId::Sha256([9; 32]),
+        grants,
+        folder: None,
+        listen,
+    };
+    chain.submit(as_key(30), PROGRAM, &op).map(drop)
+}
+
+fn listening(chain: &MockChain, id: PlacementId) -> Vec<Port> {
+    match chain.query(PROGRAM, &Query::Listening { id }).unwrap() {
+        Reply::Listening(ports) => ports,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_port_binds_only_under_listen_and_once_a_node_until_its_placement_goes() {
+    let chain = placed_chain();
+    registered(&chain, 20);
+    registered(&chain, 21);
+    let listen = || vec![Capability::Process, Capability::Listen];
+    let unlistened = place_listening(&chain, 20, "egress", vec![], vec![tcp(443)]).unwrap_err();
+    assert_eq!(unlistened.code, code::INVALID_INPUT);
+    place_listening(
+        &chain,
+        20,
+        "egress",
+        listen(),
+        vec![udp(443), tcp(443), tcp(443)],
+    )
+    .unwrap();
+    assert_eq!(listening(&chain, 0), [tcp(443), udp(443)]);
+    let taken = place_listening(&chain, 20, "model", listen(), vec![tcp(443)]).unwrap_err();
+    assert_eq!(taken.code, code::WRONG_STATE);
+    place_listening(&chain, 21, "model", listen(), vec![tcp(443)]).unwrap();
+    place_listening(&chain, 20, "egress", listen(), vec![tcp(443), tcp(8443)]).unwrap();
+    assert_eq!(listening(&chain, 0), []);
+    assert_eq!(listening(&chain, 2), [tcp(443), tcp(8443)]);
+    place_listening(&chain, 20, "model", listen(), vec![udp(443)]).unwrap();
+    chain
+        .submit(as_key(30), PROGRAM, &Op::Unplace { id: 2 })
+        .unwrap();
+    assert_eq!(listening(&chain, 2), []);
+    place_listening(&chain, 20, "compute", listen(), vec![tcp(443)]).unwrap();
 }
 
 fn placements_on(
@@ -633,6 +704,7 @@ fn only_a_nodes_owner_or_the_vote_places_on_it() {
         code: abi::BlobId::Sha256([9; 32]),
         grants: vec![],
         folder: Some("/srv/compute".into()),
+        listen: vec![],
     };
     enacted(&chain, &voted).unwrap();
     asking(&chain, 20, STRANGER);

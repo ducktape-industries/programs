@@ -91,6 +91,11 @@
               6,
               "Shell",
               "Capability__Shell"
+            ],
+            [
+              7,
+              "Listen",
+              "Capability__Listen"
             ]
           ]
         }
@@ -106,6 +111,14 @@
     ],
     [
       "Capability__Lane",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Listen",
       {
         "struct": {
           "fields": "empty"
@@ -469,6 +482,10 @@
               [
                 "folder",
                 "Option<String>"
+              ],
+              [
+                "listen",
+                "Vec<Port>"
               ]
             ]
           }
@@ -732,6 +749,61 @@
       }
     ],
     [
+      "Port",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "port",
+                "u16"
+              ],
+              [
+                "proto",
+                "Proto"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Proto",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Tcp",
+              "Proto__Tcp"
+            ],
+            [
+              1,
+              "Udp",
+              "Proto__Udp"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Proto__Tcp",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Proto__Udp",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -776,6 +848,11 @@
               7,
               "Code",
               "Query__Code"
+            ],
+            [
+              8,
+              "Listening",
+              "Query__Listening"
             ]
           ]
         }
@@ -816,6 +893,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Listening",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -954,6 +1046,11 @@
               6,
               "Code",
               "Reply__Code"
+            ],
+            [
+              7,
+              "Listening",
+              "Reply__Listening"
             ]
           ]
         }
@@ -990,6 +1087,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Lane>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Listening",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Port>"
             ]
           }
         }
@@ -1141,6 +1250,19 @@
       }
     ],
     [
+      "Vec<Port>",
+      {
+        "sequence": {
+          "elements": "Port",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u8>",
       {
         "sequence": {
@@ -1183,6 +1305,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u16",
+      {
+        "primitive": 2
       }
     ],
     [

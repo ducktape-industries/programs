@@ -184,6 +184,7 @@ fn bo_relay_served(chain: &MockChain) {
         code: BlobId::Sha256([9; 32]),
         grants: Vec::new(),
         folder: None,
+        listen: Vec::new(),
     };
     chain.submit(signed(BO), halo::PROGRAM, &place).unwrap();
     let account = model::Op::Add {

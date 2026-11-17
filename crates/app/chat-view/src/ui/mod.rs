@@ -9,6 +9,7 @@ pub(crate) mod bursts;
 pub(crate) mod channel_meta;
 pub mod dialogs;
 pub(crate) mod emoji_add;
+pub(crate) mod exit;
 pub(crate) mod filters;
 pub(crate) mod find;
 pub(crate) mod folded;
@@ -277,8 +278,21 @@ fn connected(
             cx,
             |chat, dx| chat.layout.drag_sidebar(dx),
         ))
-        .child(match (chat.inbox_open, &chat.inbox) {
-            (true, Some(inbox)) => div()
+        .child(match (&chat.exit, chat.inbox_open, &chat.inbox) {
+            (Some(page), _, _) => {
+                let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+                    chat.close_exit();
+                    cx.notify();
+                });
+                div()
+                    .id("chat-exit-pane")
+                    .flex_1()
+                    .min_w(px(0.))
+                    .h_full()
+                    .child(exit::page(chat, page, 1, close, cx, theme, ladder))
+                    .into_any_element()
+            }
+            (None, true, Some(inbox)) => div()
                 .id("chat-inbox")
                 .flex_1()
                 .min_w(px(0.))

@@ -226,6 +226,7 @@ fn place(chain: &MockChain, node: [u8; 32], code: BlobId, grants: Vec<crate::Cap
         code,
         grants,
         folder: None,
+        listen: Vec::new(),
     };
     chain
         .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &place)

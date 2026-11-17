@@ -97,6 +97,8 @@ pub struct Chat {
     pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,
     #[serde(default)]
     pub(crate) inbox_open: bool,
+    #[serde(skip)]
+    pub(crate) exit: Option<crate::exit::ExitPage>,
     #[serde(default)]
     pub(crate) inbox_side: Option<f32>,
     pub(crate) drafts: BTreeMap<String, Draft>,
@@ -308,6 +310,7 @@ pub enum Page {
     Room,
     Thread,
     Details,
+    Exit,
 }
 
 impl Chat {
@@ -332,6 +335,9 @@ impl Chat {
         }
         if self.inbox_open {
             pages.push(Page::Inbox);
+        }
+        if self.exit.is_some() {
+            pages.push(Page::Exit);
         }
         if let Some(room) = &self.room {
             pages.push(Page::Room);
@@ -415,6 +421,7 @@ impl Chat {
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
             Page::Inbox => self.inbox_open = false,
+            Page::Exit => self.close_exit(),
             // a dialog above: closed first
             Page::New | Page::NewMessage | Page::Browse | Page::Rooms => {}
         }

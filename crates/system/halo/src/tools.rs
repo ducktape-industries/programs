@@ -84,13 +84,14 @@ impl Described for Ops {
             ),
             op(
                 "Place",
-                "Place a program's halo code (a blob of kind program) on a listed node, with the capabilities it may use there and, optionally, the folder on that computer its process and workdir act in (a scratch folder of its own if none). Only the node's owner or the validators' vote places.",
+                "Place a program's halo code (a blob of kind program) on a listed node, with the capabilities it may use there, optionally the folder on that computer its process and workdir act in (a scratch folder of its own if none), and, where it grants listen, the ports its residents bind (each tcp or udp, none held by another placement on that node). Only the node's owner or the validators' vote places.",
                 Op::Place {
                     node: node_key(),
                     program: "compute".into(),
                     code: abi::BlobId::Sha256([0; 32]),
                     grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
                     folder: Some("/home/me/work".into()),
+                    listen: vec![],
                 },
             ),
             op(
@@ -175,6 +176,11 @@ impl Described for Queries {
                 Query::Code {
                     program: "compute".into(),
                 },
+            ),
+            query(
+                "Listening",
+                "The ports a placement binds, as its Place granted them; none where it grants no listen.",
+                Query::Listening { id: 0 },
             ),
         ]
     }

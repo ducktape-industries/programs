@@ -97,6 +97,7 @@ fn world() -> World {
         code: abi::BlobId::Sha256([9; 32]),
         grants: Vec::new(),
         folder: None,
+        listen: Vec::new(),
     };
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)

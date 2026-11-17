@@ -9,7 +9,7 @@ mod tools;
 
 pub use abi::role::halo::{
     Capability, Class, Code, Founded, Genesis, Lane, LaneId, MAX_NAME, MAX_PAGE, Node, Op,
-    Placement, PlacementId, Query, Reply,
+    Placement, PlacementId, Port, Proto, Query, Reply,
 };
 pub use placements::NODES;
 pub use program::Halo;

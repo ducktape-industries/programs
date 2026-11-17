@@ -384,6 +384,7 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         code: BlobId::Sha256([9; 32]),
         grants: Vec::new(),
         folder: None,
+        listen: Vec::new(),
     };
     net.apply(&public(ADA), halo::PROGRAM, &place).await;
     let provider = format!("{SERVICE}.{ada}");

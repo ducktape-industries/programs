@@ -104,6 +104,13 @@ fn screen(
         (Page::Browse, _) => browse::screen(chat, back, cx, theme, ladder),
         (Page::NewMessage, _) => dm_pick::screen(chat, back, cx, theme, ladder),
         (Page::Search, _) => search::screen(chat, back, cx, theme, ladder),
+        (Page::Exit, _) => match &chat.exit {
+            Some(exit) => {
+                let depth = chat.pages().depth();
+                crate::ui::exit::page(chat, exit, depth, back, cx, theme, ladder)
+            }
+            None => rooms::screen(chat, cx, theme, ladder),
+        },
         (Page::Inbox, _) => match &chat.inbox {
             Some(inbox) => inbox.clone().into_any_element(),
             None => rooms::screen(chat, cx, theme, ladder),

@@ -157,6 +157,7 @@ fn chain() -> MockChain {
         code: abi::BlobId::Sha256([9; 32]),
         grants: Vec::new(),
         folder: None,
+        listen: Vec::new(),
     };
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)
@@ -444,6 +445,7 @@ fn placed_other(chain: &MockChain) {
         code: abi::BlobId::Sha256([9; 32]),
         grants: Vec::new(),
         folder: None,
+        listen: Vec::new(),
     };
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)

@@ -916,6 +916,7 @@ fn workspaced(mut world: World) -> World {
         code: BlobId::Sha256([9; 32]),
         grants: Vec::new(),
         folder: None,
+        listen: Vec::new(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
     let allow = workspace::Op::Allow {
@@ -1051,6 +1052,7 @@ fn computed(mut world: World) -> World {
         code: BlobId::Sha256([9; 32]),
         grants: Vec::new(),
         folder: None,
+        listen: Vec::new(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
     let offer = compute::Offer {

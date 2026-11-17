@@ -456,6 +456,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
         code: BlobId::Sha256([9; 32]),
         grants: Vec::new(),
         folder: None,
+        listen: Vec::new(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
     holds_account(&chain, SERVICE, ACCOUNT, false);

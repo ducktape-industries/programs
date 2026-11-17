@@ -102,6 +102,7 @@ fn chain() -> MockChain {
             code: abi::BlobId::Sha256([9; 32]),
             grants: Vec::new(),
             folder: None,
+            listen: Vec::new(),
         };
         chain
             .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &place)

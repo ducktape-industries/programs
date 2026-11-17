@@ -1,0 +1,10 @@
+[package]
+name = "exit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+seal = { path = "../seal" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+x25519-dalek = { workspace = true }

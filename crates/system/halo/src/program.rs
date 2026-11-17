@@ -4,8 +4,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx, decoded};
 
 use crate::placements::{
-    claim, code, leave, node, nodes, nodes_of, place, placement, placements, register, set_code,
-    unplace,
+    claim, code, leave, listening, node, nodes, nodes_of, place, placement, placements, register,
+    set_code, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -48,7 +48,8 @@ impl Program for Halo {
                 code,
                 grants,
                 folder,
-            } => place(ctx, node, program, code, grants, folder),
+                listen,
+            } => place(ctx, node, program, code, grants, folder, listen),
             Op::Unplace { id } => unplace(ctx, id),
             Op::Code { program, code } => set_code(ctx, program, code),
             Op::Claim { node } => claim(ctx, node),
@@ -90,6 +91,7 @@ impl Program for Halo {
                 }
             }
             Query::Code { program } => Reply::Code(code(ctx, &program)?),
+            Query::Listening { id } => Reply::Listening(listening(ctx, id)?),
         })
     }
 }
