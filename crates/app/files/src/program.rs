@@ -39,18 +39,50 @@ impl Program for Files {
                 base,
                 message,
                 changes,
-            } => commit(ctx, writer, base, message, changes),
+            } => {
+                crate::sealed::plain(ctx, &changes)?;
+                commit(ctx, writer, base, message, changes)
+            }
             Op::Pin { name, snapshot } => pin(ctx, writer, name, snapshot),
             Op::Unpin { name } => unpin(ctx, name),
             Op::Watch { .. } => Ok(()),
             Op::Guard { path } => crate::guards::guard(ctx, path),
-            Op::Unguard { path } => crate::guards::unguard(ctx, path),
+            Op::Unguard { path } => {
+                crate::sealed::unguarded(ctx, &path)?;
+                crate::guards::unguard(ctx, path)
+            }
             Op::AdoptOwners { kind, after, limit } => {
                 crate::adopt::adopt_owners(ctx, &kind, after, limit)
             }
             Op::Vacate { paths } => crate::guards::vacate(ctx, paths),
             Op::HoldHead { .. } => Ok(()),
             Op::Migrate { .. } => Ok(()),
+            Op::SealFolder {
+                path,
+                read,
+                recover,
+                audit,
+                layout,
+            } => crate::sealed::seal_folder(ctx, path, read, recover, audit, layout),
+            Op::PublishKeyPackages {
+                key_packages,
+                last_resort,
+            } => crate::sealed::publish_key_packages(ctx, key_packages, last_resort),
+            Op::CommitFolder {
+                path,
+                commit,
+                welcome,
+                chain,
+            } => crate::sealed::commit_folder(ctx, path, commit, welcome, chain),
+            Op::Sweep { limit } => crate::sealed::sweep(ctx, limit),
+            Op::Rejoin { path } => crate::sealed::rejoin(ctx, path),
+            Op::SealedCommit {
+                folder,
+                epoch,
+                base,
+                message,
+                changes,
+            } => crate::sealed::sealed_commit(ctx, writer, folder, epoch, base, message, changes),
         }
     }
 
@@ -151,6 +183,26 @@ impl Program for Files {
                     queries::grep_files(ctx, &patterns, fold, &prefix, at.as_ref(), count, &page)?;
                 Ok(Reply::Matched { snapshot, files })
             }
+            Query::Sealed { path } => Ok(Reply::Sealed(crate::sealed::state(ctx, &path)?)),
+            Query::FolderCommits { path, from, limit } => {
+                let folder = crate::sealed::folder_of(&path)?;
+                let commits = crate::sealed::commits(ctx, &folder, from, limit)?;
+                Ok(Reply::Commits(commits))
+            }
+            Query::FolderWelcome { path, epoch } => {
+                let folder = crate::sealed::folder_of(&path)?;
+                Ok(Reply::Welcome(crate::sealed::welcome(ctx, &folder, epoch)?))
+            }
+            Query::KeyPackages { devices } => Ok(Reply::KeyPackages(
+                crate::sealed::key_packages(ctx, &devices)?,
+            )),
+            Query::Swept => {
+                let (swept, head) = crate::sealed::swept_to(ctx)?;
+                Ok(Reply::Swept { swept, head })
+            }
+            Query::Chain { path, from, limit } => Ok(Reply::Chain(crate::sealed::chain(
+                ctx, &path, from, limit,
+            )?)),
         }
     }
 }

@@ -21,6 +21,10 @@ pub const DIFFS: Map<u64, Vec<DiffEntry>> = Map::new("diff/");
 pub const RECORDED_FROM: Item<u64> = Item::new("recorded_from");
 // each program told of every commit, and the prefix it hears them under
 pub const WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("watchers/");
+// each sealed folder (sealed.rs), and the key of each epoch before sealed under the next one's
+pub const SEALED: Map<String, crate::SealedFolder> = Map::new("sealed/");
+pub const CHAIN: Map<(String, u64), Vec<u8>> = Map::new("sealed-chain/");
+pub use mls_groups::{COMMITS, GROUPS, KEY_PACKAGES, WELCOMES};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct PathGuard {

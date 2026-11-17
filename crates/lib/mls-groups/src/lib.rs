@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use store::{Item, Map, Set};
 
+#[cfg(feature = "testing")]
+pub mod testing;
+
 pub type DevicePackage = (Vec<u8>, [u8; 32], u8, [u8; 32]);
 pub type Offered = Vec<(Vec<u8>, Option<Vec<u8>>)>;
 
@@ -185,6 +188,21 @@ pub fn holds_leaf(ctx: &QueryCtx, device: &[u8], key: &str) -> bool {
     DEVICE_GROUPS.has(ctx, &(device.to_vec(), key.to_owned()))
 }
 
+pub fn member(ctx: &ExecCtx, key: &str, group: &Group) -> Result<Leaf, Error> {
+    let device = ctx.env().signer()?;
+    let account = ctx.sender()?.account();
+    let leaf = group
+        .leaves
+        .iter()
+        .flatten()
+        .find(|leaf| leaf.device == device && Some(leaf.account) == account);
+    leaf.cloned().ok_or_else(|| {
+        unauthorized(format!(
+            "this frame's key holds no leaf of {key}'s group for its sender: act from a device a commit added for your account"
+        ))
+    })
+}
+
 pub fn mark_behind(ctx: &ExecCtx, key: &str) -> Result<(), Error> {
     let id = key.to_owned();
     let Some(mut group) = GROUPS.get(ctx, &id)? else {
@@ -323,11 +341,7 @@ pub fn found(
             "account {sealer} does not read {key}"
         )));
     }
-    let seated: Vec<AccountNumber> = readers
-        .iter()
-        .copied()
-        .filter(|account| *account != sealer)
-        .collect();
+    let others = readers.iter().any(|account| *account != sealer);
     let group = Group {
         group_id,
         epoch: 0,
@@ -338,8 +352,8 @@ pub fn found(
             added: 0,
             rejoining: false,
         })],
-        behind: !seated.is_empty(),
-        seated,
+        behind: others,
+        seated: Vec::new(),
     };
     GROUPS.put(ctx, &id, &group);
     DEVICE_GROUPS.insert(ctx, &(device, id));
@@ -494,6 +508,17 @@ pub fn commit(
         .filter_map(|leaf| group.leaves.get(*leaf as usize).cloned().flatten())
         .map(|leaf| leaf.device)
         .collect();
+    let held: BTreeSet<AccountNumber> = group
+        .leaves
+        .iter()
+        .flatten()
+        .map(|leaf| leaf.account)
+        .collect();
+    let leafless: Vec<AccountNumber> = readers
+        .iter()
+        .copied()
+        .filter(|account| !held.contains(account))
+        .collect();
     mls_check::place(&mut group.leaves, &read.removes, added)
         .map_err(|refused| invalid(format!("the commit's leaves do not place: {refused}")))?;
     if let Some(Some(leaf)) = group.leaves.get_mut(read.committer as usize) {
@@ -512,7 +537,7 @@ pub fn commit(
             )));
         }
     }
-    for account in &group.seated {
+    for account in &leafless {
         for held in devices_of(ctx, *account)? {
             let joinable = match entry(ctx, &held)? {
                 Some((_, key)) => has_key_packages(ctx, &held, &key)?,
@@ -521,7 +546,7 @@ pub fn commit(
             let left_out = joinable && !taken.contains(&held);
             if left_out {
                 return Err(wrong_state(format!(
-                    "account {account} was seated since the last commit: add its device {}",
+                    "account {account} reads {key} and holds no leaf: add its device {}",
                     abi::hex(&held)
                 )));
             }

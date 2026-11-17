@@ -128,14 +128,26 @@ pub(crate) fn carried(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<()
             .flat_map(|change| change.paths())
             .map(str::to_owned)
             .collect(),
-        files::Op::Guard { path } | files::Op::Unguard { path } => vec![path.clone()],
+        files::Op::SealedCommit {
+            folder, changes, ..
+        } => std::iter::once(folder.as_str())
+            .chain(changes.iter().flat_map(|change| change.paths()))
+            .map(str::to_owned)
+            .collect(),
+        files::Op::Guard { path }
+        | files::Op::Unguard { path }
+        | files::Op::SealFolder { path, .. }
+        | files::Op::CommitFolder { path, .. }
+        | files::Op::Rejoin { path } => vec![path.clone()],
         files::Op::Vacate { paths } => paths.clone(),
         files::Op::Pin { .. }
         | files::Op::Unpin { .. }
         | files::Op::Watch { .. }
         | files::Op::AdoptOwners { .. }
         | files::Op::HoldHead { .. }
-        | files::Op::Migrate { .. } => Vec::new(),
+        | files::Op::Migrate { .. }
+        | files::Op::PublishKeyPackages { .. }
+        | files::Op::Sweep { .. } => Vec::new(),
     };
     match paths.iter().find(|path| beneath(&root, path)) {
         Some(path) => Err(unauthorized(format!(

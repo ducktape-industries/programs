@@ -2,7 +2,7 @@
 //! what an agent edits rather than build one from the schema.
 use std::collections::BTreeMap;
 
-use crate::{BlobId, Change, Content, Fold, Op, PageRequest, Query};
+use crate::{BlobId, Change, Content, Fold, Layout, Op, PageRequest, Query};
 
 fn id() -> BlobId {
     BlobId::Sha256([0; 32])
@@ -212,5 +212,106 @@ pub(crate) fn link_preview() -> Query {
     Query::LinkPreview {
         path: vec!["shared".into(), "design".into(), "chat.html".into()],
         lines: 3,
+    }
+}
+
+const FOLDER: &str = "/home/ada/company";
+const NAME_ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+pub(crate) fn seal_folder() -> Op {
+    Op::SealFolder {
+        path: FOLDER.into(),
+        read: 7,
+        recover: 8,
+        audit: 9,
+        layout: Layout::Company,
+    }
+}
+
+pub(crate) fn publish_key_packages() -> Op {
+    Op::PublishKeyPackages {
+        key_packages: vec![vec![0; 4]],
+        last_resort: None,
+    }
+}
+
+pub(crate) fn commit_folder() -> Op {
+    Op::CommitFolder {
+        path: FOLDER.into(),
+        commit: vec![0; 4],
+        welcome: Some(vec![0; 4]),
+        chain: vec![0; 4],
+    }
+}
+
+pub(crate) fn sweep() -> Op {
+    Op::Sweep { limit: 20 }
+}
+
+pub(crate) fn rejoin() -> Op {
+    Op::Rejoin {
+        path: FOLDER.into(),
+    }
+}
+
+pub(crate) fn sealed_commit() -> Op {
+    let meta = BTreeMap::from([
+        (crate::sealed::EPOCH.to_owned(), "3".to_owned()),
+        (crate::sealed::WRAP.to_owned(), "00".to_owned()),
+    ]);
+    let put = Change::Put {
+        path: format!("{FOLDER}/{NAME_ID}"),
+        exec: false,
+        meta,
+        content: Content::Chunks {
+            size: 5,
+            chunks: vec![id()],
+        },
+    };
+    Op::SealedCommit {
+        folder: FOLDER.into(),
+        epoch: 3,
+        base: None,
+        message: "sealed".into(),
+        changes: vec![put],
+    }
+}
+
+pub(crate) fn sealed() -> Query {
+    Query::Sealed {
+        path: FOLDER.into(),
+    }
+}
+
+pub(crate) fn folder_commits() -> Query {
+    Query::FolderCommits {
+        path: FOLDER.into(),
+        from: 0,
+        limit: 20,
+    }
+}
+
+pub(crate) fn folder_welcome() -> Query {
+    Query::FolderWelcome {
+        path: FOLDER.into(),
+        epoch: 0,
+    }
+}
+
+pub(crate) fn key_packages() -> Query {
+    Query::KeyPackages {
+        devices: vec![vec![0; 32]],
+    }
+}
+
+pub(crate) fn swept() -> Query {
+    Query::Swept
+}
+
+pub(crate) fn chain() -> Query {
+    Query::Chain {
+        path: FOLDER.into(),
+        from: 1,
+        limit: 20,
     }
 }

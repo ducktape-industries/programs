@@ -205,6 +205,10 @@ pub(crate) fn seal_group(ctx: &ExecCtx, sender: &Principal, channel_id: &str) ->
     rules::writable(ctx, &room, sender)?;
     let group_id = crate::group_id(&ctx.env().chain_id, &room.id);
     let accounts = mls_groups::found(ctx, &room.id, group_id, || people(ctx, &room))?;
+    let sealer = ctx.sender_account()?;
+    for account in accounts.iter().filter(|account| **account != sealer) {
+        mls_groups::seat(ctx, &room.id, *account)?;
+    }
     if dm_peers(&room.id).is_none() {
         for account in accounts {
             SEALED_READERS.insert(ctx, &(account, room.id.clone()));

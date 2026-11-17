@@ -14,6 +14,7 @@ mod guards;
 mod lines;
 mod lists;
 mod previews;
+mod sealed;
 mod tags;
 mod watchers;
 

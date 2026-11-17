@@ -16,7 +16,7 @@ pub fn pin_key(name: &str) -> String {
 
 pub(crate) fn needs(op: &Op) -> Vec<Need> {
     match op {
-        Op::Commit { changes, .. } => commit_needs(changes),
+        Op::Commit { changes, .. } | Op::SealedCommit { changes, .. } => commit_needs(changes),
         Op::Unpin { name } => vec![Need::delete(pin_key(name))],
         Op::Pin { .. }
         | Op::Watch { .. }
@@ -25,7 +25,12 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::AdoptOwners { .. }
         | Op::Vacate { .. }
         | Op::HoldHead { .. }
-        | Op::Migrate { .. } => Vec::new(),
+        | Op::Migrate { .. }
+        | Op::SealFolder { .. }
+        | Op::PublishKeyPackages { .. }
+        | Op::CommitFolder { .. }
+        | Op::Sweep { .. }
+        | Op::Rejoin { .. } => Vec::new(),
     }
 }
 

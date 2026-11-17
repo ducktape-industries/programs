@@ -16,6 +16,7 @@ pub mod paths;
 mod previews;
 mod program;
 mod queries;
+mod sealed;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -85,6 +86,61 @@ pub enum Op {
         first: Option<::program::ProgramId>,
         last: Option<::program::ProgramId>,
     },
+    #[tool_op(description = "Seal an empty folder that keeps a guard of its own, for good: its readers are the people of its read and recover policies (ownership policies: their owner and listed accounts, a group's members; none may let anyone in or name a program), who keep its files' keys in an MLS group. The device whose key signs this frame, a reader's with a live files entry in identity, becomes leaf 0 at epoch 0; the other readers count as seated, so the folder takes no write until a CommitFolder adds their devices. The folder's write policy decides who seals it, as it decides who writes it; audit names who reads the fetch records. No sealed folder may be above or below it.", example = examples::seal_folder)]
+    SealFolder {
+        path: String,
+        read: u64,
+        recover: u64,
+        audit: u64,
+        layout: Layout,
+    },
+    #[tool_op(description = "Publish one-time MLS KeyPackages, and optionally a last-resort one that replaces the device's last, for the device whose key signs this frame: a person's key holding a live files entry in identity. Each is an RFC 9420 KeyPackage of cipher suite 1 whose leaf signature key is that entry's MLS key and whose basic credential is mls_groups::credential(chain id, account). An add takes a one-time one up; it takes the last-resort one only once none is left.", example = examples::publish_key_packages)]
+    PublishKeyPackages {
+        key_packages: Vec<Vec<u8>>,
+        last_resort: Option<Vec<u8>>,
+    },
+    #[tool_op(description = "Move a sealed folder's group to its next epoch: commit is an RFC 9420 PublicMessage commit at the current epoch from the leaf of the device whose key signs this frame, adds and removes by value only; each add a KeyPackage a reader's device published here, used up. After it every leaf is a reader's live device, and every device with KeyPackages of a reader that held no leaf before it is a leaf. welcome is the Welcome for the devices it adds; chain is the key of the epoch it leaves, sealed under the one it opens, which a newcomer reads history by. It clears the folder's Behind.", example = examples::commit_folder)]
+    CommitFolder {
+        path: String,
+        commit: Vec<u8>,
+        welcome: Option<Vec<u8>>,
+        chain: Vec<u8>,
+    },
+    #[tool_op(description = "Read up to limit entries of identity's removal log past files' cursor, and mark Behind each sealed folder a gone device's leaf sits in (at most limit folders of one device a run). Anyone may. Returns whether the log goes on past where this run stopped.", returns = bool, example = examples::sweep)]
+    Sweep { limit: u32 },
+    #[tool_op(description = "Ask to be added to a sealed folder's group again, from a device holding a leaf there that cannot follow it: the folder takes no write until a commit removes that leaf and adds the device again.", example = examples::rejoin)]
+    Rejoin { path: String },
+    #[tool_op(description = "Commit under a sealed folder, as Commit does, from a device holding a leaf of its group at epoch, its current one. Every path is below the folder and each name below it is a 64-hex name id; no symlinks; each Put's meta carries sealed-epoch (epoch) and sealed-wrap (its key wrapped under that epoch's folder key). Refused 'commit first' while the folder is Behind and 'sweep first' while files has not swept identity's removal log to its head. Returns the new snapshot's id.", returns = BlobId, example = examples::sealed_commit)]
+    SealedCommit {
+        folder: String,
+        epoch: u64,
+        base: Option<BlobId>,
+        message: String,
+        changes: Vec<Change>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Layout {
+    Company,
+    Shared,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealedFolder {
+    pub read: u64,
+    pub recover: u64,
+    pub audit: u64,
+    pub layout: Layout,
+    pub revision: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealedState {
+    pub folder: String,
+    pub sealed: SealedFolder,
+    pub group: mls_groups::Group,
+    pub behind: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -342,6 +398,29 @@ pub enum Query {
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
     #[tool_query(description = "A preview of the link to path (its decoded components) at the head: an .html or .htm file as a page, another text file as its first lines (at most lines of them, read from its first chunk), a folder as its entry count; null where nothing is.", example = examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
+    #[ask(Reply::Sealed(Option<SealedState>))]
+    #[reads(state::SEALED, state::GROUPS)]
+    #[tool_query(description = "The sealed folder at or above path: its path, its read, recover and audit policies, layout and the policies' revision it last committed at, its MLS group (group id, epoch, leaves, Behind, accounts seated since its last commit), and why it is Behind now, or null when it takes writes; null where no folder is sealed.", example = examples::sealed)]
+    Sealed { path: String },
+    #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
+    #[reads(state::COMMITS)]
+    #[tool_query(description = "A sealed folder's commits from epoch from on, each with the epoch it was made at, at most limit of them: what a member applies, in order, to reach the folder's epoch.", example = examples::folder_commits)]
+    FolderCommits { path: String, from: u64, limit: u32 },
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[reads(state::WELCOMES)]
+    #[tool_query(description = "The Welcome the folder's commit made at epoch carried, or null.", example = examples::folder_welcome)]
+    FolderWelcome { path: String, epoch: u64 },
+    #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
+    #[reads(state::KEY_PACKAGES)]
+    #[tool_query(description = "One KeyPackage an add may take for each of devices, in the order asked: one under the device's current files MLS key, a one-time one while any is left, else the last-resort one, else null.", example = examples::key_packages)]
+    KeyPackages { devices: Vec<Vec<u8>> },
+    #[ask(Reply::Swept { swept: u64, head: u64 })]
+    #[tool_query(description = "How far files has swept identity's removal log (swept) and where the log ends (head). A sealed write is refused 'sweep first' while swept is below head.", example = examples::swept)]
+    Swept,
+    #[ask(Reply::Chain(Vec<(u64, Vec<u8>)>))]
+    #[reads(state::CHAIN)]
+    #[tool_query(description = "A sealed folder's key chain from epoch from on, at most limit links: each the key of the epoch before, sealed under that epoch's key, so a device that joined late opens what was written before it.", example = examples::chain)]
+    Chain { path: String, from: u64, limit: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -377,6 +456,15 @@ pub enum Reply {
         files: PageResponse<Matched>,
     },
     LinkPreview(Option<::program::preview::Preview>),
+    Sealed(Option<SealedState>),
+    Commits(Vec<(u64, Vec<u8>)>),
+    Welcome(Option<Vec<u8>>),
+    KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>),
+    Swept {
+        swept: u64,
+        head: u64,
+    },
+    Chain(Vec<(u64, Vec<u8>)>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -443,6 +531,37 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::SealFolder { path, layout, .. } => (
+            format!("Seal {path}"),
+            vec![field("layout", Value::text(format!("{layout:?}")))],
+        ),
+        Op::PublishKeyPackages {
+            key_packages,
+            last_resort,
+        } => (
+            format!(
+                "Publish {} KeyPackages",
+                key_packages.len() + usize::from(last_resort.is_some())
+            ),
+            Vec::new(),
+        ),
+        Op::CommitFolder { path, .. } => (format!("Commit the group of {path}"), Vec::new()),
+        Op::Sweep { .. } => ("Sweep identity's removals".to_owned(), Vec::new()),
+        Op::Rejoin { path } => (format!("Rejoin {path}"), Vec::new()),
+        Op::SealedCommit {
+            folder,
+            epoch,
+            message,
+            changes,
+            ..
+        } => (
+            format!("Commit {} sealed changes", changes.len()),
+            vec![
+                field("folder", Value::text(folder)),
+                field("epoch", Value::text(epoch.to_string())),
+                field("message", Value::text(message)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -493,7 +612,13 @@ fn op_variants_only_append() {
             "AdoptOwners",
             "Vacate",
             "HoldHead",
-            "Migrate"
+            "Migrate",
+            "SealFolder",
+            "PublishKeyPackages",
+            "CommitFolder",
+            "Sweep",
+            "Rejoin",
+            "SealedCommit"
         ]
     );
 }

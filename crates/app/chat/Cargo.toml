@@ -45,10 +45,7 @@ store = { path = "../../sdk/store" }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
-openmls = { path = "../../vendor/openmls" }
-openmls_basic_credential = "0.6.0"
-openmls_rust_crypto = "0.6.0"
-openmls_traits = "0.6.0"
+mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 crosspond = { path = "../../system/crosspond", features = ["program"] }

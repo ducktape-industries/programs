@@ -1,0 +1,407 @@
+//! Sealed folders: a guarded folder whose readers (its read and recover policies' people) are an MLS
+//! group (mls-groups), whose names below it are HMAC ids and whose files are envelopes files never
+//! opens. files checks the group's commits, the epoch each write names, and that it is not Behind.
+use std::collections::{BTreeMap, BTreeSet};
+
+use ::program::{
+    AccountNumber, BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, invalid,
+    not_found, unauthorized, unexpected_reply, wrong_state,
+};
+use ownership::{GroupId, PolicyId, Writers};
+use store::PageRequest;
+
+use crate::objects::At;
+use crate::paths::{change_path, join};
+use crate::state::{CHAIN, GUARDED, HEAD, SEALED};
+use crate::tree::node_at;
+use crate::{Change, Layout, Node, SealedFolder, SealedState};
+
+pub(crate) use mls_groups::{
+    commits, key_packages, publish_key_packages, sweep, swept_to, welcome,
+};
+
+pub const EPOCH: &str = "sealed-epoch";
+pub const WRAP: &str = "sealed-wrap";
+const NAME_ID: usize = 64;
+
+fn ownership_role(ctx: &QueryCtx) -> Result<ProgramId, Error> {
+    Ok(ctx.env().role(abi::role::OWNERSHIP)?.clone())
+}
+
+fn policy(ctx: &QueryCtx, id: PolicyId) -> Result<ownership::Policy, Error> {
+    let ownership = ownership_role(ctx)?;
+    let mut id = id;
+    let mut seen = BTreeSet::from([id]);
+    loop {
+        let asked = ownership::Query::Policy { id };
+        let found = match ctx.query::<ownership::Query, ownership::Reply>(&ownership, &asked)? {
+            ownership::Reply::Policy(found) => found,
+            other => return Err(unexpected_reply(&ownership, "Policy", &other)),
+        };
+        let Some(found) = found else {
+            return Err(not_found(format!("ownership holds no policy #{id}")));
+        };
+        match found.switched_to {
+            Some(next) if seen.insert(next) => id = next,
+            _ => return Ok(found),
+        }
+    }
+}
+
+fn members(
+    ctx: &QueryCtx,
+    group: GroupId,
+    into: &mut BTreeSet<AccountNumber>,
+) -> Result<(), Error> {
+    let ownership = ownership_role(ctx)?;
+    let mut after = None;
+    loop {
+        let page = PageRequest { after, limit: None };
+        let asked = ownership::Query::Members { group, page };
+        let page = match ctx.query::<ownership::Query, ownership::Reply>(&ownership, &asked)? {
+            ownership::Reply::Members(page) => page,
+            other => return Err(unexpected_reply(&ownership, "Members", &other)),
+        };
+        into.extend(page.items);
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(()),
+        }
+    }
+}
+
+fn party(
+    ctx: &QueryCtx,
+    party: &ownership::Party,
+    into: &mut BTreeSet<AccountNumber>,
+) -> Result<(), Error> {
+    match party {
+        ownership::Party::Account(account) => {
+            into.insert(*account);
+            Ok(())
+        }
+        ownership::Party::Group(group) => members(ctx, *group, into),
+        other => Err(unauthorized(format!(
+            "{other} is no person: a sealed folder's readers are people"
+        ))),
+    }
+}
+
+fn people(ctx: &QueryCtx, id: PolicyId, into: &mut BTreeSet<AccountNumber>) -> Result<(), Error> {
+    let policy = policy(ctx, id)?;
+    party(ctx, &policy.owner, into)?;
+    match &policy.write {
+        Writers::Anyone => Err(invalid(format!(
+            "policy #{id} lets anyone in: a folder anyone reads is not sealed"
+        ))),
+        Writers::Owner => Ok(()),
+        Writers::Listed(parties) => {
+            for listed in parties {
+                party(ctx, listed, into)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+fn readers(ctx: &QueryCtx, sealed: &SealedFolder) -> Result<BTreeSet<AccountNumber>, Error> {
+    let mut readers = BTreeSet::new();
+    people(ctx, sealed.read, &mut readers)?;
+    people(ctx, sealed.recover, &mut readers)?;
+    Ok(readers)
+}
+
+fn revision(ctx: &QueryCtx, sealed: &SealedFolder) -> Result<u64, Error> {
+    let ownership = ownership_role(ctx)?;
+    let mut newest = 0;
+    for id in [sealed.read, sealed.recover] {
+        let asked = ownership::Query::Revision { policy: id };
+        let stamp = match ctx.query::<ownership::Query, ownership::Reply>(&ownership, &asked)? {
+            ownership::Reply::Revision(stamp) => stamp,
+            other => return Err(unexpected_reply(&ownership, "Revision", &other)),
+        };
+        let stamp = stamp.ok_or_else(|| not_found(format!("ownership holds no policy #{id}")))?;
+        newest = newest.max(stamp);
+    }
+    Ok(newest)
+}
+
+fn behind(
+    ctx: &QueryCtx,
+    folder: &str,
+    sealed: &SealedFolder,
+    group: &mls_groups::Group,
+) -> Result<Option<String>, Error> {
+    if group.behind {
+        return Ok(Some(format!(
+            "commit first: {folder}'s readers or a device of its group moved since its last commit"
+        )));
+    }
+    if revision(ctx, sealed)? > sealed.revision {
+        return Ok(Some(format!(
+            "commit first: {folder}'s read or recover policy changed since its last commit"
+        )));
+    }
+    let (swept, head) = swept_to(ctx)?;
+    if swept < head {
+        return Ok(Some(format!(
+            "sweep first: files has swept identity's removal log to {swept} of {head}"
+        )));
+    }
+    Ok(None)
+}
+
+fn sealed_at_or_above(
+    ctx: &QueryCtx,
+    segments: &[String],
+) -> Result<Option<(String, SealedFolder)>, Error> {
+    for len in (1..=segments.len()).rev() {
+        let path = join(&segments[..len]);
+        if let Some(sealed) = SEALED.get(ctx, &path)? {
+            return Ok(Some((path, sealed)));
+        }
+    }
+    Ok(None)
+}
+
+fn sealed_beneath(ctx: &QueryCtx, segments: &[String]) -> Result<bool, Error> {
+    let mut beneath = SEALED.key(&());
+    beneath.extend_from_slice(join(segments).as_bytes());
+    beneath.push(b'/');
+    Ok(!SEALED
+        .scan(ctx, Range::prefix(beneath).limit(1))?
+        .is_empty())
+}
+
+fn sealed_of(ctx: &QueryCtx, path: &str) -> Result<(String, SealedFolder), Error> {
+    let folder = join(&change_path(path)?);
+    let sealed = SEALED
+        .get(ctx, &folder)?
+        .ok_or_else(|| not_found(format!("{folder} is no sealed folder")))?;
+    Ok((folder, sealed))
+}
+
+pub(crate) fn seal_folder(
+    ctx: &ExecCtx,
+    path: String,
+    read: PolicyId,
+    recover: PolicyId,
+    audit: PolicyId,
+    layout: Layout,
+) -> Result<(), Error> {
+    let segments = change_path(&path)?;
+    let folder = join(&segments);
+    if !GUARDED.has(ctx, &folder) {
+        return Err(wrong_state(format!(
+            "{folder} keeps no guard of its own: guard it first, so its write policy decides who writes it sealed"
+        )));
+    }
+    if sealed_at_or_above(ctx, &segments)?.is_some() || sealed_beneath(ctx, &segments)? {
+        return Err(wrong_state(format!(
+            "{folder} is in a sealed folder or holds one: one group decides a path"
+        )));
+    }
+    let root = HEAD.get(ctx)?.map(|row| row.root);
+    let node = match &root {
+        Some(root) => node_at(ctx, root, &segments, At::Head)?,
+        None => None,
+    };
+    match node {
+        Some(Node::Dir { entries: 0, .. }) => {}
+        Some(Node::Dir { .. }) => {
+            return Err(wrong_state(format!(
+                "{folder} holds files already: seal an empty folder and write into it sealed"
+            )));
+        }
+        Some(other) => {
+            return Err(invalid(format!(
+                "{folder} is a {}, not a folder",
+                other.kind()
+            )));
+        }
+        None => return Err(not_found(format!("no folder is at {folder}"))),
+    }
+    policy(ctx, audit)?;
+    let sealed = SealedFolder {
+        read,
+        recover,
+        audit,
+        layout,
+        revision: 0,
+    };
+    let group_id = abi::encode(&(
+        ctx.env().chain_id.clone(),
+        crate::PROGRAM.to_owned(),
+        folder.clone(),
+    ));
+    mls_groups::found(ctx, &folder, group_id, || {
+        let readers = readers(ctx, &sealed)?;
+        for account in &readers {
+            mls_groups::person(ctx, *account)?;
+        }
+        Ok(readers.into_iter().collect())
+    })?;
+    let revision = revision(ctx, &sealed)?;
+    SEALED.put(ctx, &folder, &SealedFolder { revision, ..sealed });
+    crate::guards::touch(ctx, &segments)
+}
+
+pub(crate) fn commit_folder(
+    ctx: &ExecCtx,
+    path: String,
+    commit: Vec<u8>,
+    welcome: Option<Vec<u8>>,
+    chain: Vec<u8>,
+) -> Result<(), Error> {
+    let (folder, sealed) = sealed_of(ctx, &path)?;
+    if chain.is_empty() {
+        return Err(invalid(
+            "a folder's commit carries the key of the epoch it leaves, sealed under the one it opens",
+        ));
+    }
+    let epoch = mls_groups::group_of(ctx, &folder)?.epoch;
+    mls_groups::commit(ctx, &folder, || readers(ctx, &sealed), commit, welcome)?;
+    CHAIN.put(ctx, &(folder.clone(), epoch + 1), &chain);
+    let revision = revision(ctx, &sealed)?;
+    SEALED.put(ctx, &folder, &SealedFolder { revision, ..sealed });
+    Ok(())
+}
+
+pub(crate) fn rejoin(ctx: &ExecCtx, path: String) -> Result<(), Error> {
+    let (folder, _) = sealed_of(ctx, &path)?;
+    mls_groups::rejoin(ctx, &folder)
+}
+
+fn name_id(segment: &str) -> bool {
+    let hex = |byte: &u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(byte);
+    segment.len() == NAME_ID && segment.as_bytes().iter().all(hex)
+}
+
+fn inside(folder: &[String], path: &str) -> Result<(), Error> {
+    let segments = change_path(path)?;
+    let below = segments.len() > folder.len() && segments.starts_with(folder);
+    if !below {
+        return Err(invalid(format!(
+            "{path} is not below the sealed folder {}",
+            join(folder)
+        )));
+    }
+    if let Some(name) = segments[folder.len()..].iter().find(|name| !name_id(name)) {
+        return Err(invalid(format!(
+            "{name} in {path} is no name id: below a sealed folder each name is {NAME_ID} lowercase hex digits"
+        )));
+    }
+    Ok(())
+}
+
+fn wrapped(meta: &BTreeMap<String, String>, path: &str, epoch: u64) -> Result<(), Error> {
+    let named = meta.get(EPOCH).and_then(|named| named.parse::<u64>().ok());
+    if named != Some(epoch) {
+        return Err(invalid(format!(
+            "{path} names no {EPOCH} of {epoch}: a sealed file's key is wrapped under the epoch it is written at"
+        )));
+    }
+    if meta.get(WRAP).is_none_or(String::is_empty) {
+        return Err(invalid(format!("{path} carries no {WRAP}")));
+    }
+    Ok(())
+}
+
+pub(crate) fn sealed_commit(
+    ctx: &ExecCtx,
+    writer: Principal,
+    folder: String,
+    epoch: u64,
+    base: Option<BlobId>,
+    message: String,
+    changes: Vec<Change>,
+) -> Result<(), Error> {
+    let segments = change_path(&folder)?;
+    let (folder, sealed) = sealed_of(ctx, &folder)?;
+    for change in &changes {
+        match change {
+            Change::Put { path, meta, .. } => wrapped(meta, path, epoch)?,
+            Change::Symlink { path, .. } => {
+                return Err(invalid(format!(
+                    "{path}: a sealed folder holds no symlinks, whose targets are names in clear"
+                )));
+            }
+            Change::SetOwnership { .. } => return Err(crate::commit::retired()),
+            Change::Mkdir { .. } | Change::Remove { .. } | Change::Move { .. } => {}
+        }
+        for path in change.paths() {
+            inside(&segments, path)?;
+        }
+    }
+    let group = mls_groups::group_of(ctx, &folder)?;
+    if let Some(reason) = behind(ctx, &folder, &sealed, &group)? {
+        return Err(wrong_state(reason));
+    }
+    if epoch != group.epoch {
+        return Err(wrong_state(format!(
+            "{folder} is at epoch {}, not {epoch}: write at the current epoch",
+            group.epoch
+        )));
+    }
+    mls_groups::member(ctx, &folder, &group)?;
+    crate::commit::commit(ctx, writer, base, message, changes)
+}
+
+pub(crate) fn plain(ctx: &QueryCtx, changes: &[Change]) -> Result<(), Error> {
+    for path in changes.iter().flat_map(Change::paths) {
+        let segments = change_path(path)?;
+        let within = sealed_at_or_above(ctx, &segments)?.is_some();
+        if within || sealed_beneath(ctx, &segments)? {
+            return Err(wrong_state(format!(
+                "{path} is a sealed folder, in one or above one: only SealedCommit writes below a sealed folder, and nothing writes over one"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn unguarded(ctx: &QueryCtx, path: &str) -> Result<(), Error> {
+    let folder = join(&change_path(path)?);
+    if SEALED.has(ctx, &folder) {
+        return Err(wrong_state(format!(
+            "{folder} is sealed: its guard stays while it is"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn state(ctx: &QueryCtx, path: &str) -> Result<Option<SealedState>, Error> {
+    let segments = change_path(path)?;
+    let Some((folder, sealed)) = sealed_at_or_above(ctx, &segments)? else {
+        return Ok(None);
+    };
+    let group = mls_groups::group_of(ctx, &folder)?;
+    let behind = behind(ctx, &folder, &sealed, &group)?;
+    Ok(Some(SealedState {
+        folder,
+        sealed,
+        group,
+        behind,
+    }))
+}
+
+pub(crate) fn folder_of(path: &str) -> Result<String, Error> {
+    Ok(join(&change_path(path)?))
+}
+
+pub(crate) fn chain(
+    ctx: &QueryCtx,
+    path: &str,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+    let folder = folder_of(path)?;
+    let mut range = CHAIN.prefix_of(&folder);
+    range.start = CHAIN.key(&(folder, from));
+    let range = range.limit(u64::from(limit.max(1)));
+    Ok(CHAIN
+        .scan(ctx, range)?
+        .into_iter()
+        .map(|((_, epoch), bytes)| (epoch, bytes))
+        .collect())
+}

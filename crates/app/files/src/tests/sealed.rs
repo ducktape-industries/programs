@@ -1,0 +1,491 @@
+//! Sealed folders over openmls devices: a folder's group sealed on a reader's device, commits that
+//! follow its read policy (ownership seated beside) and identity's removals, and writes held to
+//! name ids below the folder, its current epoch and a wrap.
+use std::rc::Rc;
+
+use ::program::{Sibling, identity_role};
+use mls_groups::testing::{Handset, MlsKeyPackage, Shared, bytes};
+use ownership::{Party as Owner, Writers};
+
+use super::*;
+
+const FOLDER: &str = "/shared/company";
+const ID: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn laptop(account: u64) -> Vec<u8> {
+    vec![account as u8; 32]
+}
+
+fn people() -> ::program::Roster {
+    let profiles = [profile(1, "ada"), profile(2, "bo"), profile(3, "cy")];
+    ::program::Roster {
+        keys: (1..=3u64).map(|n| (laptop(n), n)).collect(),
+        profiles: profiles.into_iter().map(|p| (p.number, p)).collect(),
+    }
+}
+
+fn group_of(folder: &str) -> Vec<u8> {
+    abi::encode(&(b"net".to_vec(), PROGRAM.to_owned(), folder.to_owned()))
+}
+
+struct Folder {
+    host: MockHost,
+    owners: MockHost,
+    registry: Shared,
+    height: u64,
+}
+
+impl Folder {
+    fn new() -> Folder {
+        let host = host();
+        let registry: Shared = Rc::default();
+        let (roster, shared) = (people(), registry.clone());
+        let answer: Sibling =
+            Box::new(move |_, request| {
+                match mls_groups::testing::identity_answer(&shared.borrow(), request) {
+                    Some(answer) => Ok(answer),
+                    None => identity_role(&roster, request),
+                }
+            });
+        let identity = MockHost::role(abi::role::IDENTITY);
+        host.borrow_mut().siblings.insert(identity, answer);
+        let owners = MockHost::default();
+        owners.identity(people());
+        host.sibling::<ownership::Ownership>(MockHost::role(abi::role::OWNERSHIP), &owners);
+        Folder {
+            host,
+            owners,
+            registry,
+            height: 1,
+        }
+    }
+
+    fn env(&mut self, program: &str, account: u64, key: &[u8]) -> Env {
+        self.height += 1;
+        Env {
+            height: self.height,
+            ..MockHost::env(program).signed(key.to_vec(), Some(account))
+        }
+    }
+
+    fn run(&mut self, account: u64, key: &[u8], op: Op) -> Result<(), Error> {
+        let env = self.env(PROGRAM, account, key);
+        let ctx = self.host.exec(env);
+        self.host.attempt(|| Files::execute(&ctx, op))
+    }
+
+    fn own(&mut self, account: u64, op: ownership::Op) -> u64 {
+        let env = self.env(ownership::PROGRAM, account, &laptop(account));
+        let ctx = self.owners.exec(env);
+        ownership::Ownership::execute(&ctx, op).unwrap();
+        abi::decode(&self.owners.take_output()).unwrap_or_default()
+    }
+
+    fn policy(&mut self, name: &str, write: Writers) -> u64 {
+        let name = name.into();
+        self.own(1, ownership::Op::Create { name, write })
+    }
+
+    fn handset(&self, account: u64) -> Handset {
+        let registry = &self.registry;
+        mls_groups::testing::handset(
+            registry,
+            PROGRAM,
+            b"net",
+            group_of,
+            account,
+            laptop(account),
+        )
+    }
+
+    fn publish(&mut self, device: &Handset) -> MlsKeyPackage {
+        let package = device.key_package();
+        let op = Op::PublishKeyPackages {
+            key_packages: vec![bytes(&package)],
+            last_resort: None,
+        };
+        let account = u64::from(device.key[0]);
+        self.run(account, &device.key.clone(), op).unwrap();
+        package
+    }
+
+    fn ask(&self, query: Query) -> Reply {
+        Files::query(&self.host.query(MockHost::env(PROGRAM)), query).unwrap()
+    }
+
+    fn state(&self) -> SealedState {
+        let asked = Query::Sealed {
+            path: format!("{FOLDER}/{ID}"),
+        };
+        let Reply::Sealed(Some(state)) = self.ask(asked) else {
+            panic!("{FOLDER} is sealed");
+        };
+        state
+    }
+
+    fn sealed_put(&self, epoch: u64, name: &str, wrap: Option<&str>) -> Change {
+        let mut meta = BTreeMap::from([(crate::sealed::EPOCH.to_owned(), epoch.to_string())]);
+        if let Some(wrap) = wrap {
+            meta.insert(crate::sealed::WRAP.to_owned(), wrap.to_owned());
+        }
+        Change::Put {
+            path: format!("{FOLDER}/{name}"),
+            exec: false,
+            meta,
+            content: chunks(&self.host, b"ciphertext"),
+        }
+    }
+}
+
+fn plain(changes: Vec<Change>) -> Op {
+    Op::Commit {
+        base: None,
+        message: "work".into(),
+        changes,
+    }
+}
+
+fn mkdir(path: &str) -> Op {
+    plain(vec![Change::Mkdir { path: path.into() }])
+}
+
+fn seal(path: &str, read: u64, recover: u64) -> Op {
+    Op::SealFolder {
+        path: path.into(),
+        read,
+        recover,
+        audit: recover,
+        layout: Layout::Company,
+    }
+}
+
+fn write(epoch: u64, changes: Vec<Change>) -> Op {
+    Op::SealedCommit {
+        folder: FOLDER.into(),
+        epoch,
+        base: None,
+        message: "sealed".into(),
+        changes,
+    }
+}
+
+fn commit_folder(commit: Vec<u8>, welcome: Option<Vec<u8>>, chain: u8) -> Op {
+    Op::CommitFolder {
+        path: FOLDER.into(),
+        commit,
+        welcome,
+        chain: vec![chain],
+    }
+}
+
+fn refusal(result: Result<(), Error>) -> String {
+    match result {
+        Ok(()) => panic!("taken, where a refusal was due"),
+        Err(refused) => refused.code,
+    }
+}
+
+fn opened() -> (Folder, Handset, Handset, MlsKeyPackage, u64) {
+    let mut folder = Folder::new();
+    let ada = folder.handset(1);
+    let bo = folder.handset(2);
+    let key = ada.key.clone();
+    folder.run(1, &key, mkdir(FOLDER)).unwrap();
+    let guard = Op::Guard {
+        path: FOLDER.into(),
+    };
+    folder.run(1, &key, guard).unwrap();
+    let read = folder.policy("readers", Writers::Listed(vec![Owner::Account(2)]));
+    let recover = folder.policy("owners", Writers::Owner);
+    let package = folder.publish(&bo);
+    folder.run(1, &key, seal(FOLDER, read, recover)).unwrap();
+    (folder, ada, bo, package, read)
+}
+
+fn joined() -> (Folder, Handset, Handset, u64) {
+    let (mut folder, mut ada, mut bo, package, read) = opened();
+    ada.found(FOLDER);
+    let (commit, welcome) = ada.add(&[package]);
+    let key = ada.key.clone();
+    folder
+        .run(1, &key, commit_folder(commit, Some(welcome.clone()), 7))
+        .unwrap();
+    ada.merge();
+    bo.join(&welcome);
+    (folder, ada, bo, read)
+}
+
+#[test]
+fn a_folder_seals_on_a_readers_device_and_takes_writes_once_a_commit_adds_every_reader() {
+    let (mut folder, mut ada, mut bo, package, _) = opened();
+    let state = folder.state();
+    assert_eq!(state.folder, FOLDER);
+    assert_eq!((state.group.epoch, state.group.leaves.len()), (0, 1));
+    assert!(state.behind.is_some(), "bo reads it but holds no leaf yet");
+    let early = folder.sealed_put(0, ID, Some("00"));
+    let key = ada.key.clone();
+    let held = folder.run(1, &key, write(0, vec![early]));
+    assert_eq!(refusal(held), code::WRONG_STATE, "commit first");
+    ada.found(FOLDER);
+    let (commit, welcome) = ada.add(&[package]);
+    let taken = folder.run(1, &key, commit_folder(commit, Some(welcome), 7));
+    taken.unwrap();
+    ada.merge();
+    let asked = Query::FolderWelcome {
+        path: FOLDER.into(),
+        epoch: 0,
+    };
+    let Reply::Welcome(Some(welcome)) = folder.ask(asked) else {
+        panic!("the commit at epoch 0 carried a welcome");
+    };
+    bo.join(&welcome);
+    assert_eq!(bo.export("folder"), ada.export("folder"), "one folder key");
+    let state = folder.state();
+    assert_eq!((state.group.epoch, state.behind), (1, None));
+    let asked = Query::Chain {
+        path: FOLDER.into(),
+        from: 0,
+        limit: 10,
+    };
+    assert_eq!(folder.ask(asked), Reply::Chain(vec![(1, vec![7])]));
+    let file = folder.sealed_put(1, ID, Some("00"));
+    folder
+        .run(2, &bo.key.clone(), write(1, vec![file]))
+        .unwrap();
+    let asked = Query::Stat {
+        path: format!("{FOLDER}/{ID}"),
+        at: None,
+    };
+    let Reply::Stat { entry, .. } = folder.ask(asked) else {
+        panic!("Stat answers an entry");
+    };
+    assert!(entry.is_some(), "bo's write is there");
+}
+
+#[test]
+fn a_sealed_write_holds_name_ids_below_the_folder_at_its_epoch_with_a_wrap() {
+    let (mut folder, ada, bo, _) = joined();
+    let key = bo.key.clone();
+    let clear = put(&folder.host, &format!("{FOLDER}/{ID}"), "in clear");
+    let held = folder.run(2, &key, plain(vec![clear]));
+    assert_eq!(refusal(held), code::WRONG_STATE, "a plain commit");
+    let link = Change::Symlink {
+        path: format!("{FOLDER}/{ID}"),
+        target: "/shared".into(),
+    };
+    let outside = Change::Mkdir {
+        path: format!("/shared/{ID}"),
+    };
+    let refused = [
+        (
+            folder.sealed_put(1, "notes.md", Some("00")),
+            "a name in clear",
+        ),
+        (
+            folder.sealed_put(0, ID, Some("00")),
+            "a wrap under another epoch",
+        ),
+        (folder.sealed_put(1, ID, None), "no wrap"),
+        (link, "a symlink"),
+        (outside, "a path outside the folder"),
+    ];
+    for (change, why) in refused {
+        let held = folder.run(2, &key, write(1, vec![change]));
+        assert_eq!(refusal(held), code::INVALID_INPUT, "{why}");
+    }
+    let old = folder.sealed_put(0, ID, Some("00"));
+    let held = folder.run(2, &key, write(0, vec![old]));
+    assert_eq!(refusal(held), code::WRONG_STATE, "an epoch gone by");
+    let stranger = folder.handset(3);
+    let file = folder.sealed_put(1, ID, Some("00"));
+    let held = folder.run(3, &stranger.key.clone(), write(1, vec![file]));
+    assert_eq!(
+        refusal(held),
+        code::UNAUTHORIZED,
+        "a device holding no leaf"
+    );
+    let unguard = Op::Unguard {
+        path: FOLDER.into(),
+    };
+    let held = folder.run(1, &ada.key.clone(), unguard);
+    assert_eq!(refusal(held), code::WRONG_STATE, "its guard stays");
+    let drop = plain(vec![Change::Remove {
+        path: "/shared".into(),
+    }]);
+    let held = folder.run(1, &ada.key.clone(), drop);
+    assert_eq!(refusal(held), code::WRONG_STATE, "a folder above it goes");
+}
+
+#[test]
+fn a_read_policy_edit_holds_the_folder_until_a_commit_matches_its_readers() {
+    let (mut folder, mut ada, _bo, read) = joined();
+    let edit = ownership::Op::Edit {
+        policy: read,
+        name: "readers".into(),
+        write: Writers::Owner,
+    };
+    folder.own(1, edit);
+    let state = folder.state();
+    assert!(
+        state.behind.is_some(),
+        "the policy moved past the folder's commit"
+    );
+    let key = ada.key.clone();
+    let file = folder.sealed_put(1, ID, Some("00"));
+    let held = folder.run(1, &key, write(1, vec![file]));
+    assert_eq!(refusal(held), code::WRONG_STATE, "commit first");
+    let removed = ada.remove(&[1]);
+    folder
+        .run(1, &key, commit_folder(removed, None, 8))
+        .unwrap();
+    ada.merge();
+    assert_eq!(folder.state().behind, None);
+    let file = folder.sealed_put(2, ID, Some("00"));
+    folder.run(1, &key, write(2, vec![file])).unwrap();
+}
+
+#[test]
+fn a_gone_device_holds_the_folder_until_a_sweep_and_a_commit_remove_its_leaf() {
+    let (mut folder, mut ada, bo, _) = joined();
+    folder.registry.borrow_mut().remove(&bo.key);
+    let key = ada.key.clone();
+    let file = folder.sealed_put(1, ID, Some("00"));
+    let held = folder.run(1, &key, write(1, vec![file.clone()]));
+    assert_eq!(refusal(held), code::WRONG_STATE, "sweep first");
+    folder.run(3, &laptop(3), Op::Sweep { limit: 10 }).unwrap();
+    assert!(folder.state().group.behind, "the sweep marks the folder");
+    let held = folder.run(1, &key, write(1, vec![file]));
+    assert_eq!(refusal(held), code::WRONG_STATE, "commit first");
+    let removed = ada.remove(&[1]);
+    folder
+        .run(1, &key, commit_folder(removed, None, 9))
+        .unwrap();
+    ada.merge();
+    let file = folder.sealed_put(2, ID, Some("00"));
+    folder.run(1, &key, write(2, vec![file])).unwrap();
+}
+
+#[test]
+fn a_folder_seals_guarded_empty_read_by_people_and_apart_from_another_sealed_folder() {
+    let mut folder = Folder::new();
+    let ada = folder.handset(1);
+    let key = ada.key.clone();
+    folder.run(1, &key, mkdir(FOLDER)).unwrap();
+    let mine = folder.policy("mine", Writers::Owner);
+    let anyone = folder.policy("anyone", Writers::Anyone);
+    let held = folder.run(1, &key, seal(FOLDER, mine, mine));
+    assert_eq!(refusal(held), code::WRONG_STATE, "no guard of its own");
+    let guard = Op::Guard {
+        path: FOLDER.into(),
+    };
+    folder.run(1, &key, guard).unwrap();
+    let held = folder.run(1, &key, seal(FOLDER, anyone, mine));
+    assert_eq!(
+        refusal(held),
+        code::INVALID_INPUT,
+        "a policy that lets anyone in"
+    );
+    let clear = put(&folder.host, &format!("{FOLDER}/notes.md"), "in clear");
+    folder.run(1, &key, plain(vec![clear])).unwrap();
+    let held = folder.run(1, &key, seal(FOLDER, mine, mine));
+    assert_eq!(refusal(held), code::WRONG_STATE, "a folder holding files");
+    let inner = format!("{FOLDER}/inner");
+    folder.run(1, &key, mkdir(&inner)).unwrap();
+    let guard = Op::Guard {
+        path: inner.clone(),
+    };
+    folder.run(1, &key, guard).unwrap();
+    folder.run(1, &key, seal(&inner, mine, mine)).unwrap();
+    let below = format!("{inner}/{ID}");
+    let made = Op::SealedCommit {
+        folder: inner.clone(),
+        epoch: 0,
+        base: None,
+        message: "a folder".into(),
+        changes: vec![Change::Mkdir {
+            path: below.clone(),
+        }],
+    };
+    folder.run(1, &key, made).unwrap();
+    let guard = Op::Guard {
+        path: below.clone(),
+    };
+    folder.run(1, &key, guard).unwrap();
+    let held = folder.run(1, &key, seal(&below, mine, mine));
+    assert_eq!(refusal(held), code::WRONG_STATE, "inside a sealed folder");
+}
+
+#[test]
+fn a_reader_added_to_the_read_policy_holds_the_folder_until_a_commit_adds_its_device() {
+    let (mut folder, mut ada, _bo, read) = joined();
+    let cy = folder.handset(3);
+    let package = folder.publish(&cy);
+    let edit = ownership::Op::Edit {
+        policy: read,
+        name: "readers".into(),
+        write: Writers::Listed(vec![Owner::Account(2), Owner::Account(3)]),
+    };
+    folder.own(1, edit);
+    assert!(folder.state().behind.is_some(), "cy reads it now");
+    let key = ada.key.clone();
+    let empty = ada.update();
+    let held = folder.run(1, &key, commit_folder(empty, None, 8));
+    assert_eq!(refusal(held), code::WRONG_STATE, "cy holds no leaf");
+    ada.clear();
+    let (commit, welcome) = ada.add(&[package]);
+    folder
+        .run(1, &key, commit_folder(commit, Some(welcome), 8))
+        .unwrap();
+    ada.merge();
+    assert_eq!(folder.state().behind, None);
+}
+
+#[test]
+fn a_sealed_write_goes_as_the_account_whose_device_holds_the_leaf() {
+    let (mut folder, _ada, bo, _) = joined();
+    let file = folder.sealed_put(1, ID, Some("00"));
+    let env = folder.env(PROGRAM, 2, &bo.key);
+    let env = Env {
+        sender: Some(Principal::Account(900)),
+        ..env
+    };
+    let ctx = folder.host.exec(env);
+    let held = folder
+        .host
+        .attempt(|| Files::execute(&ctx, write(1, vec![file])));
+    assert_eq!(
+        refusal(held),
+        code::UNAUTHORIZED,
+        "a program's account in bo's frame"
+    );
+}
+
+#[test]
+fn nothing_is_put_over_a_folder_holding_a_sealed_one() {
+    let mut folder = Folder::new();
+    let ada = folder.handset(1);
+    let key = ada.key.clone();
+    let inner = format!("{FOLDER}/inner");
+    folder.run(1, &key, mkdir(FOLDER)).unwrap();
+    folder.run(1, &key, mkdir(&inner)).unwrap();
+    let guard = Op::Guard {
+        path: inner.clone(),
+    };
+    folder.run(1, &key, guard).unwrap();
+    let mine = folder.policy("mine", Writers::Owner);
+    folder.run(1, &key, seal(&inner, mine, mine)).unwrap();
+    let over = put(&folder.host, FOLDER, "a file over it");
+    let held = folder.run(1, &key, plain(vec![over]));
+    assert_eq!(refusal(held), code::WRONG_STATE, "a file put over it");
+    let link = Change::Symlink {
+        path: FOLDER.into(),
+        target: "/shared".into(),
+    };
+    let held = folder.run(1, &key, plain(vec![link]));
+    assert_eq!(refusal(held), code::WRONG_STATE, "a link put over it");
+    let asked = Query::Sealed { path: inner };
+    assert!(
+        matches!(folder.ask(asked), Reply::Sealed(Some(_))),
+        "still sealed"
+    );
+}

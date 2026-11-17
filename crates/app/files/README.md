@@ -79,6 +79,37 @@ an edit, a rename or move, a removal), each one commit with a message; a new fol
 file may carry a write list of its own, which files-view sets in the access program once
 the commit lands
 
+## Sealed folders
+
+An empty folder that keeps a guard of its own is sealed with `SealFolder { path, read,
+recover, audit, layout }`, by whom its guard's write policy admits. Its readers are the
+people of its read and recover ownership policies (each policy's owner and listed
+accounts, a group's members; a policy that lets anyone in, or names a program or the vote,
+seals nothing), and their devices are the leaves of one MLS (RFC 9420) group, kept by the
+crate `mls-groups` exactly as chat keeps a sealed room's: the device that seals is leaf 0
+at epoch 0, `PublishKeyPackages` publishes a device's KeyPackages under its `files` entry
+in identity, and `CommitFolder { path, commit, welcome, chain }` moves the group on,
+checked by `mls-check` against the leaf table and identity, carrying `chain`, the key of
+the epoch it leaves sealed under the one it opens (`Chain` answers them, so a late device
+opens what came before it). `audit` names who reads fetch records; `layout` is `Company`
+(nodes of the company search) or `Shared` (devices index).
+
+A folder is Behind, and takes no write, while its group is marked (a reader seated or a
+leaf's device gone, marked by `Sweep` over identity's removal log, or `Rejoin`), while
+its read or recover policy's ownership `Revision` is past the one it last committed at,
+or while files has not swept identity's removal log to its head; a commit whose leaves are
+exactly its readers' live devices clears it. Below a sealed folder files never sees a name
+or a byte in clear: `SealedCommit { folder, epoch, …, changes }` is files' commit for it,
+from a device holding a leaf, at the group's current epoch; each name below the folder is
+64 lowercase hex digits (an HMAC id under the folder's name key), no symlink is taken, and
+each `Put` carries `sealed-epoch` (that epoch) and `sealed-wrap` (its key, wrapped under
+that epoch's folder key) in its meta, so a rewrap puts the same chunks with a new wrap. A
+plain `Commit` touching a sealed folder, or moving or removing a folder above one, is
+refused, and so are `Unguard` of a sealed folder and sealing one inside or around
+another. `Sealed { path }` answers the sealed folder at or above a path, its group and why
+it is Behind; `FolderCommits`, `FolderWelcome`, `KeyPackages` and `Swept` answer as
+chat's do for rooms.
+
 ## Link previews
 
 `LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`.
