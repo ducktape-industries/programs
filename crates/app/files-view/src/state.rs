@@ -207,6 +207,7 @@ pub struct Folder {
     pub entries: Vec<EntryInfo>,
     /// who writes the folder itself; `None` for `/`, which no change names
     pub guard: Option<Guard>,
+    pub sealed: Option<crate::sealing::Seal>,
 }
 
 impl Folder {
@@ -421,6 +422,8 @@ pub struct Files {
     pub(crate) source: Option<String>,
     #[serde(skip)]
     pub(crate) showing: Option<String>,
+    #[serde(skip)]
+    pub(crate) sealing: crate::sealing::Sealing,
 }
 
 fn picture_zoom() -> f32 {
@@ -451,6 +454,7 @@ impl Default for Files {
             path_policy: policy_view::Editing::default(),
             source: None,
             showing: None,
+            sealing: Default::default(),
         }
     }
 }

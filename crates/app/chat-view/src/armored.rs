@@ -318,7 +318,7 @@ async fn seal(
     me: u64,
     text: String,
 ) -> Result<String, Error> {
-    let device = crate::sealing::agreement(&host, &slot).await?;
+    let device = mls_view::agreement(&host, &slot).await?;
     let mut accounts = picked.clone();
     accounts.push(me);
     let live = crate::sealing::agreement_keys(&host, &accounts).await?;
@@ -351,7 +351,7 @@ async fn seal(
 }
 
 async fn open(host: Host, slot: crate::sealing::Slot, text: String) -> Result<Opened, Error> {
-    let device = crate::sealing::agreement(&host, &slot).await?;
+    let device = mls_view::agreement(&host, &slot).await?;
     let Ok(file) = armor::dearmor(&text) else {
         return Ok(Opened::Unread);
     };

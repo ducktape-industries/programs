@@ -193,15 +193,18 @@ impl Program for Files {
                 let folder = crate::sealed::folder_of(&path)?;
                 Ok(Reply::Welcome(crate::sealed::welcome(ctx, &folder, epoch)?))
             }
-            Query::KeyPackages { devices } => Ok(Reply::KeyPackages(
-                crate::sealed::key_packages(ctx, &devices)?,
-            )),
+            Query::KeyPackages { devices } => Ok(Reply::KeyPackages(crate::sealed::key_packages(
+                ctx, &devices,
+            )?)),
             Query::Swept => {
                 let (swept, head) = crate::sealed::swept_to(ctx)?;
                 Ok(Reply::Swept { swept, head })
             }
-            Query::Chain { path, from, limit } => Ok(Reply::Chain(crate::sealed::chain(
-                ctx, &path, from, limit,
+            Query::Chain { path, from, limit } => {
+                Ok(Reply::Chain(crate::sealed::chain(ctx, &path, from, limit)?))
+            }
+            Query::Readers { path, after, limit } => Ok(Reply::Readers(crate::sealed::readers_of(
+                ctx, &path, after, limit,
             )?)),
         }
     }

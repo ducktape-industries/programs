@@ -19,6 +19,13 @@ pub(crate) struct Upload {
 }
 
 impl Upload {
+    pub(crate) fn source(&self) -> crate::sealed::Source {
+        crate::sealed::Source::Picked {
+            file: self.file,
+            size: self.size,
+        }
+    }
+
     pub(crate) fn blobs(&self) -> Vec<NewBlob> {
         (0..self.size.div_ceil(files::CHUNK_SIZE))
             .map(|index| {

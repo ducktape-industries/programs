@@ -4,20 +4,20 @@
 use super::*;
 
 use crate::armored;
-use crate::sealing::Device;
+use mls_view::Agreement;
 use view::methods::{ClipboardWrite, StoreSecretGet};
 
 const VALUE: &str = "sk-live-123";
 
-fn mine() -> Device {
-    Device::of([3; 32])
+fn mine() -> Agreement {
+    Agreement::of([3; 32])
 }
 
-fn theirs() -> Device {
-    Device::of([4; 32])
+fn theirs() -> Agreement {
+    Agreement::of([4; 32])
 }
 
-fn live(account: u64, device: &Device) -> identity::Device {
+fn live(account: u64, device: &Agreement) -> identity::Device {
     identity::Device {
         account,
         key: vec![account as u8; 32],
@@ -40,7 +40,7 @@ fn member(number: u64) -> chat::MemberRow {
     }
 }
 
-fn sealed_to(devices: &[Device], recipients: &[u64]) -> String {
+fn sealed_to(devices: &[Agreement], recipients: &[u64]) -> String {
     let to: Vec<delivery::age::Recipient> = (devices.iter().zip(10u8..))
         .map(|(device, seed)| delivery::age::Recipient {
             key: device.public,

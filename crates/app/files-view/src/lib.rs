@@ -6,6 +6,8 @@ mod load;
 mod menu;
 mod policies;
 mod queries;
+mod sealed;
+mod sealing;
 mod state;
 mod ui;
 mod upload;
@@ -35,8 +37,12 @@ impl View for Files {
     const TINT: Tint = Tint::Amber;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
+        Capability::Chain,
         Capability::Program,
         Capability::Op,
+        Capability::Store,
+        Capability::Blob,
+        Capability::Key,
         Capability::File,
         Capability::Clipboard,
         Capability::Artifact,

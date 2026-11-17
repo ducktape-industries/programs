@@ -130,7 +130,7 @@ fn text(form: &Form, k: &Kit) -> Option<impl IntoElement> {
 }
 
 fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
-    if !form.write.takes_list() {
+    if !form.takes_list() {
         return None;
     }
     let choices = crate::ui::list_choices(form, cx, k);

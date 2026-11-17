@@ -370,3 +370,70 @@ pub fn note(note: &Note) -> String {
 
 pub const GUARD: &str = "Guard";
 pub const ANYONE_WRITES: &str = "Anyone";
+
+pub const SEALED: &str = "Sealed";
+pub const SEAL_FOLDER: &str = "Seal folder";
+pub const SEAL_FOR_GOOD: &str = "Seal for good";
+pub const SEALED_FOR_GOOD: &str = "For good: from now on its names and files are encrypted on its readers' devices, and only they open them. It cannot be unsealed.";
+pub const SEALED_EMPTY_ONLY: &str =
+    "Readers whose devices are not set up yet are added once they are.";
+pub const SEARCH_RUNS_ON: &str = "Search runs on";
+pub const READING_POLICIES: &str = "Reading your lists…";
+pub const SEALED_UNPUBLISHED: &str = "This device can't open sealed folders yet";
+pub const SEALED_UNPUBLISHED_CAPTION: &str =
+    "Set it up once: your key signs this device's sealed-folder key.";
+pub const SEALED_SET_UP_VERB: &str = "Set up this device";
+pub const SEALED_WAITING: &str = "Waiting for a reader to add this device";
+pub const SEALED_WAITING_CAPTION: &str =
+    "Once another reader's device opens this folder, it adds yours.";
+pub const SEALED_ADDING_CAPTION: &str =
+    "Nothing new is written here until they are. Any reader's device can add them.";
+pub const SEALED_ADD_VERB: &str = "Add them";
+pub const SEALED_BEHIND: &str = "A reader or device left";
+pub const SEALED_BEHIND_CAPTION: &str = "Their keys are taken out before anything new is written.";
+pub const SEALED_BEHIND_VERB: &str = "Update readers";
+pub const SEALED_DONE: &str = "Sealed the folder";
+pub const SEALED_MESSAGE: &str = "A sealed change";
+pub const SEALED_FOLDER_ENTRY: &str = "Folder";
+pub const SEALED_ITSELF: &str = "Write below a sealed folder, not the folder itself";
+pub const SEALED_SET_UP: &str = "Set this device up for sealed folders first";
+pub const SEALED_GONE: &str = "This folder is in no sealed folder any more";
+pub const SEALED_NO_LINKS: &str = "A sealed folder holds no links and no write lists of its own";
+pub const SEALED_NO_BYTES: &str = "A sealed file was sent with no bytes to seal";
+
+pub fn sealed_adding(readers: u64) -> String {
+    format!("{} wait to be added", plural(readers, "reader", "readers"))
+}
+
+pub fn sealing_title(path: &str) -> String {
+    format!("Seal {path}")
+}
+
+pub fn seal_role(role: crate::sealing::Role) -> &'static str {
+    match role {
+        crate::sealing::Role::Read => "Who can read",
+        crate::sealing::Role::Recover => "Who can recover it",
+        crate::sealing::Role::Audit => "Who sees who opened what",
+    }
+}
+
+pub fn search_layout(layout: &files::Layout) -> &'static str {
+    match layout {
+        files::Layout::Company => "Company nodes",
+        files::Layout::Shared => "Readers' devices",
+    }
+}
+
+pub fn shown_caption(node: &Node, sealed: bool) -> String {
+    match (node, sealed) {
+        (Node::Dir { .. }, true) => SEALED_FOLDER_ENTRY.into(),
+        (node, _) => entry_caption(node),
+    }
+}
+
+pub fn shown_size(node: &Node, sealed: bool) -> String {
+    match (node, sealed) {
+        (Node::Dir { .. }, true) => "—".into(),
+        (node, _) => entry_size(node),
+    }
+}

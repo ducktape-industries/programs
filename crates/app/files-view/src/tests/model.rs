@@ -36,6 +36,7 @@ fn folder(path: &str, guard: Option<Guard>) -> Folder {
         snapshot: None,
         entries: Vec::new(),
         guard,
+        sealed: None,
     }
 }
 
@@ -54,6 +55,7 @@ fn form(write: Write, name: &str, text: &str, message: &str) -> Form {
         problem: None,
         refused: None,
         sending: false,
+        sealed: false,
     }
 }
 

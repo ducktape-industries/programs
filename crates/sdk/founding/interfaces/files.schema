@@ -1940,6 +1940,11 @@
               22,
               "Chain",
               "Query__Chain"
+            ],
+            [
+              23,
+              "Readers",
+              "Query__Readers"
             ]
           ]
         }
@@ -2336,6 +2341,29 @@
       }
     ],
     [
+      "Query__Readers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Sealed",
       {
         "struct": {
@@ -2507,6 +2535,11 @@
               21,
               "Chain",
               "Reply__Chain"
+            ],
+            [
+              22,
+              "Readers",
+              "Reply__Readers"
             ]
           ]
         }
@@ -2739,6 +2772,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PinRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Readers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }

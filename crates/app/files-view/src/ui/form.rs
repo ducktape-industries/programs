@@ -112,7 +112,7 @@ fn text(form: &Form, k: &Kit) -> Option<Div> {
 }
 
 fn list(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
-    if !form.write.takes_list() {
+    if !form.takes_list() {
         return None;
     }
     let choices = div().flex().child(super::list_choices(form, cx, k));

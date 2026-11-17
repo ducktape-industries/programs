@@ -7,6 +7,7 @@ mod desktop;
 mod model;
 mod phone;
 mod screens;
+mod sealed;
 
 use files::{Change, Content, Op, Ownership, Party};
 use view::methods::{HostSession, Session};

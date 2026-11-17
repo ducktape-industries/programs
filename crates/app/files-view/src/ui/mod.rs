@@ -116,7 +116,9 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
     };
     let form = form::sheet(view, cx, k);
     let policy = crate::policies::sheet(view, cx, &k.ladder, &k.theme);
-    menu::over(view, files.children(form).children(policy), cx, k)
+    let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
+    let files = files.children(form).children(policy).children(seal);
+    menu::over(view, files, cx, k)
 }
 
 fn page(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {

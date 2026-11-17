@@ -14,7 +14,7 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let body = match view.folder_at(path) {
         Some(folder) => {
             let writable = view.reader.writes(&folder.children());
-            entries(&folder.entries, writable, cx, k)
+            entries(&folder.entries, writable, folder.sealed.is_some(), cx, k)
         }
         None => match view.folder.failed() {
             Some(refusal) => refused("files-folder", refusal, cx, k),
@@ -22,11 +22,20 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         },
     };
     let policy = crate::policies::row(view, cx, &k.ladder, &k.theme);
-    page.child(scroller("files-page").children(policy).child(body))
-        .into_any_element()
+    let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme)
+        .map(|badge| div().px_4().pt_2().flex().child(badge));
+    let stands = crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme);
+    let seal = crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme);
+    let scroller = scroller("files-page")
+        .children(badge)
+        .children(stands)
+        .children(seal)
+        .children(policy)
+        .child(body);
+    page.child(scroller).into_any_element()
 }
 
-fn entries(entries: &[EntryInfo], writable: bool, cx: Cx, k: &Kit) -> AnyElement {
+fn entries(entries: &[EntryInfo], writable: bool, sealed: bool, cx: Cx, k: &Kit) -> AnyElement {
     if entries.is_empty() {
         let detail = words::empty_folder(writable);
         return design::empty_state(
@@ -47,12 +56,12 @@ fn entries(entries: &[EntryInfo], writable: bool, cx: Cx, k: &Kit) -> AnyElement
             view::keyed(entries, |entry| {
                 format!("files/entry/{}", name_of(&entry.path))
             })
-            .map(|(id, entry)| entry_row(id, entry, cx, k)),
+            .map(|(id, entry)| entry_row(id, entry, sealed, cx, k)),
         )
         .into_any_element()
 }
 
-fn entry_row(id: ElementId, entry: &EntryInfo, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn entry_row(id: ElementId, entry: &EntryInfo, sealed: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
     let route = Route::of(entry);
     let open =
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open(route.clone(), cx));
@@ -61,7 +70,7 @@ fn entry_row(id: ElementId, entry: &EntryInfo, cx: Cx, k: &Kit) -> Stateful<Div>
         id,
         entry_glyph(entry),
         name,
-        words::entry_caption(&entry.node),
+        words::shown_caption(&entry.node, sealed),
         k,
         open,
     )

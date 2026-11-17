@@ -229,11 +229,7 @@ pub(crate) fn seal_folder(
         layout,
         revision: 0,
     };
-    let group_id = abi::encode(&(
-        ctx.env().chain_id.clone(),
-        crate::PROGRAM.to_owned(),
-        folder.clone(),
-    ));
+    let group_id = crate::group_id(&ctx.env().chain_id, &folder);
     mls_groups::found(ctx, &folder, group_id, || {
         let readers = readers(ctx, &sealed)?;
         for account in &readers {
@@ -383,6 +379,22 @@ pub(crate) fn state(ctx: &QueryCtx, path: &str) -> Result<Option<SealedState>, E
         group,
         behind,
     }))
+}
+
+pub(crate) fn readers_of(
+    ctx: &QueryCtx,
+    path: &str,
+    after: Option<u64>,
+    limit: u32,
+) -> Result<Vec<u64>, Error> {
+    let segments = change_path(path)?;
+    let Some((_, sealed)) = sealed_at_or_above(ctx, &segments)? else {
+        return Err(not_found(format!("no folder at or above {path} is sealed")));
+    };
+    let readers = readers(ctx, &sealed)?;
+    let past = |account: &u64| after.is_none_or(|after| *account > after);
+    let page = readers.into_iter().filter(past).take(limit.max(1) as usize);
+    Ok(page.collect())
 }
 
 pub(crate) fn folder_of(path: &str) -> Result<String, Error> {

@@ -8,11 +8,38 @@ use policy_view::item;
 use view::prelude::*;
 
 use crate::policies::guard_item;
+use crate::sealing::Device;
 use crate::state::{
     Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot, picture_format,
 };
 
-pub(crate) async fn folder(host: Host, path: String, reader: Option<u64>) -> Result<Folder, Error> {
+async fn sealed_at(host: &Host, path: &str) -> Result<Option<files::SealedState>, Error> {
+    if path == ROOT {
+        return Ok(None);
+    }
+    host.query(files::ask::Sealed {
+        path: path.to_owned(),
+    })
+    .await
+}
+
+pub(crate) async fn folder(
+    host: Host,
+    path: String,
+    reader: Option<u64>,
+    device: Option<Device>,
+) -> Result<Folder, Error> {
+    if let Some(sealed) = sealed_at(&host, &path).await? {
+        let listed = crate::sealing::folder(&host, device.as_ref(), &sealed, &path).await?;
+        let guard = guard(&host, &sealed.folder, reader).await?;
+        return Ok(Folder {
+            path,
+            snapshot: listed.snapshot,
+            entries: listed.entries,
+            guard,
+            sealed: Some(listed.seal),
+        });
+    }
     let (snapshot, mut entries) = loop {
         if let Ok(read) = listing(&host, &path).await? {
             break read;
@@ -25,6 +52,7 @@ pub(crate) async fn folder(host: Host, path: String, reader: Option<u64>) -> Res
         snapshot,
         entries,
         guard,
+        sealed: None,
     })
 }
 
@@ -122,12 +150,49 @@ pub(crate) async fn file(
     path: String,
     reader: Option<u64>,
     kept: Option<(BlobId, Arc<Image>)>,
+    device: Option<Device>,
 ) -> Result<Opened, Error> {
+    if let Some(sealed) = sealed_at(&host, &path).await? {
+        return sealed_file(&host, path, reader, device, &sealed).await;
+    }
     loop {
         if let Ok(opened) = open_file(&host, &path, reader, kept.clone()).await? {
             return Ok(opened);
         }
     }
+}
+
+async fn sealed_file(
+    host: &Host,
+    path: String,
+    reader: Option<u64>,
+    device: Option<Device>,
+    sealed: &files::SealedState,
+) -> Result<Opened, Error> {
+    let found = crate::sealing::file(host, device.as_ref(), sealed, &path, PREVIEW).await?;
+    let (snapshot, entry, bytes, whole) = match found {
+        Some((snapshot, entry, bytes, whole)) => (snapshot, Some(entry), bytes, whole),
+        None => (None, None, Vec::new(), true),
+    };
+    let guard = match entry {
+        Some(_) => guard(host, &sealed.folder, reader).await?,
+        None => None,
+    };
+    let picture = picture_format(&bytes)
+        .filter(|_| whole)
+        .map(|format| Arc::new(Image::from_bytes(format, bytes.clone())));
+    let mut opened = Opened {
+        path,
+        snapshot,
+        entry,
+        bytes,
+        whole,
+        picture,
+        guard,
+        doc: None,
+    };
+    opened.doc = opened.parsed();
+    Ok(opened)
 }
 
 async fn open_file(

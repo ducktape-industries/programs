@@ -125,6 +125,9 @@ impl Files {
     }
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        if self.sealing.form.is_some() {
+            return self.close_seal(cx);
+        }
         if self.policy_sheet_open() {
             return self.close_policy_sheet(cx);
         }

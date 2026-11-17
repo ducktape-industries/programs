@@ -2,7 +2,7 @@
 //! entry at a press, a DM between two people seals once both are published, each post goes as an
 //! MLS message the other person's device opens, and a gone device is committed out before a post.
 use super::*;
-use crate::mls::{Heard, Member};
+use mls_member::{Heard, Member};
 use crate::sealing::Said;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

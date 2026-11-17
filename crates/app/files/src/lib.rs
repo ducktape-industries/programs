@@ -16,7 +16,7 @@ pub mod paths;
 mod previews;
 mod program;
 mod queries;
-mod sealed;
+pub mod sealed;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -40,6 +40,10 @@ pub mod tables {
 }
 
 pub const PROGRAM: &str = "files";
+
+pub fn group_id(chain_id: &[u8], folder: &str) -> Vec<u8> {
+    abi::encode(&(chain_id.to_vec(), PROGRAM.to_owned(), folder.to_owned()))
+}
 
 pub const CHUNK_SIZE: u64 = 1 << 20;
 
@@ -421,6 +425,14 @@ pub enum Query {
     #[reads(state::CHAIN)]
     #[tool_query(description = "A sealed folder's key chain from epoch from on, at most limit links: each the key of the epoch before, sealed under that epoch's key, so a device that joined late opens what was written before it.", example = examples::chain)]
     Chain { path: String, from: u64, limit: u32 },
+    #[ask(Reply::Readers(Vec<u64>))]
+    #[reads(state::SEALED)]
+    #[tool_query(description = "The readers of the sealed folder at or above path, in account order past after, at most limit of them: the people of its read and recover policies now, whose devices with a live files entry a commit makes its leaves.", example = examples::readers)]
+    Readers {
+        path: String,
+        after: Option<u64>,
+        limit: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -465,6 +477,7 @@ pub enum Reply {
         head: u64,
     },
     Chain(Vec<(u64, Vec<u8>)>),
+    Readers(Vec<u64>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {

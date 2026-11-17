@@ -1,0 +1,663 @@
+//! Sealed folders in Files (J-997): what a folder's page knows of its seal (`Seal`), the reads and
+//! writes below one, made through this device's member (`sealed`) under clear names that never
+//! leave it, and the presses that set the device up, add waiting devices and seal a folder.
+use std::sync::Arc;
+
+use files::{BlobId, Change, EntryInfo, Layout, Node, SealedState};
+use ownership::{Party, PolicyId};
+use policy_view::Holdings;
+use serde::{Deserialize, Serialize};
+use view::design::{Ladder, space};
+use view::methods::Submitted;
+use view::prelude::Role as Aria;
+use view::prelude::*;
+use view::{Div, Stateful};
+
+use crate::sealed::{self, Named, Slot, Source, Writing};
+use crate::state::{Note, parent_of, segments_of};
+use crate::{Cx, Files, words};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stands {
+    Open,
+    Unpublished,
+    Waiting,
+    Adding(u64),
+    Behind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seal {
+    pub folder: String,
+    pub stands: Stands,
+}
+
+#[derive(Clone)]
+pub(crate) struct Device {
+    slot: Slot,
+    me: u64,
+    signer: Vec<u8>,
+}
+
+#[derive(Default)]
+pub(crate) struct Sealing {
+    pub(crate) slot: Slot,
+    pub(crate) signer: Option<Vec<u8>>,
+    pub(crate) pressing: bool,
+    pub(crate) holdings: Loadable<Arc<Holdings>>,
+    pub(crate) form: Option<SealForm>,
+}
+
+pub(crate) struct SealForm {
+    pub(crate) path: String,
+    pub(crate) read: Option<PolicyId>,
+    pub(crate) recover: Option<PolicyId>,
+    pub(crate) audit: Option<PolicyId>,
+    pub(crate) layout: Layout,
+    pub(crate) sending: bool,
+    pub(crate) refused: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Role {
+    Read,
+    Recover,
+    Audit,
+}
+
+impl SealForm {
+    pub(crate) fn picked(&self, role: Role) -> Option<PolicyId> {
+        match role {
+            Role::Read => self.read,
+            Role::Recover => self.recover,
+            Role::Audit => self.audit,
+        }
+    }
+
+    pub(crate) fn ready(&self) -> Option<(u64, u64, u64)> {
+        Some((self.read?, self.recover?, self.audit?)).filter(|_| !self.sending)
+    }
+}
+
+fn below(folder: &str, path: &str) -> Vec<String> {
+    let skip = segments_of(folder).len();
+    segments_of(path).into_iter().skip(skip).collect()
+}
+
+fn split(folder: &str, path: &str) -> Option<(Vec<String>, String)> {
+    if !path.starts_with(&format!("{folder}/")) {
+        return None;
+    }
+    let mut below = below(folder, path);
+    let name = below.pop()?;
+    Some((below, name))
+}
+
+fn stands(sealed: &SealedState) -> Stands {
+    match (&sealed.behind, sealed.group.seated.len() as u64) {
+        (None, _) => Stands::Open,
+        (Some(_), 0) => Stands::Behind,
+        (Some(_), seated) => Stands::Adding(seated),
+    }
+}
+
+fn shown(path: &str, named: &Named) -> EntryInfo {
+    let node = match &named.entry.node {
+        Node::File { file, size, exec } => Node::File {
+            file: *file,
+            size: sealed::crypt::plain_size(*size).unwrap_or_default(),
+            exec: *exec,
+        },
+        other => other.clone(),
+    };
+    EntryInfo {
+        path: format!("{}/{}", path.trim_end_matches('/'), named.name),
+        node,
+        meta: Default::default(),
+    }
+}
+
+pub(crate) struct Listed {
+    pub(crate) snapshot: Option<BlobId>,
+    pub(crate) entries: Vec<EntryInfo>,
+    pub(crate) seal: Seal,
+}
+
+async fn opened<'a>(
+    host: &Host,
+    held: &'a sealed::Held,
+    device: &Device,
+    sealed: &SealedState,
+) -> Result<Result<Writing<'a>, Stands>, Error> {
+    if !sealed::is_live(host, &device.slot, device.me, &device.signer).await? {
+        return Ok(Err(Stands::Unpublished));
+    }
+    Ok(sealed::opened(host, held, sealed)
+        .await?
+        .ok_or(Stands::Waiting))
+}
+
+pub(crate) async fn folder(
+    host: &Host,
+    device: Option<&Device>,
+    sealed: &SealedState,
+    path: &str,
+) -> Result<Listed, Error> {
+    let closed = |stands| Listed {
+        snapshot: None,
+        entries: Vec::new(),
+        seal: Seal {
+            folder: sealed.folder.clone(),
+            stands,
+        },
+    };
+    let Some(device) = device else {
+        return Ok(closed(Stands::Unpublished));
+    };
+    let held = sealed::ready(host, &device.slot, device.me).await?;
+    let writing = match opened(host, &held, device, sealed).await? {
+        Ok(writing) => writing,
+        Err(stands) => return Ok(closed(stands)),
+    };
+    let (snapshot, named) = writing.list(host, &below(&sealed.folder, path)).await?;
+    let mut entries: Vec<EntryInfo> = named.iter().map(|named| shown(path, named)).collect();
+    entries.sort_by_key(|entry| !matches!(entry.node, Node::Dir { .. }));
+    Ok(Listed {
+        snapshot,
+        entries,
+        seal: Seal {
+            folder: sealed.folder.clone(),
+            stands: stands(sealed),
+        },
+    })
+}
+
+pub(crate) async fn file(
+    host: &Host,
+    device: Option<&Device>,
+    sealed: &SealedState,
+    path: &str,
+    limit: u64,
+) -> Result<Option<(Option<BlobId>, EntryInfo, Vec<u8>, bool)>, Error> {
+    let (Some(device), Some((below, name))) = (device, split(&sealed.folder, path)) else {
+        return Ok(None);
+    };
+    let held = sealed::ready(host, &device.slot, device.me).await?;
+    let Ok(writing) = opened(host, &held, device, sealed).await? else {
+        return Ok(None);
+    };
+    let (snapshot, named) = writing.list(host, &below).await?;
+    let Some(found) = named.iter().find(|named| named.name == name) else {
+        return Ok(None);
+    };
+    let entry = shown(parent_of(path), found);
+    let (bytes, whole) = match &found.entry.node {
+        Node::File { .. } => writing.read(host, snapshot, found, limit).await?,
+        _ => (Vec::new(), true),
+    };
+    Ok(Some((snapshot, entry, bytes, whole)))
+}
+
+async fn find(
+    host: &Host,
+    writing: &Writing<'_>,
+    folder: &str,
+    path: &str,
+) -> Result<(Vec<String>, Named), Error> {
+    let (below, name) =
+        split(folder, path).ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
+    let (_, named) = writing.list(host, &below).await?;
+    let found = named.into_iter().find(|named| named.name == name);
+    found
+        .map(|named| (below, named))
+        .ok_or_else(|| Error::new("not_found", format!("{path} is not there any more")))
+}
+
+pub(crate) async fn write(
+    host: Host,
+    device: Option<Device>,
+    folder: String,
+    base: Option<BlobId>,
+    message: String,
+    changes: Vec<(Change, Option<Source>)>,
+) -> Result<Submitted, Error> {
+    let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
+    let sealed = sealed::state(&host, &folder)
+        .await?
+        .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
+    let held = sealed::ready(&host, &device.slot, device.me).await?;
+    let writing = opened(&host, &held, &device, &sealed)
+        .await?
+        .map_err(|_| Error::new("wrong_state", words::SEALED_WAITING))?;
+    let mut sealed_changes = Vec::new();
+    for (change, source) in changes {
+        match change {
+            Change::Put { path, .. } => {
+                let (below, name) = split(&folder, &path)
+                    .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
+                let source = source.ok_or_else(|| Error::new("invalid", words::SEALED_NO_BYTES))?;
+                sealed_changes.push(writing.put(&host, &below, &name, source).await?);
+            }
+            Change::Mkdir { path } => {
+                let (below, name) = split(&folder, &path)
+                    .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
+                sealed_changes.extend(writing.mkdir(&host, &below, &name).await?);
+            }
+            Change::Remove { path } => {
+                let (below, named) = find(&host, &writing, &folder, &path).await?;
+                let dir = matches!(named.entry.node, Node::Dir { .. });
+                sealed_changes.extend(writing.remove(&below, &named.name, dir)?);
+            }
+            Change::Move { from, to } => {
+                let (_, named) = find(&host, &writing, &folder, &from).await?;
+                let (below, name) = split(&folder, &to)
+                    .ok_or_else(|| Error::new("invalid", words::SEALED_ITSELF))?;
+                sealed_changes.extend(writing.moved(&host, &named, &below, &name).await?);
+            }
+            Change::Symlink { .. } | Change::SetOwnership { .. } => {
+                return Err(Error::new("invalid", words::SEALED_NO_LINKS));
+            }
+        }
+    }
+    let op = writing.op(base, &message, sealed_changes);
+    host.ask::<Submit<files::Files>>(op).await
+}
+
+impl Files {
+    pub(crate) fn device(&self) -> Option<Device> {
+        Some(Device {
+            slot: self.sealing.slot.clone(),
+            me: self.reader.account?,
+            signer: self.sealing.signer.clone()?,
+        })
+    }
+
+    pub(crate) fn seal_of(&self, path: &str) -> Option<&Seal> {
+        let folder = self
+            .folder_at(path)
+            .or_else(|| self.folder_at(parent_of(path)))?;
+        folder.sealed.as_ref()
+    }
+
+    pub(crate) fn sealed_shut(&self, path: &str) -> bool {
+        self.seal_of(path)
+            .is_some_and(|seal| seal.stands != Stands::Open)
+    }
+
+    pub(crate) fn sealable(&self, path: &str) -> bool {
+        let Some(folder) = self.folder_at(path) else {
+            return false;
+        };
+        let own = folder
+            .guard
+            .as_ref()
+            .filter(|guard| guard.at.as_deref() == Some(path));
+        folder.sealed.is_none()
+            && folder.entries.is_empty()
+            && own.is_some_and(|guard| self.reader.writes(guard))
+            && self.device().is_some()
+    }
+
+    pub(crate) fn set_up_device(&mut self, cx: &mut Context<Self>) {
+        let Some(device) = self.device().filter(|_| !self.sealing.pressing) else {
+            return;
+        };
+        self.sealing.pressing = true;
+        let host = cx.host();
+        let work =
+            async move { sealed::publish(&host, &device.slot, device.me, &device.signer).await };
+        cx.land(work, |view, answer, cx| view.pressed(answer, cx))
+            .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn bring_up(&mut self, folder: String, cx: &mut Context<Self>) {
+        let Some(device) = self.device().filter(|_| !self.sealing.pressing) else {
+            return;
+        };
+        self.sealing.pressing = true;
+        let host = cx.host();
+        let work = async move {
+            sealed::sweep(&host).await?;
+            let held = sealed::ready(&host, &device.slot, device.me).await?;
+            sealed::commit(&host, &held, &folder).await
+        };
+        cx.land(work, |view, answer, cx| view.pressed(answer, cx))
+            .detach();
+        cx.notify();
+    }
+
+    fn pressed(&mut self, answer: Result<(), Error>, cx: &mut Context<Self>) {
+        self.sealing.pressing = false;
+        if let Err(refusal) = answer {
+            self.note = Some(Note::Refused(design::sentence(&refusal)));
+        }
+        self.read_all(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn begin_seal(&mut self, path: String, cx: &mut Context<Self>) {
+        let Some(me) = self.reader.account.filter(|_| self.sealable(&path)) else {
+            return;
+        };
+        self.sealing.form = Some(SealForm {
+            path,
+            read: None,
+            recover: None,
+            audit: None,
+            layout: Layout::Company,
+            sending: false,
+            refused: None,
+        });
+        let host = cx.host();
+        let read = async move {
+            policy_view::holdings(host, Party::Account(me))
+                .await
+                .map(Arc::new)
+        };
+        cx.load(self, read, |view| &mut view.sealing.holdings);
+        cx.notify();
+    }
+
+    pub(crate) fn pick_seal(&mut self, role: Role, policy: PolicyId, cx: &mut Context<Self>) {
+        let Some(form) = &mut self.sealing.form else {
+            return;
+        };
+        match role {
+            Role::Read => form.read = Some(policy),
+            Role::Recover => form.recover = Some(policy),
+            Role::Audit => form.audit = Some(policy),
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn pick_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
+        if let Some(form) = &mut self.sealing.form {
+            form.layout = layout;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn close_seal(&mut self, cx: &mut Context<Self>) {
+        self.sealing.form = None;
+        cx.notify();
+    }
+
+    pub(crate) fn seal(&mut self, cx: &mut Context<Self>) {
+        let Some(device) = self.device() else {
+            return;
+        };
+        let Some(form) = &mut self.sealing.form else {
+            return;
+        };
+        let Some(policies) = form.ready() else {
+            return;
+        };
+        form.sending = true;
+        form.refused = None;
+        let (path, layout) = (form.path.clone(), form.layout.clone());
+        let host = cx.host();
+        let work = async move {
+            let held = sealed::ready(&host, &device.slot, device.me).await?;
+            if !sealed::is_live(&host, &device.slot, device.me, &device.signer).await? {
+                sealed::publish(&host, &device.slot, device.me, &device.signer).await?;
+            }
+            sealed::seal(&host, &held, &path, policies, layout).await
+        };
+        cx.land(work, |view, answer, cx| view.sealed(answer, cx))
+            .detach();
+        cx.notify();
+    }
+
+    fn sealed(&mut self, answer: Result<(), Error>, cx: &mut Context<Self>) {
+        match (answer, &mut self.sealing.form) {
+            (Ok(()), _) => {
+                self.sealing.form = None;
+                self.note = Some(Note::Committed(words::SEALED_DONE.into()));
+            }
+            (Err(refusal), Some(form)) => {
+                form.sending = false;
+                form.refused = Some(design::sentence(&refusal));
+            }
+            (Err(refusal), None) => self.note = Some(Note::Refused(design::sentence(&refusal))),
+        }
+        self.read_all(cx);
+        cx.notify();
+    }
+}
+
+const ROLES: [Role; 3] = [Role::Read, Role::Recover, Role::Audit];
+
+pub(crate) fn seal_button(
+    view: &Files,
+    path: &str,
+    cx: Cx,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    if !view.sealable(path) {
+        return None;
+    }
+    let path = path.to_owned();
+    let press = cx
+        .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.begin_seal(path.clone(), cx));
+    let button = design::button("files/seal/begin", words::SEAL_FOLDER, ladder, theme, press)
+        .kind(design::Kind::Outline);
+    Some(div().px_5().py_2().child(button).into_any_element())
+}
+const LAYOUTS: [Layout; 2] = [Layout::Company, Layout::Shared];
+
+pub(crate) fn badge(
+    view: &Files,
+    path: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
+    view.folder_at(path)?.sealed.as_ref()?;
+    Some(design::badge(
+        "files/sealed",
+        words::SEALED,
+        ladder,
+        theme.accent,
+        theme.accent_soft,
+    ))
+}
+
+pub(crate) fn boxed(
+    view: &Files,
+    path: &str,
+    cx: Cx,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let seal = view.folder_at(path)?.sealed.as_ref()?;
+    let (glyph, title, caption) = match seal.stands {
+        Stands::Open => return None,
+        Stands::Unpublished => (
+            "smartphone",
+            words::SEALED_UNPUBLISHED.to_owned(),
+            words::SEALED_UNPUBLISHED_CAPTION,
+        ),
+        Stands::Waiting => (
+            "hourglass",
+            words::SEALED_WAITING.to_owned(),
+            words::SEALED_WAITING_CAPTION,
+        ),
+        Stands::Adding(readers) => (
+            "user-plus",
+            words::sealed_adding(readers),
+            words::SEALED_ADDING_CAPTION,
+        ),
+        Stands::Behind => (
+            "user-minus",
+            words::SEALED_BEHIND.to_owned(),
+            words::SEALED_BEHIND_CAPTION,
+        ),
+    };
+    let label = match seal.stands {
+        Stands::Open | Stands::Waiting => None,
+        Stands::Unpublished => Some(words::SEALED_SET_UP_VERB),
+        Stands::Adding(_) => Some(words::SEALED_ADD_VERB),
+        Stands::Behind => Some(words::SEALED_BEHIND_VERB),
+    };
+    let (folder, stands) = (seal.folder.clone(), seal.stands.clone());
+    let press = cx.listener(
+        move |view: &mut Files, _: &ClickEvent, _, cx| match stands {
+            Stands::Unpublished => view.set_up_device(cx),
+            Stands::Adding(_) | Stands::Behind => view.bring_up(folder.clone(), cx),
+            Stands::Open | Stands::Waiting => {}
+        },
+    );
+    let button = label.map(|label| {
+        design::button("files/sealed/act", label, ladder, theme, press)
+            .kind(design::Kind::Primary)
+            .busy(view.sealing.pressing)
+    });
+    let words = design::row_words(design::row_title(title, ladder, theme))
+        .child(design::row_caption(caption, ladder, theme));
+    Some(
+        design::row("files/sealed/stands", ladder, theme)
+            .min_h(ladder.row_tall)
+            .flex_none()
+            .role(Aria::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .child(design::lead(
+                design::icon(glyph, ladder.icon_row).text_color(theme.muted),
+            ))
+            .child(words)
+            .children(button)
+            .into_any_element(),
+    )
+}
+
+pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
+    let form = view.sealing.form.as_ref()?;
+    let title = words::sealing_title(&form.path);
+    let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_seal(cx));
+    let body = div()
+        .id("files/seal/body")
+        .flex()
+        .flex_col()
+        .gap(space::LG)
+        .child(
+            design::sheet_title("files/seal/head", title.clone(), ladder, theme)
+                .child(design::quiet(words::SEALED_FOR_GOOD, theme)),
+        );
+    let picks: Vec<AnyElement> = match &view.sealing.holdings {
+        Loadable::Ready(holdings) | Loadable::Reloading(holdings, _) => ROLES
+            .iter()
+            .map(|role| choices(form, *role, holdings, cx, ladder, theme))
+            .collect(),
+        Loadable::Failed(refusal) => {
+            vec![design::quiet(design::sentence(refusal), theme).into_any_element()]
+        }
+        Loadable::Idle | Loadable::Loading(_) => {
+            vec![design::quiet(words::READING_POLICIES, theme).into_any_element()]
+        }
+    };
+    let picked = LAYOUTS.iter().position(|layout| *layout == form.layout);
+    let layouts = LAYOUTS.map(|layout| {
+        let slug = match layout {
+            Layout::Company => "company",
+            Layout::Shared => "shared",
+        };
+        (
+            ElementId::Name(format!("files/seal/layout/{slug}").into()),
+            SharedString::from(words::search_layout(&layout)),
+        )
+    });
+    let layout = design::segmented(
+        "files/seal/layout",
+        words::SEARCH_RUNS_ON,
+        ladder,
+        theme,
+        picked,
+        layouts,
+        cx.processor(|view: &mut Files, index: usize, _, cx| {
+            if let Some(layout) = LAYOUTS.get(index) {
+                view.pick_layout(layout.clone(), cx);
+            }
+        }),
+    );
+    let refused = form.refused.as_ref().map(|why| {
+        div()
+            .id("files/seal/refused")
+            .text_color(theme.danger)
+            .role(Aria::Alert)
+            .child(why.clone())
+    });
+    let cancel = design::button(
+        "files/seal/cancel",
+        words::CANCEL,
+        ladder,
+        theme,
+        cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.close_seal(cx)),
+    )
+    .kind(design::Kind::Quiet);
+    let seal = design::button(
+        "files/seal/seal",
+        words::SEAL_FOR_GOOD,
+        ladder,
+        theme,
+        cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.seal(cx)),
+    )
+    .kind(design::Kind::Primary)
+    .enabled(form.ready().is_some() || form.sending)
+    .busy(form.sending);
+    Some(
+        design::sheet("files/seal", title, ladder, theme)
+            .on_dismiss(dismiss)
+            .child(
+                body.children(picks)
+                    .child(layout)
+                    .child(design::quiet(words::SEALED_EMPTY_ONLY, theme))
+                    .children(refused)
+                    .child(design::form_verbs(cancel, seal)),
+            )
+            .into_any_element(),
+    )
+}
+
+fn choices(
+    form: &SealForm,
+    role: Role,
+    holdings: &Holdings,
+    cx: Cx,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    let slug = match role {
+        Role::Read => "read",
+        Role::Recover => "recover",
+        Role::Audit => "audit",
+    };
+    let rows = holdings.live().map(|policy| {
+        let id = policy.id;
+        let chosen = form.picked(role) == Some(id);
+        let pick = cx
+            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.pick_seal(role, id, cx));
+        design::sheet_row(
+            format!("files/seal/{slug}/{id}"),
+            policy.name.clone(),
+            ladder,
+            theme,
+            pick,
+        )
+        .icon(if chosen { "circle-check" } else { "circle" })
+        .hint(holdings.writers(policy))
+    });
+    div()
+        .id(ElementId::Name(format!("files/seal/{slug}").into()))
+        .flex()
+        .flex_col()
+        .role(Aria::RadioGroup)
+        .aria_label(words::seal_role(role))
+        .child(design::section_head(
+            ElementId::Name(format!("files/seal/{slug}/head").into()),
+            words::seal_role(role).to_owned(),
+            ladder,
+            theme,
+        ))
+        .children(rows)
+        .into_any_element()
+}

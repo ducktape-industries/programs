@@ -51,8 +51,21 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .writes
             .then(|| crate::policies::row(view, cx, &k.ladder, &k.theme))
             .flatten();
+        let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme)
+            .map(|badge| div().px_5().pt_2().flex().child(badge));
+        let stands = listing
+            .writes
+            .then(|| crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme))
+            .flatten();
+        let seal = listing
+            .writes
+            .then(|| crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme))
+            .flatten();
         return page
+            .children(badge)
+            .children(stands)
             .children(writes)
+            .children(seal)
             .children(policy)
             .child(entries(view, folder, &listing, cx, k))
             .into_any_element();
@@ -86,7 +99,8 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
     }
     let rows = view::keyed(&folder.entries, |entry| entry_key(&entry.path)).map(|(id, entry)| {
         let marked = listing.marked == Some(entry.path.as_str());
-        entry_row(view, id, entry, listing.columns, marked, cx, k)
+        let sealed = folder.sealed.is_some();
+        entry_row(view, id, entry, (listing.columns, marked, sealed), cx, k)
     });
     list.mt_2()
         .border_t_1()
@@ -121,8 +135,7 @@ fn entry_row(
     view: &Files,
     id: ElementId,
     entry: &EntryInfo,
-    columns: bool,
-    marked: bool,
+    (columns, marked, sealed): (bool, bool, bool),
     cx: Cx,
     k: &Kit,
 ) -> Stateful<Div> {
@@ -131,8 +144,12 @@ fn entry_row(
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open(route.clone(), cx));
     let name = name_of(&entry.path).to_owned();
     let aside = match columns {
-        true => cells(words::entry_kind(entry), words::entry_size(&entry.node)).into_any_element(),
-        false => words::entry_caption(&entry.node).into_any_element(),
+        true => cells(
+            words::entry_kind(entry),
+            words::shown_size(&entry.node, sealed),
+        )
+        .into_any_element(),
+        false => words::shown_caption(&entry.node, sealed).into_any_element(),
     };
     let row = row(id, entry_glyph(entry), name, aside, k, open);
     mark(menu::row(row, &entry.path, view, cx), marked, k)

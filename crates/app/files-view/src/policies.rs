@@ -53,7 +53,8 @@ impl Files {
     pub(crate) fn guardable(&self) -> Option<String> {
         let (path, guard) = self.shown_guard()?;
         let own = guard.at.as_deref() == Some(path);
-        (self.reader.owns(guard) && !own).then(|| path.to_owned())
+        let sealed_below = self.seal_of(path).is_some_and(|seal| seal.folder != path);
+        (self.reader.owns(guard) && !own && !sealed_below).then(|| path.to_owned())
     }
 
     pub(crate) fn guard(&mut self, cx: &mut Context<Self>) {

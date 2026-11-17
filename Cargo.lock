@@ -787,6 +787,7 @@ dependencies = [
  "markdown",
  "mention-view",
  "mls-member",
+ "mls-view",
  "ownership",
  "policy-view",
  "program",
@@ -2387,15 +2388,24 @@ version = "0.1.0"
 dependencies = [
  "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=554cfbe1e029ff3249ba424be0647aafff87b730)",
  "access",
+ "borsh",
+ "chacha20poly1305 0.11.0",
  "ducklink",
  "files",
+ "futures",
+ "hmac 0.12.1",
  "identity",
  "markdown",
+ "mls-groups",
+ "mls-member",
+ "mls-view",
  "ownership",
  "policy-view",
  "programs",
+ "seal",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "view",
 ]
 
@@ -4479,6 +4489,19 @@ dependencies = [
  "openmls_traits",
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "mls-view"
+version = "0.1.0"
+dependencies = [
+ "ducklink",
+ "futures",
+ "identity",
+ "mls-groups",
+ "mls-member",
+ "seal",
+ "view",
 ]
 
 [[package]]

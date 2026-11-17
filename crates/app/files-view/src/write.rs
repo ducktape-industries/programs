@@ -143,9 +143,14 @@ pub(crate) struct Form {
     pub(crate) problem: Option<String>,
     pub(crate) refused: Option<String>,
     pub(crate) sending: bool,
+    pub(crate) sealed: bool,
 }
 
 impl Form {
+    pub(crate) fn takes_list(&self) -> bool {
+        self.write.takes_list() && !self.sealed
+    }
+
     pub(crate) fn committable(&self) -> bool {
         let empty =
             matches!(self.write, Write::Upload { .. }) && upload::sent(&self.upload).is_empty();
@@ -231,7 +236,9 @@ impl Files {
         let Some(listed) = self.folder_at(folder) else {
             return Vec::new();
         };
-        let closed = !self.reader.writes(&listed.children()) || self.holds_roots(listed);
+        let closed = !self.reader.writes(&listed.children())
+            || self.holds_roots(listed)
+            || self.sealed_shut(folder);
         if closed {
             return Vec::new();
         }
@@ -248,6 +255,9 @@ impl Files {
     }
 
     pub(crate) fn own(&self, path: &str) -> Vec<Write> {
+        if self.sealed_shut(path) {
+            return Vec::new();
+        }
         if let Some(file) = self.file_at(path) {
             let (Some(entry), Some(own)) = (file.file(), &file.guard) else {
                 return Vec::new();
@@ -272,7 +282,11 @@ impl Files {
         }
         if let Some(folder) = self.folder_at(path) {
             let own = folder.guard.as_ref();
-            let moves = own.is_some_and(|own| self.reader.writes(own));
+            let sealed_itself = folder
+                .sealed
+                .as_ref()
+                .is_some_and(|seal| seal.folder == path);
+            let moves = own.is_some_and(|own| self.reader.writes(own)) && !sealed_itself;
             return match moves && !self.is_root(path) {
                 true => moved(path, true),
                 false => Vec::new(),
@@ -314,9 +328,11 @@ impl Files {
             _ => None,
         };
         let text = text.unwrap_or_default().to_owned();
+        let sealed = self.seal_of(write.on()).is_some();
         self.forms += 1;
         self.sheet = Some(Sheet::Write(Box::new(Form {
             id: self.forms,
+            sealed,
             write,
             base,
             name: TextField::new(name),
@@ -351,9 +367,11 @@ impl Files {
         if let Some(Sheet::Write(old)) = &self.sheet {
             release(&old.upload, cx);
         }
+        let sealed = self.seal_of(write.on()).is_some();
         self.forms += 1;
         self.sheet = Some(Sheet::Write(Box::new(Form {
             id: self.forms,
+            sealed,
             write,
             base,
             name: TextField::default(),
@@ -395,6 +413,9 @@ impl Files {
         let Some(Sheet::Write(form)) = &mut self.sheet else {
             return;
         };
+        if form.sealed {
+            return self.send_sealed(cx);
+        }
         form.sending = true;
         if let Some(blobs) = files_of(form).into_iter().nth(form.contents.len()) {
             let size = size(&blobs);
@@ -436,6 +457,49 @@ impl Files {
         };
         let ask = cx.host().ask::<Submit<files::Files>>(op);
         cx.land(ask, move |view, answer, cx| view.landed(sent, answer, cx))
+            .detach();
+        cx.notify();
+    }
+
+    fn send_sealed(&mut self, cx: &mut Context<Self>) {
+        let on = match &self.sheet {
+            Some(Sheet::Write(form)) => form.write.on().to_owned(),
+            _ => return,
+        };
+        let Some(folder) = self.seal_of(&on).map(|seal| seal.folder.clone()) else {
+            return;
+        };
+        let device = self.device();
+        let Some(Sheet::Write(form)) = &mut self.sheet else {
+            return;
+        };
+        let (message, changes) = match built(form) {
+            Ok(built) => built,
+            Err(problem) => {
+                form.problem = Some(problem);
+                cx.notify();
+                return;
+            }
+        };
+        form.sending = true;
+        let sent = Sent {
+            form: form.id,
+            changes: changes.clone(),
+            message: message.clone(),
+            list: None,
+        };
+        let changes = changes
+            .into_iter()
+            .map(|change| {
+                let source = match &change {
+                    Change::Put { path, .. } => source_of(form, path),
+                    _ => None,
+                };
+                (change, source)
+            })
+            .collect();
+        let work = crate::sealing::write(cx.host(), device, folder, form.base, message, changes);
+        cx.land(work, move |view, answer, cx| view.landed(sent, answer, cx))
             .detach();
         cx.notify();
     }
@@ -582,7 +646,22 @@ pub(crate) fn built(form: &Form) -> Result<(String, Vec<Change>), String> {
     Ok((message(form, words::message(&change)), vec![change]))
 }
 
+fn source_of(form: &Form, path: &str) -> Option<crate::sealed::Source> {
+    match &form.write {
+        Write::NewFile { .. } | Write::Edit { .. } => {
+            Some(crate::sealed::Source::Bytes(form.text.text().into_bytes()))
+        }
+        Write::Upload { .. } => upload::going(&form.upload)
+            .find(|(_, at)| *at == path)
+            .map(|(upload, _)| upload.source()),
+        Write::NewFolder { .. } | Write::Rename { .. } | Write::Remove { .. } => None,
+    }
+}
+
 pub(crate) fn write_list(form: &Form) -> Result<Option<(String, Ownership)>, String> {
+    if form.sealed {
+        return Ok(None);
+    }
     let folder = match &form.write {
         Write::NewFolder { folder } | Write::NewFile { folder } => folder,
         Write::Upload { .. } | Write::Edit { .. } | Write::Rename { .. } | Write::Remove { .. } => {
@@ -617,9 +696,10 @@ pub(crate) fn parties(typed: &str) -> Vec<Party> {
 
 fn message(form: &Form, said: String) -> String {
     let typed = form.message.text().trim().to_owned();
-    match typed.is_empty() {
-        true => said,
-        false => typed,
+    match (typed.is_empty(), form.sealed) {
+        (true, true) => words::SEALED_MESSAGE.to_owned(),
+        (true, false) => said,
+        (false, _) => typed,
     }
 }
 

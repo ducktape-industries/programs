@@ -315,3 +315,11 @@ pub(crate) fn chain() -> Query {
         limit: 20,
     }
 }
+
+pub(crate) fn readers() -> Query {
+    Query::Readers {
+        path: FOLDER.into(),
+        after: None,
+        limit: 20,
+    }
+}

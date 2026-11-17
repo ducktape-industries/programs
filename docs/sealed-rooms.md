@@ -44,8 +44,8 @@ is of cipher suite 1, its leaf signs with the device's chat MLS key, and its bas
 `chat::credential(chain id, account)`. An add takes a one-time one up; it takes the last-resort
 one only once none is left. KeyPackages are kept under the MLS key they were made for, and
 `KeyPackages { devices }` answers, for each device, one under its current key, so a device that
-replaces its entry is never added with a stale one. chat-view keeps 8 one-time ones and a last-resort one, and publishes 8 more when chat
-offers it only its last resort.
+replaces its entry is never added with a stale one. chat-view (through mls-view) keeps 8 one-time ones and a last-resort one, and
+publishes 8 more when chat offers it only its last resort.
 
 ## The group
 
@@ -102,7 +102,7 @@ gives it a group with `SealGroup`, and from then on it is an MLS room.
 
 ## In the app
 
-chat-view keeps one MLS store per device, sealed under a secret only that view holds, and
+chat-view keeps one MLS store per device (mls-view), sealed under a secret only that view holds, and
 publishes its chat entry at a press (`key.sign` needs one). Before each post it sweeps if chat is
 behind, commits when the room is Behind or owes its first commit, and only then posts. A direct
 room with a peer who has no chat entry yet stays open and says so.

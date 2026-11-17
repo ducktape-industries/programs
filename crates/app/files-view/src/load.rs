@@ -54,7 +54,7 @@ impl Files {
         cx.reread(
             self,
             |view| &mut view.folder,
-            |view, cx| queries::folder(cx.host(), path, view.reader.account),
+            |view, cx| queries::folder(cx.host(), path, view.reader.account, view.device()),
             Self::reread_folder,
         );
     }
@@ -80,7 +80,9 @@ impl Files {
         cx.reread(
             self,
             |view| &mut view.file,
-            move |view, cx| queries::file(cx.host(), path, view.reader.account, kept),
+            move |view, cx| {
+                queries::file(cx.host(), path, view.reader.account, kept, view.device())
+            },
             Self::reread_file,
         );
     }
@@ -141,6 +143,8 @@ impl Files {
             self.chain = session.chain_id;
             cx.notify();
         }
+        self.sealing.signer =
+            crate::sealed::crypt::unhex(&session.signer).filter(|key| !key.is_empty());
         if session.account == self.reader.account {
             return;
         }

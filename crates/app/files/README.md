@@ -107,8 +107,9 @@ that epoch's folder key) in its meta, so a rewrap puts the same chunks with a ne
 plain `Commit` touching a sealed folder, or moving or removing a folder above one, is
 refused, and so are `Unguard` of a sealed folder and sealing one inside or around
 another. `Sealed { path }` answers the sealed folder at or above a path, its group and why
-it is Behind; `FolderCommits`, `FolderWelcome`, `KeyPackages` and `Swept` answer as
-chat's do for rooms.
+it is Behind; `Readers { path, after, limit }` answers a page of its readers' accounts in
+order, from after `after`, for the device that adds them; `FolderCommits`, `FolderWelcome`,
+`KeyPackages` and `Swept` answer as chat's do for rooms.
 
 ## Link previews
 

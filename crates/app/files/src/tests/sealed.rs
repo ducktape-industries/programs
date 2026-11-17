@@ -248,6 +248,16 @@ fn a_folder_seals_on_a_readers_device_and_takes_writes_once_a_commit_adds_every_
         limit: 10,
     };
     assert_eq!(folder.ask(asked), Reply::Chain(vec![(1, vec![7])]));
+    let readers = |after: Option<u64>, limit: u32| {
+        folder.ask(Query::Readers {
+            path: format!("{FOLDER}/{ID}"),
+            after,
+            limit,
+        })
+    };
+    assert_eq!(readers(None, 10), Reply::Readers(vec![1, 2]));
+    assert_eq!(readers(Some(1), 1), Reply::Readers(vec![2]));
+    assert_eq!(readers(Some(2), 10), Reply::Readers(Vec::new()));
     let file = folder.sealed_put(1, ID, Some("00"));
     folder
         .run(2, &bo.key.clone(), write(1, vec![file]))
