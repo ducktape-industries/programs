@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use ::program::Range;
 use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use mls_groups::{COMMITS, GROUPS, KEY_PACKAGES, SWEPT, WELCOMES};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{
@@ -100,15 +101,7 @@ pub const ROOM_EPOCHS: Map<ChannelId, u64> = Map::new("room-epoch/");
 pub const WRAPS: Map<(ChannelId, [u8; 32], u64), Wrapping> = Map::new("wrap/");
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
 pub const SEALED_READERS: Set<(AccountNumber, ChannelId)> = Set::new("sealed-reader/");
-pub const GROUPS: Map<ChannelId, crate::Group> = Map::new("mls-group/");
-pub const DEVICE_ROOMS: Set<(Vec<u8>, ChannelId)> = Set::new("mls-device-room/");
-pub const KEY_PACKAGES: Map<[u8; 32], KeyPackageRow> = Map::new("mls-key-package/");
-pub type DevicePackage = (Vec<u8>, [u8; 32], u8, [u8; 32]);
-pub const DEVICE_KEY_PACKAGES: Set<DevicePackage> = Set::new("mls-device-key-package/");
-pub const COMMITS: Map<(ChannelId, u64), Vec<u8>> = Map::new("mls-commit/");
-pub const WELCOMES: Map<(ChannelId, u64), Vec<u8>> = Map::new("mls-welcome/");
 pub const MLS_BODIES: Map<(ChannelId, Seq), Vec<u8>> = Map::new("mls-body/");
-pub const SWEPT: Item<Swept> = Item::new("mls-swept");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
 pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
@@ -357,19 +350,6 @@ impl Kind for Emoji {
 pub struct Lease {
     pub(crate) holder: Principal,
     pub(crate) height: u64,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct KeyPackageRow {
-    pub(crate) device: Vec<u8>,
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) last_resort: bool,
-}
-
-#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Swept {
-    pub(crate) seq: u64,
-    pub(crate) after_room: Option<ChannelId>,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]

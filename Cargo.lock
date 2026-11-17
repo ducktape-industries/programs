@@ -749,6 +749,7 @@ dependencies = [
  "identity",
  "markdown",
  "mls-check",
+ "mls-groups",
  "openmls",
  "openmls_basic_credential",
  "openmls_rust_crypto",
@@ -4454,6 +4455,20 @@ dependencies = [
  "openmls_basic_credential",
  "openmls_rust_crypto",
  "openmls_traits",
+]
+
+[[package]]
+name = "mls-groups"
+version = "0.1.0"
+dependencies = [
+ "abi 0.1.0 (git+duck://duckpond-725bcad1/forge/core?rev=554cfbe1e029ff3249ba424be0647aafff87b730)",
+ "borsh",
+ "identity",
+ "mls-check",
+ "program",
+ "serde",
+ "sha2 0.10.9",
+ "store",
 ]
 
 [[package]]

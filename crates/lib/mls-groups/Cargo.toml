@@ -1,0 +1,14 @@
+[package]
+name = "mls-groups"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+identity = { path = "../../system/identity" }
+mls-check = { path = "../mls-check" }
+program = { path = "../../sdk/program", features = ["serde"] }
+serde = { workspace = true }
+sha2.workspace = true
+store = { path = "../../sdk/store" }

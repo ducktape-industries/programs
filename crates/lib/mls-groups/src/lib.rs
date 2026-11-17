@@ -1,0 +1,640 @@
+//! The program side of MLS groups (RFC 9420) a program keeps beside its own places: each group's
+//! leaf table, its devices' KeyPackages, commits checked by mls-check against identity's device
+//! entries for the program, and the sweep of identity's removal log that marks groups Behind.
+use std::collections::BTreeSet;
+
+use ::program::{
+    AccountNumber, Error, ExecCtx, QueryCtx, code, invalid, unauthorized, unexpected_reply,
+    wrong_state,
+};
+use abi::role::identity as role;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use store::{Item, Map, Set};
+
+pub type DevicePackage = (Vec<u8>, [u8; 32], u8, [u8; 32]);
+pub type Offered = Vec<(Vec<u8>, Option<Vec<u8>>)>;
+
+pub const GROUPS: Map<String, Group> = Map::new("mls-group/");
+pub const DEVICE_GROUPS: Set<(Vec<u8>, String)> = Set::new("mls-device-room/");
+pub const KEY_PACKAGES: Map<[u8; 32], KeyPackageRow> = Map::new("mls-key-package/");
+pub const DEVICE_KEY_PACKAGES: Set<DevicePackage> = Set::new("mls-device-key-package/");
+pub const COMMITS: Map<(String, u64), Vec<u8>> = Map::new("mls-commit/");
+pub const WELCOMES: Map<(String, u64), Vec<u8>> = Map::new("mls-welcome/");
+pub const SWEPT: Item<Swept> = Item::new("mls-swept");
+
+const ONE_TIME: u8 = 0;
+const LAST_RESORT: u8 = 1;
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Leaf {
+    pub device: Vec<u8>,
+    pub account: AccountNumber,
+    pub mls_signature_key: [u8; 32],
+    pub added: u64,
+    pub rejoining: bool,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Group {
+    pub group_id: Vec<u8>,
+    pub epoch: u64,
+    pub leaves: Vec<Option<Leaf>>,
+    pub behind: bool,
+    pub seated: Vec<AccountNumber>,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KeyPackageRow {
+    pub device: Vec<u8>,
+    pub bytes: Vec<u8>,
+    pub last_resort: bool,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Swept {
+    pub seq: u64,
+    pub after_room: Option<String>,
+}
+
+pub fn credential(chain_id: &[u8], account: AccountNumber) -> Vec<u8> {
+    abi::encode(&(chain_id.to_vec(), account))
+}
+
+fn identity_role(ctx: &QueryCtx) -> Result<::program::ProgramId, Error> {
+    Ok(ctx.env().role(abi::role::IDENTITY)?.clone())
+}
+
+fn acts_as(ctx: &QueryCtx, signer: &[u8]) -> Result<Option<AccountNumber>, Error> {
+    let identity = identity_role(ctx)?;
+    let asked = role::Query::Account(signer.to_vec());
+    match ctx.query::<role::Query, role::Reply>(&identity, &asked) {
+        Ok(role::Reply::Account(account)) => Ok(account),
+        Ok(other) => Err(unexpected_reply(&identity, "Account", &other)),
+        Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
+        Err(fault) => Err(fault),
+    }
+}
+
+pub fn person(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
+    let identity = identity_role(ctx)?;
+    let asked = role::Query::Profile(account);
+    let kind = match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
+        role::Reply::Profile(profile) => profile.map(|profile| profile.kind),
+        other => return Err(unexpected_reply(&identity, "Profile", &other)),
+    };
+    match kind {
+        Some(role::Kind::User) => Ok(()),
+        _ => Err(unauthorized(format!(
+            "account {account} is no person: an MLS group's readers are people, never an agent or a program"
+        ))),
+    }
+}
+
+pub fn entry(ctx: &QueryCtx, device: &[u8]) -> Result<Option<(AccountNumber, [u8; 32])>, Error> {
+    let registry = identity_role(ctx)?;
+    let asked = ::identity::Query::Device {
+        key: device.to_vec(),
+    };
+    let record = match ctx.query::<::identity::Query, ::identity::Reply>(&registry, &asked)? {
+        ::identity::Reply::Device(record) => record,
+        other => return Err(unexpected_reply(&registry, "Device", &other)),
+    };
+    let Some(record) = record else {
+        return Ok(None);
+    };
+    let a_persons_device = matches!(record.kind, ::identity::DeviceKind::Person);
+    if !a_persons_device || acts_as(ctx, device)? != Some(record.account) {
+        return Ok(None);
+    }
+    let program = &ctx.env().program;
+    let own_entry = record
+        .entries
+        .iter()
+        .find(|entry| &entry.program == program);
+    Ok(own_entry.map(|entry| (record.account, entry.mls_signature_key)))
+}
+
+pub fn devices_of(ctx: &QueryCtx, account: AccountNumber) -> Result<Vec<Vec<u8>>, Error> {
+    let registry = identity_role(ctx)?;
+    let asked = ::identity::Query::Devices {
+        account,
+        page: store::PageRequest::every(),
+    };
+    match ctx.query::<::identity::Query, ::identity::Reply>(&registry, &asked)? {
+        ::identity::Reply::Devices(page) => {
+            Ok(page.items.into_iter().map(|record| record.key).collect())
+        }
+        other => Err(unexpected_reply(&registry, "Devices", &other)),
+    }
+}
+
+fn removals(
+    ctx: &QueryCtx,
+    after: u64,
+    limit: u32,
+) -> Result<(Vec<::identity::Removed>, u64), Error> {
+    let registry = identity_role(ctx)?;
+    let asked = ::identity::Query::Removals { after, limit };
+    match ctx.query::<::identity::Query, ::identity::Reply>(&registry, &asked)? {
+        ::identity::Reply::Removals { removed, head } => Ok((removed, head)),
+        other => Err(unexpected_reply(&registry, "Removals", &other)),
+    }
+}
+
+pub fn swept_to(ctx: &QueryCtx) -> Result<(u64, u64), Error> {
+    let swept = SWEPT.get(ctx)?.map_or(0, |swept| swept.seq);
+    let (_, head) = removals(ctx, swept, 1)?;
+    Ok((swept, head))
+}
+
+pub fn group(ctx: &QueryCtx, key: &str) -> Result<Option<Group>, Error> {
+    GROUPS.get(ctx, &key.to_owned())
+}
+
+pub fn group_of(ctx: &QueryCtx, key: &str) -> Result<Group, Error> {
+    GROUPS.get(ctx, &key.to_owned())?.ok_or_else(|| {
+        wrong_state(format!(
+            "{key} has no MLS group yet: a reader's device starts it"
+        ))
+    })
+}
+
+pub fn holds_leaf(ctx: &QueryCtx, device: &[u8], key: &str) -> bool {
+    DEVICE_GROUPS.has(ctx, &(device.to_vec(), key.to_owned()))
+}
+
+pub fn mark_behind(ctx: &ExecCtx, key: &str) -> Result<(), Error> {
+    let id = key.to_owned();
+    let Some(mut group) = GROUPS.get(ctx, &id)? else {
+        return Ok(());
+    };
+    if !group.behind {
+        group.behind = true;
+        GROUPS.put(ctx, &id, &group);
+    }
+    Ok(())
+}
+
+pub fn seat(ctx: &ExecCtx, key: &str, account: AccountNumber) -> Result<(), Error> {
+    let id = key.to_owned();
+    if let Some(mut group) = GROUPS.get(ctx, &id)? {
+        group.seated.push(account);
+        group.behind = true;
+        GROUPS.put(ctx, &id, &group);
+    }
+    Ok(())
+}
+
+pub fn unseat(ctx: &ExecCtx, key: &str, account: AccountNumber) -> Result<(), Error> {
+    let id = key.to_owned();
+    let Some(mut group) = GROUPS.get(ctx, &id)? else {
+        return Ok(());
+    };
+    group.seated.retain(|seated| *seated != account);
+    let holds_a_leaf = group
+        .leaves
+        .iter()
+        .flatten()
+        .any(|leaf| leaf.account == account);
+    if holds_a_leaf {
+        group.behind = true;
+    }
+    GROUPS.put(ctx, &id, &group);
+    Ok(())
+}
+
+fn checked_key_package(
+    bytes: &[u8],
+    identity: &[u8],
+    mls_signature_key: &[u8; 32],
+) -> Result<(), Error> {
+    let read = mls_check::key_package(bytes)
+        .map_err(|refused| invalid(format!("a KeyPackage does not read: {refused}")))?;
+    if read.cipher_suite != mls_check::X25519_SUITE {
+        return Err(invalid(format!(
+            "a KeyPackage is of cipher suite {}, not {}",
+            read.cipher_suite,
+            mls_check::X25519_SUITE
+        )));
+    }
+    let signs_with_the_entry = read.leaf.signature_key == mls_signature_key.as_slice();
+    if !signs_with_the_entry {
+        return Err(invalid(
+            "a KeyPackage's leaf signature key is not this device's MLS key in its identity entry for this program",
+        ));
+    }
+    let names_the_account = read.leaf.identity == identity;
+    if !names_the_account {
+        return Err(invalid(
+            "a KeyPackage's basic credential is not this network and account (mls_groups::credential)",
+        ));
+    }
+    Ok(())
+}
+
+pub fn publish_key_packages(
+    ctx: &ExecCtx,
+    key_packages: Vec<Vec<u8>>,
+    last_resort: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    let device = ctx.env().signer()?;
+    let account = ctx.sender_account()?;
+    let Some((holder, mls_signature_key)) = entry(ctx, &device)? else {
+        return Err(unauthorized(
+            "this frame's key has no live entry for this program on a person's device in identity: publish one with identity's PublishDeviceEntry first",
+        ));
+    };
+    if holder != account {
+        return Err(unauthorized("this frame's key is another account's device"));
+    }
+    person(ctx, account)?;
+    let identity = credential(&ctx.env().chain_id, account);
+    for bytes in key_packages.iter().chain(last_resort.iter()) {
+        checked_key_package(bytes, &identity, &mls_signature_key)?;
+    }
+    if last_resort.is_some() {
+        let held = DEVICE_KEY_PACKAGES.prefix_of(&(device.clone(), mls_signature_key, LAST_RESORT));
+        for (_, _, _, hash) in DEVICE_KEY_PACKAGES.scan(ctx, held)? {
+            KEY_PACKAGES.remove(ctx, &hash);
+            DEVICE_KEY_PACKAGES
+                .remove(ctx, &(device.clone(), mls_signature_key, LAST_RESORT, hash));
+        }
+    }
+    let rows = key_packages
+        .into_iter()
+        .map(|bytes| (bytes, ONE_TIME))
+        .chain(last_resort.map(|bytes| (bytes, LAST_RESORT)));
+    for (bytes, kind) in rows {
+        let hash: [u8; 32] = Sha256::digest(&bytes).into();
+        let row = KeyPackageRow {
+            device: device.clone(),
+            bytes,
+            last_resort: kind == LAST_RESORT,
+        };
+        KEY_PACKAGES.put(ctx, &hash, &row);
+        DEVICE_KEY_PACKAGES.insert(ctx, &(device.clone(), mls_signature_key, kind, hash));
+    }
+    Ok(())
+}
+
+pub fn found(
+    ctx: &ExecCtx,
+    key: &str,
+    group_id: Vec<u8>,
+    readers: impl FnOnce() -> Result<Vec<AccountNumber>, Error>,
+) -> Result<Vec<AccountNumber>, Error> {
+    let id = key.to_owned();
+    if GROUPS.has(ctx, &id) {
+        return Err(wrong_state(format!("{key} is sealed already")));
+    }
+    let readers = readers()?;
+    let device = ctx.env().signer()?;
+    let sealer = ctx.sender_account()?;
+    let Some((holder, mls_signature_key)) = entry(ctx, &device)? else {
+        return Err(wrong_state(
+            "this frame's key has no live entry for this program in identity: seal from a device, which becomes the group's first leaf",
+        ));
+    };
+    let sealer_reads = holder == sealer && readers.contains(&sealer);
+    if !sealer_reads {
+        return Err(unauthorized(format!(
+            "account {sealer} does not read {key}"
+        )));
+    }
+    let seated: Vec<AccountNumber> = readers
+        .iter()
+        .copied()
+        .filter(|account| *account != sealer)
+        .collect();
+    let group = Group {
+        group_id,
+        epoch: 0,
+        leaves: vec![Some(Leaf {
+            device: device.clone(),
+            account: sealer,
+            mls_signature_key,
+            added: 0,
+            rejoining: false,
+        })],
+        behind: !seated.is_empty(),
+        seated,
+    };
+    GROUPS.put(ctx, &id, &group);
+    DEVICE_GROUPS.insert(ctx, &(device, id));
+    Ok(readers)
+}
+
+fn take_key_package(
+    ctx: &ExecCtx,
+    group: &Group,
+    readers: &BTreeSet<AccountNumber>,
+    taken: &mut BTreeSet<Vec<u8>>,
+    add: &mls_check::Added,
+    removes: &[u32],
+) -> Result<Leaf, Error> {
+    let hash: [u8; 32] = Sha256::digest(&add.key_package_bytes).into();
+    let Some(row) = KEY_PACKAGES.get(ctx, &hash)? else {
+        return Err(invalid(
+            "an add's KeyPackage is none a device published here, or it is used up",
+        ));
+    };
+    let Some((account, mls_signature_key)) = entry(ctx, &row.device)? else {
+        return Err(wrong_state(
+            "an add's device has no live entry for this program in identity",
+        ));
+    };
+    let under_the_current_key = add.key_package.leaf.signature_key == mls_signature_key.as_slice();
+    if !under_the_current_key {
+        return Err(wrong_state(
+            "an add's KeyPackage is signed under an MLS key its device has replaced",
+        ));
+    }
+    if !readers.contains(&account) {
+        return Err(unauthorized(format!(
+            "account {account} does not read this group's place"
+        )));
+    }
+    let staying = |index: usize| !removes.iter().any(|removed| *removed as usize == index);
+    let a_leaf_already = (group.leaves.iter().enumerate()).any(|(index, leaf)| {
+        leaf.as_ref().is_some_and(|leaf| leaf.device == row.device) && staying(index)
+    });
+    let added_twice = !taken.insert(row.device.clone());
+    let held = a_leaf_already || added_twice;
+    if held {
+        return Err(invalid(format!(
+            "device {} is added twice",
+            abi::hex(&row.device)
+        )));
+    }
+    if row.last_resort {
+        let one_time = DEVICE_KEY_PACKAGES
+            .prefix_of(&(row.device.clone(), mls_signature_key, ONE_TIME))
+            .limit(1);
+        let one_time_left = !DEVICE_KEY_PACKAGES.scan(ctx, one_time)?.is_empty();
+        if one_time_left {
+            return Err(invalid(
+                "an add takes a device's last-resort KeyPackage while it has one-time ones left",
+            ));
+        }
+    } else {
+        KEY_PACKAGES.remove(ctx, &hash);
+        DEVICE_KEY_PACKAGES.remove(
+            ctx,
+            &(row.device.clone(), mls_signature_key, ONE_TIME, hash),
+        );
+    }
+    Ok(Leaf {
+        device: row.device,
+        account,
+        mls_signature_key,
+        added: group.epoch,
+        rejoining: false,
+    })
+}
+
+fn has_key_packages(ctx: &QueryCtx, device: &[u8], key: &[u8; 32]) -> Result<bool, Error> {
+    let any = DEVICE_KEY_PACKAGES
+        .prefix_of(&(device.to_vec(), *key))
+        .limit(1);
+    Ok(!DEVICE_KEY_PACKAGES.scan(ctx, any)?.is_empty())
+}
+
+pub fn commit(
+    ctx: &ExecCtx,
+    key: &str,
+    readers: impl FnOnce() -> Result<BTreeSet<AccountNumber>, Error>,
+    bytes: Vec<u8>,
+    welcome: Option<Vec<u8>>,
+) -> Result<(), Error> {
+    let id = key.to_owned();
+    let mut group = group_of(ctx, key)?;
+    let read = mls_check::commit(&bytes)
+        .map_err(|refused| invalid(format!("the commit does not read: {refused}")))?;
+    if read.group_id != group.group_id {
+        return Err(invalid(format!(
+            "the commit is for another group than {key}'s"
+        )));
+    }
+    if read.epoch != group.epoch {
+        return Err(wrong_state(format!(
+            "{key} is at epoch {}, not {}: commit on the current epoch",
+            group.epoch, read.epoch
+        )));
+    }
+    let device = ctx.env().signer()?;
+    let committer = group
+        .leaves
+        .get(read.committer as usize)
+        .cloned()
+        .flatten()
+        .ok_or_else(|| invalid(format!("leaf {} holds no member", read.committer)))?;
+    if committer.device != device {
+        return Err(unauthorized(format!(
+            "leaf {} is another device's: a commit is framed by its committer's key",
+            read.committer
+        )));
+    }
+    let Some((_, mls_signature_key)) = entry(ctx, &device)? else {
+        return Err(unauthorized(
+            "this frame's key has no live entry for this program in identity",
+        ));
+    };
+    let committer_key = match &read.path_leaf {
+        Some(leaf) => leaf.signature_key.clone(),
+        None => committer.mls_signature_key.to_vec(),
+    };
+    if committer_key != mls_signature_key.as_slice() {
+        return Err(invalid(
+            "the committer's leaf signature key is not its device's MLS key in identity: commit with a path under the current key",
+        ));
+    }
+    if !read.adds.is_empty() && welcome.is_none() {
+        return Err(invalid(
+            "a commit that adds carries the welcome its new members join by",
+        ));
+    }
+    let readers = readers()?;
+    let mut taken = BTreeSet::new();
+    let mut added = Vec::new();
+    for add in &read.adds {
+        added.push(take_key_package(
+            ctx,
+            &group,
+            &readers,
+            &mut taken,
+            add,
+            &read.removes,
+        )?);
+    }
+    let removed: Vec<Vec<u8>> = read
+        .removes
+        .iter()
+        .filter_map(|leaf| group.leaves.get(*leaf as usize).cloned().flatten())
+        .map(|leaf| leaf.device)
+        .collect();
+    mls_check::place(&mut group.leaves, &read.removes, added)
+        .map_err(|refused| invalid(format!("the commit's leaves do not place: {refused}")))?;
+    if let Some(Some(leaf)) = group.leaves.get_mut(read.committer as usize) {
+        leaf.mls_signature_key = mls_signature_key;
+    }
+    for (index, leaf) in group.leaves.iter().enumerate() {
+        let Some(leaf) = leaf else {
+            continue;
+        };
+        let live = entry(ctx, &leaf.device)? == Some((leaf.account, leaf.mls_signature_key));
+        let stays = live && readers.contains(&leaf.account) && !leaf.rejoining;
+        if !stays {
+            return Err(wrong_state(format!(
+                "leaf {index} (device {}) is no reader's live device, or asked to rejoin: remove it in this commit",
+                abi::hex(&leaf.device)
+            )));
+        }
+    }
+    for account in &group.seated {
+        for held in devices_of(ctx, *account)? {
+            let joinable = match entry(ctx, &held)? {
+                Some((_, key)) => has_key_packages(ctx, &held, &key)?,
+                None => false,
+            };
+            let left_out = joinable && !taken.contains(&held);
+            if left_out {
+                return Err(wrong_state(format!(
+                    "account {account} was seated since the last commit: add its device {}",
+                    abi::hex(&held)
+                )));
+            }
+        }
+    }
+    COMMITS.put(ctx, &(id.clone(), group.epoch), &bytes);
+    if let Some(welcome) = welcome {
+        WELCOMES.put(ctx, &(id.clone(), group.epoch), &welcome);
+    }
+    for device in removed {
+        DEVICE_GROUPS.remove(ctx, &(device, id.clone()));
+    }
+    for device in taken {
+        DEVICE_GROUPS.insert(ctx, &(device, id.clone()));
+    }
+    group.epoch += 1;
+    group.behind = false;
+    group.seated.clear();
+    GROUPS.put(ctx, &id, &group);
+    Ok(())
+}
+
+pub fn sweep(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
+    let mut swept = SWEPT.get(ctx)?.unwrap_or(Swept {
+        seq: 0,
+        after_room: None,
+    });
+    let (removed, head) = removals(ctx, swept.seq, limit)?;
+    let program = ctx.env().program.clone();
+    let page = u64::from(limit.max(1));
+    for gone in removed {
+        let concerns_this_program = gone.program.as_ref().is_none_or(|named| *named == program);
+        if concerns_this_program {
+            let mut groups = DEVICE_GROUPS.prefix_of(&gone.key);
+            if let Some(after) = &swept.after_room {
+                groups = groups.after(DEVICE_GROUPS.key(&(gone.key.clone(), after.clone())));
+            }
+            let held = DEVICE_GROUPS.scan(ctx, groups.limit(page + 1))?;
+            let more = held.len() as u64 > page;
+            for (_, key) in held.iter().take(page as usize) {
+                mark_behind(ctx, key)?;
+            }
+            if more {
+                swept.after_room = held.get(page as usize - 1).map(|(_, key)| key.clone());
+                SWEPT.put(ctx, &swept);
+                ctx.set_return_data(abi::encode(&true));
+                return Ok(());
+            }
+        }
+        swept = Swept {
+            seq: gone.seq,
+            after_room: None,
+        };
+    }
+    SWEPT.put(ctx, &swept);
+    ctx.set_return_data(abi::encode(&(swept.seq < head)));
+    Ok(())
+}
+
+pub fn rejoin(ctx: &ExecCtx, key: &str) -> Result<(), Error> {
+    let account = ctx.sender_account()?;
+    let device = ctx.env().signer()?;
+    let mut group = group_of(ctx, key)?;
+    let held = (group.leaves.iter_mut().flatten())
+        .find(|leaf| leaf.device == device && leaf.account == account);
+    let Some(leaf) = held else {
+        return Err(unauthorized(format!(
+            "this frame's key holds no leaf of {key}'s group"
+        )));
+    };
+    leaf.rejoining = true;
+    group.behind = true;
+    GROUPS.put(ctx, &key.to_owned(), &group);
+    Ok(())
+}
+
+pub fn commits(
+    ctx: &QueryCtx,
+    key: &str,
+    from: u64,
+    limit: u32,
+) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+    let id = key.to_owned();
+    let mut range = COMMITS.prefix_of(&id);
+    range.start = COMMITS.key(&(id, from));
+    let range = range.limit(u64::from(limit.max(1)));
+    Ok(COMMITS
+        .scan(ctx, range)?
+        .into_iter()
+        .map(|((_, epoch), bytes)| (epoch, bytes))
+        .collect())
+}
+
+pub fn welcome(ctx: &QueryCtx, key: &str, epoch: u64) -> Result<Option<Vec<u8>>, Error> {
+    WELCOMES.get(ctx, &(key.to_owned(), epoch))
+}
+
+pub fn key_packages(ctx: &QueryCtx, devices: &[Vec<u8>]) -> Result<Offered, Error> {
+    let mut answered = Vec::new();
+    for device in devices {
+        let usable = match entry(ctx, device)? {
+            Some((_, key)) => {
+                let first = DEVICE_KEY_PACKAGES
+                    .prefix_of(&(device.clone(), key))
+                    .limit(1);
+                match DEVICE_KEY_PACKAGES.scan(ctx, first)?.first() {
+                    Some((_, _, _, hash)) => KEY_PACKAGES.get(ctx, hash)?.map(|row| row.bytes),
+                    None => None,
+                }
+            }
+            None => None,
+        };
+        answered.push((device.clone(), usable));
+    }
+    Ok(answered)
+}

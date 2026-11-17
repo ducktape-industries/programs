@@ -132,9 +132,7 @@ pub fn group_id(chain_id: &[u8], channel_id: &str) -> Vec<u8> {
     abi::encode(&(chain_id.to_vec(), channel_id.to_owned()))
 }
 
-pub fn credential(chain_id: &[u8], account: AccountNumber) -> Vec<u8> {
-    abi::encode(&(chain_id.to_vec(), account))
-}
+pub use mls_groups::credential;
 
 /// A write. The enum only grows at its end (see `op_variants_only_append`).
 #[derive(
@@ -1314,43 +1312,7 @@ pub enum PeerWrite {
     },
 }
 
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Leaf {
-    pub device: Vec<u8>,
-    pub account: AccountNumber,
-    pub mls_signature_key: [u8; 32],
-    pub added: u64,
-    pub rejoining: bool,
-}
-
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Group {
-    pub group_id: Vec<u8>,
-    pub epoch: u64,
-    pub leaves: Vec<Option<Leaf>>,
-    pub behind: bool,
-    pub seated: Vec<AccountNumber>,
-}
+pub use mls_groups::{Group, Leaf};
 
 #[derive(
     BorshSerialize,

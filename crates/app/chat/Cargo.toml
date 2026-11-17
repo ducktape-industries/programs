@@ -32,6 +32,7 @@ files = { path = "../files" }
 describe = { path = "../../sdk/describe" }
 identity = { path = "../../system/identity" }
 mls-check = { path = "../../lib/mls-check" }
+mls-groups = { path = "../../lib/mls-groups" }
 # `crosspond::ask::Link`: the name of the link a user of another network comes over
 crosspond = { path = "../../system/crosspond" }
 markdown = { path = "../../sdk/markdown", optional = true }
