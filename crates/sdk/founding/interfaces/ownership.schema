@@ -1148,6 +1148,11 @@
               11,
               "Admits",
               "Query__Admits"
+            ],
+            [
+              12,
+              "Revision",
+              "Query__Revision"
             ]
           ]
         }
@@ -1366,6 +1371,21 @@
       }
     ],
     [
+      "Query__Revision",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Record",
       {
         "struct": {
@@ -1448,6 +1468,11 @@
               10,
               "Admits",
               "Reply__Admits"
+            ],
+            [
+              11,
+              "Revision",
+              "Reply__Revision"
             ]
           ]
         }
@@ -1580,6 +1605,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Record>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Revision",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
             ]
           }
         }

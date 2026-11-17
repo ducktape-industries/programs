@@ -9,6 +9,7 @@ use abi::role::ownership::Write;
 use crate::*;
 
 mod groups;
+mod revisions;
 
 type Writes = Vec<(String, Option<String>)>;
 

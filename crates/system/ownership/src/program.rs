@@ -104,6 +104,7 @@ impl Program for Ownership {
             Query::Admits { policy, account } => {
                 Reply::Admits(rules::admits_account(ctx, policy, account)?)
             }
+            Query::Revision { policy } => Reply::Revision(rules::revision(ctx, policy)?),
         })
     }
 }

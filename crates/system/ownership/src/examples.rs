@@ -168,6 +168,10 @@ pub(crate) fn admits() -> Query {
     }
 }
 
+pub(crate) fn revision() -> Query {
+    Query::Revision { policy: POLICY }
+}
+
 pub(crate) fn record() -> Query {
     Query::Record {
         program: files(),

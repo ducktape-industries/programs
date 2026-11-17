@@ -28,6 +28,15 @@ account), a foreign account, a group or the validators' vote.
 `CreateFor { owner, name, write }` makes a policy for an owner the sender acts as, so a group's
 rows link to the group's own policies (`Relink` keeps an item on its owner's policies).
 
+## Revisions
+
+One network-wide edit sequence stamps each policy write (`Create`, `CreateFor`, `Edit`, `Retire`,
+`Switch`, a migration) and each group write (`CreateGroup`, `EditGroup`, `SetMembers`) with its
+next number. `Revision { policy }` answers the largest stamp on the policy, on each policy its
+switches lead to, and on each group those name as owner or writer. A program that keeps the
+revision it last acted at (files, for a folder's read policy) sees any change of who that policy
+names by one query. Rows written before the sequence read stamp 0.
+
 Tiers are presets made of groups, not fixed kinds. A network that wants owners and members
 makes `owners` managed by the vote and `members` managed by `owners`; a row owned by `owners`
 and linked to a policy listing `members` is written by both, and managed only by owners.

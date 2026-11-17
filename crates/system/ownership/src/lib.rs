@@ -18,7 +18,10 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use owners::{acts_for, recorded_owner};
 pub use program::Ownership;
 pub use rules::acting_account;
-use rules::{DEFAULTS, GROUPS, LINKED, MEMBERS, ONLY_ME_POLICIES, OPEN, OWNED, POLICIES, RECORDS};
+use rules::{
+    DEFAULTS, GROUP_STAMPS, GROUPS, LINKED, MEMBERS, ONLY_ME_POLICIES, OPEN, OWNED, POLICIES,
+    POLICY_STAMPS, RECORDS,
+};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ownership";
@@ -275,6 +278,10 @@ pub enum Query {
         policy: PolicyId,
         account: AccountNumber,
     },
+    #[ask(Reply::Revision(Option<u64>))]
+    #[reads(POLICIES, POLICY_STAMPS, GROUP_STAMPS)]
+    #[tool_query(description = "A policy's revision: the largest number ownership's one network-wide edit sequence stamped on it, on each policy its switches lead to, and on each group those name as owner or writer. Any edit of one of them raises it, so a program that kept the revision it acted at sees a change by one comparison. Null for no such policy.", example = crate::examples::revision)]
+    Revision { policy: PolicyId },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -290,6 +297,7 @@ pub enum Reply {
     Members(PageResponse<AccountNumber>),
     InGroup(bool),
     Admits(bool),
+    Revision(Option<u64>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {

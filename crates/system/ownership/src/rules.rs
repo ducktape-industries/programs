@@ -30,6 +30,9 @@ pub(crate) const MOVED: Map<ProgramId, ProgramId> = Map::new("moved/");
 pub(crate) const GROUPS: Map<GroupId, Group> = Map::new("group/");
 pub(crate) const MEMBERS: Set<(GroupId, AccountNumber)> = Set::new("member/");
 const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
+const EDITS: Item<u64> = Item::new("edits");
+pub(crate) const POLICY_STAMPS: Map<PolicyId, u64> = Map::new("policy-stamp/");
+pub(crate) const GROUP_STAMPS: Map<GroupId, u64> = Map::new("group-stamp/");
 // the policies a program owns or lists, and the defaults scoped to a program
 const POLICY_NAMING: Mentions<PolicyId> = Mentions::new("named-policy/", "named-policy-walk");
 const DEFAULT_NAMING: Mentions<(Vec<u8>, Vec<u8>)> =
@@ -56,11 +59,50 @@ fn default_names(scope: &[u8]) -> Result<Vec<ProgramId>, Error> {
     })
 }
 
-fn keep_policy(ctx: &ExecCtx, policy: &Policy) {
+fn keep_policy(ctx: &ExecCtx, policy: &Policy) -> Result<(), Error> {
     for program in policy_names(policy) {
         POLICY_NAMING.note(ctx, &program, &policy.id);
     }
     POLICIES.put(ctx, &policy.id, policy);
+    POLICY_STAMPS.put(ctx, &policy.id, &next_edit(ctx)?);
+    Ok(())
+}
+
+fn next_edit(ctx: &ExecCtx) -> Result<u64, Error> {
+    EDITS.update(ctx, |edits| *edits += 1)
+}
+
+fn stamp_group(ctx: &ExecCtx, id: GroupId) -> Result<(), Error> {
+    GROUP_STAMPS.put(ctx, &id, &next_edit(ctx)?);
+    Ok(())
+}
+
+pub(crate) fn revision(ctx: &QueryCtx, id: PolicyId) -> Result<Option<u64>, Error> {
+    let Some(mut policy) = POLICIES.get(ctx, &id)? else {
+        return Ok(None);
+    };
+    let mut revision = 0;
+    loop {
+        revision = revision.max(stamped(ctx, &policy)?);
+        let Some(next) = policy.switched_to else {
+            return Ok(Some(revision));
+        };
+        policy = self::policy(ctx, next)?;
+    }
+}
+
+fn stamped(ctx: &QueryCtx, policy: &Policy) -> Result<u64, Error> {
+    let listed = match &policy.write {
+        Writers::Listed(parties) => parties.as_slice(),
+        Writers::Anyone | Writers::Owner => &[],
+    };
+    let mut stamp = POLICY_STAMPS.get(ctx, &policy.id)?.unwrap_or(0);
+    for party in std::iter::once(&policy.owner).chain(listed) {
+        if let Party::Group(group) = party {
+            stamp = stamp.max(GROUP_STAMPS.get(ctx, group)?.unwrap_or(0));
+        }
+    }
+    Ok(stamp)
 }
 
 fn keep_default(ctx: &ExecCtx, at: &(Vec<u8>, Vec<u8>), id: PolicyId) -> Result<(), Error> {
@@ -293,7 +335,7 @@ fn made(ctx: &ExecCtx, owner: &Party, name: String, write: Writers) -> Result<Po
         retired: false,
         switched_to: None,
     };
-    keep_policy(ctx, &policy);
+    keep_policy(ctx, &policy)?;
     OWNED.insert(ctx, &(key(owner), id));
     Ok(id)
 }
@@ -343,7 +385,7 @@ pub(crate) fn edit(ctx: &ExecCtx, id: PolicyId, name: String, write: Writers) ->
             write,
             ..policy
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -388,7 +430,7 @@ fn retired(ctx: &ExecCtx, policy: Policy, to: Option<PolicyId>) -> Result<(), Er
             switched_to: to,
             ..policy
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -685,7 +727,7 @@ fn policies_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<()
                 write,
                 ..policy
             },
-        );
+        )?;
     }
     Ok(())
 }
@@ -905,6 +947,7 @@ pub(crate) fn create_group(
     acted_as(ctx, &manager, &me(ctx)?)?;
     let id = NEXT_GROUP.update(ctx, |next| *next += 1)?;
     GROUPS.put(ctx, &id, &Group { id, name, manager });
+    stamp_group(ctx, id)?;
     for account in members {
         member_added(ctx, id, account)?;
     }
@@ -958,7 +1001,7 @@ pub(crate) fn edit_group(
             ..group
         },
     );
-    Ok(())
+    stamp_group(ctx, id)
 }
 
 pub(crate) fn set_members(
@@ -974,7 +1017,7 @@ pub(crate) fn set_members(
     for account in add {
         member_added(ctx, id, account)?;
     }
-    Ok(())
+    stamp_group(ctx, id)
 }
 
 fn member_added(ctx: &ExecCtx, id: GroupId, account: AccountNumber) -> Result<(), Error> {
