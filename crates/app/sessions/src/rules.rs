@@ -7,13 +7,15 @@ use ::program::{
     wrong_state,
 };
 use abi::Root;
-use abi::role::{identity, programs as roster, validators};
 use abi::session::{
     Commit, Committed, Declared, Event, Log, Replay, Row, Session, Standing, Tick, Tip, again,
     input_statement, inputs_leaf, merkle, root_leaf, state_root,
 };
 use abi::view_sign::VIEW_SIGN;
+use identity_contract as identity;
+use programs_contract as roster;
 use store::{Map, Set};
+use valset_contract as validators;
 
 pub const PROGRAM: &str = "ducktape-industries/sessions";
 pub const LOG_KIND: &str = "session-log";
@@ -333,10 +335,10 @@ fn keys_held(ctx: &QueryCtx, log: &Log) -> Result<(), Error> {
     }
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     for (account, key) in signers {
-        let asked = identity::Query::Account(key);
+        let asked = identity::Query::OfKey { key };
         match ctx.query::<identity::Query, identity::Reply>(role.clone(), &asked)? {
-            identity::Reply::Account(Some(holder)) if holder == account => {}
-            identity::Reply::Account(_) => {
+            identity::Reply::Number(Some(holder)) if holder == account => {}
+            identity::Reply::Number(_) => {
                 return Err(invalid(format!(
                     "a key that signed an input of account {account} is not its key"
                 )));

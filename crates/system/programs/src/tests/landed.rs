@@ -56,11 +56,11 @@ fn scheduling_a_change_books_the_fold_at_its_height() {
         .take_emissions()
         .into_iter()
         .map(|message| {
-            let op: abi::role::scheduler::Op = abi::decode(&message.payload).unwrap();
+            let op: scheduler_contract::Op = abi::decode(&message.payload).unwrap();
             (message.target, op)
         })
         .collect();
-    let fold = abi::role::scheduler::Op::Schedule {
+    let fold = scheduler_contract::Op::Schedule {
         height: 10,
         target: crate::PROGRAM.into(),
         payload: abi::encode(&Op::Fold),

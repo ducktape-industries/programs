@@ -2,9 +2,9 @@
 //! (`prove`) and the node's own ops (`submit`).
 use abi::prove::{Prove, Proved};
 use abi::role;
-use abi::role::crosspond::Op;
 use abi::role::halo::{LANE as LANE_TARGET, LaneAsk, PROVE, SUBMIT, StreamId};
 use borsh::BorshDeserialize;
+use crosspond_contract::Op;
 use program::{Ctx, Error};
 
 use crate::LANE;

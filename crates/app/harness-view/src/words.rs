@@ -1,13 +1,13 @@
 //! The words both trees read a screen by: a state, a place, a conversation, an agent's setup,
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
+use access_contract::Writers;
 use harness::{AccountBudget, Awaited, BudgetFact, BudgetReport, PlacedTurn, WindowOutlook};
 use harness::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, ServerTool, Spoken, Stop, Thinking,
     ThreadRow, Usage, Window,
 };
 use identity::{Ownership, Party};
-use program::Writers;
 use view::prelude::*;
 
 use crate::read::{Card, Detail, Roster, Transcript, Wait};

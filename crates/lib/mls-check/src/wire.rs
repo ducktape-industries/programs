@@ -76,7 +76,8 @@ impl<'a> Reader<'a> {
             1 => ((low << 8) | u64::from(self.u8()?), 64),
             2 => {
                 let rest = self.array::<3>()?;
-                let rest = (u64::from(rest[0]) << 16) | (u64::from(rest[1]) << 8) | u64::from(rest[2]);
+                let rest =
+                    (u64::from(rest[0]) << 16) | (u64::from(rest[1]) << 8) | u64::from(rest[2]);
                 ((low << 24) | rest, 16384)
             }
             _ => return Err(Refusal::LongerLengthThanNeeded),

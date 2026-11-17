@@ -38,8 +38,8 @@ mod gather;
 mod gather_measure;
 mod handoff;
 mod held;
-mod image_generate;
 mod idle_compaction;
+mod image_generate;
 mod kept;
 mod line_slices;
 mod listen;
@@ -410,11 +410,11 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
         chat::PROGRAM,
         wake::PROGRAM,
     ] {
-        let register = identity::Op::RegisterProgram {
+        let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         };
         chain
-            .submit(Origin::Root, identity::PROGRAM, &register)
+            .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
             .unwrap();
     }
     let genesis = Genesis {
@@ -424,7 +424,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
             halo: "node.example.org:9100".into(),
         }],
         member_cap: 8,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
     chain.init(id, &()).unwrap();

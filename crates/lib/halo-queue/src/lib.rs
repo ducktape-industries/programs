@@ -7,12 +7,15 @@ mod tests;
 
 use ::program::kernel::error_from;
 use ::program::{
-    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Renames, Reply, invalid, not_found,
+    Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, invalid, not_found,
     unauthorized, wrong_state,
 };
 use abi::role::halo::{MAX_PAGE, Placement, Query as HaloQuery, Reply as HaloReply};
-use abi::role::scheduler::EntryId;
+use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use programs_contract::renames::Renames;
+use scheduler_contract::EntryId;
+use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
 
 use state::{
@@ -26,7 +29,7 @@ pub const WITHDRAWN: &str = "queue_withdrawn";
 pub const NODE_LOST: &str = "queue_node_lost";
 pub const DEFAULT_WAIT: u64 = 64;
 
-pub use abi::role::egress::{Delivery, Event};
+pub use egress_contract::{Delivery, Event};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Asked {

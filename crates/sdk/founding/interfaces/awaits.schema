@@ -8,25 +8,6 @@
       }
     ],
     [
-      "Call",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "ticket",
-                "u64"
-              ],
-              [
-                "target",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -60,19 +41,9 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "Park",
-              "Op__Park"
-            ],
-            [
               1,
               "Resolve",
               "Op__Resolve"
-            ],
-            [
-              2,
-              "Close",
-              "Op__Close"
             ],
             [
               3,
@@ -80,21 +51,6 @@
               "Op__Migrate"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__Close",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "frame",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -115,29 +71,6 @@
               [
                 "last",
                 "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Park",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "frame",
-                "u64"
-              ],
-              [
-                "program",
-                "String"
-              ],
-              [
-                "calls",
-                "Vec<Call>"
               ]
             ]
           }
@@ -395,19 +328,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Vec<Call>",
-      {
-        "sequence": {
-          "elements": "Call",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
         }
       }
     ],

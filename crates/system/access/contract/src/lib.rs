@@ -1,0 +1,176 @@
+//! The access program's interface: write lists found nearest-first, its check, queries and readers.
+pub mod examples;
+pub use abi::carrier::access::{Readable, Reader};
+pub use abi::kernel::access::{Action, Need, Ownership, Party, Resource};
+pub use store::{PageRequest, PageResponse};
+
+use abi::ProgramId;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Writers {
+    Anyone,
+    Listed {
+        at: String,
+        owner: Option<Party>,
+        list: Ownership,
+    },
+}
+
+impl Writers {
+    pub fn allows(&self, actor: &[Party]) -> bool {
+        match self {
+            Writers::Anyone => true,
+            Writers::Listed { owner, list, .. } => list.allows(owner.as_ref(), actor),
+        }
+    }
+}
+
+pub fn writers<E>(
+    key: &str,
+    mut list: impl FnMut(&str) -> Result<Option<Ownership>, E>,
+    mut resource: impl FnMut(&str) -> Result<Resource, E>,
+) -> Result<Writers, E> {
+    for at in ancestors(key) {
+        let set = list(at)?;
+        let Resource { owner, default } = resource(at)?;
+        let Some(list) = set.or(default) else {
+            continue;
+        };
+        return Ok(Writers::Listed {
+            at: at.to_owned(),
+            owner,
+            list,
+        });
+    }
+    Ok(Writers::Anyone)
+}
+
+pub fn ancestors(key: &str) -> impl Iterator<Item = &str> {
+    let cuts = key.match_indices('/').map(|(at, _)| at).collect::<Vec<_>>();
+    std::iter::once(key)
+        .chain(cuts.into_iter().rev().map(|at| &key[..at]))
+        .filter(|at| !at.is_empty() && !at.ends_with('/'))
+}
+
+pub type PolicyId = u64;
+
+pub const PROGRAM: &str = "access";
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+)]
+#[tool_about(
+    "Who may write each key another program names: each key's write list. A key's writers are the nearest list at or above it, else its program's default for its owner, else anyone."
+)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    #[tool_op(description = "Set a key's write list (Owner: its owner alone; Listed: its owner and the accounts and programs listed; Anyone), or clear it with null. The key's owner, or the program itself for its own keys. Each listed account and program must exist.", example = examples::set)]
+    Set {
+        program: ProgramId,
+        key: String,
+        list: Option<Ownership>,
+    } = 1,
+    #[tool_op(description = "The program alone: move every list at and below from to the same place under to, as when a path is renamed.", example = examples::moved)]
+    Move {
+        program: ProgramId,
+        from: String,
+        to: String,
+    },
+    #[tool_op(description = "Rewrite the program ids access stores by the programs role's Renames at height: each list a renamed program's keys carry moves to its new id (a list already set there is kept), and each renamed program a list names follows, over the lists first..=last (each [program, key]; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
+    Migrate {
+        height: u64,
+        first: Option<(ProgramId, String)>,
+        last: Option<(ProgramId, String)>,
+    },
+    #[tool_op(description = "Index the lists kept before access indexed which programs each names, limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
+    Index { limit: u64 },
+    #[tool_op(description = "The validators' vote alone: set who reads a program or view, by its name, as an ownership policy that admits its readers (Admits: its owner and the parties it lists), or clear it with null so anyone reads it. A policy that does not exist admits no one. A node answers a listed name's queries, changes and roster entry only to a reader its policy admits, and blocks, transactions and proofs only to a reader every list admits.", example = examples::set_readers)]
+    SetReaders {
+        program: ProgramId,
+        policy: Option<PolicyId>,
+    },
+}
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Contract)]
+pub enum Query {
+    #[ask(Reply::List(Option<Ownership>))]
+    #[tool_query(description = "The list set on one key, or null when none is.", example = examples::list)]
+    List { program: ProgramId, key: String },
+    #[ask(Reply::Resource(Resource))]
+    #[tool_query(description = "What the program answers for a key: its owner and its default list.", example = examples::resource)]
+    Resource { program: ProgramId, key: String },
+    #[ask(Reply::Writers(Writers))]
+    #[tool_query(description = "Who writes a key: anyone, or the list that decides it, where it is set and whose key it is.", example = examples::writers)]
+    Writers { program: ProgramId, key: String },
+    #[ask(Reply::Lists(PageResponse<Listed>))]
+    #[tool_query(description = "Every list a program's keys carry, a page at a time.", example = examples::lists)]
+    Lists {
+        program: ProgramId,
+        page: PageRequest,
+    },
+    #[ask(Reply::Readable(Readable))]
+    #[tool_query(description = "What a reader may read: every name carrying a read list whose policy does not admit the account the reader's key acts as, and, while any name carries a list, that account (an empty key, as an unsigned read, holds none). A reader that holds no account reads no listed name.", example = examples::readable)]
+    Readable { reader: Reader },
+    #[ask(Reply::Readers(PageResponse<ReadList>))]
+    #[tool_query(description = "Every name that carries a read list, with its policy, a page at a time.", example = examples::readers)]
+    Readers { page: PageRequest },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ReadList {
+    pub program: ProgramId,
+    pub policy: PolicyId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Listed {
+    pub key: String,
+    pub list: Ownership,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    List(Option<Ownership>),
+    Resource(Resource),
+    Writers(Writers),
+    Lists(PageResponse<Listed>),
+    Readable(Readable),
+    Readers(PageResponse<ReadList>),
+}
+
+/// The access program as its callers speak to it.
+pub struct Contract;
+
+impl program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Query = Query;
+    type Reply = Reply;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Op;
+
+    #[test]
+    fn the_kernels_own_check_decodes_as_no_op_of_accesss() {
+        let check = abi::kernel::access::Ask::Check {
+            program: "p".into(),
+            actor: Vec::new(),
+            needs: Vec::new(),
+        };
+        assert!(abi::decode::<Op>(&abi::encode(&check)).is_err());
+    }
+}

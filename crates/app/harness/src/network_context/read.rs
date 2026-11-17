@@ -1,6 +1,6 @@
 //! Reading a network context's folder: its tree, its context.toml's sections and their texts.
 use ::program::{BlobId, Error, QueryCtx, code, unexpected_reply};
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 
 use super::{ContextPiece as Piece, ContextTold as Told};
 

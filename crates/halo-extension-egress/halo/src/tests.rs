@@ -1,9 +1,9 @@
 //! Egress's placed code without a halo: which rows a head or a load hands it, where a request goes
 //! and how an event-stream reply splits into its events.
-use abi::role::egress::http::{Head, Method};
-use abi::role::egress::{Delivery, Request, RequestRow};
 use abi::role::halo::Capability;
-use abi::role::scheduler::EntryId;
+use abi::role::halo::http::{Head, Method};
+use egress_contract::{Delivery, Request, RequestRow};
+use scheduler_contract::EntryId;
 
 use crate::sent::{end_to_end, event_stream, joined, numbered};
 use crate::stream::Splitter;

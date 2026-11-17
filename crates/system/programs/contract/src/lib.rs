@@ -1,0 +1,330 @@
+//! The programs program's interface: which code runs at a height, its views, hooks and roles.
+pub mod examples;
+pub use abi::kernel::programs::{Entry, Genesis, Namespace, View};
+use program::AccountNumber;
+pub use program::source::Source;
+pub use store::{PageRequest, PageResponse};
+
+use abi::{ProgramId, Roles};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+pub mod renames;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mock;
+
+pub const PROGRAM: &str = "programs";
+
+pub const CODE_KIND: &str = "program";
+
+pub const NOTICE: u64 = 60;
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Pending {
+    pub height: u64,
+    pub change: Change,
+    pub by: Option<AccountNumber>,
+}
+
+// The block a change was scheduled in, and that block's time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asked {
+    pub height: u64,
+    pub time: u64,
+}
+
+// A change that landed under the name program: time is the time of the block whose fold took it in.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Landed {
+    pub height: u64,
+    pub time: u64,
+    pub program: ProgramId,
+    pub change: Change,
+    pub before: Option<abi::BlobId>,
+    pub by: Option<AccountNumber>,
+    pub asked: Option<Asked>,
+    pub source: Option<Provenance>,
+}
+
+// Who holds a name, the program's or the view's under it: who, beside the vote, changes it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Holder {
+    Vote,
+    Account(AccountNumber),
+    // several accounts, any of which acts as the holder
+    Accounts(Vec<AccountNumber>),
+    // an ownership group, any account of which acts as the holder
+    Group(ownership_contract::GroupId),
+    // the account a key acts as (identity OfKey), so a founding names its founder before the
+    // founder's account is made
+    Key(Vec<u8>),
+}
+
+pub fn role_bound(roles: &Roles, program: &str) -> bool {
+    roles.iter().any(|(_, filled)| filled == program)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Change {
+    Set(Entry),
+    Remove(ProgramId),
+    /// A view with no program behind it, listed under its name.
+    SetView(View),
+    RemoveView(ProgramId),
+    SetHook(ProgramId),
+    RemoveHook(ProgramId),
+    Publish {
+        entry: Entry,
+        roles: Vec<String>,
+    },
+    Rename {
+        from: ProgramId,
+        to: ProgramId,
+    },
+}
+
+impl Change {
+    /// What the change does, in words: `Set`, `Remove`, `Set view`, `Remove view`.
+    pub fn verb(&self) -> &'static str {
+        match self {
+            Change::Set(_) => "Set",
+            Change::Remove(_) => "Remove",
+            Change::SetView(_) => "Set view",
+            Change::RemoveView(_) => "Remove view",
+            Change::SetHook(_) => "Set hook",
+            Change::RemoveHook(_) => "Remove hook",
+            Change::Publish { .. } => "Publish",
+            Change::Rename { .. } => "Rename",
+        }
+    }
+
+    /// The code a set lands; a removal has none.
+    pub fn code(&self) -> Option<abi::BlobId> {
+        match self {
+            Change::Set(entry) | Change::Publish { entry, .. } => Some(entry.code),
+            Change::SetView(view) => Some(view.view),
+            Change::Remove(_)
+            | Change::RemoveView(_)
+            | Change::SetHook(_)
+            | Change::RemoveHook(_)
+            | Change::Rename { .. } => None,
+        }
+    }
+
+    pub fn program(&self) -> &str {
+        match self {
+            Change::Set(entry) | Change::Publish { entry, .. } => &entry.program,
+            Change::SetView(view) => &view.name,
+            Change::Remove(program)
+            | Change::RemoveView(program)
+            | Change::SetHook(program)
+            | Change::RemoveHook(program) => program,
+            Change::Rename { from, .. } => from,
+        }
+    }
+
+    pub fn lands(&self) -> Option<&str> {
+        match self {
+            Change::Set(entry) | Change::Publish { entry, .. } => Some(&entry.program),
+            Change::SetView(view) => Some(&view.name),
+            Change::Rename { to, .. } => Some(to),
+            Change::Remove(_)
+            | Change::RemoveView(_)
+            | Change::SetHook(_)
+            | Change::RemoveHook(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Scheduled {
+    pub height: u64,
+    pub change: Change,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+)]
+#[tool_about(
+    "The roster of programs and views a network runs, and the changes scheduled to it: by the validators' vote, or by the account that holds a name, at least 60 blocks ahead."
+)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    #[tool_op(description = "Take back the change scheduled for program at height, before it lands: an account's change by the name's holder, the vote's by the vote.", example = crate::examples::cancel)]
+    Cancel { height: u64, program: ProgramId } = 1,
+    #[tool_op(description = "Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
+    Own { program: ProgramId, holder: Holder },
+    #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
+    ScheduleOver {
+        scheduled: Scheduled,
+        expected: Option<abi::BlobId>,
+    },
+    #[tool_op(description = "Schedule a change as ScheduleOver does, at the block that lies blocks after the one carrying this op, so its height can't go stale while the op waits to land: an account's change needs blocks of at least 60 and is refused naming that floor below it, the vote's at least 1.", example = crate::examples::schedule_over_in)]
+    ScheduleOverIn {
+        blocks: u64,
+        change: Change,
+        expected: Option<abi::BlobId>,
+    },
+    #[tool_op(description = "Take in every change that has landed by now, so Landed lists it. programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
+    Fold,
+    #[tool_op(description = "Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone.", example = crate::examples::own_namespace)]
+    OwnNamespace { namespace: String, holder: Holder },
+}
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Contract)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Query {
+    #[ask(Reply::Programs(Vec<Entry>))]
+    #[tool_query(description = "The programs that run at block height, each with its code and params: 0 is genesis, not now.", example = crate::examples::at)]
+    At(u64),
+    // The changes still to land, in height order: those above the query's own height. One at or
+    // below it has landed, whether or not an op has folded it since.
+    #[ask(Reply::Scheduled(PageResponse<Pending>))]
+    #[tool_query(description = "The changes still to land, in height order, each with the account that scheduled it (null for the vote), a page at a time.", example = crate::examples::scheduled)]
+    Scheduled { page: PageRequest },
+    #[ask(Reply::Program { height: u64, entry: Option<Entry> })]
+    #[tool_query(description = "One program that runs now, with its code and params, or null; and the query's height.", example = crate::examples::program)]
+    Program(ProgramId),
+    #[ask(Reply::Roles(abi::Roles))]
+    #[tool_query(description = "Which program fills each role now.", example = crate::examples::roles)]
+    Roles = 4,
+    #[ask(Reply::Hooks(Vec<ProgramId>))]
+    #[tool_query(description = "The hooks at block height.", example = crate::examples::hooks)]
+    Hooks(u64),
+    /// What runs and what is listed now: the programs and the view-only
+    /// entries at the query's own height, by name, and that height. A change
+    /// lands at its height whether or not an op has run here since.
+    #[ask(Reply::Roster { height: u64, programs: Vec<Entry>, views: Vec<View> })]
+    #[tool_query(description = "Every program that runs and every view-only entry now, by name, with the query's height.", example = crate::examples::roster)]
+    Roster,
+    // What each program that runs now was built from, as its code says, and the query's own
+    // height.
+    #[ask(Reply::Sources { height: u64, programs: Vec<Built> })]
+    #[tool_query(description = "What each program that runs now was built from, as its code's ducktape.source section says: a repository and commit, Unstamped, or why it did not read.", example = crate::examples::sources)]
+    Sources,
+    // Who holds a name at the query's own height: its record, else the vote for a name that runs,
+    // is listed or has a change waiting, else none (free: an account's first set claims it).
+    #[ask(Reply::Owner { height: u64, holder: Option<Holder> })]
+    #[tool_query(description = "Who holds a name: an account, several accounts, an ownership group, the account a key acts as or the validators' vote; null while it is free, and then the first account to set it holds it, or under a held namespace (Namespace) only that namespace's holder sets it and holds it.", example = crate::examples::owner)]
+    Owner(ProgramId),
+    // The programs that run at block `at_height`, as the kernel's `At` answers: 0 is genesis, not
+    // now. `Roster` answers at the query's own height.
+    #[ask(Reply::Programs(Vec<Entry>))]
+    #[tool_query(description = "The programs that run at block at_height, as the kernel's At answers: 0 is genesis, not now.", example = crate::examples::programs_at)]
+    ProgramsAt { at_height: u64 },
+    // The view-only entries listed at block `at_height`, by name.
+    #[ask(Reply::Views(Vec<View>))]
+    #[tool_query(description = "The view-only entries listed at block at_height, by name.", example = crate::examples::views_at)]
+    ViewsAt { at_height: u64 },
+    // The hooks at block `at_height`, as the kernel's `Hooks` answers.
+    #[ask(Reply::Hooks(Vec<ProgramId>))]
+    #[tool_query(description = "The hooks at block at_height, as the kernel's Hooks answers.", example = crate::examples::hooks_at)]
+    HooksAt { at_height: u64 },
+    #[ask(Reply::Renames(Vec<(ProgramId, ProgramId)>))]
+    #[tool_query(description = "The renames that hold at block height: each (from, to) landed by then whose new id the roster lists there and whose old id it does not. The kernel renames by it, and each program's Migrate rewrites its stored ids by it.", example = crate::examples::renames)]
+    Renames(u64) = 12,
+    #[ask(Reply::Sections(PageResponse<Sectioned>))]
+    #[tool_query(description = "A bounded, resumable page of running programs and where each custom section lies in their code: its name, and the offset and length of its payload in the code blob's body, so a reader asks for the sections it needs (a view, a notifier) and none of the rest. Module with its sections, NoModule for code that is no module or does not parse, or Unread with why.", example = crate::examples::sections)]
+    Sections { page: PageRequest },
+    #[ask(Reply::Landed(PageResponse<Landed>))]
+    #[tool_query(description = "The changes that have landed, newest first, a page at a time: each one's height, the time of the block that took it in, what it did to which name, the code it put and the code it replaced, who scheduled it (null for the vote) and in which block, and what its code says it was built from. A change is listed once a fold takes it in, in the block it lands.", example = crate::examples::landed)]
+    Landed { page: PageRequest },
+    #[ask(Reply::Namespace { height: u64, holder: Option<Holder> })]
+    #[tool_query(description = "Who holds a namespace (the owner part of an owner/name id), and so alone makes new names under it: null while nobody does, and then any account makes one; with the query's height.", example = crate::examples::namespace)]
+    Namespace(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    Programs(Vec<Entry>),
+    Scheduled(PageResponse<Pending>),
+    Program {
+        height: u64,
+        entry: Option<Entry>,
+    },
+    Views(Vec<View>),
+    Roles(abi::Roles),
+    Hooks(Vec<ProgramId>),
+    Roster {
+        height: u64,
+        programs: Vec<Entry>,
+        views: Vec<View>,
+    },
+    Sources {
+        height: u64,
+        programs: Vec<Built>,
+    },
+    Owner {
+        height: u64,
+        holder: Option<Holder>,
+    },
+    Renames(Vec<(ProgramId, ProgramId)>),
+    Sections(PageResponse<Sectioned>),
+    Landed(PageResponse<Landed>),
+    Namespace {
+        height: u64,
+        holder: Option<Holder>,
+    },
+}
+
+// A program that runs, its code, and what that code says it was built from.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Built {
+    pub program: ProgramId,
+    pub code: abi::BlobId,
+    pub source: Provenance,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Provenance {
+    // the repository and commit the code's `ducktape.source` section names
+    Commit(Source),
+    // code with no such section: packed before packers stamped one, or from a checkout with
+    // changes git sees
+    Unstamped,
+    // why the code was not read: its blob is not held here, or its section does not decode
+    Unread(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sectioned {
+    pub program: ProgramId,
+    pub code: abi::BlobId,
+    pub layout: SectionLayout,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum SectionLayout {
+    Module(Vec<CodeSection>),
+    NoModule,
+    Unread(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CodeSection {
+    pub name: String,
+    pub offset: u64,
+    pub len: u64,
+}
+
+/// The programs program as its callers speak to it.
+pub struct Contract;
+
+impl program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Query = Query;
+    type Reply = Reply;
+}

@@ -6,7 +6,7 @@ use std::cell::OnceCell;
 use ::program::{
     Error, Origin, Principal, ProgramId, QueryCtx, code, invalid, unauthorized, unexpected_reply,
 };
-use abi::role::identity as role;
+use identity_contract as role;
 
 use crate::state::{CHANNELS, MEMBERS};
 use crate::{ChannelRow, is_direct};
@@ -95,10 +95,20 @@ impl Reader {
         let account = match &self.asking {
             Asking::Kernel => None,
             Asking::Key(key) => signed_by(ctx, key)?,
-            Asking::Program(program) => acting(ctx, role::Query::OfProgram(program.clone()))?,
+            Asking::Program(program) => acting(
+                ctx,
+                role::Query::OfProgram {
+                    program: program.clone(),
+                },
+            )?,
             Asking::Proxied { program, reader } => match proxies(ctx)?.contains(program) {
                 true => Some(reader.clone()),
-                false => acting(ctx, role::Query::OfProgram(program.clone()))?,
+                false => acting(
+                    ctx,
+                    role::Query::OfProgram {
+                        program: program.clone(),
+                    },
+                )?,
             },
         };
         Ok(self.account.get_or_init(|| account).clone())
@@ -108,7 +118,7 @@ impl Reader {
 fn acting(ctx: &QueryCtx, asked: role::Query) -> Result<Option<Principal>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     match ctx.query::<role::Query, role::Reply>(&identity, &asked) {
-        Ok(role::Reply::Account(number)) => Ok(number.map(Principal::Account)),
+        Ok(role::Reply::Number(number)) => Ok(number.map(Principal::Account)),
         Ok(other) => Err(unexpected_reply(&identity, "Account", &other)),
         Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
         Err(fault) => Err(fault),
@@ -117,9 +127,9 @@ fn acting(ctx: &QueryCtx, asked: role::Query) -> Result<Option<Principal>, Error
 
 fn signed_by(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Principal>, Error> {
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = role::Query::Account(key.to_vec());
+    let asked = role::Query::OfKey { key: key.to_vec() };
     match ctx.query::<role::Query, role::Reply>(&identity, &asked) {
-        Ok(role::Reply::Account(number)) => Ok(number.map(Principal::Account)),
+        Ok(role::Reply::Number(number)) => Ok(number.map(Principal::Account)),
         Ok(other) => Err(unexpected_reply(&identity, "Account", &other)),
         Err(refused) if refused.code == code::UNAUTHORIZED => reads_as(ctx, key),
         Err(fault) => Err(fault),

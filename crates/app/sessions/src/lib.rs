@@ -7,7 +7,7 @@ mod tools;
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, carrier_unasked};
 use abi::carrier;
-use abi::session::{Op, Query, Reply};
+use sessions_contract::{Op, Query, Reply};
 
 pub use rules::{BARRED, COMMITS, LOG_KIND, PROGRAM, SESSIONS};
 

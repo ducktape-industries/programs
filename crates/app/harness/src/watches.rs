@@ -2,8 +2,9 @@
 //! is answered at once, harness's own scheduled run (`Op::Watch`) sends the stream's request at a
 //! heartbeat it measures, each event is `Op::Heard`, and the conversation hears each note and the end.
 use ::program::{Cause, Ctx, Error, ExecCtx, HashKind, unauthorized};
-use abi::role::egress::{self, DEFAULT_WAIT, http};
+use egress_contract::{self as egress, DEFAULT_WAIT, http};
 use model::Event;
+use scheduler_contract::Schedule as _;
 use serde_json::{Value, json};
 
 use crate::bookings::tell;

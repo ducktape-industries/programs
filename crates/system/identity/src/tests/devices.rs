@@ -2,8 +2,8 @@
 // logged, and the record gone and logged with its key or its account.
 
 use super::*;
-use ::program::ProgramId;
 use crate::{Device, DeviceKind, device_entry_statement};
+use ::program::ProgramId;
 
 fn entry(key: &[u8], account: u64, program: &str, seed: u8) -> Op {
     let agreement_key = [seed; 32];
@@ -40,7 +40,13 @@ fn device(store: &MockHost, key: &[u8]) -> Option<Device> {
 
 fn programs_of(store: &MockHost, key: &[u8]) -> Vec<ProgramId> {
     device(store, key)
-        .map(|device| device.entries.into_iter().map(|entry| entry.program).collect())
+        .map(|device| {
+            device
+                .entries
+                .into_iter()
+                .map(|entry| entry.program)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -81,7 +87,11 @@ fn a_key_holds_one_entry_per_program_and_a_replaced_or_retired_entry_is_logged()
     run(&store, &as_alice, entry(ALICE, alice, "chat", 5)).unwrap();
     let held = device(&store, ALICE).unwrap();
     assert_eq!(held.account, alice);
-    let chat = held.entries.iter().find(|entry| entry.program == "chat").unwrap();
+    let chat = held
+        .entries
+        .iter()
+        .find(|entry| entry.program == "chat")
+        .unwrap();
     assert_eq!(chat.agreement_key, [5; 32]);
     assert_eq!(
         removals(&store, 0),
@@ -113,10 +123,7 @@ fn an_entry_another_key_signed_or_for_another_account_is_refused() {
     if let Op::PublishDeviceEntry { signature, .. } = &mut forged {
         *signature = b"nope".to_vec();
     }
-    assert_eq!(
-        refused(&store, &as_alice, forged).code,
-        code::INVALID_INPUT
-    );
+    assert_eq!(refused(&store, &as_alice, forged).code, code::INVALID_INPUT);
     assert_eq!(
         refused(&store, &as_alice, entry(ALICE, bob, "chat", 1)).code,
         code::INVALID_INPUT
@@ -135,7 +142,12 @@ fn a_removed_key_takes_its_record_with_it_into_the_log() {
     add_second(&store, alice);
     let as_second = signed(&store, SECOND);
     run(&store, &as_second, entry(SECOND, alice, "chat", 7)).unwrap();
-    run(&store, &signed(&store, ALICE), entry(ALICE, alice, "chat", 9)).unwrap();
+    run(
+        &store,
+        &signed(&store, ALICE),
+        entry(ALICE, alice, "chat", 9),
+    )
+    .unwrap();
     let listed = match query(
         &store,
         Query::Devices {

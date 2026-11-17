@@ -3,10 +3,10 @@
 //! entries in the order they were made. [`run`] checks every rule below.
 
 use abi::Receipt;
-use abi::role::scheduler::{Entry, EntryId, Op, Query, Reply};
 use program::{Env, Error, MockHost, Origin, Principal, Program, code};
+use scheduler_contract::{Entry, EntryId, Op, Query, Reply};
 
-use crate::{ask, env, execute, same_bytes};
+use crate::{ask, env, execute, kernel, same_bytes};
 
 pub trait Fixture {
     type Program: Program;
@@ -110,17 +110,19 @@ fn refused_as(result: Result<(), Error>, code: &str, what: &str) {
     );
 }
 
+fn kernel_ran<F: Fixture>(host: &MockHost, entry: EntryId) -> Result<(), Error> {
+    let ran = abi::kernel::scheduler::Ask::Ran {
+        entry,
+        receipt: receipt(),
+    };
+    let env = crate::root(&program(), HEIGHT);
+    host.attempt(move || kernel::<F::Program>(host, env, abi::kernel::Ask::Scheduler(ran)))
+}
+
 pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
     type M<F> = <F as Fixture>::Program;
     let m = program();
-    for op in [
-        schedule_op(HEIGHT + 1),
-        Op::Cancel { entry: 3 },
-        Op::Ran {
-            entry: 3,
-            receipt: receipt(),
-        },
-    ] {
+    for op in [schedule_op(HEIGHT + 1), Op::Cancel { entry: 3 }] {
         same_bytes::<<M<F> as Program>::Op>(&m, "Op", &op);
     }
     for query in [
@@ -225,11 +227,7 @@ pub fn only_its_scheduler_cancels_an_entry_and_only_before_it_runs<F: Fixture>(f
         (vec![ran], None),
         "scheduler: a cancelled entry is due no longer"
     );
-    let ran_op = Op::Ran {
-        entry: ran,
-        receipt: receipt(),
-    };
-    send::<F>(&host, Origin::Root, &ran_op).unwrap();
+    kernel_ran::<F>(&host, ran).unwrap();
     let late = send::<F>(&host, by(SCHEDULER), &cancel(ran));
     refused_as(late, code::WRONG_STATE, "Cancel of an entry that ran");
 }
@@ -237,15 +235,7 @@ pub fn only_its_scheduler_cancels_an_entry_and_only_before_it_runs<F: Fixture>(f
 pub fn only_the_kernel_says_an_entry_ran_and_the_entry_keeps_the_receipt<F: Fixture>(fixture: &F) {
     let host = fixture.host();
     let id = schedule::<F>(&host, SCHEDULER, HEIGHT + 1);
-    let ran = Op::Ran {
-        entry: id,
-        receipt: receipt(),
-    };
-    for origin in [by(SCHEDULER), signed()] {
-        let refused = send::<F>(&host, origin.clone(), &ran);
-        refused_as(refused, code::UNAUTHORIZED, &format!("Ran from {origin:?}"));
-    }
-    send::<F>(&host, Origin::Root, &ran)
+    kernel_ran::<F>(&host, id)
         .unwrap_or_else(|e| panic!("scheduler: the kernel says an entry ran: {e:?}"));
     assert_eq!(
         entry::<F>(&host, id).and_then(|entry| entry.receipt),
@@ -258,7 +248,7 @@ pub fn only_the_kernel_says_an_entry_ran_and_the_entry_keeps_the_receipt<F: Fixt
         "scheduler: an entry that ran is due no longer"
     );
     assert!(
-        send::<F>(&host, Origin::Root, &ran).is_err(),
+        kernel_ran::<F>(&host, id).is_err(),
         "scheduler: an entry runs once"
     );
 }

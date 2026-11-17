@@ -9,7 +9,7 @@ mod state;
 mod tests;
 
 pub use ::program::{AccountNumber, ProgramId};
-pub use abi::role::egress::Event;
+pub use egress_contract::Event;
 pub use program::Wake;
 pub use store::{PageRequest, PageResponse};
 

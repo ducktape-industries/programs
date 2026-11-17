@@ -2,8 +2,9 @@
 //! bound before (`IndexChannels`): `ChannelTallies` reads them with their tallies, `ThreadPlaces`
 //! names the channel each conversation was opened bound to. A branch counts only what it spent.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range};
-use abi::role::identity::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::AccountNumber;
+use scheduler_contract::Schedule as _;
 use store::{Item, Map, PageRequest, PageResponse, Set};
 
 use crate::state::{ALSO, FRAMES, INHERITED_THROUGH, TALLIES, THREADS};

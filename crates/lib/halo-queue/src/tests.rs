@@ -530,13 +530,20 @@ fn a_node_puts_a_claimed_request_back_in_the_queue_telling_its_asker_and_a_claim
     let heard: Vec<Vec<u8>> = asker(&chain).1.into_iter().map(|said| said.data).collect();
     assert_eq!(heard, [b"alive".to_vec(), b"evicted".to_vec()]);
     chain.at(20, 0);
-    assert!(asker(&chain).0.is_empty(), "the requeue cancelled the claim's expiry");
+    assert!(
+        asker(&chain).0.is_empty(),
+        "the requeue cancelled the claim's expiry"
+    );
     work(&chain, NODE, &Work::Claim { id: 1 }).unwrap();
     assert_eq!(pending_ids(&chain), [1]);
     chain.at(21, 0);
     work(&chain, NODE, &Work::Events(vec![event(0, b"again")])).unwrap();
     let heard = asker(&chain).1;
-    assert_eq!(heard.last().unwrap().data, b"again", "a restarted stream is heard from 0");
+    assert_eq!(
+        heard.last().unwrap().data,
+        b"again",
+        "a restarted stream is heard from 0"
+    );
 }
 
 #[test]

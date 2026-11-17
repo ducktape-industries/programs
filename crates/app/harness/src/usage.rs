@@ -7,6 +7,7 @@ use crate::{Body, Frame, PageRequest, PageResponse, Said, ThreadRow, Usage};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use egress::UsageEgress;
 pub use hours::{Summed, ThreadHour, UsageHour};
+use scheduler_contract::Schedule as _;
 pub use stats::{
     AgentUsageStat, Timing, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageStat,
     UsageStatRow, UsageStats,

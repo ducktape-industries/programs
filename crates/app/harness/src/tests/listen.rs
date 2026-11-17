@@ -1,6 +1,6 @@
 //! Listening remains explicit, and a listened message starts a turn immediately.
 use ::program::{ExecCtx, MockHost, Origin, Program, QueryCtx};
-use abi::role::crosspond as role;
+use crosspond_contract as role;
 
 use super::*;
 

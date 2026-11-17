@@ -5,6 +5,7 @@ edition.workspace = true
 
 # What a compute run asks, what a node's owner offers, and what the compute placements answer.
 [dependencies]
+identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }

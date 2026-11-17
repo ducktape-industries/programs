@@ -4,10 +4,17 @@
 //! and a delete drops every list at and below its key.
 
 use ::program::{
-    Action, Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Range, Renames,
-    Resource, Writers, named_in, not_found, unauthorized, unexpected_reply,
+    Action, Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Range, Resource,
+    not_found, unauthorized, unexpected_reply,
 };
-use abi::role::access::{ancestors, writers};
+use programs_contract::renames::ReadRenames as _;
+
+use programs_contract::renames::Renames;
+
+use access_contract::Writers;
+
+use access_contract::{ancestors, writers};
+use programs_contract::renames::named_in;
 use store::{KeyCodec, Map, Mentions, PageRequest, PageResponse};
 
 use crate::Listed;
@@ -268,19 +275,24 @@ fn owner_setting(
 }
 
 fn known(ctx: &QueryCtx, list: &Ownership) -> Result<(), Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     for number in list.accounts() {
-        match ctx.query::<Query, Reply>(&identity, &Query::Profile(number))? {
+        match ctx.query::<Query, Reply>(&identity, &Query::Profile { number })? {
             Reply::Profile(Some(_)) => {}
             Reply::Profile(None) => return Err(not_found(format!("account {number}"))),
             other => return Err(unexpected_reply(&identity, "Profile", &other)),
         }
     }
     for program in list.programs() {
-        match ctx.query::<Query, Reply>(&identity, &Query::OfProgram(program.clone()))? {
-            Reply::Account(Some(_)) => {}
-            Reply::Account(None) => return Err(not_found(format!("program {program}"))),
+        match ctx.query::<Query, Reply>(
+            &identity,
+            &Query::OfProgram {
+                program: program.clone(),
+            },
+        )? {
+            Reply::Number(Some(_)) => {}
+            Reply::Number(None) => return Err(not_found(format!("program {program}"))),
             other => return Err(unexpected_reply(&identity, "OfProgram", &other)),
         }
     }

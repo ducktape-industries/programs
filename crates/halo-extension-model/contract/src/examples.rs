@@ -1,5 +1,5 @@
 //! An example of each op, as an agent edits and sends it.
-use abi::role::egress::http::Method;
+use abi::role::halo::http::Method;
 
 use crate::*;
 

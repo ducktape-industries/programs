@@ -2,9 +2,9 @@
 //! every agent of its room, else at most one, the first agent it tags, or for a person's untagged
 //! message the agent it answers; its other tags wait for a handoff.
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
-use abi::role::identity::{AccountNumber, Kind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use chat::{Block, Mark, MsgRow};
+use identity_contract::{AccountNumber, Kind};
 use store::Map;
 
 pub(crate) const FLOORS: Map<(String, u64), Floor> = Map::new("floor/");

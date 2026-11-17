@@ -4,7 +4,7 @@
 use ::program::{
     Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Reply as Wanted, Roles, code,
 };
-use abi::role::ownership::Write;
+use identity_contract::mock::Profiles as _;
 
 use crate::*;
 
@@ -65,6 +65,7 @@ fn chain() -> MockChain {
 
 fn chain_with(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
+    identity_contract::mock::answer_identity(&chain);
     chain.seat::<Notes>("notes");
     chain.seat::<Bot>("bot");
     chain.seat::<Ownership>(PROGRAM);
@@ -366,8 +367,8 @@ fn the_kernel_reads_a_record_at_the_key_records_keep_it() {
     for (program, key) in [("chat", b"m\0/7".as_slice()), ("", b""), ("notes", b"n/a")] {
         let at = (program.to_owned(), key.to_vec());
         assert_eq!(
-            crate::rules::RECORDS.key(&at),
-            abi::role::ownership::record_key(program, key)
+            crate::RECORDS.key(&at),
+            ownership_contract::record_key(program, key)
         );
     }
 }
@@ -379,30 +380,6 @@ fn a_key_created_with_no_claim_has_no_owner() {
     assert_eq!(record(&chain, "c/loose"), None);
     note(&chain, "bob", "c/loose", Some("his")).unwrap();
     note(&chain, "bob", "c/loose", None).unwrap();
-}
-
-#[test]
-fn only_the_kernel_guards_and_its_bytes_are_the_kernels() {
-    let chain = chain();
-    let guard = abi::role::ownership::Guard {
-        program: "notes".into(),
-        origin: abi::Origin::External(b"ada".to_vec()),
-        sender: Some(abi::Principal::Account(1)),
-        writes: vec![Write {
-            key: b"n/z".to_vec(),
-            claimed: Some("test.note".into()),
-            existed: false,
-            kept: true,
-        }],
-    };
-    let ours = abi::encode(&Op::Guard(guard.clone()));
-    assert_eq!(
-        ours,
-        abi::encode(&abi::role::ownership::Op::Guard(guard.clone()))
-    );
-    let refused = act(&chain, "ada", &Op::Guard(guard)).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-    assert_eq!(record(&chain, "n/z"), None);
 }
 
 #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize)]
@@ -568,7 +545,7 @@ fn a_program_records_owners_from_before_the_guard_once_and_on_todays_rule() {
 
 #[test]
 fn an_accounts_op_the_program_relays_in_its_own_name_pages_and_records_nothing_as_it() {
-    use abi::role::identity::{Category, Kind, Profile, Script, Standing};
+    use identity_contract::{Category, Kind, Profile, Script, Standing};
     let chain = adopting();
     chain.profile(Profile {
         number: 103,
@@ -595,7 +572,7 @@ fn an_accounts_op_the_program_relays_in_its_own_name_pages_and_records_nothing_a
 
 #[test]
 fn todays_access_answer_reads_as_a_rule() {
-    use abi::role::access::{Ownership as Listing, Party as Lister, Writers as Today};
+    use access_contract::{Ownership as Listing, Party as Lister, Writers as Today};
     let listed = |owner: Option<Lister>, list| Today::Listed {
         at: "room".into(),
         owner,
@@ -718,7 +695,7 @@ fn a_record_left_on_its_owners_open_policy_moves_to_todays_rule_and_no_other_rec
 }
 
 fn renamed(chain: &mut MockChain, renames: &[(&str, &str)]) {
-    chain.seat::<::program::Renamer>("programs");
+    chain.seat::<programs_contract::mock::Renamer>("programs");
     let renames: Vec<(ProgramId, ProgramId)> = renames
         .iter()
         .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))

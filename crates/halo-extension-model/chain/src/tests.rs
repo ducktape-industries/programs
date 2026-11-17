@@ -5,9 +5,9 @@ use ::program::section::{CUSTOM, MODULE};
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
 };
-use abi::role::egress::http::Method;
-use abi::role::identity::AccountNumber;
+use abi::role::halo::http::Method;
 use borsh::{BorshDeserialize, BorshSerialize};
+use identity_contract::AccountNumber;
 use programs::{Entry, Genesis, Programs};
 use store::Item;
 

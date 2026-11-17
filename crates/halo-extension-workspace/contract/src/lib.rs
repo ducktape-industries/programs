@@ -1,11 +1,11 @@
 //! The workspace extension's words: a tool call harness makes for an agent on a node and the agents a
 //! node's owner lets call there. A call answers an http `Response` whole, or event-stream lines
 //! (`alive` beats, then `ended` or `refused`) ending in an empty event-stream `Response`.
-use abi::role::identity::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::AccountNumber;
 use serde::Deserialize;
 
-pub use abi::role::egress::http::Response;
+pub use abi::role::halo::http::Response;
 pub use halo_queue::{Answer, Delivery, End, Event, Row};
 pub use store::{PageRequest, PageResponse};
 

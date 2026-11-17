@@ -6,7 +6,7 @@ use ::program::{
     AccountNumber, Error, ExecCtx, Principal, QueryCtx, Reply, Scheme, capacity, code, corrupt,
     invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
-use abi::role::identity::{self, Kind, Standing};
+use identity_contract::{self as identity, Kind, Standing};
 use store::{Item, Map, PageRequest, Set};
 
 use crate::{
@@ -162,7 +162,7 @@ fn redeem(ctx: &ExecCtx, invite: &Invite) -> Result<(), Error> {
 }
 
 fn registered(halo: &str) -> Result<(), Error> {
-    abi::role::validators::registered_halo(halo).map_err(::program::kernel::error_from)
+    valset_contract::registered_halo(halo).map_err(::program::kernel::error_from)
 }
 
 fn set_halo(ctx: &ExecCtx, key: Vec<u8>, halo: String) -> Result<(), Error> {
@@ -252,7 +252,7 @@ fn active_program_managed_by(
         return Ok(false);
     };
     let bound = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let profile = match ctx.query(bound, &identity::Query::Profile(account))? {
+    let profile = match ctx.query(bound, &identity::Query::Profile { number: account })? {
         identity::Reply::Profile(profile) => profile,
         other => return Err(unexpected_reply(bound, "Profile", &other)),
     };
@@ -266,8 +266,8 @@ fn active_program_managed_by(
 
 pub(crate) fn account_of(ctx: &QueryCtx, key: &[u8]) -> Result<Option<AccountNumber>, Error> {
     let bound = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query(bound, &identity::Query::Account(key.to_vec())) {
-        Ok(identity::Reply::Account(account)) => Ok(account),
+    match ctx.query(bound, &identity::Query::OfKey { key: key.to_vec() }) {
+        Ok(identity::Reply::Number(account)) => Ok(account),
         Ok(other) => Err(unexpected_reply(bound, "Account", &other)),
         Err(refusal) if refusal.code == code::UNAUTHORIZED => Ok(None),
         Err(refusal) => Err(refusal),

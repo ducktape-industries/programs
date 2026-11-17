@@ -82,10 +82,10 @@ use serde::{Deserialize, Serialize};
 
 pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
 pub use abi::hex;
-pub use abi::role::crosspond::LinkId;
-pub use abi::role::identity::{Category, FOREIGN, Kind, Profile, Standing};
+pub use crosspond_contract::LinkId;
 pub use description::describe;
 pub use gate::message_key;
+pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
 pub use linked::{copied, copy_id, foreign_handle, foreign_of, is_foreign};
 pub use live::typing_room;
 pub use message::{
@@ -358,7 +358,7 @@ pub enum Op {
     Delivered {
         channel_id: String,
         message_id: String,
-        delivery: abi::role::crosspond::Delivery,
+        delivery: crosspond_contract::Delivery,
     },
     #[tool_op(description = "Open the pond room of a link another network joined here over: pond@<link>, linked to pond@<their link> on that network, open to every poster, and post greeting there as crosspond, which carries it to the other network like any linked room's post. Only crosspond sends it, as its door's welcome once a Join is admitted, with the new link's handle appended (pond_welcome builds the welcome's op). A pond room opened already is left as it is.", example = examples::pond)]
     Pond { greeting: Vec<Block>, link: LinkId },
@@ -922,7 +922,10 @@ pub enum Reply {
     Welcome(Option<Vec<u8>>),
     KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>),
     MlsSealed(Vec<MlsRow>),
-    Swept { swept: u64, head: u64 },
+    Swept {
+        swept: u64,
+        head: u64,
+    },
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for

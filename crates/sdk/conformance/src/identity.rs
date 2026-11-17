@@ -1,10 +1,10 @@
 //! The identity role: `RegisterProgram` from the system, and who a key or a
 //! program acts as. [`run`] checks every rule below.
 
-use abi::role::identity::{Category, Kind, Op, Profile, Query, Reply, Standing};
+use identity_contract::{Category, Kind, Profile, Query, Reply, Standing};
 use program::{AccountNumber, Error, MockHost, Origin, Principal, Program, code};
 
-use crate::{ask, execute, root, same_bytes};
+use crate::{ask, kernel, root, same_bytes};
 
 /// What the suite needs from the program beyond the role.
 pub trait Fixture {
@@ -64,13 +64,13 @@ fn query<F: Fixture>(host: &MockHost, query: Query) -> Result<Reply, Error> {
 
 fn account_of<F: Fixture>(host: &MockHost, query: Query) -> Option<AccountNumber> {
     match self::query::<F>(host, query.clone()) {
-        Ok(Reply::Account(number)) => number,
+        Ok(Reply::Number(number)) => number,
         other => panic!("identity: {query:?} answers Account, not {other:?}"),
     }
 }
 
 fn profile<F: Fixture>(host: &MockHost, number: AccountNumber) -> Option<Profile> {
-    match query::<F>(host, Query::Profile(number)) {
+    match query::<F>(host, Query::Profile { number }) {
         Ok(Reply::Profile(profile)) => profile,
         other => panic!("identity: Profile({number}) answers Profile, not {other:?}"),
     }
@@ -129,13 +129,10 @@ fn register<F: Fixture>(
         env.origin = origin;
         env.sender = sender;
     }
-    execute::<F::Program>(
-        host,
-        env,
-        &Op::RegisterProgram {
-            program: name.into(),
-        },
-    )
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: name.into(),
+    };
+    kernel::<F::Program>(host, env, abi::kernel::Ask::Identity(register))
 }
 
 /// The role's op, queries and replies are the program's first variants,
@@ -143,14 +140,14 @@ fn register<F: Fixture>(
 pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
     type M<F> = <F as Fixture>::Program;
     let m = program();
-    let op = Op::RegisterProgram {
-        program: "chat".into(),
-    };
-    same_bytes::<<M<F> as Program>::Op>(&m, "Op", &op);
     for query in [
-        Query::Account(b"key".to_vec()),
-        Query::OfProgram("chat".into()),
-        Query::Profile(4),
+        Query::OfKey {
+            key: b"key".to_vec(),
+        },
+        Query::OfProgram {
+            program: "chat".into(),
+        },
+        Query::Profile { number: 4 },
         Query::Profiles {
             after: Some(2),
             limit: 5,
@@ -173,8 +170,8 @@ pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
         },
     };
     for reply in [
-        Reply::Account(Some(3)),
-        Reply::Account(None),
+        Reply::Number(Some(3)),
+        Reply::Number(None),
         Reply::Profile(Some(profile.clone())),
         Reply::Profile(None),
         Reply::Profiles {
@@ -204,13 +201,23 @@ pub fn register_program_is_root_only_and_idempotent<F: Fixture>(fixture: &F) {
     }
     register::<F>(&host, Origin::Root, None, "probe")
         .unwrap_or_else(|e| panic!("identity: the system registers a program: {e:?}"));
-    let number = account_of::<F>(&host, Query::OfProgram("probe".into()))
-        .expect("identity: OfProgram answers the account RegisterProgram gave");
+    let number = account_of::<F>(
+        &host,
+        Query::OfProgram {
+            program: "probe".into(),
+        },
+    )
+    .expect("identity: OfProgram answers the account RegisterProgram gave");
     let before = every_profile::<F>(&host, 50);
     register::<F>(&host, Origin::Root, None, "probe")
         .unwrap_or_else(|e| panic!("identity: registering a program again is no refusal: {e:?}"));
     assert_eq!(
-        account_of::<F>(&host, Query::OfProgram("probe".into())),
+        account_of::<F>(
+            &host,
+            Query::OfProgram {
+                program: "probe".into()
+            }
+        ),
         Some(number),
         "identity: registering again keeps the program's account"
     );
@@ -235,8 +242,13 @@ pub fn register_program_is_refused_to_a_frame_that_acts<F: Fixture>(fixture: &F)
     let user = fixture.account(&host, b"someone");
     register::<F>(&host, Origin::Root, None, "chat")
         .unwrap_or_else(|e| panic!("identity: the system registers chat: {e:?}"));
-    let chat = account_of::<F>(&host, Query::OfProgram("chat".into()))
-        .expect("identity: OfProgram answers the account RegisterProgram gave");
+    let chat = account_of::<F>(
+        &host,
+        Query::OfProgram {
+            program: "chat".into(),
+        },
+    )
+    .expect("identity: OfProgram answers the account RegisterProgram gave");
     for (origin, sender) in [
         (Origin::Signed(b"someone".to_vec()), user),
         (Origin::Program("chat".into()), chat),
@@ -256,12 +268,22 @@ pub fn register_program_is_refused_to_a_frame_that_acts<F: Fixture>(fixture: &F)
 pub fn an_unknown_key_or_program_holds_nothing<F: Fixture>(fixture: &F) {
     let host = fixture.host();
     assert_eq!(
-        account_of::<F>(&host, Query::Account(b"nobody's key".to_vec())),
+        account_of::<F>(
+            &host,
+            Query::OfKey {
+                key: b"nobody's key".to_vec()
+            }
+        ),
         None,
         "identity: Account of an unknown key is None"
     );
     assert_eq!(
-        account_of::<F>(&host, Query::OfProgram("never-registered".into())),
+        account_of::<F>(
+            &host,
+            Query::OfProgram {
+                program: "never-registered".into()
+            }
+        ),
         None,
         "identity: OfProgram of an unregistered program is None"
     );
@@ -276,7 +298,7 @@ pub fn a_held_key_resolves_to_an_acting_account<F: Fixture>(fixture: &F) {
     assert_ne!(number, other, "identity: two keys, two accounts");
     for (key, holder) in [(&b"held key"[..], number), (&b"other held key"[..], other)] {
         assert_eq!(
-            account_of::<F>(&host, Query::Account(key.to_vec())),
+            account_of::<F>(&host, Query::OfKey { key: key.to_vec() }),
             Some(holder),
             "identity: Account(key) answers the account that key holds"
         );
@@ -300,7 +322,9 @@ pub fn a_held_key_resolves_to_an_acting_account<F: Fixture>(fixture: &F) {
 pub fn an_account_that_does_not_act_is_refused<F: Fixture>(fixture: &F) {
     let host = fixture.host();
     let number = fixture.stopped(&host, b"stopped key");
-    let asked = Query::Account(b"stopped key".to_vec());
+    let asked = Query::OfKey {
+        key: b"stopped key".to_vec(),
+    };
     match query::<F>(&host, asked) {
         Err(refused) => assert_eq!(
             refused.code,
@@ -324,7 +348,12 @@ pub fn a_dropped_key_holds_nothing<F: Fixture>(fixture: &F) {
     let number = fixture.account(&host, b"dropped key");
     fixture.drop_key(&host, number, b"dropped key");
     assert_eq!(
-        account_of::<F>(&host, Query::Account(b"dropped key".to_vec())),
+        account_of::<F>(
+            &host,
+            Query::OfKey {
+                key: b"dropped key".to_vec()
+            }
+        ),
         None,
         "identity: Account of a key removed from account {number} is None"
     );
@@ -336,7 +365,9 @@ pub fn a_dropped_key_holds_nothing<F: Fixture>(fixture: &F) {
 pub fn a_revoked_account_s_keys_stop_resolving<F: Fixture>(fixture: &F) {
     let host = fixture.host();
     let number = fixture.managed(&host, b"agent key");
-    let asked = Query::Account(b"agent key".to_vec());
+    let asked = Query::OfKey {
+        key: b"agent key".to_vec(),
+    };
     assert_eq!(
         account_of::<F>(&host, asked.clone()),
         Some(number),
@@ -344,7 +375,7 @@ pub fn a_revoked_account_s_keys_stop_resolving<F: Fixture>(fixture: &F) {
     );
     fixture.revoke(&host, number);
     match query::<F>(&host, asked) {
-        Ok(Reply::Account(None)) => {}
+        Ok(Reply::Number(None)) => {}
         Err(refused) if refused.code == code::UNAUTHORIZED => {}
         other => panic!(
             "identity: Account of a key of revoked account {number} is None or refused \
@@ -388,7 +419,7 @@ pub fn a_program_runs_only_the_program_account_whose_script_calls_it<F: Fixture>
     refused("harness", user);
     fixture.script(&host, agent, "harness");
     match runs("harness", agent) {
-        Ok(Reply::Account(Some(number))) if number == agent => {}
+        Ok(Reply::Number(Some(number))) if number == agent => {}
         other => panic!(
             "identity: Runs of the program account {agent} whose script calls harness answers it, not {other:?}"
         ),
@@ -466,7 +497,12 @@ pub fn program_profiles_agree_with_of_program<F: Fixture>(fixture: &F) {
     for listed in listed {
         if let Kind::System(id) = &listed.kind {
             assert_eq!(
-                account_of::<F>(&host, Query::OfProgram(id.clone())),
+                account_of::<F>(
+                    &host,
+                    Query::OfProgram {
+                        program: id.clone()
+                    }
+                ),
                 Some(listed.number),
                 "identity: OfProgram({id}) is the account whose profile names it"
             );

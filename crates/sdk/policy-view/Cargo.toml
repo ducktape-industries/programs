@@ -8,6 +8,7 @@ publish = false
 # item a default names, a policy in words, and one owner's side read whole.
 # It links the program crates with `program` off, as every view does.
 [dependencies]
+access-contract = { path = "../../system/access/contract" }
 identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 # `link`: access's own list, set beside a policy while programs' Roles still binds access

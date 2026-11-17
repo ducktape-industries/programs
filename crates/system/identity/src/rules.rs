@@ -1,9 +1,14 @@
 // The rules: who acts as an account, then the ops and queries.
 
 use ::program::{
-    Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Renames, Resource, Scheme,
-    already_exists, invalid, named_in, not_found, unauthorized, wrong_state,
+    Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Resource, Scheme,
+    already_exists, invalid, not_found, unauthorized, wrong_state,
 };
+use programs_contract::renames::ReadRenames as _;
+
+use programs_contract::renames::Renames;
+
+use programs_contract::renames::named_in;
 use store::{Item, Map, Mentions, Set};
 
 use crate::{
@@ -850,9 +855,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
             .iter()
             .map(|account| Need::write(account_key(*account)))
             .collect(),
-        Op::RegisterProgram { .. }
-        | Op::RenameProgram { .. }
-        | Op::Migrate { .. }
+        Op::Migrate { .. }
         | Op::Index { .. }
         | Op::SetManager { .. }
         | Op::Create { .. }

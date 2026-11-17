@@ -3,8 +3,8 @@
 //! the words and inputs of the tools that answer them, so every harness says the same.
 use std::collections::BTreeMap;
 
-use abi::role::egress::{self, http};
 use borsh::schema::{BorshSchemaContainer, Declaration};
+use egress_contract::{self as egress, http};
 use serde_json::{Map, Value, json};
 
 use crate::encode::encode_packed;

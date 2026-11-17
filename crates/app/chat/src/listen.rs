@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
-use abi::role::identity as role;
+use identity_contract as role;
 
 use crate::attributed::mentioned;
 use crate::state::{
@@ -104,7 +104,7 @@ pub(crate) fn chooser(ctx: &ExecCtx, account: AccountNumber) -> Result<(), Error
 
 fn manager(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<AccountNumber>, Error> {
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = role::Query::Profile(account);
+    let asked = role::Query::Profile { number: account };
     match ctx.query::<role::Query, role::Reply>(identity, &asked)? {
         role::Reply::Profile(profile) => Ok(profile.and_then(|profile| match profile.kind {
             role::Kind::Program { manager, .. } => Some(manager),

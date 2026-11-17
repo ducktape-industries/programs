@@ -5,7 +5,7 @@ use ::program::{
     BlobId, Ctx, Error, ExecCtx, HashKind, ProgramId, QueryCtx, Range, unexpected_reply,
     wrong_state,
 };
-use abi::role::egress::{self, http};
+use egress_contract::{self as egress, http};
 use std::future::{Future, poll_fn};
 use std::task::Poll;
 

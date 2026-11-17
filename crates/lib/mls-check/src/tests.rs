@@ -34,7 +34,12 @@ fn device(identity: &[u8]) -> Device {
 
 fn key_package_of(device: &Device) -> MlsKeyPackage {
     MlsKeyPackage::builder()
-        .build(SUITE, &device.provider, &device.signer, device.credential.clone())
+        .build(
+            SUITE,
+            &device.provider,
+            &device.signer,
+            device.credential.clone(),
+        )
         .unwrap()
         .key_package()
         .clone()
@@ -78,8 +83,14 @@ fn a_commit_that_adds_names_each_key_package_whole_with_its_leaf() {
     assert_eq!(read.removes, Vec::<u32>::new());
     assert_eq!(read.adds.len(), 2);
     for (added, package) in read.adds.iter().zip(&packages) {
-        assert_eq!(added.key_package_bytes, package.tls_serialize_detached().unwrap());
-        assert_eq!(added.key_package, key_package(&added.key_package_bytes).unwrap());
+        assert_eq!(
+            added.key_package_bytes,
+            package.tls_serialize_detached().unwrap()
+        );
+        assert_eq!(
+            added.key_package,
+            key_package(&added.key_package_bytes).unwrap()
+        );
         assert_eq!(added.key_package.cipher_suite, X25519_SUITE);
         assert_eq!(
             added.key_package.leaf.signature_key,
@@ -117,7 +128,11 @@ fn a_self_update_carries_only_the_path() {
     let alice = device(b"alice");
     let mut group = group(&alice);
     let bundle = group
-        .self_update(&alice.provider, &alice.signer, LeafNodeParameters::default())
+        .self_update(
+            &alice.provider,
+            &alice.signer,
+            LeafNodeParameters::default(),
+        )
         .unwrap();
     let read = commit(&wire(bundle.commit())).unwrap();
     assert!(read.adds.is_empty());
@@ -141,10 +156,7 @@ fn an_application_message_tells_its_group_and_epoch_and_a_commit_is_no_applicati
     let read = application(&wire(&message)).unwrap();
     assert_eq!(read.group_id, group.group_id().as_slice());
     assert_eq!(read.epoch, 1);
-    assert_eq!(
-        application(&wire(&commit_out)),
-        Err(Refusal::WireFormat(1))
-    );
+    assert_eq!(application(&wire(&commit_out)), Err(Refusal::WireFormat(1)));
     assert_eq!(commit(&wire(&message)), Err(Refusal::WireFormat(2)));
 }
 
@@ -158,7 +170,11 @@ fn a_cut_or_padded_message_is_refused() {
         .unwrap();
     let bytes = wire(&commit_out);
     for cut in [1, bytes.len() / 2, bytes.len() - 1] {
-        assert_eq!(commit(&bytes[..cut]), Err(Refusal::Truncated), "cut at {cut}");
+        assert_eq!(
+            commit(&bytes[..cut]),
+            Err(Refusal::Truncated),
+            "cut at {cut}"
+        );
     }
     let mut padded = bytes.clone();
     padded.push(0);
@@ -167,12 +183,18 @@ fn a_cut_or_padded_message_is_refused() {
 
 #[test]
 fn a_length_in_a_longer_form_than_it_needs_is_refused() {
-    assert_eq!(Reader::new(&[0x40, 0x05]).vector(), Err(Refusal::LongerLengthThanNeeded));
+    assert_eq!(
+        Reader::new(&[0x40, 0x05]).vector(),
+        Err(Refusal::LongerLengthThanNeeded)
+    );
     assert_eq!(
         Reader::new(&[0x80, 0x00, 0x00, 0x05]).vector(),
         Err(Refusal::LongerLengthThanNeeded)
     );
-    assert_eq!(Reader::new(&[0xc0]).vector(), Err(Refusal::LongerLengthThanNeeded));
+    assert_eq!(
+        Reader::new(&[0xc0]).vector(),
+        Err(Refusal::LongerLengthThanNeeded)
+    );
     assert_eq!(Reader::new(&[0x02, 7, 8]).vector(), Ok(&[7u8, 8][..]));
 }
 
@@ -182,10 +204,19 @@ fn removes_blank_their_leaves_and_adds_take_the_leftmost_blank_then_grow_the_tre
     assert_eq!(place(&mut leaves, &[1, 3], ['e']), Ok(vec![1]));
     assert_eq!(leaves, [Some('a'), Some('e'), Some('c')]);
     assert_eq!(place(&mut leaves, &[], ['f', 'g']), Ok(vec![3, 4]));
-    assert_eq!(place(&mut leaves, &[9], []), Err(Refusal::LeafOutsideTree(9)));
-    assert_eq!(place(&mut leaves, &[0, 0], []), Err(Refusal::RemovedTwice(0)));
+    assert_eq!(
+        place(&mut leaves, &[9], []),
+        Err(Refusal::LeafOutsideTree(9))
+    );
+    assert_eq!(
+        place(&mut leaves, &[0, 0], []),
+        Err(Refusal::RemovedTwice(0))
+    );
     place(&mut leaves, &[2], []).unwrap();
-    assert_eq!(place(&mut leaves, &[2], []), Err(Refusal::BlankLeafRemoved(2)));
+    assert_eq!(
+        place(&mut leaves, &[2], []),
+        Err(Refusal::BlankLeafRemoved(2))
+    );
 }
 
 #[test]
@@ -198,21 +229,39 @@ fn the_leaves_openmls_places_are_the_ones_place_computes() {
     let mut group = group(alice);
     let mut leaves = vec![Some(b"a".to_vec())];
     let packages: Vec<_> = devices[1..4].iter().map(key_package_of).collect();
-    group.add_members(&alice.provider, &alice.signer, &packages).unwrap();
+    group
+        .add_members(&alice.provider, &alice.signer, &packages)
+        .unwrap();
     group.merge_pending_commit(&alice.provider).unwrap();
-    place(&mut leaves, &[], [b"b".to_vec(), b"c".to_vec(), b"d".to_vec()]).unwrap();
+    place(
+        &mut leaves,
+        &[],
+        [b"b".to_vec(), b"c".to_vec(), b"d".to_vec()],
+    )
+    .unwrap();
     let (commit_out, _, _) = group
-        .remove_members(&alice.provider, &alice.signer, &[LeafNodeIndex::new(1), LeafNodeIndex::new(3)])
+        .remove_members(
+            &alice.provider,
+            &alice.signer,
+            &[LeafNodeIndex::new(1), LeafNodeIndex::new(3)],
+        )
         .unwrap();
     group.merge_pending_commit(&alice.provider).unwrap();
     let read = commit(&wire(&commit_out)).unwrap();
     place(&mut leaves, &read.removes, []).unwrap();
     let (commit_out, _, _) = group
-        .add_members(&alice.provider, &alice.signer, &[key_package_of(&devices[4])])
+        .add_members(
+            &alice.provider,
+            &alice.signer,
+            &[key_package_of(&devices[4])],
+        )
         .unwrap();
     group.merge_pending_commit(&alice.provider).unwrap();
     let read = commit(&wire(&commit_out)).unwrap();
-    let identities = read.adds.iter().map(|added| added.key_package.leaf.identity.clone());
+    let identities = read
+        .adds
+        .iter()
+        .map(|added| added.key_package.leaf.identity.clone());
     place(&mut leaves, &read.removes, identities).unwrap();
 
     let mut held: Vec<Option<Vec<u8>>> = vec![None; leaves.len()];

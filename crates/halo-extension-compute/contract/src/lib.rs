@@ -3,10 +3,10 @@
 //! A run streams `alive` beats and `note` lines (one with `evicted` when its node puts it back in
 //! the queue), then one `ended` or `refused` event and its end.
 use abi::BlobId;
-use abi::role::identity::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::AccountNumber;
 
-pub use abi::role::egress::http::Response;
+pub use abi::role::halo::http::Response;
 pub use halo_queue::{DEFAULT_WAIT, Delivery, End, Event, Queued, Row};
 pub use store::{PageRequest, PageResponse};
 

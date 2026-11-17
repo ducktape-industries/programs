@@ -1,6 +1,7 @@
 //! Watchers: a program that watches hears of every commit as `deliver ++ borsh(SnapshotRow)`
 //! until an empty `deliver` stops it; only a program watches, and a refused message keeps the commit.
-use ::program::{MessageId, Outcome, Renamer, invalid};
+use ::program::{MessageId, Outcome, invalid};
+use programs_contract::mock::Renamer;
 
 use super::*;
 

@@ -1,7 +1,7 @@
 //! An egress service called as the agent: the write that asks it and waits for its whole answer,
 //! the code a refusal is read as from its status, and one event of a text/event-stream answer.
 use ::program::{Error, ExecCtx, code};
-use abi::role::egress;
+use egress_contract as egress;
 
 use super::Write;
 

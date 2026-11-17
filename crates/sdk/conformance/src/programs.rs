@@ -2,8 +2,8 @@
 //! rule below.
 
 use abi::Roles;
-use abi::role::programs::{Entry, Genesis, Query, Reply, View};
 use program::{BlobId, Error, MockHost, Program, ProgramId};
+use programs_contract::{Entry, Genesis, Query, Reply, View};
 
 use crate::{ask, init, same_bytes};
 

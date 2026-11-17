@@ -497,7 +497,7 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
 
 fn book_fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    let fold = abi::role::scheduler::Op::Schedule {
+    let fold = scheduler_contract::Op::Schedule {
         height,
         target: ctx.env().program.clone(),
         payload: abi::encode(&Op::Fold),

@@ -1,9 +1,9 @@
 // The suite run on the reference programs.
 
-use abi::role::programs::{Entry, View};
-use abi::role::validators::Member;
 use conformance::env;
 use program::{AccountNumber, BlobId, Error, MockHost, Origin, Principal, Program, Scheme};
+use programs_contract::{Entry, View};
+use valset_contract::Member;
 
 const VALIDATOR: u8 = 5;
 
@@ -211,7 +211,7 @@ impl Programs {
                 halo: "validator.example.org:9100".into(),
             }],
             member_cap: 4,
-            queries: abi::role::validators::QueryPolicy::Signed,
+            queries: valset_contract::QueryPolicy::Signed,
         };
         valset::Valset::init(
             &valset.exec(conformance::root("valset", 0)),

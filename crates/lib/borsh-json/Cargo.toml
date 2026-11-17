@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+egress-contract = { path = "../../app/egress/contract" }
 # hex, the JSON form of bytes
 abi = { workspace = true }
 design = { path = "../../sdk/design" }

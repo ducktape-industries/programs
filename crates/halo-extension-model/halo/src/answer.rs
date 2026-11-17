@@ -1,7 +1,7 @@
 //! One call answered: harness's ask read from its parts, spelled in the provider's wire with
 //! model-wire's adapt steps, sent as the account model named, and its answer read back, a streamed
 //! one's events sent as they fold; an account its provider limits goes back to model to hand on.
-use abi::role::egress::http::{Head, Method, Opened, Response};
+use abi::role::halo::http::{Head, Method, Opened, Response};
 use contract::{Ask, Op};
 use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
 use model_wire::{

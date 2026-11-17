@@ -2,7 +2,7 @@
 //! its frames and what it is forming now (`Record`), and harness keeps and shows them as its own
 //! but runs no model turn for them.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, wrong_state};
-use abi::role::identity::{AccountNumber, Kind, Profile, Standing};
+use identity_contract::{AccountNumber, Kind, Profile, Standing};
 use store::Set;
 
 use crate::agents::{Agent, profile, thread};

@@ -1,6 +1,6 @@
 //! A working value of each access op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use ::program::{Need, Ownership, Party};
+use ::program::{Ownership, Party};
 
 use crate::{Op, PageRequest, Query, Reader};
 
@@ -8,14 +8,6 @@ const PATH: &str = "/home/tech/notes";
 
 fn files() -> String {
     "files".into()
-}
-
-pub(crate) fn check() -> Op {
-    Op::Check {
-        program: files(),
-        actor: vec![Party::Account(21)],
-        needs: vec![Need::write(PATH.to_owned())],
-    }
 }
 
 pub(crate) fn set() -> Op {

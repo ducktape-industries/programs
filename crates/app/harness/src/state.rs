@@ -2,9 +2,9 @@
 //! last thread, frames, held input, sealed parts, tool and live calls, withheld frames, streaming
 //! replies, each thread's topic and tally, booked runs, watched streams, what a written key names.
 use ::program::{BlobId, EntryId};
-use abi::role::identity::AccountNumber;
 use attribution::{Change, Source};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::AccountNumber;
 use store::{Item, KeyCodec, Kind, Map, Owned, Set, Shrunk};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
@@ -254,7 +254,7 @@ pub struct Retry {
 // placement, or a compute run with its beat once paced
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Streamed {
-    Egress(abi::role::egress::Request),
+    Egress(egress_contract::Request),
     Workspace {
         node: Vec<u8>,
         call: workspace::Call,

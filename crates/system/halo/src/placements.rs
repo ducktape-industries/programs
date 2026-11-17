@@ -4,7 +4,7 @@
 
 use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state};
 use abi::BlobId;
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 use store::{Item, Map};
 
 use crate::{Capability, Code, MAX_PAGE, Node, Placement, PlacementId};

@@ -5,8 +5,8 @@ use ::program::{
     Cause, Ctx, Error, ExecCtx, Principal, QueryCtx, Range, corrupt, invalid, not_found,
     unauthorized, unexpected_reply, wrong_state,
 };
-use abi::role::identity::AccountNumber;
-use abi::role::scheduler;
+use identity_contract::AccountNumber;
+use scheduler_contract as scheduler;
 use store::{PageRequest, PageResponse};
 
 use crate::calls::{refusal, relayable};

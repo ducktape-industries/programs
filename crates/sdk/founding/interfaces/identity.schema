@@ -582,11 +582,6 @@
           "tag_width": 1,
           "variants": [
             [
-              0,
-              "RegisterProgram",
-              "Op__RegisterProgram"
-            ],
-            [
               1,
               "Create",
               "Op__Create"
@@ -640,11 +635,6 @@
               11,
               "SetScript",
               "Op__SetScript"
-            ],
-            [
-              12,
-              "RenameProgram",
-              "Op__RenameProgram"
             ],
             [
               13,
@@ -872,21 +862,6 @@
       }
     ],
     [
-      "Op__RegisterProgram",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__RemoveKey",
       {
         "struct": {
@@ -899,25 +874,6 @@
               [
                 "key",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RenameProgram",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "from",
-                "String"
-              ],
-              [
-                "to",
-                "String"
               ]
             ]
           }

@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 program = []
 
 [dependencies]
+scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }

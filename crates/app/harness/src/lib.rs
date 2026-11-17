@@ -77,9 +77,9 @@ mod wire;
 mod woken;
 
 pub use ::program::{BlobId, Principal};
-pub use abi::role::identity::{AccountNumber, Standing};
 pub use attribution::Change;
 pub use config::{Config, Malformed, Pin, ServerTool, Thinking};
+pub use identity_contract::{AccountNumber, Standing};
 pub use model::Event;
 pub use program::Harness;
 pub use reading::unescaped as result_text;
@@ -1855,10 +1855,7 @@ pub enum Awaited {
     Summary,
 }
 
-pub fn awaited(
-    head: &abi::role::egress::http::Head,
-    delivery: &model::Delivery,
-) -> Option<Awaited> {
+pub fn awaited(head: &abi::role::halo::http::Head, delivery: &model::Delivery) -> Option<Awaited> {
     use model::Delivery;
     match delivery {
         Delivery::Events { deliver } | Delivery::Batches { deliver } => {

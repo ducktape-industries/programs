@@ -86,12 +86,12 @@ fn opened(world: &World, branch: &str) -> u64 {
 }
 
 fn registered(world: &World, program: &str) {
-    let register = identity::Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: program.into(),
     };
     world
         .chain
-        .submit(Origin::Root, identity::PROGRAM, &register)
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
 }
 

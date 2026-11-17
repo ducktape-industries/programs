@@ -1,5 +1,5 @@
 //! Role conformance: proof that a program fills a role the kernel calls
-//! (`abi::role::{programs, validators, identity, awaits, halo, scheduler}`).
+//! (each role program's contract crate and `abi::role::halo`).
 //!
 //! Each role is a program here with a `Fixture` trait and a `run` that
 //! checks the role's contract, one named function per rule. The suite
@@ -65,6 +65,10 @@ fn ask<M: Program, R: BorshDeserialize + std::fmt::Debug>(
     Ok(abi::decode(&bytes).unwrap_or_else(|e| {
         panic!("{program}: the answer to {query:?} is not the role's reply: {e}")
     }))
+}
+
+fn kernel<M: Program>(host: &MockHost, env: Env, ask: abi::kernel::Ask) -> Result<(), Error> {
+    M::kernel(&host.exec(env), ask)
 }
 
 #[track_caller]

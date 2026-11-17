@@ -3,7 +3,8 @@
 //! name ids below the folder, its current epoch and a wrap.
 use std::rc::Rc;
 
-use ::program::{Sibling, identity_role};
+use ::program::Sibling;
+use identity_contract::mock::{Roster, identity_role};
 use mls_groups::testing::{Handset, MlsKeyPackage, Shared, bytes};
 use ownership::{Party as Owner, Writers};
 
@@ -16,9 +17,9 @@ fn laptop(account: u64) -> Vec<u8> {
     vec![account as u8; 32]
 }
 
-fn people() -> ::program::Roster {
+fn people() -> Roster {
     let profiles = [profile(1, "ada"), profile(2, "bo"), profile(3, "cy")];
-    ::program::Roster {
+    Roster {
         keys: (1..=3u64).map(|n| (laptop(n), n)).collect(),
         profiles: profiles.into_iter().map(|p| (p.number, p)).collect(),
     }

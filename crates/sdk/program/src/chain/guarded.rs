@@ -2,7 +2,7 @@
 //! each `o/` key it creates as a `test.item`, and `Guardian`, seated at the ownership role, keeps
 //! each guard it is asked and refuses or sends as its host is told to.
 
-use abi::role::ownership::{Guard, Op as Guarded, Write, record_key};
+use abi::kernel::ownership::{Ask as Guarded, Guard, Write, record_key};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use super::*;
@@ -77,6 +77,13 @@ impl Program for Guardian {
 
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
+    }
+
+    fn kernel(ctx: &ExecCtx, ask: abi::kernel::Ask) -> Result<(), Error> {
+        let abi::kernel::Ask::Ownership(guarded) = ask else {
+            return Err(Error::new(code::UNSUPPORTED, "the guardian answers guards"));
+        };
+        Self::execute(ctx, guarded)
     }
 }
 

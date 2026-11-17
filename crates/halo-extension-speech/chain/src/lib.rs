@@ -10,7 +10,7 @@ mod tests;
 pub use program::Speech;
 
 use ::program::AccountNumber;
-use abi::role::egress::http;
+use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use halo_queue::Row;
 use serde_json::{Value, json};

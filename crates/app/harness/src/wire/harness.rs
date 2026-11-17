@@ -3,7 +3,7 @@
 //! turn's events folded into a [`Partial`], and the reply the stream ends in taken whole.
 use std::collections::BTreeMap;
 
-use abi::role::egress::http::{Head, Method, Response};
+use abi::role::halo::http::{Head, Method, Response};
 use model_wire::{Block, Class, Event, Failure, Message, Shown, UserBlock};
 use serde_json::{Map, Value, json};
 

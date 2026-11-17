@@ -33,7 +33,6 @@ impl Program for Scheduler {
                 payload,
             } => schedule(ctx, height, target, payload),
             Op::Cancel { entry: id } => cancel(ctx, id),
-            Op::Ran { entry: id, receipt } => ran(ctx, id, receipt),
             Op::Migrate {
                 height,
                 first,

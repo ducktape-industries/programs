@@ -1,7 +1,8 @@
 # ownership
 
 the ownership role: who may write each owned key a program holds. The kernel asks it
-once per run that wrote owned keys (`role::ownership::Op::Guard`); it records each new
+once per run that wrote owned keys (the kernel's `ownership::Ask::Guard`, which reaches
+`Program::kernel`, never an `Op`); it records each new
 key's owner and the policy its owner's defaults choose, and admits a change or delete
 only where the key's policy admits the actor. Its owners' ops: `Create`, `CreateFor`, `Edit`,
 `Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time (J-011 ⑤),

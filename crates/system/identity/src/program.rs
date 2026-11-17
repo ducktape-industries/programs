@@ -5,6 +5,7 @@ use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 use abi::{carrier, kernel};
 
+use crate::devices::{device, devices_of, publish, removals, retire};
 use crate::rules::{
     ACCOUNTS, ANSWERS, MANAGED, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key, add_reader_key,
     answers, create, create_agent, foreign, foreign_named, generation, hears, index, migrate,
@@ -12,7 +13,6 @@ use crate::rules::{
     remove_key, rename_program, resolve, resource, resume, revoke, revoke_many, runs, set_manager,
     set_name, set_ownership, set_profile, set_script, set_status, suspend,
 };
-use crate::devices::{device, devices_of, publish, removals, retire};
 use crate::{Op, Query, Reply};
 
 pub struct Identity;
@@ -34,7 +34,6 @@ impl Program for Identity {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::RegisterProgram { program } => register_program(ctx, program),
             Op::Create { name, scheme } => create(ctx, name, scheme),
             Op::CreateAgent { name } => create_agent(ctx, name),
             Op::AddKey {
@@ -54,7 +53,6 @@ impl Program for Identity {
             Op::Revoke { account } => revoke(ctx, account),
             Op::SetOwnership { account, ownership } => set_ownership(ctx, account, ownership),
             Op::SetScript { account, script } => set_script(ctx, account, script),
-            Op::RenameProgram { from, to } => rename_program(ctx, from, to),
             Op::Migrate {
                 height,
                 first,

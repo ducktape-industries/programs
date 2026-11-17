@@ -7,8 +7,8 @@ use ::program::{
     BlobId, Ctx, Error, ExecCtx, HashKind, Principal, QueryCtx, code, invalid, not_found,
     unauthorized, unexpected_reply,
 };
-use abi::role::egress::http;
-use abi::role::identity::{AccountNumber, Kind, Script};
+use abi::role::halo::http;
+use identity_contract::{AccountNumber, Kind, Script};
 use store::{Item, Map};
 
 use crate::agents::{Agent, harnessed_agent, profile};

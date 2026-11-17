@@ -78,18 +78,18 @@ pub(crate) fn read(
 }
 
 pub(crate) fn http(
-    request: &abi::role::egress::Request,
+    request: &egress_contract::Request,
     started: u64,
     finished: u64,
     answer: &Result<Vec<u8>, Error>,
 ) -> Option<UsageEgress> {
-    let abi::role::egress::Request::Http { service, head, .. } = request else {
+    let egress_contract::Request::Http { service, head, .. } = request else {
         return None;
     };
     let status = answer
         .as_ref()
         .ok()
-        .and_then(|bytes| abi::decode::<abi::role::egress::http::Response>(bytes).ok())
+        .and_then(|bytes| abi::decode::<abi::role::halo::http::Response>(bytes).ok())
         .map(|response| response.status);
     Some(UsageEgress {
         service: service.clone(),
@@ -110,7 +110,7 @@ pub(crate) fn called(
     ctx: &ExecCtx,
     thread: u64,
     call: &str,
-    request: &abi::role::egress::Request,
+    request: &egress_contract::Request,
     started: u64,
     answer: &Result<Vec<u8>, Error>,
 ) -> Result<(), Error> {
@@ -124,7 +124,7 @@ pub(crate) fn request(
     ctx: &QueryCtx,
     target: &str,
     payload: &[u8],
-) -> Option<abi::role::egress::Request> {
+) -> Option<egress_contract::Request> {
     let is_egress = ctx
         .env()
         .roles

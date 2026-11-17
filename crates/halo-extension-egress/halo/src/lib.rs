@@ -8,8 +8,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 use abi::BlobId;
-use abi::role::egress::{Answer, Op, RequestRow};
 use abi::role::halo::{Capability, Event, PLACEMENT, Placement, SUBMIT};
+use egress_contract::{Answer, Op, RequestRow};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 pub const RESTARTED: &str = "the halo restarted while this request ran";

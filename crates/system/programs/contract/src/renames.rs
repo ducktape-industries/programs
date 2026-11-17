@@ -3,9 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use abi::role::programs::{Query, Reply};
+use program::{Error, Ownership, Party, ProgramId, QueryCtx, invalid, unexpected_reply};
 
-use crate::{Error, Ownership, Party, ProgramId, QueryCtx, invalid, unexpected_reply};
+use crate::{Query, Reply};
 
 /// The renames that hold at a height: each old program id with its new one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -52,8 +52,13 @@ pub fn named_in(ownership: &Ownership) -> Vec<ProgramId> {
     }
 }
 
-impl QueryCtx {
-    pub fn renames(&self, height: u64) -> Result<Renames, Error> {
+/// Reading the renames the programs role holds at a height.
+pub trait ReadRenames {
+    fn renames(&self, height: u64) -> Result<Renames, Error>;
+}
+
+impl ReadRenames for QueryCtx {
+    fn renames(&self, height: u64) -> Result<Renames, Error> {
         let now = self.env().height;
         if height > now {
             return Err(invalid(format!(

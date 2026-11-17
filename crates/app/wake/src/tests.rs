@@ -5,9 +5,9 @@ use ::program::{
     BlobId, Error, ExecCtx, HashKind, MockChain, MockHost, Origin, Principal, Program, QueryCtx,
     Scheme, code, invalid, not_found,
 };
-use abi::role::egress::{Event, Op as Egress, RequestRow};
-use abi::role::programs::Entry;
 use borsh::{BorshDeserialize, BorshSerialize};
+use egress_contract::{Event, Op as Egress, RequestRow};
+use programs_contract::Entry;
 use store::Item;
 use valset::{Genesis, Member, Valset};
 
@@ -248,7 +248,7 @@ fn world() -> World {
             halo: "node.example.org:9100".into(),
         }],
         member_cap: 8,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
     let person = |key: &[u8], name: &str| {
@@ -264,11 +264,11 @@ fn world() -> World {
     let ada = person(ADA, "Ada");
     let bo = person(BO, "Bo");
     for program in [PROGRAM, chat::PROGRAM] {
-        let register = identity::Op::RegisterProgram {
+        let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         };
         chain
-            .submit(Origin::Root, identity::PROGRAM, &register)
+            .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
             .unwrap();
     }
     let register = Egress::Register {

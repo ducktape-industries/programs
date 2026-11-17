@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, QueryCtx, code, invalid, not_found, unexpected_reply,
 };
-use abi::role::egress::{self, http};
-use abi::role::identity::AccountNumber;
+use egress_contract::{self as egress, http};
+use identity_contract::AccountNumber;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use store::PageRequest;

@@ -3,11 +3,11 @@
 //! entries for the program, and the sweep of identity's removal log that marks groups Behind.
 use std::collections::BTreeSet;
 
+use ::identity as role;
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, code, invalid, unauthorized, unexpected_reply,
     wrong_state,
 };
-use abi::role::identity as role;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -91,9 +91,11 @@ fn identity_role(ctx: &QueryCtx) -> Result<::program::ProgramId, Error> {
 
 fn acts_as(ctx: &QueryCtx, signer: &[u8]) -> Result<Option<AccountNumber>, Error> {
     let identity = identity_role(ctx)?;
-    let asked = role::Query::Account(signer.to_vec());
+    let asked = role::Query::OfKey {
+        key: signer.to_vec(),
+    };
     match ctx.query::<role::Query, role::Reply>(&identity, &asked) {
-        Ok(role::Reply::Account(account)) => Ok(account),
+        Ok(role::Reply::Number(account)) => Ok(account),
         Ok(other) => Err(unexpected_reply(&identity, "Account", &other)),
         Err(refused) if refused.code == code::UNAUTHORIZED => Ok(None),
         Err(fault) => Err(fault),
@@ -102,7 +104,7 @@ fn acts_as(ctx: &QueryCtx, signer: &[u8]) -> Result<Option<AccountNumber>, Error
 
 pub fn person(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
     let identity = identity_role(ctx)?;
-    let asked = role::Query::Profile(account);
+    let asked = role::Query::Profile { number: account };
     let kind = match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
         role::Reply::Profile(profile) => profile.map(|profile| profile.kind),
         other => return Err(unexpected_reply(&identity, "Profile", &other)),

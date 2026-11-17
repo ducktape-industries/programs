@@ -131,12 +131,27 @@ pub trait Program {
 /// becomes a type of the same name and fields in a `pub mod ask` beside
 /// the enum (`identity::ask::List { page }`). A field type that shares a
 /// variant's name is written by its full path (`crate::Profile`).
-pub trait Ask: Into<<Self::Program as Program>::Query> {
-    type Program: Program;
+pub trait Ask: Into<<Self::Program as Interface>::Query> {
+    type Program: Interface;
     type Reply;
     /// The answer, out of the program's reply; `None` when it answers
     /// another question.
-    fn answer(reply: <Self::Program as Program>::Reply) -> Option<Self::Reply>;
+    fn answer(reply: <Self::Program as Interface>::Reply) -> Option<Self::Reply>;
+}
+
+/// What a caller speaks to a program: its name and the borsh types of its
+/// queries and replies. Every [`Program`] is one; a program's contract
+/// crate declares its own, so callers ask it without linking the program.
+pub trait Interface {
+    const NAME: &'static str;
+    type Query: BorshSerialize + BorshDeserialize + Debug;
+    type Reply: BorshSerialize + BorshDeserialize;
+}
+
+impl<P: Program> Interface for P {
+    const NAME: &'static str = <P as Program>::NAME;
+    type Query = <P as Program>::Query;
+    type Reply = <P as Program>::Reply;
 }
 
 /// Which tables a query reads, so a follower re-reads it only when a block

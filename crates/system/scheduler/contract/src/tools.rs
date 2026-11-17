@@ -1,13 +1,12 @@
 //! What the scheduler tells an agent of its ops and queries. Its `Op` meets the scheduler role's at
 //! each tag and its `Query` is the role's, so markers carry each variant's words and a working value.
 use ::program::tools::{Described, Tool, example};
-use abi::{Outcome, Receipt};
 
 use crate::{Op, Query};
 
-pub(crate) struct Ops;
+pub struct Ops;
 
-pub(crate) struct Queries;
+pub struct Queries;
 
 fn told<T: borsh::BorshSerialize>(
     variant: &'static str,
@@ -43,20 +42,6 @@ impl Described for Ops {
                 "Cancel",
                 "From the program that scheduled the entry, before it runs: take it back.",
                 Op::Cancel { entry: 1 },
-                "",
-            ),
-            told(
-                "Ran",
-                "The kernel's alone: an entry ran, with its receipt, which the entry keeps.",
-                Op::Ran {
-                    entry: 1,
-                    receipt: Receipt {
-                        program: "chat".into(),
-                        outcome: Outcome::Applied { output: Vec::new() },
-                        events: Vec::new(),
-                        nested: Vec::new(),
-                    },
-                },
                 "",
             ),
             told(

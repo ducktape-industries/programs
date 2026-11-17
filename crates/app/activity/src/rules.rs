@@ -1,7 +1,10 @@
 //! The rules: a frame kept under the account it acted as, its count by program, and the pages read
 //! back. Every frame, and every frame by signing key, is the node's to list.
 
-use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, Renames, code, hook};
+use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, code, hook};
+use programs_contract::renames::ReadRenames as _;
+
+use programs_contract::renames::Renames;
 use store::{Map, Mentions, PageRequest, PageResponse};
 
 use crate::{Frame, Used};

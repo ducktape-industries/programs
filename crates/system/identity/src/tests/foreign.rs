@@ -1,5 +1,5 @@
 use ::program::Roles;
-use abi::role::identity::FOREIGN;
+use identity_contract::FOREIGN;
 
 use super::*;
 

@@ -3,6 +3,7 @@ use program::{
     Awaiting, Cause, Ctx, EntryId, Env, Error, MockChain, MockHost, Origin, Program, QueryCtx,
     invalid,
 };
+use scheduler_contract::Schedule as _;
 
 use crate::{Entry, PROGRAM, Query, Reply, Scheduler};
 

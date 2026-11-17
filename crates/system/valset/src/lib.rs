@@ -7,107 +7,12 @@ mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
-mod tools;
 
 pub use program::Valset;
 
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use store::{PageRequest, PageResponse};
 
-pub use abi::role::validators::{
-    Genesis, Grant, INVITE_NAMESPACE, Invite, Member, Motion, Op, QueryPolicy, Voted,
-};
-
-pub const PROGRAM: &str = "valset";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Role {
-    Validator,
-    Resident,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Membership {
-    pub key: Vec<u8>,
-    pub address: Option<String>,
-    pub halo: String,
-    pub role: Role,
-}
-
-impl Membership {
-    pub fn member(&self) -> Member {
-        Member {
-            key: self.key.clone(),
-            address: self.address.clone(),
-            halo: self.halo.clone(),
-        }
-    }
-}
-
-#[derive(
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    ::program::Ask,
-    ::program::Described,
-)]
-#[tool_about(
-    "The network's members and their roles, the motions waiting for votes, and whom a key votes for."
-)]
-#[ask(Valset)]
-pub enum Query {
-    #[ask(Reply::Validators(Vec<Vec<u8>>))]
-    #[tool_query(description = "The seated validators' node keys, in key order.", example = crate::tools::validators)]
-    Validators,
-    #[ask(Reply::Members(Vec<Member>))]
-    #[tool_query(description = "Every member, validator or resident, with its key, address and halo.", example = crate::tools::members)]
-    Members,
-    #[ask(Reply::Memberships(PageResponse<Membership>))]
-    #[tool_query(description = "A page of the members, in key order, each with its role.", example = crate::tools::memberships)]
-    Memberships { page: PageRequest },
-    #[ask(Reply::Membership(Option<Membership>))]
-    #[tool_query(description = "One key's membership: its address, halo and role; null for a key that is not a member.", example = crate::tools::membership)]
-    Membership { key: Vec<u8> },
-    #[ask(Reply::Motions { needed: u64, page: PageResponse<Pending> })]
-    #[tool_query(description = "A page of the motions waiting for votes, in their bytes' order, each with the seated validators that voted for it, and how many votes pass one now.", example = crate::tools::motions)]
-    Motions { page: PageRequest },
-    #[ask(Reply::Voices(Vec<Vec<u8>>))]
-    #[tool_query(description = "The validators a frame signed by key votes for: key itself when it is one, else the validators whose node keys sit on active program accounts that key's account manages. Empty: key does not vote.", example = crate::tools::voices)]
-    Voices { key: Vec<u8> },
-    #[ask(Reply::QueryPolicy(QueryPolicy))]
-    #[tool_query(description = "Which queries the network answers: Signed, only queries signed by a key, or Open, unsigned ones too; a network founded before the policy existed answers Signed.", example = crate::tools::query_policy)]
-    QueryPolicy,
-    #[ask(Reply::HaloCleared(Vec<Vec<u8>>))]
-    #[tool_query(description = "The keys of members that explicitly cleared their direct halo address, in key order.", example = crate::tools::halo_cleared)]
-    HaloCleared,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Reply {
-    Validators(Vec<Vec<u8>>),
-    Members(Vec<Member>),
-    Memberships(PageResponse<Membership>),
-    Membership(Option<Membership>),
-    Motions {
-        needed: u64,
-        page: PageResponse<Pending>,
-    },
-    Voices(Vec<Vec<u8>>),
-    QueryPolicy(QueryPolicy),
-    HaloCleared(Vec<Vec<u8>>),
-}
-
-/// A motion waiting for votes, and the validators that cast one: only
-/// those still seated, as the tally counts them.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Pending {
-    pub motion: Motion,
-    pub voters: Vec<Vec<u8>>,
-}
+pub use valset_contract::*;
 
 /// The ask another program makes of valset, at the program genesis bound to
 /// the validators role.

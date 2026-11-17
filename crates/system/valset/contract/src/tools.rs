@@ -4,7 +4,7 @@ use ::program::tools::{Described, Tool, example};
 
 use crate::{Motion, Op, PageRequest, Query};
 
-pub(crate) struct Ops;
+pub struct Ops;
 
 const KEY: [u8; 32] = [7; 32];
 

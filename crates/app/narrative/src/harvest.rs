@@ -1,6 +1,7 @@
 //! Harvest: as harness tells a conversation's frames settled (it compacted or closed), they are
 //! read a page at a time from where the last read ended, and each page a person posted in queues
 //! one harvest of the agent's graph. A graph runs one job at a time over its own model (`work`).
+use scheduler_contract::Schedule as _;
 use std::cell::{Cell, RefCell};
 
 use ::program::{Ctx, Error, QueryCtx, unexpected_reply};

@@ -2,6 +2,7 @@
 //! the identity role's profiles paged through chat. Each
 //! refusal leaves the store as it was.
 use ::program::{Env, Origin};
+use identity_contract::mock::HostIdentity as _;
 
 use super::*;
 use crate::{Category, Kind, Profile, Standing};

@@ -6,7 +6,7 @@
 
 use borsh::{BorshDeserialize, BorshSerialize};
 
-pub type Account = abi::role::identity::AccountNumber;
+pub type Account = identity_contract::AccountNumber;
 pub type Tick = u64;
 
 pub const TICK_MICROS: u64 = 1_000;

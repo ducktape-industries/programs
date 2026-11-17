@@ -2,29 +2,11 @@
 //! validators' vote sets them; a node judges every read it answers by `Readable`.
 
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx};
-use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Map, PageRequest, PageResponse};
 
 use crate::{PolicyId, ReadList, Readable, Reader};
 
 const READERS: Map<ProgramId, PolicyId> = Map::new("r/");
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum OwnershipAsk {
-    Admits {
-        policy: PolicyId,
-        account: AccountNumber,
-    } = 11,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
-pub enum OwnershipAnswer {
-    Admits(bool) = 10,
-}
 
 pub(crate) fn set_readers(
     ctx: &ExecCtx,
@@ -80,7 +62,7 @@ pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> 
 }
 
 fn account_of(ctx: &QueryCtx, reader: &Reader) -> Result<Option<AccountNumber>, Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let key = match reader {
         Reader::Account(account) => return Ok(Some(*account)),
         Reader::Key(key) => key,
@@ -89,9 +71,9 @@ fn account_of(ctx: &QueryCtx, reader: &Reader) -> Result<Option<AccountNumber>, 
         return Ok(None);
     }
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let acting = ctx.query::<Query, Reply>(&identity, &Query::Account(key.clone()));
+    let acting = ctx.query::<Query, Reply>(&identity, &Query::OfKey { key: key.clone() });
     match acting {
-        Ok(Reply::Account(account)) => Ok(account),
+        Ok(Reply::Number(account)) => Ok(account),
         Ok(other) => Err(::program::unexpected_reply(&identity, "Account", &other)),
         Err(_) => Ok(None),
     }
@@ -99,8 +81,9 @@ fn account_of(ctx: &QueryCtx, reader: &Reader) -> Result<Option<AccountNumber>, 
 
 fn admits(ctx: &QueryCtx, policy: PolicyId, account: AccountNumber) -> Result<bool, Error> {
     let ownership = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let asked = OwnershipAsk::Admits { policy, account };
-    let OwnershipAnswer::Admits(admits) =
-        ctx.query::<OwnershipAsk, OwnershipAnswer>(&ownership, &asked)?;
-    Ok(admits)
+    let asked = ownership_contract::Query::Admits { policy, account };
+    match ctx.query::<ownership_contract::Query, ownership_contract::Reply>(&ownership, &asked)? {
+        ownership_contract::Reply::Admits(admits) => Ok(admits),
+        other => Err(::program::unexpected_reply(&ownership, "Admits", &other)),
+    }
 }

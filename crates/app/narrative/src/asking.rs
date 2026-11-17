@@ -1,7 +1,7 @@
 //! A model asked in the harness wire (model-wire) through the model program, on the route and model
 //! the conversation itself runs on: the library's request as one user message, the answer whole.
 use ::program::{BlobId, Ctx, HashKind, QueryCtx};
-use abi::role::egress::http;
+use abi::role::halo::http;
 use memory::llm::Request;
 use model_wire::{Block, Event, Message, Target, Thinking, UserBlock};
 

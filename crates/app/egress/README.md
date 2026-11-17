@@ -61,7 +61,7 @@ the node puts on the call.
 ## Repository overview
 
 a program's call to something outside the chain, bound to the egress role
-(`abi::role::egress`, whose `Op` and leading queries it speaks). A `Request` names a
+(`egress-contract`, whose `Op` and leading queries it speaks). A `Request` names a
 service: `Relay` carries a note and is answered with nothing, a later block's call back;
 `Http` names a service, an `http::Head` (a method, a target, headers) and the body as
 blob parts. For the reserved `http` service the target is a full `http://` or `https://`

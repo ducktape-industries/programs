@@ -2,7 +2,7 @@
 //! chat's views read them and as a typed `@name` is resolved. The sender
 //! itself is the host's, read first thing in [`Chat::execute`](crate::Chat).
 use ::program::{Error, QueryCtx, invalid, unexpected_reply};
-use abi::role::identity as role;
+use identity_contract as role;
 use store::{PageRequest, PageResponse};
 
 use crate::Profile;

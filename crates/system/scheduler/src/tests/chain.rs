@@ -133,7 +133,7 @@ fn an_entry_an_earlier_run_of_its_block_cancels_does_not_run() {
 #[test]
 fn with_no_scheduler_row_bound_nothing_runs() {
     let chain = chain(false);
-    let direct = abi::role::scheduler::Op::Schedule {
+    let direct = scheduler_contract::Op::Schedule {
         height: 2,
         target: "mark".into(),
         payload: abi::encode(&Mark::Note("ran".into())),

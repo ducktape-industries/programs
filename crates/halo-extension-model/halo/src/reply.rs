@@ -1,6 +1,6 @@
 //! How a call answers, as this node's ops: a response whole, its body the events it folded, or its
 //! events a chunk at a time and then the response that ends the stream; a failure answers as one.
-use abi::role::egress::http::Response;
+use abi::role::halo::http::Response;
 use contract::{Answer, End, Event, Op};
 use program::{Ctx, Error};
 

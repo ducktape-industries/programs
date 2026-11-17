@@ -42,6 +42,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+access-contract = { path = "../../system/access/contract" }
 # `examples/live.rs`: the view in the real app over the fake node
 view = { path = "../../sdk/view", features = ["rig"] }
 founding = { path = "../../sdk/founding" }

@@ -75,11 +75,11 @@ fn world() -> World {
     chain.seat_awaiting::<Harness>(HARNESS);
     let owner = user(&chain, OWNER_KEY, "Owner");
     user(&chain, OTHER_KEY, "Other");
-    let register = identity::Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: HARNESS.into(),
     };
     chain
-        .submit(Origin::Root, identity::PROGRAM, &register)
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     let register = halo::Op::Register { owner };
     chain

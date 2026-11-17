@@ -18,8 +18,8 @@
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub use abi::role::awaits::{FrameId, Ticket};
-pub use abi::role::scheduler::EntryId;
+pub use abi::kernel::awaits::{FrameId, Ticket};
+pub use abi::kernel::scheduler::EntryId;
 pub use abi::{ProgramId, Roles};
 pub use error::{Error, code};
 
@@ -66,8 +66,7 @@ impl From<Origin> for abi::Origin {
     }
 }
 
-/// An account's number: the identity role's (`abi::role::identity`).
-pub type AccountNumber = abi::role::identity::AccountNumber;
+pub use abi::AccountNumber;
 
 pub type NetworkId = abi::NetworkId;
 
@@ -409,7 +408,7 @@ mod tests {
             Origin::Program("b".into()),
             Origin::Root,
         ];
-        let foreign = Principal::Account(abi::role::identity::FOREIGN | 18);
+        let foreign = Principal::Account(abi::FOREIGN | 18);
         let senders = [
             Some(Principal::Account(4)),
             Some(Principal::Root),

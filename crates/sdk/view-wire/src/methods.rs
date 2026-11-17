@@ -138,8 +138,8 @@ fn decode_call<T: BorshDeserialize>(bytes: &[u8], target: &str) -> Result<T, Str
 
 /// `program.query`: one query to `P`, answered with the bytes it `Respond`ed.
 pub struct Query<P>(std::marker::PhantomData<P>);
-impl<P: Program> sealed::Sealed for Query<P> {}
-impl<P: Program> Method for Query<P> {
+impl<P: program::Interface> sealed::Sealed for Query<P> {}
+impl<P: program::Interface> Method for Query<P> {
     const KIND: &'static str = "program.query";
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Query;
@@ -356,8 +356,8 @@ impl Method for NamedChanges {
 
 /// `program.watch`: a standing query to `P`, one item per answer the node pushes, `None` to read it again.
 pub struct Watch<P>(std::marker::PhantomData<P>);
-impl<P: Program> sealed::Sealed for Watch<P> {}
-impl<P: Program> Method for Watch<P> {
+impl<P: program::Interface> sealed::Sealed for Watch<P> {}
+impl<P: program::Interface> Method for Watch<P> {
     const KIND: &'static str = "program.watch";
     const TARGET: Option<&'static str> = Some(P::NAME);
     type Request = P::Query;

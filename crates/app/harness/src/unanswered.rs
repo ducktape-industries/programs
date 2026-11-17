@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, Principal, unexpected_reply};
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 
 use crate::agents::{chat_places, running, sender_words, thread};
 use crate::conversations::route;

@@ -1,12 +1,13 @@
 //! What each op checks and writes: an object's relations replaced at a later revision, the
 //! difference recorded as changes, and each change handed to the program its recipient's
 //! script calls, when that recipient is an active program account and the program registered.
+use programs_contract::renames::ReadRenames as _;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{
-    Error, ExecCtx, QueryCtx, Range, Renames, Reply, invalid, stale, unexpected_reply,
-};
-use abi::role::identity::{Kind as Account, Profile, Standing};
+use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpected_reply};
+
+use identity_contract::{Kind as Account, Profile, Standing};
+use programs_contract::renames::Renames;
 
 use crate::state::{CHANGES, FOLLOWS, OBJECTS, OF, ObjectKey, REGISTERED, SEQ, TO};
 use crate::{
@@ -140,9 +141,9 @@ pub(crate) fn attribute(ctx: &ExecCtx, updates: Vec<Update>) -> Result<(), Error
 }
 
 fn profile(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Profile>, Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(identity, &Query::Profile(number))? {
+    match ctx.query::<Query, Reply>(identity, &Query::Profile { number })? {
         Reply::Profile(profile) => Ok(profile),
         other => Err(unexpected_reply(identity, "Profile", &other)),
     }

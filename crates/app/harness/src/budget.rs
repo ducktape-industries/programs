@@ -2,7 +2,7 @@
 //! called each service in the last whole minute, and when each window runs out at the pace it
 //! climbed at.
 use ::program::{Error, ExecCtx, QueryCtx};
-use abi::role::egress::http;
+use abi::role::halo::http;
 use model_wire::budget as harness_words;
 
 use crate::resume::header;

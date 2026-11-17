@@ -2,7 +2,7 @@
 //! the accounts it holds and seals the answer to the one-time key the turn names. A conversation
 //! its agent keeps outside harness asks a model through one (`Ask`) and keeps the sealed answer.
 use ::program::{Ctx, Error, ExecCtx, HashKind, QueryCtx, invalid, not_found, unauthorized};
-use abi::role::egress::{self, http};
+use egress_contract::{self as egress, http};
 use store::{PageRequest, PageResponse};
 
 use crate::state::{GATEWAYS, SEALED_ANSWERS};

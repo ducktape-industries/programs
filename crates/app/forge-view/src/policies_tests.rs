@@ -138,7 +138,9 @@ fn change_owned(
 fn access_anyone(cx: &TestAppContext) {
     cx.host().handle::<ProgramQuery<access::Access>>(|query| {
         Ok(match query {
-            access::Query::Writers { .. } => access::Reply::Writers(program::Writers::Anyone),
+            access::Query::Writers { .. } => {
+                access::Reply::Writers(access_contract::Writers::Anyone)
+            }
             access::Query::List { .. } => access::Reply::List(None),
             other => panic!("unexpected access query: {other:?}"),
         })
@@ -372,7 +374,7 @@ fn access_closed_to_its_owner(cx: &TestAppContext) {
     cx.host().handle::<ProgramQuery<access::Access>>(|query| {
         Ok(match query {
             access::Query::Writers { key, .. } => {
-                access::Reply::Writers(program::Writers::Listed {
+                access::Reply::Writers(access_contract::Writers::Listed {
                     at: key,
                     owner: Some(Party::Account(1)),
                     list: Ownership::Owner,

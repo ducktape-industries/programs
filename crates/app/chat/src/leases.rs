@@ -1,9 +1,12 @@
 //! A place's hold: `Take` grants an account a channel's foot or one thread while no one else holds
 //! it; its post there, `Release`, `Break`, or losing the right to post there ends
 //! it, `Busy` names who else is there and `Holders` everyone, and each end is told to watchers.
+use programs_contract::renames::ReadRenames as _;
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Renames, Reply, wrong_state};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, wrong_state};
+
+use programs_contract::renames::Renames;
 
 use crate::ops::touch_channel_for_policy;
 use crate::rules;

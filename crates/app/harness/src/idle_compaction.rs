@@ -1,8 +1,9 @@
 //! A conversation left idle with a large context compacts shortly before its provider's prompt
 //! cache expires, so the input that wakes it caches a summary instead of the whole context.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx};
-use abi::role::egress::DEFAULT_WAIT;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use egress_contract::DEFAULT_WAIT;
+use scheduler_contract::Schedule as _;
 use store::{Map, Set};
 
 use crate::agents::thread;

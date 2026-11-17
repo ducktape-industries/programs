@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
-use abi::role::identity::{AccountNumber, Kind};
 use chat::{ChannelInfo, MsgRow, Query, Reply};
+use identity_contract::{AccountNumber, Kind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use store::PageRequest;

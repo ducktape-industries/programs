@@ -28,6 +28,8 @@ rig = [
 ]
 
 [dependencies]
+valset-contract = { path = "../../system/valset/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 error = { path = "../error" }
 borsh.workspace = true
 futures.workspace = true

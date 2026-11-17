@@ -233,7 +233,11 @@ pub fn returned<'s>(
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
-    use abi::role::scheduler::Op;
+    #[derive(Debug, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema)]
+    enum Op {
+        Schedule { height: u64 },
+        Cancel { entry: u64 },
+    }
 
     use super::*;
     use crate::{Error, QueryCtx};

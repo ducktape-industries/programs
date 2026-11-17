@@ -1,6 +1,6 @@
 //! The host calls the rank placement makes: a jev ask over http, a ranker's key sealed to this
 //! node opened, this placement, and the node's own ops.
-use abi::role::egress::http::{Head, Response};
+use abi::role::halo::http::{Head, Response};
 use abi::role::halo::{HTTP, PLACEMENT, Placement, SECRETS, SUBMIT, SecretAsk};
 use borsh::BorshDeserialize;
 use contract::Op;

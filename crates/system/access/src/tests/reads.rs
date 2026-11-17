@@ -1,7 +1,8 @@
 //! Read lists beside a stand-in ownership whose one policy admits ADA alone: who sets a list, what
 //! a reader reads, and how a rename carries a list along.
 
-use crate::{OwnershipAnswer, OwnershipAsk, PolicyId, ReadList, Readable, Reader};
+use crate::{PolicyId, ReadList, Readable, Reader};
+use ownership_contract::{Query as OwnershipQuery, Reply as OwnershipReply};
 
 use super::*;
 
@@ -13,8 +14,8 @@ struct Owners;
 impl Program for Owners {
     const NAME: &'static str = "ownership";
     type Op = ();
-    type Query = OwnershipAsk;
-    type Reply = OwnershipAnswer;
+    type Query = OwnershipQuery;
+    type Reply = OwnershipReply;
 
     fn init(_: &ExecCtx, _: &[u8]) -> Result<(), Error> {
         Ok(())
@@ -32,10 +33,17 @@ impl Program for Owners {
         Ok(Resource::default())
     }
 
-    fn query(_: &QueryCtx, query: OwnershipAsk) -> Result<OwnershipAnswer, Error> {
-        let OwnershipAsk::Admits { policy, account } = query;
-        let admitted = (policy, account) == (ADA_ALONE, ADA);
-        Ok(OwnershipAnswer::Admits(admitted))
+    fn query(_: &QueryCtx, query: OwnershipQuery) -> Result<OwnershipReply, Error> {
+        match query {
+            OwnershipQuery::Admits { policy, account } => {
+                let admitted = (policy, account) == (ADA_ALONE, ADA);
+                Ok(OwnershipReply::Admits(admitted))
+            }
+            other => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                format!("{other:?}"),
+            )),
+        }
     }
 }
 

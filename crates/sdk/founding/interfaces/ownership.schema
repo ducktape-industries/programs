@@ -91,33 +91,6 @@
       }
     ],
     [
-      "Guard",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "origin",
-                "Origin"
-              ],
-              [
-                "sender",
-                "Option<Principal>"
-              ],
-              [
-                "writes",
-                "Vec<Write>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -169,11 +142,6 @@
         "enum": {
           "tag_width": 1,
           "variants": [
-            [
-              0,
-              "Guard",
-              "Op__Guard"
-            ],
             [
               1,
               "Create",
@@ -374,18 +342,6 @@
                 "manager",
                 "Party"
               ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Guard",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Guard"
             ]
           }
         }
@@ -667,26 +623,6 @@
       }
     ],
     [
-      "Option<Principal>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Principal"
-            ]
-          ]
-        }
-      }
-    ],
-    [
       "Option<Record>",
       {
         "enum": {
@@ -763,63 +699,6 @@
               "u64"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Origin",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "External",
-              "Origin__External"
-            ],
-            [
-              1,
-              "Program",
-              "Origin__Program"
-            ],
-            [
-              2,
-              "System",
-              "Origin__System"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Origin__External",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u8>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Origin__Program",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Origin__System",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -1040,46 +919,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Principal",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Account",
-              "Principal__Account"
-            ],
-            [
-              1,
-              "System",
-              "Principal__System"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Principal__Account",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Principal__System",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -1974,19 +1813,6 @@
       }
     ],
     [
-      "Vec<Write>",
-      {
-        "sequence": {
-          "elements": "Write",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<u64>",
       {
         "sequence": {
@@ -2009,33 +1835,6 @@
             "start": 0
           },
           "length_width": 4
-        }
-      }
-    ],
-    [
-      "Write",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "key",
-                "Vec<u8>"
-              ],
-              [
-                "claimed",
-                "Option<String>"
-              ],
-              [
-                "existed",
-                "bool"
-              ],
-              [
-                "kept",
-                "bool"
-              ]
-            ]
-          }
         }
       }
     ],

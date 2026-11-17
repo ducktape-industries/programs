@@ -35,12 +35,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
-use abi::role::validators::{Genesis as Validators, Member};
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_cryptography::{Signer as _, ed25519};
 use program::abi;
 use program::{AccountNumber, ExecCtx, MockChain, MockHost, Origin, Program, ProgramId, hook};
 use programs::{Entry, Genesis as Roster, View};
+use valset_contract::{Genesis as Validators, Member};
 use view_wire::methods::{self, Method};
 
 use crate::testing::FakeHost;
@@ -180,7 +180,7 @@ impl Network {
                         halo: "dev.example.org:9100".into(),
                     }],
                     member_cap: 8,
-                    queries: abi::role::validators::QueryPolicy::Signed,
+                    queries: valset_contract::QueryPolicy::Signed,
                 },
             )
             .expect("valset founds with the dev validator");
@@ -198,12 +198,11 @@ impl Network {
         state.seats.push((program.to_owned(), host.clone()));
         state
             .chain
-            .submit(
-                Origin::Root,
+            .kernel(
                 identity::PROGRAM,
-                &identity::Op::RegisterProgram {
+                abi::kernel::Ask::Identity(abi::kernel::identity::Ask::RegisterProgram {
                     program: program.to_owned(),
-                },
+                }),
             )
             .expect("identity registers a seated program");
         host
@@ -357,7 +356,8 @@ impl Network {
     pub fn view_sign(&self, who: AccountNumber, view: &str, signing: &methods::Signing) -> Vec<u8> {
         let statement = abi::view_sign::statement(view, &signing.purpose, &signing.message);
         let state = self.0.borrow();
-        let key = (state.keys.get(&who)).unwrap_or_else(|| panic!("account {who} holds no key here"));
+        let key =
+            (state.keys.get(&who)).unwrap_or_else(|| panic!("account {who} holds no key here"));
         key.sign(abi::view_sign::VIEW_SIGN.as_bytes(), &statement)
             .as_ref()
             .to_vec()
@@ -1058,9 +1058,9 @@ impl Network {
 }
 
 fn acting(chain: &MockChain, key: &[u8]) -> Option<AccountNumber> {
-    let asked = abi::role::identity::Query::Account(key.to_vec());
+    let asked = identity_contract::Query::OfKey { key: key.to_vec() };
     match chain.query(identity::PROGRAM, &asked) {
-        Ok(abi::role::identity::Reply::Account(account)) => account,
+        Ok(identity_contract::Reply::Number(account)) => account,
         Ok(_) | Err(_) => None,
     }
 }

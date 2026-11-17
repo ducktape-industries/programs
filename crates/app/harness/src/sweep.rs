@@ -2,7 +2,8 @@
 //! (the scheduler refused it in a frame at the kernel's nesting cap), so none waits on other
 //! traffic. A stopgap until the host nests runs without a cap, when it goes.
 use ::program::{Ctx, Error, QueryCtx};
-use abi::role::egress::DEFAULT_WAIT;
+use egress_contract::DEFAULT_WAIT;
+use scheduler_contract::Schedule as _;
 
 use crate::Op;
 use crate::resume::wake;

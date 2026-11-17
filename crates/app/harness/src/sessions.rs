@@ -1,7 +1,7 @@
 //! An agent's conversations of one status, a page at a time: `OPEN_BY_AGENT` keeps the open ones
 //! apart, newest first, so a page of live, running, stuck or idle ones never reads closed ones.
 use ::program::{Error, ExecCtx, QueryCtx, Range, corrupt};
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse, Set};
 
 use crate::state::{BY_AGENT, MODEL_KEPT, OPEN_BY_AGENT, TALLIES, THREADS, TOPICS, newest_first};

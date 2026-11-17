@@ -203,7 +203,7 @@ fn a_write_list_on_a_shared_folder_lets_its_creator_and_the_listed_accounts_writ
         };
         assert_eq!(
             writers,
-            ::program::Writers::Listed {
+            access_contract::Writers::Listed {
                 at: "/shared/team".into(),
                 owner: Some(Party::Account(ada)),
                 list: Ownership::Listed(vec![Party::Account(bo)]),

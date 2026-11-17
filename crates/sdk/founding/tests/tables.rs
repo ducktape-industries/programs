@@ -76,6 +76,10 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
 fn kept(program: &str) -> BTreeSet<String> {
     let mut files = Vec::new();
     sources(&folder(program).join("src"), &mut files);
+    let contract = folder(program).join("contract").join("src");
+    if contract.is_dir() {
+        sources(&contract, &mut files);
+    }
     let mut tables = BTreeSet::new();
     for file in files {
         let text = fs::read_to_string(&file).unwrap();

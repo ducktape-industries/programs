@@ -7,6 +7,7 @@ use ::program::{
     QueryCtx, Reply as Wanted, Scheme, Ticket, code, invalid, not_found, wrong_state,
 };
 use actions::{CheckRow, Input, Job, Need, Offer, Output, OutputsRow, PageResponse, State};
+use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSerialize};
 use programs::{Entry, Genesis, Programs};
 use serde_json::{Value, json};
@@ -352,7 +353,7 @@ fn node() -> Node {
     let genesis = Founding {
         validators: members.to_vec(),
         member_cap: 8,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
     let create = identity::Op::Create {
@@ -549,7 +550,6 @@ impl Node {
         };
         rows.into_iter().map(|(check, _)| check).collect()
     }
-
 }
 
 fn end(outcome: &str, line: &str) -> Value {

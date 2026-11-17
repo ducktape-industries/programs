@@ -6,6 +6,7 @@ use ::program::{
     wrong_state,
 };
 use actions::{CheckRow, Output, PageRequest, State};
+use scheduler_contract::Schedule as _;
 use serde_json::{Value, json};
 use store::Map;
 

@@ -6,9 +6,9 @@ use crate::{
     Acked, CertificateKind, Door, Header, Holder, LinkId, NetworkId, Op, Query, Relay, StateProof,
 };
 
-pub(crate) struct Ops;
+pub struct Ops;
 
-pub(crate) struct Queries;
+pub struct Queries;
 
 const NETWORK: NetworkId = [7; 32];
 const LINK: LinkId = 2;

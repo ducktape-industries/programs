@@ -56,8 +56,8 @@ reference programs (`identity`, `valset`, `programs`, `awaits`, `halo`, `schedul
 Each rule is a public function of its role's program, so a failing one
 names itself; `run` calls them all, each on a fresh host.
 
-**identity**: the role's `Op`, `Query` and `Reply` are the program's first
-variants, byte for byte; `RegisterProgram` is refused `unauthorized` from a
+**identity**: the role's `Query` and `Reply` are the program's, byte for
+byte; the kernel's `RegisterProgram` is refused `unauthorized` from a
 signed frame or a program and writes nothing, and from the system it is
 idempotent (one account, `Kind::System`); a signed or program frame is
 refused though the kernel gives it a sender (its key's account, the
@@ -96,8 +96,8 @@ it, and stays dropped once the program has run past it; `Hooks` answers the
 founding hooks, a hook set (`set_hook`) from its height, a hook removed
 (`remove_hook`) from its height, and no hook for a program removed.
 
-**awaits**: the role's `Op`, `Query` and `Reply` are the program's first
-variants, byte for byte; `Park` and `Close` are refused `unauthorized` from
+**awaits**: the role's `Op`, `Query` and `Reply` are the program's, byte
+for byte; the kernel's `Park` and `Close` are refused `unauthorized` from
 a signed frame or a program; `Park` opens one ticket per call, opened at the
 parking height, and resumes nothing; only the
 called program resolves its ticket (anyone else is refused `unauthorized`),
@@ -107,8 +107,8 @@ a `Resolve` of a ticket no longer open is no refusal and resumes nothing;
 target's open tickets by `after` and `limit`. The fixture is only the
 founded host: the role leaves nothing to the program's own ops.
 
-**scheduler**: the role's `Op`, `Query` and `Reply` are the program's first
-variants, byte for byte; `Schedule` is refused `unauthorized` from a signed
+**scheduler**: the role's `Op`, `Query` and `Reply` are the program's, byte
+for byte; `Schedule` is refused `unauthorized` from a signed
 frame or the kernel, and `invalid_input` for a height not after the current
 one, and a refused one keeps nothing; a program's `Schedule` answers a new
 entry id, and the entry names that program as its scheduler; only that

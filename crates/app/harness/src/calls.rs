@@ -4,8 +4,9 @@
 use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, unauthorized, wrong_state,
 };
-use abi::role::egress;
 use abi::role::reads;
+use egress_contract as egress;
+use scheduler_contract::Schedule as _;
 use serde_json::Value;
 
 use crate::agents::{running, thread};

@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn link_previews_are_reader_scoped_and_bounded() {
     let mut chat = Chat::default();
-    chat.store.identity(::program::Roster {
+    chat.store.identity(identity_contract::mock::Roster {
         keys: (1u64..=7).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
     });
@@ -54,7 +54,7 @@ fn link_previews_are_reader_scoped_and_bounded() {
 fn a_link_preview_shows_a_readable_message_by_its_first_lines_and_nothing_else() {
     use ::program::preview::PreviewBody;
     let mut chat = Chat::default();
-    chat.store.identity(::program::Roster {
+    chat.store.identity(identity_contract::mock::Roster {
         keys: (1u64..=7).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
         profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
     });

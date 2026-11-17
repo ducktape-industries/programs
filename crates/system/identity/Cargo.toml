@@ -16,6 +16,10 @@ program = []
 describe = []
 
 [dependencies]
+programs-contract = { path = "../programs/contract" }
+crosspond-contract = { path = "../crosspond/contract" }
+access-contract = { path = "../access/contract" }
+identity-contract = { path = "contract" }
 abi = { workspace = true }
 access = { path = "../access" }
 design = { path = "../../sdk/design" }

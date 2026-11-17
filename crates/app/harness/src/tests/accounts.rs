@@ -595,4 +595,3 @@ fn a_conversation_held_for_its_reset_asks_again_once_a_turn_on_its_route_and_pro
     let (_, pinned) = turn_open_on(chain, SERVICE, held);
     assert_eq!(pinned, None, "its service picks an account with room");
 }
-

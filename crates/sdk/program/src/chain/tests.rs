@@ -3,9 +3,6 @@
 //! logs the env it ran in on its host, so a test reads who ran, sent by
 //! whom, caused by what.
 
-use abi::role::identity::{
-    Category, Kind, Profile, Query as Asked, Reply as Answer, Script, Standing,
-};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use super::*;
@@ -21,7 +18,6 @@ enum Step {
     },
     Recurse(u32),
     Peek(String, String),
-    Named(AccountNumber),
     Blob,
     Stat(BlobId),
     Event,
@@ -71,7 +67,6 @@ impl Program for Bot {
                     let seen: Option<Vec<u8>> = ctx.query(target, &key)?;
                     ctx.set(format!("peek:{key}"), seen.unwrap_or_default());
                 }
-                Step::Named(number) => ctx.require_account(number)?,
                 Step::Blob => {
                     ctx.blob_put(HashKind::Sha256, "text", b"body".to_vec())?;
                 }
@@ -123,38 +118,42 @@ struct Ident;
 impl Program for Ident {
     const NAME: &'static str = "ident";
     type Op = ();
-    type Query = Asked;
-    type Reply = Answer;
+    type Query = ();
+    type Reply = ();
 
     fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(ctx: &QueryCtx, asked: Asked) -> Result<Answer, Error> {
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn kernel_read(ctx: &QueryCtx, read: abi::kernel::Read) -> Result<Vec<u8>, Error> {
+        use abi::kernel::identity::Read as Asked;
+        let abi::kernel::Read::Identity(asked) = read else {
+            return Err(Error::new(
+                code::UNSUPPORTED,
+                "ident answers identity reads",
+            ));
+        };
         let as_the_kernel = ctx.env().origin == Origin::Root && ctx.env().sender.is_none();
-        Ok(match asked {
-            _ if !as_the_kernel => Answer::Account(Some(0)),
-            Asked::Account(key) => Answer::Account(key.first().map(|byte| *byte as u64)),
+        let account = match asked {
+            _ if !as_the_kernel => Some(0),
+            Asked::Account(key) => key.first().map(|byte| *byte as u64),
             Asked::OfProgram(program) if program == "bad" => {
                 return Err(Error::new(code::NOT_FOUND, "bad has no account"));
             }
-            Asked::OfProgram(program) => {
-                Answer::Account(program.bytes().next().map(|byte| 100 + byte as u64))
-            }
-            Asked::Runs { program, account } if program == "a" => Answer::Account(Some(account)),
+            Asked::OfProgram(program) => program.bytes().next().map(|byte| 100 + byte as u64),
+            Asked::Runs { program, account } if program == "a" => Some(account),
             Asked::Runs { program, account } => {
                 return Err(Error::new(
                     code::UNAUTHORIZED,
                     format!("{program} does not run {account}"),
                 ));
             }
-            Asked::OfForeign { .. } => Answer::Account(None),
-            Asked::Profile(_) => Answer::Profile(None),
-            Asked::Profiles { .. } => Answer::Profiles {
-                profiles: Vec::new(),
-                next: None,
-            },
-        })
+        };
+        Ok(abi::encode(&abi::kernel::identity::Reply::Account(account)))
     }
 }
 
@@ -431,16 +430,13 @@ fn messages_nest_no_deeper_than_max_depth() {
 fn a_submission_acts_as_the_account_its_key_holds_or_as_no_one() {
     let chain = chain();
     chain.hold(b"agent-key".to_vec(), 5);
-    chain.profile(Profile {
-        number: 5,
-        name: "agent".into(),
-        kind: Kind::Program {
-            script: None,
-            manager: 1,
-            category: Category::Agent,
-            standing: Standing::Suspended,
+    chain.book_mut().accounts.insert(
+        5,
+        Acts::Program {
+            calls: None,
+            active: false,
         },
-    });
+    );
     let nothing = abi::encode(&Vec::<Step>::new());
     chain.submit_raw(ada(), "a", &nothing).unwrap();
     chain
@@ -469,21 +465,12 @@ fn a_submission_acts_as_the_account_its_key_holds_or_as_no_one() {
 #[test]
 fn a_message_acts_as_an_agent_only_through_the_program_that_runs_it() {
     let chain = chain();
-    let agent = |number, calls: Option<&str>, standing| Profile {
-        number,
-        name: "agent".into(),
-        kind: Kind::Program {
-            manager: 1,
-            category: Category::Agent,
-            standing,
-            script: calls.map(|calls| Script {
-                calls: calls.into(),
-                config: String::new(),
-            }),
-        },
+    let agent = |calls: &str, active| Acts::Program {
+        calls: Some(calls.into()),
+        active,
     };
-    chain.profile(agent(8, Some("a"), Standing::Active));
-    chain.profile(agent(9, Some("a"), Standing::Suspended));
+    chain.book_mut().accounts.insert(8, agent("a", true));
+    chain.book_mut().accounts.insert(9, agent("a", false));
     let as_agent = |number| Step::EmitAs {
         account: number,
         target: "c".into(),
@@ -508,42 +495,6 @@ fn a_message_acts_as_an_agent_only_through_the_program_that_runs_it() {
         .submit(Origin::Signed(vec![7]), "b", &vec![as_agent(40)])
         .unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
-}
-
-#[test]
-fn the_roster_answers_programs_as_the_identity_role_does() {
-    let chain = chain();
-    chain.profile(Profile {
-        number: 6,
-        name: "idle".into(),
-        kind: Kind::Program {
-            script: None,
-            manager: 1,
-            category: Category::Agent,
-            standing: Standing::Revoked,
-        },
-    });
-    for named in [1, 6, 100] {
-        chain.submit(ada(), "a", &vec![Step::Named(named)]).unwrap();
-    }
-    let refused = chain
-        .submit(ada(), "a", &vec![Step::Named(999)])
-        .unwrap_err();
-    assert_eq!(refused.code, code::INVALID_INPUT, "no account 999");
-    assert_eq!(
-        chain
-            .roster()
-            .account_for(&Asked::OfProgram("b".into()), None)
-            .unwrap(),
-        Some(101)
-    );
-    assert_eq!(
-        chain
-            .roster()
-            .account_for(&Asked::OfProgram("zed".into()), None)
-            .unwrap(),
-        None
-    );
 }
 
 #[test]
@@ -607,15 +558,19 @@ struct Wrong;
 impl Program for Wrong {
     const NAME: &'static str = "wrong";
     type Op = ();
-    type Query = Asked;
-    type Reply = Answer;
+    type Query = ();
+    type Reply = ();
 
     fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
 
-    fn query(_: &QueryCtx, _: Asked) -> Result<Answer, Error> {
-        Ok(Answer::Profile(None))
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn kernel_read(_: &QueryCtx, _: abi::kernel::Read) -> Result<Vec<u8>, Error> {
+        Ok(abi::encode(&"another reply"))
     }
 }
 

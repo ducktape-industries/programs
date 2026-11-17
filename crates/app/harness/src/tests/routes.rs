@@ -324,7 +324,10 @@ fn card_serving(chain: &MockChain, agent: AccountNumber) -> Option<u64> {
     let Reply::Cards(cards) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("harness lists its agents")
     };
-    let card = cards.items.into_iter().find(|card| card.setup.agent == agent);
+    let card = cards
+        .items
+        .into_iter()
+        .find(|card| card.setup.agent == agent);
     card.and_then(|card| card.serving)
 }
 
@@ -367,11 +370,13 @@ fn a_route_kept_from_the_agent_counts_its_ready_account_and_says_why_in_final_er
     let Reply::FinalErrors(errors) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("harness lists the agent's final errors")
     };
-    let kept = errors
-        .items
-        .iter()
-        .any(|error| error.thread == thread && error.text.contains("serves only the agents its owner"));
-    assert!(kept, "why no call is asked is the conversation's final error: {errors:?}");
+    let kept = errors.items.iter().any(|error| {
+        error.thread == thread && error.text.contains("serves only the agents its owner")
+    });
+    assert!(
+        kept,
+        "why no call is asked is the conversation's final error: {errors:?}"
+    );
 }
 
 fn shared(

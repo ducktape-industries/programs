@@ -799,7 +799,7 @@ fn told_by_forge_chat(ctx: &ExecCtx, run: &RunRow, room: Option<&str>) -> bool {
     let Some(room) = room else {
         return false;
     };
-    let Ok(account) = ::program::session::own_account(ctx) else {
+    let Ok(account) = sessions_contract::own_account(ctx) else {
         return false;
     };
     let asked = forge_chat::Query::StatusRoom {

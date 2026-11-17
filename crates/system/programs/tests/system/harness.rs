@@ -545,7 +545,7 @@ fn an_agents_configuration_is_its_managers_to_change_whoever_takes_the_managers_
         };
         assert_eq!(
             writers,
-            ::program::Writers::Listed {
+            access_contract::Writers::Listed {
                 at: CONFIG.into(),
                 owner: Some(files::Party::Account(ada)),
                 list: files::Ownership::Owner,

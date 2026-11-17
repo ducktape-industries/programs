@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use abi::role::egress::http::{Head, Method, Response};
+use abi::role::halo::http::{Head, Method, Response};
 use contract::{Asked, Item, Ranked, Scored};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};

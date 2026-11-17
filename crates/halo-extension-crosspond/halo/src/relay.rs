@@ -3,11 +3,11 @@
 //! fetched back; a link opened without a peer confirms the links paired with it there, or joins.
 use abi::NetworkId;
 use abi::prove::{Asked, Found, Prove};
-use abi::role::crosspond::{
+use crosspond::{Genesis, placed};
+use crosspond_contract::{
     Acked, Header, Link, LinkId, Op, Packet, Proven, ProvenAck, ProvenLow, Relay, Settled,
     commitment_key, halos_key, low_key, max_packet, opened_key, settled_key,
 };
-use crosspond::{Genesis, placed};
 use program::{Ctx, Error};
 
 use crate::hosted;

@@ -1,6 +1,6 @@
 //! Summary streams retain only their terminal answer; progress extends the model flight.
 use ::program::{Error, ExecCtx};
-use abi::role::egress::http;
+use abi::role::halo::http;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 

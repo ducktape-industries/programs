@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 use view::methods::{BlobBody, NewBlob, PutBlobs};
 use view::prelude::*;
 
+use access_contract::Writers;
 use harness::{AgentSetup, BlobId, Config, Configured, Pin, Thinking};
 use identity::{Identity, Ownership, Party, Script};
 use policy_view::link;
-use program::Writers;
 
 use crate::read::{self, Detail};
 use crate::{Agents, Screen, applied};

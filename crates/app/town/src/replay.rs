@@ -3,9 +3,9 @@
 //! The host authenticates Sent.key/proof. This module enforces strict sequence
 //! order per (account, key), including unchanged same-tick intents. Presence
 //! never removes watermarks. Historical keys are retained for this draft.
-use abi::role::identity::AccountNumber;
 use abi::session::{Call, Event, Write};
 use borsh::{BorshDeserialize, BorshSerialize};
+use identity_contract::AccountNumber;
 
 use crate::wire;
 

@@ -279,8 +279,16 @@ fn a_mention_it_does_not_answer_is_told_to_its_author_in_the_thread() {
     let world = world();
     let chain = &world.chain;
     manager_only(&world);
-    world.post(BO, "general", "b1", &format!("<@{}> take this", world.agent));
-    assert!(posts(&world).is_empty(), "the mention reaches no conversation");
+    world.post(
+        BO,
+        "general",
+        "b1",
+        &format!("<@{}> take this", world.agent),
+    );
+    assert!(
+        posts(&world).is_empty(),
+        "the mention reaches no conversation"
+    );
     assert!(called(chain).is_empty(), "a dropped mention asks no model");
     let by_id = |message_id: &str| {
         let asked = chat::Query::MessageById {
@@ -325,7 +333,10 @@ fn a_drop_whose_author_notice_chat_refuses_keeps_its_notice_and_says_the_author_
     };
     chain.submit(signed(BO), chat::PROGRAM, &create).unwrap();
     world.post(BO, "closed", "c1", &format!("<@{}> take this", world.agent));
-    assert!(posts(&world).is_empty(), "the mention reaches no conversation");
+    assert!(
+        posts(&world).is_empty(),
+        "the mention reaches no conversation"
+    );
     let asked = chat::Query::MessageById {
         message_id: format!("undelivered-{}-c1", world.agent),
     };
@@ -344,7 +355,10 @@ fn a_drop_whose_author_notice_chat_refuses_keeps_its_notice_and_says_the_author_
     let [dropped, untold] = &noticed[..] else {
         panic!("{noticed:?}")
     };
-    assert!(dropped.starts_with("dropped a mention from account"), "{dropped}");
+    assert!(
+        dropped.starts_with("dropped a mention from account"),
+        "{dropped}"
+    );
     assert!(
         untold.starts_with("the author of chat message c1 could not be told"),
         "{untold}"

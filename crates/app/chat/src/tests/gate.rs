@@ -11,6 +11,7 @@ const CY: &[u8] = b"cy-key";
 
 fn chain() -> MockChain {
     let mut chain = MockChain::default();
+    identity_contract::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.register(crate::PROGRAM, 900);

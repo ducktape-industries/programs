@@ -19,42 +19,6 @@
       }
     ],
     [
-      "Action",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Write",
-              "Action__Write"
-            ],
-            [
-              1,
-              "Delete",
-              "Action__Delete"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Action__Delete",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Action__Write",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -101,35 +65,11 @@
       }
     ],
     [
-      "Need",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "key",
-                "String"
-              ],
-              [
-                "action",
-                "Action"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op",
       {
         "enum": {
           "tag_width": 1,
           "variants": [
-            [
-              0,
-              "Check",
-              "Op__Check"
-            ],
             [
               1,
               "Set",
@@ -156,29 +96,6 @@
               "Op__SetReaders"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__Check",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "program",
-                "String"
-              ],
-              [
-                "actor",
-                "Vec<Party>"
-              ],
-              [
-                "needs",
-                "Vec<Need>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -934,19 +851,6 @@
       {
         "sequence": {
           "elements": "Listed",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Need>",
-      {
-        "sequence": {
-          "elements": "Need",
           "length_range": {
             "end": 4294967295,
             "start": 0

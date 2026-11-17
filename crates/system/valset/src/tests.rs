@@ -1,7 +1,10 @@
 // The program natively over `program::MockHost`: what the founding suite checks on the host, without the host.
 
-use ::program::{Env, Error, MockHost, Origin, Principal, Program, Roster, code};
-use abi::role::identity::{AccountNumber, Category, Kind, Profile, Standing};
+use ::program::{Env, Error, MockHost, Origin, Principal, Program, code};
+use identity_contract::mock::HostIdentity as _;
+
+use identity_contract::mock::Roster;
+use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 use programs::{Change, Scheduled};
 use store::PageRequest;
 
@@ -57,7 +60,7 @@ fn found(validators: &[u8], member_cap: u32) -> Result<MockHost, Error> {
     let genesis = abi::encode(&Genesis {
         validators: validators.iter().rev().map(|n| member(*n)).collect(),
         member_cap,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     });
     Valset::init(&store.exec(env(Origin::Root)), &genesis)?;
     Ok(store)
@@ -170,7 +173,7 @@ fn founding_a_validator_at_a_halo_address_no_member_dials_is_refused() {
                 },
             ],
             member_cap: 8,
-            queries: abi::role::validators::QueryPolicy::Signed,
+            queries: valset_contract::QueryPolicy::Signed,
         });
         let store = MockHost::default();
         let refused = Valset::init(&store.exec(env(Origin::Root)), &genesis).unwrap_err();
@@ -606,11 +609,11 @@ fn leaving_or_removal_erases_a_members_explicit_halo_choice() {
 fn halo_cleared_uses_the_existing_current_core_role_codec() {
     assert_eq!(
         abi::encode(&Query::HaloCleared),
-        abi::encode(&abi::role::validators::Query::HaloCleared)
+        abi::encode(&valset_contract::Query::HaloCleared)
     );
     assert_eq!(
         abi::encode(&Reply::HaloCleared(vec![key(1)])),
-        abi::encode(&abi::role::validators::Reply::HaloCleared(vec![key(1)]))
+        abi::encode(&valset_contract::Reply::HaloCleared(vec![key(1)]))
     );
 }
 
@@ -877,10 +880,10 @@ fn an_identity_that_answers_the_account_but_refuses_its_profile_fails_the_vote()
     store.borrow_mut().siblings.insert(
         MockHost::role(abi::role::IDENTITY),
         Box::new(move |_, request| match abi::decode(request) {
-            Ok(abi::role::identity::Query::Profile(_)) => {
+            Ok(identity_contract::Query::Profile { .. }) => {
                 Err(Error::new(code::UNSUPPORTED, "no profiles here"))
             }
-            _ => ::program::identity_role(&roster, request),
+            _ => identity_contract::mock::identity_role(&roster, request),
         }),
     );
     let open = Motion::Door { open: true };

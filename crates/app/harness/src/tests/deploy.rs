@@ -40,7 +40,7 @@ struct Validators;
 
 impl ::program::Program for Validators {
     const NAME: &'static str = "valset";
-    type Op = abi::role::validators::Op;
+    type Op = valset_contract::Op;
     type Query = blob::contract::Query;
     type Reply = blob::contract::Reply;
 

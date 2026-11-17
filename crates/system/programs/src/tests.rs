@@ -37,7 +37,7 @@ fn blobs_role(store: &MockHost) -> MockHost {
             halo: "validator.example.org:9100".into(),
         }],
         member_cap: 4,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     };
     valset::Valset::init(
         &valset.exec(MockHost::env(valset::PROGRAM).root()),
@@ -612,65 +612,6 @@ fn an_id_lands_only_in_its_one_spelling() {
         genesis(vec![entry("System", code)], vec![], vec![]),
     );
     schedule(&store, 5, Change::Remove("System".into())).unwrap();
-}
-
-#[test]
-fn every_query_the_kernel_asks_and_every_reply_it_reads_meet_the_programs_own_at_one_tag() {
-    use abi::role::programs;
-    let kernel_asks = |query: &programs::Query| match query {
-        programs::Query::At(_)
-        | programs::Query::Roles
-        | programs::Query::Hooks(_)
-        | programs::Query::Renames(_) => {}
-    };
-    let kernel_reads = |reply: &programs::Reply| match reply {
-        programs::Reply::Programs(_)
-        | programs::Reply::Roles(_)
-        | programs::Reply::Hooks(_)
-        | programs::Reply::Renames(_) => {}
-    };
-    for height in [0, 7, u64::MAX] {
-        let queries = [
-            (programs::Query::At(height), Query::At(height)),
-            (programs::Query::Roles, Query::Roles),
-            (programs::Query::Hooks(height), Query::Hooks(height)),
-            (programs::Query::Renames(height), Query::Renames(height)),
-        ];
-        for (asked, own) in queries {
-            kernel_asks(&asked);
-            assert_eq!(abi::decode::<Query>(&abi::encode(&asked)).unwrap(), own);
-            assert_eq!(
-                abi::decode::<programs::Query>(&abi::encode(&own)).unwrap(),
-                asked
-            );
-        }
-    }
-    let entries = vec![entry("boot", BlobId::Sha256([1; 32]))];
-    let hooked = vec!["boot".to_owned()];
-    let renamed = vec![("boot".to_owned(), "o/boot".to_owned())];
-    let replies = [
-        (
-            programs::Reply::Programs(entries.clone()),
-            Reply::Programs(entries),
-        ),
-        (
-            programs::Reply::Roles(MockHost::roles()),
-            Reply::Roles(MockHost::roles()),
-        ),
-        (programs::Reply::Hooks(hooked.clone()), Reply::Hooks(hooked)),
-        (
-            programs::Reply::Renames(renamed.clone()),
-            Reply::Renames(renamed),
-        ),
-    ];
-    for (read, own) in replies {
-        kernel_reads(&read);
-        assert_eq!(abi::decode::<Reply>(&abi::encode(&read)).unwrap(), own);
-        assert_eq!(
-            abi::decode::<programs::Reply>(&abi::encode(&own)).unwrap(),
-            read
-        );
-    }
 }
 
 #[test]

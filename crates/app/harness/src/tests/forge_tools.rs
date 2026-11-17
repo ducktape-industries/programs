@@ -23,12 +23,12 @@ pub(super) fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]
 
 pub(super) fn world() -> World {
     let seated = forged(10_000);
-    let register = identity::Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: forge::PROGRAM.into(),
     };
     seated
         .chain
-        .submit(Origin::Root, identity::PROGRAM, &register)
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     seated
 }
@@ -284,12 +284,12 @@ fn narrow(blob_bytes: u64) -> World {
     };
     seated.chain.init(forge::PROGRAM, &bounds).unwrap();
     super::forge_commit::tool_files(&mut seated);
-    let register = identity::Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: forge::PROGRAM.into(),
     };
     seated
         .chain
-        .submit(Origin::Root, identity::PROGRAM, &register)
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     seated
 }

@@ -1,4 +1,4 @@
-use abi::role::identity::{FOREIGN, Kind, Profile};
+use identity_contract::{FOREIGN, Kind, Profile};
 
 use super::*;
 

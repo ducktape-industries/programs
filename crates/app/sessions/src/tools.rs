@@ -1,8 +1,9 @@
 //! What sessions tells an agent of its ops and queries. Its `Op` and `Query` are the sessions
 //! role's, so these markers carry each variant's words and a working value.
 use ::program::tools::{Described, Tool, example};
-use abi::session::{Declared, Event, Input, Log, Op, Query, Session, Tick};
+use abi::session::{Declared, Event, Input, Log, Session, Tick};
 use abi::{BlobId, Root};
+use sessions_contract::{Op, Query};
 
 pub(crate) struct Ops;
 

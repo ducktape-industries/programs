@@ -7,12 +7,12 @@ use crate::{Bounds, EntryKind, Query, Reply, Repo, Settings};
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, capacity, code, invalid, not_found, stale, wrong_state,
 };
-use abi::role::identity::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files::{EntryInfo, Node};
 use gitcore::merge::{Clash, Conflict};
 use gitcore::wire::pktline::{self, Pkt};
 use gitcore::{Hash, Kind, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
+use identity_contract::AccountNumber;
 use serde_json::{Value, json};
 
 use super::{ask, commit_of, every, revision};
@@ -241,9 +241,9 @@ fn rebuilt(
 }
 
 fn signature(ctx: &ExecCtx, account: AccountNumber) -> Result<Signature, Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let profile = match ctx.query::<Query, Reply>(identity, &Query::Profile(account))? {
+    let profile = match ctx.query::<Query, Reply>(identity, &Query::Profile { number: account })? {
         Reply::Profile(profile) => profile,
         other => return Err(unexpected_reply(identity, "Profile", &other)),
     };

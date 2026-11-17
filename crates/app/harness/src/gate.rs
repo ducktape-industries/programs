@@ -4,7 +4,7 @@
 use ::program::{
     Error, ExecCtx, Need, Ownership, Party, Principal, QueryCtx, Resource, unexpected_reply,
 };
-use abi::role::identity::{AccountNumber, Category, Kind};
+use identity_contract::{AccountNumber, Category, Kind};
 
 use crate::Op;
 use crate::agents::harnessed_agent;
@@ -157,9 +157,9 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
 }
 
 fn kind(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Kind>, Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(identity, &Query::Profile(account))? {
+    match ctx.query::<Query, Reply>(identity, &Query::Profile { number: account })? {
         Reply::Profile(profile) => Ok(profile.map(|profile| profile.kind)),
         other => Err(unexpected_reply(identity, "Profile", &other)),
     }

@@ -2,11 +2,12 @@
 //! message's mentions, a direct message's counterpart, and who took part in a thread before
 //! a reply.
 use ::program::{MockChain, Origin, code};
-use abi::role::identity::{Kind, Profile};
 use attribution::{
     Actor, Attribution, Cause, Change, Kind as Changed, Object, PageRequest, Reason, Relation,
     Relations, Source,
 };
+use identity_contract::mock::Profiles as _;
+use identity_contract::{Kind, Profile};
 
 use crate::attributed::{AGENTS, DIRECT, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, WATCH};
 use crate::{Followed, Notices};
@@ -554,8 +555,8 @@ fn choose_for_many_for_one_account_chooses_as_its_manager_or_itself() {
         kind: Kind::Program {
             script: None,
             manager: 1,
-            category: abi::role::identity::Category::Agent,
-            standing: abi::role::identity::Standing::Active,
+            category: identity_contract::Category::Agent,
+            standing: identity_contract::Standing::Active,
         },
     });
     open_general(&chain);
@@ -606,8 +607,8 @@ fn a_manager_chooses_for_several_accounts_at_once() {
             kind: Kind::Program {
                 script: None,
                 manager: 1,
-                category: abi::role::identity::Category::Agent,
-                standing: abi::role::identity::Standing::Active,
+                category: identity_contract::Category::Agent,
+                standing: identity_contract::Standing::Active,
             },
         });
     }
@@ -1321,8 +1322,8 @@ fn a_top_level_call_to_agents_relates_each_agent_in_the_room_once_and_no_person(
             kind: Kind::Program {
                 script: None,
                 manager: 1,
-                category: abi::role::identity::Category::Agent,
-                standing: abi::role::identity::Standing::Active,
+                category: identity_contract::Category::Agent,
+                standing: identity_contract::Standing::Active,
             },
         });
     }

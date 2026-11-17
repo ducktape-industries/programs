@@ -2,10 +2,10 @@
 //! link, each ask answered from crosspond's own rows and each landing submitted as this node;
 //! a pairing stream from any relay, answered its pairings or one Join, landed if crosspond admits it.
 use abi::prove::{Asked, Found};
-use abi::role::crosspond::{LinkId, Op, opened_key};
 use abi::role::halo::StreamId;
 use abi::{NetworkId, Refusal, reason};
 use crosspond::placed;
+use crosspond_contract::{LinkId, Op, opened_key};
 use program::{Ctx, Error};
 
 use crate::hosted;
@@ -140,7 +140,7 @@ async fn answered(ctx: &Ctx, link: LinkId, ask: Ask) -> Result<Told, Error> {
     }
 }
 
-fn linked(ctx: &Ctx, link: LinkId) -> Result<Option<abi::role::crosspond::Link>, Error> {
+fn linked(ctx: &Ctx, link: LinkId) -> Result<Option<crosspond_contract::Link>, Error> {
     placed::link(ctx, &hosted::crosspond(ctx)?, link)
 }
 

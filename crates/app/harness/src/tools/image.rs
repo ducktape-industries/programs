@@ -4,10 +4,10 @@
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found, unauthorized};
-use abi::role::egress::http::Response;
-use abi::role::identity::AccountNumber;
+use abi::role::halo::http::Response;
 use base64::Engine;
 use files::{Change, Content, EntryInfo, Node, Query, Reply};
+use identity_contract::AccountNumber;
 use model_wire::{Block, Message, ServerTool, Target, UserBlock};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -174,7 +174,9 @@ fn drawing_service(ctx: &ExecCtx, agent: AccountNumber) -> Result<String, Error>
         )));
     };
     let Some(running) = crate::agents::running(ctx, agent)? else {
-        return Err(not_found(format!("account {agent} is no agent harness runs")));
+        return Err(not_found(format!(
+            "account {agent} is no agent harness runs"
+        )));
     };
     let services = crate::providers::reached_by(ctx, running.manager, provider, route.services)?;
     let Some(first) = services

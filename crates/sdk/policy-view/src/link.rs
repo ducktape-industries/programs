@@ -85,8 +85,8 @@ pub async fn access_writers(host: &Host, program: &str, key: &str) -> Result<Opt
         key: key.to_owned(),
     };
     Ok(Some(match host.query(asked).await? {
-        ::program::Writers::Anyone => List::Anyone,
-        ::program::Writers::Listed { list, .. } => list,
+        access_contract::Writers::Anyone => List::Anyone,
+        access_contract::Writers::Listed { list, .. } => list,
     }))
 }
 

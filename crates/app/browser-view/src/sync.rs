@@ -39,7 +39,8 @@ pub(crate) const WAITING: &str =
 const NO_NAME: &str = "Sync needs your account's name for its home folder.";
 const NOT_YOURS: &str =
     "Another account made the .browser folder in your home or its keys file, so sync stays off.";
-pub(crate) const OPEN: &str = "Others may write the .browser folder in your home, so sync stays off.";
+pub(crate) const OPEN: &str =
+    "Others may write the .browser folder in your home, so sync stays off.";
 const UNOPENABLE: &str = "This device can't open the sync key.";
 const MALFORMED: &str = "The keys file doesn't read, so sync stays off.";
 pub(crate) const JOIN: &str = "Sync this device";
@@ -414,10 +415,7 @@ async fn settle(host: &Host, account: u64) -> Result<Result<Ready, Synced>, Erro
         }
     }
     let keys = place.keys();
-    let guarded = (host.query(files::ask::Guarded {
-        path: keys.clone(),
-    }))
-    .await?;
+    let guarded = (host.query(files::ask::Guarded { path: keys.clone() })).await?;
     let on_the_file = guarded.as_deref() == Some(keys.as_str());
     let above_the_folder = guarded.as_deref() != Some(place.folder.as_str());
     let guarding = above_the_folder & !on_the_file;
@@ -428,10 +426,7 @@ async fn settle(host: &Host, account: u64) -> Result<Result<Ready, Synced>, Erro
                 path: place.folder.clone(),
             };
             let shown = async || {
-                let guarded = (host.query(files::ask::Guarded {
-                    path: keys.clone(),
-                }))
-                .await?;
+                let guarded = (host.query(files::ask::Guarded { path: keys.clone() })).await?;
                 Ok::<_, Error>(guarded.filter(|path| *path == place.folder))
             };
             match host.landed::<files::Files, _>(guard, shown).await? {
@@ -558,13 +553,8 @@ pub(crate) async fn publish(
 ) -> Result<(), Error> {
     let device = device(&host).await?;
     let label = (network.parse::<ducklink::ChainId>()).map_or(network, |chain| chain.label);
-    let message = identity::device_entry_message(
-        label.as_bytes(),
-        account,
-        &signer,
-        &device.public,
-        &NO_MLS,
-    );
+    let message =
+        identity::device_entry_message(label.as_bytes(), account, &signer, &device.public, &NO_MLS);
     let signing = Signing {
         purpose: identity::DEVICE_ENTRY_PURPOSE.into(),
         message,
@@ -981,7 +971,10 @@ mod tests {
         assert!(read.others.is_empty());
         let listed = [phone.public];
         let keys = let_in(&Keys::default(), &listed, KEY);
-        assert_eq!(standing(&theirs, &keys, &listed, &phone), Standing::Unopenable);
+        assert_eq!(
+            standing(&theirs, &keys, &listed, &phone),
+            Standing::Unopenable
+        );
     }
 
     #[test]
@@ -994,7 +987,10 @@ mod tests {
         assert_eq!(standing(&place(), &keys, &left, &laptop), Standing::Renew);
         let renewed = let_in(&Keys::default(), &left, ("bb", &[8; 32]));
         assert_eq!(held(&renewed, &left, &laptop), ("bb".to_owned(), [8; 32]));
-        assert_eq!(standing(&place(), &renewed, &both, &phone), Standing::Waiting);
+        assert_eq!(
+            standing(&place(), &renewed, &both, &phone),
+            Standing::Waiting
+        );
     }
 
     #[test]

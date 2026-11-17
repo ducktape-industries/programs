@@ -1,8 +1,8 @@
 //! Recorded public diagnostics for successful chat posts, with where each post's conversation is.
 use std::collections::BTreeMap;
 
-use abi::role::identity::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::AccountNumber;
 use program::{Error, ExecCtx, QueryCtx};
 
 use crate::conversations::{binding, current};

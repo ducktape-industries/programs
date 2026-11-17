@@ -4,6 +4,7 @@ use super::{EVENTS, RECORDS, UsageKind, UsageRecord};
 use crate::{PageRequest, PageResponse, Usage};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, QueryCtx};
+use scheduler_contract::Schedule as _;
 use store::{Item, Map};
 
 pub const HOUR: u64 = 3_600_000;

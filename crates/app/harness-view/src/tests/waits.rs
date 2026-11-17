@@ -61,7 +61,7 @@ fn learning_the_window_says_its_request() {
     let mut net = Net::default();
     net.threads[0].asking = Asking::Learning;
     let head = model::Head {
-        method: abi::role::egress::http::Method::Get,
+        method: abi::role::halo::http::Method::Get,
         target: "/v1/models/claude-sonnet-5-5".into(),
         headers: vec![("anthropic-version".into(), "2023-06-01".into())],
     };

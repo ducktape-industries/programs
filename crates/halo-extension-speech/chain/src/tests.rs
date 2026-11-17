@@ -79,7 +79,7 @@ fn world() -> World {
     let genesis = Founding {
         validators: vec![member],
         member_cap: 8,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
     let eddy = account(&chain, EDDY, "Eddy");

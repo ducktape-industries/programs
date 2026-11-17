@@ -676,10 +676,10 @@ pub fn preview(bytes: &[u8]) -> String {
 // "Program · <program>" for a system account. A user wears none. `name_of`
 // names the manager.
 pub fn badge(
-    kind: &abi::role::identity::Kind,
-    name_of: impl FnOnce(abi::role::identity::AccountNumber) -> String,
+    kind: &identity_contract::Kind,
+    name_of: impl FnOnce(identity_contract::AccountNumber) -> String,
 ) -> Option<String> {
-    use abi::role::identity::{Category, Kind};
+    use identity_contract::{Category, Kind};
     match kind {
         Kind::User => None,
         Kind::Program {
@@ -692,8 +692,8 @@ pub fn badge(
     }
 }
 
-pub fn runs(kind: &abi::role::identity::Kind) -> Option<String> {
-    use abi::role::identity::{Category, Kind};
+pub fn runs(kind: &identity_contract::Kind) -> Option<String> {
+    use identity_contract::{Category, Kind};
     match kind {
         Kind::Program {
             category: Category::Agent,
@@ -708,10 +708,10 @@ pub fn runs(kind: &abi::role::identity::Kind) -> Option<String> {
 }
 
 pub fn runner_badge(
-    kind: &abi::role::identity::Kind,
-    name_of: impl FnOnce(abi::role::identity::AccountNumber) -> String,
+    kind: &identity_contract::Kind,
+    name_of: impl FnOnce(identity_contract::AccountNumber) -> String,
 ) -> Option<String> {
-    use abi::role::identity::Kind;
+    use identity_contract::Kind;
     match (runs(kind), kind) {
         (Some(runs), Kind::Program { manager, .. }) => {
             Some(format!("Agent · {runs} · managed by {}", name_of(*manager)))
@@ -722,8 +722,8 @@ pub fn runner_badge(
 
 // Why an account does not act, noted beside its name: "suspended" or
 // "revoked". `None` while it acts.
-pub fn note(kind: &abi::role::identity::Kind) -> Option<&'static str> {
-    use abi::role::identity::{Kind, Standing};
+pub fn note(kind: &identity_contract::Kind) -> Option<&'static str> {
+    use identity_contract::{Kind, Standing};
     match kind {
         Kind::Program {
             standing: Standing::Suspended,
@@ -796,7 +796,7 @@ mod tests {
     }
     #[test]
     fn an_agent_wears_its_manager_and_a_held_one_its_standing() {
-        use abi::role::identity::{Category, Kind, Standing};
+        use identity_contract::{Category, Kind, Standing};
         let agent = |standing| Kind::Program {
             manager: 7,
             category: Category::Agent,
@@ -821,7 +821,7 @@ mod tests {
     }
     #[test]
     fn an_agent_says_who_runs_it() {
-        use abi::role::identity::{Category, Kind, Script, Standing};
+        use identity_contract::{Category, Kind, Script, Standing};
         let agent = |script| Kind::Program {
             manager: 7,
             category: Category::Agent,

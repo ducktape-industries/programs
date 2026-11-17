@@ -2,11 +2,11 @@
 //! hands back to its frame through the host's resume. [`run`] checks every rule below.
 
 use abi::Refusal;
-use abi::role::awaits::{Answer, Call, FrameId, Op, Query, Reply, Ticket, TicketRow};
+use awaits_contract::{Answer, Call, FrameId, Op, Query, Reply, Ticket, TicketRow};
 use program::kernel::error_from;
 use program::{Env, Error, MockHost, Origin, Principal, Program, Resumed, code};
 
-use crate::{ask, env, execute, same_bytes};
+use crate::{ask, env, execute, kernel, same_bytes};
 
 pub trait Fixture {
     type Program: Program;
@@ -16,7 +16,6 @@ pub trait Fixture {
 
 pub fn run(fixture: &impl Fixture) {
     the_role_is_the_first_variants(fixture);
-    park_and_close_are_the_kernels_alone(fixture);
     a_park_opens_a_ticket_for_each_call(fixture);
     only_the_called_program_resolves_its_ticket(fixture);
     a_resolve_hands_the_answer_to_the_frame(fixture);
@@ -50,7 +49,7 @@ fn signed() -> Origin {
     Origin::Signed(b"anyone".to_vec())
 }
 
-fn park_op(frame: FrameId, calls: &[(Ticket, &str)]) -> Op {
+fn park_op(frame: FrameId, calls: &[(Ticket, &str)]) -> abi::kernel::awaits::Ask {
     let calls = calls
         .iter()
         .map(|(ticket, target)| Call {
@@ -58,7 +57,7 @@ fn park_op(frame: FrameId, calls: &[(Ticket, &str)]) -> Op {
             target: (*target).into(),
         })
         .collect();
-    Op::Park {
+    abi::kernel::awaits::Ask::Park {
         frame,
         program: CALLER.into(),
         calls,
@@ -69,8 +68,17 @@ fn send<F: Fixture>(host: &MockHost, origin: Origin, height: u64, op: &Op) -> Re
     host.attempt(|| execute::<F::Program>(host, from(origin, height), op))
 }
 
+fn kernel_send<F: Fixture>(
+    host: &MockHost,
+    height: u64,
+    ask: abi::kernel::awaits::Ask,
+) -> Result<(), Error> {
+    let ask = abi::kernel::Ask::Awaits(ask);
+    host.attempt(move || kernel::<F::Program>(host, from(Origin::Root, height), ask))
+}
+
 fn park<F: Fixture>(host: &MockHost, height: u64, frame: FrameId, calls: &[(Ticket, &str)]) {
-    send::<F>(host, Origin::Root, height, &park_op(frame, calls))
+    kernel_send::<F>(host, height, park_op(frame, calls))
         .unwrap_or_else(|e| panic!("awaits: the kernel parks frame {frame}: {e:?}"));
 }
 
@@ -135,7 +143,6 @@ pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
     type M<F> = <F as Fixture>::Program;
     let m = program();
     for op in [
-        park_op(4, &[(1, ASKED), (2, OTHER)]),
         Op::Resolve {
             ticket: 1,
             answer: Ok(b"42".to_vec()),
@@ -144,7 +151,6 @@ pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
             ticket: 2,
             answer: Err(Refusal::new(code::NOT_FOUND, "no such pair")),
         },
-        Op::Close { frame: 4 },
     ] {
         same_bytes::<<M<F> as Program>::Op>(&m, "Op", &op);
     }
@@ -172,32 +178,6 @@ pub fn the_role_is_the_first_variants<F: Fixture>(_: &F) {
     ] {
         same_bytes::<<M<F> as Program>::Reply>(&m, "Reply", &reply);
     }
-}
-
-pub fn park_and_close_are_the_kernels_alone<F: Fixture>(fixture: &F) {
-    let host = fixture.host();
-    for origin in [signed(), by(CALLER)] {
-        let parked = send::<F>(&host, origin.clone(), HEIGHT, &park_op(4, &[(1, ASKED)]));
-        refused_as(parked, code::UNAUTHORIZED, &format!("Park from {origin:?}"));
-    }
-    assert_eq!(
-        row::<F>(&host, 1),
-        None,
-        "awaits: a refused Park opens nothing"
-    );
-    park::<F>(&host, HEIGHT, 4, &[(1, ASKED)]);
-    for origin in [signed(), by(CALLER)] {
-        let closed = send::<F>(&host, origin.clone(), HEIGHT, &Op::Close { frame: 4 });
-        refused_as(
-            closed,
-            code::UNAUTHORIZED,
-            &format!("Close from {origin:?}"),
-        );
-    }
-    assert!(
-        row::<F>(&host, 1).is_some(),
-        "awaits: a refused Close keeps the frame's tickets"
-    );
 }
 
 pub fn a_park_opens_a_ticket_for_each_call<F: Fixture>(fixture: &F) {
@@ -292,7 +272,7 @@ pub fn a_close_drops_the_frames_tickets_alone<F: Fixture>(fixture: &F) {
     let host = fixture.host();
     park::<F>(&host, HEIGHT, 4, &[(1, ASKED), (2, OTHER)]);
     park::<F>(&host, HEIGHT, 5, &[(3, ASKED)]);
-    send::<F>(&host, Origin::Root, HEIGHT, &Op::Close { frame: 4 })
+    kernel_send::<F>(&host, HEIGHT, abi::kernel::awaits::Ask::Close { frame: 4 })
         .unwrap_or_else(|e| panic!("awaits: the kernel closes a frame: {e:?}"));
     assert_eq!(
         row::<F>(&host, 1),

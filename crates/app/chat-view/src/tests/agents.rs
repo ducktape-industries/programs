@@ -7,7 +7,7 @@ use identity::Ownership;
 fn agent(number: u64, name: &str, calls: Option<&str>) -> chat::Profile {
     chat::Profile {
         kind: chat::Kind::Program {
-            script: calls.map(|calls| abi::role::identity::Script {
+            script: calls.map(|calls| identity_contract::Script {
                 calls: calls.into(),
                 config: String::new(),
             }),

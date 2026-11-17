@@ -5,6 +5,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use gitcore::wire::pktline;
 use gitcore::{Commit, Hash, Kind, MemoryObjects, Mode, Object, Objects, Oid, Signature};
 use gitcore::{Tree, TreeEntry, pack};
+use identity_contract::mock::Profiles as _;
 use store::Item;
 
 use crate::*;
@@ -227,6 +228,7 @@ fn world_with(before: impl FnOnce(&mut MockChain)) -> World {
     for (program, number) in programs {
         chain.register(program, number);
     }
+    identity_contract::mock::answer_identity(&chain);
     chain.init(forge::PROGRAM, &bounds()).unwrap();
     chain.init(PROGRAM, &()).unwrap();
     before(&mut chain);
@@ -1647,7 +1649,7 @@ fn a_keeping_run_gives_way_only_on_its_own_branch() {
 }
 
 fn seat_agent(chain: &MockChain) {
-    use abi::role::identity::{Category, Kind, Profile, Script, Standing};
+    use identity_contract::{Category, Kind, Profile, Script, Standing};
     chain.profile(Profile {
         number: AGENT_ACCOUNT,
         name: "agent".into(),

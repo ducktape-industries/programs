@@ -3,7 +3,7 @@
 //! as the model wrote it.
 mod samples;
 
-use abi::role::egress::http::Response;
+use abi::role::halo::http::Response;
 use serde_json::{Value, json};
 
 use super::{CATALOG, Entry, find};

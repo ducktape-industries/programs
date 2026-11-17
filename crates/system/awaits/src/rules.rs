@@ -1,9 +1,11 @@
 //! The rules: a ticket opens when the kernel parks a frame on a call, and closes when the called
 //! program resolves it or when its frame finishes.
 
-use abi::role::awaits::{Answer, Call, FrameId, Ticket, TicketRow};
+use awaits_contract::{Answer, Call, FrameId, Ticket, TicketRow};
 use program::kernel::error_from;
-use program::{Error, ExecCtx, ProgramId, QueryCtx, Range, Renames, unauthorized, wrong_state};
+use program::{Error, ExecCtx, ProgramId, QueryCtx, Range, unauthorized, wrong_state};
+use programs_contract::renames::ReadRenames as _;
+use programs_contract::renames::Renames;
 use store::{Map, Set};
 
 const TICKETS: Map<Ticket, TicketRow> = Map::new("t/");

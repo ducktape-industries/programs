@@ -5,7 +5,8 @@ use ::program::{
     code, invalid, not_found, stale, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::Refusal;
-use abi::role::{identity, validators};
+use identity_contract as identity;
+use valset_contract as validators;
 
 use crate::Holder;
 use crate::admit::{Admitted, Held, Joining, admitted, named, paired_already, pinned};
@@ -395,7 +396,7 @@ pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<LinkId>) -> Result
 fn name_of(ctx: &QueryCtx, account: AccountNumber) -> Result<String, Error> {
     use identity::{Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(&identity, &Query::Profile(account))? {
+    match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: account })? {
         Reply::Profile(Some(profile)) => Ok(profile.name),
         Reply::Profile(None) => Err(not_found(format!("account {account} has no profile"))),
         other => Err(unexpected_reply(&identity, "Profile", &other)),
@@ -452,7 +453,7 @@ async fn commit(
         deadline,
         told,
     } = sending;
-    if from & abi::role::identity::FOREIGN != 0 {
+    if from & identity_contract::FOREIGN != 0 {
         return Err(unauthorized(format!(
             "account {from} belongs to another network: it sends over no link from here"
         )));

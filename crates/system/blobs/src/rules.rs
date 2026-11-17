@@ -6,11 +6,11 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use abi::BlobId;
-use abi::role::validators;
 use blob::contract::{
     Bundle, Custody, Entry, Holding, NEXT, bundle_key, index_key, index_prefix, indexed_bundle,
     quorum,
 };
+use valset_contract as validators;
 
 pub(crate) fn bundle(ctx: &QueryCtx, n: u64) -> Result<Option<Bundle>, Error> {
     ctx.record(bundle_key(n))

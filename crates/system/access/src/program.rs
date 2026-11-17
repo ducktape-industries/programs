@@ -25,11 +25,6 @@ impl Program for Access {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Check {
-                program,
-                actor,
-                needs,
-            } => check(ctx, program, actor, needs),
             Op::Set { program, key, list } => set(ctx, program, key, list),
             Op::Move { program, from, to } => moved(ctx, program, &from, &to),
             Op::Migrate {

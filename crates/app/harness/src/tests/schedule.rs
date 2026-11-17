@@ -521,13 +521,6 @@ fn an_agent_sends_attribution_nothing_as_harness() {
 }
 
 #[test]
-fn an_agent_sends_awaits_nothing_as_harness() {
-    refused_to_an_agent("network_call", |_, _| {
-        call("awaits", json!({ "close": { "frame": 0 } }))
-    });
-}
-
-#[test]
 fn a_run_booked_for_the_scheduler_is_refused_by_the_scheduler_when_it_runs() {
     let world = schemed();
     let chain = &world.chain;

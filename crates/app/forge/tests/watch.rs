@@ -371,7 +371,9 @@ fn migrate_moves_a_renamed_watcher_and_it_hears_the_next_push_under_its_new_id()
     let mut sandbox = watched();
     sandbox.chain.seat::<Watcher>("o/watcher");
     sandbox.chain.register("o/watcher", 904);
-    sandbox.chain.seat::<program::Renamer>("programs");
+    sandbox
+        .chain
+        .seat::<programs_contract::mock::Renamer>("programs");
     let renames = vec![(WATCHER.to_owned(), "o/watcher".to_owned())];
     let anyone = Origin::Signed(STRANGER.to_vec());
     sandbox.chain.submit(anyone, "programs", &renames).unwrap();

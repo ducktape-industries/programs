@@ -164,10 +164,12 @@ fn a_direct_message_from_an_author_it_does_not_answer_reaches_its_manager_with_i
     let went = format!("its text went to this agent's manager, account {manager}");
     assert!(told.iter().any(|text| text.contains(&went)), "{told:?}");
 
-    let abi::role::identity::Reply::Account(Some(account)) = chain
+    let identity_contract::Reply::Number(Some(account)) = chain
         .query(
             identity::PROGRAM,
-            &abi::role::identity::Query::OfProgram(PROGRAM.into()),
+            &identity_contract::Query::OfProgram {
+                program: PROGRAM.into(),
+            },
         )
         .unwrap()
     else {

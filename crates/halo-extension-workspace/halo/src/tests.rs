@@ -1,9 +1,9 @@
 //! The workspace extension's placed code without a halo: which rows a head or a load hands it, and
 //! each tool's reading and printing.
 use abi::role::halo::{Ended, Found};
-use abi::role::scheduler::EntryId;
 use contract::{Delivery, Row};
 use regex::RegexBuilder;
+use scheduler_contract::EntryId;
 use serde_json::json;
 
 use crate::answer::{self, Refused, Whole};

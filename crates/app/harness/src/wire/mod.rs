@@ -6,7 +6,7 @@
 pub(crate) mod anthropic;
 pub(crate) mod harness;
 
-use abi::role::egress::http::{Head, Response};
+use abi::role::halo::http::{Head, Response};
 
 pub(crate) use self::harness::Lanes;
 use crate::pictures::Looks;

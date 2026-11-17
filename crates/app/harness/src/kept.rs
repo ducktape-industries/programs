@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, QueryCtx};
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse};
 
 use crate::agents::{Agent, card, configured_file, configured_pinned, harnessed_agent, routed};

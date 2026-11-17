@@ -7,8 +7,8 @@ use ::program::{
     AccountNumber, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Roles, Scheme,
     code,
 };
-use abi::role::crosspond::{self as role, LinkId};
-use abi::role::identity::{FOREIGN, Kind, Profile};
+use crosspond_contract::{self as role, LinkId};
+use identity_contract::{FOREIGN, Kind, Profile};
 
 use crate::{
     Block, Mark, MsgRow, Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy, Principal,
@@ -133,11 +133,11 @@ fn chain() -> Afar {
         assert_eq!(number(&chain, &asked), at);
     }
     for program in [crate::PROGRAM, "crosspond"] {
-        let register = ::identity::Op::RegisterProgram {
+        let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         };
         chain
-            .submit(Origin::Root, ::identity::PROGRAM, &register)
+            .kernel(::identity::PROGRAM, abi::kernel::Ask::Identity(register))
             .unwrap();
     }
     let chief = issue(&chain, 18, "chief");

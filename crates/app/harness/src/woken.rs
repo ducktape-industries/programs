@@ -2,8 +2,8 @@
 //! a wait ends it (`waits::woken`); another reaches the conversation whose turn armed it, even inside
 //! its own `WakeOn`, a closed one is told it was not delivered, and one never seen armed the canonical.
 use ::program::{Error, ExecCtx};
-use abi::role::identity::AccountNumber;
 use attribution::{Change, Kind, Reason};
+use identity_contract::AccountNumber;
 
 use crate::agents::{hear_again, running};
 use crate::bookings::note;

@@ -29,7 +29,7 @@ pub(crate) fn noted(ctx: &QueryCtx, tool: &str, input: &Value) -> Option<String>
 use ::program::{
     BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, unexpected_reply,
 };
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 use serde::de::DeserializeOwned;
 
 use crate::schema::Keeps;

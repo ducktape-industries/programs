@@ -7,7 +7,7 @@ use crate::{
     Servers, StreamEnd, http,
 };
 
-pub(crate) struct Ops;
+pub struct Ops;
 
 fn key() -> Vec<u8> {
     vec![7; 32]

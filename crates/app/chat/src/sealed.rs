@@ -258,11 +258,8 @@ pub(crate) fn post_mls(
             "sweep first: chat has swept identity's removal log to {swept} of {head}"
         )));
     }
-    let read = mls_check::application(&mls_message).map_err(|refused| {
-        invalid(format!(
-            "the post is no MLS application message: {refused}"
-        ))
-    })?;
+    let read = mls_check::application(&mls_message)
+        .map_err(|refused| invalid(format!("the post is no MLS application message: {refused}")))?;
     if read.group_id != group.group_id {
         return Err(invalid(format!(
             "the post is for another group than {channel_id}'s"

@@ -19,6 +19,9 @@ describe = []
 document = ["dep:markdown"]
 
 [dependencies]
+programs-contract = { path = "../../system/programs/contract" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 ownership = { path = "../../system/ownership" }
 # `programs::Query::Program`: chat reads its own params, the proxies `Query::As` trusts
 programs = { path = "../../system/programs" }

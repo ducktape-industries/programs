@@ -36,7 +36,7 @@ pub(crate) fn settled(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     let settled = abi::encode(&Settled { thread });
     let height = ctx.env().height + 1;
     for extension in extensions {
-        let schedule = abi::role::scheduler::Op::Schedule {
+        let schedule = scheduler_contract::Op::Schedule {
             height,
             target: extension.program,
             payload: [extension.deliver, settled.clone()].concat(),

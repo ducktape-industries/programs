@@ -1,7 +1,7 @@
 //! The host calls the model placement makes: http opened and read a chunk at a time, its secrets
 //! (the accounts it holds, their refreshed grants, and an account sealed to it opened), this
 //! placement, and the node's own ops.
-use abi::role::egress::http::{Head, Opened};
+use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{HTTP_NEXT, HTTP_OPEN, PLACEMENT, Placement, SECRETS, SUBMIT, SecretAsk};
 use borsh::BorshDeserialize;
 use contract::Op;

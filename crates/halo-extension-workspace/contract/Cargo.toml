@@ -5,6 +5,7 @@ edition.workspace = true
 
 # What harness asks the workspace extension and what its placements answer.
 [dependencies]
+identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 halo-queue = { path = "../../lib/halo-queue" }

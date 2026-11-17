@@ -2,7 +2,7 @@
 //! its system prompt, its conversations counted, its newest and each open one asking with their
 //! topics, and the ready accounts model holds over the services its turns are routed to.
 use ::program::{Error, QueryCtx, not_found, unexpected_reply};
-use abi::role::identity::{self, AccountNumber};
+use identity_contract::{self as identity, AccountNumber};
 use store::{PageRequest, PageResponse};
 
 use crate::agents::{card, harnessed};
@@ -70,8 +70,7 @@ fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error>
         Configured::Routed {
             provider, route, ..
         } => {
-            let route =
-                crate::providers::reached_by(ctx, setup.manager, provider, route.clone())?;
+            let route = crate::providers::reached_by(ctx, setup.manager, provider, route.clone())?;
             Some(crate::routes::ready_over(ctx, &route)?)
         }
         _ => None,

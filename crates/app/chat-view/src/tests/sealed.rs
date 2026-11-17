@@ -2,11 +2,13 @@
 //! entry at a press, a DM between two people seals once both are published, each post goes as an
 //! MLS message the other person's device opens, and a gone device is committed out before a post.
 use super::*;
-use mls_member::{Heard, Member};
 use crate::sealing::Said;
+use mls_member::{Heard, Member};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use view::methods::{ChainStatus, KeySign, NodeStatus, Signing, StoreSecretGet, StoreSecretSet, Submitted};
+use view::methods::{
+    ChainStatus, KeySign, NodeStatus, Signing, StoreSecretGet, StoreSecretSet, Submitted,
+};
 use view::rig::Network;
 
 const NET: &[u8] = b"net";
@@ -224,7 +226,11 @@ fn a_dm_between_two_people_seals_on_mls_at_a_press_and_each_device_opens_the_oth
     let room = dm(&net, me, bo);
     let (mut cx, view) = backed(&net, &room);
     let signed = cx.host().requests::<KeySign>();
-    assert_eq!(signed.len(), 1, "the press signs this device's chat entry once");
+    assert_eq!(
+        signed.len(),
+        1,
+        "the press signs this device's chat entry once"
+    );
     assert_eq!(signed[0].purpose, identity::DEVICE_ENTRY_PURPOSE);
     let group = group_of(&net, &room).expect("the DM sealed");
     assert_eq!((group.epoch, group.behind), (1, false));
@@ -240,7 +246,10 @@ fn a_dm_between_two_people_seals_on_mls_at_a_press_and_each_device_opens_the_oth
     theirs.say(&net, &room, "from-bo", "hello back under seal");
     heard(&mut cx, &view);
     assert!(cx.has_text("hello back under seal"), "{:?}", cx.texts());
-    assert!(cx.has_text("a sealed hello"), "its own post opens from what it kept");
+    assert!(
+        cx.has_text("a sealed hello"),
+        "its own post opens from what it kept"
+    );
     assert!(cx.has_text(words::SEALED_LOCK));
 }
 
@@ -259,13 +268,21 @@ fn a_device_gone_from_identity_is_committed_out_before_the_next_post() {
 
     typed(&mut cx, &room, "only my devices read this");
     let posted = submitted(&cx);
-    let commit = posted.iter().rposition(|op| matches!(op, Op::Commit { .. }));
-    let post = posted.iter().rposition(|op| matches!(op, Op::PostMls { .. }));
+    let commit = posted
+        .iter()
+        .rposition(|op| matches!(op, Op::Commit { .. }));
+    let post = posted
+        .iter()
+        .rposition(|op| matches!(op, Op::PostMls { .. }));
     assert!(commit < post && commit.is_some(), "{posted:?}");
     let group = group_of(&net, &room).unwrap();
     assert_eq!(group.leaves.iter().flatten().count(), 1, "{group:?}");
     theirs.catch_up(&net, &room);
-    assert_eq!(theirs.member.epoch(&room), None, "the gone phone heard its removal");
+    assert_eq!(
+        theirs.member.epoch(&room),
+        None,
+        "the gone phone heard its removal"
+    );
 }
 
 fn offered(net: &Network, account: u64) -> Vec<u8> {
@@ -275,7 +292,10 @@ fn offered(net: &Network, account: u64) -> Vec<u8> {
     let Reply::KeyPackages(mut offered) = chat_query(net, asked) else {
         panic!("KeyPackages answers KeyPackages");
     };
-    offered.remove(0).1.expect("the device published KeyPackages")
+    offered
+        .remove(0)
+        .1
+        .expect("the device published KeyPackages")
 }
 
 #[test]
@@ -290,7 +310,10 @@ fn a_device_whose_welcome_does_not_open_asks_to_rejoin_and_is_added_again_in_tha
     };
     net.submit(bo, chat::PROGRAM, &seal).unwrap();
     theirs.member.found(&room).unwrap();
-    let (commit, _) = theirs.member.propose(&room, &[offered(&net, me)], &[]).unwrap();
+    let (commit, _) = theirs
+        .member
+        .propose(&room, &[offered(&net, me)], &[])
+        .unwrap();
     let broken = Op::Commit {
         channel_id: room.clone(),
         commit,
@@ -322,7 +345,11 @@ fn a_device_whose_welcome_does_not_open_asks_to_rejoin_and_is_added_again_in_tha
     heard(&mut cx, &view);
     assert!(cx.has_text("after starting over"), "{:?}", cx.texts());
     let signed = cx.host().requests::<KeySign>();
-    assert_eq!(signed.len(), 1, "no new entry, no press: the device keeps its key and its rooms");
+    assert_eq!(
+        signed.len(),
+        1,
+        "no new entry, no press: the device keeps its key and its rooms"
+    );
 }
 
 #[test]
@@ -356,7 +383,13 @@ fn pooled(net: &Network) -> Pool {
     pool
 }
 
-fn block(net: &Network, me: u64, pool: &Pool, cx: &mut TestAppContext, view: &Entity<Chat>) -> Vec<Op> {
+fn block(
+    net: &Network,
+    me: u64,
+    pool: &Pool,
+    cx: &mut TestAppContext,
+    view: &Entity<Chat>,
+) -> Vec<Op> {
     let ops: Vec<Op> = pool.borrow_mut().drain(..).collect();
     for op in &ops {
         let _ = net.submit(me, chat::PROGRAM, op);
@@ -414,8 +447,16 @@ fn a_seal_and_its_commit_are_read_once_a_block_holds_them_not_at_their_receipt()
     theirs.join(&net, &room);
     typed(&mut cx, &room, "sealed once it landed");
     let posted = block(&net, me, &pool, &mut cx, &view);
-    assert!(posted.iter().any(|op| matches!(op, Op::PostMls { .. })), "{posted:?}");
-    assert!(theirs.read(&net, &room).concat().contains("sealed once it landed"));
+    assert!(
+        posted.iter().any(|op| matches!(op, Op::PostMls { .. })),
+        "{posted:?}"
+    );
+    assert!(
+        theirs
+            .read(&net, &room)
+            .concat()
+            .contains("sealed once it landed")
+    );
 }
 
 #[test]
@@ -441,12 +482,17 @@ fn two_first_reads_at_once_keep_one_device_key_that_the_next_run_opens() {
     cx.update(&first, |chat, _, cx| chat.read_device(cx));
     cx.run_until_parked();
     let got = secrets.clone();
-    cx.host().handle::<StoreSecretGet>(move |key| Ok(got.borrow().get(&key).cloned()));
+    cx.host()
+        .handle::<StoreSecretGet>(move |key| Ok(got.borrow().get(&key).cloned()));
     cx.host().answer_held::<StoreSecretGet>();
     cx.run_until_parked();
     cx.update(&first, |chat, _, cx| chat.publish_at_press(cx));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<KeySign>().len(), 1, "the press published this device's entry");
+    assert_eq!(
+        cx.host().requests::<KeySign>().len(),
+        1,
+        "the press published this device's entry"
+    );
 
     let again = opened(&mut cx, &net);
     let publication = cx.update(&again, |chat, _, _| chat.seals.publication);

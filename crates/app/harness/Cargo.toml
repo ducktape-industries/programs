@@ -16,6 +16,12 @@ program = []
 describe = []
 
 [dependencies]
+egress-contract = { path = "../egress/contract" }
+crosspond-contract = { path = "../../system/crosspond/contract" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
+programs-contract = { path = "../../system/programs/contract" }
+valset-contract = { path = "../../system/valset/contract" }
+identity-contract = { path = "../../system/identity/contract" }
 egress = { path = "../egress" }
 # a tool file's `workspace` step: a tool call on a node's workspace placement
 workspace = { package = "halo-extension-workspace-contract", path = "../../halo-extension-workspace/contract" }

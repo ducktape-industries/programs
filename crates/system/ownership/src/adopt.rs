@@ -2,40 +2,10 @@
 //! it kept before the role was seated, each linked to the policy that matches what the access
 //! program enforces for it today. Goes once duckpond has run every program's `AdoptOwners`.
 use ::program::{Error, ExecCtx, Origin, Principal, QueryCtx, Reply, Resource, unexpected_reply};
-use abi::role::access::{Ownership as Listing, Party as Lister, Writers as Today, writers};
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use access_contract::{Ownership as Listing, Writers as Today, writers};
+use borsh::BorshSerialize;
 
-use crate::{Op, Party, Writers};
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Adopted {
-    pub key: Vec<u8>,
-    pub owner: Party,
-    pub kind: Option<String>,
-    pub rule: Rule,
-}
-
-// Who may write the row today, as a policy: anyone (the owner's open policy), its owner alone
-// (their "Only me (as before)"), or the list set at `at` by `by` (one policy per list).
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Rule {
-    Open,
-    OwnerOnly,
-    List {
-        at: String,
-        write: Writers,
-        by: Party,
-    },
-}
-
-impl From<Lister> for Party {
-    fn from(party: Lister) -> Party {
-        match party {
-            Lister::Account(number) => Party::Account(number),
-            Lister::Program(program) => Party::Program(program),
-        }
-    }
-}
+use crate::{Adopted, Op, Party, Rule, Writers};
 
 // A row's owner from the principal a program stored for it; the chain's own rows are the program's.
 pub fn owner_of(principal: &Principal, program: &str) -> Party {
@@ -124,7 +94,7 @@ pub fn adopt(ctx: &ExecCtx, items: Vec<Adopted>) -> Result<(), Error> {
 pub fn again_next_block(ctx: &ExecCtx, op: &impl BorshSerialize) -> Result<(), Error> {
     let env = ctx.env();
     let scheduler = env.role(abi::role::SCHEDULER)?.clone();
-    let next = abi::role::scheduler::Op::Schedule {
+    let next = scheduler_contract::Op::Schedule {
         height: env.height.saturating_add(1),
         target: env.program.clone(),
         payload: abi::encode(op),

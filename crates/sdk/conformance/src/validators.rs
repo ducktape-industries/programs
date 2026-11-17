@@ -1,8 +1,8 @@
 //! The validators role: the consensus set the kernel seats each epoch.
 //! [`run`] checks every rule below.
 
-use abi::role::validators::{Genesis, Member, Query, QueryPolicy, Reply};
 use program::{Error, MockHost, Program};
+use valset_contract::{Genesis, Member, Query, QueryPolicy, Reply};
 
 use crate::{ask, init, same_bytes};
 
@@ -44,7 +44,7 @@ fn founded_with_two_validators<F: Fixture>() -> MockHost {
     let genesis = Genesis {
         validators: vec![member(2), member(1)],
         member_cap: 3,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     };
     init::<F::Program>(&host, &program(), &genesis);
     host

@@ -5,7 +5,7 @@ mod hosted;
 #[cfg(test)]
 mod tests;
 
-use abi::role::egress::http::{Head, Method};
+use abi::role::halo::http::{Head, Method};
 use abi::role::halo::{Event, Placement};
 use halo_queue::{Answer, Row};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};

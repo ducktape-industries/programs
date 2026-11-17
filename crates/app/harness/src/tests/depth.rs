@@ -6,7 +6,7 @@ use super::accounts::{
     says_on, turn_open, turns_open,
 };
 use super::*;
-use ::abi::role::egress::DEFAULT_WAIT;
+use ::egress_contract::DEFAULT_WAIT;
 
 const RELAY: &str = "relay";
 const RESUMER: &str = "resumer";
@@ -57,12 +57,12 @@ impl ::program::Program for Resumer {
 
 fn seated<P: ::program::Program>(world: &mut World, name: &str) {
     world.chain.seat::<P>(name);
-    let register = identity::Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: name.into(),
     };
     world
         .chain
-        .submit(Origin::Root, identity::PROGRAM, &register)
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
 }
 

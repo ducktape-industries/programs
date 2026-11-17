@@ -2,7 +2,7 @@
 //! each room it names once with every message (`j-*` every open room whose id starts `j-`), and its
 //! message waits watch a room (`Op::Watch`) without moving that choice.
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 use store::PageRequest;
 
 use crate::agents::Agent;

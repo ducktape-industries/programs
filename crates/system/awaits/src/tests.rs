@@ -1,5 +1,6 @@
-use abi::role::awaits::{Op, Query, Reply, Ticket, TicketRow};
 use abi::role::reads;
+use awaits_contract::Resolve as _;
+use awaits_contract::{Op, Query, Reply, Ticket, TicketRow};
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::{
     Awaiting, Ctx, Error, ExecCtx, MessageId, MockChain, OpenRead, Origin, Outcome, Program,
@@ -256,7 +257,7 @@ fn a_parked_frame_replies_to_its_sender_in_the_block_it_finishes() {
 }
 
 #[test]
-fn only_the_called_program_resolves_and_only_the_kernel_parks_or_closes() {
+fn only_the_called_program_resolves() {
     let chain = chain();
     chain
         .submit(ada(), "asker", &plan("teller", vec![Tell::Later], false))
@@ -267,19 +268,6 @@ fn only_the_called_program_resolves_and_only_the_kernel_parks_or_closes() {
     };
     let refused = chain.submit(ada(), PROGRAM, &forged).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
-    for op in [
-        Op::Park {
-            frame: 9,
-            program: "asker".into(),
-            calls: Vec::new(),
-        },
-        Op::Close { frame: 0 },
-    ] {
-        assert_eq!(
-            chain.submit(ada(), PROGRAM, &op).unwrap_err().code,
-            code::UNAUTHORIZED
-        );
-    }
     assert!(ticket(&chain, 0).is_some());
     assert_eq!(chain.frames(), 1);
 }
@@ -325,7 +313,7 @@ fn a_rejected_resume_keeps_what_earlier_submissions_wrote() {
 fn migrate_moves_open_tickets_to_renamed_ids_and_the_new_target_resolves_them() {
     let mut chain = chain();
     chain.seat::<Teller>("o/teller");
-    chain.seat::<program::Renamer>("programs");
+    chain.seat::<programs_contract::mock::Renamer>("programs");
     for _ in 0..2 {
         chain
             .submit(ada(), "asker", &plan("teller", vec![Tell::Later], false))

@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 program = []
 
 [dependencies]
+egress-contract = { path = "../../app/egress/contract" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
 egress = { path = "../../app/egress" }
 program = { path = "../../sdk/program" }

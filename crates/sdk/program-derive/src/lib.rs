@@ -95,7 +95,7 @@ fn touched_by(attrs: &[Attribute], own: &Path) -> syn::Result<Tokens> {
         let program = group.program.as_ref().unwrap_or(own);
         let owns = group.tables.iter().map(|table| quote!(#table.owns(key)));
         groups.push(quote! {
-            (program == <#program as ::program::Program>::NAME
+            (program == <#program as ::program::Interface>::NAME
                 && keys.iter().any(|key| #(#owns)||*))
         });
     }
@@ -197,7 +197,7 @@ fn asks(input: &DeriveInput) -> syn::Result<Tokens> {
                 type Program = #program;
                 type Reply = #reply;
                 fn answer(
-                    reply: <#program as ::program::Program>::Reply,
+                    reply: <#program as ::program::Interface>::Reply,
                 ) -> ::core::option::Option<Self::Reply> {
                     #[allow(unreachable_patterns)]
                     match reply {

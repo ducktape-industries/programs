@@ -55,14 +55,14 @@ fn read_file(chain: &MockChain, path: &str) -> Option<String> {
 }
 
 fn script_of(chain: &MockChain, agent: AccountNumber) -> Option<String> {
-    let asked = abi::role::identity::Query::Profile(agent);
-    let Ok(abi::role::identity::Reply::Profile(Some(profile))) =
+    let asked = identity_contract::Query::Profile { number: agent };
+    let Ok(identity_contract::Reply::Profile(Some(profile))) =
         chain.query(identity::PROGRAM, &asked)
     else {
         return None;
     };
     match profile.kind {
-        abi::role::identity::Kind::Program { script, .. } => script.map(|script| script.config),
+        identity_contract::Kind::Program { script, .. } => script.map(|script| script.config),
         _ => None,
     }
 }

@@ -2,9 +2,9 @@
 //! has claimed yet, the requests assigned to each node, the last id, each events request's stream
 //! with the events that came early, the expiry a moving stream rescheduled, apart from its row,
 //! and each open request that streams, under its requester and delivery prefix.
-use abi::role::scheduler::EntryId;
 use borsh::{BorshDeserialize, BorshSerialize};
 use program::Ticket;
+use scheduler_contract::EntryId;
 use store::{Item, Map, Set};
 
 use crate::{End, Queued, Row};

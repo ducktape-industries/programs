@@ -2,9 +2,10 @@
 //! and attribution: what an account here writes there is one packet, what arrives from the peer
 //! is sent nowhere, and the peer's post reaches whoever listens here.
 use ::program::{AccountNumber, Error, MockChain, MockHost, NetworkId, Origin, Roles, code};
-use abi::role::crosspond::{self as role, LinkId, Packet};
-use abi::role::identity::{FOREIGN, Kind, Profile};
 use attribution::{Actor, Attribution, PageRequest as Paged, Reason};
+use crosspond_contract::{self as role, LinkId, Packet};
+use identity_contract::mock::Profiles as _;
+use identity_contract::{FOREIGN, Kind, Profile};
 
 use crate::{
     Block, Mark, MsgRow, Op, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply,

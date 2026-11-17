@@ -436,7 +436,7 @@ The **identity role** answers who an account is. `ctx.require_account(n)`
 asks it (`Profile(n)`) and refuses an account that does not exist: chat's dm
 counterpart, forge's reviewers. Ask a role at the program that fills it,
 `ctx.env().role(abi::role::IDENTITY)?`, never by a name you assume. The profiles
-themselves (`abi::role::identity::{Profile, Kind, Standing}`) are what a
+themselves (`identity_contract::{Profile, Kind, Standing}`) are what a
 view shows beside a name.
 
 The **programs role** says which program ids were renamed.
@@ -755,7 +755,7 @@ awaiting program with `chain.seat_awaiting`.
 The program bound to the egress role is called this way:
 
 ```rust
-use abi::role::egress::{Delivery, Op};
+use egress_contract::{Delivery, Op};
 let egress = ctx.env().role(abi::role::EGRESS)?.clone();
 let asked = Op::Request { request, delivery: Delivery::Whole, wait: None };
 let answer = ctx.call_raw(egress, abi::encode(&asked)).await;

@@ -6,6 +6,7 @@ use ::program::{
 };
 use abi::role::halo::MAX_PAGE;
 use halo_queue::Delivery;
+use scheduler_contract::Schedule as _;
 use serde_json::{Map as Object, Value, json};
 use store::{Item, Map, Set};
 
@@ -75,9 +76,9 @@ fn config(ctx: &QueryCtx) -> Result<Config, Error> {
 }
 
 fn agent(ctx: &QueryCtx, with: AccountNumber) -> Result<(), Error> {
-    use abi::role::identity::{Category, Kind, Query, Reply};
+    use identity_contract::{Category, Kind, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let profile = match ctx.query::<Query, Reply>(&identity, &Query::Profile(with))? {
+    let profile = match ctx.query::<Query, Reply>(&identity, &Query::Profile { number: with })? {
         Reply::Profile(profile) => profile,
         other => return Err(unexpected_reply(&identity, "Profile", &other)),
     };

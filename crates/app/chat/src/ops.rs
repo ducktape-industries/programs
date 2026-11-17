@@ -1,6 +1,7 @@
 //! One function per [`Op`](crate::Op), each named by [`Chat::execute`](crate::Chat)'s
 //! match. Each checks first (`rules`), then writes, so a refused op leaves
 //! the store as it found it.
+use identity_contract::RequireAccount as _;
 use std::collections::BTreeMap;
 
 use ::program::{Error, ExecCtx, already_exists, invalid, unauthorized, wrong_state};

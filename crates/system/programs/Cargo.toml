@@ -17,6 +17,9 @@ program = []
 describe = []
 
 [dependencies]
+scheduler-contract = { path = "../scheduler/contract" }
+programs-contract = { path = "contract" }
+valset-contract = { path = "../valset/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
 ownership = { path = "../ownership" }
@@ -29,6 +32,8 @@ store = { path = "../../sdk/store" }
 
 # The founding suite (`tests/system.rs`) drives the built boot set on the host.
 [dev-dependencies]
+access-contract = { path = "../access/contract" }
+identity-contract = { path = "../identity/contract" }
 design = { path = "../../sdk/design" }
 activity = { path = "../../app/activity" }
 awaits = { path = "../awaits" }

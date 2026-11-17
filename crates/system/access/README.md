@@ -3,7 +3,8 @@
 the program that fills the access role: who may write each key another program names.
 Before every op it executes, the kernel asks the target program what the op needs
 (`Program::access`: a `Need::write(key)` or `Need::delete(key)` per key) and, with any
-need, runs this program's `Op::Check { program, actor, needs }` (the kernel's alone). A
+need, asks this program `access::Ask::Check { program, actor, needs }` (the kernel's alone,
+which reaches `Program::kernel`; it is no `Op` of this program's). A
 program keeps its owners itself and answers a key's owner and default list from what it
 stores (`Program::resource`: `Resource { owner, default }`); this program keeps only the
 lists set on keys (`LISTS`): `Op::Set { program, key, list }`, by the key's owner or the

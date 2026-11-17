@@ -1,25 +1,7 @@
 //! The kernel's entries for this role carry the bytes its own interface carried, so below the
 //! kernel activation the host sends them as this program's `Op` and `Query`.
 use abi::kernel;
-use abi::{Outcome, Receipt, Refusal};
-use scheduler::{Op, Query, Reply};
-
-fn receipt() -> Receipt {
-    let inner = Receipt {
-        program: "inner".to_owned(),
-        outcome: Outcome::Applied {
-            output: b"out".to_vec(),
-        },
-        events: Vec::new(),
-        nested: Vec::new(),
-    };
-    Receipt {
-        program: "mark".to_owned(),
-        outcome: Outcome::Rejected(Refusal::new("unauthorized", "not yours")),
-        events: Vec::new(),
-        nested: vec![inner],
-    }
-}
+use scheduler::{Query, Reply};
 
 #[test]
 fn every_kernel_entry_is_the_bytes_of_scheduler_s_own() {
@@ -34,15 +16,6 @@ fn every_kernel_entry_is_the_bytes_of_scheduler_s_own() {
         limit: Some(3),
     };
     assert_eq!(abi::encode(&due), abi::encode(&query));
-    let ran = kernel::scheduler::Ask::Ran {
-        entry: 9,
-        receipt: receipt(),
-    };
-    let op = Op::Ran {
-        entry: 9,
-        receipt: receipt(),
-    };
-    assert_eq!(abi::encode(&ran), abi::encode(&op));
     assert_eq!(
         abi::encode(&kernel::scheduler::Read::Entry { id: 6 }),
         abi::encode(&Query::Entry { id: 6 })

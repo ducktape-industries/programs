@@ -1,8 +1,9 @@
 //! Every change each room was mirrored, kept as one opens there and never forgotten, and filled in
 //! for those opened before from the commits told (`IndexRooms`, a page a block): `RoomChanges` reads
 //! them.
-use ::program::abi::role::{SCHEDULER, scheduler};
+use ::program::abi::role::SCHEDULER;
 use ::program::{Error, ExecCtx, QueryCtx, Reply as Wanted, abi, invalid};
+use scheduler_contract as scheduler;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{COMMITS, INDEX_DONE, INDEXED, ROOM_CHANGES};

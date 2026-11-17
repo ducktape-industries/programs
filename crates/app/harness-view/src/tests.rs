@@ -377,7 +377,7 @@ fn requested(id: u64, head: model::Head, delivery: model::Delivery, made: u64) -
 // Thread `thread`'s turn, asking for its reply as events.
 fn turn_request(id: u64, thread: u64, made: u64) -> model::Row {
     let head = model::Head {
-        method: abi::role::egress::http::Method::Post,
+        method: abi::role::halo::http::Method::Post,
         target: "/v1/messages".into(),
         headers: Vec::new(),
     };

@@ -10,8 +10,8 @@ pub(crate) use edit::Edit;
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, invalid};
-use abi::role::identity::AccountNumber;
 use files::{Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply};
+use identity_contract::AccountNumber;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use store::PageRequest;

@@ -5,7 +5,7 @@ use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Range, already_exists, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 use store::PageRequest;
 
 use crate::agents::{Agent, agent_named, managed, thread};

@@ -1,8 +1,9 @@
 //! attribution on a `MockChain`: a program reporting its own objects, and each change handed
 //! only to the registered program its recipient's script calls.
 use ::program::{Error, ExecCtx, MockChain, Origin, Program, QueryCtx, Reply as Wanted, code};
-use abi::role::identity::{Category, Kind as Account, Profile, Script, Standing};
 use borsh::{BorshDeserialize, BorshSerialize};
+use identity_contract::mock::Profiles as _;
+use identity_contract::{Category, Kind as Account, Profile, Script, Standing};
 use store::Item;
 
 use crate::*;
@@ -98,6 +99,7 @@ fn chain() -> MockChain {
         chain.register(program, number);
     }
     chain.hold(ADA.to_vec(), 1);
+    identity_contract::mock::answer_identity(&chain);
     chain
 }
 
@@ -394,7 +396,7 @@ fn migrate_moves_a_renamed_programs_objects_their_changes_and_its_registration()
     report(&chain, update("u", 1, vec![owner(USER)], Vec::new())).unwrap();
     chain.seat::<Reporter>("o/reporter");
     chain.register("o/reporter", 905);
-    chain.seat::<::program::Renamer>("programs");
+    chain.seat::<programs_contract::mock::Renamer>("programs");
     let renames: Vec<(ProgramId, ProgramId)> = [(REPORTER, "o/reporter"), (LISTENER, "o/listener")]
         .into_iter()
         .map(|(from, to)| (from.to_owned(), to.to_owned()))

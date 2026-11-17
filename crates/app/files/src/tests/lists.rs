@@ -1,7 +1,9 @@
 //! Files on a `MockChain` beside the access program: who owns a path, the list its owner sets
 //! there, the gate deciding each commit by the nearest list, and a list moving and going with
 //! its path.
-use ::program::{MockChain, Origin, Ownership, Party, Writers};
+use ::program::{MockChain, Origin, Ownership, Party};
+use access_contract::Writers;
+use identity_contract::mock::Profiles as _;
 
 use super::*;
 

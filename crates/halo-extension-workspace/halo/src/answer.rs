@@ -1,7 +1,7 @@
 //! How a call answers, in the wire harness reads from a streamed tool: an http response whole, or
 //! `alive` events and then one `ended` or `refused` event, each `event:` and `data:` lines, ended
 //! by an empty event-stream response; each goes to the chain as this node's op.
-use abi::role::egress::http::Response;
+use abi::role::halo::http::Response;
 use contract::{Answer, End, Event, Op};
 use program::{Ctx, Error};
 use serde_json::{Value, json};

@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item as Cell;
 
 use ::identity;
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 
 use crate::*;
 

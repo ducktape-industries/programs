@@ -1,6 +1,8 @@
 //! Watchers: programs told of every commit files makes, each as a message of its own
 //! (`deliver ++ borsh(SnapshotRow)`) whose refusal never fails the commit.
-use ::program::{Error, ExecCtx, ProgramId, Renames, Reply};
+use ::program::{Error, ExecCtx, ProgramId, Reply};
+use programs_contract::renames::ReadRenames as _;
+use programs_contract::renames::Renames;
 
 use crate::SnapshotRow;
 use crate::state::WATCHERS;

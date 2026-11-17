@@ -1,10 +1,10 @@
 //! One request elected to this node: its body read from its parts, sent to the internet (`http`)
 //! or under its service's base, and answered whole or as its event-stream reply's events.
-use abi::role::egress::http::{Head, Opened, Response};
-use abi::role::egress::{
+use abi::role::halo::http::{Head, Opened, Response};
+use abi::role::halo::{HTTP as FETCH, HTTP_NEXT, HTTP_OPEN};
+use egress_contract::{
     Answer, Delivery, Endpoint, Event, HTTP, Op, Request, RequestRow, StreamEnd,
 };
-use abi::role::halo::{HTTP as FETCH, HTTP_NEXT, HTTP_OPEN};
 use program::{Ctx, Error};
 
 use crate::stream::Splitter;

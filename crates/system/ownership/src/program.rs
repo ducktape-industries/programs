@@ -32,7 +32,6 @@ impl Program for Ownership {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Guard(guard) => rules::guard(ctx, guard),
             Op::Create { name, write } => create(ctx, name, write),
             Op::Edit {
                 policy,

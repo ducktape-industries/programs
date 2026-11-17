@@ -12,9 +12,9 @@ use ::program::{
     wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
-use abi::role::identity::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo_queue::{claimed_owner, owner_of};
+use identity_contract::AccountNumber;
 use store::{Map, Set};
 
 pub use contract::*;

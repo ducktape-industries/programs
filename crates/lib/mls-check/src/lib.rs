@@ -55,13 +55,21 @@ impl fmt::Display for Refusal {
             Refusal::Version(version) => write!(f, "protocol version {version} is not MLS 1.0"),
             Refusal::WireFormat(format) => write!(f, "wire format {format} is not the one asked"),
             Refusal::Sender(sender) => write!(f, "sender type {sender} is not a member"),
-            Refusal::ContentType(content) => write!(f, "content type {content} is not the one asked"),
+            Refusal::ContentType(content) => {
+                write!(f, "content type {content} is not the one asked")
+            }
             Refusal::ProposalByReference => {
-                write!(f, "a commit names a proposal by reference; every proposal goes in by value")
+                write!(
+                    f,
+                    "a commit names a proposal by reference; every proposal goes in by value"
+                )
             }
             Refusal::ProposalOrRef(tag) => write!(f, "ProposalOrRef type {tag} is unknown"),
             Refusal::ProposalType(kind) => {
-                write!(f, "proposal type {kind} is none a commit here carries (add, remove)")
+                write!(
+                    f,
+                    "proposal type {kind} is none a commit here carries (add, remove)"
+                )
             }
             Refusal::CredentialType(kind) => write!(f, "credential type {kind} is not basic"),
             Refusal::LeafSource(source) => write!(f, "leaf node source {source} is unknown"),

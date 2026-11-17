@@ -2,7 +2,7 @@
 //! answered it. Past a service a failed call passed over, it goes to the first service of the
 //! route not passed over that a ready account of model's answers.
 use ::program::{Error, ExecCtx, QueryCtx, Range};
-use abi::role::egress::http;
+use abi::role::halo::http;
 use store::{PageRequest, PageResponse};
 
 use crate::budget::ORGANIZATION;

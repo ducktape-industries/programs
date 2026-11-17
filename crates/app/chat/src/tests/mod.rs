@@ -4,6 +4,7 @@
 //! env it signs.
 use ::program::{Env, Origin, code};
 use ::program::{ExecCtx, MockHost, Program, QueryCtx};
+use identity_contract::mock::HostIdentity as _;
 
 use crate::{Op, PageRequest, PostPolicy, Principal, Query, ReactedBy, Reply, parse_message};
 

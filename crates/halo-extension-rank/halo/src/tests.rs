@@ -1,8 +1,8 @@
 //! rank's placed code without a halo: which rows a head or a load hands it, what jev is asked, how
 //! its scores, refusals and token cap read, how too long an ask is halved, and the ranking.
-use abi::role::egress::http::Response;
-use abi::role::scheduler::EntryId;
+use abi::role::halo::http::Response;
 use contract::{Asked, Item, Ranker, Row};
+use scheduler_contract::EntryId;
 use serde_json::{Map, Value, json};
 
 use crate::jev::{Scoring, Unscored, head, ranked, refused, scored, too_long};

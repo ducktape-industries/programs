@@ -111,10 +111,10 @@ pub(crate) fn author_name(ctx: &QueryCtx, author: &Principal) -> Result<String, 
     let mut profiles = Vec::new();
     if let Some(number) = author.account() {
         let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-        if let abi::role::identity::Reply::Profile(Some(profile)) = ctx
-            .query::<abi::role::identity::Query, abi::role::identity::Reply>(
+        if let identity_contract::Reply::Profile(Some(profile)) = ctx
+            .query::<identity_contract::Query, identity_contract::Reply>(
                 &identity,
-                &abi::role::identity::Query::Profile(number),
+                &identity_contract::Query::Profile { number },
             )?
         {
             profiles.push(profile);

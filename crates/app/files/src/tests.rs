@@ -1,10 +1,11 @@
 //! The program natively over `MockHost`: commits, reads at the head and pruned answers at
 //! older snapshots, chunked files, paging, diffs and pins.
+use identity_contract::mock::HostIdentity as _;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Env, Error, ExecCtx, HashKind, MockHost, Program, QueryCtx, code};
-use abi::role::identity::{Kind, Profile};
+use identity_contract::{Kind, Profile};
 
 use crate::*;
 

@@ -12,9 +12,9 @@ use ::program::{
     unauthorized, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
-use abi::role::identity::{self, AccountNumber};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use halo_queue::claimed_owner;
+use identity_contract::{self as identity, AccountNumber};
 use serde_json::{Value, json};
 use store::{Map, Set};
 
@@ -87,7 +87,8 @@ impl Program for Compute {
     type Query = Query;
     type Reply = Reply;
 
-    const TABLES: &'static [::program::schema::Table] = &[OFFERS.table(), STOPPING.table(), EVICTED.table()];
+    const TABLES: &'static [::program::schema::Table] =
+        &[OFFERS.table(), STOPPING.table(), EVICTED.table()];
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -190,11 +191,13 @@ fn asker(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
     }
     let program = ctx.env().sending_program()?;
     let identity_program = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::OfProgram(program.clone());
+    let asked = identity::Query::OfProgram {
+        program: program.clone(),
+    };
     let answer = ctx.query_raw(identity_program, abi::encode(&asked))?;
     match abi::decode(&answer).map_err(error_from)? {
-        identity::Reply::Account(Some(account)) => Ok(account),
-        identity::Reply::Account(None) => Err(unauthorized(format!(
+        identity::Reply::Number(Some(account)) => Ok(account),
+        identity::Reply::Number(None) => Err(unauthorized(format!(
             "{program} asks a run as no account, and has none of its own"
         ))),
         _ => Err(wrong_state(
@@ -306,7 +309,9 @@ async fn evict(ctx: &Ctx, id: u64, events: u64, peak: u64, tail: String) -> Resu
         return halo_queue::end(ctx, id, events, cut).await;
     }
     let node = abi::hex(&ctx.env().signer()?);
-    let line = format!("run {id} was evicted by node {node} at {peak} resident bytes (memory full) and is queued again");
+    let line = format!(
+        "run {id} was evicted by node {node} at {peak} resident bytes (memory full) and is queued again"
+    );
     let told = json!({
         "line": line,
         "evicted": { "run": id, "node": node, "peak": peak, "why": "memory full", "tail": tail },

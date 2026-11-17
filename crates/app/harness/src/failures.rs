@@ -2,7 +2,7 @@
 //! each unanswered input (`turns::give_up`) and each busy retry from its backoff's ceiling on
 //! counts one; the next answered turn or a close clears them; `FinalErrors`, `AllFinalErrors` read.
 use ::program::{Error, ExecCtx, QueryCtx};
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{FINAL_ERRORS, RETRY_SINCE};

@@ -4,9 +4,9 @@
 //! which enforces the accepted sequence watermark per signing key before any
 //! writes. Proof verification, presence authentication and roots are the host's job.
 
-use abi::role::identity::AccountNumber;
 use abi::session::{Call, Event, Write};
 use borsh::{BorshDeserialize, BorshSerialize};
+use identity_contract::AccountNumber;
 
 use crate::model;
 use model::{Intent, Player};

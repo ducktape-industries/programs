@@ -1,6 +1,7 @@
 //! What each op checks and writes: a wake armed by its account, heard from the scheduler, a pod's
 //! stream, forge's or files' watchers or the programs role, ended once, and told to its account
 //! through attribution as a `Result` on `wake/<id>`; an event ends its key's wakes one frame each.
+use scheduler_contract::Schedule as _;
 use std::collections::BTreeSet;
 
 use ::program::{
@@ -8,8 +9,8 @@ use ::program::{
     Reply as Wanted, code, corrupt, invalid, not_found, unauthorized, unexpected_reply,
     wrong_state,
 };
-use abi::role::programs::Entry;
 use attribution::{Actor, Object, Reason, Relation, Update};
+use programs_contract::Entry;
 
 use crate::state::{
     BY_ACCOUNT, CHANGE_WAKES, CLEAR_BY, CLEAR_COUNT, CLEAR_WAKES, ENTRIES, FILE_COUNT, FILE_WAKES,
@@ -208,9 +209,9 @@ pub(crate) async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
 
 fn pending(ctx: &QueryCtx, entry: u64) -> Result<bool, Error> {
     let role = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    let asked = abi::role::scheduler::Query::Entry { id: entry };
+    let asked = scheduler_contract::Query::Entry { id: entry };
     match ctx.query(role.clone(), &asked)? {
-        abi::role::scheduler::Reply::Entry(found) => {
+        scheduler_contract::Reply::Entry(found) => {
             Ok(found.is_some_and(|found| found.receipt.is_none()))
         }
         other => Err(unexpected_reply(&role, "Entry", &other)),
@@ -852,7 +853,7 @@ fn fan(ctx: &ExecCtx, firing: Firing) -> Result<(), Error> {
 
 fn next_block(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
     let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-    let schedule = abi::role::scheduler::Op::Schedule {
+    let schedule = scheduler_contract::Op::Schedule {
         height: ctx.env().height.saturating_add(1),
         target: PROGRAM.into(),
         payload: abi::encode(op),

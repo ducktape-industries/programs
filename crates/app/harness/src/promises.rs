@@ -1,4 +1,5 @@
 //! Bounded retirement of legacy promise rows and their indexed callbacks, without completing work.
+use scheduler_contract::Schedule as _;
 use std::collections::BTreeSet;
 
 use ::program::{Ctx, Error, Range, code, invalid};

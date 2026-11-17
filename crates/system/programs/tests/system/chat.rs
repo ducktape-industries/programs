@@ -51,9 +51,8 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_their_delta() {
         let (keys, applied) = chat_writes(&mut net, &post).await;
         let channel = || "general".to_owned();
         let row = MESSAGES.key(&(channel(), 1u64));
-        let asked = abi::role::identity::Query::Account(public(ADA));
-        let abi::role::identity::Reply::Account(Some(ada)) =
-            net.ask(identity::PROGRAM, &asked).await
+        let asked = identity_contract::Query::OfKey { key: public(ADA) };
+        let identity_contract::Reply::Number(Some(ada)) = net.ask(identity::PROGRAM, &asked).await
         else {
             panic!("Ada's key holds an account");
         };

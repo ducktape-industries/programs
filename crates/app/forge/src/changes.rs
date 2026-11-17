@@ -1,6 +1,7 @@
 //! The change ops: open, edit, close, review and merge. Acceptance reads
 //! refs and records, and the commit a merge lands or a rebase rewrites.
 
+use identity_contract::RequireAccount as _;
 use std::collections::BTreeSet;
 
 use ::program::Env;
@@ -666,9 +667,9 @@ fn squash_signature_at_block_time(
     ctx: &QueryCtx,
     account: AccountNumber,
 ) -> Result<Signature, Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let profile = match ctx.query::<Query, Reply>(identity, &Query::Profile(account))? {
+    let profile = match ctx.query::<Query, Reply>(identity, &Query::Profile { number: account })? {
         Reply::Profile(profile) => profile,
         other => return Err(unexpected_reply(identity, "Profile", &other)),
     };

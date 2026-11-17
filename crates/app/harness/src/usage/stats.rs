@@ -4,6 +4,7 @@ use super::{COMPLETE, EVENTS, RECORDS, UsageKind, UsageRecord};
 use crate::{PageRequest, Usage};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, QueryCtx, Range};
+use scheduler_contract::Schedule as _;
 use std::collections::BTreeMap;
 use store::{Item, Map};
 

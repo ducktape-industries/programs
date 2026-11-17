@@ -21,13 +21,7 @@ impl Program for Awaits {
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
-            Op::Park {
-                frame,
-                program,
-                calls,
-            } => park(ctx, frame, program, calls),
             Op::Resolve { ticket, answer } => resolve(ctx, ticket, answer),
-            Op::Close { frame } => close(ctx, frame),
             Op::Migrate {
                 height,
                 first,

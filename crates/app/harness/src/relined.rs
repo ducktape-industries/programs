@@ -2,6 +2,7 @@
 //! again on its thread's `sealed/<n>` line, and a closed idle thread lets go of its sealed rows; one
 //! thread a block from harness's own scheduled run, resuming at `relined/next` until none is left.
 use ::program::{Cause, Ctx, Error, HashKind, Range, wrong_state};
+use scheduler_contract::Schedule as _;
 
 use crate::state::{RELINED, SEALED, THREADS};
 use crate::turns::{held_on, let_go};

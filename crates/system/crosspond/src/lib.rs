@@ -1,4 +1,4 @@
-//! The `crosspond` program, bound to the crosspond role (`abi::role::crosspond`): links to other
+//! The `crosspond` program, bound to the crosspond role (`crosspond_contract`): links to other
 //! networks, the packets this network's accounts send over them and the relay that carries them,
 //! and the light client that checks each packet another network delivers before it runs.
 #[cfg(feature = "light")]
@@ -15,86 +15,12 @@ mod rules;
 mod state;
 #[cfg(test)]
 mod tests;
-mod tools;
 
 pub use abi::NetworkId;
-pub use abi::role::crosspond::{
-    Ack, Acked, CertificateKind, Delivery, Door, Header, Holder, Link, LinkId, MAX_PAGE, Op,
-    Opened, Packet, Proven, ProvenAck, ProvenLow, Query, RELAY_FRAME_ROOM, Receipt, Relay, Reply,
-    Settled, StateProof, Status, Welcome, commitment_key, halos_key, low_key, max_packet,
-    opened_key, relays_key, settled_key,
-};
-pub use abi::role::identity::AccountNumber;
+pub use crosspond_contract::*;
+pub use identity_contract::AccountNumber;
 pub use program::Crosspond;
 pub use queries::{Links, Relays};
-
-pub mod ask {
-    use crate::{Crosspond, LinkId, PROGRAM, Query, Reply};
-
-    #[derive(Debug)]
-    pub struct Link {
-        pub link: LinkId,
-    }
-
-    impl From<Link> for Query {
-        fn from(asked: Link) -> Query {
-            Query::Link { link: asked.link }
-        }
-    }
-
-    impl ::program::Ask for Link {
-        type Program = Crosspond;
-        type Reply = Option<crate::Link>;
-        fn answer(reply: Reply) -> Option<Option<crate::Link>> {
-            match reply {
-                Reply::Link(row) => Some(row),
-                _ => None,
-            }
-        }
-    }
-
-    impl ::program::Reads for Link {
-        fn touched_by(&self, program: &str, _: &[Vec<u8>]) -> bool {
-            program == PROGRAM
-        }
-    }
-}
-
-use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-
-pub const PROGRAM: &str = "crosspond";
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Founding {
-    pub epoch_length: Option<u64>,
-    pub links: Vec<Anchor>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Anchor {
-    pub network: NetworkId,
-    pub name: String,
-    pub epoch_length: u64,
-    pub epoch: u64,
-    pub kind: CertificateKind,
-    pub validators: Vec<Vec<u8>>,
-    pub relays: Vec<Relay>,
-    pub ports: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Genesis {
-    pub name: String,
-    pub time: u64,
-    pub epoch_length: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Changed {
-    pub to: LinkId,
-    pub seq: u64,
-    pub status: Status,
-}
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};

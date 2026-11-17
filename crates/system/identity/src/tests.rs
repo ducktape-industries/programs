@@ -89,6 +89,21 @@ fn run(store: &MockHost, env: &Env, op: Op) -> Result<u64, ::program::Error> {
     })
 }
 
+fn kernel(store: &MockHost, ask: abi::kernel::identity::Ask) -> Result<u64, ::program::Error> {
+    Identity::kernel(&store.exec(root()), abi::kernel::Ask::Identity(ask))?;
+    let output = store.take_output();
+    Ok(if output.is_empty() {
+        0
+    } else {
+        abi::decode(&output).unwrap()
+    })
+}
+
+#[track_caller]
+fn kernel_refused(store: &MockHost, ask: abi::kernel::identity::Ask) -> ::program::Error {
+    store.refused(|| kernel(store, ask))
+}
+
 #[track_caller]
 fn refused(store: &MockHost, env: &Env, op: Op) -> ::program::Error {
     store.refused(|| run(store, env, op))
@@ -423,10 +438,9 @@ fn an_agent_creates_an_agent_it_manages() {
 #[test]
 fn a_system_account_creates_an_agent_it_manages() {
     let store = memory();
-    run(
+    kernel(
         &store,
-        &root(),
-        Op::RegisterProgram {
+        abi::kernel::identity::Ask::RegisterProgram {
             program: "forge".into(),
         },
     )
@@ -453,10 +467,9 @@ fn a_system_account_creates_an_agent_it_manages() {
 fn a_suspended_or_revoked_agent_creates_no_agent() {
     let store = memory();
     create(&store, ALICE, "Alice");
-    run(
+    kernel(
         &store,
-        &root(),
-        Op::RegisterProgram {
+        abi::kernel::identity::Ask::RegisterProgram {
             program: "harness".into(),
         },
     )
@@ -515,10 +528,9 @@ fn a_card_is_edited_by_its_user_its_agent_its_manager_or_its_program() {
     create(&store, BOB, "Bob");
     let agent = create_agent(&store, ALICE, "Scout");
     add_agent_key(&store, ALICE, agent, BOT).unwrap();
-    run(
+    kernel(
         &store,
-        &root(),
-        Op::RegisterProgram {
+        abi::kernel::identity::Ask::RegisterProgram {
             program: "forge".into(),
         },
     )
@@ -549,7 +561,7 @@ fn a_card_is_edited_by_its_user_its_agent_its_manager_or_its_program() {
     assert_eq!(owner_of(&store, agent), Some(Party::Account(1)));
     let writers = |number| {
         let ctx = store.query(env(Origin::Root, None, 100));
-        abi::role::access::writers::<::program::Error>(
+        access_contract::writers::<::program::Error>(
             &crate::account_key(number),
             |_| Ok(None),
             |at| Identity::resource(&ctx, at),
@@ -735,10 +747,10 @@ fn a_stranger_changes_no_account_it_neither_is_nor_manages() {
 fn the_system_registers_a_program_which_alone_names_its_account() {
     let store = memory();
     create(&store, ALICE, "Alice");
-    let register = Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: "forge".into(),
     };
-    run(&store, &root(), register).unwrap();
+    kernel(&store, register).unwrap();
     let forge = from_program(&store, "forge");
     assert_eq!(forge.sender, Some(Principal::Account(2)));
     let account = get(&store, 2);
@@ -837,10 +849,9 @@ fn profiles_page_in_number_order_and_say_what_each_is() {
     let store = memory();
     create(&store, ALICE, "Alice");
     create_agent(&store, ALICE, "Scout");
-    run(
+    kernel(
         &store,
-        &root(),
-        Op::RegisterProgram {
+        abi::kernel::identity::Ask::RegisterProgram {
             program: "chat".into(),
         },
     )
@@ -924,10 +935,9 @@ fn hears(store: &MockHost, account: u64, from: u64) -> Result<bool, ::program::E
 }
 
 fn account_of(store: &MockHost, program: &str) -> u64 {
-    run(
+    kernel(
         store,
-        &root(),
-        Op::RegisterProgram {
+        abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         },
     )
@@ -1097,10 +1107,9 @@ fn a_manager_hands_an_agent_to_a_program_that_then_alone_runs_it() {
     let alice = create(&store, ALICE, "Alice");
     create(&store, BOB, "Bob");
     let agent = create_agent(&store, ALICE, "Scout");
-    run(
+    kernel(
         &store,
-        &root(),
-        Op::RegisterProgram {
+        abi::kernel::identity::Ask::RegisterProgram {
             program: "harness".into(),
         },
     )

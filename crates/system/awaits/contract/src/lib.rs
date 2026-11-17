@@ -1,0 +1,84 @@
+//! The awaits program's interface: the tickets parked frames wait on and how they are answered.
+pub mod tools;
+pub use abi::kernel::awaits::{Answer, Call, FrameId, Ticket, TicketRow, cancelled};
+
+use abi::ProgramId;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Query {
+    Ticket {
+        ticket: Ticket,
+    },
+    Owed {
+        target: ProgramId,
+        after: Option<Ticket>,
+        limit: u32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    Ticket(Option<TicketRow>),
+    Tickets(Vec<TicketRow>),
+}
+
+pub const PROGRAM: &str = "awaits";
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    Resolve {
+        ticket: Ticket,
+        answer: Answer,
+    } = 1,
+    Migrate {
+        height: u64,
+        first: Option<Ticket>,
+        last: Option<Ticket>,
+    } = 3,
+}
+
+/// Answering a deferred call: the ticket's answer, sent to the awaits role.
+pub trait Resolve {
+    fn resolve(
+        &self,
+        ticket: Ticket,
+        answer: Result<Vec<u8>, program::Error>,
+    ) -> Result<program::MessageId, program::Error>;
+}
+
+impl Resolve for program::ExecCtx {
+    fn resolve(
+        &self,
+        ticket: Ticket,
+        answer: Result<Vec<u8>, program::Error>,
+    ) -> Result<program::MessageId, program::Error> {
+        let answer = answer.map_err(program::kernel::refusal_from);
+        let awaits = self.env().role(abi::role::AWAITS)?.clone();
+        Ok(self.emit(
+            awaits,
+            &Op::Resolve { ticket, answer },
+            program::Reply::None,
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Op;
+
+    #[test]
+    fn the_kernels_own_asks_decode_as_no_op_of_awaitss() {
+        let park = abi::kernel::awaits::Ask::Park {
+            frame: 1,
+            program: "p".into(),
+            calls: Vec::new(),
+        };
+        let close = abi::kernel::awaits::Ask::Close { frame: 1 };
+        for ask in [park, close] {
+            assert!(abi::decode::<Op>(&abi::encode(&ask)).is_err(), "{ask:?}");
+        }
+    }
+}

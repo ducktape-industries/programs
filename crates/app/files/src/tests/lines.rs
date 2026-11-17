@@ -488,7 +488,7 @@ fn booked(emitted: &[abi::Message]) -> Option<Option<String>> {
         return None;
     };
     assert_eq!(message.target, MockHost::role(abi::role::SCHEDULER));
-    let abi::role::scheduler::Op::Schedule {
+    let scheduler_contract::Op::Schedule {
         height, payload, ..
     } = abi::decode(&message.payload).unwrap()
     else {

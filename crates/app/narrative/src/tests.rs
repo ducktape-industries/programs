@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use ::program::awaiting::{Step, start};
 use ::program::{BlobId, Env, MockHost, Sibling};
-use abi::role::egress::http;
+use abi::role::halo::http;
 use harness::{Body, Frame, Principal, Said, Settled, ThreadRow};
 use memory::harvest::{self, HarvestInput};
 use memory::llm::MockLlm;

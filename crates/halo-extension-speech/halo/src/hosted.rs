@@ -1,6 +1,6 @@
 //! The host calls the speech placement makes: the session created over http, a value sealed to
 //! this node opened, the answer sealed to the app, this placement, and the node's own ops.
-use abi::role::egress::http::{Head, Response};
+use abi::role::halo::http::{Head, Response};
 use abi::role::halo::{HTTP, PLACEMENT, Placement, SECRETS, SUBMIT, SecretAsk};
 use borsh::BorshDeserialize;
 use program::{Ctx, Error, decoded};

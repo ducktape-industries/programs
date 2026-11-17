@@ -1,7 +1,7 @@
 //! The accounts this node answers model calls as: its `accounts` secret, the JSON it took sealed
 //! from the chain, each grant refreshed a minute before it expires or once refused and kept in its
 //! own `grant-<name>` secret; a refresh its token URL refuses says the account lapsed.
-use abi::role::egress::http::{Head, Method};
+use abi::role::halo::http::{Head, Method};
 use contract::{Op, State};
 use model_wire::adapt::Credential;
 use program::{Ctx, Error, invalid};

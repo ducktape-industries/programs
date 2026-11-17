@@ -1,8 +1,10 @@
 //! Watchers: programs told of every ref forge moves, every change it opens, edits, reviews, moves
 //! the head of, closes or merges, every dispatch and every status, each event a message of its
 //! own (`deliver ++ borsh(Watched)`) whose refusal never fails forge's write.
-use ::program::{Error, ExecCtx, ProgramId, Renames, Reply, invalid, not_found};
+use ::program::{Error, ExecCtx, ProgramId, Reply, invalid, not_found};
 use gitcore::{Kind, Objects};
+use programs_contract::renames::ReadRenames as _;
+use programs_contract::renames::Renames;
 
 use crate::contract::{Principal, Revision, Watched};
 use crate::objects::ObjectStore;

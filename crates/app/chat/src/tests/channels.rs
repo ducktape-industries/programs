@@ -1,4 +1,5 @@
 //! Channels: creating, dm rooms, renaming, archiving, membership, meta.
+use identity_contract::mock::HostIdentity as _;
 use std::collections::BTreeMap;
 
 use super::*;

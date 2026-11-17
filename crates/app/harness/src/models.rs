@@ -2,7 +2,7 @@
 //! the first service of the route that answers it, and kept per provider, replacing the list asked
 //! before.
 use ::program::{Ctx, Error, QueryCtx, not_found, wrong_state};
-use abi::role::egress::http;
+use abi::role::halo::http;
 use model_wire::{LISTED, Offered};
 use store::{PageRequest, PageResponse};
 

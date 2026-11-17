@@ -1,0 +1,10 @@
+[package]
+name = "identity-contract"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+store = { path = "../../../sdk/store" }
+program = { path = "../../../sdk/program" }
+abi = { workspace = true }
+borsh = { workspace = true }

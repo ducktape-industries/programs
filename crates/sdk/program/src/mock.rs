@@ -10,7 +10,7 @@ use std::cell::{Ref, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use abi::role::{self, identity::Profile};
+use abi::role;
 use abi::{
     Blob, BlobHeader, BlobId, CryptoOp, CryptoReply, Entry, HashKind, HostOp, HostReply, Message,
     Scheme,
@@ -19,7 +19,7 @@ use sha2::Digest as _;
 
 use crate::{
     AccountNumber, Cause, Env, Error, ExecCtx, FrameId, Order, Origin, Principal, Program,
-    ProgramId, QueryCtx, Range, Roles, Roster, Ticket, code,
+    ProgramId, QueryCtx, Range, Roles, Ticket, code,
 };
 
 /// A program another one queries: the env the host hands the answering
@@ -28,78 +28,6 @@ use crate::{
 pub type Sibling = Box<dyn Fn(Env, &[u8]) -> Result<Vec<u8>, Error>>;
 
 pub type Owners = Box<dyn Fn(Env, &str) -> Result<Vec<u8>, Error>>;
-
-/// The identity role over a fixed roster, for a native test of a program
-/// that names accounts, answered as identity answers any asker: `Account`
-/// and `OfProgram` from the roster's keys and programs ([`Roster`]; refused
-/// `unauthorized` while a program account does not act), `Profile` and
-/// `Profiles` (paged by number) from its profiles.
-pub fn identity_role(roster: &Roster, request: &[u8]) -> Result<Vec<u8>, Error> {
-    identity_role_for(roster, None, request)
-}
-
-pub fn identity_role_for(
-    roster: &Roster,
-    crosspond: Option<&ProgramId>,
-    request: &[u8],
-) -> Result<Vec<u8>, Error> {
-    use abi::role::identity::{Query, Reply};
-    let reply = match abi::decode(request).map_err(crate::kernel::error_from)? {
-        asked @ (Query::Account(_)
-        | Query::OfProgram(_)
-        | Query::OfForeign { .. }
-        | Query::Runs { .. }) => Reply::Account(roster.account_for(&asked, crosspond)?),
-        Query::Profile(number) => Reply::Profile(roster.profiles.get(&number).cloned()),
-        Query::Profiles { after, limit } => {
-            let mut page: Vec<Profile> = roster
-                .profiles
-                .values()
-                .filter(|p| after.is_none_or(|after| p.number > after))
-                .cloned()
-                .collect();
-            let limit = limit.max(1) as usize;
-            let more = page.len() > limit;
-            page.truncate(limit);
-            let next = page.last().filter(|_| more).map(|p| p.number);
-            Reply::Profiles {
-                profiles: page,
-                next,
-            }
-        }
-    };
-    Ok(abi::encode(&reply))
-}
-
-/// The programs role as a native test of a program's `Migrate` reads it: its op sets the renames.
-pub struct Renamer;
-
-const RENAMES: &[u8] = b"renames";
-
-impl Program for Renamer {
-    const NAME: &'static str = "programs";
-    type Op = Vec<(ProgramId, ProgramId)>;
-    type Query = role::programs::Query;
-    type Reply = role::programs::Reply;
-
-    fn execute(ctx: &ExecCtx, renames: Vec<(ProgramId, ProgramId)>) -> Result<(), Error> {
-        ctx.set(RENAMES, abi::encode(&renames));
-        Ok(())
-    }
-
-    fn query(ctx: &QueryCtx, query: role::programs::Query) -> Result<role::programs::Reply, Error> {
-        let role::programs::Query::Renames(_) = query else {
-            return Err(Error::new(
-                code::UNSUPPORTED,
-                format!("the test's programs role answers only Renames, not {query:?}"),
-            ));
-        };
-        let renames = match ctx.get(RENAMES) {
-            Some(bytes) => abi::decode(&bytes).map_err(crate::kernel::error_from)?,
-            None => Vec::new(),
-        };
-        Ok(role::programs::Reply::Renames(renames))
-    }
-}
 
 pub type Verifier = Box<dyn Fn(Scheme, &[u8], &[u8], &[u8], &[u8]) -> bool>;
 
@@ -249,14 +177,6 @@ impl MockHost {
             roles: MockHost::roles(),
             cause: Cause::Direct,
         }
-    }
-
-    pub fn identity(&self, roster: impl Into<Roster>) {
-        let roster = roster.into();
-        let answer: Sibling = Box::new(move |_, request| identity_role(&roster, request));
-        self.borrow_mut()
-            .siblings
-            .insert(MockHost::role(role::IDENTITY), answer);
     }
 
     /// Seats `M`, over `host` (its own state), as the program `program`

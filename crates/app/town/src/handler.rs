@@ -1,5 +1,5 @@
-use abi::role::identity;
 use abi::session::{self, Call, Declared, INPUT_TRACKS, STATE_TRACK};
+use identity_contract as identity;
 use program::{Error, ExecCtx, Principal, code, live};
 
 use crate::{COMMIT_EVERY, ROOM, model, replay, wire};
@@ -11,19 +11,21 @@ pub(crate) fn prepare(ctx: &ExecCtx) -> Result<(), Error> {
     // All fallible reads precede writes. The current role row, not a local
     // prepared flag, decides whether a declaration is already in force.
     let role = ctx.env().role(abi::role::SESSIONS)?.clone();
-    let asked = session::Query::Session(session::Session {
+    let asked = sessions_contract::Query::Session(session::Session {
         program: ctx.env().program.clone(),
         room: ROOM.into(),
     });
-    let current = match ctx.query::<_, session::Reply>(role.clone(), &asked)? {
-        session::Reply::Session(row) => row,
+    let current = match ctx.query::<_, sessions_contract::Reply>(role.clone(), &asked)? {
+        sessions_contract::Reply::Session(row) => row,
         other => return Err(program::unexpected_reply(&role, "Session", &other)),
     };
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::OfProgram(ctx.env().program.clone());
+    let asked = identity::Query::OfProgram {
+        program: ctx.env().program.clone(),
+    };
     let own = match ctx.query::<_, identity::Reply>(identity.clone(), &asked)? {
-        identity::Reply::Account(Some(account)) => account,
-        identity::Reply::Account(None) => {
+        identity::Reply::Number(Some(account)) => account,
+        identity::Reply::Number(None) => {
             return Err(Error::new(code::NOT_FOUND, "Town holds no program account"));
         }
         other => return Err(program::unexpected_reply(&identity, "Account", &other)),
@@ -38,15 +40,16 @@ pub(crate) fn prepare(ctx: &ExecCtx) -> Result<(), Error> {
     };
     let player_grant = ctx.record::<live::Grant>(live::key(ROOM, None))?;
     let leader_grant = ctx.record::<live::Grant>(live::key(ROOM, Some(own)))?;
-    if current.is_some_and(|row| row.declared == declared)
-        && player_grant.as_ref() == Some(&players)
-        && leader_grant == Some(program::session::leading())
-    {
+    let declared_already = current.is_some_and(|row| row.declared == declared);
+    let players_granted = player_grant.as_ref() == Some(&players);
+    let leader_granted = leader_grant == Some(sessions_contract::leading());
+    let unchanged = declared_already && players_granted && leader_granted;
+    if unchanged {
         return Ok(());
     }
     // The SDK owns the leader/program-account grant. Redeclaration retains
     // the sessions role's leader, tip and replay queue; it never resets them.
-    program::session::declare(ctx, ROOM, Some(declared))?;
+    sessions_contract::declare(ctx, ROOM, Some(declared))?;
     live::grant(ctx, ROOM, None, players);
     Ok(())
 }

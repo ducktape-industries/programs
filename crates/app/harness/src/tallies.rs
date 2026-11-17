@@ -1,6 +1,7 @@
 //! What each thread's turns used and how often it was summarized, kept as each turn and summary
 //! is recorded, as a fork copies its frames, and by `AdoptTallies` for a thread from before tallies.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx};
+use scheduler_contract::Schedule as _;
 
 use crate::state::{FRAMES, TALLIES, THREADS};
 use crate::{Op, Tally, Usage};

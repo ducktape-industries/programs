@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use describe::{Description, Field, Value, field};
 
 use crate::{
-    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, is_direct,
-    notice_text, plain_text,
+    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, is_direct, notice_text,
+    plain_text,
 };
 
 fn noticed(

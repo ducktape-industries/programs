@@ -11,6 +11,7 @@ program = []
 describe = []
 
 [dependencies]
+scheduler-contract = { path = "../../system/scheduler/contract" }
 borsh = { workspace = true }
 chat = { path = "../chat" }
 describe = { path = "../../sdk/describe" }
@@ -20,6 +21,7 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }

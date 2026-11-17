@@ -1,0 +1,11 @@
+[package]
+name = "egress-contract"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ownership-contract = { path = "../../../system/ownership/contract" }
+store = { path = "../../../sdk/store" }
+program = { path = "../../../sdk/program" }
+abi = { workspace = true }
+borsh = { workspace = true }

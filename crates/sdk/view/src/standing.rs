@@ -8,7 +8,7 @@ use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 
 use crate::host::{Error, Host, Subscription, malformed, unexpected_reply_variant};
-use crate::methods::{self, Method, Program, Watch};
+use crate::methods::{self, Method, Watch};
 use crate::{Context, Loadable, Reread, Task};
 
 /// One item of a standing question.
@@ -50,7 +50,7 @@ impl std::fmt::Debug for Standing {
 }
 
 fn asked<A: program::Ask>(ask: A) -> Vec<u8> {
-    let query: <A::Program as Program>::Query = ask.into();
+    let query: <A::Program as program::Interface>::Query = ask.into();
     Watch::<A::Program>::encode_request(&query)
 }
 
@@ -61,7 +61,7 @@ fn stands_no_question(refusal: &Error) -> bool {
     )
 }
 
-async fn next_pushed<P: Program, R>(
+async fn next_pushed<P: program::Interface, R>(
     subscription: &mut Subscription,
     answer: fn(P::Reply) -> Option<R>,
     host: &Host,
@@ -209,7 +209,7 @@ impl<V: 'static> Context<'_, V> {
         slot.standing = Some(standing);
     }
 
-    fn stand<P: Program + 'static, R: 'static>(
+    fn stand<P: program::Interface + 'static, R: 'static>(
         &mut self,
         asked: Vec<u8>,
         answer: fn(P::Reply) -> Option<R>,

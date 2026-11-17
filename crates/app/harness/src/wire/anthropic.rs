@@ -2,7 +2,7 @@
 //! message, separators, a close that asks for a streamed reply) so earlier messages are reused
 //! blobs, a reply read back as a turn whole or one server-sent event at a time, an on-demand
 //! compaction's summary, and a model's context window from the models endpoint.
-use abi::role::egress::http::{Head, Method, Response};
+use abi::role::halo::http::{Head, Method, Response};
 use serde_json::{Map, Value, json};
 
 use super::{Answered, Header, Reply, Summarized, Summary};

@@ -6,9 +6,9 @@ pub(crate) mod tests;
 
 use ::program::schema::SECTION;
 use ::program::{BlobId, Ctx, Error, ExecCtx, QueryCtx, code, is_id, section, tools};
-use abi::role::programs as role;
 pub(crate) use borsh_json::Interface;
 use borsh_json::tools::Described;
+use programs_contract as role;
 
 use crate::state::{SECTIONS, SectionRow};
 

@@ -508,7 +508,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         }
         Query::Group { channel_id } => {
             reader.room(ctx, &channel_id)?;
-            (Reply::Group(crate::sealed::group(ctx, &channel_id)?), vec![])
+            (
+                Reply::Group(crate::sealed::group(ctx, &channel_id)?),
+                vec![],
+            )
         }
         Query::Commits {
             channel_id,

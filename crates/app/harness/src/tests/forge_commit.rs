@@ -39,12 +39,12 @@ fn seated(with: &Bounds) -> World {
     world
         .chain
         .seat::<forge_chat::ForgeChat>(forge_chat::PROGRAM);
-    let register = identity::Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: forge_chat::PROGRAM.into(),
     };
     world
         .chain
-        .submit(Origin::Root, identity::PROGRAM, &register)
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     world.chain.init(forge_chat::PROGRAM, &()).unwrap();
     tool_files(&mut world);

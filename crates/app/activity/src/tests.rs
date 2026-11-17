@@ -1,6 +1,8 @@
 // The program natively over `program::MockHost`, told of frames as the kernel tells a hook.
 
-use ::program::{Env, MockHost, Program, Renamer, code, hook};
+use ::program::{Env, MockHost, Program, code, hook};
+
+use programs_contract::mock::Renamer;
 use store::PageRequest;
 
 use crate::{Activity, Frame, Op, PROGRAM, Query, Reply, Used};

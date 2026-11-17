@@ -3,36 +3,28 @@
 
 use ::program::kernel::error_from;
 use ::program::{
-    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, Renames, already_exists,
-    corrupt, invalid, not_found, unauthorized, wrong_state,
+    AccountNumber, Error, ExecCtx, Principal, ProgramId, QueryCtx, Range, already_exists, corrupt,
+    invalid, not_found, unauthorized, wrong_state,
 };
-use abi::role::{self, identity, ownership::Guard};
-use store::{Item, Map, Mentions, PageRequest, PageResponse, Set};
+use abi::role;
+use identity_contract as identity;
+use ownership_contract::Guard;
+use programs_contract::renames::ReadRenames as _;
+use programs_contract::renames::Renames;
+use store::{Item, Map, Mentions, PageRequest, PageResponse};
 
 use crate::{
-    Adopted, Group, GroupId, Linked, ONLY_ME, OPEN_POLICY, Party, Policy, PolicyId, Record, Rows,
-    Rule, Scope, ScopeDefault, Writers,
+    Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, LINKED, Linked, MEMBERS, ONLY_ME,
+    ONLY_ME_POLICIES, OPEN, OPEN_POLICY, OWNED, POLICIES, POLICY_STAMPS, Party, Policy, PolicyId,
+    RECORDS, Record, Rows, Rule, Scope, ScopeDefault, Writers,
 };
 
-pub(crate) const POLICIES: Map<PolicyId, Policy> = Map::new("policy/");
-// each owner's policies, by the owner's borsh
-pub(crate) const OWNED: Set<(Vec<u8>, PolicyId)> = Set::new("owned/");
-pub(crate) const OPEN: Map<Vec<u8>, PolicyId> = Map::new("open/");
-pub(crate) const RECORDS: Map<(ProgramId, Vec<u8>), Record> = Map::new("record/");
-pub(crate) const LINKED: Set<(PolicyId, ProgramId, Vec<u8>)> = Set::new("linked/");
-// (owner's borsh, scope's borsh) → the policy a new item there links to
-pub(crate) const DEFAULTS: Map<(Vec<u8>, Vec<u8>), PolicyId> = Map::new("default/");
 pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
-pub(crate) const ONLY_ME_POLICIES: Map<Vec<u8>, PolicyId> = Map::new("migrated/");
 pub(crate) const CONVERTED: Map<(ProgramId, String), PolicyId> = Map::new("converted/");
 pub(crate) const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
 pub(crate) const MOVED: Map<ProgramId, ProgramId> = Map::new("moved/");
-pub(crate) const GROUPS: Map<GroupId, Group> = Map::new("group/");
-pub(crate) const MEMBERS: Set<(GroupId, AccountNumber)> = Set::new("member/");
 const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
 const EDITS: Item<u64> = Item::new("edits");
-pub(crate) const POLICY_STAMPS: Map<PolicyId, u64> = Map::new("policy-stamp/");
-pub(crate) const GROUP_STAMPS: Map<GroupId, u64> = Map::new("group-stamp/");
 // the policies a program owns or lists, and the defaults scoped to a program
 const POLICY_NAMING: Mentions<PolicyId> = Mentions::new("named-policy/", "named-policy-walk");
 const DEFAULT_NAMING: Mentions<(Vec<u8>, Vec<u8>)> =
@@ -275,9 +267,11 @@ pub(crate) fn account_of(
     program: &ProgramId,
 ) -> Result<Option<AccountNumber>, Error> {
     let identity = ctx.env().role(role::IDENTITY)?.clone();
-    let asked = identity::Query::OfProgram(program.clone());
+    let asked = identity::Query::OfProgram {
+        program: program.clone(),
+    };
     match ctx.query(identity.clone(), &asked)? {
-        identity::Reply::Account(account) => Ok(account),
+        identity::Reply::Number(account) => Ok(account),
         other => Err(::program::unexpected_reply(&identity, "OfProgram", &other)),
     }
 }
@@ -287,7 +281,10 @@ fn exists(ctx: &QueryCtx, party: &Party) -> Result<bool, Error> {
         Party::Program(program) => Ok(account_of(ctx, program)?.is_some()),
         Party::Account(number) => {
             let identity = ctx.env().role(role::IDENTITY)?.clone();
-            match ctx.query(identity.clone(), &identity::Query::Profile(*number))? {
+            match ctx.query(
+                identity.clone(),
+                &identity::Query::Profile { number: *number },
+            )? {
                 identity::Reply::Profile(profile) => Ok(profile.is_some()),
                 other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
             }

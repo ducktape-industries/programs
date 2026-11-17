@@ -1,4 +1,4 @@
-use abi::role::egress::http::{Head, Method, Response};
+use abi::role::halo::http::{Head, Method, Response};
 use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
@@ -247,7 +247,10 @@ fn a_turn_answered_whole_carries_every_folded_event_and_no_keep_alive() {
     };
     let answered = whole.whole(ended);
     let body = String::from_utf8(answered.body).unwrap();
-    assert_eq!(body, "event: delta\ndata: {\"a\":1}\n\nevent: reply\ndata: {\"b\":2}\n\n");
+    assert_eq!(
+        body,
+        "event: delta\ndata: {\"a\":1}\n\nevent: reply\ndata: {\"b\":2}\n\n"
+    );
     assert_eq!(answered.status, 200);
 
     let mut streamed = Replying::new(8, true);

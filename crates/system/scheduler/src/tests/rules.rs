@@ -90,11 +90,13 @@ fn only_the_scheduling_program_cancels_and_only_before_the_run() {
     assert_eq!(due(&chain, 3, None, None).0, [1]);
     let gone = chain.submit(by("planner"), PROGRAM, &cancel(0));
     assert_eq!(gone.unwrap_err().code, code::NOT_FOUND);
-    let ran = Op::Ran {
+    let ran = abi::kernel::scheduler::Ask::Ran {
         entry: 1,
         receipt: receipt(),
     };
-    chain.submit(Origin::Root, PROGRAM, &ran).unwrap();
+    chain
+        .kernel(PROGRAM, abi::kernel::Ask::Scheduler(ran.clone()))
+        .unwrap();
     let late = chain.submit(by("planner"), PROGRAM, &cancel(1));
     assert_eq!(late.unwrap_err().code, code::WRONG_STATE);
 }
@@ -103,22 +105,22 @@ fn only_the_scheduling_program_cancels_and_only_before_the_run() {
 fn only_the_kernel_says_an_entry_ran_and_the_entry_keeps_the_receipt() {
     let chain = chain(true);
     chain.submit(by("planner"), PROGRAM, &schedule(3)).unwrap();
-    let ran = Op::Ran {
+    let ran = abi::kernel::scheduler::Ask::Ran {
         entry: 0,
         receipt: receipt(),
     };
-    let from_planner = chain.submit(by("planner"), PROGRAM, &ran);
-    assert_eq!(from_planner.unwrap_err().code, code::UNAUTHORIZED);
-    chain.submit(Origin::Root, PROGRAM, &ran).unwrap();
+    chain
+        .kernel(PROGRAM, abi::kernel::Ask::Scheduler(ran.clone()))
+        .unwrap();
     assert_eq!(entry(&chain, 0).unwrap().receipt, Some(receipt()));
     assert_eq!(due(&chain, 3, None, None), (Vec::new(), None));
-    let again = chain.submit(Origin::Root, PROGRAM, &ran);
+    let again = chain.kernel(PROGRAM, abi::kernel::Ask::Scheduler(ran.clone()));
     assert_eq!(again.unwrap_err().code, code::WRONG_STATE);
-    let missing = Op::Ran {
+    let missing = abi::kernel::scheduler::Ask::Ran {
         entry: 9,
         receipt: receipt(),
     };
-    let unknown = chain.submit(Origin::Root, PROGRAM, &missing);
+    let unknown = chain.kernel(PROGRAM, abi::kernel::Ask::Scheduler(missing.clone()));
     assert_eq!(unknown.unwrap_err().code, code::NOT_FOUND);
 }
 
@@ -145,11 +147,13 @@ fn a_rename_moves_the_ids_of_entries_not_run_in_its_own_step() {
             .submit(by("planner"), PROGRAM, &schedule(height))
             .unwrap();
     }
-    let ran = Op::Ran {
+    let ran = abi::kernel::scheduler::Ask::Ran {
         entry: 0,
         receipt: receipt(),
     };
-    chain.submit(Origin::Root, PROGRAM, &ran).unwrap();
+    chain
+        .kernel(PROGRAM, abi::kernel::Ask::Scheduler(ran.clone()))
+        .unwrap();
     chain.rename("planner", "o/planner").unwrap();
     let ids = |id| {
         let kept = entry(&chain, id).unwrap();
@@ -169,17 +173,19 @@ fn a_rename_moves_the_ids_of_entries_not_run_in_its_own_step() {
 #[test]
 fn migrate_moves_the_ids_of_entries_not_run_and_leaves_a_run_entry_as_it_ran() {
     let mut chain = chain(true);
-    chain.seat::<program::Renamer>("programs");
+    chain.seat::<programs_contract::mock::Renamer>("programs");
     for height in [3, 3, 4] {
         chain
             .submit(by("planner"), PROGRAM, &schedule(height))
             .unwrap();
     }
-    let ran = Op::Ran {
+    let ran = abi::kernel::scheduler::Ask::Ran {
         entry: 0,
         receipt: receipt(),
     };
-    chain.submit(Origin::Root, PROGRAM, &ran).unwrap();
+    chain
+        .kernel(PROGRAM, abi::kernel::Ask::Scheduler(ran.clone()))
+        .unwrap();
     let renames = vec![
         ("planner".to_owned(), "o/planner".to_owned()),
         ("mark".to_owned(), "o/mark".to_owned()),
@@ -224,42 +230,4 @@ fn migrate_moves_the_ids_of_entries_not_run_and_leaves_a_run_entry_as_it_ran() {
     chain
         .submit(by("o/planner"), PROGRAM, &Op::Cancel { entry: 1 })
         .unwrap();
-}
-
-#[test]
-fn every_op_the_kernel_and_programs_send_meets_the_schedulers_own_at_one_tag() {
-    use abi::role::scheduler as role;
-    let in_the_role = |op: &role::Op| match op {
-        role::Op::Schedule { .. } | role::Op::Cancel { .. } | role::Op::Ran { .. } => {}
-    };
-    let ops = [
-        (
-            role::Op::Schedule {
-                height: 3,
-                target: "mark".into(),
-                payload: b"p".to_vec(),
-            },
-            Op::Schedule {
-                height: 3,
-                target: "mark".into(),
-                payload: b"p".to_vec(),
-            },
-        ),
-        (role::Op::Cancel { entry: 1 }, Op::Cancel { entry: 1 }),
-        (
-            role::Op::Ran {
-                entry: 1,
-                receipt: receipt(),
-            },
-            Op::Ran {
-                entry: 1,
-                receipt: receipt(),
-            },
-        ),
-    ];
-    for (sent, own) in ops {
-        in_the_role(&sent);
-        assert_eq!(abi::decode::<Op>(&abi::encode(&sent)).unwrap(), own);
-        assert_eq!(abi::decode::<role::Op>(&abi::encode(&own)).unwrap(), sent);
-    }
 }

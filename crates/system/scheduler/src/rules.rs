@@ -1,9 +1,9 @@
 //! The rules: a program schedules only as itself and only for a later height, only the program
 //! that scheduled an entry cancels it and only before it runs, and only the kernel says it ran.
 use abi::Receipt;
-use program::{
-    Error, ExecCtx, ProgramId, QueryCtx, Renames, invalid, not_found, unauthorized, wrong_state,
-};
+use program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized, wrong_state};
+use programs_contract::renames::ReadRenames as _;
+use programs_contract::renames::Renames;
 
 use crate::state::{DUE, ENTRIES, NAMING, NEXT};
 use crate::{Entry, EntryId, Reply};

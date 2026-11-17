@@ -11,6 +11,7 @@ program = []
 describe = []
 
 [dependencies]
+valset-contract = { path = "../valset/contract" }
 abi = { workspace = true }
 blob = { workspace = true }
 describe = { path = "../../sdk/describe" }

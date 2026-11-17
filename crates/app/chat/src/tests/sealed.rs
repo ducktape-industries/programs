@@ -2,7 +2,8 @@
 //! identity's device records, and posts held while the group is behind, over openmls devices.
 use std::rc::Rc;
 
-use ::program::{Error, Origin, Roster, Sibling, code, identity_role};
+use ::program::{Error, Origin, Sibling, code};
+use identity_contract::mock::{Roster, identity_role};
 use mls_groups::testing::{
     BasicCredential, Handset, MlsKeyPackage, OpenMlsProvider, Registry, Shared, bytes,
 };
@@ -65,9 +66,8 @@ fn dm() -> (Chat, Shared) {
     let registry: Shared = Rc::default();
     let roster = held_keys();
     let shared = registry.clone();
-    let answer: Sibling = Box::new(move |_, request| {
-        identity_answer(&roster, &shared.borrow(), request)
-    });
+    let answer: Sibling =
+        Box::new(move |_, request| identity_answer(&roster, &shared.borrow(), request));
     let identity = MockHost::role(abi::role::IDENTITY);
     chat.store.borrow_mut().siblings.insert(identity, answer);
     let open = Op::CreateDmChannel {
@@ -176,7 +176,9 @@ fn swept(chat: &Chat) -> (u64, u64) {
 
 fn accounts_of(group: &crate::Group) -> Vec<Option<u64>> {
     let leaves = group.leaves.iter();
-    leaves.map(|leaf| leaf.as_ref().map(|leaf| leaf.account)).collect()
+    leaves
+        .map(|leaf| leaf.as_ref().map(|leaf| leaf.account))
+        .collect()
 }
 
 fn joined(chat: &mut Chat, registry: &Shared) -> (Handset, Handset) {
@@ -186,8 +188,12 @@ fn joined(chat: &mut Chat, registry: &Shared) -> (Handset, Handset) {
     chat.from(&ADA, &ada.key.clone(), seal_group(ROOM)).unwrap();
     ada.found(ROOM);
     let (commit, welcome) = ada.add(&[bos]);
-    chat.from(&ADA, &ada.key.clone(), commit_in(ROOM, commit, Some(welcome)))
-        .unwrap();
+    chat.from(
+        &ADA,
+        &ada.key.clone(),
+        commit_in(ROOM, commit, Some(welcome)),
+    )
+    .unwrap();
     ada.merge();
     bo.join(&welcome_of(chat, ROOM, 0).unwrap());
     (ada, bo)
@@ -210,7 +216,11 @@ fn a_dm_seals_on_a_device_and_its_first_commit_adds_the_other_persons_published_
     ada.found(ROOM);
     let early = ada.say("too early");
     let held = refusal(chat.from(&ADA, &key, post_mls(ROOM, "early", early)));
-    assert_eq!(held, code::WRONG_STATE, "the room waits for the commit that adds bo");
+    assert_eq!(
+        held,
+        code::WRONG_STATE,
+        "the room waits for the commit that adds bo"
+    );
 
     let (commit, welcome) = ada.add(&[bos]);
     chat.from(&ADA, &key, commit_in(ROOM, commit, Some(welcome)))
@@ -223,7 +233,8 @@ fn a_dm_seals_on_a_device_and_its_first_commit_adds_the_other_persons_published_
 
     bo.join(&welcome_of(&chat, ROOM, 0).unwrap());
     let hello = ada.say("hello");
-    chat.from(&ADA, &key, post_mls(ROOM, "hello", hello)).unwrap();
+    chat.from(&ADA, &key, post_mls(ROOM, "hello", hello))
+        .unwrap();
     let seq = seq_of(&chat, "hello");
     let posts = mls_posts(&chat, ROOM, seq - 1);
     assert_eq!((posts[0].epoch, posts[0].author.clone()), (1, ADA));
@@ -280,8 +291,12 @@ fn a_commit_is_taken_at_the_groups_epoch_from_its_committers_device_adding_publi
         refusal(chat.from(&ADA, &key, commit_in(ROOM, b"garbage".to_vec(), None))),
         code::INVALID_INPUT
     );
-    chat.from(&ADA, &key, commit_in(ROOM, commit.clone(), Some(welcome.clone())))
-        .unwrap();
+    chat.from(
+        &ADA,
+        &key,
+        commit_in(ROOM, commit.clone(), Some(welcome.clone())),
+    )
+    .unwrap();
     ada.merge();
     assert_eq!(
         refusal(chat.from(&ADA, &key, commit_in(ROOM, commit, Some(welcome)))),
@@ -312,15 +327,20 @@ fn a_gone_device_holds_the_room_until_a_sweep_marks_it_and_a_commit_removes_its_
     );
     ada.clear();
     let removal = ada.remove(&[1]);
-    chat.from(&ADA, &key, commit_in(ROOM, removal, None)).unwrap();
+    chat.from(&ADA, &key, commit_in(ROOM, removal, None))
+        .unwrap();
     ada.merge();
     let left = group(&chat, ROOM).unwrap();
     assert_eq!((left.epoch, left.behind), (2, false));
     assert_eq!(accounts_of(&left), [Some(1)]);
 
     let after = ada.say("after");
-    chat.from(&ADA, &key, post_mls(ROOM, "m2", after.clone())).unwrap();
-    assert!(bo.hear(&after).is_err(), "a removed device reads nothing after");
+    chat.from(&ADA, &key, post_mls(ROOM, "m2", after.clone()))
+        .unwrap();
+    assert!(
+        bo.hear(&after).is_err(),
+        "a removed device reads nothing after"
+    );
 }
 
 #[test]
@@ -368,7 +388,8 @@ fn a_reader_seated_or_unseated_holds_a_sealed_group_until_a_commit_matches_it() 
     );
     ada.clear();
     let removal = ada.remove(&[1]);
-    chat.from(&ADA, &key, commit_in(TEAM, removal, None)).unwrap();
+    chat.from(&ADA, &key, commit_in(TEAM, removal, None))
+        .unwrap();
     assert!(!group(&chat, TEAM).unwrap().behind);
 }
 
@@ -482,7 +503,10 @@ fn only_a_persons_device_holds_key_packages_and_only_a_leaf_posts() {
         key_packages: vec![bytes(&node.key_package())],
         last_resort: None,
     };
-    assert_eq!(refusal(chat.from(&BO, &node.key, packages)), code::UNAUTHORIZED);
+    assert_eq!(
+        refusal(chat.from(&BO, &node.key, packages)),
+        code::UNAUTHORIZED
+    );
     assert_eq!(usable(&chat, &node.key), None);
 
     let unleaved = handset(&registry, 1, phone(1));
@@ -504,13 +528,21 @@ fn a_device_that_replaces_its_chat_entry_is_removed_and_added_again_in_one_commi
         program: Some("chat".into()),
     });
     let fresh = publish(&mut chat, &bo, &BO);
-    assert_eq!(usable(&chat, &bo.key), Some(bytes(&fresh)), "none under the old key");
+    assert_eq!(
+        usable(&chat, &bo.key),
+        Some(bytes(&fresh)),
+        "none under the old key"
+    );
     chat.ok(&CY, Op::Sweep { limit: 10 });
     assert!(group(&chat, ROOM).unwrap().behind);
 
     let (commit, welcome) = ada.replace(&[1], vec![fresh]);
-    chat.from(&ADA, &ada.key.clone(), commit_in(ROOM, commit, Some(welcome)))
-        .unwrap();
+    chat.from(
+        &ADA,
+        &ada.key.clone(),
+        commit_in(ROOM, commit, Some(welcome)),
+    )
+    .unwrap();
     ada.merge();
     let regrouped = group(&chat, ROOM).unwrap();
     assert_eq!((regrouped.epoch, regrouped.behind), (2, false));
@@ -531,7 +563,10 @@ fn a_device_that_cannot_join_asks_to_rejoin_and_is_removed_and_added_again_in_on
     let asked = Op::Rejoin {
         channel_id: ROOM.into(),
     };
-    assert_eq!(refusal(chat.from(&ADA, &stranger.key, asked.clone())), code::UNAUTHORIZED);
+    assert_eq!(
+        refusal(chat.from(&ADA, &stranger.key, asked.clone())),
+        code::UNAUTHORIZED
+    );
     chat.from(&BO, &bo.key.clone(), asked).unwrap();
     let marked = group(&chat, ROOM).unwrap();
     assert!(marked.behind);
@@ -539,14 +574,22 @@ fn a_device_that_cannot_join_asks_to_rejoin_and_is_removed_and_added_again_in_on
 
     let keeps_the_leaf = ada.update();
     assert_eq!(
-        refusal(chat.from(&ADA, &ada.key.clone(), commit_in(ROOM, keeps_the_leaf, None))),
+        refusal(chat.from(
+            &ADA,
+            &ada.key.clone(),
+            commit_in(ROOM, keeps_the_leaf, None)
+        )),
         code::WRONG_STATE
     );
     ada.clear();
     let again = publish(&mut chat, &bo, &BO);
     let (commit, welcome) = ada.replace(&[1], vec![again]);
-    chat.from(&ADA, &ada.key.clone(), commit_in(ROOM, commit, Some(welcome)))
-        .unwrap();
+    chat.from(
+        &ADA,
+        &ada.key.clone(),
+        commit_in(ROOM, commit, Some(welcome)),
+    )
+    .unwrap();
     ada.merge();
     let regrouped = group(&chat, ROOM).unwrap();
     assert_eq!((regrouped.epoch, regrouped.behind), (2, false));

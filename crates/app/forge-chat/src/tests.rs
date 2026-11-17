@@ -147,6 +147,7 @@ fn world() -> MockChain {
     chain.hold(BO, BO_ACCOUNT);
     chain.register(PROGRAM, MIRROR_ACCOUNT);
     chain.register(forge::PROGRAM, 900);
+    identity_contract::mock::answer_identity(&chain);
     chain.init(PROGRAM, &()).unwrap();
     let rooms = [
         ("j-7", chat::PostPolicy::Open),

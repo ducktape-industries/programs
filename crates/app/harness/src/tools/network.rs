@@ -1,8 +1,8 @@
 //! Tools over the network's people and what they did: accounts as the identity role
 //! profiles them, and an account's recent frames as the node's activity index keeps them.
 use ::program::{AccountNumber, Error, ExecCtx, HashKind, code, invalid};
-use abi::role::egress::{self, http};
-use abi::role::identity::{self as role, Category, Kind, Profile, Standing};
+use egress_contract::{self as egress, http};
+use identity_contract::{self as role, Category, Kind, Profile, Standing};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -106,7 +106,13 @@ impl Tool for Account {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: AccountArgs) -> Result<Run, Error> {
-        match ask(ctx, seat.agent, role::Query::Profile(args.number))? {
+        match ask(
+            ctx,
+            seat.agent,
+            role::Query::Profile {
+                number: args.number,
+            },
+        )? {
             role::Reply::Profile(found) => {
                 Ok(Run::Done(json!({ "account": found.as_ref().map(profile) })))
             }

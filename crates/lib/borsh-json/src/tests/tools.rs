@@ -299,7 +299,7 @@ fn the_index_and_an_unfolded_op_read_the_section_and_the_schema_together() {
 fn an_http_answer_reads_as_its_status_headers_and_body() {
     use crate::discover::http_answer;
     let answer = |body: &[u8]| {
-        let response = abi::role::egress::http::Response {
+        let response = abi::role::halo::http::Response {
             status: 200,
             headers: vec![("content-type".into(), "text/plain".into())],
             body: body.to_vec(),

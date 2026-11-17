@@ -1,6 +1,6 @@
 use ::program::schema::interface;
 use ::program::{BlobId, Cause, MessageId, Outcome, Ownership, Party, Principal, Scheme};
-use abi::role::identity::{Category, Kind, Profile, Script, Standing};
+use identity_contract::{Category, Kind, Profile, Script, Standing};
 use serde_json::json;
 use store::{PageRequest, PageResponse};
 
@@ -309,14 +309,6 @@ fn awaits_round_trips() {
     awaits.op(&awaits::Op::Resolve {
         ticket: 2,
         answer: Err(abi::Refusal::new(abi::reason::INVALID_INPUT, "no")),
-    });
-    awaits.op(&awaits::Op::Park {
-        frame: 1,
-        program: "harness".into(),
-        calls: vec![awaits::Call {
-            ticket: 1,
-            target: "egress".into(),
-        }],
     });
     awaits.query(&awaits::Query::Owed {
         target: "egress".into(),

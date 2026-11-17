@@ -227,7 +227,7 @@ impl Net {
             epoch_length: EPOCH_LENGTH,
             time: TIME,
             member_cap,
-            queries: abi::role::validators::QueryPolicy::Signed,
+            queries: valset_contract::QueryPolicy::Signed,
             namespaces: Vec::new(),
         };
         let (host, applied) = Host::found(context, "net", dir, block_id(0), genesis)

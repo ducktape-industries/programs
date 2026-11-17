@@ -3,8 +3,8 @@ use ::program::{
     Awaiting, Blob, Ctx, Error, HashKind, MockChain, MockHost, Origin, Program, QueryCtx,
     Reply as Wanted, Roles, Scheme, blob_id, code,
 };
-use abi::role::scheduler::{self, Entry};
 use borsh::{BorshDeserialize, BorshSerialize};
+use scheduler_contract::{self as scheduler, Entry};
 use store::Item;
 use valset::{Genesis, Member, Valset};
 
@@ -178,7 +178,7 @@ fn chain_with(roles: Roles) -> MockChain {
     let genesis = Genesis {
         validators: members.to_vec(),
         member_cap: 8,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init("valset", &genesis).unwrap();
     for (key, name) in [(OWNER, "Owner"), (OTHER, "Other")] {
@@ -1056,11 +1056,11 @@ fn sender(chain: &MockChain, id: u64) -> Option<AccountNumber> {
 fn a_request_names_the_account_it_was_sent_as_until_it_closes() {
     let chain = chain();
     serve(&chain, ADA, &[RELAY]).unwrap();
-    let register = identity::Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: ASKER.into(),
     };
     chain
-        .submit(Origin::Root, identity::PROGRAM, &register)
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     let owner = Origin::Signed(OWNER.to_vec());
     let create = identity::Op::CreateAgent {
@@ -1102,7 +1102,7 @@ fn heard_by(chain: &MockChain, program: &str) -> Vec<Event> {
 fn migrate_moves_an_open_requests_requester_and_its_events_reach_the_new_id() {
     let mut chain = chain();
     chain.seat_awaiting::<Asker>("o/asker");
-    chain.seat::<::program::Renamer>("programs");
+    chain.seat::<programs_contract::mock::Renamer>("programs");
     serve(&chain, ADA, &[HTTP]).unwrap();
     for _ in 0..2 {
         stream(&chain, http_request(HTTP, MESSAGES, Vec::new()), None);

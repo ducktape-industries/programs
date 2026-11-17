@@ -1,9 +1,9 @@
 use ::program::{Env, MockHost};
-use abi::role::{identity, validators};
-use abi::session::{
-    Committed, Declared, Event, Input, Log, Op, Row, Sent, Session, Standing, Tick,
-};
+use abi::session::{Committed, Declared, Event, Input, Log, Row, Sent, Session, Standing, Tick};
 use abi::{BlobId, Root, Scheme};
+use identity_contract as identity;
+use sessions_contract::Op;
+use valset_contract as validators;
 
 use crate::{BARRED, COMMITS, PROGRAM, SESSIONS};
 
@@ -20,7 +20,7 @@ fn declaration() -> Declared {
 fn held_by(host: &MockHost, account: Option<u64>) {
     host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::IDENTITY),
-        Box::new(move |_, _| Ok(abi::encode(&identity::Reply::Account(account)))),
+        Box::new(move |_, _| Ok(abi::encode(&identity::Reply::Number(account)))),
     );
 }
 
@@ -49,7 +49,7 @@ fn host() -> MockHost {
     );
     let running = programs::Reply::Program {
         height: 1,
-        entry: Some(abi::role::programs::Entry {
+        entry: Some(programs_contract::Entry {
             program: "town".into(),
             code: CODE,
             params: Vec::new(),

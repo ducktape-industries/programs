@@ -1,5 +1,5 @@
 use abi::prove::Found;
-use abi::role::crosspond::{
+use crosspond_contract::{
     CertificateKind, Header, Link, LinkId, Op, Packet, Proven, Relay, StateProof, max_packet,
 };
 

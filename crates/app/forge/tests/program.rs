@@ -1,7 +1,7 @@
 mod common;
-use abi::role::identity::Standing;
 use common::*;
 use forge::Content;
+use identity_contract::Standing;
 
 fn owner_of(sandbox: &MemorySandbox, repo: &str) -> Principal {
     let asked = Query::Repo { repo: repo.into() };

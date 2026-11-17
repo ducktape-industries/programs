@@ -1,0 +1,411 @@
+//! The crosspond program's interface: packets, their proofs and settlement, links, relays and doors,
+//! the ops and queries, and the room a relay frame keeps for its envelopes.
+pub mod tools;
+pub use abi::carrier::crosspond::{Link, LinkId};
+pub use abi::chain::{
+    BLOCK_ENVELOPE, BORSH_LENGTH, BORSH_TAG, BORSH_U64, FRAME_ENVELOPE, PROGRAM_ID,
+};
+pub use abi::prove::LONGEST_OP_PROOF;
+pub use abi::prove::{CertificateKind, Header, StateProof};
+
+use abi::{AccountNumber, BLOCK_BYTES, NetworkId, Refusal};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use std::collections::BTreeMap;
+
+pub const DELIVER_HEAD: usize =
+    BORSH_TAG + BORSH_U64 + BORSH_U64 + BORSH_TAG + BORSH_TAG + BORSH_LENGTH;
+pub const PROVEN_FIELDS: usize = BORSH_U64 + BORSH_LENGTH;
+pub const DELIVER_FIELDS: usize = DELIVER_HEAD + PROVEN_FIELDS;
+
+pub const RELAY_FRAME_ROOM: usize =
+    BLOCK_ENVELOPE + FRAME_ENVELOPE + PROGRAM_ID + DELIVER_FIELDS + LONGEST_OP_PROOF;
+
+pub fn max_packet(network: &str) -> usize {
+    BLOCK_BYTES.saturating_sub(RELAY_FRAME_ROOM.saturating_add(network.len()))
+}
+
+pub fn commitment_key(link: LinkId, seq: u64) -> Vec<u8> {
+    [b"out/".as_slice(), &link.to_be_bytes(), &seq.to_be_bytes()].concat()
+}
+
+pub fn settled_key(link: LinkId, seq: u64) -> Vec<u8> {
+    [
+        b"settled/".as_slice(),
+        &link.to_be_bytes(),
+        &seq.to_be_bytes(),
+    ]
+    .concat()
+}
+
+pub fn low_key(link: LinkId, n: u64) -> Vec<u8> {
+    [b"low/".as_slice(), &link.to_be_bytes(), &n.to_be_bytes()].concat()
+}
+
+pub fn opened_key(link: LinkId) -> Vec<u8> {
+    [b"opened/".as_slice(), &link.to_be_bytes()].concat()
+}
+
+pub fn relays_key(link: LinkId) -> Vec<u8> {
+    [b"relays/".as_slice(), &link.to_be_bytes()].concat()
+}
+
+pub fn halos_key() -> Vec<u8> {
+    b"halos".to_vec()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Packet {
+    pub source: LinkId,
+    pub destination: LinkId,
+    pub seq: u64,
+    pub from: AccountNumber,
+    pub name: String,
+    pub via: Option<String>,
+    pub port: String,
+    pub op: Vec<u8>,
+    pub sent: u64,
+    pub deadline: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Proven {
+    pub packet: Packet,
+    pub proof: StateProof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Ack {
+    pub seq: u64,
+    pub result: Result<Vec<u8>, Refusal>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Receipt {
+    pub seq: u64,
+    pub result: Option<Result<Vec<u8>, Refusal>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Settled {
+    pub source: LinkId,
+    pub destination: LinkId,
+    pub seq: u64,
+    pub packet: [u8; 32],
+    pub result: Result<Vec<u8>, Refusal>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProvenAck {
+    pub settled: Settled,
+    pub proof: StateProof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Acked {
+    pub height: u64,
+    pub header: Option<Header>,
+    pub acks: Vec<ProvenAck>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProvenLow {
+    pub n: u64,
+    pub proof: StateProof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Status {
+    Pending = 0,
+    Refused { reason: String } = 1,
+    Done(Result<Vec<u8>, Refusal>) = 2,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Delivery {
+    pub to: LinkId,
+    pub seq: u64,
+    pub result: Result<Vec<u8>, Refusal>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Door {
+    pub roles: Vec<String>,
+    pub welcome: Option<Welcome>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Welcome {
+    pub role: String,
+    pub op: Vec<u8>,
+}
+
+/// A halo running a network's crosspond placement, reached at `at`: under `Relays` the
+/// other network's for a link, under `Halos` this network's own.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Relay {
+    pub key: Vec<u8>,
+    pub at: String,
+}
+
+pub const MAX_PAGE: u32 = 64;
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Opened {
+    pub network: NetworkId,
+    pub peer: Option<LinkId>,
+    pub validators: [u8; 32],
+}
+
+/// Who, beside the validators' vote, opens, repins and closes links and sets ports.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Holder {
+    /// The validators' vote alone.
+    Vote = 0,
+    /// One account, beside the vote.
+    Account(AccountNumber) = 1,
+    /// Any of several accounts, beside the vote.
+    Accounts(Vec<AccountNumber>) = 2,
+}
+
+impl Holder {
+    pub fn lists(&self, account: AccountNumber) -> bool {
+        match self {
+            Holder::Vote => false,
+            Holder::Account(held) => *held == account,
+            Holder::Accounts(held) => held.contains(&account),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    Open {
+        network: NetworkId,
+        name: String,
+        epoch_length: u64,
+        epoch: u64,
+        kind: CertificateKind,
+        validators: Vec<Vec<u8>>,
+        peer: Option<LinkId>,
+    } = 0,
+    Repin {
+        link: LinkId,
+        epoch: u64,
+        kind: CertificateKind,
+        validators: Vec<Vec<u8>>,
+    } = 1,
+    Close {
+        link: LinkId,
+    } = 2,
+    Port {
+        role: String,
+        from: Vec<LinkId>,
+    } = 3,
+    Send {
+        to: LinkId,
+        port: String,
+        op: Vec<u8>,
+        deadline: Option<u64>,
+    } = 4,
+    SendFor {
+        to: LinkId,
+        port: String,
+        op: Vec<u8>,
+        deadline: Option<u64>,
+        account: AccountNumber,
+        told: Option<Vec<u8>>,
+    } = 5,
+    Header {
+        link: LinkId,
+        header: Header,
+    } = 7,
+    DeliverProven {
+        link: LinkId,
+        height: u64,
+        header: Option<Header>,
+        low: Option<ProvenLow>,
+        packets: Vec<Proven>,
+    } = 9,
+    Hold {
+        holder: Holder,
+    } = 10,
+    Acked {
+        link: LinkId,
+        acked: Acked,
+    } = 11,
+    Relays {
+        link: LinkId,
+        relays: Vec<Relay>,
+    } = 12,
+    Join {
+        network: NetworkId,
+        name: String,
+        genesis: u64,
+        epoch_length: u64,
+        header: Header,
+        peer: LinkId,
+        opened: StateProof,
+        halos: Vec<Relay>,
+        halos_proof: StateProof,
+    } = 13,
+    Door {
+        door: Option<Door>,
+    } = 14,
+    Confirm {
+        link: LinkId,
+        peer: LinkId,
+        header: Header,
+        opened: StateProof,
+    } = 15,
+    Halos {
+        halos: Vec<Relay>,
+    } = 16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Query {
+    Link {
+        link: LinkId,
+    } = 0,
+    Outbound {
+        to: LinkId,
+        after: u64,
+    } = 1,
+    Receipts {
+        from: LinkId,
+        after: u64,
+    } = 2,
+    Status {
+        to: LinkId,
+        seq: u64,
+    } = 3,
+    Ports = 4,
+    Home = 7,
+    Linked {
+        name: String,
+        after: Option<LinkId>,
+        limit: Option<u32>,
+    } = 8,
+    Holder = 9,
+    Relays {
+        after: Option<LinkId>,
+        limit: Option<u32>,
+    } = 11,
+    Low {
+        to: LinkId,
+    } = 12,
+    Door = 13,
+    To {
+        network: NetworkId,
+        after: Option<LinkId>,
+        limit: Option<u32>,
+    } = 14,
+    Halos = 15,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Reply {
+    Link(Option<Link>) = 0,
+    Outbound(Vec<Packet>) = 1,
+    Receipts(Vec<Receipt>) = 2,
+    Status(Option<Status>) = 3,
+    Ports(BTreeMap<String, Vec<LinkId>>) = 4,
+    Home(NetworkId) = 7,
+    Linked {
+        links: Vec<LinkId>,
+        next: Option<LinkId>,
+    } = 8,
+    Holder(Holder) = 9,
+    Relays {
+        relays: Vec<(LinkId, Vec<Relay>)>,
+        next: Option<LinkId>,
+    } = 11,
+    Low(Option<u64>) = 12,
+    Door(Option<Door>) = 13,
+    Halos(Vec<Relay>) = 15,
+}
+
+pub const PROGRAM: &str = "crosspond";
+
+pub mod ask {
+    use crate::{Contract, LinkId, PROGRAM, Query, Reply};
+
+    #[derive(Debug)]
+    pub struct Link {
+        pub link: LinkId,
+    }
+
+    impl From<Link> for Query {
+        fn from(asked: Link) -> Query {
+            Query::Link { link: asked.link }
+        }
+    }
+
+    impl ::program::Ask for Link {
+        type Program = Contract;
+        type Reply = Option<crate::Link>;
+        fn answer(reply: Reply) -> Option<Option<crate::Link>> {
+            match reply {
+                Reply::Link(row) => Some(row),
+                _ => None,
+            }
+        }
+    }
+
+    impl ::program::Reads for Link {
+        fn touched_by(&self, program: &str, _: &[Vec<u8>]) -> bool {
+            program == PROGRAM
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Founding {
+    pub epoch_length: Option<u64>,
+    pub links: Vec<Anchor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Anchor {
+    pub network: NetworkId,
+    pub name: String,
+    pub epoch_length: u64,
+    pub epoch: u64,
+    pub kind: CertificateKind,
+    pub validators: Vec<Vec<u8>>,
+    pub relays: Vec<Relay>,
+    pub ports: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Genesis {
+    pub name: String,
+    pub time: u64,
+    pub epoch_length: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Changed {
+    pub to: LinkId,
+    pub seq: u64,
+    pub status: Status,
+}
+
+/// The crosspond program as its callers speak to it.
+pub struct Contract;
+
+impl program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Query = Query;
+    type Reply = Reply;
+}

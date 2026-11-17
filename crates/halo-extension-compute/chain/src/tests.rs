@@ -114,11 +114,11 @@ fn world() -> World {
     chain.seat_awaiting::<Caller>(CALLER);
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
-    let register = identity::Op::RegisterProgram {
+    let register = abi::kernel::identity::Ask::RegisterProgram {
         program: CALLER.into(),
     };
     chain
-        .submit(Origin::Root, identity::PROGRAM, &register)
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
     for (node, owned, key) in [(NODE, owner, OWNER_KEY), (RESERVED, other, OTHER_KEY)] {
         let register = halo::Op::Register { owner: owned };
@@ -264,16 +264,10 @@ fn only_the_nodes_owner_offers_its_runs() {
 
 #[test]
 fn a_run_waits_until_a_covering_node_claims_it_whatever_it_holds_and_its_beats_and_end_reach_the_caller()
-{
+ {
     let World { chain, agent } = world();
     offered(&chain, OWNER_KEY, NODE, Some(offer(&["host=a"], false))).unwrap();
-    offered(
-        &chain,
-        OTHER_KEY,
-        RESERVED,
-        Some(offer(&["host=b"], true)),
-    )
-    .unwrap();
+    offered(&chain, OTHER_KEY, RESERVED, Some(offer(&["host=b"], true))).unwrap();
     run(&chain, agent, &[]);
     assert_eq!(claimable(&chain, NODE), [1]);
     let reserved = claimable(&chain, RESERVED);
@@ -428,9 +422,11 @@ fn a_program_that_asks_a_run_as_no_account_runs_it_as_its_own_and_cancels_it_its
         panic!("run 1 is queued")
     };
     let asked: Run = abi::decode(&queued.ask).unwrap();
-    let query = abi::role::identity::Query::OfProgram(CALLER.into());
+    let query = identity_contract::Query::OfProgram {
+        program: CALLER.into(),
+    };
     let reply = chain.query(identity::PROGRAM, &query).unwrap();
-    let abi::role::identity::Reply::Account(Some(own)) = reply else {
+    let identity_contract::Reply::Number(Some(own)) = reply else {
         panic!("the caller has an account of its own")
     };
     assert_eq!(asked.account, own);

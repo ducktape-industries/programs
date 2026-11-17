@@ -385,13 +385,13 @@ fn access_answer(query: access::Query) -> access::Reply {
         }
         access::Query::List { .. } => access::Reply::List(None),
         access::Query::Writers { key, .. } if key == forge::repo_key("project") => {
-            access::Reply::Writers(program::Writers::Listed {
+            access::Reply::Writers(access_contract::Writers::Listed {
                 at: key,
                 owner: Some(Party::Account(1)),
                 list: Ownership::Listed(vec![Party::Account(9)]),
             })
         }
-        access::Query::Writers { .. } => access::Reply::Writers(program::Writers::Anyone),
+        access::Query::Writers { .. } => access::Reply::Writers(access_contract::Writers::Anyone),
         other => panic!("unexpected access query: {other:?}"),
     }
 }

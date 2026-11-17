@@ -97,11 +97,6 @@
               "Op__Cancel"
             ],
             [
-              2,
-              "Ran",
-              "Op__Ran"
-            ],
-            [
               3,
               "Migrate",
               "Op__Migrate"
@@ -162,25 +157,6 @@
               [
                 "last",
                 "Option<(u64, u64)>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Ran",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "entry",
-                "u64"
-              ],
-              [
-                "receipt",
-                "Receipt"
               ]
             ]
           }

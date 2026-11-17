@@ -12,7 +12,7 @@ const ADA: AccountNumber = 7;
 const BEN: AccountNumber = 8;
 const FOUNDER: [u8; 32] = [4; 32];
 
-fn founded(namespaces: Vec<abi::role::programs::Namespace>) -> (MockHost, BlobId) {
+fn founded(namespaces: Vec<programs_contract::Namespace>) -> (MockHost, BlobId) {
     let store = MockHost::default();
     let mut genesis = genesis(
         vec![entry("chat", BlobId::Sha256([1; 32]))],
@@ -125,11 +125,11 @@ fn a_namespace_is_an_owner_without_a_slash() {
 
 #[test]
 fn a_foundings_namespace_is_held_by_its_founders_key_once_the_founder_has_an_account() {
-    let founder = abi::role::programs::Namespace {
+    let founder = programs_contract::Namespace {
         name: "lab".into(),
         holder: Some(FOUNDER.to_vec()),
     };
-    let voted = abi::role::programs::Namespace {
+    let voted = programs_contract::Namespace {
         name: "labs".into(),
         holder: None,
     };

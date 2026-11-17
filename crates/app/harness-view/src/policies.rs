@@ -140,7 +140,7 @@ impl Agents {
             .ready()
             .and_then(|detail| detail.config_writers.as_ref())
             .is_some_and(|writers| match writers {
-                program::Writers::Listed { at, .. } => {
+                access_contract::Writers::Listed { at, .. } => {
                     touched(files::PROGRAM, files::guard_key(at))
                 }
                 _ => false,

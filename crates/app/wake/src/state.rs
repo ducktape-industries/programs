@@ -2,8 +2,8 @@
 //! while it is open (a scheduler entry, a pod's stream, a ref, change or path, a program's code), and
 //! for each ref, change or path the last wake an event of it reached.
 use ::program::{AccountNumber, EntryId};
-use abi::role::programs::Entry;
 use borsh::{BorshDeserialize, BorshSerialize};
+use programs_contract::Entry;
 use store::{Item, Map, Set};
 
 use crate::WakeRow;

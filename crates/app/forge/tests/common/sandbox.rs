@@ -5,7 +5,8 @@
 //! its account ([`PROGRAMS`]) and each agent its standing ([`agent`](MemorySandbox::agent)).
 //! An agent writes through [`Runner`], the program that runs it.
 
-use abi::role::identity::{Category, Kind, Profile, Script, Standing};
+use identity_contract::mock::Profiles as _;
+use identity_contract::{Category, Kind, Profile, Script, Standing};
 use program::{Env, Error, MockChain, Origin, Principal, Program, Reply};
 use program::{ExecCtx, MockHost, QueryCtx};
 
@@ -82,6 +83,7 @@ pub fn program_of(number: u64) -> Option<&'static str> {
 impl Default for MemorySandbox {
     fn default() -> Self {
         let mut chain = MockChain::default();
+        identity_contract::mock::answer_identity(&chain);
         let forge = chain.seat::<forge::Forge>("forge");
         let watcher = chain.seat::<Watcher>(WATCHER);
         let access = chain.seat::<access::Access>("access");
@@ -189,7 +191,7 @@ impl MemorySandbox {
 
     /// Who `key` signs as: the account it holds, if any.
     pub fn principal(&self, key: &[u8]) -> Option<Principal> {
-        let account = self.chain.roster().keys.get(key).copied();
+        let account = self.chain.book().keys.get(key).copied();
         account.map(Principal::Account)
     }
 

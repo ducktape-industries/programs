@@ -9,7 +9,6 @@ use ::program::{
 };
 use ::state::{Commitment, Slot};
 use abi::role;
-use abi::role::egress::Answer;
 use abi::{ProgramRoot, Root};
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_codec::Encode as _;
@@ -23,6 +22,7 @@ use commonware_runtime::{Runner as _, Supervisor as _, deterministic};
 use commonware_storage::merkle::Location;
 use commonware_utils::NZU64;
 use commonware_utils::ordered::Set;
+use egress_contract::Answer;
 use node::{Block, Settled as Sealed};
 use store::Item;
 use valset::{Genesis, Member, Valset};
@@ -197,15 +197,15 @@ pub(super) fn chain_with(roles: Roles) -> MockChain {
     let genesis = Genesis {
         validators: members.to_vec(),
         member_cap: 8,
-        queries: abi::role::validators::QueryPolicy::Signed,
+        queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init(VALIDATORS, &genesis).unwrap();
     for (program, number) in [(PROGRAM, CROSSPOND_ACCOUNT), (BOARD, BOARD_ACCOUNT)] {
-        let register = ::identity::Op::RegisterProgram {
+        let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         };
         chain
-            .submit(Origin::Root, ::identity::PROGRAM, &register)
+            .kernel(::identity::PROGRAM, abi::kernel::Ask::Identity(register))
             .unwrap();
         let asked = ::identity::Query::OfProgram {
             program: program.into(),

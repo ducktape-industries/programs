@@ -3,8 +3,12 @@
 
 use ::program::{
     Error, ExecCtx, MockChain, MockHost, Need, Origin, Ownership, Party, Program, ProgramId,
-    QueryCtx, Renamer, Reply as Wait, Resource, Roles, Writers, code,
+    QueryCtx, Reply as Wait, Resource, Roles, code,
 };
+
+use programs_contract::mock::Renamer;
+
+use access_contract::Writers;
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::{Access, Listed, Op, PROGRAM, PageRequest, Query, Reply};
@@ -150,6 +154,7 @@ fn chain() -> MockChain {
 
 fn chain_with(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
+    identity_contract::mock::answer_identity(&chain);
     chain.seat::<Access>(PROGRAM);
     chain.seat::<Notes>("notes");
     chain.register(PROGRAM, 900);
@@ -329,20 +334,6 @@ fn the_owner_above_a_key_deletes_it_and_a_delete_drops_every_list_below() {
         panic!("lists");
     };
     assert_eq!(page.items, Vec::<Listed>::new());
-}
-
-#[test]
-fn only_the_kernel_runs_a_check() {
-    let chain = chain();
-    let check = Op::Check {
-        program: "notes".into(),
-        actor: vec![Party::Account(ADA)],
-        needs: vec![Need::write("docs")],
-    };
-    assert_eq!(
-        refused(chain.submit(signed(ADA), PROGRAM, &check)),
-        code::UNAUTHORIZED
-    );
 }
 
 #[test]

@@ -695,7 +695,10 @@ fn a_device_not_listed_yet_signs_its_browser_entry_at_a_press_and_publishes_it()
                     next: None,
                 }))
             }
-            _ => Err(view::host::Error::new("unexpected", "only the devices are asked")),
+            _ => Err(view::host::Error::new(
+                "unexpected",
+                "only the devices are asked",
+            )),
         });
     let browser = cx.open::<Browser>();
     cx.run_until_parked();
@@ -716,11 +719,17 @@ fn a_device_not_listed_yet_signs_its_browser_entry_at_a_press_and_publishes_it()
     cx.run_until_parked();
     let public = seal::device_public(&[7; 32]);
     let signed = cx.host().requests::<view::methods::KeySign>();
-    assert_eq!(signed.len(), 1, "the press signs this device's browser entry once");
+    assert_eq!(
+        signed.len(),
+        1,
+        "the press signs this device's browser entry once"
+    );
     assert_eq!(signed[0].purpose, identity::DEVICE_ENTRY_PURPOSE);
     let message = identity::device_entry_message(b"testnet", 18, &[2; 32], &public, &[0; 32]);
     assert_eq!(signed[0].message, message);
-    let published = cx.host().requests::<view::methods::Submit<identity::Identity>>();
+    let published = cx
+        .host()
+        .requests::<view::methods::Submit<identity::Identity>>();
     assert_eq!(
         published,
         [identity::Op::PublishDeviceEntry {
@@ -773,22 +782,30 @@ fn the_folder_is_judged_once_a_block_holds_its_guard_not_at_its_receipt() {
                 snapshot: None,
                 entry: None,
             }),
-            _ => Err(view::host::Error::new("unexpected", "a files read sync makes no")),
+            _ => Err(view::host::Error::new(
+                "unexpected",
+                "a files read sync makes no",
+            )),
         });
     let policy = held.clone();
     cx.host()
         .handle::<view::methods::Query<ownership::Ownership>>(move |query| match query {
-            ownership::Query::Effective { .. } => Ok(ownership::Reply::Policy(policy.get().then(
-                || ownership::Policy {
-                    id: 29,
-                    owner: ownership::Party::Account(18),
-                    name: "Only me".into(),
-                    write: ownership::Writers::Owner,
-                    retired: false,
-                    switched_to: None,
-                },
-            ))),
-            _ => Err(view::host::Error::new("unexpected", "an ownership read sync makes no")),
+            ownership::Query::Effective { .. } => {
+                Ok(ownership::Reply::Policy(policy.get().then(|| {
+                    ownership::Policy {
+                        id: 29,
+                        owner: ownership::Party::Account(18),
+                        name: "Only me".into(),
+                        write: ownership::Writers::Owner,
+                        retired: false,
+                        switched_to: None,
+                    }
+                })))
+            }
+            _ => Err(view::host::Error::new(
+                "unexpected",
+                "an ownership read sync makes no",
+            )),
         });
     cx.host()
         .handle::<view::methods::Query<identity::Identity>>(|query| match query {
@@ -806,7 +823,10 @@ fn the_folder_is_judged_once_a_block_holds_its_guard_not_at_its_receipt() {
                     next: None,
                 }))
             }
-            _ => Err(view::host::Error::new("unexpected", "an identity read sync makes no")),
+            _ => Err(view::host::Error::new(
+                "unexpected",
+                "an identity read sync makes no",
+            )),
         });
     let browser = cx.open::<Browser>();
     cx.run_until_parked();
@@ -866,7 +886,10 @@ fn a_press_whose_entry_no_block_took_by_its_until_lets_the_next_press_sign_again
                     next: None,
                 }))
             }
-            _ => Err(view::host::Error::new("unexpected", "only the devices are asked")),
+            _ => Err(view::host::Error::new(
+                "unexpected",
+                "only the devices are asked",
+            )),
         });
     let browser = cx.open::<Browser>();
     cx.run_until_parked();
@@ -895,7 +918,11 @@ fn a_press_whose_entry_no_block_took_by_its_until_lets_the_next_press_sign_again
     cx.simulate_click("sync-join");
     cx.run_until_parked();
     let signed = cx.host().requests::<view::methods::KeySign>();
-    assert_eq!(signed.len(), 1, "a press waits while the chain is at its until");
+    assert_eq!(
+        signed.len(),
+        1,
+        "a press waits while the chain is at its until"
+    );
     heads.send(head(11));
     cx.run_until_parked();
     assert!(cx.has_text(sync::JOIN), "{:?}", cx.texts());

@@ -839,7 +839,7 @@ pub(crate) fn delivered() -> Op {
     Op::Delivered {
         channel_id: room(),
         message_id: "hello-1".into(),
-        delivery: ::abi::role::crosspond::Delivery {
+        delivery: ::crosspond_contract::Delivery {
             to: 1,
             seq: 1,
             result: Ok(Vec::new()),

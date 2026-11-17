@@ -1,6 +1,5 @@
 //! A working value of each ownership op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
-use abi::role::ownership::{Guard, Write};
 
 use crate::{Adopted, Op, PageRequest, Party, Query, Rows, Rule, Scope, Writers};
 
@@ -18,20 +17,6 @@ fn key() -> Vec<u8> {
 
 fn me() -> Party {
     Party::Account(21)
-}
-
-pub(crate) fn guard() -> Op {
-    Op::Guard(Guard {
-        program: files(),
-        origin: abi::Origin::System,
-        sender: Some(abi::Principal::Account(21)),
-        writes: vec![Write {
-            key: key(),
-            claimed: Some("file".into()),
-            existed: false,
-            kept: true,
-        }],
-    })
 }
 
 pub(crate) fn create() -> Op {
@@ -168,10 +153,6 @@ pub(crate) fn admits() -> Query {
     }
 }
 
-pub(crate) fn revision() -> Query {
-    Query::Revision { policy: POLICY }
-}
-
 pub(crate) fn record() -> Query {
     Query::Record {
         program: files(),
@@ -221,4 +202,8 @@ pub(crate) fn only_me() -> Query {
 
 pub(crate) fn index() -> Op {
     Op::Index { limit: 500 }
+}
+
+pub(crate) fn revision() -> Query {
+    Query::Revision { policy: POLICY }
 }

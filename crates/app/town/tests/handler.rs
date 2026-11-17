@@ -1,4 +1,5 @@
 use abi::session::{Call, Event, Input, Sent};
+use identity_contract::mock::HostIdentity as _;
 use program::{Env, MockHost, Principal, Program, code};
 use town::{
     Facing, Intent, Player, Position, Town, Vector, decode_player, encode_intent, model::*,
@@ -256,7 +257,7 @@ fn prepare_env() -> Env {
 }
 
 fn prepare_hosts() -> (MockHost, MockHost) {
-    use abi::role::identity::{Kind, Profile};
+    use identity_contract::{Kind, Profile};
     let town = MockHost::default();
     let sessions = MockHost::default();
     town.identity(vec![Profile {
@@ -277,10 +278,10 @@ fn deliver_declaration(town: &MockHost, sessions: &MockHost) {
     assert_eq!(messages.len(), 1);
     let message = &messages[0];
     assert_eq!(message.target, sessions::PROGRAM);
-    let op: abi::session::Op = abi::decode(&message.payload).unwrap();
+    let op: sessions_contract::Op = abi::decode(&message.payload).unwrap();
     assert_eq!(
         op,
-        abi::session::Op::Declare {
+        sessions_contract::Op::Declare {
             room: town::ROOM.into(),
             declared: Some(abi::session::Declared {
                 tick_micros: 1000,
@@ -295,12 +296,14 @@ fn deliver_declaration(town: &MockHost, sessions: &MockHost) {
 }
 
 fn session_row(sessions: &MockHost) -> abi::session::Row {
-    let query = abi::session::Query::Session(abi::session::Session {
+    let query = sessions_contract::Query::Session(abi::session::Session {
         program: town::PROGRAM.into(),
         room: town::ROOM.into(),
     });
-    match sessions::Sessions::query(&sessions.query(MockHost::env(sessions::PROGRAM)), query).unwrap() {
-        abi::session::Reply::Session(Some(row)) => row,
+    match sessions::Sessions::query(&sessions.query(MockHost::env(sessions::PROGRAM)), query)
+        .unwrap()
+    {
+        sessions_contract::Reply::Session(Some(row)) => row,
         other => panic!("expected Town session, got {other:?}"),
     }
 }
@@ -400,7 +403,7 @@ fn prepare_missing_identity_or_program_account_makes_no_write() {
             .code,
         code::UNSUPPORTED
     );
-    town.identity(Vec::<abi::role::identity::Profile>::new());
+    town.identity(Vec::<identity_contract::Profile>::new());
     assert_eq!(prepare(&town).unwrap_err().code, code::NOT_FOUND);
     assert!(town.borrow().state.is_empty());
     assert!(town.take_emissions().is_empty());
@@ -411,7 +414,7 @@ fn unexpected_role_or_identity_replies_fail_closed() {
     let (town, _sessions) = prepare_hosts();
     town.borrow_mut().siblings.insert(
         sessions::PROGRAM.into(),
-        Box::new(|_, _| Ok(abi::encode(&abi::session::Reply::Commits(Vec::new())))),
+        Box::new(|_, _| Ok(abi::encode(&sessions_contract::Reply::Commits(Vec::new())))),
     );
     assert_eq!(prepare(&town).unwrap_err().code, code::UNEXPECTED_REPLY);
     assert!(town.borrow().state.is_empty());
@@ -419,7 +422,7 @@ fn unexpected_role_or_identity_replies_fail_closed() {
     let (town, _sessions) = prepare_hosts();
     town.borrow_mut().siblings.insert(
         "identity".into(),
-        Box::new(|_, _| Ok(abi::encode(&abi::role::identity::Reply::Profile(None)))),
+        Box::new(|_, _| Ok(abi::encode(&identity_contract::Reply::Profile(None)))),
     );
     assert_eq!(prepare(&town).unwrap_err().code, code::UNEXPECTED_REPLY);
     assert!(town.borrow().state.is_empty());

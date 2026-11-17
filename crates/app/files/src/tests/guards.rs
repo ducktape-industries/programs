@@ -2,6 +2,7 @@
 //! guard's policy deciding each write beneath it, a guarded folder moving and going with its
 //! records, and the one-time adoption of today's lists and chat attachments.
 use ::program::{MockChain, Origin, Ownership, code};
+use identity_contract::mock::Profiles as _;
 
 use super::*;
 use crate::state::{GUARDED, PINS};

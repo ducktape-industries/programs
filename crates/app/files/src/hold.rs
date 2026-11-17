@@ -14,7 +14,7 @@ pub(crate) fn hold_head(ctx: &ExecCtx, after: Option<String>) -> Result<(), Erro
     let held = hold_next(ctx, after)?;
     if let Some(path) = &held {
         let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
-        let next = abi::role::scheduler::Op::Schedule {
+        let next = scheduler_contract::Op::Schedule {
             height: ctx.env().height.saturating_add(1),
             target: PROGRAM.into(),
             payload: abi::encode(&Op::HoldHead {

@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
+use access_contract::Writers;
 use harness::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
     Partial, ProviderModel, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow,
@@ -13,7 +14,6 @@ use harness::{
 };
 use identity::{Ownership, PageRequest};
 use policy_view::link;
-use program::Writers;
 use view::prelude::*;
 
 use crate::stats::Failing;

@@ -5,7 +5,8 @@ use ::program::{
     Ctx, Error, ExecCtx, Principal, QueryCtx, corrupt, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
+use scheduler_contract::Schedule as _;
 use store::{PageRequest, PageResponse};
 
 use crate::agents::{configured, harnessed_agent, thread};

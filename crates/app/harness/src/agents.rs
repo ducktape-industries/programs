@@ -5,8 +5,8 @@ use ::program::{
     BlobId, Ctx, Error, ExecCtx, Principal, QueryCtx, code, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
-use abi::role::identity::{AccountNumber, Category, Kind, Profile, Standing};
 use attribution::{Actor, Change, Kind as Changed, Reason, Source};
+use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 
 use crate::config::Pin;
 use crate::conversations::{binding, conversation, current, route};
@@ -26,9 +26,9 @@ pub(crate) struct Agent {
 }
 
 pub(crate) fn profile(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Profile>, Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    match ctx.query::<Query, Reply>(identity, &Query::Profile(number))? {
+    match ctx.query::<Query, Reply>(identity, &Query::Profile { number })? {
         Reply::Profile(profile) => Ok(profile),
         other => Err(unexpected_reply(identity, "Profile", &other)),
     }

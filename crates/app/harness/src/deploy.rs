@@ -2,7 +2,7 @@
 //! running under their name, unless an explicit rollback names an ancestor of it; unstamped live
 //! code takes any stamped candidate, and a repository this network's forge doesn't hold is the vote's.
 use ::program::{Error, QueryCtx, code, section, source, unexpected_reply};
-use abi::role::validators::{Motion, Op as Validators};
+use valset_contract::{Motion, Op as Validators};
 
 pub(crate) fn validate(
     ctx: &QueryCtx,

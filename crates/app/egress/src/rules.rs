@@ -3,9 +3,11 @@
 //! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Renames, Resource, code,
-    invalid, not_found, unauthorized, wrong_state,
+    BlobId, Cause, Ctx, Error, ExecCtx, Need, Ownership, Party, QueryCtx, Resource, code, invalid,
+    not_found, unauthorized, wrong_state,
 };
+use programs_contract::renames::ReadRenames as _;
+use programs_contract::renames::Renames;
 use store::{Listing, PageRequest, PageResponse};
 
 use crate::state::{
@@ -410,8 +412,8 @@ fn check_base(service: &str, base: &str) -> Result<(), Error> {
             "http is asked with whole urls: its endpoint names no base",
         ));
     }
-    let head = abi::role::egress::http::Head {
-        method: abi::role::egress::http::Method::Get,
+    let head = abi::role::halo::http::Head {
+        method: abi::role::halo::http::Method::Get,
         target: base.to_owned(),
         headers: Vec::new(),
     };

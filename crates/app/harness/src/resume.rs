@@ -5,8 +5,9 @@ use ::program::{
     BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, ProgramId, QueryCtx, all, code,
 };
 use ::program::{Range, unexpected_reply, wrong_state};
-use abi::role::egress::{self, DEFAULT_WAIT, http};
-use abi::role::identity::AccountNumber;
+use egress_contract::{self as egress, DEFAULT_WAIT, http};
+use identity_contract::AccountNumber;
+use scheduler_contract::Schedule as _;
 
 use crate::agents::{configured, harnessed_agent, running, thread};
 use crate::bookings::note;
@@ -728,7 +729,7 @@ fn held_by_model(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
 }
 
 fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Error> {
-    use abi::role::validators::{Query, Reply};
+    use valset_contract::{Query, Reply};
     let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let members = match ctx.query::<Query, Reply>(&validators, &Query::Members)? {
         Reply::Members(members) => members,
@@ -740,11 +741,10 @@ fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Er
         loop {
             let asked = egress::Query::Assigned {
                 key: member.key.clone(),
-                after,
-                limit: None,
+                page: egress::PageRequest { after, limit: None },
             };
             let (rows, next) = match ctx.query(&program, &asked)? {
-                egress::Reply::Assigned { rows, next, .. } => (rows, next),
+                egress::Reply::Assigned(page) => (page.items, page.next),
                 other => return Err(unexpected_reply(&program, "Assigned", &other)),
             };
             let held = rows.iter().any(|row| deliveries.contains(&row.delivery));
@@ -1156,12 +1156,14 @@ async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Resu
 }
 
 pub(crate) fn own_account(ctx: &QueryCtx) -> Result<Principal, Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = Query::OfProgram(ctx.env().program.clone());
+    let asked = Query::OfProgram {
+        program: ctx.env().program.clone(),
+    };
     match ctx.query::<Query, Reply>(identity, &asked)? {
-        Reply::Account(Some(number)) => Ok(Principal::Account(number)),
-        Reply::Account(None) => Ok(Principal::Root),
+        Reply::Number(Some(number)) => Ok(Principal::Account(number)),
+        Reply::Number(None) => Ok(Principal::Root),
         other => Err(unexpected_reply(identity, "OfProgram", &other)),
     }
 }

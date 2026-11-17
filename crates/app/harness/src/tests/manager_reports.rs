@@ -9,8 +9,10 @@ fn reject(chain: &MockChain) {
 }
 
 fn harness_dm(world: &World) -> String {
-    let asked = abi::role::identity::Query::OfProgram(PROGRAM.into());
-    let abi::role::identity::Reply::Account(Some(account)) =
+    let asked = identity_contract::Query::OfProgram {
+        program: PROGRAM.into(),
+    };
+    let identity_contract::Reply::Number(Some(account)) =
         world.chain.query(identity::PROGRAM, &asked).unwrap()
     else {
         panic!()

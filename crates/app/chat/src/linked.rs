@@ -7,8 +7,8 @@ use ::program::{
     Error, ExecCtx, Need, ProgramId, QueryCtx, Reply as Answer, invalid, not_found, unauthorized,
     unexpected_reply, wrong_state,
 };
-use abi::role::crosspond as role;
-use abi::role::identity::{FOREIGN, Kind};
+use crosspond_contract as role;
+use identity_contract::{FOREIGN, Kind};
 
 use crate::state::{CHANNELS, DELIVERIES, MESSAGE_IDS, PEERS, channel, message};
 use crate::{
@@ -150,10 +150,10 @@ pub(crate) fn issued(
     link: LinkId,
     account: AccountNumber,
 ) -> Result<Option<AccountNumber>, Error> {
-    use abi::role::identity::{Query, Reply};
+    use identity_contract::{Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
     match ctx.query::<Query, Reply>(&identity, &Query::OfForeign { link, account })? {
-        Reply::Account(number) => Ok(number),
+        Reply::Number(number) => Ok(number),
         other => Err(unexpected_reply(&identity, "OfForeign", &other)),
     }
 }

@@ -1,9 +1,9 @@
 //! What two networks' relays say on a `crosspond/relay` stream: each ask and its answer, framed
 //! as a big-endian u32 length and the borsh bytes, at most a block's bytes.
-use abi::role::crosspond::{Header, Link, LinkId, Op, StateProof};
 use abi::role::halo::StreamId;
 use abi::{BLOCK_BYTES, NetworkId, Refusal};
 use borsh::{BorshDeserialize, BorshSerialize};
+use crosspond_contract::{Header, Link, LinkId, Op, StateProof};
 use program::{Ctx, Error};
 
 use crate::hosted;

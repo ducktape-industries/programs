@@ -12,8 +12,8 @@ mod tests;
 pub use program::Narrative;
 
 use ::program::BlobId;
-use abi::role::identity::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "narrative";

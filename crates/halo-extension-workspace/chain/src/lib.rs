@@ -7,8 +7,8 @@ mod tests;
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, unauthorized, wrong_state};
-use abi::role::identity::{self, AccountNumber, Category, Kind, Standing};
 use halo_queue::owner_of;
+use identity_contract::{self as identity, AccountNumber, Category, Kind, Standing};
 use store::Map;
 
 pub use contract::*;
@@ -101,7 +101,7 @@ fn admitted(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
     let owner = owner_of(ctx, node)?;
     let named = allowed(ctx, node)?.contains(&agent);
     let identity_program = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::Profile(agent);
+    let asked = identity::Query::Profile { number: agent };
     let answer = ctx.query_raw(identity_program, abi::encode(&asked))?;
     let kind = match abi::decode(&answer).map_err(error_from)? {
         identity::Reply::Profile(profile) => profile.map(|profile| profile.kind),

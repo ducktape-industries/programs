@@ -1,5 +1,5 @@
 //! The network's context as words for a conversation: whole, or what changed since it was told.
-use abi::role::identity::AccountNumber;
+use identity_contract::AccountNumber;
 
 use super::{ContextPiece as Piece, ContextTold as Told};
 

@@ -3,8 +3,10 @@ use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
-use abi::role::identity::{Kind, Profile, Query, Reply, Standing};
-use abi::role::{self, awaits, ownership, reads, scheduler};
+use abi::carrier::crosspond::LinkId;
+use abi::kernel::identity::{Read as Asked, Reply as Answered};
+use abi::kernel::{self as asks, awaits, ownership, scheduler};
+use abi::role::{self, reads};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::awaiting::{self, Answer, Awaiting, Step, Suspended};
@@ -29,6 +31,8 @@ struct Seat {
     host: MockHost,
     init: Entry<ExecCtx>,
     execute: Execute,
+    kernel: Rc<dyn Fn(ExecCtx, asks::Ask) -> Result<(), Error>>,
+    kernel_read: Rc<dyn Fn(QueryCtx, asks::Read) -> Result<Vec<u8>, Error>>,
     query: Entry<QueryCtx>,
     access: Entry<QueryCtx>,
     resource: Lookup,
@@ -38,6 +42,7 @@ struct Seat {
 enum Call<'a> {
     Init(&'a [u8]),
     Execute(&'a [u8]),
+    Kernel(asks::Ask),
     Resume { ticket: Ticket, answer: Answer },
 }
 
@@ -115,60 +120,61 @@ pub struct OpenRead {
     pub answered: Option<reads::Read>,
 }
 
-/// Who holds what, for a chain with no identity program seated: each key
-/// the account it holds, and each account's profile (a program's account is
-/// the profile whose kind names the program). The identity role over it
-/// ([`identity_role`]) answers programs and the chain alike, as identity
-/// answers any asker.
+/// What an account acts as, as the kernel asks identity: a user's, a system
+/// account of a program, a program account with the program that runs it and
+/// whether it acts, or a linked network's account.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Acts {
+    User,
+    System(ProgramId),
+    Program {
+        calls: Option<ProgramId>,
+        active: bool,
+    },
+    Foreign {
+        link: LinkId,
+        account: AccountNumber,
+    },
+}
+
+/// Who holds what, for a chain with no identity program seated: each key the
+/// account it holds, and what each account acts as. The chain answers the
+/// kernel's identity reads from it; [`IdentityAnswers`] answers the identity
+/// program's own queries over it.
 ///
 /// ```ignore
 /// let chain = MockChain::default();
-/// chain.hold(b"ada-key", 1); // a user, unless a profile says otherwise
+/// chain.hold(b"ada-key", 1); // a user
 /// chain.register("forge", 900);
-/// assert_eq!(chain.roster().keys[b"ada-key".as_slice()], 1);
+/// assert_eq!(chain.book().keys[b"ada-key".as_slice()], 1);
 /// ```
 #[derive(Default)]
-pub struct Roster {
+pub struct Book {
     pub keys: BTreeMap<Vec<u8>, AccountNumber>,
-    pub profiles: BTreeMap<AccountNumber, Profile>,
+    pub accounts: BTreeMap<AccountNumber, Acts>,
 }
 
-impl Roster {
-    pub(crate) fn account_for(
+impl Book {
+    pub fn account_for(
         &self,
-        asked: &Query,
+        asked: &Asked,
         crosspond: Option<&ProgramId>,
     ) -> Result<Option<AccountNumber>, Error> {
         let number = match asked {
-            Query::Account(key) => self.keys.get(key).copied(),
-            Query::OfProgram(program) => self
-                .profiles
-                .values()
-                .find(|profile| profile.kind == Kind::System(program.clone()))
-                .map(|profile| profile.number),
-            Query::OfForeign { link, account } => self
-                .profiles
-                .values()
-                .find(|profile| {
-                    profile.kind
-                        == Kind::Foreign {
-                            link: *link,
-                            account: *account,
-                        }
-                })
-                .map(|profile| profile.number),
-            Query::Runs { program, account } => {
-                let runs = self
-                    .profiles
-                    .get(account)
-                    .is_some_and(|profile| match &profile.kind {
-                        Kind::Program {
-                            script: Some(script),
-                            ..
-                        } => &script.calls == program,
-                        Kind::Foreign { .. } => crosspond == Some(program),
-                        Kind::User | Kind::System(_) | Kind::Program { .. } => false,
-                    });
+            Asked::Account(key) => self.keys.get(key).copied(),
+            Asked::OfProgram(program) => self
+                .accounts
+                .iter()
+                .find(|(_, acts)| matches!(acts, Acts::System(named) if named == program))
+                .map(|(number, _)| *number),
+            Asked::Runs { program, account } => {
+                let runs = match self.accounts.get(account) {
+                    Some(Acts::Program {
+                        calls: Some(calls), ..
+                    }) => calls == program,
+                    Some(Acts::Foreign { .. }) => crosspond == Some(program),
+                    Some(Acts::User | Acts::System(_) | Acts::Program { .. }) | None => false,
+                };
                 if !runs {
                     return Err(unauthorized(format!(
                         "{program} does not run account {account}"
@@ -176,19 +182,65 @@ impl Roster {
                 }
                 Some(*account)
             }
-            Query::Profile(_) | Query::Profiles { .. } => {
-                unreachable!("only who acts is asked here")
-            }
         };
-        if let Some(number) = number
-            && let Some(profile) = self.profiles.get(&number)
-            && let Kind::Program { standing, .. } = profile.kind
-            && standing != Standing::Active
-        {
+        self.acting(number)
+    }
+
+    pub fn foreign_for(
+        &self,
+        link: LinkId,
+        account: AccountNumber,
+    ) -> Result<Option<AccountNumber>, Error> {
+        let foreign = Acts::Foreign { link, account };
+        let number = self
+            .accounts
+            .iter()
+            .find(|(_, acts)| **acts == foreign)
+            .map(|(number, _)| *number);
+        self.acting(number)
+    }
+
+    fn acting(&self, number: Option<AccountNumber>) -> Result<Option<AccountNumber>, Error> {
+        let Some(number) = number else {
+            return Ok(None);
+        };
+        if let Some(Acts::Program { active: false, .. }) = self.accounts.get(&number) {
             return Err(unauthorized(format!("account {number} is suspended")));
         }
-        Ok(number)
+        Ok(Some(number))
     }
+}
+
+/// The identity program's own queries a program asks the chain while no
+/// identity program is seated, answered over the chain's [`Book`]
+/// (`identity_contract::mock` answers them).
+pub trait IdentityAnswers: std::any::Any {
+    fn answer(
+        &self,
+        book: &Book,
+        crosspond: Option<&ProgramId>,
+        request: &[u8],
+    ) -> Result<Vec<u8>, Error>;
+}
+
+fn identity_answer(
+    book: &Book,
+    answers: Option<&dyn IdentityAnswers>,
+    crosspond: Option<&ProgramId>,
+    request: &[u8],
+) -> Result<Vec<u8>, Error> {
+    if let Some(answers) = answers {
+        return answers.answer(book, crosspond, request);
+    }
+    let asked: Asked = abi::decode(request).map_err(|_| {
+        Error::new(
+            code::UNSUPPORTED,
+            "the chain answers identity's kernel reads alone: identity_contract::mock answers the rest",
+        )
+    })?;
+    Ok(abi::encode(&Answered::Account(
+        book.account_for(&asked, crosspond)?,
+    )))
 }
 
 fn recorded_along(records: &BTreeMap<Vec<u8>, Vec<u8>>, program: &str, key: &[u8]) -> bool {
@@ -211,19 +263,6 @@ fn recorded_along(records: &BTreeMap<Vec<u8>, Vec<u8>>, program: &str, key: &[u8
     }
 }
 
-/// Profiles alone: a roster that holds no key. Its `Account` answers
-/// `None` for every key, as for a key on no account, so a test whose code
-/// wrongly asks `Account` here passes silently: put the keys a test reads
-/// in [`Roster::keys`].
-impl From<Vec<Profile>> for Roster {
-    fn from(profiles: Vec<Profile>) -> Roster {
-        Roster {
-            keys: BTreeMap::new(),
-            profiles: profiles.into_iter().map(|p| (p.number, p)).collect(),
-        }
-    }
-}
-
 /// Several programs over one clock, run as the kernel runs them. The chain
 /// is founded with the roles genesis binds ([`founded`](MockChain::founded);
 /// [`MockHost::roles`] by default) and is at a height and time
@@ -232,7 +271,7 @@ impl From<Vec<Profile>> for Roster {
 /// ([`host`](MockChain::host)); a signed submission is one frame
 /// ([`submit`](MockChain::submit)). Who a key or a program acts as: the
 /// program seated at the identity role's binding, asked as the kernel
-/// asks it, or, when none is, the [`Roster`].
+/// asks it, or, when none is, the chain's [`Book`].
 ///
 /// ```ignore
 /// let mut chain = MockChain::default();
@@ -248,7 +287,8 @@ impl From<Vec<Profile>> for Roster {
 pub struct MockChain {
     roles: Roles,
     seats: BTreeMap<ProgramId, Seat>,
-    roster: Rc<RefCell<Roster>>,
+    book: Rc<RefCell<Book>>,
+    answers: Rc<RefCell<Option<Rc<dyn IdentityAnswers>>>>,
     next_message: Cell<u64>,
     next_ticket: Cell<Ticket>,
     next_frame: Cell<FrameId>,
@@ -278,7 +318,8 @@ impl MockChain {
         MockChain {
             roles,
             seats: BTreeMap::new(),
-            roster: Rc::default(),
+            book: Rc::default(),
+            answers: Rc::default(),
             next_message: Cell::new(0),
             next_ticket: Cell::new(0),
             next_frame: Cell::new(0),
@@ -443,18 +484,27 @@ impl MockChain {
             host: host.clone(),
             init: Rc::new(|ctx, params| M::init(&ctx, params)),
             execute,
+            kernel: Rc::new(|ctx, ask| M::kernel(&ctx, ask)),
+            kernel_read: Rc::new(|ctx, read| M::kernel_read(&ctx, read)),
             query: Rc::new(|ctx, request| crate::query::<M>(&ctx, request)),
             access: Rc::new(|ctx, payload| crate::access::<M>(&ctx, payload)),
             resource: Rc::new(|ctx, key| crate::resource::<M>(&ctx, key)),
             renamed: Rc::new(|ctx, from, to| M::renamed(&ctx, from, to)),
         };
-        let roster = self.roster.clone();
+        let book = self.book.clone();
+        let answers = self.answers.clone();
         let crosspond = self.roles.get(role::CROSSPOND).cloned();
         if let Some(identity) = self.roles.get(role::IDENTITY) {
             host.borrow_mut().siblings.insert(
                 identity.clone(),
                 Box::new(move |_, request| {
-                    crate::mock::identity_role_for(&roster.borrow(), crosspond.as_ref(), request)
+                    let answers = answers.borrow().clone();
+                    identity_answer(
+                        &book.borrow(),
+                        answers.as_deref(),
+                        crosspond.as_ref(),
+                        request,
+                    )
                 }),
             );
         }
@@ -489,33 +539,26 @@ impl MockChain {
             .ok_or_else(|| Error::new(code::UNKNOWN_PROGRAM, program))
     }
 
-    /// The roster, to read or edit ([`hold`](MockChain::hold) and
-    /// [`profile`](MockChain::profile) are the usual edits).
-    pub fn roster(&self) -> Ref<'_, Roster> {
-        self.roster.borrow()
+    pub fn book(&self) -> Ref<'_, Book> {
+        self.book.borrow()
     }
 
-    fn roster_mut(&self) -> RefMut<'_, Roster> {
-        self.roster.borrow_mut()
+    pub fn book_mut(&self) -> RefMut<'_, Book> {
+        self.book.borrow_mut()
     }
 
-    /// Seats `key` in `account`, as identity would; an account no profile
-    /// names yet is a user's. The roster answers only while no program is
-    /// seated at the identity role: then identity's own ops seat keys.
     pub fn hold(&self, key: impl Into<Vec<u8>>, account: AccountNumber) {
-        let mut roster = self.roster_mut();
-        roster.keys.insert(key.into(), account);
-        roster.profiles.entry(account).or_insert_with(|| Profile {
-            number: account,
-            name: format!("account {account}"),
-            kind: Kind::User,
-        });
+        let mut book = self.book_mut();
+        book.keys.insert(key.into(), account);
+        book.accounts.entry(account).or_insert(Acts::User);
     }
 
-    /// Adds or replaces an account's profile: a system account, a program
-    /// account and its standing (the roster's, like [`hold`](MockChain::hold)).
-    pub fn profile(&self, profile: Profile) {
-        self.roster_mut().profiles.insert(profile.number, profile);
+    pub fn answer_identity_with(&self, answers: Rc<dyn IdentityAnswers>) {
+        *self.answers.borrow_mut() = Some(answers);
+    }
+
+    pub fn identity_answers(&self) -> Option<Rc<dyn IdentityAnswers>> {
+        self.answers.borrow().clone()
     }
 
     /// Moves the chain to `height` and `time`: the block every later
@@ -537,12 +580,13 @@ impl MockChain {
         let (height, _) = self.clock.get();
         let mut after = None;
         loop {
-            let due = scheduler::Query::Due {
+            let due = asks::Read::Scheduler(scheduler::Read::Due {
                 height,
                 after,
                 limit: None,
-            };
-            let Ok(scheduler::Reply::Due { entries, next }) = self.query(&scheduler, &due) else {
+            });
+            let Ok(scheduler::Reply::Due { entries, next }) = self.read_kernel(&scheduler, due)
+            else {
                 return;
             };
             for listed in entries {
@@ -556,8 +600,8 @@ impl MockChain {
     }
 
     fn run_listed(&self, scheduler: &ProgramId, id: EntryId) {
-        let asked = scheduler::Query::Entry { id };
-        let Ok(scheduler::Reply::Entry(Some(entry))) = self.query(scheduler, &asked) else {
+        let asked = asks::Read::Scheduler(scheduler::Read::Entry { id });
+        let Ok(scheduler::Reply::Entry(Some(entry))) = self.read_kernel(scheduler, asked) else {
             return;
         };
         let ran_already = entry.receipt.is_some();
@@ -574,13 +618,13 @@ impl MockChain {
             events: Vec::new(),
             nested: Vec::new(),
         };
-        let ran = abi::encode(&scheduler::Op::Ran { entry: id, receipt });
+        let ran = asks::Ask::Scheduler(scheduler::Ask::Ran { entry: id, receipt });
         let env = self.env(scheduler.clone());
-        let _ = self.run_frame(env, Call::Execute(&ran), Waiter::Nobody, 0);
+        let _ = self.run_frame(env, Call::Kernel(ran), Waiter::Nobody, 0);
     }
 
     fn run_entry(&self, entry: &scheduler::Entry) -> Result<Vec<u8>, Error> {
-        let sender = self.account(Query::OfProgram(entry.scheduler.clone()))?;
+        let sender = self.account(Asked::OfProgram(entry.scheduler.clone()))?;
         let env = Env {
             origin: Origin::Program(entry.scheduler.clone()),
             sender,
@@ -626,15 +670,10 @@ impl MockChain {
         Ok(())
     }
 
-    /// Gives `program` the account `number`, as identity does when the
-    /// kernel admits a program: what its messages act as (the roster's,
-    /// like [`hold`](MockChain::hold)).
     pub fn register(&self, program: &str, number: AccountNumber) {
-        self.profile(Profile {
-            number,
-            name: program.into(),
-            kind: Kind::System(program.into()),
-        });
+        self.book_mut()
+            .accounts
+            .insert(number, Acts::System(program.into()));
     }
 
     /// Runs `op` (`program`'s own `Op`, borsh) as one frame, as the kernel
@@ -698,8 +737,8 @@ impl MockChain {
         payload: impl AsRef<[u8]>,
     ) -> Result<Vec<u8>, Error> {
         let sender = match &origin {
-            Origin::Signed(key) => self.account(Query::Account(key.clone()))?,
-            Origin::Program(program) => self.account(Query::OfProgram(program.clone()))?,
+            Origin::Signed(key) => self.account(Asked::Account(key.clone()))?,
+            Origin::Program(program) => self.account(Asked::OfProgram(program.clone()))?,
             Origin::Root => Some(Principal::Root),
         };
         let env = Env {
@@ -709,6 +748,16 @@ impl MockChain {
         };
         let call = Call::Execute(payload.as_ref());
         self.run_frame(env, call, Waiter::Nobody, 0).outcome
+    }
+
+    pub fn kernel(&self, program: impl Into<ProgramId>, ask: asks::Ask) -> Result<Vec<u8>, Error> {
+        let env = Env {
+            origin: Origin::Root,
+            sender: Some(Principal::Root),
+            ..self.env(program)
+        };
+        self.run_frame(env, Call::Kernel(ask), Waiter::Nobody, 0)
+            .outcome
     }
 
     /// `program`'s answer to `request`, asked by the chain itself (origin
@@ -743,19 +792,31 @@ impl MockChain {
         Ok(seat.host.take_response())
     }
 
-    fn account(&self, asked: Query) -> Result<Option<Principal>, Error> {
+    fn read_kernel<R: BorshDeserialize>(
+        &self,
+        program: &ProgramId,
+        read: asks::Read,
+    ) -> Result<R, Error> {
+        let answered = self.read_kernel_raw(program, read)?;
+        abi::decode(&answered).map_err(crate::kernel::error_from)
+    }
+
+    fn read_kernel_raw(&self, program: &ProgramId, read: asks::Read) -> Result<Vec<u8>, Error> {
+        self.share_blobs();
+        let env = Env {
+            sender: None,
+            ..self.env(program.clone())
+        };
+        let seat = self.seated(program)?;
+        (seat.kernel_read)(seat.host.query(env), read)
+    }
+
+    fn account(&self, asked: Asked) -> Result<Option<Principal>, Error> {
         let identity = self.role(role::IDENTITY)?;
         let account = if self.seats.contains_key(&identity) {
-            let env = Env {
-                sender: None,
-                ..self.env(identity.clone())
-            };
-            let answered = self.query_raw(&env, &abi::encode(&asked))?;
+            let answered = self.read_kernel_raw(&identity, asks::Read::Identity(asked.clone()))?;
             match abi::decode(&answered) {
-                Ok(Reply::Account(account)) => account,
-                Ok(other) => {
-                    return Err(unexpected_reply(&identity, &format!("{asked:?}"), &other));
-                }
+                Ok(Answered::Account(account)) => account,
                 Err(fault) => {
                     return Err(unexpected_reply(
                         &identity,
@@ -765,14 +826,15 @@ impl MockChain {
                 }
             }
         } else {
-            (self.roster()).account_for(&asked, self.roles.get(role::CROSSPOND))?
+            self.book()
+                .account_for(&asked, self.roles.get(role::CROSSPOND))?
         };
         Ok(account.map(Principal::Account))
     }
 
     fn own_sender(&self, program: &ProgramId, asked: bool) -> Sender {
         match asked {
-            true => self.account(Query::OfProgram(program.clone())),
+            true => self.account(Asked::OfProgram(program.clone())),
             false => Ok(None),
         }
     }
@@ -785,7 +847,7 @@ impl MockChain {
     }
 
     fn run_by(&self, program: &ProgramId, account: AccountNumber) -> Sender {
-        let asked = Query::Runs {
+        let asked = Asked::Runs {
             program: program.clone(),
             account,
         };
@@ -832,11 +894,11 @@ impl MockChain {
         if needs.is_empty() {
             return Ok(());
         }
-        let check = abi::role::access::Op::Check {
+        let check = asks::Ask::Access(asks::access::Ask::Check {
             program: env.program.clone(),
             actor: env.actor(),
             needs,
-        };
+        });
         let seat = self.seated(&checker)?;
         let check_env = Env {
             program: checker.clone(),
@@ -845,7 +907,7 @@ impl MockChain {
             cause: Cause::Direct,
             ..env.clone()
         };
-        let step = (seat.execute)(seat.host.exec(check_env), &abi::encode(&check));
+        let step = Step::Done((seat.kernel)(seat.host.exec(check_env), check));
         let sent = !seat.host.take_emissions().is_empty();
         match (step, sent) {
             (Step::Done(Err(refusal)), _) => Err(refusal),
@@ -876,6 +938,7 @@ impl MockChain {
             }
             (_, Call::Init(params)) => Step::Done((seat.init)(host.exec(env.clone()), params)),
             (_, Call::Execute(payload)) => (seat.execute)(host.exec(env.clone()), payload),
+            (_, Call::Kernel(ask)) => Step::Done((seat.kernel)(host.exec(env.clone()), ask)),
             (None, Call::Resume { .. }) => {
                 Step::Done(Err(Error::new(code::PROTOCOL, "nothing is parked")))
             }
@@ -945,12 +1008,12 @@ impl MockChain {
         if writes.is_empty() {
             return Ok(());
         }
-        let guard = ownership::Op::Guard(ownership::Guard {
+        let guard = asks::Ask::Ownership(ownership::Ask::Guard(ownership::Guard {
             program: env.program.clone(),
             origin: env.origin.clone().into(),
             sender: env.sender.clone().map(Into::into),
             writes,
-        });
+        }));
         let asked = Env {
             program: guardian.clone(),
             origin: Origin::Root,
@@ -959,7 +1022,7 @@ impl MockChain {
             ..env.clone()
         };
         let host = &guarding.host;
-        let step = (guarding.execute)(host.exec(asked), &abi::encode(&guard));
+        let step = Step::Done((guarding.kernel)(host.exec(asked), guard));
         host.take_output();
         let emitted = !host.take_emissions().is_empty();
         let called = !host.take_calls().is_empty() || !host.take_resumes().is_empty();
@@ -1037,7 +1100,7 @@ impl MockChain {
         outcome: Outcome,
         depth: u32,
     ) -> Result<Vec<u8>, Error> {
-        let sender = self.account(Query::OfProgram(by.clone()))?;
+        let sender = self.account(Asked::OfProgram(by.clone()))?;
         let emitter = id.program.clone();
         let env = self.nested(env, &emitter, by, sender, Cause::Reply { id, outcome });
         self.run_frame(env, Call::Execute(&[]), Waiter::Nobody, depth)
@@ -1154,12 +1217,12 @@ impl MockChain {
                 id
             }
         };
-        let park = awaits::Op::Park {
+        let park = awaits::Ask::Park {
             frame: id,
             program: env.program.clone(),
             calls,
         };
-        if let Err(refusal) = self.tell_awaits(Origin::Root, &park, &env, depth + 1) {
+        if let Err(refusal) = self.tell_awaits(Origin::Root, park, &env, depth + 1) {
             return self.fail(&env, start, refusal, depth);
         }
         let parked = Parked {
@@ -1195,8 +1258,8 @@ impl MockChain {
             return Run { outcome, status };
         };
         self.parked.borrow_mut().remove(&id);
-        let close = awaits::Op::Close { frame: id };
-        let _ = self.tell_awaits(Origin::Root, &close, env, depth + 1);
+        let close = awaits::Ask::Close { frame: id };
+        let _ = self.tell_awaits(Origin::Root, close, env, depth + 1);
         if !deferred {
             self.answer(env, start.waiter, &outcome, depth);
         }
@@ -1215,9 +1278,9 @@ impl MockChain {
             }
             Waiter::Call { ticket } => {
                 let answer = outcome.clone().map_err(crate::kernel::refusal_from);
-                let resolve = awaits::Op::Resolve { ticket, answer };
+                let resolve = awaits::Ask::Resolve { ticket, answer };
                 let origin = Origin::Program(env.program.clone());
-                let _ = self.tell_awaits(origin, &resolve, env, depth + 1);
+                let _ = self.tell_awaits(origin, resolve, env, depth + 1);
             }
         }
     }
@@ -1225,12 +1288,12 @@ impl MockChain {
     fn tell_awaits(
         &self,
         origin: Origin,
-        op: &awaits::Op,
+        op: awaits::Ask,
         env: &Env,
         depth: u32,
     ) -> Result<Vec<u8>, Error> {
         let sender = match &origin {
-            Origin::Program(program) => self.account(Query::OfProgram(program.clone()))?,
+            Origin::Program(program) => self.account(Asked::OfProgram(program.clone()))?,
             Origin::Root | Origin::Signed(_) => Some(Principal::Root),
         };
         let env = Env {
@@ -1240,9 +1303,13 @@ impl MockChain {
             cause: Cause::Direct,
             ..env.clone()
         };
-        let payload = abi::encode(op);
-        self.run_frame(env, Call::Execute(&payload), Waiter::Nobody, depth)
-            .outcome
+        self.run_frame(
+            env,
+            Call::Kernel(asks::Ask::Awaits(op)),
+            Waiter::Nobody,
+            depth,
+        )
+        .outcome
     }
 
     fn resume_parked(&self, resumed: Resumed, resolver: &Env, depth: u32) {
@@ -1324,16 +1391,16 @@ impl MockChain {
         let Ok(awaits) = self.role(role::AWAITS) else {
             return false;
         };
-        let asked = awaits::Query::Ticket { ticket: id };
-        let row = self.query::<_, awaits::Reply>(&awaits, &asked);
+        let asked = asks::Read::Awaits(awaits::Read::Ticket { ticket: id });
+        let row = self.read_kernel::<awaits::Reply>(&awaits, asked);
         matches!(row, Ok(awaits::Reply::Ticket(Some(_))))
     }
 
     fn resolve_read(&self, id: Ticket, answer: Result<Vec<u8>, Error>) -> Result<(), Error> {
         let answer = answer.map_err(crate::kernel::refusal_from);
-        let resolve = awaits::Op::Resolve { ticket: id, answer };
+        let resolve = awaits::Ask::Resolve { ticket: id, answer };
         let env = self.env(reads::PROGRAM);
-        self.tell_awaits(Origin::Root, &resolve, &env, 0).map(drop)
+        self.tell_awaits(Origin::Root, resolve, &env, 0).map(drop)
     }
 
     fn expire_reads(&self) {

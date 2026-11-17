@@ -1,8 +1,8 @@
 //! speech's placed code without a halo: which rows a head or a load hands it, how the service is
 //! asked, and how its answer or refusal reads.
-use abi::role::egress::http::{Method, Response};
-use abi::role::scheduler::EntryId;
+use abi::role::halo::http::{Method, Response};
 use halo_queue::{Delivery, Row};
+use scheduler_contract::EntryId;
 use serde_json::{Value, json};
 
 use crate::{due, head, left};
