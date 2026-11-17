@@ -143,6 +143,7 @@ impl View for Browser {
     const ICON: &'static str = "icons/globe.svg";
     const TINT: Tint = Tint::Teal;
     const CAPABILITIES: &'static [Capability] = &[
+        Capability::Chain,
         Capability::Host,
         Capability::Web,
         Capability::Browse,

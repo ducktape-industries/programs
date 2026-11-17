@@ -253,6 +253,42 @@ impl Host {
         subscription
             .map(|answer| answer.and_then(|bytes| D::decode_reply(&bytes).map_err(malformed)))
     }
+    pub async fn landed<P: methods::Program, T>(
+        &self,
+        op: P::Op,
+        mut shown: impl AsyncFnMut() -> Result<Option<T>, Error>,
+    ) -> Result<Option<T>, Error> {
+        let moved = self.subscribe::<methods::Changes<P>>(());
+        let heads = self.subscribe::<methods::ChainHeads>(());
+        let until = match self.ask::<methods::Submit<P>>(op).await? {
+            methods::Submitted::Applied { until, .. }
+            | methods::Submitted::InDoubt { until, .. } => until,
+            methods::Submitted::Refused { refusal, .. } => return Err(refusal),
+        };
+        let moved = moved.map(move |change| {
+            change.map(|change| change.is_some_and(|change| change.height > until))
+        });
+        let passed = heads.filter_map(move |head| {
+            std::future::ready(match head {
+                Ok(head) if head.height <= until => None,
+                head => Some(head.map(|_| true)),
+            })
+        });
+        let mut heard = futures::stream::select(moved, passed);
+        let mut past = false;
+        loop {
+            if let Some(seen) = shown().await? {
+                return Ok(Some(seen));
+            }
+            if past {
+                return Ok(None);
+            }
+            past = match heard.next().await {
+                Some(heard) => heard?,
+                None => true,
+            };
+        }
+    }
     pub fn put(
         &self,
         blobs: methods::PutBlobs,

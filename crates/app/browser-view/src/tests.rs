@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use super::*;
 use view::testing::TestAppContext;
 use view::wire;
@@ -667,8 +670,33 @@ fn a_device_not_listed_yet_signs_its_browser_entry_at_a_press_and_publishes_it()
                 output: Vec::new(),
             })
         });
+    let entered = Rc::new(Cell::new(false));
+    let listing = entered.clone();
     cx.host()
-        .never::<view::methods::Query<identity::Identity>>();
+        .handle::<view::methods::Query<identity::Identity>>(move |query| match query {
+            identity::Query::Devices { .. } => {
+                let entry = identity::DeviceEntry {
+                    program: sync::PROGRAM.into(),
+                    agreement_key: seal::device_public(&[7; 32]),
+                    mls_signature_key: [0; 32],
+                    signature: vec![1; 64],
+                    added_at: 1,
+                };
+                let device = identity::Device {
+                    account: 18,
+                    key: vec![2; 32],
+                    kind: identity::DeviceKind::Person,
+                    entries: vec![entry],
+                };
+                let items = listing.get().then_some(device).into_iter().collect();
+                Ok(identity::Reply::Devices(identity::PageResponse {
+                    height: 1,
+                    items,
+                    next: None,
+                }))
+            }
+            _ => Err(view::host::Error::new("unexpected", "only the devices are asked")),
+        });
     let browser = cx.open::<Browser>();
     cx.run_until_parked();
     cx.update(&browser, |browser, _, cx| {
@@ -703,5 +731,180 @@ fn a_device_not_listed_yet_signs_its_browser_entry_at_a_press_and_publishes_it()
             signature: vec![1; 64],
         }]
     );
+    assert!(
+        cx.has_text(sync::JOIN),
+        "the press waits for a block to hold the entry: {:?}",
+        cx.texts()
+    );
+    entered.set(true);
+    cx.host()
+        .stream::<view::methods::Changes<identity::Identity>>()
+        .send(Some(view::methods::Change {
+            height: 2,
+            keys: Vec::new(),
+        }));
+    cx.run_until_parked();
     assert!(!cx.has_text(sync::JOIN), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_folder_is_judged_once_a_block_holds_its_guard_not_at_its_receipt() {
+    let mut cx = TestAppContext::new();
+    let folder = "/home/ada/.browser";
+    let held = Rc::new(Cell::new(false));
+    cx.host()
+        .handle::<view::methods::HostRandom>(|n| Ok(vec![7; n as usize]));
+    cx.host()
+        .handle::<view::methods::Submit<files::Files>>(|_| {
+            Ok(view::methods::Submitted::Applied {
+                frame: [0; 32],
+                until: 10,
+                output: Vec::new(),
+            })
+        });
+    let guard = held.clone();
+    cx.host()
+        .handle::<view::methods::Query<files::Files>>(move |query| match query {
+            files::Query::Owner { .. } => Ok(files::Reply::Owner(Some(files::Party::Account(18)))),
+            files::Query::Guarded { .. } => Ok(files::Reply::Guarded(
+                guard.get().then(|| folder.to_owned()),
+            )),
+            files::Query::Stat { .. } => Ok(files::Reply::Stat {
+                snapshot: None,
+                entry: None,
+            }),
+            _ => Err(view::host::Error::new("unexpected", "a files read sync makes no")),
+        });
+    let policy = held.clone();
+    cx.host()
+        .handle::<view::methods::Query<ownership::Ownership>>(move |query| match query {
+            ownership::Query::Effective { .. } => Ok(ownership::Reply::Policy(policy.get().then(
+                || ownership::Policy {
+                    id: 29,
+                    owner: ownership::Party::Account(18),
+                    name: "Only me".into(),
+                    write: ownership::Writers::Owner,
+                    retired: false,
+                    switched_to: None,
+                },
+            ))),
+            _ => Err(view::host::Error::new("unexpected", "an ownership read sync makes no")),
+        });
+    cx.host()
+        .handle::<view::methods::Query<identity::Identity>>(|query| match query {
+            identity::Query::Profile { number } => {
+                Ok(identity::Reply::Profile(Some(identity::Profile {
+                    number,
+                    name: "ada".into(),
+                    kind: identity::Kind::User,
+                })))
+            }
+            identity::Query::Devices { .. } => {
+                Ok(identity::Reply::Devices(identity::PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: None,
+                }))
+            }
+            _ => Err(view::host::Error::new("unexpected", "an identity read sync makes no")),
+        });
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    cx.update(&browser, |browser, _, cx| {
+        browser.me = Some(18);
+        browser.kept_read = true;
+        browser.marks_read = true;
+        browser.sync(cx);
+    });
+    cx.run_until_parked();
+    let guards = cx.host().requests::<view::methods::Submit<files::Files>>();
+    assert!(
+        matches!(guards.as_slice(), [files::Op::Guard { path }] if path == folder),
+        "sync guards the folder once"
+    );
+    assert!(
+        !cx.has_text(sync::OPEN),
+        "nothing is judged at the guard's receipt: {:?}",
+        cx.texts()
+    );
+    held.set(true);
+    cx.host()
+        .stream::<view::methods::Changes<files::Files>>()
+        .send(Some(view::methods::Change {
+            height: 5,
+            keys: Vec::new(),
+        }));
+    cx.run_until_parked();
+    assert!(!cx.has_text(sync::OPEN), "{:?}", cx.texts());
+    assert!(
+        cx.has_text(sync::JOIN),
+        "the guarded folder is this account's alone, so this unlisted device may join: {:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_press_whose_entry_no_block_took_by_its_until_lets_the_next_press_sign_again() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<view::methods::HostRandom>(|n| Ok(vec![7; n as usize]));
+    cx.host()
+        .handle::<view::methods::KeySign>(|_| Ok(vec![1; 64]));
+    cx.host()
+        .handle::<view::methods::Submit<identity::Identity>>(|_| {
+            Ok(view::methods::Submitted::InDoubt {
+                frame: [0; 32],
+                until: 10,
+            })
+        });
+    cx.host()
+        .handle::<view::methods::Query<identity::Identity>>(|query| match query {
+            identity::Query::Devices { .. } => {
+                Ok(identity::Reply::Devices(identity::PageResponse {
+                    height: 1,
+                    items: Vec::new(),
+                    next: None,
+                }))
+            }
+            _ => Err(view::host::Error::new("unexpected", "only the devices are asked")),
+        });
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    cx.update(&browser, |browser, _, cx| {
+        browser.session = view::methods::Session {
+            chain_id: "testnet#0a1b2c3d".into(),
+            signer: "02".repeat(32),
+            account: Some(18),
+            ..Default::default()
+        };
+        browser.me = Some(18);
+        browser.synced(Ok(sync::Synced::Unlisted), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let heads = cx.host().stream::<view::methods::ChainHeads>();
+    let head = |height| view::methods::Head {
+        height,
+        time: 0,
+        id: [0; 32],
+    };
+    cx.simulate_click("sync-join");
+    cx.run_until_parked();
+    heads.send(head(10));
+    cx.run_until_parked();
+    cx.simulate_click("sync-join");
+    cx.run_until_parked();
+    let signed = cx.host().requests::<view::methods::KeySign>();
+    assert_eq!(signed.len(), 1, "a press waits while the chain is at its until");
+    heads.send(head(11));
+    cx.run_until_parked();
+    assert!(cx.has_text(sync::JOIN), "{:?}", cx.texts());
+    cx.simulate_click("sync-join");
+    cx.run_until_parked();
+    let signed = cx.host().requests::<view::methods::KeySign>();
+    assert_eq!(
+        signed.len(),
+        2,
+        "past its until with identity silent, the press lapsed and the next one signs"
+    );
 }

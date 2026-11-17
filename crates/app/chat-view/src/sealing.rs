@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chat::{Block, Group, MlsRow, MsgRow, Op, Principal, SealedRow, WrapRow, ask};
-use futures::StreamExt;
 use futures::lock::Mutex;
 use view::methods::ChainStatus;
 use view::prelude::*;
@@ -760,25 +759,10 @@ async fn landed(
     channel: &str,
     done: impl Fn(&Group) -> bool,
 ) -> Result<Group, Error> {
-    let mut moved = host.subscribe::<Changes<::chat::Chat>>(());
-    let until = match host.ask::<Submit<::chat::Chat>>(op).await? {
-        Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => until,
-        Submitted::Refused { refusal, .. } => return Err(refusal),
-    };
-    let mut past = false;
-    loop {
-        let group = host.query(asked_group(channel)).await?;
-        if let Some(group) = group.filter(&done) {
-            return Ok(group);
-        }
-        if past {
-            return Err(Error::new("wrong_state", words::SEAL_NOT_LANDED));
-        }
-        past = match moved.next().await {
-            Some(Ok(change)) => change.is_some_and(|change| change.height > until),
-            Some(Err(refusal)) => return Err(refusal),
-            None => true,
-        };
+    let shown = async || Ok::<_, Error>(host.query(asked_group(channel)).await?.filter(&done));
+    match host.landed::<::chat::Chat, _>(op, shown).await? {
+        Some(group) => Ok(group),
+        None => Err(Error::new("wrong_state", words::SEAL_NOT_LANDED)),
     }
 }
 

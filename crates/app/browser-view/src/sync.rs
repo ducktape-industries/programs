@@ -39,7 +39,7 @@ pub(crate) const WAITING: &str =
 const NO_NAME: &str = "Sync needs your account's name for its home folder.";
 const NOT_YOURS: &str =
     "Another account made the .browser folder in your home or its keys file, so sync stays off.";
-const OPEN: &str = "Others may write the .browser folder in your home, so sync stays off.";
+pub(crate) const OPEN: &str = "Others may write the .browser folder in your home, so sync stays off.";
 const UNOPENABLE: &str = "This device can't open the sync key.";
 const MALFORMED: &str = "The keys file doesn't read, so sync stays off.";
 pub(crate) const JOIN: &str = "Sync this device";
@@ -427,13 +427,17 @@ async fn settle(host: &Host, account: u64) -> Result<Result<Ready, Synced>, Erro
             let guard = files::Op::Guard {
                 path: place.folder.clone(),
             };
-            if !submit(host, guard).await? {
-                return Ok(Err(Synced::Moved));
+            let shown = async || {
+                let guarded = (host.query(files::ask::Guarded {
+                    path: keys.clone(),
+                }))
+                .await?;
+                Ok::<_, Error>(guarded.filter(|path| *path == place.folder))
+            };
+            match host.landed::<files::Files, _>(guard, shown).await? {
+                Some(guarded) => Some(guarded),
+                None => return Ok(Err(Synced::Moved)),
             }
-            (host.query(files::ask::Guarded {
-                path: keys.clone(),
-            }))
-            .await?
         }
     };
     let policy = (host.query(ownership::ask::Effective {
@@ -573,10 +577,17 @@ pub(crate) async fn publish(
         mls_signature_key: NO_MLS,
         signature,
     };
-    match host.ask::<Submit<identity::Identity>>(op).await? {
-        Submitted::Applied { .. } => Ok(()),
-        Submitted::Refused { refusal, .. } => Err(refusal),
-        Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),
+    let public = device.public;
+    let entered = async || {
+        let devices = listed(&host, account).await?;
+        Ok::<_, Error>(devices.contains(&public).then_some(()))
+    };
+    match host.landed::<identity::Identity, _>(op, entered).await? {
+        Some(()) => Ok(()),
+        None => Err(Error::new(
+            "lapsed",
+            "no block took this device's browser entry",
+        )),
     }
 }
 
