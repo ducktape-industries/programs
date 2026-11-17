@@ -424,6 +424,8 @@ pub struct Files {
     pub(crate) showing: Option<String>,
     #[serde(skip)]
     pub(crate) sealing: crate::sealing::Sealing,
+    #[serde(skip)]
+    pub(crate) searching: crate::searching::Searching,
 }
 
 fn picture_zoom() -> f32 {
@@ -455,6 +457,7 @@ impl Default for Files {
             source: None,
             showing: None,
             sealing: Default::default(),
+            searching: Default::default(),
         }
     }
 }

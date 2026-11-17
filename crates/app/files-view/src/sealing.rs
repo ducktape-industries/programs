@@ -34,8 +34,8 @@ pub struct Seal {
 
 #[derive(Clone)]
 pub(crate) struct Device {
-    slot: Slot,
-    me: u64,
+    pub(crate) slot: Slot,
+    pub(crate) me: u64,
     signer: Vec<u8>,
 }
 
@@ -123,7 +123,7 @@ pub(crate) struct Listed {
     pub(crate) seal: Seal,
 }
 
-async fn opened<'a>(
+pub(crate) async fn opened<'a>(
     host: &Host,
     held: &'a sealed::Held,
     device: &Device,

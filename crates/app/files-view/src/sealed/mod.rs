@@ -2,6 +2,7 @@
 //! (mls-view), each folder's group followed commit by commit, its epochs' keys walked back through
 //! the chain (`crypt`), and the names and bytes below a folder sealed and opened only here.
 pub(crate) mod crypt;
+pub(crate) mod index;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

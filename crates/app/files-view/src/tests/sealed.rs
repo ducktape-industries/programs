@@ -275,3 +275,76 @@ fn a_sealed_file_past_one_segment_lands_a_segment_a_chunk_and_opens_only_its_pre
     let cut = words::cut(text.len() as u64);
     assert!(cx.has_text(&cut), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_sealed_folder_searches_its_names_and_text_on_this_device_and_opens_what_it_found() {
+    let net = seeded();
+    mls_member::set_time(net.status().time);
+    let dev = net.me();
+    guarded(&net, dev, FOLDER);
+    let read = policy(&net, dev, "Finance", ownership::Writers::Owner);
+    let mut cx = rigged(&net);
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/finance");
+    press(&mut cx, "files/seal/begin");
+    press(&mut cx, &format!("files/seal/read/{read}"));
+    press(&mut cx, &format!("files/seal/recover/{read}"));
+    press(&mut cx, &format!("files/seal/audit/{read}"));
+    press(&mut cx, "files/seal/seal");
+    for (name, text) in [
+        ("budget.md", "Q4: 12k"),
+        ("notes.md", "the budget review moved"),
+    ] {
+        press(&mut cx, "files/begin/new-file");
+        cx.simulate_input("files/write/name", name);
+        cx.simulate_input("files/write/text", text);
+        press(&mut cx, "files/write/submit");
+    }
+
+    cx.simulate_input("files/sealed/search", "budget");
+    cx.simulate_submit("files/sealed/search");
+    cx.run_until_parked();
+    assert!(cx.has_text(&words::found(2)), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("finance · the budget review moved"),
+        "{:?}",
+        cx.texts()
+    );
+
+    cx.simulate_input("files/sealed/search", "payroll");
+    cx.simulate_submit("files/sealed/search");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text(&words::nothing_matches("payroll")),
+        "{:?}",
+        cx.texts()
+    );
+
+    cx.simulate_input("files/sealed/search", "12K");
+    cx.simulate_submit("files/sealed/search");
+    cx.run_until_parked();
+    assert!(cx.has_text(&words::found(1)), "{:?}", cx.texts());
+    press(&mut cx, "files/found/0");
+    assert!(cx.has_text("Q4: 12k"), "{:?}", cx.texts());
+
+    press(&mut cx, "files/begin/edit");
+    cx.simulate_input("files/write/text", "Q4: 15k");
+    press(&mut cx, "files/write/submit");
+    press(&mut cx, &format!("files/crumb:{FOLDER}"));
+    cx.simulate_input("files/sealed/search", "15k");
+    cx.simulate_submit("files/sealed/search");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text(&words::found(1)),
+        "an edited file is read again: {:?}",
+        cx.texts()
+    );
+    cx.simulate_input("files/sealed/search", "12k");
+    cx.simulate_submit("files/sealed/search");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text(&words::nothing_matches("12k")),
+        "{:?}",
+        cx.texts()
+    );
+}

@@ -400,6 +400,18 @@ pub const SEALED_SET_UP: &str = "Set this device up for sealed folders first";
 pub const SEALED_GONE: &str = "This folder is in no sealed folder any more";
 pub const SEALED_NO_LINKS: &str = "A sealed folder holds no links and no write lists of its own";
 pub const SEALED_NO_BYTES: &str = "A sealed file was sent with no bytes to seal";
+pub const SEARCH_SEALED: &str = "Search this folder";
+pub const SEARCH_SEALED_CAPTION: &str =
+    "Searched on this device: names and text are opened only here.";
+pub const SEARCHING: &str = "Searching on this device…";
+
+pub fn found(hits: usize) -> String {
+    format!("{hits} found")
+}
+
+pub fn nothing_matches(asked: &str) -> String {
+    format!("Nothing here matches {}", asked.trim())
+}
 
 pub fn sealed_adding(readers: u64) -> String {
     format!("{} wait to be added", plural(readers, "reader", "readers"))

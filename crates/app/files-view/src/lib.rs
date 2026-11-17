@@ -8,6 +8,7 @@ mod policies;
 mod queries;
 mod sealed;
 mod sealing;
+mod searching;
 mod state;
 mod ui;
 mod upload;

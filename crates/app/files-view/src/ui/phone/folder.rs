@@ -25,10 +25,13 @@ pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let badge = crate::sealing::badge(view, path, &k.ladder, &k.theme)
         .map(|badge| div().px_4().pt_2().flex().child(badge));
     let stands = crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme);
+    let search =
+        crate::searching::field(view, path, cx, &k.ladder, &k.theme).map(|search| search.px_4());
     let seal = crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme);
     let scroller = scroller("files-page")
         .children(badge)
         .children(stands)
+        .children(search)
         .children(seal)
         .children(policy)
         .child(body);

@@ -57,6 +57,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
             .writes
             .then(|| crate::sealing::boxed(view, path, cx, &k.ladder, &k.theme))
             .flatten();
+        let search = crate::searching::field(view, path, cx, &k.ladder, &k.theme);
         let seal = listing
             .writes
             .then(|| crate::sealing::seal_button(view, path, cx, &k.ladder, &k.theme))
@@ -64,6 +65,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
         return page
             .children(badge)
             .children(stands)
+            .children(search)
             .children(writes)
             .children(seal)
             .children(policy)
