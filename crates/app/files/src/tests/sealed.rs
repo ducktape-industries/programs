@@ -114,6 +114,10 @@ impl Folder {
         Files::query(&self.host.query(MockHost::env(PROGRAM)), query).unwrap()
     }
 
+    fn ask_as(&self, key: Option<&[u8]>, query: Query) -> Reply {
+        Files::query(&self.host.query(env_of(key)), query).unwrap()
+    }
+
     fn state(&self) -> SealedState {
         let asked = Query::Sealed {
             path: format!("{FOLDER}/{ID}"),
@@ -136,6 +140,11 @@ impl Folder {
             content: chunks(&self.host, b"ciphertext"),
         }
     }
+}
+
+fn env_of(key: Option<&[u8]>) -> Env {
+    let key = key.map_or_else(Vec::new, <[u8]>::to_vec);
+    MockHost::env(PROGRAM).signed(key, None)
 }
 
 fn plain(changes: Vec<Change>) -> Op {
@@ -499,4 +508,123 @@ fn nothing_is_put_over_a_folder_holding_a_sealed_one() {
         matches!(folder.ask(asked), Reply::Sealed(Some(_))),
         "still sealed"
     );
+}
+
+#[test]
+fn a_sealed_folder_its_paths_and_its_commits_show_only_to_its_readers() {
+    let (mut folder, _, bo, _) = joined();
+    let key = bo.key.clone();
+    let open = put(&folder.host, "/shared/open.md", "open");
+    folder.run(2, &key, plain(vec![open])).unwrap();
+    let reader = laptop(2);
+    let Reply::Head(Some(before)) = folder.ask_as(Some(&reader), Query::Head) else {
+        panic!("a head");
+    };
+    let sealed = folder.sealed_put(1, ID, Some("00"));
+    folder.run(2, &key, write(1, vec![sealed])).unwrap();
+    let Reply::Head(Some(after)) = folder.ask_as(Some(&reader), Query::Head) else {
+        panic!("a head");
+    };
+    let file = format!("{FOLDER}/{ID}");
+    let fresh = PageRequest::default;
+    let askers = [
+        (Some(laptop(2)), true, "a listed reader"),
+        (Some(laptop(1)), true, "the recover policy's owner"),
+        (Some(laptop(3)), false, "an account neither policy admits"),
+        (None, false, "an unsigned query"),
+    ];
+    for (key, sees, who) in askers {
+        let key = key.as_deref();
+        let at = None;
+        let path = file.clone();
+        let Reply::Stat { entry, .. } = folder.ask_as(key, Query::Stat { path, at }) else {
+            panic!("a stat");
+        };
+        assert_eq!(entry.is_some(), sees, "stat, {who}");
+        let (path, page) = ("/shared".to_owned(), fresh());
+        let Reply::Listing { entries, .. } = folder.ask_as(key, Query::List { path, at, page })
+        else {
+            panic!("a listing");
+        };
+        let listed = entries.items.iter().any(|entry| entry.path == FOLDER);
+        assert_eq!(listed, sees, "list, {who}");
+        let (prefix, page) = ("/shared/".to_owned(), fresh());
+        let Reply::Listing { entries, .. } = folder.ask_as(key, Query::Find { prefix, at, page })
+        else {
+            panic!("a find");
+        };
+        let paths: Vec<&str> = entries
+            .items
+            .iter()
+            .map(|entry| entry.path.as_str())
+            .collect();
+        assert!(paths.contains(&"/shared/open.md"), "find, {who}: {paths:?}");
+        let found = paths.iter().any(|path| path.starts_with(FOLDER));
+        assert_eq!(found, sees, "find, {who}: {paths:?}");
+        let Reply::History(rows) = folder.ask_as(key, Query::History { page: fresh() }) else {
+            panic!("a history");
+        };
+        let messages: Vec<&str> = rows.items.iter().map(|row| row.message.as_str()).collect();
+        assert_eq!(
+            messages.contains(&"sealed"),
+            sees,
+            "history, {who}: {messages:?}"
+        );
+        let kept = rows.items.iter().any(|row| row.id == after.id);
+        assert!(kept, "history keeps every commit, {who}");
+        let Reply::Head(Some(head)) = folder.ask_as(key, Query::Head) else {
+            panic!("a head, {who}");
+        };
+        assert_eq!(head.id, after.id, "head, {who}");
+        let shown = (
+            head.message == "sealed",
+            head.author == ::program::Principal::Account(2),
+        );
+        assert_eq!(shown, (sees, sees), "head's message and author, {who}");
+        let shown = head.message.is_empty() && head.author == ::program::Principal::Root;
+        assert_eq!(shown, !sees, "a hidden head is redacted, {who}");
+        let Reply::Snapshot(Some(row)) = folder.ask_as(key, Query::Snapshot { id: after.id })
+        else {
+            panic!("a snapshot, {who}");
+        };
+        assert_eq!(row, head, "snapshot, {who}");
+        let (path, at) = (file.clone(), None);
+        let read = Query::Read {
+            path,
+            at,
+            offset: 0,
+            len: 4,
+        };
+        let read = Files::query(&folder.host.query(env_of(key)), read);
+        assert_eq!(read.is_ok(), sees, "read, {who}");
+        let (prefix, page) = ("/shared/".to_owned(), fresh());
+        let grep = Query::GrepFiles {
+            patterns: vec!["e".to_owned()],
+            fold: Fold::Exact,
+            prefix,
+            at,
+            count: false,
+            page,
+        };
+        let Reply::Matched { files, .. } = folder.ask_as(key, grep) else {
+            panic!("a grep, {who}");
+        };
+        let grepped = files.items.iter().any(|hit| hit.path.starts_with(FOLDER));
+        assert_eq!(grepped, sees, "grep, {who}");
+        let path = file.clone();
+        let Reply::Owner(owner) = folder.ask_as(key, Query::Owner { path }) else {
+            panic!("an owner, {who}");
+        };
+        assert_eq!(owner.is_some(), sees, "owner, {who}");
+        let (from, to, prefix) = (before.id, after.id, "/shared".to_owned());
+        let Reply::Diff(changed) = folder.ask_as(key, Query::Diff { from, to, prefix }) else {
+            panic!("a diff");
+        };
+        assert_eq!(!changed.is_empty(), sees, "diff, {who}: {changed:?}");
+        let path = file.clone();
+        let Reply::Guarded(guard) = folder.ask_as(key, Query::Guarded { path }) else {
+            panic!("a guard");
+        };
+        assert_eq!(guard.is_some(), sees, "guarded, {who}");
+    }
 }

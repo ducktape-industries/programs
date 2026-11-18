@@ -9,6 +9,7 @@ use ::program::{BlobId, Error, QueryCtx, corrupt, invalid, not_found};
 use crate::cursor::Walk;
 use crate::objects::{At, digest, file_at, read as read_file, tree_at};
 use crate::paths::{Roots, join, segments};
+use crate::sight::Sight;
 use crate::state::{
     DIFFS, HEAD, HISTORY, PINS, RECORDED_FROM, SNAPSHOTS, changed_after, minted, newest_first,
     recorded_since, resolve,
@@ -20,7 +21,8 @@ use crate::{
 };
 
 pub(crate) fn head(ctx: &QueryCtx) -> Result<Option<SnapshotRow>, Error> {
-    HEAD.get(ctx)
+    let sight = Sight::of(ctx);
+    HEAD.get(ctx)?.map(|head| sight.row(head)).transpose()
 }
 
 pub(crate) fn snapshot(ctx: &QueryCtx, id: &BlobId) -> Result<Option<SnapshotRow>, Error> {
@@ -30,14 +32,18 @@ pub(crate) fn snapshot(ctx: &QueryCtx, id: &BlobId) -> Result<Option<SnapshotRow
     let Some(seq) = SNAPSHOTS.get(ctx, &digest)? else {
         return Ok(None);
     };
-    HISTORY.get(ctx, &newest_first(seq))
+    let sight = Sight::of(ctx);
+    let row = HISTORY.get(ctx, &newest_first(seq))?;
+    row.map(|row| sight.row(row)).transpose()
 }
 
 pub(crate) fn history(
     ctx: &QueryCtx,
     page: &PageRequest,
 ) -> Result<PageResponse<SnapshotRow>, Error> {
-    Ok(HISTORY.range(ctx, page)?.map(|(_, row)| row))
+    let mut rows = HISTORY.range(ctx, page)?.map(|(_, row)| row);
+    rows.items = Sight::of(ctx).rows(rows.items)?;
+    Ok(rows)
 }
 
 pub(crate) fn pins(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<PinRow>, Error> {
@@ -79,6 +85,17 @@ fn walk(ctx: &QueryCtx, row: &SnapshotRow, segments: &[String]) -> Result<(Follo
     Ok((follow(ctx, &row.root, segments, at)?, at))
 }
 
+fn seen(sight: &Sight, followed: Followed) -> Result<Followed, Error> {
+    let hidden = match &followed {
+        Followed::Reached { path, .. } | Followed::Dangling { path, .. } => sight.hides(path)?,
+        Followed::Missing => false,
+    };
+    Ok(match hidden {
+        true => Followed::Missing,
+        false => followed,
+    })
+}
+
 fn info(ctx: &QueryCtx, path: String, node: Node, at: At) -> Result<EntryInfo, Error> {
     let meta = match &node {
         Node::File { file: id, .. } => file_at(ctx, id, at)?.meta,
@@ -97,7 +114,7 @@ pub(crate) fn stat(
         return Ok((None, None));
     };
     let (followed, at) = walk(ctx, &row, &segments)?;
-    let entry = match followed {
+    let entry = match seen(&Sight::of(ctx), followed)? {
         Followed::Reached { path: real, node } => Some(info(ctx, join(&real), node, at)?),
         Followed::Dangling { path: link, target } => {
             Some(info(ctx, join(&link), Node::Symlink { target }, at)?)
@@ -124,6 +141,11 @@ pub(crate) fn list(
         }
         None => None,
     };
+    let sight = Sight::of(ctx);
+    let found = match found {
+        Some((real, _, _)) if sight.hides(&real)? => None,
+        found => found,
+    };
     let Some((real, dir, at)) = found else {
         let empty_root_is_listable =
             segments.is_empty() || Roots::read(ctx)?.is_namespace_root(&segments);
@@ -132,19 +154,28 @@ pub(crate) fn list(
         }
         return Ok((snapshot, walk.page(Vec::new(), None)));
     };
-    let mut rest = tree_at(ctx, &dir, at)?
+    let rest = tree_at(ctx, &dir, at)?
         .entries
         .into_iter()
         .filter(|(name, _)| walk.after.as_ref().is_none_or(|after| name > after));
     let mut items = Vec::new();
     let mut last = None;
-    for (name, node) in rest.by_ref().take(walk.limit) {
+    let mut more = false;
+    for (name, node) in rest {
         let mut child = real.clone();
         child.push(name.clone());
-        items.push(info(ctx, join(&child), node, at)?);
+        let path = join(&child);
+        if matches!(node, Node::Dir { .. }) && sight.hides_folder(&path)? {
+            continue;
+        }
+        if items.len() == walk.limit {
+            more = true;
+            break;
+        }
+        items.push(info(ctx, path, node, at)?);
         last = Some(name);
     }
-    let next = rest.next().and(last);
+    let next = last.filter(|_| more);
     Ok((snapshot, walk.page(items, next)))
 }
 
@@ -179,7 +210,7 @@ pub(crate) fn read(
     let row = resolve(ctx, at)?
         .ok_or_else(|| not_found(format!("nothing is at {path}: no commit yet")))?;
     let (followed, at) = walk(ctx, &row, &segments)?;
-    let (size, bytes) = match followed {
+    let (size, bytes) = match seen(&Sight::of(ctx), followed)? {
         Followed::Reached {
             node: Node::File { file: id, size, .. },
             ..
@@ -247,6 +278,7 @@ fn through_links(ctx: &QueryCtx, root: &BlobId, prefix: &str, at: At) -> Result<
 }
 
 struct Finding<'a> {
+    sight: &'a Sight<'a>,
     prefix: &'a str,
     after: Option<&'a str>,
     limit: usize,
@@ -269,7 +301,9 @@ pub(crate) fn find(
     };
     let at = age(ctx, &row)?;
     let prefix = through_links(ctx, &row.root, prefix, at)?;
+    let sight = Sight::of(ctx);
     let mut finding = Finding {
+        sight: &sight,
         prefix: &prefix,
         after: walk.after.as_deref(),
         limit: walk.limit,
@@ -291,6 +325,9 @@ fn find_in(ctx: &QueryCtx, dir: &BlobId, base: &str, finding: &mut Finding) -> R
             return Ok(());
         }
         let path = format!("{base}/{name}");
+        if matches!(node, Node::Dir { .. }) && finding.sight.hides_folder(&path)? {
+            continue;
+        }
         let hit = path.starts_with(finding.prefix) && after(&path, finding.after);
         if hit {
             if finding.found.len() == finding.limit {
@@ -324,6 +361,7 @@ struct Place {
 const START: Place = Place { offset: 0, line: 1 };
 
 struct Grepping<'a> {
+    sight: &'a Sight<'a>,
     patterns: &'a [String],
     fold: Fold,
     prefix: &'a str,
@@ -512,7 +550,9 @@ fn search(
     let (after, inside) = resumed(walk.after.as_deref())?;
     let at = age(ctx, &row)?;
     let prefix = through_links(ctx, &row.root, prefix, at)?;
+    let sight = Sight::of(ctx);
     let mut grepping = Grepping {
+        sight: &sight,
         patterns,
         fold,
         prefix: &prefix,
@@ -553,7 +593,7 @@ fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) ->
             Node::Dir { tree: child, .. } => {
                 let worth_descending =
                     may_hold(&path, grepping.prefix) && reaches_past(&path, grepping.after);
-                if worth_descending {
+                if worth_descending && !grepping.sight.hides_folder(&path)? {
                     grep_in(ctx, &child, &path, grepping)?;
                 }
             }
@@ -700,6 +740,22 @@ fn record(path: &str, found: Vec<crate::grep::Match<Place>>, grepping: &mut Grep
 }
 
 pub(crate) fn diff(
+    ctx: &QueryCtx,
+    from: &BlobId,
+    to: &BlobId,
+    prefix: &str,
+) -> Result<Vec<DiffEntry>, Error> {
+    let sight = Sight::of(ctx);
+    let mut seen = Vec::new();
+    for entry in diffed(ctx, from, to, prefix)? {
+        if !sight.hides(&segments(&entry.path)?)? {
+            seen.push(entry);
+        }
+    }
+    Ok(seen)
+}
+
+fn diffed(
     ctx: &QueryCtx,
     from: &BlobId,
     to: &BlobId,

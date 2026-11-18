@@ -402,13 +402,15 @@ impl Network {
         }
     }
 
-    /// `program`'s answer to `request`, borsh both ways.
+    /// `program`'s answer to `request`, borsh both ways, asked signed by
+    /// the dev account's key as the app signs its queries.
     pub fn query<Q: BorshSerialize, R: BorshDeserialize>(
         &self,
         program: &str,
         request: &Q,
     ) -> Result<R, Error> {
-        self.0.borrow().chain.query(program, request)
+        let origin = Origin::Signed(self.key_of(self.me()));
+        self.0.borrow().chain.query_as(origin, program, request)
     }
 
     /// The host `program` is seated over.
@@ -570,7 +572,8 @@ impl Network {
             "program.query" => {
                 let call: methods::Call =
                     methods::decode(payload).map_err(|error| malformed(&error))?;
-                self.0.borrow().chain.query_bytes(&call.target, &call.body)
+                let origin = Origin::Signed(signer);
+                (self.0.borrow().chain).query_bytes_as(origin, &call.target, &call.body)
             }
             "op.submit" => {
                 let call: methods::Call =

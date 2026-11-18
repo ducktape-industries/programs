@@ -17,6 +17,7 @@ mod previews;
 mod program;
 mod queries;
 pub mod sealed;
+mod sight;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -299,23 +300,28 @@ pub struct DiffEntry {
 #[ask(Files)]
 pub enum Query {
     #[ask(Reply::Head(Option<SnapshotRow>))]
-    #[reads(state::HEAD)]
-    #[tool_query(description = "The newest snapshot, or null before the first commit.", example = examples::head)]
+    #[reads(state::HEAD, state::DIFFS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
+    #[tool_query(description = "The newest snapshot, or null before the first commit. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::head)]
     Head,
     #[ask(Reply::Snapshot(Option<SnapshotRow>))]
-    #[reads(state::HISTORY, state::SNAPSHOTS)]
-    #[tool_query(description = "One snapshot by id, or null.", example = examples::snapshot)]
+    #[reads(state::HISTORY, state::SNAPSHOTS, state::DIFFS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
+    #[tool_query(description = "One snapshot by id, or null. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::snapshot)]
     Snapshot { id: BlobId },
     #[ask(Reply::History(PageResponse<SnapshotRow>))]
-    #[reads(state::HISTORY)]
-    #[tool_query(description = "Every snapshot, newest first, a page at a time.", example = examples::history)]
+    #[reads(state::HISTORY, state::DIFFS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
+    #[tool_query(description = "Every snapshot, newest first, a page at a time. A commit made only inside sealed folders the reader may not read answers with an empty message and author root.", example = examples::history)]
     History { page: PageRequest },
     #[ask(Reply::Stat { snapshot: Option<BlobId>, entry: Option<EntryInfo> })]
-    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "What a path reaches through its symlinks (a file with its size and exec bit, or a directory) at its real path, and its meta; a symlink that reaches nothing answers itself; null where nothing is. at null reads the head.", example = examples::stat)]
     Stat { path: String, at: Option<BlobId> },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
-    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "A directory's entries, a page at a time: the directory a path reaches through its symlinks, each entry at its real path, a symlink in it listed as itself.", example = examples::list)]
     List {
         path: String,
@@ -323,7 +329,8 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Contents(crate::Contents))]
-    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "len bytes of a file from offset, with the file's size and whether the read reached its end (eof). The path is read through its symlinks.", example = examples::read)]
     Read {
         path: String,
@@ -332,7 +339,8 @@ pub enum Query {
         len: u64,
     },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
-    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "Every file and directory whose path starts with prefix, in path order. A prefix whose folders run through a symlink is read where they lead, its last part kept as written (a trailing / follows a link it names); a symlink the walk meets is listed, not followed.", example = examples::find)]
     Find {
         prefix: String,
@@ -340,7 +348,8 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Hits { snapshot: Option<BlobId>, hits: PageResponse<Hit> })]
-    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "Each line holding pattern as literal text, with its path and line number, under prefix. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A page ends once it holds its limit of hits or has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be: a rare pattern over a large tree answers pages with few hits or none, each with next.", example = examples::grep)]
     Grep {
         pattern: String,
@@ -349,7 +358,14 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Diff(Vec<DiffEntry>))]
-    #[reads(state::HISTORY, state::SNAPSHOTS, state::DIFFS, state::RECORDED_FROM)]
+    #[reads(
+        state::HISTORY,
+        state::SNAPSHOTS,
+        state::DIFFS,
+        state::RECORDED_FROM,
+        state::SEALED
+    )]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "The paths under prefix that were added, removed or modified between two snapshots, folded from what each commit recorded: a removed or moved folder is one entry.", example = examples::diff)]
     Diff {
         from: BlobId,
@@ -365,15 +381,18 @@ pub enum Query {
     #[tool_query(description = "One pin by name, or null.", example = examples::one_pin)]
     Pin { name: String },
     #[ask(Reply::Guarded(Option<String>))]
-    #[reads(state::GUARDED)]
+    #[reads(state::GUARDED, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "The nearest guarded path at or above path, whose policy in the ownership program decides who writes it, or null where anyone does.", example = examples::guarded)]
     Guarded { path: String },
     #[ask(Reply::Owner(Option<Party>))]
-    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "Who owns path by files' rule, and so alone may guard it: the account that made it, for a namespace root's folders the account or program files' params name; null where nothing owns it.", example = examples::owner)]
     Owner { path: String },
     #[ask(Reply::Found { snapshot: Option<BlobId>, hits: PageResponse<PatternHit> })]
-    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "Each line holding any of patterns as literal text, under prefix, with its path, its line number and patterns: the indices of the patterns it holds. fold exact matches as written; ascii also matches ASCII letters in the other case (A-Z as a-z), and every other character only as written. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans, and patterns spanning different numbers of lines that match at one line give a hit each. Hits come in path and line order. A page ends at its limit of hits (past it only by more hits at the line that reached it) or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be.", example = examples::grep_any)]
     GrepAny {
         patterns: Vec<String>,
@@ -389,7 +408,8 @@ pub enum Query {
         page: store::PageRequest,
     },
     #[ask(Reply::Matched { snapshot: Option<BlobId>, files: PageResponse<Matched> })]
-    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
+    #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
     #[tool_query(description = "Each file under prefix holding any of patterns, matched as GrepAny matches, once and in path order: without count hits is null and a file is read no further than its first hit; with count hits is how many it holds. A page ends at its limit of files or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be, so a file a page ends inside is counted on each page that reads part of it.", example = examples::grep_files)]
     GrepFiles {
         patterns: Vec<String>,

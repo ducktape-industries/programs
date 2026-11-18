@@ -775,10 +775,38 @@ impl MockChain {
         abi::decode(&answer).map_err(crate::kernel::error_from)
     }
 
+    /// [`query`](MockChain::query) as a node answers one `origin` made: a
+    /// query signed by a key reads `Origin::Signed` with that key.
+    pub fn query_as<Q: BorshSerialize, R: BorshDeserialize>(
+        &self,
+        origin: Origin,
+        program: &str,
+        request: &Q,
+    ) -> Result<R, Error> {
+        let answer = self.query_bytes_as(origin, program, &abi::encode(request))?;
+        abi::decode(&answer).map_err(crate::kernel::error_from)
+    }
+
     /// [`query`](MockChain::query) with the request's bytes as they are,
     /// and the answer's: what a node relays for a view.
     pub fn query_bytes(&self, program: &str, request: &[u8]) -> Result<Vec<u8>, Error> {
         let env = Env {
+            sender: None,
+            ..self.env(program)
+        };
+        self.query_raw(&env, request)
+    }
+
+    /// [`query_bytes`](MockChain::query_bytes) as a node answers one
+    /// `origin` made.
+    pub fn query_bytes_as(
+        &self,
+        origin: Origin,
+        program: &str,
+        request: &[u8],
+    ) -> Result<Vec<u8>, Error> {
+        let env = Env {
+            origin,
             sender: None,
             ..self.env(program)
         };
