@@ -16,6 +16,7 @@ impl Program for Secrets {
     type Query = Query;
     type Reply = Reply;
     const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
+    const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()

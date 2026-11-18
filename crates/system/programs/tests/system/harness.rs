@@ -33,11 +33,40 @@ fn apps() -> Vec<Founding> {
     .collect()
 }
 
+const FORGE_COMMIT: &str = r#"name = "forge_commit"
+description = "Commit files to a forge repository as one git commit on a branch, as your account, and push it."
+
+[input.repo]
+description = "a repository name; a new name creates it"
+type = "string"
+
+[input.files]
+description = "the files to write, each its path and content"
+type = "array"
+
+[input.message]
+description = "the commit message"
+type = "string"
+
+[returns]
+json = "$forge.json"
+
+[[step]]
+as = "forge"
+op = "forge"
+
+[step.body.tool.commit]
+files = "$files"
+message = "$message"
+repo = "$repo"
+"#;
+
 fn with_forge() -> Vec<Founding> {
     let mut apps = apps();
+    let schema = program::schema::interface::<forge::Forge>();
     apps.push(Founding {
         program: forge::PROGRAM.to_owned(),
-        code: program("forge"),
+        code: with_schema(program("forge"), &schema),
         params: abi::encode(&super::discussion_tests::bounds()),
         roles: Vec::new(),
     });
@@ -81,64 +110,78 @@ fn schemed_apps() -> Vec<Founding> {
     apps
 }
 
+const READS: &[u8] = b"read/";
+
 impl Net {
-    async fn answer_reads(&mut self) {
-        let prefix = b"read/";
-        let open: Vec<(u64, reads::Row)> = self
-            .host
+    fn asked_reads(&self) -> Vec<(u64, reads::Row)> {
+        self.host
             .view(Layer::Confirmed)
-            .scan(PARKED, &Scan::prefix(prefix))
+            .scan(PARKED, &Scan::prefix(READS))
             .unwrap()
             .into_iter()
             .map(|row| {
-                let id = u64::from_be_bytes(row.key[prefix.len()..].try_into().unwrap());
-                (id, abi::decode(&row.value).unwrap())
+                let id = u64::from_be_bytes(row.key[READS.len()..].try_into().unwrap());
+                (id, abi::decode::<reads::Row>(&row.value).unwrap())
             })
-            .collect();
-        for (id, row) in open {
-            let reply = Box::pin(self.host.query(
-                Layer::Confirmed,
-                self.time(),
-                Origin::Program(row.requester.clone()),
-                &row.target,
-                row.query.clone(),
-            ))
-            .await
-            .unwrap()
-            .unwrap();
-            let stored = self.stored(reads::KIND, &reply);
-            let entry = reads::Entry {
-                id: stored.id,
-                len: stored.len,
-                kind: stored.kind,
-            };
-            let answer = abi::encode(&reads::Op::Answer {
-                id,
-                at: row.made,
-                outcome: Ok(entry),
-            });
-            let by_each_founder = FOUNDERS
-                .iter()
-                .map(|seed| self.submission(&public(*seed), reads::PROGRAM, answer.clone()))
-                .collect();
-            self.block(by_each_founder).await;
-            let key = [prefix.as_slice(), &id.to_be_bytes()].concat();
-            let putting = self
-                .host
-                .view(Layer::Confirmed)
-                .get(PARKED, &key)
-                .unwrap()
-                .expect("the assigned member's answer is putting the read's blob");
-            let putting: reads::Row = abi::decode(&putting).unwrap();
-            let reads::State::Putting { bundle, .. } = putting.state else {
-                panic!("the read is not putting its blob: {putting:?}");
-            };
-            self.receipted(bundle, &FOUNDERS).await;
-            let ready = abi::encode(&reads::Op::Ready { id });
-            let submission = self.submission(&public(NODE), reads::PROGRAM, ready);
-            let applied = self.block(vec![submission]).await;
-            output_of(&applied.submissions[0]);
+            .filter(|(_, row)| matches!(row.state, reads::State::Asked))
+            .collect()
+    }
+
+    async fn answer_reads(&mut self) {
+        loop {
+            let asked = self.asked_reads();
+            if asked.is_empty() {
+                return;
+            }
+            for (id, row) in asked {
+                self.answer_read(id, row).await;
+            }
         }
+    }
+
+    async fn answer_read(&mut self, id: u64, row: reads::Row) {
+        let reply = Box::pin(self.host.query(
+            Layer::Confirmed,
+            self.time(),
+            Origin::Program(row.requester.clone()),
+            &row.target,
+            row.query.clone(),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+        let stored = self.stored(reads::KIND, &reply);
+        let entry = reads::Entry {
+            id: stored.id,
+            len: stored.len,
+            kind: stored.kind,
+        };
+        let answer = abi::encode(&reads::Op::Answer {
+            id,
+            at: row.made,
+            outcome: Ok(entry),
+        });
+        let by_each_founder = FOUNDERS
+            .iter()
+            .map(|seed| self.submission(&public(*seed), reads::PROGRAM, answer.clone()))
+            .collect();
+        self.block(by_each_founder).await;
+        let key = [READS, &id.to_be_bytes()].concat();
+        let putting = self
+            .host
+            .view(Layer::Confirmed)
+            .get(PARKED, &key)
+            .unwrap()
+            .expect("the assigned member's answer is putting the read's blob");
+        let putting: reads::Row = abi::decode(&putting).unwrap();
+        let reads::State::Putting { bundle, .. } = putting.state else {
+            panic!("the read is not putting its blob: {putting:?}");
+        };
+        self.receipted(bundle, &FOUNDERS).await;
+        let ready = abi::encode(&reads::Op::Ready { id });
+        let submission = self.submission(&public(NODE), reads::PROGRAM, ready);
+        let applied = self.block(vec![submission]).await;
+        output_of(&applied.submissions[0]);
     }
 
     async fn read_text(&self, blob: &BlobId) -> String {
@@ -864,6 +907,17 @@ fn a_mentioned_agent_commits_files_to_forge_as_itself() {
             asked,
             ..
         } = mentioned(&mut net).await;
+        let tool = files::Op::Commit {
+            base: None,
+            message: "the forge_commit tool".into(),
+            changes: vec![files::Change::Put {
+                path: "/shared/tools/forge_commit.toml".into(),
+                exec: false,
+                meta: Default::default(),
+                content: net.chunks(FORGE_COMMIT.as_bytes()).await,
+            }],
+        };
+        net.apply(&public(ADA), files::PROGRAM, &tool).await;
         let commit = json!([{
             "type": "tool_use",
             "id": "toolu_1",
@@ -880,9 +934,11 @@ fn a_mentioned_agent_commits_files_to_forge_as_itself() {
             net.assigned(RELAY).await.is_empty(),
             "forge commits on chain"
         );
+        net.answer_reads().await;
         let results = net.results(thread.id).await;
         let [(call, text, failed)] = &results[..] else {
-            panic!("the call has one result: {results:?}");
+            let frames = net.frames(thread.id).await;
+            panic!("the call has one result: {results:?} in {frames:?}");
         };
         assert_eq!(call, "toolu_1");
         assert!(!failed, "{text}");

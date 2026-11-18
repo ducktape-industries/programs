@@ -48,6 +48,7 @@ egress = { path = "../../app/egress" }
 crosspond = { path = "../crosspond" }
 node = { workspace = true }
 forge = { path = "../../app/forge" }
+forge-chat = { path = "../../app/forge-chat" }
 gitcore = { path = "../../lib/gitcore" }
 valset = { path = "../valset" }
 commonware-cryptography = { workspace = true, features = ["std"] }

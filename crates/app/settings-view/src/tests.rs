@@ -1090,9 +1090,14 @@ fn listing(profiles: &[identity::Profile]) -> identity::Reply {
             link: *link,
             account: *account,
         },
-        identity::Kind::User | identity::Kind::Program { .. } => {
-            identity::Control::User { keys: Vec::new() }
-        }
+        identity::Kind::User | identity::Kind::Program { .. } => identity::Control::User {
+            keys: vec![identity::Key {
+                scheme: abi::Scheme::Ed25519,
+                key: vec![0xab, 0xcd],
+                label: None,
+                added_at: 1,
+            }],
+        },
     };
     let items = profiles
         .iter()

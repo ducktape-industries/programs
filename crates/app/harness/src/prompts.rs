@@ -22,10 +22,10 @@ const CONFIG: &str = "config.md";
 const NETWORK: &str = "network";
 const REPLACED: &str = "replaced";
 
-const REVISED: Map<String, u64> = Map::new("prompts-revised/");
-const REVISIONS: Item<u64> = Item::new("prompts-revisions");
-const SYSTEM_SEEN: Map<u64, u64> = Map::new("prompts-system-seen/");
-const CONTEXT_SEEN: Map<u64, u64> = Map::new("prompts-context-seen/");
+pub(crate) const REVISED: Map<String, u64> = Map::new("prompts-revised/");
+pub(crate) const REVISIONS: Item<u64> = Item::new("prompts-revisions");
+pub(crate) const SYSTEM_SEEN: Map<u64, u64> = Map::new("prompts-system-seen/");
+pub(crate) const CONTEXT_SEEN: Map<u64, u64> = Map::new("prompts-context-seen/");
 
 pub(crate) fn root(ctx: &QueryCtx) -> Result<Option<String>, Error> {
     let role = ctx.env().role(abi::role::PROGRAMS)?.clone();

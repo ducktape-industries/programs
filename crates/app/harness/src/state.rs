@@ -649,4 +649,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::channels::INDEX_DONE.table(),
     crate::channels::INHERITED.table(),
     crate::channels::INHERITING.table(),
+    crate::prompts::REVISED.table(),
+    crate::prompts::REVISIONS.table(),
+    crate::prompts::SYSTEM_SEEN.table(),
+    crate::prompts::CONTEXT_SEEN.table(),
 ];

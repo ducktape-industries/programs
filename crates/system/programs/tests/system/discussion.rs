@@ -1,5 +1,5 @@
-//! Forge and chat over the host: what forge emits to chat runs in forge's
-//! frame, so a change and its discussion channel land in one block.
+//! Forge, forge-chat and chat over the host: what forge tells forge-chat, and what forge-chat
+//! sends chat, runs in forge's frame, so a change and its room land in one block.
 
 use super::*;
 use abi::HashKind;
@@ -37,7 +37,16 @@ fn apps() -> Vec<Founding> {
             params: abi::encode(&bounds()),
             roles: Vec::new(),
         },
+        founding(forge_chat::PROGRAM, &program("forge_chat")),
     ]
+}
+
+fn frames(receipt: &Receipt) -> Vec<&Receipt> {
+    receipt
+        .nested
+        .iter()
+        .flat_map(|nested| std::iter::once(nested).chain(frames(nested)))
+        .collect()
 }
 
 fn commit(store: &mut MemoryObjects, parents: &[Oid], files: &[(&str, &[u8])]) -> Oid {
@@ -202,14 +211,17 @@ fn a_change_and_its_channel_land_in_one_block() {
             matches!(receipt.outcome, Outcome::Applied { .. }),
             "{receipt:?}"
         );
-        let in_frame = |nested: &Receipt| {
-            nested.program == chat::PROGRAM && matches!(nested.outcome, Outcome::Applied { .. })
+        let nested = frames(&receipt);
+        let applied = |program: &str| {
+            nested.iter().any(|frame| {
+                frame.program == program && matches!(frame.outcome, Outcome::Applied { .. })
+            })
         };
         assert!(
-            !receipt.nested.is_empty() && receipt.nested.iter().all(in_frame),
+            applied(forge_chat::PROGRAM) && applied(chat::PROGRAM),
             "{receipt:?}"
         );
-        let channel = format!("forge:{REPO}:1");
+        let channel = chat::namespace::id(forge_chat::PROGRAM, &format!("{REPO}:1"));
         let chat::Reply::Channel(Some(info)) = net
             .ask(
                 chat::PROGRAM,

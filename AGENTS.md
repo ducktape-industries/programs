@@ -35,8 +35,9 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 
 - This repository lives on duckpond's forge as `programs`, and forge's `dev`
   and `main` are its branches of record. Its CI (`.forge/workflows`) runs the
-  interfaces check and gates (no test file names the live node: tests found a
-  local network); its other checks run as compute runs, by whoever lands a change
+  interfaces check, gates (no test file names the live node: tests found a
+  local network) and the tests of founding, settings-view, files-view and
+  programs (`tests.toml`); its other checks run as compute runs, by whoever lands a change
   (docs/development.md § Building).
   Nothing is mirrored to GitHub, and nobody opens a pull request or an issue
   there.

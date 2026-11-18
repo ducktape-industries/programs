@@ -1624,7 +1624,7 @@ fn a_markdown_file_draws_as_its_document_and_a_relative_link_opens_its_file() {
     };
     assert!(highlights[0].1.font_weight.is_some(), "plan stays bold");
     assert!(
-        cx.find("files-markdown-3-1-li").is_some(),
+        cx.find("files-markdown-3-under-0-block-li").is_some(),
         "the nested item"
     );
     assert!(cx.find("files-markdown-5-quote").is_some());

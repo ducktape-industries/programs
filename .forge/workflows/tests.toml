@@ -1,0 +1,18 @@
+# Every test of founding, settings-view, files-view and programs (the founding suite included)
+# runs on each push to dev or main, so a red test fails the push.
+name = "tests"
+
+[on]
+push = ["dev", "main"]
+
+[notify]
+channel = "ci"
+
+[[jobs]]
+id = "crates"
+runs-on = ["pods"]
+timeout-minutes = 30
+image = "rust-1.96.1"
+steps = ["""
+cargo test --locked --no-fail-fast -p founding -p settings-view -p files-view -p programs
+"""]
