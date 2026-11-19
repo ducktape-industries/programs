@@ -109,7 +109,7 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader) -> Option<Block> {
             text: text.clone(),
             sealed: None,
         }),
-        Block::Image { .. } => None,
+        Block::Image { .. } | Block::Kept { .. } => None,
     }
 }
 

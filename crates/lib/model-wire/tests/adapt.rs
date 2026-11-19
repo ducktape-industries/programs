@@ -141,9 +141,13 @@ fn a_providers_own_list_is_asked_and_read_as_ids_and_names() {
     assert_eq!(claude, (200, expected));
     let codex = read(
         Provider::Codex,
-        r#"{"models":[{"slug":"gpt-x","display_name":"GPT X","visibility":"list"},{"slug":"hidden","visibility":"hide"}]}"#,
+        r#"{"models":[{"slug":"gpt-z","visibility":"list"},{"slug":"gpt-y","display_name":"GPT Y","visibility":"list","priority":3},{"slug":"hidden","visibility":"hide","priority":0},{"slug":"gpt-x","display_name":"GPT X","visibility":"list","priority":1}]}"#,
     );
-    let expected = serde_json::json!([{"id": "gpt-x", "name": "GPT X"}]);
+    let expected = serde_json::json!([
+        {"id": "gpt-x", "name": "GPT X"},
+        {"id": "gpt-y", "name": "GPT Y"},
+        {"id": "gpt-z", "name": "gpt-z"}
+    ]);
     assert_eq!(codex, (200, expected));
     let keyed = read(Provider::Codex, r#"{"data":[{"id":"gpt-y"}]}"#);
     let expected = serde_json::json!([{"id": "gpt-y", "name": "gpt-y"}]);

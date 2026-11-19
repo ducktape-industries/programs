@@ -3,6 +3,7 @@ use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
 use crate::answer::{Asking, Summary, merged_into, named, reset_of};
+use crate::kept;
 use crate::reply::Replying;
 use crate::split::Splitter;
 use crate::taking;
@@ -293,4 +294,93 @@ fn an_anthropic_summary_streamed_in_chunks_reads_back_as_its_compaction() {
     let sealed: serde_json::Value = serde_json::from_str(&summarized.sealed.unwrap()).unwrap();
     let compaction = serde_json::json!({ "type": "compaction", "content": "So far." });
     assert_eq!(sealed, compaction);
+}
+
+fn drawn(said: Vec<model_wire::Block>) -> model_wire::Event {
+    model_wire::Event::Reply(model_wire::Reply {
+        model: "gpt-test".to_owned(),
+        lane: model_wire::Lane::of(model_wire::codex::PROVIDER, "gpt-test"),
+        said,
+        stop: model_wire::Stop::EndTurn,
+        usage: model_wire::Usage::default(),
+        prompt: None,
+        context: None,
+        stop_details: None,
+    })
+}
+
+fn picture(data: String) -> model_wire::Block {
+    model_wire::Block::Image {
+        media: "image/png".to_owned(),
+        data,
+        revised_prompt: "a duck".to_owned(),
+    }
+}
+
+#[test]
+fn a_drawn_image_is_asked_as_chunk_blobs_and_said_as_their_ids_and_every_other_block_as_it_was() {
+    use base64::Engine as _;
+    let png = vec![7u8; files::CHUNK_SIZE as usize + 3];
+    let data = base64::engine::general_purpose::STANDARD.encode(&png);
+    let words = model_wire::Block::Text {
+        text: "here".to_owned(),
+        citations: Vec::new(),
+    };
+    let reply = drawn(vec![picture(data), words.clone()]);
+    let drawing = kept::drawing(&reply).unwrap();
+    let asked: Vec<(&str, usize)> = (drawing.ask.blobs.iter())
+        .map(|(kind, bytes)| (kind.as_str(), bytes.len()))
+        .collect();
+    let chunk = files::CHUNK_SIZE as usize;
+    assert_eq!(asked, vec![(files::CHUNK, chunk), (files::CHUNK, 3)]);
+    let ids = vec![abi::BlobId::Sha256([1; 32]), abi::BlobId::Sha256([2; 32])];
+    let said = kept::named(reply, drawing, ids);
+    let image = model_wire::Block::Kept {
+        media: "image/png".to_owned(),
+        chunks: vec![abi::hex(&[1; 32]), abi::hex(&[2; 32])],
+        size: png.len() as u64,
+        revised_prompt: "a duck".to_owned(),
+    };
+    assert_eq!(said, drawn(vec![image, words]));
+    let opened = model_wire::Event::Block {
+        index: 0,
+        block: picture(String::new()),
+    };
+    let opened_kept = model_wire::Event::Block {
+        index: 0,
+        block: model_wire::Block::Kept {
+            media: "image/png".to_owned(),
+            chunks: Vec::new(),
+            size: 0,
+            revised_prompt: "a duck".to_owned(),
+        },
+    };
+    let drawing = kept::drawing(&opened).unwrap();
+    assert!(drawing.ask.blobs.is_empty());
+    assert_eq!(kept::named(opened, drawing, Vec::new()), opened_kept);
+    let ended = model_wire::Event::End { index: 0 };
+    let drawing = kept::drawing(&ended).unwrap();
+    assert_eq!(kept::named(ended.clone(), drawing, Vec::new()), ended);
+}
+
+#[test]
+fn an_image_this_node_cannot_read_or_whose_ids_miss_its_chunks_ends_the_turn_saying_why() {
+    use base64::Engine as _;
+    let unread = model_wire::Event::Block {
+        index: 0,
+        block: picture("not base64!".to_owned()),
+    };
+    let Err(why) = kept::drawing(&unread) else {
+        panic!("an unread image is refused")
+    };
+    assert!(why.contains("not base64"), "{why}");
+    let data = base64::engine::general_purpose::STANDARD.encode(b"png");
+    let reply = drawn(vec![picture(data)]);
+    let drawing = kept::drawing(&reply).unwrap();
+    let model_wire::Event::Failed(failure) = kept::named(reply, drawing, Vec::new()) else {
+        panic!("ids that miss the chunks fail the turn")
+    };
+    assert_eq!(failure.class, model_wire::Class::Wire);
+    let said = "answered 0 chunk ids for the 1 chunks";
+    assert!(failure.message.contains(said), "{}", failure.message);
 }

@@ -6,7 +6,6 @@ fn asked() -> Request {
     Request {
         model: "gpt-test".into(),
         server_tools: vec![ServerTool::ImageGeneration(Image {
-            model: "gpt-image-2".into(),
             size: Some("1024x1024".into()),
             quality: None,
             background: Some("transparent".into()),
@@ -20,7 +19,6 @@ fn the_codex_body_names_the_image_tool_with_what_was_asked() {
     let body = codex::body(&asked());
     let tool = json!({
         "type": "image_generation",
-        "model": "gpt-image-2",
         "output_format": "png",
         "size": "1024x1024",
         "background": "transparent",

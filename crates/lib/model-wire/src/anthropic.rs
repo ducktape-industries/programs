@@ -287,7 +287,7 @@ fn block_json(block: &Block) -> Option<Value> {
             ..
         } => serde_json::from_str(sealed).ok(),
         Block::Summary { text, .. } => text_block(text),
-        Block::Image { .. } => None,
+        Block::Image { .. } | Block::Kept { .. } => None,
     }
 }
 

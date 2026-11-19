@@ -30,13 +30,16 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
             let visibility = row.get("visibility").and_then(Value::as_str);
             visibility.is_none_or(|visibility| visibility == "list")
         };
-        let offered = rows.iter().filter(shown).filter_map(|row| {
+        let ranked = rows.iter().filter(shown).filter_map(|row| {
             let id = row.get("slug")?.as_str()?.to_owned();
             let name = row.get("display_name").and_then(Value::as_str);
             let name = name.unwrap_or(&id).to_owned();
-            Some(Offered { id, name })
+            let priority = row.get("priority").and_then(Value::as_i64);
+            Some((priority.unwrap_or(i64::MAX), Offered { id, name }))
         });
-        return Some(offered.collect());
+        let mut ranked: Vec<(i64, Offered)> = ranked.collect();
+        ranked.sort_by_key(|(priority, _)| *priority);
+        return Some(ranked.into_iter().map(|(_, offered)| offered).collect());
     }
     let rows = value.get("data")?.as_array()?;
     let offered = rows.iter().filter_map(|row| {
@@ -111,7 +114,6 @@ fn assistant_text(text: &str, citations: &[String]) -> Option<Value> {
 fn image_tool(image: &Image) -> Value {
     let mut tool = json!({
         "type": "image_generation",
-        "model": image.model,
         "output_format": "png",
     });
     let asked = [
@@ -227,7 +229,10 @@ fn assistant(input: &mut Vec<Value>, blocks: &[Block]) {
             Block::ServerToolResult { sealed } => serde_json::from_str::<Value>(sealed)
                 .ok()
                 .filter(|item| item["type"] == "web_search_call"),
-            Block::Redacted { .. } | Block::ServerToolUse { .. } | Block::Image { .. } => None,
+            Block::Redacted { .. }
+            | Block::ServerToolUse { .. }
+            | Block::Image { .. }
+            | Block::Kept { .. } => None,
         };
         input.extend(item);
     }

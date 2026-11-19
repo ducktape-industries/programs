@@ -1,5 +1,5 @@
-//! image_generate asks the openai route's first service for one turn whose only tool draws with
-//! gpt-image-2, as harness, and commits the PNG its reply carries to files as the agent.
+//! image_generate asks the openai route's first service for its models, then for one turn on the
+//! first it lists whose only tool draws, as harness, and commits the chunks the model node kept.
 use super::*;
 use model_wire::{Block, Class, Event, Failure, Lane, Stop, codex};
 
@@ -16,7 +16,17 @@ fn routed_to_codex(world: &World) {
     world.chain.submit(signed(ADA), PROGRAM, &route).unwrap();
 }
 
-fn asked_to_draw(world: &World, call: &str) -> (u64, Called) {
+fn the_open_ask(chain: &MockChain, thread: u64) -> Called {
+    let whole = |row: &Called| row.delivery == model::Delivery::Whole;
+    let open: Vec<Called> = called(chain).into_iter().filter(whole).collect();
+    let Ok([row]) = <[Called; 1]>::try_from(open) else {
+        let frames = frames(chain, thread);
+        panic!("one ask of the drawing service open, but the conversation holds {frames:?}")
+    };
+    row
+}
+
+fn asked_for_models(world: &World, call: &str) -> (u64, Called) {
     let chain = &world.chain;
     routed_to_codex(world);
     let thread = world.opened("draw", "draw a duck", Some(WINDOW));
@@ -29,13 +39,23 @@ fn asked_to_draw(world: &World, call: &str) -> (u64, Called) {
     );
     chain.at(4, 0);
     let_call_run(chain, call);
-    let drawing = |row: &Called| row.delivery == model::Delivery::Whole;
-    let open: Vec<Called> = called(chain).into_iter().filter(drawing).collect();
-    let Ok([row]) = <[Called; 1]>::try_from(open) else {
-        let frames = frames(chain, thread);
-        panic!("one drawing turn open, but the conversation holds {frames:?}")
-    };
+    let row = the_open_ask(chain, thread);
+    assert_eq!(row.ask.provider, SERVICE);
+    assert_eq!(row.ask.head.target, model_wire::LISTED);
     chain.at(5, 0);
+    (thread, row)
+}
+
+fn asked_to_draw(world: &World, call: &str) -> (u64, Called) {
+    let chain = &world.chain;
+    let (thread, listing) = asked_for_models(world, call);
+    let models = json!([
+        { "id": "gpt-test", "name": "GPT test" },
+        { "id": "gpt-other", "name": "GPT other" },
+    ]);
+    answer_raw(chain, &listing, Answer::Output(response(200, models)));
+    let row = the_open_ask(chain, thread);
+    chain.at(6, 0);
     (thread, row)
 }
 
@@ -82,8 +102,8 @@ fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
     assert_eq!(row.ask.provider, SERVICE);
     assert_eq!(row.ask.head.target, model_wire::TURN);
     let turn: model_wire::Request = serde_json::from_value(body(chain, &row)).unwrap();
+    assert_eq!(turn.model, "gpt-test");
     let image = model_wire::Image {
-        model: "gpt-image-2".into(),
         size: Some("1024x1024".into()),
         ..model_wire::Image::default()
     };
@@ -98,16 +118,19 @@ fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
         }],
     };
     assert_eq!(turn.messages, vec![asked]);
-    let image = Block::Image {
+    let chunk = chain.put_blob(files::CHUNK, PNG.to_vec()).unwrap();
+    let image = Block::Kept {
         media: "image/png".into(),
-        data: base64::Engine::encode(&base64::engine::general_purpose::STANDARD, PNG),
+        chunks: vec![abi::hex(chunk.digest())],
+        size: PNG.len() as u64,
         revised_prompt: "a small duck".into(),
     };
     let opened = Event::Block {
         index: 0,
-        block: Block::Image {
+        block: Block::Kept {
             media: "image/png".into(),
-            data: String::new(),
+            chunks: Vec::new(),
+            size: 0,
             revised_prompt: String::new(),
         },
     };
@@ -119,11 +142,11 @@ fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
     let path = result["path"].as_str().unwrap();
     let name = result["name"].as_str().unwrap();
     assert_eq!(path, format!("/shared/images/1970-01-01/{name}"));
-    assert_eq!(name.len(), "0123456789abcdef.png".len(), "{name}");
+    assert_eq!(name, format!("{}.png", &abi::hex(chunk.digest())[..16]));
     assert_eq!(result["size"], PNG.len());
     assert_eq!(result["content_type"], "image/png");
     assert_eq!(result["revised_prompt"], "a small duck");
-    assert_eq!(result["model"], "gpt-image-2");
+    assert_eq!(result["model"], "gpt-test");
     assert!(result["snapshot"].is_string(), "{result}");
     assert_eq!(content_of(chain, path), PNG);
     let owner = files::Query::Owner { path: path.into() };
@@ -140,9 +163,15 @@ fn a_drawing_turn_that_fails_or_draws_nothing_fails_the_call_with_why() {
         text: "I can't draw that".into(),
         citations: Vec::new(),
     }]);
+    let inline = drawn(vec![Block::Image {
+        media: "image/png".into(),
+        data: "iVBORw0KGgo=".into(),
+        revised_prompt: String::new(),
+    }]);
     for (event, why) in [
         (failed, "the Codex quota ran out"),
         (words, "I can't draw that"),
+        (inline, "not the chunks it keeps"),
     ] {
         let world = world();
         let chain = &world.chain;
@@ -151,6 +180,27 @@ fn a_drawing_turn_that_fails_or_draws_nothing_fails_the_call_with_why() {
         let (text, failed) = result_of(chain, thread, "draw");
         assert!(failed, "{text}");
         assert!(text.contains(why), "{text}");
+    }
+}
+
+#[test]
+fn a_drawing_service_that_lists_no_model_fails_the_call_naming_it() {
+    let empty = response(200, json!([]));
+    let refused = response(503, json!({ "error": "down" }));
+    for (answer, why) in [
+        (empty, format!("{SERVICE} lists no model to draw with")),
+        (
+            refused,
+            format!("{SERVICE} answered its models with status 503"),
+        ),
+    ] {
+        let world = world();
+        let chain = &world.chain;
+        let (thread, listing) = asked_for_models(&world, "draw");
+        answer_raw(chain, &listing, Answer::Output(answer));
+        let (text, failed) = result_of(chain, thread, "draw");
+        assert!(failed, "{text}");
+        assert!(text.contains(&why), "{text}");
     }
 }
 

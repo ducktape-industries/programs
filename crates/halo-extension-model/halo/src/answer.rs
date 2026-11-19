@@ -12,6 +12,7 @@ use program::{Ctx, Error};
 
 use crate::accounts::{self, Account};
 use crate::hosted;
+use crate::kept::kept;
 use crate::reply::Replying;
 use crate::split::Splitter;
 
@@ -265,14 +266,14 @@ async fn answered(
     let mut split = Splitter::default();
     while let Some(chunk) = hosted::next(ctx, opened.stream).await? {
         for event in split.push(&chunk) {
-            folded.heard(&mut replying, &event);
+            folded.heard(ctx, &mut replying, &event).await;
         }
         replying.flush(ctx).await?;
     }
     for event in split.finish() {
-        folded.heard(&mut replying, &event);
+        folded.heard(ctx, &mut replying, &event).await;
     }
-    folded.last(&mut replying);
+    folded.last(ctx, &mut replying).await;
     replying
         .respond(ctx, response(200, headers, EVENT_STREAM, Vec::new()))
         .await
@@ -355,7 +356,7 @@ struct Folded {
 }
 
 impl Folded {
-    fn heard(&mut self, replying: &mut Replying, event: &[u8]) {
+    async fn heard(&mut self, ctx: &Ctx, replying: &mut Replying, event: &[u8]) {
         let folded = event_data(event)
             .map(|data| self.folding.event(&data))
             .unwrap_or_default();
@@ -364,6 +365,7 @@ impl Folded {
             if self.ended.is_some() {
                 break;
             }
+            let event = kept(ctx, event).await;
             let ends = event.ends();
             replying.event(&sse(&event));
             said = true;
@@ -377,11 +379,12 @@ impl Folded {
         }
     }
 
-    fn last(&mut self, replying: &mut Replying) {
+    async fn last(&mut self, ctx: &Ctx, replying: &mut Replying) {
         if self.ended.is_some() {
             return;
         }
         if let Some(event) = self.folding.end() {
+            let event = kept(ctx, event).await;
             replying.event(&sse(&event));
         }
     }

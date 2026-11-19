@@ -1,18 +1,17 @@
 //! `image_view` shows the model an image file of `files` at a snapshot, scaled off the block path;
-//! `image_generate` asks the Codex account harness's openai route names first to draw one with its
-//! image tool, as harness itself, and commits the PNG to files as the agent.
+//! `image_generate` asks the Codex account harness's openai route names first for its models and
+//! draws one with its image tool on the first it lists, as harness, committing the kept chunks.
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found, unauthorized};
-use abi::role::halo::http::Response;
-use base64::Engine;
+use abi::role::halo::http::{self, Response};
 use files::{Change, Content, EntryInfo, Node, Query, Reply};
 use identity_contract::AccountNumber;
-use model_wire::{Block, Message, ServerTool, Target, UserBlock};
+use model_wire::{Block, Message, Offered, ServerTool, Target, UserBlock};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::files::{chunked, resolved, snapshot, snapshot_schema, stat};
+use super::files::{resolved, snapshot, snapshot_schema, stat};
 use super::{Run, Seat, Tool, blob, held_for, object};
 use crate::pictures::{self, Picture};
 use crate::wire::Answered;
@@ -92,8 +91,6 @@ impl Tool for View {
     }
 }
 
-const IMAGE_MODEL: &str = "gpt-image-2";
-const TURN_MODEL: &str = "gpt-5.5";
 const DRAW: &str = "Draw the image the user describes with the image generation tool, once, as described. Answer with nothing else.";
 const IMAGES: &str = "/shared/images";
 const DAY_MS: u64 = 86_400_000;
@@ -110,7 +107,7 @@ pub(crate) struct Generate;
 
 impl Tool for Generate {
     const NAME: &'static str = "image_generate";
-    const DESCRIPTION: &'static str = "Make one image from a text prompt with gpt-image-2, drawn by the image tool of the Codex account harness's openai route names first. The PNG is committed to files as you under /shared/images/<date>/, and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model. It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
+    const DESCRIPTION: &'static str = "Make one image from a text prompt, drawn by the image tool of the Codex account harness's openai route names first, on the first model that account lists. The PNG is committed to files as you under /shared/images/<date>/, and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model (the model whose turn drew it). It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
     const WRITES: bool = true;
     type Args = GenerateArgs;
 
@@ -128,40 +125,91 @@ impl Tool for Generate {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs) -> Result<Run, Error> {
         let service = drawing_service(ctx, seat.agent)?;
-        let image = model_wire::Image {
-            model: IMAGE_MODEL.into(),
-            size: args.size,
-            quality: args.quality,
-            background: args.background,
-        };
-        let turn = model_wire::Request {
-            model: TURN_MODEL.into(),
-            system: vec![DRAW.into()],
-            server_tools: vec![ServerTool::ImageGeneration(image)],
-            messages: vec![Message::User {
-                blocks: vec![UserBlock::Text { text: args.prompt }],
-            }],
-            target: Target::Unpinned,
-            ..model_wire::Request::default()
-        };
-        let turn = serde_json::to_vec(&turn).expect("a turn is JSON");
-        let line = [held_for(seat.thread, seat.call).as_slice(), b"turn"].concat();
-        let part = ctx.blob_put_on(HashKind::Sha256, crate::PART, turn, line)?;
         let request = model::Op::Request {
-            provider: service,
+            provider: service.clone(),
             prefer: None,
-            head: crate::wire::turn_head(Wire::Harness),
-            body: vec![part],
+            head: http::Head {
+                method: http::Method::Get,
+                target: model_wire::LISTED.to_owned(),
+                headers: Vec::new(),
+            },
+            body: Vec::new(),
             delivery: model::Delivery::Whole,
             wait: Some(TURN_WAIT),
         };
-        let (thread, call) = (seat.thread, seat.call.to_owned());
-        let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, thread, &call, output);
+        let line = held_for(seat.thread, seat.call);
+        let then = move |ctx: &ExecCtx, output: &[u8]| {
+            let model = turn_model(&service, output)?;
+            drawing(ctx, service, model, line, args)
+        };
         Ok(Run::Model {
             request,
             then: Box::new(then),
         })
     }
+}
+
+// the first model the drawing service lists, in its provider's order, else why there is none
+fn turn_model(service: &str, output: &[u8]) -> Result<String, Error> {
+    let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
+    if response.status != 200 {
+        let said = String::from_utf8_lossy(&response.body);
+        return Err(invalid(format!(
+            "no image was drawn: {service} answered its models with status {}: {said}",
+            response.status
+        )));
+    }
+    let offered: Vec<Offered> = serde_json::from_slice(&response.body).map_err(|error| {
+        invalid(format!(
+            "no image was drawn: {service}'s list of models does not read: {error}"
+        ))
+    })?;
+    let Some(first) = offered.into_iter().next() else {
+        return Err(invalid(format!(
+            "no image was drawn: {service} lists no model to draw with"
+        )));
+    };
+    Ok(first.id)
+}
+
+fn drawing(
+    ctx: &ExecCtx,
+    service: String,
+    model: String,
+    line: Vec<u8>,
+    args: GenerateArgs,
+) -> Result<Run, Error> {
+    let image = model_wire::Image {
+        size: args.size,
+        quality: args.quality,
+        background: args.background,
+    };
+    let turn = model_wire::Request {
+        model: model.clone(),
+        system: vec![DRAW.into()],
+        server_tools: vec![ServerTool::ImageGeneration(image)],
+        messages: vec![Message::User {
+            blocks: vec![UserBlock::Text { text: args.prompt }],
+        }],
+        target: Target::Unpinned,
+        ..model_wire::Request::default()
+    };
+    let turn = serde_json::to_vec(&turn).expect("a turn is JSON");
+    let line = [line.as_slice(), b"turn"].concat();
+    let part = ctx.blob_put_on(HashKind::Sha256, crate::PART, turn, line)?;
+    let request = model::Op::Request {
+        provider: service,
+        prefer: None,
+        head: crate::wire::turn_head(Wire::Harness),
+        body: vec![part],
+        delivery: model::Delivery::Whole,
+        wait: Some(TURN_WAIT),
+    };
+    let then = move |ctx: &ExecCtx, output: &[u8]| committed(ctx, output, model);
+    Ok(Run::Model {
+        request,
+        then: Box::new(then),
+    })
 }
 
 // the first service of harness's openai route, after those the agent's manager prefers, that
@@ -196,7 +244,8 @@ fn drawing_service(ctx: &ExecCtx, agent: AccountNumber) -> Result<String, Error>
 
 struct Drawn {
     media: String,
-    data: String,
+    chunks: Vec<BlobId>,
+    size: u64,
     revised_prompt: String,
 }
 
@@ -217,16 +266,25 @@ fn image_of(said: Vec<Block>) -> Result<Drawn, Error> {
     let mut words = Vec::new();
     for block in said {
         match block {
-            Block::Image {
+            Block::Kept {
                 media,
-                data,
+                chunks,
+                size,
                 revised_prompt,
-            } if !data.is_empty() => {
+            } if !chunks.is_empty() => {
+                let chunks: Result<Vec<BlobId>, Error> =
+                    chunks.iter().map(|chunk| chunk_id(chunk)).collect();
                 return Ok(Drawn {
                     media,
-                    data,
+                    chunks: chunks?,
+                    size,
                     revised_prompt,
                 });
+            }
+            Block::Image { data, .. } if !data.is_empty() => {
+                return Err(invalid(
+                    "no image was drawn: the model node answered the image's bytes, not the chunks it keeps",
+                ));
             }
             Block::Text { text, .. } if !text.trim().is_empty() => words.push(text),
             _ => {}
@@ -241,19 +299,28 @@ fn image_of(said: Vec<Block>) -> Result<Drawn, Error> {
     }))
 }
 
-fn committed(ctx: &ExecCtx, thread: u64, call: &str, output: &[u8]) -> Result<Run, Error> {
+fn chunk_id(chunk: &str) -> Result<BlobId, Error> {
+    let digest: Option<[u8; 32]> = design::unhex(chunk).and_then(|bytes| bytes.try_into().ok());
+    let Some(digest) = digest else {
+        return Err(invalid(format!(
+            "no image was drawn: the model node named a chunk {chunk:?}, not 64 hex digits"
+        )));
+    };
+    Ok(BlobId::Sha256(digest))
+}
+
+fn committed(ctx: &ExecCtx, output: &[u8], model: String) -> Result<Run, Error> {
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     let drawn = drawn(&response)?;
-    let png = base64::engine::general_purpose::STANDARD
-        .decode(&drawn.data)
-        .map_err(|error| invalid(format!("the image the model drew is not base64: {error}")))?;
-    let size = png.len() as u64;
-    let content = chunked(ctx, &held_for(thread, call), &png)?;
-    let Content::Chunks { chunks, .. } = &content;
-    let Some(first) = chunks.first() else {
+    let size = drawn.size;
+    let Some(first) = drawn.chunks.first() else {
         return Err(invalid("the image the model drew is empty"));
     };
     let name = format!("{}.png", &abi::hex(first.digest())[..16]);
+    let content = Content::Chunks {
+        size,
+        chunks: drawn.chunks,
+    };
     let path = format!("{IMAGES}/{}/{name}", day(ctx.env().time));
     let commit = files::Op::Commit {
         base: None,
@@ -276,7 +343,7 @@ fn committed(ctx: &ExecCtx, thread: u64, call: &str, output: &[u8]) -> Result<Ru
         "size": size,
         "content_type": drawn.media,
         "revised_prompt": drawn.revised_prompt,
-        "model": IMAGE_MODEL,
+        "model": model,
     });
     let read = move |output: &[u8]| {
         let snapshot = abi::decode::<BlobId>(output).map_err(::program::kernel::error_from)?;

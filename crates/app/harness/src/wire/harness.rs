@@ -226,7 +226,7 @@ fn said(block: Block) -> Option<Said> {
         }
         Block::ServerToolUse { id, name, input } => Some(Said::ServerToolUse { id, name, input }),
         Block::ServerToolResult { sealed } => Some(Said::ServerToolResult(sealed)),
-        Block::Summary { .. } | Block::Image { .. } => None,
+        Block::Summary { .. } | Block::Image { .. } | Block::Kept { .. } => None,
     }
 }
 

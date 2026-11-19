@@ -140,6 +140,7 @@ fn kinds(message: &Message) -> Vec<String> {
             Block::ServerToolResult { .. } => "server_tool_result",
             Block::Summary { .. } => "summary",
             Block::Image { .. } => "image",
+            Block::Kept { .. } => "kept",
         };
         kind.to_owned()
     };

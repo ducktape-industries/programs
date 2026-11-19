@@ -718,14 +718,16 @@ file write in place. The chunk rule is the existing one, so this changes no cons
 
 Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
 the call picks the first service of the `openai` route, after any the agent's manager prefers,
-that speaks the harness wire and serves the agent, and sends model one turn whose only tool is
-model-wire's `ImageGeneration` (gpt-image-2, with the call's size, quality and background),
-delivered whole; the call waits on that answer (`Run::Model`). A failed turn, or a reply with no
-image, fails the call in the model's words. The reply's `Image` block is decoded from base64,
-cut into chunks as `files_write` cuts content, and committed as the agent at
-`/shared/images/<UTC date>/<first chunk id, 16 hex>.png`; the result is
-`{path, snapshot, name, size, content_type, revised_prompt, model}`. The image rides the model's
-answer op into the block as base64, about a third larger than the PNG.
+that speaks the harness wire and serves the agent. It asks that service for its models (the
+harness wire's `GET /models`), then sends it one turn on the first model it lists, whose only
+tool is model-wire's `ImageGeneration` (the call's size, quality and background; no image model
+named), each delivered whole (`Run::Model`). A list that is refused or empty fails the call
+naming the service; a failed turn, or a reply with no image, fails it in the model's words. The model node keeps the drawn PNG as files chunk
+blobs, held as its bundle before it answers, and the reply's `Kept` block names them
+(model-wire README); harness commits those chunks as the agent at
+`/shared/images/<UTC date>/<first chunk id, 16 hex>.png`, and the result is
+`{path, snapshot, name, size, content_type, revised_prompt, model}`, `model` the turn's. The image never rides an
+op: a reply that carries its bytes (`Image`) fails the call naming it.
 
 CurrentWork selects only running tool calls before applying its single-current-tool slice.
 Activity and ActivityTools remain paged current-turn projections, including completed outcomes.

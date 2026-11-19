@@ -13,8 +13,10 @@ program = []
 
 [dependencies]
 abi = { workspace = true }
+base64 = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
+files = { path = "../../app/files" }
 halo-queue = { path = "../../lib/halo-queue" }
 model = { path = "../chain" }
 model-wire = { path = "../../lib/model-wire" }

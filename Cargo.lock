@@ -3183,7 +3183,9 @@ name = "halo-extension-model-halo"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "base64 0.22.1",
  "borsh",
+ "files",
  "halo-extension-model-contract",
  "halo-queue",
  "model",

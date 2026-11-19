@@ -109,11 +109,10 @@ impl ServerTool {
     }
 }
 
-// the image a turn's image tool draws: its model, and the size, quality and background asked,
-// each the provider's own word, the provider's default where none is asked
+// the image a turn's image tool draws: the size, quality and background asked, each the
+// provider's own word, the provider's default where none is asked and for its image model
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Image {
-    pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -184,7 +183,8 @@ pub enum Shown {
 }
 
 // an assistant's block; `sealed` and `citations` hold what the provider issued and takes back
-// verbatim, which nothing on harness's side reads
+// verbatim, which nothing on harness's side reads; `Image` is a drawn image as the provider sent
+// it, `Kept` that image as the files chunk blobs the model node put, which is how the node says it
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Block {
@@ -222,6 +222,13 @@ pub enum Block {
     Image {
         media: String,
         data: String,
+        #[serde(default)]
+        revised_prompt: String,
+    },
+    Kept {
+        media: String,
+        chunks: Vec<String>,
+        size: u64,
         #[serde(default)]
         revised_prompt: String,
     },
