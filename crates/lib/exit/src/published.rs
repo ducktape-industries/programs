@@ -17,7 +17,6 @@ pub struct Public {
     pub phones: Vec<Phone>,
 }
 
-/// One admitted phone: its account, its device key in hex, and its reach sealed for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Phone {
     #[serde(skip)]
@@ -27,7 +26,6 @@ pub struct Phone {
     pub sealed: String,
 }
 
-/// Where a phone dials the exit: what only the admitted phones read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reach {
     pub address: String,

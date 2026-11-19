@@ -1,5 +1,6 @@
 //! An exit's credentials, derived on both ends from one X25519 exchange of the phone's chat device
 //! key and the node's exit key; the file the exit publishes; and the profile a phone runs from it.
+pub mod phone;
 pub mod profile;
 pub mod published;
 

@@ -1,3 +1,4 @@
+use crate::phone::{Unopened, opened, profile_of};
 use crate::profile::profile;
 use crate::published::{Phone, Public, Reach};
 use crate::{Refused, credential, hex, public, sealed_to, sealing, shared, unhex};
@@ -118,4 +119,66 @@ fn a_profile_goes_out_by_each_port_reached_and_resolves_through_the_exit() {
     let udp_only = Reach { tcp: None, ..both };
     let profiled = profile(&published(), &udp_only, &made);
     assert_eq!(profiled["outbounds"].as_array().unwrap().len(), 2);
+}
+
+fn sealed_for(phone: &[u8; 32], reach: &Reach) -> String {
+    use base64::Engine as _;
+    let on_node = shared(&NODE, &public(phone)).unwrap();
+    let recipient = delivery::age::Recipient {
+        key: sealed_to(&on_node),
+        ephemeral_secret: [5; 32],
+    };
+    let plain = serde_json::to_vec(reach).unwrap();
+    let file = delivery::age::seal(&[recipient], &[6; 16], &[8; 16], &plain).unwrap();
+    base64::engine::general_purpose::STANDARD.encode(file)
+}
+
+fn listing(phone: &[u8; 32], reach: &Reach) -> Public {
+    Public {
+        name: "fra".into(),
+        group: 7,
+        region: "Frankfurt".into(),
+        server_name: "www.example.org".into(),
+        dns: "192.0.2.53".into(),
+        reality_public: "reality".into(),
+        exit_public: hex(&public(&NODE)),
+        certificate: Vec::new(),
+        phones: vec![Phone {
+            sealed_to: [0; 32],
+            account: 15,
+            device: hex(&public(phone)),
+            sealed: sealed_for(phone, reach),
+        }],
+    }
+}
+
+fn reach() -> Reach {
+    Reach {
+        address: "203.0.113.7".into(),
+        tcp: Some(443),
+        udp: Some(8443),
+    }
+}
+
+#[test]
+fn the_admitted_phone_opens_its_reach_and_derives_the_credential_the_exit_admits() {
+    let published = listing(&PHONE, &reach());
+    let phone = published.phone(&public(&PHONE)).unwrap();
+    let (opened_reach, phone_credential) = opened(&published, &PHONE, &phone.sealed).unwrap();
+    assert_eq!(opened_reach, reach());
+    let on_node = shared(&NODE, &public(&PHONE)).unwrap();
+    assert_eq!(phone_credential, credential(&on_node));
+    assert_eq!(
+        opened(&published, &OTHER, &phone.sealed),
+        Err(Unopened::Sealed)
+    );
+}
+
+#[test]
+fn a_listed_phone_gets_the_profile_of_its_reach_and_an_unlisted_one_none() {
+    let published = listing(&PHONE, &reach());
+    let made = profile_of(&published, &PHONE).unwrap();
+    let on_node = shared(&NODE, &public(&PHONE)).unwrap();
+    assert_eq!(made, profile(&published, &reach(), &credential(&on_node)));
+    assert_eq!(profile_of(&published, &OTHER), Err(Unopened::NotListed));
 }

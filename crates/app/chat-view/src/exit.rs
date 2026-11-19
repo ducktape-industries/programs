@@ -1,13 +1,10 @@
 //! An exit's page: its link opens the file the exit publishes, and a device the exit admits copies
 //! a sing-box profile that goes out through it, the address opened on this device alone.
-use base64::Engine as _;
-use delivery::age;
-use exit::published::{Public, Reach};
+use exit::published::Public;
 use view::prelude::*;
 
 use crate::{Chat, words};
 
-/// An exit by its owner and name, as its route names it: `exit/<owner>/<name>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct At {
     pub(crate) owner: String,
@@ -32,7 +29,6 @@ impl At {
     }
 }
 
-/// What the exit page shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Shown {
     Reading,
@@ -43,7 +39,6 @@ pub(crate) enum Shown {
     Refused(String),
 }
 
-/// The open exit page: which exit, what it shows, and whether a read is in flight.
 #[derive(Clone, Debug)]
 pub(crate) struct ExitPage {
     pub(crate) at: At,
@@ -56,20 +51,6 @@ fn unreadable(why: impl std::fmt::Display) -> Error {
         "invalid_input",
         format!("{}: {why}", words::EXIT_UNREADABLE),
     )
-}
-
-pub(crate) fn opened(
-    public: &Public,
-    device_secret: &[u8; 32],
-    sealed: &str,
-) -> Result<(Reach, exit::Credential), Error> {
-    let exit_key = public.exit_key().ok_or_else(|| unreadable("no exit key"))?;
-    let shared = exit::shared(device_secret, &exit_key)
-        .map_err(|refused| unreadable(format!("{refused:?}")))?;
-    let sealed = (base64::engine::general_purpose::STANDARD.decode(sealed)).map_err(unreadable)?;
-    let plain = age::open(&exit::sealing(&shared), &sealed).map_err(unreadable)?;
-    let reach: Reach = serde_json::from_slice(&plain).map_err(unreadable)?;
-    Ok((reach, exit::credential(&shared)))
 }
 
 async fn published(host: &Host, path: &str) -> Result<Option<Vec<u8>>, Error> {
@@ -100,18 +81,20 @@ async fn shown(host: Host, slot: crate::sealing::Slot, at: At, me: u64) -> Resul
     let public: Public = serde_json::from_slice(&text).map_err(unreadable)?;
     let region = public.region.clone();
     let device = mls_view::agreement::<crate::sealing::Rooms>(&host, &slot).await?;
-    let Some(phone) = public.phone(&device.public) else {
-        let asked = ownership::ask::InGroup {
-            group: public.group,
-            account: me,
-        };
-        return Ok(match host.query(asked).await? {
-            true => Shown::NotListed { region },
-            false => Shown::NotInGroup { region },
-        });
+    let profile = match exit::phone::profile_of(&public, &device.secret) {
+        Ok(profile) => profile,
+        Err(exit::phone::Unopened::NotListed) => {
+            let asked = ownership::ask::InGroup {
+                group: public.group,
+                account: me,
+            };
+            return Ok(match host.query(asked).await? {
+                true => Shown::NotListed { region },
+                false => Shown::NotInGroup { region },
+            });
+        }
+        Err(unopened) => return Err(unreadable(unopened)),
     };
-    let (reach, credential) = opened(&public, &device.secret, &phone.sealed)?;
-    let profile = exit::profile::profile(&public, &reach, &credential);
     let profile = serde_json::to_string_pretty(&profile).map_err(unreadable)?;
     Ok(Shown::Ready { region, profile })
 }
