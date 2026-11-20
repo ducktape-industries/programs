@@ -368,12 +368,15 @@ fn holder(ctx: &QueryCtx, provider: &str) -> Result<Option<u64>, Error> {
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
     let asked = ::programs::Query::Program(ctx.env().program.clone());
-    match ctx.query::<::programs::Query, ::programs::Reply>(programs, &asked)? {
-        ::programs::Reply::Program {
-            entry: Some(entry), ..
-        } => decoded(PROGRAM, "Config", &entry.params),
-        ::programs::Reply::Program { entry: None, .. } => Ok(Config::default()),
-        _ => Err(wrong_state("programs answered Program with another reply")),
+    let params = match ctx.query::<::programs::Query, ::programs::Reply>(programs, &asked)? {
+        ::programs::Reply::Program { entry, .. } => {
+            entry.map(|entry| entry.params).unwrap_or_default()
+        }
+        _ => return Err(wrong_state("programs answered Program with another reply")),
+    };
+    match params.is_empty() {
+        true => Ok(Config::default()),
+        false => decoded(PROGRAM, "Config", &params),
     }
 }
 

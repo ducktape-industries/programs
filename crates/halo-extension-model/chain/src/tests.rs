@@ -67,6 +67,14 @@ fn user(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
 }
 
 fn chain() -> MockChain {
+    founded(|owner| {
+        abi::encode(&Config {
+            holders: vec![("anthropic".into(), owner)],
+        })
+    })
+}
+
+fn founded(params: impl Fn(AccountNumber) -> Vec<u8>) -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
@@ -79,7 +87,7 @@ fn chain() -> MockChain {
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
     chain.seat::<Programs>(programs::PROGRAM);
-    holding(&chain, owner);
+    holding(&chain, params(owner));
     let nodes = [
         (NODE, owner, OWNER_KEY),
         (OTHER, owner, OWNER_KEY),
@@ -121,10 +129,7 @@ fn code() -> Vec<u8> {
     code
 }
 
-fn holding(chain: &MockChain, anthropic: AccountNumber) {
-    let config = Config {
-        holders: vec![("anthropic".into(), anthropic)],
-    };
+fn holding(chain: &MockChain, params: Vec<u8>) {
     let entry = |program: &str, params: Vec<u8>| Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, code()).unwrap(),
@@ -132,7 +137,7 @@ fn holding(chain: &MockChain, anthropic: AccountNumber) {
     };
     let genesis = Genesis {
         programs: vec![
-            entry(PROGRAM, abi::encode(&config)),
+            entry(PROGRAM, params),
             entry("valset", Vec::new()),
         ],
         views: Vec::new(),
@@ -495,4 +500,16 @@ fn a_provider_is_the_holder_its_params_name_and_never_its_first_or_next_adders()
     );
     let after = add_as(&chain, OTHER_KEY, RIVAL, "anthropic", "rival", BASE).unwrap_err();
     assert_eq!(after.code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn founded_with_empty_params_no_provider_is_held_and_an_accounts_own_name_still_adds() {
+    let chain = founded(|_| Vec::new());
+    let other = account_of(&chain, OTHER_KEY);
+    assert_eq!(holder(&chain, "anthropic"), None);
+    let unheld = add_as(&chain, OTHER_KEY, RIVAL, "anthropic", "rival", BASE).unwrap_err();
+    assert_eq!(unheld.code, code::UNAUTHORIZED, "{}", unheld.message);
+    let own = format!("anthropic.{other}");
+    add_as(&chain, OTHER_KEY, RIVAL, &own, "mine", BASE).unwrap();
+    assert_eq!(holder(&chain, &own), Some(other));
 }
