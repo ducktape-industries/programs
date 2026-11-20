@@ -229,6 +229,41 @@ fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
     }
 }
 
+#[test]
+fn a_claude_summary_keeps_the_turns_tools_and_lets_the_model_call_none() {
+    for instruction in [None, Some("Keep decisions")] {
+        let world = world();
+        let chain = &world.chain;
+        let route = set_route(&[(SERVICE, Wire::AnthropicMessages)]);
+        chain.submit(signed(ADA), PROGRAM, &route).unwrap();
+        configure(chain, instruction, PROVIDER);
+        world.mention("m1", "remember");
+        chain.at(2, 0);
+        let (request, _) = open_request(chain);
+        let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
+        answer(chain, &request, Answer::Output(response(200, info)));
+        chain.answer_reads().unwrap();
+        chain.at(3, 0);
+        let (request, _) = open_request(chain);
+        let turn = body(chain, &request);
+        assert!(turn.get("tool_choice").is_none(), "{turn}");
+        let said = reply(
+            json!([{ "type": "text", "text": "Noted." }]),
+            "end_turn",
+            1000,
+        );
+        answer(chain, &request, Answer::Output(said));
+        chain.at(4, 0);
+        world.mention("m2", "continue");
+        chain.answer_reads().unwrap();
+        let (request, _) = open_request(chain);
+        let sent = body(chain, &request);
+        assert_eq!(sent["compaction"]["type"], "summarize");
+        assert_eq!(sent["tool_choice"], json!({ "type": "none" }));
+        assert_eq!(sent["tools"], turn["tools"]);
+    }
+}
+
 fn summary_for(chain: &MockChain, thread: u64) -> Called {
     called(chain)
         .into_iter()

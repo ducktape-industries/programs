@@ -256,6 +256,14 @@ fn an_overflow_mid_reply_fails_as_overflow() {
     assert_eq!(failure.class, Class::Overflow);
 }
 
+#[test]
+fn a_summary_that_defines_no_tool_names_no_tool_choice() {
+    let mut bare = request(Vec::new());
+    bare.tools.clear();
+    let body = anthropic::body(&bare, Ask::Summary);
+    assert!(body.get("tool_choice").is_none(), "{body}");
+}
+
 fn request(messages: Vec<Message>) -> Request {
     Request {
         model: MODEL.into(),
@@ -450,10 +458,13 @@ fn another_models_reasoning_is_left_out_and_another_providers_seals_go_as_words(
         "another model's reasoning never goes as words"
     );
     assert_eq!(body["compaction"], json!({ "type": "summarize" }));
+    assert_eq!(body["tool_choice"], json!({ "type": "none" }));
+    assert_eq!(body["tools"][0]["name"], "files_read");
     assert_eq!(body["stream"], true);
 
     let openai = Lane::of("openai", "gpt-x");
     let body = anthropic::body(&request(vec![assistant(openai, said())]), Ask::Turn);
+    assert!(body.get("tool_choice").is_none());
     let content = body["messages"][0]["content"].as_array().unwrap().clone();
     let words: Vec<Value> = content
         .iter()

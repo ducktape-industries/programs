@@ -128,6 +128,7 @@ pub fn body(request: &Request, ask: Ask) -> Value {
         .collect();
     tools.extend(request.server_tools.iter().filter_map(server_definition));
     mark(tools.last_mut());
+    let denies_every_tool = ask == Ask::Summary && !tools.is_empty();
     let mut body = Map::new();
     body.insert("model".into(), json!(request.model));
     body.insert("max_tokens".into(), json!(request.max_tokens));
@@ -135,6 +136,9 @@ pub fn body(request: &Request, ask: Ask) -> Value {
         thought(&mut body, thinking);
     }
     body.insert("tools".into(), Value::Array(tools));
+    if denies_every_tool {
+        body.insert("tool_choice".into(), json!({ "type": "none" }));
+    }
     let mut system: Vec<Value> = request
         .system
         .iter()

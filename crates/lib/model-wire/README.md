@@ -63,6 +63,9 @@ on summary requests and replaces the appended Codex instruction on
 `POST /summary` only. Missing keeps the existing default. On summary requests, blank values
 are refused by the adapter. Ordinary turns do not consume this field. Harness sends it only for summaries,
 outside the system prompt. `fit` preserves it. It is omitted from serialized requests when absent.
+An Anthropic summary request keeps the request's tools defined, since its messages carry their
+uses, and sets `tool_choice` none, so the model answers only the summary; a Codex summary
+carries no tools.
 
 ## Codex web search
 

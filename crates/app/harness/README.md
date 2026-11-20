@@ -575,7 +575,8 @@ pass, which `usage.iterations` reports under the compaction beta every turn send
 which the harness wire's reply carries as `context`), and when that count reaches the
 agent's `compact_at`, or the next answer would not fit, or the model says the request
 was too long, it has the model summarize the thread so far in its wire (Anthropic's
-compaction) and sends that summary in place of the messages it covers; a summary frame
+compaction, its tools still defined and `tool_choice` none, so the model answers only the
+summary; Codex's with no tools) and sends that summary in place of the messages it covers; a summary frame
 names the wire that wrote it, and another wire is handed only its text. A summary asks for streamed delivery: a provider
 that streams compaction forwards upstream progress to keep the request alive, and
 harness commits only its completed summary after the stream ends successfully. An

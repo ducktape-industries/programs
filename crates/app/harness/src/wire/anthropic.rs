@@ -17,11 +17,12 @@ pub(crate) const COMPACTION_BETA: &str = "compact-2026-09-04";
 pub(crate) const WEB_SEARCH: &str = "web_search_20250305";
 pub(crate) const WEB_FETCH: &str = "web_fetch_20250910";
 pub(crate) const CLOSE: &str = r#"],"stream":true}"#;
-pub(crate) const SUMMARIZE: &str = r#"],"compaction":{"type":"summarize"}}"#;
+pub(crate) const SUMMARIZE: &str =
+    r#"],"tool_choice":{"type":"none"},"compaction":{"type":"summarize"}}"#;
 
 pub(crate) fn summarize(instruction: &str) -> String {
     format!(
-        "],\"compaction\":{}}}",
+        "],\"tool_choice\":{{\"type\":\"none\"}},\"compaction\":{}}}",
         json!({"type":"summarize","instructions":instruction})
     )
 }
