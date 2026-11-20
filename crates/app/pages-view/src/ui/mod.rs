@@ -3,7 +3,7 @@
 //! Blocks `blocks.rs`, history `history.rs`, a block's discussion `talk.rs`, phone `phone.rs`.
 use view::design::{self, space};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Anchor, Div, Edges, Stateful};
 
 use crate::store::Found;
 use crate::{Cx, Kit, Pages, Saving, Side, words};
@@ -27,6 +27,16 @@ pub(crate) fn pane_width(view: &Pages) -> f32 {
         _ => SIDE_W,
     };
     view.width - nav - side
+}
+
+pub(crate) fn popup(slot: Div, anchor: Anchor, frame: impl IntoElement) -> AnyElement {
+    slot.child(deferred(
+        anchored()
+            .anchor(anchor)
+            .snap_to_window_with_margin(Edges::all(space::SM))
+            .child(frame),
+    ))
+    .into_any_element()
 }
 
 pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {

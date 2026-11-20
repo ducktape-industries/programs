@@ -6,7 +6,7 @@ use std::sync::Arc;
 use view::design::{self, space};
 use view::prelude::*;
 use view::wire::{Edge, Mark};
-use view::{Div, FontWeight, MouseDownEvent, MouseMoveEvent, Stateful, Textarea};
+use view::{Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, Stateful, Textarea};
 
 use super::talk::{GUTTER, Place};
 use crate::doc::{Row, cell_id, field_id};
@@ -14,7 +14,7 @@ use crate::edit::Choice;
 use crate::md::Kind;
 use crate::{Cx, Kit, MenuKind, Pages, words};
 
-const LANE_ROOM: f32 = 72.;
+pub(crate) const LANE_ROOM: f32 = 72.;
 
 pub(crate) fn column_w(view: &Pages) -> f32 {
     match view.wide {
@@ -113,6 +113,14 @@ fn rem(px: f64) -> view::Rems {
     design::rem(px)
 }
 
+fn above() -> Div {
+    div().absolute().bottom_full().left_0().mb(space::XS)
+}
+
+fn below() -> Div {
+    div().absolute().top_full().left_0().mt(space::XS)
+}
+
 fn counts(view: &Pages) -> std::collections::BTreeMap<u64, usize> {
     let threads = view.talk.threads.ready().cloned().unwrap_or_default();
     let mut counts = std::collections::BTreeMap::new();
@@ -200,7 +208,7 @@ fn block(
     if talking & (place == Place::Beside) {
         line = line.child(super::talk::beside(view, id, cx, k));
     }
-    if lane_shown(view) & (view.talk.on.is_none() | (place == Place::Inline)) {
+    if lane_shown(view) {
         line = line.children(lane(view, id, count, cx, k));
     }
     if view.history.changed.contains_key(&id) {
@@ -240,29 +248,25 @@ fn block(
         let url = url.clone();
         let follow = cx
             .listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(url.clone(), cx));
-        line = line.child(
-            div()
-                .id("pages-link-chip")
-                .absolute()
-                .bottom_full()
-                .left_0()
-                .mb(space::XS)
-                .px(space::SM)
-                .py(space::XXS)
-                .flex()
-                .items_center()
-                .gap(space::XS)
-                .bg(theme.surface_raised)
-                .border_1()
-                .border_color(theme.border)
-                .rounded_md()
-                .shadow_md()
-                .cursor_pointer()
-                .on_click(follow)
-                .aria_label(words::OPEN_PAGE)
-                .child(design::icon("arrow-up-right", k.ladder.icon_row).text_color(theme.link))
-                .child(div().text_color(theme.link).child(shown)),
-        );
+        let chip = div()
+            .id("pages-link-chip")
+            .px(space::SM)
+            .py(space::XXS)
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .bg(theme.surface_raised)
+            .border_1()
+            .border_color(theme.border)
+            .rounded_md()
+            .shadow_md()
+            .occlude()
+            .cursor_pointer()
+            .on_click(follow)
+            .aria_label(words::OPEN_PAGE)
+            .child(design::icon("arrow-up-right", k.ladder.icon_row).text_color(theme.link))
+            .child(div().text_color(theme.link).child(shown));
+        line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
     let inline = talking & (place == Place::Inline);
@@ -633,12 +637,8 @@ fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
     let comment =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.start_comment(window, cx));
     let rule = || div().w(px(1.)).h(rem(18.)).bg(theme.border);
-    div()
+    let frame = div()
         .id("pages-format")
-        .absolute()
-        .bottom_full()
-        .left_0()
-        .mb(space::XS)
         .flex()
         .items_center()
         .gap(space::XXS)
@@ -703,7 +703,8 @@ fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
             &theme,
             comment,
         ))
-        .into_any_element()
+        .occlude();
+    super::popup(above(), Anchor::BottomLeft, frame)
 }
 
 fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
@@ -753,12 +754,8 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             .into_any_element()
     });
     let empty = choices.is_empty();
-    div()
+    let frame = div()
         .id("pages-menu")
-        .absolute()
-        .top_full()
-        .left_0()
-        .mt(space::XS)
         .w(rem(280.))
         .max_h(rem(320.))
         .overflow_y_scroll()
@@ -768,6 +765,7 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .border_color(theme.border)
         .rounded_md()
         .shadow_md()
+        .occlude()
         .role(Role::ListBox)
         .aria_label(title)
         .child(design::eyebrow(title, &k.ladder, &theme).px(space::MD))
@@ -779,8 +777,8 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
                     .text_color(theme.muted)
                     .child(words::NO_MATCH),
             )
-        })
-        .into_any_element()
+        });
+    super::popup(below(), Anchor::TopLeft, frame)
 }
 
 #[cfg(test)]
@@ -825,9 +823,11 @@ mod row_tests {
     use view::prelude::*;
     use view::testing::TestAppContext;
 
-    use crate::Pages;
+    use view::wire::Node;
+
     use crate::doc::Doc;
     use crate::sync::{Sync, Tree};
+    use crate::{Menu, MenuKind, Pages};
 
     fn page() -> pages::Page {
         pages::Page {
@@ -947,5 +947,83 @@ mod row_tests {
         assert_eq!(paper.padding.right, paper.padding.left);
         let frame = cx.node("pages-table-6").style();
         assert!(frame.is_some());
+    }
+
+    fn drawn_deferred(node: &Node, deferred: bool, key: &str) -> Option<bool> {
+        let deferred = deferred | matches!(node, Node::Deferred { .. });
+        if node.key() == Some(key) {
+            return Some(deferred);
+        }
+        (node.children().iter()).find_map(|child| drawn_deferred(child, deferred, key))
+    }
+
+    fn two_blocks() -> Tree {
+        let block = |id, kind, text: &str, pos| pages::Block {
+            id,
+            parent: None,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 17,
+        };
+        Tree::of(vec![
+            block(pages::TITLE, pages::Kind::Title, "T", 1),
+            block(5, pages::Kind::Paragraph, "the block a menu opens from", 2),
+            block(6, pages::Kind::Paragraph, "the block drawn after it", 3),
+        ])
+    }
+
+    #[test]
+    fn a_blocks_menu_paints_after_every_block_and_takes_the_press_over_them() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            view.focus = Some(5);
+            view.menu = Some(Menu {
+                row: 5,
+                kind: MenuKind::TurnInto,
+                from: 0,
+                active: 0,
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(drawn_deferred(cx.root(), false, "pages-menu"), Some(true));
+        assert!(cx.interactivity("pages-menu").occlude);
+        assert_eq!(drawn_deferred(cx.root(), false, "pages-row-6"), Some(false));
+    }
+
+    #[test]
+    fn with_a_discussion_open_beside_its_block_every_blocks_lane_stays_drawn() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(2000., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            let mut sync = Sync::of(1, 0, two_blocks());
+            sync.writers = [(5, 17), (6, 17)].into();
+            view.doc = Some(Doc::of(page(), sync, 100));
+            view.talk.on = Some(5);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(drawn_deferred(cx.root(), false, "pages-talk"), Some(false));
+        assert!(cx.interactivity("pages-talk").occlude);
+        assert!(cx.find("pages-row-5-lane").is_some());
+        assert!(cx.find("pages-row-6-lane").is_some());
     }
 }

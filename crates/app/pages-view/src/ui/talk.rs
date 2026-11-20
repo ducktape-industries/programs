@@ -23,7 +23,8 @@ pub(crate) enum Place {
 
 pub(crate) fn placement(view: &Pages, k: &Kit) -> Place {
     let margins = super::pane_width(view) - super::blocks::column_w(view);
-    match !k.ladder.touch & (margins >= 2. * (RAIL + 2. * GUTTER)) {
+    let lane_and_card = super::blocks::LANE_ROOM + RAIL + 2. * GUTTER;
+    match !k.ladder.touch & (margins >= 2. * lane_and_card) {
         true => Place::Beside,
         false => Place::Inline,
     }
@@ -34,7 +35,7 @@ pub(crate) fn beside(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> AnyElemen
         .absolute()
         .top_0()
         .left_full()
-        .ml(px(GUTTER))
+        .ml(px(super::blocks::LANE_ROOM + GUTTER))
         .w(px(RAIL))
         .into_any_element()
 }
