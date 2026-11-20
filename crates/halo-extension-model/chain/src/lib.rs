@@ -362,7 +362,19 @@ fn holder(ctx: &QueryCtx, provider: &str) -> Result<Option<u64>, Error> {
         .holders
         .into_iter()
         .find(|(name, _)| name == provider);
-    Ok(held.map(|(_, holder)| holder))
+    match held {
+        Some((_, holder)) => Ok(Some(holder)),
+        None => founder(ctx),
+    }
+}
+
+fn founder(ctx: &QueryCtx) -> Result<Option<u64>, Error> {
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let asked = identity_contract::Query::Founder;
+    match ctx.query::<identity_contract::Query, identity_contract::Reply>(identity, &asked)? {
+        identity_contract::Reply::Number(founder) => Ok(founder),
+        _ => Err(wrong_state("identity answered Founder with another reply")),
+    }
 }
 
 fn config(ctx: &QueryCtx) -> Result<Config, Error> {

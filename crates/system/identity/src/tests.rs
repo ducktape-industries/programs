@@ -2,6 +2,7 @@
 
 mod agreement;
 mod devices;
+mod founder;
 mod foreign;
 mod listed;
 mod managers;

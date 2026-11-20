@@ -1619,6 +1619,11 @@
               21,
               "Removals",
               "Query__Removals"
+            ],
+            [
+              22,
+              "Founder",
+              "Query__Founder"
             ]
           ]
         }
@@ -1697,6 +1702,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Founder",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

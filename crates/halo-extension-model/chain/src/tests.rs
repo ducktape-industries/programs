@@ -513,3 +513,25 @@ fn founded_with_empty_params_no_provider_is_held_and_an_accounts_own_name_still_
     add_as(&chain, OTHER_KEY, RIVAL, &own, "mine", BASE).unwrap();
     assert_eq!(holder(&chain, &own), Some(other));
 }
+
+const FOUNDER_KEY: &[u8] = b"founder-key";
+
+#[test]
+fn a_provider_no_params_name_is_held_by_the_networks_founder() {
+    let chain = founded(|_| Vec::new());
+    assert_eq!(holder(&chain, "anthropic"), None);
+    let founder = identity::Founder {
+        scheme: ::program::Scheme::Ed25519,
+        key: FOUNDER_KEY.to_vec(),
+    };
+    let genesis = identity::Genesis {
+        founder: Some(founder),
+    };
+    chain.init(identity::PROGRAM, &genesis).unwrap();
+    let founder = account_of(&chain, FOUNDER_KEY);
+    assert_eq!(holder(&chain, "anthropic"), Some(founder));
+    assert_eq!(holder(&chain, "openai"), Some(founder));
+    let other = account_of(&chain, OTHER_KEY);
+    let own = format!("anthropic.{other}");
+    assert_eq!(holder(&chain, &own), Some(other));
+}

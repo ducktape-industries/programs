@@ -7,7 +7,7 @@ use abi::{carrier, kernel};
 
 use crate::devices::{device, devices_of, publish, removals, retire};
 use crate::rules::{
-    ACCOUNTS, ANSWERS, MANAGED, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key, add_reader_key,
+    ACCOUNTS, ANSWERS, FOUNDER, MANAGED, OF_FOREIGN, OF_PROGRAM, STATUSES, account, add_key, add_reader_key,
     answers, create, create_agent, foreign, foreign_named, generation, hears, index, migrate,
     needs, of_key, profiles, reader_keys, reads_as, register_program, removal_agreements,
     remove_key, rename_program, resolve, resource, resume, revoke, revoke_many, runs, set_manager,
@@ -28,8 +28,8 @@ impl Program for Identity {
         Tools::of::<Op, Query>()
     }
 
-    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
-        crate::rules::init(ctx)
+    fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
+        crate::rules::init(ctx, params)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -190,6 +190,7 @@ impl Program for Identity {
             Query::Device { key } => Reply::Device(device(ctx, &key)?),
             Query::Devices { account, page } => Reply::Devices(devices_of(ctx, account, &page)?),
             Query::Removals { after, limit } => removals(ctx, after, limit)?,
+            Query::Founder => Reply::Number(FOUNDER.get(ctx)?),
         })
     }
 }

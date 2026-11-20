@@ -288,3 +288,7 @@ pub(crate) fn removals() -> Query {
         limit: 20,
     }
 }
+
+pub(crate) fn founder() -> Query {
+    Query::Founder
+}

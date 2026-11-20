@@ -513,6 +513,9 @@ pub enum Query {
     #[ask(Reply::Removals { removed: Vec<Removed>, head: u64 })]
     #[tool_query(description = "The removal log, numbered from 1: each device record that went with its key (program null) or one program's entry that was replaced or retired, after after, at most limit of them; head is the newest number, 0 before any.", example = examples::removals)]
     Removals { after: u64, limit: u32 },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(description = "The account of whoever founded the network, the one its founding named by key, or null for a network whose founding named none.", example = examples::founder)]
+    Founder,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -545,6 +548,17 @@ pub enum Reply {
         removed: Vec<Removed>,
         head: u64,
     },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Genesis {
+    pub founder: Option<Founder>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Founder {
+    pub scheme: Scheme,
+    pub key: Vec<u8>,
 }
 
 /// What the identity role says about an account a program is asked to name.

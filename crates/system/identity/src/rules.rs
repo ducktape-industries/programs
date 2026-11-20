@@ -2,7 +2,7 @@
 
 use ::program::{
     Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Resource, Scheme,
-    already_exists, invalid, not_found, unauthorized, wrong_state,
+    already_exists, decoded, invalid, not_found, unauthorized, wrong_state,
 };
 use programs_contract::renames::ReadRenames as _;
 
@@ -13,8 +13,8 @@ use store::{Item, Map, Mentions, Set};
 
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control,
-    FOREIGN, Key, Life, LinkId, Op, PageRequest, PageResponse, ReaderKey, Reference,
-    RemovalAgreement, Reply, Script, Status,
+    FOREIGN, Founder, Genesis, Key, Life, LinkId, Op, PageRequest, PageResponse, ReaderKey,
+    Reference, RemovalAgreement, Reply, Script, Status,
 };
 
 pub(crate) const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
@@ -24,6 +24,8 @@ const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
 pub(crate) const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
 pub(crate) const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
 const NEXT: Item<AccountNumber> = Item::new("next");
+pub(crate) const FOUNDER: Item<AccountNumber> = Item::new("founder");
+const FOUNDER_NAME: &str = "founder";
 pub(crate) const OF_FOREIGN: Map<(LinkId, AccountNumber), AccountNumber> = Map::new("f/");
 const NEXT_FOREIGN: Item<AccountNumber> = Item::new("next-foreign");
 const FOREIGN_NAMED: Set<(LinkId, String, AccountNumber)> = Set::new("fn/");
@@ -212,10 +214,36 @@ fn names(
     Ok(named)
 }
 
-pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     NAMING.walk(ctx, &ACCOUNTS, u64::MAX, |number, account| {
         names(ctx, *number, account)
     })?;
+    let genesis: Genesis = match params.is_empty() {
+        true => Genesis::default(),
+        false => decoded(crate::PROGRAM, "Genesis", params)?,
+    };
+    match genesis.founder {
+        Some(founder) => found(ctx, founder),
+        None => Ok(()),
+    }
+}
+
+fn found(ctx: &ExecCtx, founder: Founder) -> Result<(), Error> {
+    let number = next_number(ctx)?;
+    admit_key(ctx, &founder.key, number)?;
+    let key = Key {
+        scheme: founder.scheme,
+        key: founder.key,
+        label: None,
+        added_at: ctx.env().time,
+    };
+    let account = Account {
+        number,
+        card: fresh_named_card(ctx, FOUNDER_NAME.to_owned())?,
+        control: Control::User { keys: vec![key] },
+    };
+    ACCOUNTS.put(ctx, &number, &account);
+    FOUNDER.put(ctx, &number);
     Ok(())
 }
 

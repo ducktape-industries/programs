@@ -291,6 +291,7 @@ fn query_and_reply_variants_only_append() {
             "Device",
             "Devices",
             "Removals",
+            "Founder",
         ]
     );
     assert_eq!(
