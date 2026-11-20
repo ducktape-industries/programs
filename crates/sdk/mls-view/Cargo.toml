@@ -4,11 +4,16 @@ edition.workspace = true
 version.workspace = true
 publish = false
 
-# The device side of a program's MLS groups, for every view that seals with one (chat-view,
-# files-view): the member kept in the view's store, its device entry and KeyPackages, and each
-# group founded, joined and followed. A view names its program's reads and ops by `Program`.
+# The device side of a program's MLS groups, for every view or node that seals with one (chat-view,
+# files-view, the files node device): the member kept by its host, its device entry and KeyPackages,
+# and each group founded, joined and followed. `view` makes a view's host a device.
+[features]
+view = ["dep:view"]
+
 [dependencies]
-view = { path = "../view" }
+view = { path = "../view", optional = true }
+error = { path = "../error" }
+program = { path = "../program" }
 identity = { path = "../../system/identity" }
 ducklink = { path = "../ducklink" }
 mls-member = { path = "../../lib/mls-member" }

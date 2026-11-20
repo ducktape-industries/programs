@@ -1,6 +1,6 @@
 //! The program side of MLS groups (RFC 9420) a program keeps beside its own places: each group's
 //! leaf table, its devices' KeyPackages, commits checked by mls-check against identity's device
-//! entries for the program, and the sweep of identity's removal log that marks groups Behind.
+//! entries for the program, the device kinds it admits, and the removal sweep that marks Behind.
 use std::collections::BTreeSet;
 
 use ::identity as role;
@@ -29,6 +29,12 @@ pub const SWEPT: Item<Swept> = Item::new("mls-swept");
 
 const ONE_TIME: u8 = 0;
 const LAST_RESORT: u8 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Admits {
+    People,
+    PeopleAndNodes,
+}
 
 #[derive(
     BorshSerialize,
@@ -102,22 +108,32 @@ fn acts_as(ctx: &QueryCtx, signer: &[u8]) -> Result<Option<AccountNumber>, Error
     }
 }
 
-pub fn person(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
+fn user(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
     let identity = identity_role(ctx)?;
     let asked = role::Query::Profile { number: account };
-    let kind = match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
-        role::Reply::Profile(profile) => profile.map(|profile| profile.kind),
-        other => return Err(unexpected_reply(&identity, "Profile", &other)),
-    };
-    match kind {
-        Some(role::Kind::User) => Ok(()),
-        _ => Err(unauthorized(format!(
+    match ctx.query::<role::Query, role::Reply>(&identity, &asked)? {
+        role::Reply::Profile(profile) => Ok(matches!(
+            profile.map(|profile| profile.kind),
+            Some(role::Kind::User)
+        )),
+        other => Err(unexpected_reply(&identity, "Profile", &other)),
+    }
+}
+
+pub fn person(ctx: &QueryCtx, account: AccountNumber) -> Result<(), Error> {
+    match user(ctx, account)? {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
             "account {account} is no person: an MLS group's readers are people, never an agent or a program"
         ))),
     }
 }
 
-pub fn entry(ctx: &QueryCtx, device: &[u8]) -> Result<Option<(AccountNumber, [u8; 32])>, Error> {
+pub fn entry(
+    ctx: &QueryCtx,
+    device: &[u8],
+    admits: Admits,
+) -> Result<Option<(AccountNumber, [u8; 32])>, Error> {
     let registry = identity_role(ctx)?;
     let asked = ::identity::Query::Device {
         key: device.to_vec(),
@@ -129,8 +145,11 @@ pub fn entry(ctx: &QueryCtx, device: &[u8]) -> Result<Option<(AccountNumber, [u8
     let Some(record) = record else {
         return Ok(None);
     };
-    let a_persons_device = matches!(record.kind, ::identity::DeviceKind::Person);
-    if !a_persons_device || acts_as(ctx, device)? != Some(record.account) {
+    let kind_admitted = match record.kind {
+        ::identity::DeviceKind::Person => user(ctx, record.account)?,
+        ::identity::DeviceKind::Node => admits == Admits::PeopleAndNodes,
+    };
+    if !kind_admitted || acts_as(ctx, device)? != Some(record.account) {
         return Ok(None);
     }
     let program = &ctx.env().program;
@@ -278,18 +297,18 @@ pub fn publish_key_packages(
     ctx: &ExecCtx,
     key_packages: Vec<Vec<u8>>,
     last_resort: Option<Vec<u8>>,
+    admits: Admits,
 ) -> Result<(), Error> {
     let device = ctx.env().signer()?;
     let account = ctx.sender_account()?;
-    let Some((holder, mls_signature_key)) = entry(ctx, &device)? else {
+    let Some((holder, mls_signature_key)) = entry(ctx, &device, admits)? else {
         return Err(unauthorized(
-            "this frame's key has no live entry for this program on a person's device in identity: publish one with identity's PublishDeviceEntry first",
+            "this frame's key has no live entry for this program on a device of a kind it admits in identity: publish one with identity's PublishDeviceEntry first",
         ));
     };
     if holder != account {
         return Err(unauthorized("this frame's key is another account's device"));
     }
-    person(ctx, account)?;
     let identity = credential(&ctx.env().chain_id, account);
     for bytes in key_packages.iter().chain(last_resort.iter()) {
         checked_key_package(bytes, &identity, &mls_signature_key)?;
@@ -332,7 +351,7 @@ pub fn found(
     let readers = readers()?;
     let device = ctx.env().signer()?;
     let sealer = ctx.sender_account()?;
-    let Some((holder, mls_signature_key)) = entry(ctx, &device)? else {
+    let Some((holder, mls_signature_key)) = entry(ctx, &device, Admits::People)? else {
         return Err(wrong_state(
             "this frame's key has no live entry for this program in identity: seal from a device, which becomes the group's first leaf",
         ));
@@ -366,6 +385,7 @@ fn take_key_package(
     ctx: &ExecCtx,
     group: &Group,
     readers: &BTreeSet<AccountNumber>,
+    admits: Admits,
     taken: &mut BTreeSet<Vec<u8>>,
     add: &mls_check::Added,
     removes: &[u32],
@@ -376,7 +396,7 @@ fn take_key_package(
             "an add's KeyPackage is none a device published here, or it is used up",
         ));
     };
-    let Some((account, mls_signature_key)) = entry(ctx, &row.device)? else {
+    let Some((account, mls_signature_key)) = entry(ctx, &row.device, admits)? else {
         return Err(wrong_state(
             "an add's device has no live entry for this program in identity",
         ));
@@ -441,6 +461,7 @@ pub fn commit(
     ctx: &ExecCtx,
     key: &str,
     readers: impl FnOnce() -> Result<BTreeSet<AccountNumber>, Error>,
+    admits: Admits,
     bytes: Vec<u8>,
     welcome: Option<Vec<u8>>,
 ) -> Result<(), Error> {
@@ -472,7 +493,7 @@ pub fn commit(
             read.committer
         )));
     }
-    let Some((_, mls_signature_key)) = entry(ctx, &device)? else {
+    let Some((_, mls_signature_key)) = entry(ctx, &device, admits)? else {
         return Err(unauthorized(
             "this frame's key has no live entry for this program in identity",
         ));
@@ -499,6 +520,7 @@ pub fn commit(
             ctx,
             &group,
             &readers,
+            admits,
             &mut taken,
             add,
             &read.removes,
@@ -530,7 +552,8 @@ pub fn commit(
         let Some(leaf) = leaf else {
             continue;
         };
-        let live = entry(ctx, &leaf.device)? == Some((leaf.account, leaf.mls_signature_key));
+        let live =
+            entry(ctx, &leaf.device, admits)? == Some((leaf.account, leaf.mls_signature_key));
         let stays = live && readers.contains(&leaf.account) && !leaf.rejoining;
         if !stays {
             return Err(wrong_state(format!(
@@ -541,7 +564,7 @@ pub fn commit(
     }
     for account in &leafless {
         for held in devices_of(ctx, *account)? {
-            let joinable = match entry(ctx, &held)? {
+            let joinable = match entry(ctx, &held, admits)? {
                 Some((_, key)) => has_key_packages(ctx, &held, &key)?,
                 None => false,
             };
@@ -646,10 +669,10 @@ pub fn welcome(ctx: &QueryCtx, key: &str, epoch: u64) -> Result<Option<Vec<u8>>,
     WELCOMES.get(ctx, &(key.to_owned(), epoch))
 }
 
-pub fn key_packages(ctx: &QueryCtx, devices: &[Vec<u8>]) -> Result<Offered, Error> {
+pub fn key_packages(ctx: &QueryCtx, devices: &[Vec<u8>], admits: Admits) -> Result<Offered, Error> {
     let mut answered = Vec::new();
     for device in devices {
-        let usable = match entry(ctx, device)? {
+        let usable = match entry(ctx, device, admits)? {
             Some((_, key)) => {
                 let first = DEVICE_KEY_PACKAGES
                     .prefix_of(&(device.clone(), key))

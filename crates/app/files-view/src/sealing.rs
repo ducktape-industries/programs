@@ -30,6 +30,7 @@ pub enum Stands {
 pub struct Seal {
     pub folder: String,
     pub stands: Stands,
+    pub company: bool,
 }
 
 #[derive(Clone)]
@@ -149,6 +150,7 @@ pub(crate) async fn folder(
         seal: Seal {
             folder: sealed.folder.clone(),
             stands,
+            company: sealed.sealed.layout == Layout::Company,
         },
     };
     let Some(device) = device else {
@@ -168,6 +170,7 @@ pub(crate) async fn folder(
         seal: Seal {
             folder: sealed.folder.clone(),
             stands: stands(sealed),
+            company: sealed.sealed.layout == Layout::Company,
         },
     })
 }

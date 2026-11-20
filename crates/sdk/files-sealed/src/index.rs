@@ -1,16 +1,16 @@
-//! A sealed folder's search index on this device (J-997 L2.4 B): each entry's names and, for a
-//! text file, its text, kept sealed in the view's store under the member's state key, brought up
-//! from the folder's listing so only files whose content moved are read again.
+//! A sealed folder's search index (J-997 L2.4): each entry's names and, for a text file, its text,
+//! kept sealed under the member's state key in its device's store, brought up from the folder's
+//! listing so only files whose content moved are read again, on a person's device or the node.
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
+use error::Error;
 use files::{BlobId, Node};
-use view::prelude::*;
 
-use super::{Held, Named, SEGMENT, Writing, fault};
+use crate::{FilesHost, Held, Named, Opened, SEGMENT, fault};
 
 #[derive(Default, BorshSerialize, BorshDeserialize)]
-pub(crate) struct Index {
+pub struct Index {
     entries: BTreeMap<String, Indexed>,
 }
 
@@ -22,11 +22,12 @@ struct Indexed {
     text: Option<String>,
 }
 
-pub(crate) struct Hit {
-    pub(crate) names: Vec<String>,
-    pub(crate) dir: bool,
-    pub(crate) text: bool,
-    pub(crate) said: Option<String>,
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Hit {
+    pub names: Vec<String>,
+    pub dir: bool,
+    pub text: bool,
+    pub said: Option<String>,
 }
 
 const AROUND: usize = 40;
@@ -54,9 +55,9 @@ fn label(folder: &str) -> String {
     format!("files-index/{folder}")
 }
 
-pub(crate) async fn load(host: &Host, held: &Held, folder: &str) -> Result<Index, Error> {
+pub async fn load<H: FilesHost>(host: &H, held: &Held<H>, folder: &str) -> Result<Index, Error> {
     let label = label(folder);
-    let Some(kept) = view::store::get::<Vec<u8>>(host, &label).await? else {
+    let Some(kept) = host.kept(&label).await? else {
         return Ok(Index::default());
     };
     let opened = held.opened(&label, &kept);
@@ -65,11 +66,15 @@ pub(crate) async fn load(host: &Host, held: &Held, folder: &str) -> Result<Index
         .unwrap_or_default())
 }
 
-pub(crate) fn keep(host: &Host, held: &Held, folder: &str, index: &Index) -> Result<(), Error> {
+pub async fn keep<H: FilesHost>(
+    host: &H,
+    held: &Held<H>,
+    folder: &str,
+    index: &Index,
+) -> Result<(), Error> {
     let label = label(folder);
     let plain = borsh::to_vec(index).map_err(fault)?;
-    view::store::set(host, &label, Some(&held.sealed(&label, &plain)?));
-    Ok(())
+    host.keep(&label, held.sealed(&label, &plain)?).await
 }
 
 fn text_of(bytes: &[u8], whole: bool) -> bool {
@@ -79,34 +84,34 @@ fn text_of(bytes: &[u8], whole: bool) -> bool {
     }
 }
 
-async fn read_text(
-    host: &Host,
-    writing: &Writing<'_>,
+async fn read_text<H: FilesHost>(
+    host: &H,
+    opened: &Opened<'_, H>,
     at: Option<BlobId>,
     named: &Named,
 ) -> Result<Option<String>, Error> {
-    let (first, whole) = writing.read(host, at, named, SEGMENT).await?;
+    let (first, whole) = opened.read(host, at, named, SEGMENT).await?;
     if !text_of(&first, whole) {
         return Ok(None);
     }
     let bytes = match whole {
         true => first,
-        false => writing.read(host, at, named, u64::MAX).await?.0,
+        false => opened.read(host, at, named, u64::MAX).await?.0,
     };
     Ok(String::from_utf8(bytes).ok())
 }
 
 impl Index {
-    pub(crate) async fn bring_up(
+    pub async fn bring_up<H: FilesHost>(
         &mut self,
-        host: &Host,
-        writing: &Writing<'_>,
+        host: &H,
+        opened: &Opened<'_, H>,
     ) -> Result<bool, Error> {
         let mut kept = std::mem::take(&mut self.entries);
         let mut changed = false;
         let mut dirs = vec![Vec::<String>::new()];
         while let Some(below) = dirs.pop() {
-            let (at, listed) = writing.list(host, &below).await?;
+            let (at, listed) = opened.list(host, &below).await?;
             for named in listed {
                 let mut names = below.clone();
                 names.push(named.name.clone());
@@ -122,7 +127,7 @@ impl Index {
                         changed = true;
                         match dir {
                             true => None,
-                            false => read_text(host, writing, at, &named).await?,
+                            false => read_text(host, opened, at, &named).await?,
                         }
                     }
                 };
@@ -141,7 +146,7 @@ impl Index {
         Ok(changed || !kept.is_empty())
     }
 
-    pub(crate) fn find(&self, asked: &str) -> Vec<Hit> {
+    pub fn find(&self, asked: &str) -> Vec<Hit> {
         let asked = asked.trim().to_lowercase();
         if asked.is_empty() {
             return Vec::new();

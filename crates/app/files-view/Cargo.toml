@@ -27,17 +27,16 @@ identity = { path = "../../system/identity" }
 ducklink = { path = "../../sdk/ducklink" }
 # a `.md` file read, drawn and its links followed as forge-view does a repository's
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
-# sealed folders (J-997): this device's MLS member, the folder's group as files keeps it, and the
-# keys and envelopes sealed here
+# sealed folders (J-997): this device's MLS member; the folder's group, keys, envelopes and index
+# as files-sealed reads them on every device
 mls-member = { path = "../../lib/mls-member" }
-mls-view = { path = "../../sdk/mls-view" }
-mls-groups = { path = "../../lib/mls-groups" }
+mls-view = { path = "../../sdk/mls-view", features = ["view"] }
+files-sealed = { path = "../../sdk/files-sealed", features = ["view"] }
 seal = { path = "../../lib/seal" }
+# a company folder's search asked of its node device and read back by id (J-997 L2.4 A)
+files-search = { path = "../../halo-extension-files-search/chain" }
 borsh.workspace = true
 futures.workspace = true
-chacha20poly1305.workspace = true
-hmac = "0.12"
-sha2.workspace = true
 
 [dev-dependencies]
 # `examples/live.rs` and the tests: the real `files` program on the fake node

@@ -1,18 +1,19 @@
-//! The device side of a program's MLS groups in a view (J-997): this device's member kept sealed in
-//! the view's store, its device entry and KeyPackages published, and each place's group founded,
-//! joined and followed commit by commit, the same for every program that keeps groups by mls-groups.
+//! The device side of a program's MLS groups (J-997): this device's member kept sealed by its host,
+//! its device entry and KeyPackages published, and each place's group founded, joined and followed
+//! commit by commit, the same for every program that keeps groups by mls-groups, in a view or a node.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use error::Error;
 use futures::lock::Mutex;
 use mls_groups::Group;
 use mls_member::{Heard, Member, Refused};
-use view::methods::{ChainStatus, HostRandom, KeySign, Signing, Submit, Submitted};
-use view::prelude::*;
 
 pub use mls_member;
 
+#[cfg(feature = "view")]
+mod in_view;
 #[cfg(test)]
 mod tests;
 
@@ -20,33 +21,57 @@ const PAGE: u32 = 200;
 const KEY_PACKAGES: usize = 8;
 const NONCE: usize = 24;
 
+pub struct Status {
+    pub time: u64,
+    pub chain_id: String,
+}
+
+pub trait Device {
+    const KIND: identity::DeviceKind;
+
+    fn status(&self) -> impl Future<Output = Result<Status, Error>>;
+    fn random32(&self) -> impl Future<Output = Result<[u8; 32], Error>>;
+    fn secret(&self, name: &str) -> impl Future<Output = Result<[u8; 32], Error>>;
+    fn kept(&self, name: &str) -> impl Future<Output = Result<Option<Vec<u8>>, Error>>;
+    fn keep(&self, name: &str, value: Vec<u8>) -> impl Future<Output = Result<(), Error>>;
+    fn sign(&self, purpose: &str, message: Vec<u8>)
+    -> impl Future<Output = Result<Vec<u8>, Error>>;
+    fn submit(&self, op: identity::Op) -> impl Future<Output = Result<(), Error>>;
+    fn query<A: program::Ask + 'static>(
+        &self,
+        ask: A,
+    ) -> impl Future<Output = Result<A::Reply, Error>>;
+    fn log(&self, line: &str);
+}
+
 pub trait Program: 'static {
     const PROGRAM: &'static str;
     const DEVICE_SECRET: &'static str;
     const STATE_KEY: &'static str;
     const STATE: &'static str;
     type Local: Default;
+    type Host: Device;
 
     fn group_id(chain: &[u8], place: &str) -> Vec<u8>;
-    fn group(host: &Host, place: &str) -> impl Future<Output = Result<Option<Group>, Error>>;
+    fn group(host: &Self::Host, place: &str) -> impl Future<Output = Result<Option<Group>, Error>>;
     fn welcome(
-        host: &Host,
+        host: &Self::Host,
         place: &str,
         epoch: u64,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, Error>>;
     fn commits(
-        host: &Host,
+        host: &Self::Host,
         place: &str,
         from: u64,
         limit: u32,
     ) -> impl Future<Output = Result<Vec<(u64, Vec<u8>)>, Error>>;
     fn key_packages(
-        host: &Host,
+        host: &Self::Host,
         devices: Vec<Vec<u8>>,
     ) -> impl Future<Output = Result<Vec<Vec<u8>>, Error>>;
-    fn rejoin(host: &Host, place: &str) -> impl Future<Output = Result<(), Error>>;
+    fn rejoin(host: &Self::Host, place: &str) -> impl Future<Output = Result<(), Error>>;
     fn publish_key_packages(
-        host: &Host,
+        host: &Self::Host,
         key_packages: Vec<Vec<u8>>,
         last_resort: Vec<u8>,
     ) -> impl Future<Output = Result<(), Error>>;
@@ -117,22 +142,6 @@ pub fn network(chain_id: &str) -> String {
         .map_or_else(|_| chain_id.to_owned(), |chain| chain.label)
 }
 
-async fn random32(host: &Host) -> Result<[u8; 32], Error> {
-    let drawn = host.ask::<HostRandom>(32).await?;
-    drawn
-        .try_into()
-        .map_err(|_| fault("host.random answered another length"))
-}
-
-async fn secret(host: &Host, key: &str) -> Result<[u8; 32], Error> {
-    if let Some(kept) = view::store::secret_get::<[u8; 32]>(host, key).await? {
-        return Ok(kept);
-    }
-    let made = random32(host).await?;
-    view::store::secret_set(host, key, Some(&made)).await?;
-    Ok(made)
-}
-
 impl<G: Program> Held<G> {
     pub fn turn(&self, place: &str) -> Rc<Mutex<()>> {
         let mut turns = self.turns.borrow_mut();
@@ -154,18 +163,21 @@ impl<G: Program> Held<G> {
         mls_member::kept::open(&self.key, label, kept)
     }
 
-    pub fn keep(&self, host: &Host) -> Result<(), Error> {
+    pub async fn keep(&self, host: &G::Host) -> Result<(), Error> {
         let bytes = self.member.borrow().kept();
-        view::store::set(host, G::STATE, Some(&self.sealed(G::STATE, &bytes)?));
-        Ok(())
+        host.keep(G::STATE, self.sealed(G::STATE, &bytes)?).await
     }
 }
 
-pub async fn ready<G: Program>(host: &Host, slot: &Slot<G>, me: u64) -> Result<Rc<Held<G>>, Error> {
-    let status = host.ask::<ChainStatus>(()).await?;
+pub async fn ready<G: Program>(
+    host: &G::Host,
+    slot: &Slot<G>,
+    me: u64,
+) -> Result<Rc<Held<G>>, Error> {
+    let status = host.status().await?;
     mls_member::set_time(status.time);
     if !mls_member::random::seeded() {
-        mls_member::random::seed(random32(host).await?);
+        mls_member::random::seed(host.random32().await?);
     }
     let chain = network(&status.chain_id).into_bytes();
     let mut made = slot.lock().await;
@@ -173,9 +185,9 @@ pub async fn ready<G: Program>(host: &Host, slot: &Slot<G>, me: u64) -> Result<R
     if let Some(held) = here {
         return Ok(held);
     }
-    let agreement = Agreement::of(secret(host, G::DEVICE_SECRET).await?);
-    let key = secret(host, G::STATE_KEY).await?;
-    let kept = view::store::get::<Vec<u8>>(host, G::STATE).await?;
+    let agreement = Agreement::of(host.secret(G::DEVICE_SECRET).await?);
+    let key = host.secret(G::STATE_KEY).await?;
+    let kept = host.kept(G::STATE).await?;
     let opened = (kept.as_deref()).and_then(|kept| mls_member::kept::open(&key, G::STATE, kept));
     if kept.is_some() && opened.is_none() {
         host.log("sealing: the kept MLS state does not open under this device's key, so this device starts a new member");
@@ -194,21 +206,21 @@ pub async fn ready<G: Program>(host: &Host, slot: &Slot<G>, me: u64) -> Result<R
         turns: RefCell::default(),
     });
     if opened.is_none() {
-        held.keep(host)?;
+        held.keep(host).await?;
     }
     *made = Some(held.clone());
     Ok(held)
 }
 
-pub async fn agreement<G: Program>(host: &Host, slot: &Slot<G>) -> Result<Agreement, Error> {
+pub async fn agreement<G: Program>(host: &G::Host, slot: &Slot<G>) -> Result<Agreement, Error> {
     if let Some(held) = slot.lock().await.as_ref() {
         return Ok(held.agreement);
     }
-    Ok(Agreement::of(secret(host, G::DEVICE_SECRET).await?))
+    Ok(Agreement::of(host.secret(G::DEVICE_SECRET).await?))
 }
 
 pub async fn publish<G: Program>(
-    host: &Host,
+    host: &G::Host,
     slot: &Slot<G>,
     me: u64,
     signer: &[u8],
@@ -218,26 +230,19 @@ pub async fn publish<G: Program>(
     let agreement_key = held.agreement.public;
     let message =
         identity::device_entry_message(&held.chain, me, signer, &agreement_key, &mls_signature_key);
-    let signing = Signing {
-        purpose: identity::DEVICE_ENTRY_PURPOSE.into(),
-        message,
-    };
-    let signature = host.ask::<KeySign>(signing).await?;
+    let signature = host.sign(identity::DEVICE_ENTRY_PURPOSE, message).await?;
     let op = identity::Op::PublishDeviceEntry {
-        kind: identity::DeviceKind::Person,
+        kind: <G::Host as Device>::KIND,
         program: G::PROGRAM.into(),
         agreement_key,
         mls_signature_key,
         signature,
     };
-    match host.ask::<Submit<identity::Identity>>(op).await? {
-        Submitted::Applied { .. } => publish_key_packages(host, &held).await,
-        Submitted::Refused { refusal, .. } => Err(refusal),
-        Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),
-    }
+    host.submit(op).await?;
+    publish_key_packages(host, &held).await
 }
 
-async fn publish_key_packages<G: Program>(host: &Host, held: &Held<G>) -> Result<(), Error> {
+async fn publish_key_packages<G: Program>(host: &G::Host, held: &Held<G>) -> Result<(), Error> {
     let (key_packages, last_resort) = {
         let member = held.member.borrow();
         let one_time: Result<Vec<Vec<u8>>, Refused> = (0..KEY_PACKAGES)
@@ -248,12 +253,12 @@ async fn publish_key_packages<G: Program>(host: &Host, held: &Held<G>) -> Result
             member.key_package(true).map_err(refused)?,
         )
     };
-    held.keep(host)?;
+    held.keep(host).await?;
     G::publish_key_packages(host, key_packages, last_resort).await
 }
 
 pub async fn is_live<G: Program>(
-    host: &Host,
+    host: &G::Host,
     slot: &Slot<G>,
     me: u64,
     signer: &[u8],
@@ -285,8 +290,9 @@ pub async fn is_live<G: Program>(
 }
 
 pub async fn targets_of<G: Program>(
-    host: &Host,
+    host: &G::Host,
     accounts: &[u64],
+    kinds: &[identity::DeviceKind],
 ) -> Result<BTreeMap<u64, Vec<Target>>, Error> {
     let mut targets = BTreeMap::new();
     for &account in accounts {
@@ -299,12 +305,12 @@ pub async fn targets_of<G: Program>(
             };
             let answered = host.query(asked).await?;
             for device in answered.items {
-                let person = matches!(device.kind, identity::DeviceKind::Person);
+                let wanted = kinds.contains(&device.kind);
                 let entry = device
                     .entries
                     .iter()
                     .find(|entry| entry.program == G::PROGRAM);
-                if let Some(entry) = entry.filter(|_| person) {
+                if let Some(entry) = entry.filter(|_| wanted) {
                     held.push(Target {
                         device: device.key.clone(),
                         mls_signature_key: entry.mls_signature_key,
@@ -338,7 +344,7 @@ pub fn changes(group: &Group, targets: &BTreeMap<u64, Vec<Target>>) -> (Vec<u32>
 }
 
 pub async fn plan<G: Program>(
-    host: &Host,
+    host: &G::Host,
     group: &Group,
     targets: &BTreeMap<u64, Vec<Target>>,
 ) -> Result<Plan, Error> {
@@ -359,14 +365,14 @@ pub fn my_leaf<G: Program>(held: &Held<G>, group: &Group) -> Option<(u32, u64, b
 }
 
 pub async fn join<G: Program>(
-    host: &Host,
+    host: &G::Host,
     held: &Held<G>,
     place: &str,
     group: &Group,
 ) -> Result<bool, Error> {
     let Some((leaf, added, false)) = my_leaf(held, group) else {
         held.member.borrow_mut().forget(place);
-        held.keep(host)?;
+        held.keep(host).await?;
         return Ok(false);
     };
     let local = held.member.borrow().epoch(place);
@@ -378,7 +384,7 @@ pub async fn join<G: Program>(
         return Ok(false);
     };
     let joined = held.member.borrow_mut().join(place, &welcome);
-    held.keep(host)?;
+    held.keep(host).await?;
     if joined.is_err() {
         G::rejoin(host, place).await?;
         return Ok(false);
@@ -387,7 +393,7 @@ pub async fn join<G: Program>(
 }
 
 pub async fn apply<G: Program>(
-    host: &Host,
+    host: &G::Host,
     held: &Held<G>,
     place: &str,
     from: u64,
@@ -427,7 +433,7 @@ pub async fn apply<G: Program>(
 }
 
 pub async fn follow<G: Program>(
-    host: &Host,
+    host: &G::Host,
     held: &Held<G>,
     place: &str,
     group: &Group,
@@ -443,12 +449,12 @@ pub async fn follow<G: Program>(
         Some(_) => Ok(true),
         None => Ok(false),
     };
-    held.keep(host)?;
+    held.keep(host).await?;
     Ok(reached? && held.member.borrow().epoch(place) == Some(group.epoch))
 }
 
 pub async fn seal<G: Program, T>(
-    host: &Host,
+    host: &G::Host,
     held: &Held<G>,
     place: &str,
     land: impl Future<Output = Result<T, Error>>,
@@ -457,7 +463,7 @@ pub async fn seal<G: Program, T>(
         let turn = held.turn(place);
         let _turn = turn.lock().await;
         held.member.borrow_mut().found(place).map_err(refused)?;
-        held.keep(host)?;
+        held.keep(host).await?;
     }
     let refusal = match land.await {
         Ok(landed) => return Ok(Some(landed)),
@@ -472,7 +478,7 @@ pub async fn seal<G: Program, T>(
             let turn = held.turn(place);
             let _turn = turn.lock().await;
             held.member.borrow_mut().forget(place);
-            held.keep(host)?;
+            held.keep(host).await?;
             Err(refusal)
         }
     }

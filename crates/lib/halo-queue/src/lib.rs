@@ -122,8 +122,12 @@ pub fn admits(ctx: &QueryCtx, policy: u64, account: u64) -> Result<bool, Error> 
 }
 
 pub fn placed_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Placement>, Error> {
-    let halo = ctx.env().role(abi::role::HALO)?.clone();
     let me = ctx.env().program.clone();
+    placed_as(ctx, node, &me)
+}
+
+pub fn placed_as(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Option<Placement>, Error> {
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
     let mut after = None;
     loop {
         let asked = HaloQuery::Placements {
@@ -140,7 +144,7 @@ pub fn placed_on(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Placement>, Error
         };
         let mine = placements
             .into_iter()
-            .find(|placement| placement.program == me);
+            .find(|placement| placement.program == program);
         if mine.is_some() {
             return Ok(mine);
         }

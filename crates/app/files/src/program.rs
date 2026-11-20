@@ -67,7 +67,12 @@ impl Program for Files {
             Op::PublishKeyPackages {
                 key_packages,
                 last_resort,
-            } => crate::sealed::publish_key_packages(ctx, key_packages, last_resort),
+            } => crate::sealed::publish_key_packages(
+                ctx,
+                key_packages,
+                last_resort,
+                crate::sealed::ANY_FOLDER,
+            ),
             Op::CommitFolder {
                 path,
                 commit,
@@ -202,7 +207,9 @@ impl Program for Files {
                 Ok(Reply::Welcome(crate::sealed::welcome(ctx, &folder, epoch)?))
             }
             Query::KeyPackages { devices } => Ok(Reply::KeyPackages(crate::sealed::key_packages(
-                ctx, &devices,
+                ctx,
+                &devices,
+                crate::sealed::ANY_FOLDER,
             )?)),
             Query::Swept => {
                 let (swept, head) = crate::sealed::swept_to(ctx)?;

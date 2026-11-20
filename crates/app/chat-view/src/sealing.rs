@@ -18,12 +18,15 @@ const PAGE: u32 = 200;
 
 pub(crate) struct Rooms;
 
+const PEOPLE: &[identity::DeviceKind] = &[identity::DeviceKind::Person];
+
 impl mls_view::Program for Rooms {
     const PROGRAM: &'static str = chat::PROGRAM;
     const DEVICE_SECRET: &'static str = "seal/device";
     const STATE_KEY: &'static str = "mls/key";
     const STATE: &'static str = "mls/state";
     type Local = ();
+    type Host = Host;
 
     fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
         chat::group_id(chain, place)
@@ -280,7 +283,7 @@ pub(crate) async fn agreement_keys(
     host: &Host,
     accounts: &[u64],
 ) -> Result<Vec<(u64, [u8; 32])>, Error> {
-    let targets = targets_of::<Rooms>(host, accounts).await?;
+    let targets = targets_of::<Rooms>(host, accounts, PEOPLE).await?;
     let keys = (targets.into_iter()).flat_map(|(account, held)| {
         held.into_iter()
             .map(move |target| (account, target.agreement_key))
@@ -340,7 +343,7 @@ async fn read_room(
     let held = ready(host, slot, me).await?;
     let read = readers(host, channel).await?;
     let accounts = read.clone().unwrap_or_default();
-    let targets = targets_of::<Rooms>(host, &accounts).await?;
+    let targets = targets_of::<Rooms>(host, &accounts, PEOPLE).await?;
     let group = host
         .query(ask::Group {
             channel_id: channel.to_owned(),
@@ -421,11 +424,11 @@ async fn read_on(host: &Host, held: &Held, channel: &str, group: &Group) -> Resu
         let more = rows.len() >= PAGE as usize;
         for row in &rows {
             let Some(mine) = held.member.borrow().epoch(channel) else {
-                held.keep(host)?;
+                held.keep(host).await?;
                 return Ok(false);
             };
             if row.epoch > mine && !mls_view::apply(host, held, channel, mine, row.epoch).await? {
-                held.keep(host)?;
+                held.keep(host).await?;
                 return Ok(false);
             }
             if held.member.borrow().epoch(channel) == Some(row.epoch) {
@@ -433,7 +436,7 @@ async fn read_on(host: &Host, held: &Held, channel: &str, group: &Group) -> Resu
             }
             held.member.borrow_mut().read_to(channel, row.seq);
         }
-        held.keep(host)?;
+        held.keep(host).await?;
         if !more {
             break;
         }
@@ -446,7 +449,7 @@ async fn read_on(host: &Host, held: &Held, channel: &str, group: &Group) -> Resu
         Some(_) => true,
         None => false,
     };
-    held.keep(host)?;
+    held.keep(host).await?;
     Ok(reached && held.member.borrow().epoch(channel) == Some(group.epoch))
 }
 
@@ -498,7 +501,7 @@ async fn sweep(host: &Host) -> Result<(), Error> {
 
 async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<(), Error> {
     let accounts = readers(host, channel).await?.unwrap_or_default();
-    let targets = targets_of::<Rooms>(host, &accounts).await?;
+    let targets = targets_of::<Rooms>(host, &accounts, PEOPLE).await?;
     let asked = ask::Group {
         channel_id: channel.to_owned(),
     };
@@ -524,7 +527,7 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<(), 
             .borrow_mut()
             .propose(channel, &plan.adds, &plan.removes);
         let made = made.map_err(refused)?;
-        held.keep(host)?;
+        held.keep(host).await?;
         made
     };
     let epoch = group.epoch;
@@ -667,7 +670,7 @@ async fn post_mls(
             .borrow_mut()
             .say(&channel, &plain)
             .map_err(refused)?;
-        held.keep(host)?;
+        held.keep(host).await?;
         keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks)?;
         message
     };

@@ -403,10 +403,29 @@ pub const SEALED_NO_BYTES: &str = "A sealed file was sent with no bytes to seal"
 pub const SEARCH_SEALED: &str = "Search this folder";
 pub const SEARCH_SEALED_CAPTION: &str =
     "Searched on this device: names and text are opened only here.";
-pub const SEARCHING: &str = "Searching on this device…";
+pub const SEARCH_COMPANY_CAPTION: &str =
+    "Searched on your company's node: your words and what it finds travel sealed.";
+pub const NO_NODE: &str =
+    "No company node reads this folder yet: add your node's account to its readers";
+pub const SEARCHING: &str = "Searching…";
+pub const NODE_SILENT: &str = "Your company's node did not answer in time";
+
+pub fn search_caption(company: bool) -> &'static str {
+    match company {
+        true => SEARCH_COMPANY_CAPTION,
+        false => SEARCH_SEALED_CAPTION,
+    }
+}
 
 pub fn found(hits: usize) -> String {
     format!("{hits} found")
+}
+
+pub fn found_on(hits: usize, on_node: bool) -> String {
+    match on_node {
+        true => format!("{hits} found by your company's node"),
+        false => found(hits),
+    }
 }
 
 pub fn nothing_matches(asked: &str) -> String {

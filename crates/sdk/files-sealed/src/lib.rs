@@ -1,0 +1,371 @@
+//! A sealed folder read on any device (J-997): its group followed by mls-view, its epochs' keys
+//! walked back through the chain files keeps, its names and bytes opened and its search index, the
+//! same on a person's device (files-view) and on the company's node (halo-extension-files).
+pub mod asking;
+pub mod crypt;
+#[cfg(feature = "view")]
+mod in_view;
+pub mod index;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+
+use error::Error;
+use files::{BlobId, EntryInfo, Node, Op, SealedState, ask};
+use mls_member::Refused;
+use mls_view::{Device, Program};
+
+use crypt::Folder;
+pub use crypt::{NONCE, SEGMENT, Secret};
+
+pub const PAGE: u32 = 200;
+pub const NAME: &str = "sealed-name";
+
+pub trait FilesHost: Device + 'static {
+    fn submit_files(&self, op: Op) -> impl Future<Output = Result<Vec<u8>, Error>>;
+}
+
+pub struct Folders<H>(PhantomData<H>);
+
+impl<H: FilesHost> Program for Folders<H> {
+    const PROGRAM: &'static str = files::PROGRAM;
+    const DEVICE_SECRET: &'static str = "files-seal/device";
+    const STATE_KEY: &'static str = "files-mls/key";
+    const STATE: &'static str = "files-mls/state";
+    type Local = RefCell<BTreeMap<(String, u64), Secret>>;
+    type Host = H;
+
+    fn group_id(chain: &[u8], place: &str) -> Vec<u8> {
+        files::group_id(chain, place)
+    }
+
+    async fn group(host: &H, place: &str) -> Result<Option<mls_groups::Group>, Error> {
+        let sealed = state(host, place).await?;
+        Ok(sealed
+            .filter(|sealed| sealed.folder == place)
+            .map(|sealed| sealed.group))
+    }
+
+    async fn welcome(host: &H, place: &str, epoch: u64) -> Result<Option<Vec<u8>>, Error> {
+        let asked = ask::FolderWelcome {
+            path: place.into(),
+            epoch,
+        };
+        host.query(asked).await
+    }
+
+    async fn commits(
+        host: &H,
+        place: &str,
+        from: u64,
+        limit: u32,
+    ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
+        let asked = ask::FolderCommits {
+            path: place.into(),
+            from,
+            limit,
+        };
+        host.query(asked).await
+    }
+
+    async fn key_packages(host: &H, devices: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, Error> {
+        let offered = host.query(ask::KeyPackages { devices }).await?;
+        Ok(offered
+            .into_iter()
+            .filter_map(|(_, package)| package)
+            .collect())
+    }
+
+    async fn rejoin(host: &H, place: &str) -> Result<(), Error> {
+        let op = Op::Rejoin { path: place.into() };
+        host.submit_files(op).await.map(|_| ())
+    }
+
+    async fn publish_key_packages(
+        host: &H,
+        key_packages: Vec<Vec<u8>>,
+        last_resort: Vec<u8>,
+    ) -> Result<(), Error> {
+        let op = Op::PublishKeyPackages {
+            key_packages,
+            last_resort: Some(last_resort),
+        };
+        host.submit_files(op).await.map(|_| ())
+    }
+}
+
+pub type Held<H> = mls_view::Held<Folders<H>>;
+pub type Slot<H> = mls_view::Slot<Folders<H>>;
+
+pub fn fault(what: impl std::fmt::Display) -> Error {
+    Error::new("wrong_state", format!("sealed folder: {what}"))
+}
+
+pub fn refused(refusal: Refused) -> Error {
+    fault(refusal.0)
+}
+
+pub fn nonce() -> Result<[u8; NONCE], Error> {
+    mls_member::random::bytes::<NONCE>().ok_or_else(|| fault("no randomness seeded"))
+}
+
+pub async fn state<H: FilesHost>(host: &H, path: &str) -> Result<Option<SealedState>, Error> {
+    host.query(ask::Sealed { path: path.into() }).await
+}
+
+pub async fn readers<H: FilesHost>(host: &H, folder: &str) -> Result<Vec<u64>, Error> {
+    let mut readers = Vec::new();
+    loop {
+        let asked = ask::Readers {
+            path: folder.into(),
+            after: readers.last().copied(),
+            limit: PAGE,
+        };
+        let page = host.query(asked).await?;
+        let more = page.len() >= PAGE as usize;
+        readers.extend(page);
+        if !more {
+            return Ok(readers);
+        }
+    }
+}
+
+pub fn crypt_secret(bytes: Vec<u8>) -> Result<Secret, Error> {
+    bytes
+        .try_into()
+        .map_err(|_| fault("the exporter answered another length"))
+}
+
+pub fn folder_of<'a, H: FilesHost>(held: &'a Held<H>, folder: &'a str) -> Folder<'a> {
+    Folder {
+        network: &held.chain,
+        path: folder,
+    }
+}
+
+pub async fn folder_key<H: FilesHost>(
+    host: &H,
+    held: &Held<H>,
+    folder: &str,
+    epoch: u64,
+) -> Result<Secret, Error> {
+    if let Some(key) = held.local.borrow().get(&(folder.to_owned(), epoch)) {
+        return Ok(*key);
+    }
+    let now = held
+        .member
+        .borrow()
+        .epoch(folder)
+        .ok_or_else(|| fault(format!("this device holds no group for {folder}")))?;
+    if epoch > now {
+        return Err(fault(format!(
+            "{folder} is at epoch {now} on this device, not yet {epoch}"
+        )));
+    }
+    let mut key = crypt_secret(
+        held.member
+            .borrow()
+            .export(folder, crypt::FOLDER_KEY, 32)
+            .map_err(refused)?,
+    )?;
+    held.local
+        .borrow_mut()
+        .insert((folder.to_owned(), now), key);
+    let mut links = BTreeMap::new();
+    let mut from = epoch + 1;
+    while from <= now {
+        let asked = ask::Chain {
+            path: folder.into(),
+            from,
+            limit: PAGE,
+        };
+        let page = host.query(asked).await?;
+        let Some(&(last, _)) = page.last() else {
+            break;
+        };
+        links.extend(page);
+        from = last + 1;
+    }
+    for at in (epoch..now).rev() {
+        let link = links
+            .get(&(at + 1))
+            .ok_or_else(|| fault(format!("{folder} holds no chain link at epoch {}", at + 1)))?;
+        key = folder_of(held, folder)
+            .unchain(&key, at, link)
+            .ok_or_else(|| {
+                fault(format!(
+                    "{folder}'s chain link at epoch {} does not open",
+                    at + 1
+                ))
+            })?;
+        held.local.borrow_mut().insert((folder.to_owned(), at), key);
+    }
+    Ok(key)
+}
+
+pub struct Named {
+    pub name: String,
+    pub id: String,
+    pub entry: EntryInfo,
+}
+
+pub struct Opened<'a, H: FilesHost> {
+    pub held: &'a Held<H>,
+    pub folder: String,
+    pub epoch: u64,
+    pub key: Secret,
+    pub names: Secret,
+}
+
+pub async fn opened<'a, H: FilesHost>(
+    host: &H,
+    held: &'a Held<H>,
+    sealed: &SealedState,
+) -> Result<Option<Opened<'a, H>>, Error> {
+    let folder = sealed.folder.clone();
+    if !mls_view::follow(host, held, &folder, &sealed.group).await? {
+        return Ok(None);
+    }
+    let epoch = sealed.group.epoch;
+    let key = folder_key(host, held, &folder, epoch).await?;
+    let first = folder_key(host, held, &folder, 0).await?;
+    let names = folder_of(held, &folder)
+        .name_key(&first)
+        .ok_or_else(|| fault("could not derive the name key"))?;
+    Ok(Some(Opened {
+        held,
+        folder,
+        epoch,
+        key,
+        names,
+    }))
+}
+
+impl<H: FilesHost> Opened<'_, H> {
+    pub fn crypt(&self) -> Folder<'_> {
+        folder_of(self.held, &self.folder)
+    }
+
+    pub fn id(&self, name: &str) -> Result<String, Error> {
+        self.crypt()
+            .name_id(&self.names, name)
+            .ok_or_else(|| fault("could not name an id"))
+    }
+
+    pub fn path(&self, below: &[String]) -> Result<String, Error> {
+        let mut path = self.folder.clone();
+        for name in below {
+            path.push('/');
+            path.push_str(&self.id(name)?);
+        }
+        Ok(path)
+    }
+
+    pub async fn dek(&self, host: &H, named: &Named) -> Result<Secret, Error> {
+        let epoch = epoch_of(&named.entry)
+            .ok_or_else(|| fault(format!("{} names no epoch", named.entry.path)))?;
+        let wrap = named
+            .entry
+            .meta
+            .get(files::sealed::WRAP)
+            .ok_or_else(|| fault(format!("{} carries no wrap", named.entry.path)))?;
+        let key = folder_key(host, self.held, &self.folder, epoch).await?;
+        self.crypt()
+            .unwrap(&key, epoch, &named.id, wrap)
+            .ok_or_else(|| fault(format!("{}'s key does not open", named.entry.path)))
+    }
+
+    pub async fn list(
+        &self,
+        host: &H,
+        below: &[String],
+    ) -> Result<(Option<BlobId>, Vec<Named>), Error> {
+        let path = self.path(below)?;
+        let mut snapshot = None;
+        let mut entries = Vec::new();
+        let mut page = files::PageRequest::first(u64::from(PAGE));
+        loop {
+            let asked = ask::List {
+                path: path.clone(),
+                at: snapshot,
+                page: page.clone(),
+            };
+            let (at, listed) = host.query(asked).await?;
+            snapshot = at;
+            entries.extend(listed.items);
+            match listed.next {
+                Some(next) => page = files::PageRequest::resume(Some(next), u64::from(PAGE)),
+                None => break,
+            }
+        }
+        let crypt = self.crypt();
+        let id_of =
+            |entry: &EntryInfo| entry.path.rsplit('/').next().unwrap_or_default().to_owned();
+        let named = |entry: &EntryInfo, id: &str| {
+            let sealed = entry.meta.get(NAME)?;
+            crypt.open_name(&self.names, id, sealed)
+        };
+        let beside: BTreeMap<String, &EntryInfo> =
+            entries.iter().map(|entry| (id_of(entry), entry)).collect();
+        let mut shown = Vec::new();
+        for entry in &entries {
+            let id = id_of(entry);
+            let name = match &entry.node {
+                Node::Dir { .. } => {
+                    let sibling = crypt.dir_name_id(&self.names, &id);
+                    let sibling = sibling
+                        .and_then(|sibling| beside.get(&sibling).map(|entry| (sibling, *entry)));
+                    sibling.and_then(|(sibling, entry)| named(entry, &sibling))
+                }
+                _ => named(entry, &id).filter(|name| {
+                    crypt.name_id(&self.names, name).as_deref() == Some(id.as_str())
+                }),
+            };
+            if let Some(name) = name {
+                shown.push(Named {
+                    name,
+                    id,
+                    entry: entry.clone(),
+                });
+            }
+        }
+        shown.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok((snapshot, shown))
+    }
+
+    pub async fn read(
+        &self,
+        host: &H,
+        at: Option<BlobId>,
+        named: &Named,
+        limit: u64,
+    ) -> Result<(Vec<u8>, bool), Error> {
+        let Node::File { size, .. } = &named.entry.node else {
+            return Err(fault(format!("{} is not a file", named.name)));
+        };
+        let dek = self.dek(host, named).await?;
+        let chunks = size.div_ceil(files::CHUNK_SIZE);
+        let wanted = chunks.min(limit.div_ceil(SEGMENT));
+        let mut plain = Vec::new();
+        for index in 0..wanted {
+            let asked = ask::Read {
+                path: named.entry.path.clone(),
+                at,
+                offset: index * files::CHUNK_SIZE,
+                len: files::CHUNK_SIZE,
+            };
+            let read = host.query(asked).await?;
+            let opened = crypt::open_segment(&dek, index, index + 1 == chunks, &read.bytes)
+                .ok_or_else(|| fault(format!("{} does not open at chunk {index}", named.name)))?;
+            plain.extend(opened);
+        }
+        let whole = wanted == chunks && plain.len() as u64 <= limit;
+        plain.truncate(limit as usize);
+        Ok((plain, whole))
+    }
+}
+
+pub fn epoch_of(entry: &EntryInfo) -> Option<u64> {
+    entry.meta.get(files::sealed::EPOCH)?.parse().ok()
+}

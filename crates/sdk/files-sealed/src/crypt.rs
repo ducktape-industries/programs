@@ -6,16 +6,16 @@ use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
-pub(crate) const FOLDER_KEY: &str = "files folder key";
+pub const FOLDER_KEY: &str = "files folder key";
 const NAME_KEY: &[u8] = b"files name key";
 const DIR_NAME: &[u8] = b"files directory name";
 const ENVELOPE: &[u8] = b"files sealed 1";
 const VERSION: u8 = 1;
-pub(crate) const NONCE: usize = 24;
+pub const NONCE: usize = 24;
 const TAG: u64 = 16;
-pub(crate) const SEGMENT: u64 = files::CHUNK_SIZE - TAG;
+pub const SEGMENT: u64 = files::CHUNK_SIZE - TAG;
 
-pub(crate) type Secret = [u8; 32];
+pub type Secret = [u8; 32];
 
 fn context(parts: &[&[u8]]) -> Vec<u8> {
     let mut joined = Vec::new();
@@ -51,11 +51,11 @@ fn secret(bytes: Vec<u8>) -> Option<Secret> {
     bytes.try_into().ok()
 }
 
-pub(crate) fn hex(bytes: &[u8]) -> String {
+pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
+pub fn unhex(text: &str) -> Option<Vec<u8>> {
     let digits = text.as_bytes();
     if !digits.len().is_multiple_of(2) {
         return None;
@@ -66,17 +66,17 @@ pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-pub(crate) struct Folder<'a> {
-    pub(crate) network: &'a [u8],
-    pub(crate) path: &'a str,
+pub struct Folder<'a> {
+    pub network: &'a [u8],
+    pub path: &'a str,
 }
 
 impl Folder<'_> {
-    pub(crate) fn name_key(&self, first: &Secret) -> Option<Secret> {
+    pub fn name_key(&self, first: &Secret) -> Option<Secret> {
         mac(first, &[NAME_KEY, self.network, self.path.as_bytes()])
     }
 
-    pub(crate) fn chain(
+    pub fn chain(
         &self,
         next: &Secret,
         nonce: [u8; NONCE],
@@ -92,7 +92,7 @@ impl Folder<'_> {
         seal(next, nonce, &aad, key)
     }
 
-    pub(crate) fn unchain(&self, next: &Secret, epoch: u64, sealed: &[u8]) -> Option<Secret> {
+    pub fn unchain(&self, next: &Secret, epoch: u64, sealed: &[u8]) -> Option<Secret> {
         let aad = context(&[
             b"chain",
             self.network,
@@ -102,15 +102,15 @@ impl Folder<'_> {
         secret(open(next, &aad, sealed)?)
     }
 
-    pub(crate) fn name_id(&self, name_key: &Secret, name: &str) -> Option<String> {
+    pub fn name_id(&self, name_key: &Secret, name: &str) -> Option<String> {
         Some(hex(&mac(name_key, &[name.as_bytes()])?))
     }
 
-    pub(crate) fn dir_name_id(&self, name_key: &Secret, dir: &str) -> Option<String> {
+    pub fn dir_name_id(&self, name_key: &Secret, dir: &str) -> Option<String> {
         Some(hex(&mac(name_key, &[DIR_NAME, dir.as_bytes()])?))
     }
 
-    pub(crate) fn seal_name(
+    pub fn seal_name(
         &self,
         name_key: &Secret,
         nonce: [u8; NONCE],
@@ -121,12 +121,12 @@ impl Folder<'_> {
         Some(hex(&seal(name_key, nonce, &aad, name.as_bytes())?))
     }
 
-    pub(crate) fn open_name(&self, name_key: &Secret, id: &str, sealed: &str) -> Option<String> {
+    pub fn open_name(&self, name_key: &Secret, id: &str, sealed: &str) -> Option<String> {
         let aad = context(&[b"name", self.network, self.path.as_bytes(), id.as_bytes()]);
         String::from_utf8(open(name_key, &aad, &unhex(sealed)?)?).ok()
     }
 
-    pub(crate) fn wrap(
+    pub fn wrap(
         &self,
         key: &Secret,
         nonce: [u8; NONCE],
@@ -146,7 +146,7 @@ impl Folder<'_> {
         ))
     }
 
-    pub(crate) fn unwrap(&self, key: &Secret, epoch: u64, id: &str, wrap: &str) -> Option<Secret> {
+    pub fn unwrap(&self, key: &Secret, epoch: u64, id: &str, wrap: &str) -> Option<Secret> {
         let aad = context(&[
             b"wrap",
             self.network,
@@ -163,15 +163,15 @@ impl Folder<'_> {
     }
 }
 
-pub(crate) fn segments(size: u64) -> u64 {
+pub fn segments(size: u64) -> u64 {
     size.div_ceil(SEGMENT)
 }
 
-pub(crate) fn sealed_size(size: u64) -> u64 {
+pub fn sealed_size(size: u64) -> u64 {
     size + segments(size) * TAG
 }
 
-pub(crate) fn plain_size(sealed: u64) -> Option<u64> {
+pub fn plain_size(sealed: u64) -> Option<u64> {
     let chunks = sealed.div_ceil(files::CHUNK_SIZE);
     sealed.checked_sub(chunks * TAG)
 }
@@ -186,7 +186,7 @@ fn segment_aad(index: u64, last: bool) -> Vec<u8> {
     context(&[ENVELOPE, &index.to_le_bytes(), &[u8::from(last)]])
 }
 
-pub(crate) fn seal_segment(dek: &Secret, index: u64, last: bool, plain: &[u8]) -> Option<Vec<u8>> {
+pub fn seal_segment(dek: &Secret, index: u64, last: bool, plain: &[u8]) -> Option<Vec<u8>> {
     let cipher = XChaCha20Poly1305::new(&Key::from(*dek));
     let aad = segment_aad(index, last);
     let payload = Payload {
@@ -196,7 +196,7 @@ pub(crate) fn seal_segment(dek: &Secret, index: u64, last: bool, plain: &[u8]) -
     cipher.encrypt(&segment_nonce(index), payload).ok()
 }
 
-pub(crate) fn open_segment(dek: &Secret, index: u64, last: bool, sealed: &[u8]) -> Option<Vec<u8>> {
+pub fn open_segment(dek: &Secret, index: u64, last: bool, sealed: &[u8]) -> Option<Vec<u8>> {
     let cipher = XChaCha20Poly1305::new(&Key::from(*dek));
     let aad = segment_aad(index, last);
     let payload = Payload {

@@ -1,0 +1,24 @@
+[package]
+name = "files-sealed"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A sealed folder read on any device (J-997): its group, keys, names, bytes and search index, for
+# files-view on a person's device and the files node device a company's halo places.
+[features]
+view = ["dep:view", "mls-view/view"]
+
+[dependencies]
+view = { path = "../view", optional = true }
+contract = { package = "halo-extension-files-search-contract", path = "../../halo-extension-files-search/contract" }
+error = { path = "../error" }
+files = { path = "../../app/files" }
+mls-view = { path = "../mls-view" }
+mls-member = { path = "../../lib/mls-member" }
+mls-groups = { path = "../../lib/mls-groups" }
+seal = { path = "../../lib/seal" }
+borsh.workspace = true
+chacha20poly1305.workspace = true
+hmac = "0.12"
+sha2.workspace = true

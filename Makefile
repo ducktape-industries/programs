@@ -22,6 +22,8 @@ PROGRAMS := $(call crates_with,^program = \[)
 # `program` as a program's are): `wasm-guests` builds it as $(WASM_OUT)/<name>.halo.wasm, and a
 # founding seeds halo with it as <name>'s halo code (founding's HALO_CODES).
 GUESTS := $(patsubst crates/halo-extension-%/halo/Cargo.toml,%,$(wildcard crates/halo-extension-*/halo/Cargo.toml))
+# A guest whose wasm supplies getrandom's custom backends says `host_random = true` as a view does.
+HOST_RANDOM_GUESTS := $(patsubst crates/halo-extension-%/halo/Cargo.toml,%,$(shell grep -l '^host_random = true' $(wildcard crates/halo-extension-*/halo/Cargo.toml)))
 
 # Views are wasm32 cdylibs. A view that ships says so in its Cargo.toml,
 # `ships = true` under `[package.metadata.ducktape]`, and names the program a
@@ -179,7 +181,7 @@ wasm-guests: $(addprefix wasm-guests/,$(GUESTS))
 .PHONY: wasm-guests $(addprefix wasm-guests/,$(GUESTS))
 $(addprefix wasm-guests/,$(GUESTS)): wasm-guests/%:
 	@mkdir -p $(WASM_OUT)
-	+@$(call program_build,halo-extension-$*-halo) && $(call place,$(call program_artifact,halo-extension-$*-halo),$(WASM_OUT)/$*.halo.wasm)
+	+@$(if $(filter $*,$(HOST_RANDOM_GUESTS)),$(HOST_RANDOM_BUILD),$(WASM_BUILD)) --target-dir $(call PROGRAM_TARGET,halo-extension-$*-halo) -p halo-extension-$*-halo --features program && $(call place,$(call program_artifact,halo-extension-$*-halo),$(WASM_OUT)/$*.halo.wasm)
 
 ## the whole suite; the founding suite runs `make wasm-programs` itself.
 test:

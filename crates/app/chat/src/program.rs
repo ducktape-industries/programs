@@ -182,7 +182,12 @@ impl Program for Chat {
             Op::PublishKeyPackages {
                 key_packages,
                 last_resort,
-            } => crate::sealed::publish_key_packages(ctx, key_packages, last_resort),
+            } => crate::sealed::publish_key_packages(
+                ctx,
+                key_packages,
+                last_resort,
+                crate::sealed::PEOPLE,
+            ),
             Op::SealGroup { channel_id } => crate::sealed::seal_group(ctx, &sender, &channel_id),
             Op::Commit {
                 channel_id,
@@ -528,7 +533,11 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Welcome(welcome), vec![])
         }
         Query::KeyPackages { devices } => (
-            Reply::KeyPackages(crate::sealed::key_packages(ctx, &devices)?),
+            Reply::KeyPackages(crate::sealed::key_packages(
+                ctx,
+                &devices,
+                crate::sealed::PEOPLE,
+            )?),
             vec![],
         ),
         Query::MlsSealed {

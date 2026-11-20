@@ -18,9 +18,13 @@ fn laptop(account: u64) -> Vec<u8> {
 }
 
 fn people() -> Roster {
-    let profiles = [profile(1, "ada"), profile(2, "bo"), profile(3, "cy")];
+    let agent = Profile {
+        kind: Kind::System("dee".into()),
+        ..profile(4, "dee")
+    };
+    let profiles = [profile(1, "ada"), profile(2, "bo"), profile(3, "cy"), agent];
     Roster {
-        keys: (1..=3u64).map(|n| (laptop(n), n)).collect(),
+        keys: (1..=4u64).map(|n| (laptop(n), n)).collect(),
         profiles: profiles.into_iter().map(|p| (p.number, p)).collect(),
     }
 }
@@ -627,4 +631,109 @@ fn a_sealed_folder_its_paths_and_its_commits_show_only_to_its_readers() {
         };
         assert_eq!(guard.is_some(), sees, "guarded, {who}");
     }
+}
+
+fn noded(layout: Layout) -> (Folder, Handset, Vec<MlsKeyPackage>) {
+    let mut folder = Folder::new();
+    let ada = folder.handset(1);
+    let bo = folder.handset(2);
+    let node = folder.handset(3);
+    (folder.registry.borrow_mut().devices.get_mut(&node.key))
+        .expect("the node's device is registered")
+        .kind = identity_contract::DeviceKind::Node;
+    let key = ada.key.clone();
+    folder.run(1, &key, mkdir(FOLDER)).unwrap();
+    let guard = Op::Guard {
+        path: FOLDER.into(),
+    };
+    folder.run(1, &key, guard).unwrap();
+    let readers = Writers::Listed(vec![Owner::Account(2), Owner::Account(3)]);
+    let read = folder.policy("readers", readers);
+    let recover = folder.policy("owners", Writers::Owner);
+    let packages = vec![folder.publish(&bo), folder.publish(&node)];
+    let sealing = Op::SealFolder {
+        path: FOLDER.into(),
+        read,
+        recover,
+        audit: recover,
+        layout,
+    };
+    folder.run(1, &key, sealing).unwrap();
+    (folder, ada, packages)
+}
+
+#[test]
+fn a_company_folder_seats_its_node_device_and_a_shared_one_people_alone() {
+    let (mut folder, mut ada, packages) = noded(Layout::Company);
+    ada.found(FOLDER);
+    let (commit, welcome) = ada.add(&packages);
+    let key = ada.key.clone();
+    folder
+        .run(1, &key, commit_folder(commit, Some(welcome), 7))
+        .unwrap();
+    let state = folder.state();
+    assert_eq!(state.group.leaves.iter().flatten().count(), 3);
+    assert!(state.behind.is_none(), "{:?}", state.behind);
+
+    let (mut folder, mut ada, packages) = noded(Layout::Shared);
+    ada.found(FOLDER);
+    let node_first = [packages[1].clone(), packages[0].clone()];
+    let (commit, welcome) = ada.add(&node_first);
+    let key = ada.key.clone();
+    let held = folder.run(1, &key, commit_folder(commit, Some(welcome), 7));
+    assert_eq!(
+        refusal(held),
+        code::WRONG_STATE,
+        "a shared folder seats no node device"
+    );
+    ada.clear();
+    let (commit, welcome) = ada.add(&packages[..1]);
+    folder
+        .run(1, &key, commit_folder(commit, Some(welcome), 7))
+        .unwrap();
+    let state = folder.state();
+    assert_eq!(state.group.leaves.iter().flatten().count(), 2);
+    assert!(state.behind.is_none(), "{:?}", state.behind);
+}
+
+#[test]
+fn an_account_no_person_holds_seals_no_folder_from_a_person_device() {
+    let mut folder = Folder::new();
+    let dee = folder.handset(4);
+    let key = dee.key.clone();
+    folder.run(4, &key, mkdir(FOLDER)).unwrap();
+    let guard = Op::Guard {
+        path: FOLDER.into(),
+    };
+    folder.run(4, &key, guard).unwrap();
+    let readers = Writers::Listed(vec![Owner::Account(4)]);
+    let name = "readers".into();
+    let read = folder.own(
+        4,
+        ownership::Op::Create {
+            name,
+            write: readers,
+        },
+    );
+    let name = "owners".into();
+    let recover = folder.own(
+        4,
+        ownership::Op::Create {
+            name,
+            write: Writers::Owner,
+        },
+    );
+    let sealing = Op::SealFolder {
+        path: FOLDER.into(),
+        read,
+        recover,
+        audit: recover,
+        layout: Layout::Company,
+    };
+    let sealed = folder.run(4, &key, sealing);
+    assert_eq!(
+        refusal(sealed),
+        code::WRONG_STATE,
+        "a person-kind device is a person's"
+    );
 }

@@ -16,9 +16,19 @@ use crate::state::{CHAIN, GUARDED, HEAD, SEALED};
 use crate::tree::node_at;
 use crate::{Change, Layout, Node, SealedFolder, SealedState};
 
+use mls_groups::Admits;
 pub(crate) use mls_groups::{
     commits, key_packages, publish_key_packages, sweep, swept_to, welcome,
 };
+
+pub(crate) const ANY_FOLDER: Admits = Admits::PeopleAndNodes;
+
+fn admits(layout: &Layout) -> Admits {
+    match layout {
+        Layout::Company => Admits::PeopleAndNodes,
+        Layout::Shared => Admits::People,
+    }
+}
 
 pub const EPOCH: &str = "sealed-epoch";
 pub const WRAP: &str = "sealed-wrap";
@@ -232,8 +242,10 @@ pub(crate) fn seal_folder(
     let group_id = crate::group_id(&ctx.env().chain_id, &folder);
     mls_groups::found(ctx, &folder, group_id, || {
         let readers = readers(ctx, &sealed)?;
-        for account in &readers {
-            mls_groups::person(ctx, *account)?;
+        if admits(&sealed.layout) == Admits::People {
+            for account in &readers {
+                mls_groups::person(ctx, *account)?;
+            }
         }
         Ok(readers.into_iter().collect())
     })?;
@@ -256,7 +268,15 @@ pub(crate) fn commit_folder(
         ));
     }
     let epoch = mls_groups::group_of(ctx, &folder)?.epoch;
-    mls_groups::commit(ctx, &folder, || readers(ctx, &sealed), commit, welcome)?;
+    let admitted = admits(&sealed.layout);
+    mls_groups::commit(
+        ctx,
+        &folder,
+        || readers(ctx, &sealed),
+        admitted,
+        commit,
+        welcome,
+    )?;
     CHAIN.put(ctx, &(folder.clone(), epoch + 1), &chain);
     let revision = revision(ctx, &sealed)?;
     SEALED.put(ctx, &folder, &SealedFolder { revision, ..sealed });

@@ -92,6 +92,12 @@ title = "Rank"
 summary = "items ranked against a question by the rankers members' nodes offer"
 
 [[programs]]
+id = "files-search"
+title = "Company search"
+summary = "a company folder searched by its node's files device, sealed both ways"
+needs = ["files"]
+
+[[programs]]
 id = "workspace"
 title = "Workspace"
 summary = "agents' tools run on a member's computer by its node's workspace placement"

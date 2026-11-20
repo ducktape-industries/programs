@@ -49,7 +49,7 @@ gif = "0.14"
 seal = { path = "../../lib/seal" }
 # sealed rooms on MLS (J-997): this device's member, on openmls as vendored, its randomness from host.random
 mls-member = { path = "../../lib/mls-member" }
-mls-view = { path = "../../sdk/mls-view" }
+mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 # armored data: an age file to people's device keys, and its ASCII armor (J-840)
 delivery = { workspace = true }
 # an exit's page: its published file, this device's credential and the sing-box profile (J-999)

@@ -130,9 +130,10 @@ pub fn halo_lanes() -> Genesis {
 
 // Each extension's placed code a founding seeds halo with (`<program>.halo.wasm`, which
 // `make wasm-guests` builds), and the capabilities its hosted calls use.
-pub const HALO_CODES: [(&str, &[Capability]); 5] = [
+pub const HALO_CODES: [(&str, &[Capability]); 6] = [
     ("compute", &[Capability::Process, Capability::Submit]),
     ("crosspond", &[Capability::Lane, Capability::Submit]),
+    ("files", &[Capability::Secrets, Capability::Submit]),
     (
         "model",
         &[Capability::Http, Capability::Secrets, Capability::Submit],

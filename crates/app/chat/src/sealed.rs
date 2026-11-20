@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
-use mls_groups::{GROUPS, group_of, person};
+use mls_groups::{Admits, GROUPS, group_of, person};
 
 use crate::state::{
     MEMBERS, MESSAGE_IDS, MLS_BODIES, ROOM_EPOCHS, SEALED_BODIES, SEALED_READERS, WRAPS, channel,
@@ -17,6 +17,8 @@ use crate::{
 pub(crate) use mls_groups::{
     commits, group, key_packages, publish_key_packages, rejoin, sweep, swept_to, welcome,
 };
+
+pub(crate) const PEOPLE: Admits = Admits::People;
 
 enum Takes<'a> {
     Any,
@@ -227,7 +229,7 @@ pub(crate) fn commit(
     let room = channel(ctx, channel_id)?;
     rules::writable(ctx, &room, sender)?;
     let readers = || reader_accounts(ctx, &room);
-    mls_groups::commit(ctx, &room.id, readers, bytes, welcome)
+    mls_groups::commit(ctx, &room.id, readers, PEOPLE, bytes, welcome)
 }
 
 pub(crate) fn post_mls(

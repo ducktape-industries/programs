@@ -1,0 +1,603 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<files-search>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Answer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Hits",
+              "Answer__Hits"
+            ],
+            [
+              1,
+              "Failed",
+              "Answer__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Answer__Failed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__Hits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Sealed"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "asker",
+                "u64"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "to",
+                "[u8; 32]"
+              ],
+              [
+                "query",
+                "Sealed"
+              ],
+              [
+                "asked",
+                "u64"
+              ],
+              [
+                "expires",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Search",
+              "Op__Search"
+            ],
+            [
+              1,
+              "Answer",
+              "Op__Answer"
+            ],
+            [
+              2,
+              "Expire",
+              "Op__Expire"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Answer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "answer",
+                "Answer"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Expire",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Search",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "folder",
+                "String"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "to",
+                "[u8; 32]"
+              ],
+              [
+                "query",
+                "Sealed"
+              ],
+              [
+                "wait",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Search>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Search"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Asked>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Asked>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Pending",
+              "Query__Pending"
+            ],
+            [
+              1,
+              "Search",
+              "Query__Search"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Pending",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Search",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Pending",
+              "Reply__Pending"
+            ],
+            [
+              1,
+              "Search",
+              "Reply__Search"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Pending",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Asked>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Search",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Search>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "Sealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wrapped",
+                "Vec<u8>"
+              ],
+              [
+                "nonce",
+                "[u8; 24]"
+              ],
+              [
+                "body",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Search",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Pending",
+              "Search__Pending"
+            ],
+            [
+              1,
+              "Answered",
+              "Search__Answered"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Search__Answered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asker",
+                "u64"
+              ],
+              [
+                "answer",
+                "Answer"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Search__Pending",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Asked"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<files-search>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<files-search>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<files-search>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "search/",
+                "Search"
+              ],
+              [
+                "named/",
+                "()"
+              ],
+              [
+                "count",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<Asked>",
+      {
+        "sequence": {
+          "elements": "Asked",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 24]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 24,
+            "start": 24
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

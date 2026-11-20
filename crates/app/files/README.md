@@ -92,7 +92,14 @@ in identity, and `CommitFolder { path, commit, welcome, chain }` moves the group
 checked by `mls-check` against the leaf table and identity, carrying `chain`, the key of
 the epoch it leaves sealed under the one it opens (`Chain` answers them, so a late device
 opens what came before it). `audit` names who reads fetch records; `layout` is `Company`
-(nodes of the company search) or `Shared` (devices index).
+or `Shared`. A shared folder's readers are people and its leaves their devices (`kind:
+Person`, a User's). A company folder's readers are whatever accounts its policies name, and a
+`Node`-kind device with a live `files` entry holds a leaf too: the company's node, whose
+machine account its read policy names, runs files' placement
+(`crates/halo-extension-files/halo`). Each head run holds the placement (halo's `hold`), so
+one run at a time writes its device's state, then follows the folder, indexes it and answers
+each search `files-search` named to it since the last head, sealed to the reader that asked,
+or Failed with why when a step fails.
 
 A folder is Behind, and takes no write, while its group is marked (a reader seated or a
 leaf's device gone, marked by `Sweep` over identity's removal log, or `Rejoin`), while

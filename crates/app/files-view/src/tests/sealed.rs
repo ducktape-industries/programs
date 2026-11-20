@@ -290,6 +290,7 @@ fn a_sealed_folder_searches_its_names_and_text_on_this_device_and_opens_what_it_
     press(&mut cx, &format!("files/seal/read/{read}"));
     press(&mut cx, &format!("files/seal/recover/{read}"));
     press(&mut cx, &format!("files/seal/audit/{read}"));
+    press(&mut cx, "files/seal/layout/shared");
     press(&mut cx, "files/seal/seal");
     for (name, text) in [
         ("budget.md", "Q4: 12k"),
@@ -347,4 +348,30 @@ fn a_sealed_folder_searches_its_names_and_text_on_this_device_and_opens_what_it_
         "{:?}",
         cx.texts()
     );
+}
+
+#[test]
+fn a_company_folder_with_no_node_device_says_so_and_searches_nowhere_else() {
+    let net = seeded();
+    mls_member::set_time(net.status().time);
+    let dev = net.me();
+    guarded(&net, dev, FOLDER);
+    let read = policy(&net, dev, "Finance", ownership::Writers::Owner);
+    let mut cx = rigged(&net);
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/finance");
+    press(&mut cx, "files/seal/begin");
+    press(&mut cx, &format!("files/seal/read/{read}"));
+    press(&mut cx, &format!("files/seal/recover/{read}"));
+    press(&mut cx, &format!("files/seal/audit/{read}"));
+    press(&mut cx, "files/seal/seal");
+    assert!(
+        cx.has_text(words::SEARCH_COMPANY_CAPTION),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_input("files/sealed/search", "budget");
+    cx.simulate_submit("files/sealed/search");
+    cx.run_until_parked();
+    assert!(cx.has_text(words::NO_NODE), "{:?}", cx.texts());
 }

@@ -1,6 +1,12 @@
-//! Searching a sealed folder (J-997 L2.4 B): a field on an open sealed folder, its index on this
-//! device brought up and asked at each submit, and what it found as rows that open each entry.
+//! Searching a sealed folder (J-997 L2.4): a field on an open sealed folder, asked at each submit of
+//! the company's node for a company folder and of this device's own index for a shared one, and
+//! what either found as rows that open each entry.
+use files::{Layout, SealedState};
+use files_sealed::asking::{self, Asking, Found as Page, HITS, QUERY};
+use files_search::{Answer, FilesSearch, Search};
+use futures::StreamExt as _;
 use view::design::Ladder;
+use view::methods::{Changes, Submit, Submitted};
 use view::prelude::Role as Aria;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -19,7 +25,94 @@ pub(crate) struct Searching {
 pub(crate) struct Found {
     pub(crate) folder: String,
     pub(crate) asked: String,
-    pub(crate) hits: Option<Result<Vec<Hit>, String>>,
+    pub(crate) hits: Option<Result<Searched, String>>,
+}
+
+pub(crate) struct Searched {
+    hits: Vec<Hit>,
+    on_node: bool,
+}
+
+fn refused(sentence: impl Into<String>) -> Error {
+    Error::new("wrong_state", sentence)
+}
+
+async fn node_of(host: &Host, sealed: &SealedState) -> Result<Option<(Vec<u8>, [u8; 32])>, Error> {
+    for leaf in sealed.group.leaves.iter().flatten() {
+        let asked = identity::ask::Device {
+            key: leaf.device.clone(),
+        };
+        let Some(record) = host.query(asked).await? else {
+            continue;
+        };
+        let entry = (record.entries.iter()).find(|entry| entry.program == files::PROGRAM);
+        let live = entry.filter(|entry| entry.mls_signature_key == leaf.mls_signature_key);
+        match (record.kind, live) {
+            (identity::DeviceKind::Node, Some(entry)) => {
+                return Ok(Some((leaf.device.clone(), entry.agreement_key)));
+            }
+            _ => continue,
+        }
+    }
+    Ok(None)
+}
+
+async fn asked_node(
+    host: &Host,
+    held: &crate::sealed::Held,
+    folder: &str,
+    (node, agreement): (Vec<u8>, [u8; 32]),
+    text: String,
+) -> Result<Vec<Hit>, Error> {
+    let me = held.account;
+    let mut hits = Vec::new();
+    let mut after = None;
+    loop {
+        let asking = Asking {
+            text: text.clone(),
+            after,
+            limit: files_sealed::PAGE,
+        };
+        let op = files_search::Op::Search {
+            folder: folder.to_owned(),
+            node: node.clone(),
+            to: held.agreement.public,
+            query: asking::sealed(&agreement, QUERY, folder, me, &asking)?,
+            wait: None,
+        };
+        let mut moved = host.subscribe::<Changes<FilesSearch>>(());
+        let id: u64 = match host.ask::<Submit<FilesSearch>>(op).await? {
+            Submitted::Applied { output, .. } => borsh::from_slice(&output)
+                .map_err(|_| refused("files-search answered a search with no id"))?,
+            Submitted::Refused { refusal, .. } => return Err(refusal),
+            Submitted::InDoubt { .. } => return Err(Error::new("in_doubt", "no answer came back")),
+        };
+        let page: Page = loop {
+            match host.query(files_search::ask::Search { id }).await? {
+                Some(Search::Answered {
+                    answer: Answer::Hits(sealed),
+                    ..
+                }) => break asking::opened(&held.agreement.secret, HITS, folder, me, &sealed)?,
+                Some(Search::Answered {
+                    answer: Answer::Failed(why),
+                    ..
+                }) => return Err(refused(why)),
+                Some(Search::Pending(_)) => {}
+                None => return Err(refused(words::NODE_SILENT)),
+            }
+            match moved.next().await {
+                Some(heard) => {
+                    heard?;
+                }
+                None => return Err(refused(words::NODE_SILENT)),
+            }
+        };
+        hits.extend(page.hits);
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(hits),
+        }
+    }
 }
 
 async fn search(
@@ -27,20 +120,32 @@ async fn search(
     device: Option<Device>,
     folder: String,
     asked: String,
-) -> Result<Vec<Hit>, Error> {
+) -> Result<Searched, Error> {
     let device = device.ok_or_else(|| Error::new("wrong_state", words::SEALED_SET_UP))?;
     let sealed = crate::sealed::state(&host, &folder)
         .await?
         .ok_or_else(|| Error::new("wrong_state", words::SEALED_GONE))?;
     let held = crate::sealed::ready(&host, &device.slot, device.me).await?;
+    if sealed.sealed.layout == Layout::Company {
+        let node = node_of(&host, &sealed).await?;
+        let node = node.ok_or_else(|| refused(words::NO_NODE))?;
+        let hits = asked_node(&host, &held, &sealed.folder, node, asked).await?;
+        return Ok(Searched {
+            hits,
+            on_node: true,
+        });
+    }
     let writing = crate::sealing::opened(&host, &held, &device, &sealed)
         .await?
         .map_err(|_| Error::new("wrong_state", words::SEALED_WAITING))?;
     let mut index = index::load(&host, &held, &sealed.folder).await?;
-    if index.bring_up(&host, &writing).await? {
-        index::keep(&host, &held, &sealed.folder, &index)?;
+    if index.bring_up(&host, &*writing).await? {
+        index::keep(&host, &held, &sealed.folder, &index).await?;
     }
-    Ok(index.find(&asked))
+    Ok(Searched {
+        hits: index.find(&asked),
+        on_node: false,
+    })
 }
 
 impl Files {
@@ -67,7 +172,7 @@ impl Files {
     fn searched(
         &mut self,
         (folder, asked): (String, String),
-        answer: Result<Vec<Hit>, Error>,
+        answer: Result<Searched, Error>,
         cx: &mut Context<Self>,
     ) {
         let found = (self.searching.found.as_mut())
@@ -112,7 +217,7 @@ pub(crate) fn field(
             .flex_col()
             .gap_1()
             .child(design::field(input, ladder, theme))
-            .child(design::quiet(words::SEARCH_SEALED_CAPTION, theme))
+            .child(design::quiet(words::search_caption(seal.company), theme))
             .children(found),
     )
 }
@@ -126,23 +231,25 @@ fn said(id: &'static str, sentence: String, theme: &Theme) -> AnyElement {
 }
 
 fn found_rows(found: &Found, cx: Cx, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let hits = match &found.hits {
+    let searched = match &found.hits {
         None => return said("files/found/state", words::SEARCHING.to_owned(), theme),
         Some(Err(refusal)) => return said("files/found/state", refusal.clone(), theme),
-        Some(Ok(hits)) if hits.is_empty() => {
+        Some(Ok(searched)) if searched.hits.is_empty() => {
             return said(
                 "files/found/state",
                 words::nothing_matches(&found.asked),
                 theme,
             );
         }
-        Some(Ok(hits)) => hits,
+        Some(Ok(searched)) => searched,
     };
+    let hits = &searched.hits;
     let rows = (hits.iter().enumerate()).map(|(n, hit)| hit_row(found, n, hit, cx, ladder, theme));
+    let count = words::found_on(hits.len(), searched.on_node);
     div()
         .flex()
         .flex_col()
-        .child(said("files/found/state", words::found(hits.len()), theme))
+        .child(said("files/found/state", count, theme))
         .children(rows)
         .into_any_element()
 }
