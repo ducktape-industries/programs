@@ -1,6 +1,6 @@
 //! The composer's events for one target, run through its draft: the
 //! sends it makes, and which drafts are kept.
-use crate::composer::{Draft, Event, MentionChoice, Outcome, Send, Target, pending_row};
+use crate::composer::{Draft, Event, HeldSend, MentionChoice, Outcome, Send, Target, pending_row};
 use crate::names::mention_token;
 use crate::{Chat, Mode, Pane, words};
 use chat::MsgRow;
@@ -328,12 +328,14 @@ impl Chat {
                     Some(id) => id,
                     None => host.ask::<HostId>("message".into()).await?,
                 };
-                crate::composer::op(id, &send, &files, &target)
+                crate::composer::op(id.clone(), &send, &files, &target).map(|op| (id, op))
             }
             .await;
+            let minted_id = minted.as_ref().ok().map(|(id, _)| id.clone());
             let held = minted
                 .as_ref()
                 .ok()
+                .map(|(_, op)| op)
                 .zip(me)
                 .filter(|_| {
                     sealer.is_none()
@@ -345,49 +347,46 @@ impl Chat {
             if let Some(row) = held.clone() {
                 let _ = this.update(cx, |chat, cx| chat.hold(&target, row, cx));
             }
-            let mut waits = false;
-            // why the message did not land, in every view's words; none
-            // when it did
-            let failed = async {
+            // how the message went: landed, held until the room can seal, or
+            // refused, each in every view's words
+            let sent = async {
                 let op = match minted {
-                    Ok(op) => op,
-                    Err(refusal) => return design::failure(&Err(refusal)),
+                    Ok((_, op)) => op,
+                    Err(refusal) => return Sent::of(design::failure(&Err(refusal))),
                 };
                 if let Some(open) = open_dm {
                     let opened = host.ask::<Submit<::chat::Chat>>(open).await;
                     // the DM did not open: the message was never sent
                     if let Some(said) = design::failure(&opened) {
-                        return Some(format!("{} · {said}", words::OPENING_DM));
+                        return Sent::Refused(format!("{} · {said}", words::OPENING_DM));
                     }
                 }
                 if sealed_edit {
-                    return Some(words::SEALED_NO_EDIT.to_owned());
+                    return Sent::Refused(words::SEALED_NO_EDIT.to_owned());
                 }
                 if let Some((seal, me)) = sealer {
-                    return crate::sealing::post(&host, seal, me, op).await;
+                    return Sent::of(crate::sealing::post(&host, seal, me, op).await);
                 }
                 if let Some((channel, me, peer, known)) = &direct {
                     let person = match crate::sealing::person(&host, *peer, *known).await {
                         Ok(person) => person,
-                        Err(refusal) => return design::failure(&Err(refusal)),
+                        Err(refusal) => return Sent::of(design::failure(&Err(refusal))),
                     };
                     let sealed = match person {
-                        true if unsigned => return Some(words::CANT_SEAL_YET.to_owned()),
+                        true if unsigned => return Sent::Refused(words::CANT_SEAL_YET.to_owned()),
                         true => crate::sealing::sealed_for_post(&host, &slot, channel, *me).await,
                         false => {
-                            return design::failure(&host.ask::<Submit<::chat::Chat>>(op).await);
+                            let posted = host.ask::<Submit<::chat::Chat>>(op).await;
+                            return Sent::of(design::failure(&posted));
                         }
                     };
                     return match sealed {
-                        Ok(seal) => crate::sealing::post(&host, seal, *me, op).await,
-                        Err(crate::sealing::Unsealed::Held(said)) => {
-                            waits = true;
-                            Some(said.to_owned())
-                        }
-                        Err(crate::sealing::Unsealed::Said(said)) => Some(said),
+                        Ok(seal) => Sent::of(crate::sealing::post(&host, seal, *me, op).await),
+                        Err(crate::sealing::Unsealed::Held(said)) => Sent::Held(said.to_owned()),
+                        Err(crate::sealing::Unsealed::Said(said)) => Sent::Refused(said),
                     };
                 }
-                design::failure(&host.ask::<Submit<::chat::Chat>>(op).await)
+                Sent::of(design::failure(&host.ask::<Submit<::chat::Chat>>(op).await))
             }
             .await;
             let _ = this.update(cx, |chat, cx| {
@@ -395,7 +394,7 @@ impl Chat {
                 // kept since the send, in flight; were it gone, a refused
                 // send still needs a draft to wait in
                 if let Some((channel, ..)) = &direct {
-                    if waits {
+                    if matches!(sent, Sent::Held(_)) {
                         let draft = chat.drafts.entry(key.clone()).or_default();
                         draft.waits_for_seal = Some(target.clone());
                     }
@@ -403,8 +402,8 @@ impl Chat {
                 }
                 let draft = chat.drafts.entry(key).or_default();
                 draft.complete_send(&send);
-                match failed {
-                    None => {
+                match sent {
+                    Sent::Landed => {
                         draft.sent_files(&files);
                         draft.hush();
                         if send.to_channel {
@@ -424,9 +423,20 @@ impl Chat {
                         }
                         chat.refresh(cx);
                     }
+                    Sent::Held(why) => {
+                        draft.hold(HeldSend {
+                            send,
+                            files,
+                            message: minted_id,
+                            why,
+                        });
+                        if let Some(row) = held {
+                            chat.unhold(&row.message_id);
+                        }
+                    }
                     // a refusal, and a doubt alike, hold the draft for the
                     // person to send again
-                    Some(said) => {
+                    Sent::Refused(said) => {
                         draft.note = said;
                         draft.failed(send);
                         draft.unsent_files(&files, message);
@@ -445,12 +455,23 @@ impl Chat {
         let Some(draft) = self.drafts.get_mut(&key) else {
             return;
         };
-        let Some(send) = draft.failed_send.take() else {
+        let held = std::mem::take(&mut draft.held_sends);
+        if held.is_empty() {
             return;
-        };
+        }
         draft.hush();
-        draft.in_flight.push(send.clone());
-        self.send(key, send, Vec::new(), None, target, cx);
+        draft
+            .in_flight
+            .extend(held.iter().map(|held| held.send.clone()));
+        for held in held {
+            let HeldSend {
+                send,
+                files,
+                message,
+                ..
+            } = held;
+            self.send(key.clone(), send, files, message, target.clone(), cx);
+        }
     }
 
     pub(crate) fn hold(&mut self, target: &Target, row: MsgRow, cx: &mut Context<Self>) {
@@ -527,6 +548,21 @@ impl Chat {
     }
 }
 
+enum Sent {
+    Landed,
+    Held(String),
+    Refused(String),
+}
+
+impl Sent {
+    fn of(failed: Option<String>) -> Sent {
+        match failed {
+            None => Sent::Landed,
+            Some(said) => Sent::Refused(said),
+        }
+    }
+}
+
 /// Nothing a reader would miss in the draft kept under `key`: it holds no
 /// send, and shows what a new one would. For an edit that is whatever it
 /// holds: opening the edit seeds it with the message again.
@@ -537,6 +573,7 @@ fn spent(key: &str, draft: &Draft) -> bool {
         && draft.attachments.is_empty();
     (unwritten || Target::edits(key))
         && draft.failed_send.is_none()
+        && draft.held_sends.is_empty()
         && draft.submitted.is_none()
         && draft.in_flight.is_empty()
         && draft.queued.is_none()

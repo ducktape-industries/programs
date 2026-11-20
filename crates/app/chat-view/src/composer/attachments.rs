@@ -202,12 +202,41 @@ impl Draft {
         });
     }
 
+    // a send held until the room can seal takes its files with it: they
+    // wait there alone, so no other send of the draft carries them
+    pub fn hold(&mut self, held: super::HeldSend) {
+        self.attachments.retain(|file| {
+            !file
+                .landed()
+                .is_some_and(|landed| held.files.contains(landed))
+        });
+        self.held_sends.push(held);
+    }
+
     // a send of `files` did not land: they are the draft's to send again,
-    // under the message id they were filed by
+    // under the message id they were filed by, back in the strip if a held
+    // send had taken them out of it
     pub fn unsent_files(&mut self, files: &[Attachment], message: Option<String>) {
-        for file in &mut self.attachments {
-            if file.landed().is_some_and(|landed| files.contains(landed)) {
-                file.sent = false;
+        for landed in files {
+            let kept = self
+                .attachments
+                .iter_mut()
+                .find(|file| file.landed() == Some(landed));
+            match kept {
+                Some(file) => file.sent = false,
+                None => {
+                    self.attached += 1;
+                    self.attachments.push(Attaching {
+                        id: self.attached,
+                        name: landed.name.clone(),
+                        original: landed.name.clone(),
+                        size: landed.size,
+                        content_type: landed.content_type.clone(),
+                        upload: Upload::Landed(landed.clone()),
+                        file: None,
+                        sent: false,
+                    });
+                }
             }
         }
         if self.message_id.is_none() {
@@ -364,6 +393,25 @@ mod tests {
         for unnamed in ["", "a/b", ".", ".."] {
             assert_eq!(named(unnamed, &[]), "file", "{unnamed:?}");
         }
+    }
+
+    #[test]
+    fn a_refused_send_puts_back_the_files_a_held_send_took_out_of_the_strip() {
+        let landed = Attachment {
+            path: "/m1/a.png".into(),
+            snapshot: [0; 32],
+            name: "a.png".into(),
+            size: 3,
+            content_type: "image/png".into(),
+        };
+        let mut draft = Draft::default();
+        draft.unsent_files(std::slice::from_ref(&landed), Some("m1".into()));
+        assert_eq!(draft.attachments.len(), 1);
+        assert_eq!(draft.attachments[0].landed(), Some(&landed));
+        assert!(!draft.attachments[0].sent);
+        assert_eq!(draft.message_id.as_deref(), Some("m1"));
+        draft.unsent_files(std::slice::from_ref(&landed), None);
+        assert_eq!(draft.attachments.len(), 1);
     }
 
     #[test]

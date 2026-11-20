@@ -60,6 +60,16 @@ impl std::fmt::Debug for MenuScroll {
     }
 }
 
+/// A send sealing holds until the room can seal, with sealing's reason, sent
+/// whole, files and message id, once it can.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HeldSend {
+    pub send: Send,
+    pub files: Vec<Attachment>,
+    pub message: Option<String>,
+    pub why: String,
+}
+
 /// A mention is an atomic span of the field whose token is what it means.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Draft {
@@ -71,6 +81,8 @@ pub struct Draft {
     pub to_channel: bool,
     pub field: TextField,
     pub failed_send: Option<Send>,
+    #[serde(default)]
+    pub held_sends: Vec<HeldSend>,
     pub submitted: Option<Send>,
     pub in_flight: Vec<Send>,
     pub note: String,
@@ -1310,6 +1322,25 @@ mod tests {
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.quote.as_deref(), Some("new"));
         assert_eq!(draft.failed_send.unwrap().quote.as_deref(), Some("old"));
+    }
+
+    #[test]
+    fn a_held_send_waits_apart_from_a_refused_one_and_restores_nothing() {
+        let mut draft = Draft::default();
+        draft.held_sends.push(HeldSend {
+            send: Send {
+                body: "later".into(),
+                quote: None,
+                to_channel: false,
+            },
+            files: Vec::new(),
+            message: Some("m1".into()),
+            why: "held".into(),
+        });
+        assert!(draft.failed_send.is_none());
+        draft.act("restore", "c/editor", &[]);
+        assert_eq!(draft.field.text(), "");
+        assert_eq!(draft.held_sends.len(), 1);
     }
 
     #[test]
