@@ -86,7 +86,7 @@ async fn search(
         )));
     }
     let asked = ctx.env().height;
-    let expires = halo_queue::expiry_height(asked, wait.unwrap_or(DEFAULT_WAIT))?;
+    let expires = expires(asked, wait)?;
     let id = COUNT.get(ctx)?.unwrap_or(0) + 1;
     COUNT.put(ctx, &id);
     let me = ctx.env().program.clone();
@@ -104,6 +104,10 @@ async fn search(
     NAMED.insert(ctx, &(row.node.clone(), id));
     SEARCHES.put(ctx, &id, &Search::Pending(row));
     Ok(id)
+}
+
+pub fn expires(asked: u64, wait: Option<u64>) -> Result<u64, Error> {
+    halo_queue::expiry_height(asked, wait.unwrap_or(DEFAULT_WAIT))
 }
 
 fn pending(ctx: &QueryCtx, id: u64) -> Result<Asked, Error> {

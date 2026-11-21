@@ -63,21 +63,27 @@ pub(crate) enum Step {
     Pending,
     Answered(Answer),
     Lapsed,
+    Expired,
     Unsent,
 }
 
-pub(crate) fn step(read: Option<Option<Search>>, past: bool, seen: bool) -> Step {
+pub(crate) fn step(read: Option<Option<Search>>, past: bool, seen: bool, expired: bool) -> Step {
     match read {
         None if past => Step::Unsent,
         None => Step::Wait,
         Some(Some(Search::Answered { answer, .. })) => Step::Answered(answer),
         Some(Some(Search::Pending(_))) => Step::Pending,
         Some(None) if seen => Step::Lapsed,
+        Some(None) if expired => Step::Expired,
         Some(None) => Step::Wait,
     }
 }
 
-async fn landed_id(host: &Host, frame: [u8; 32]) -> Result<Option<u64>, Error> {
+async fn landed(
+    host: &Host,
+    frame: [u8; 32],
+    wait: Option<u64>,
+) -> Result<Option<(u64, u64)>, Error> {
     let asked = TxAsk {
         tx: TxRef::Hash(frame),
         most: 0,
@@ -85,9 +91,11 @@ async fn landed_id(host: &Host, frame: [u8; 32]) -> Result<Option<u64>, Error> {
     let Some(located) = host.ask::<ChainTx>(asked).await? else {
         return Ok(None);
     };
+    let expires = files_search::expires(located.height, wait)
+        .map_err(|_| refused("files-search's wait runs past the chain's last height"))?;
     match located.tx.receipt.map(|receipt| receipt.outcome) {
         Some(Outcome::Applied { output }) => borsh::from_slice(&output)
-            .map(Some)
+            .map(|id| Some((id, expires)))
             .map_err(|_| refused("files-search answered a search with no id")),
         Some(Outcome::Rejected(refusal)) => Err(refusal),
         None => Ok(None),
@@ -104,6 +112,7 @@ async fn asked_node(
     let me = held.account;
     let mut hits = Vec::new();
     let mut after = None;
+    let wait = None;
     loop {
         let asking = Asking {
             text: text.clone(),
@@ -115,7 +124,7 @@ async fn asked_node(
             node: node.clone(),
             to: held.agreement.public,
             query: asking::sealed(&agreement, QUERY, folder, me, &asking)?,
-            wait: None,
+            wait,
         };
         let moved = host.subscribe::<Changes<FilesSearch>>(());
         let heads = host.subscribe::<ChainHeads>(());
@@ -128,27 +137,33 @@ async fn asked_node(
             }
             Submitted::Refused { refusal, .. } => return Err(refusal),
         };
-        let (mut id, mut past, mut seen) = (None, false, false);
+        let (mut landing, mut past, mut seen, mut head) = (None, false, false, 0);
         let page: Page = loop {
-            if id.is_none() {
-                id = landed_id(host, frame).await?;
+            if landing.is_none() {
+                landing = landed(host, frame, wait).await?;
             }
-            let read = match id {
-                Some(id) => Some(host.query(files_search::ask::Search { id }).await?),
+            let read = match landing {
+                Some((id, _)) => Some(host.query(files_search::ask::Search { id }).await?),
                 None => None,
             };
-            match step(read, past, seen) {
+            let expired = landing.is_some_and(|(_, expires)| head > expires);
+            match step(read, past, seen, expired) {
                 Step::Answered(Answer::Hits(sealed)) => {
                     break asking::opened(&held.agreement.secret, HITS, folder, me, &sealed)?;
                 }
                 Step::Answered(Answer::Failed(why)) => return Err(refused(why)),
                 Step::Pending => seen = true,
                 Step::Lapsed => return Err(refused(words::NODE_SILENT)),
+                Step::Expired => return Err(refused(words::ANSWER_EXPIRED)),
                 Step::Unsent => return Err(refused(words::SEARCH_UNSENT)),
                 Step::Wait => {}
             }
             match heard.next().await {
-                Some(Ok(height)) => past |= height.is_some_and(|height| height > until),
+                Some(Ok(Some(height))) => {
+                    head = head.max(height);
+                    past |= height > until;
+                }
+                Some(Ok(None)) => {}
                 Some(Err(why)) => return Err(why),
                 None => return Err(refused(words::NODE_UNHEARD)),
             }

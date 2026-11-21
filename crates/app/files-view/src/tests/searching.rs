@@ -23,15 +23,18 @@ fn pending() -> Search {
 
 #[test]
 fn a_search_no_block_holds_yet_is_waited_on_until_its_frame_lapses() {
-    assert_eq!(step(None, false, false), Step::Wait);
-    assert_eq!(step(None, true, false), Step::Unsent);
+    assert_eq!(step(None, false, false, false), Step::Wait);
+    assert_eq!(step(None, true, false, false), Step::Unsent);
 }
 
 #[test]
 fn a_landed_search_read_as_none_before_a_pending_read_is_waited_on_and_after_one_lapsed() {
-    assert_eq!(step(Some(None), false, false), Step::Wait);
-    assert_eq!(step(Some(Some(pending())), false, false), Step::Pending);
-    assert_eq!(step(Some(None), false, true), Step::Lapsed);
+    assert_eq!(step(Some(None), false, false, false), Step::Wait);
+    assert_eq!(
+        step(Some(Some(pending())), false, false, false),
+        Step::Pending
+    );
+    assert_eq!(step(Some(None), false, true, false), Step::Lapsed);
 }
 
 #[test]
@@ -41,5 +44,18 @@ fn a_landed_search_answered_is_its_answer() {
         answer: Answer::Failed("the folder is no company folder".into()),
     };
     let answer = Answer::Failed("the folder is no company folder".into());
-    assert_eq!(step(Some(Some(failed)), true, true), Step::Answered(answer));
+    assert_eq!(
+        step(Some(Some(failed)), true, true, false),
+        Step::Answered(answer)
+    );
+}
+
+#[test]
+fn a_landed_search_never_read_pending_past_its_wait_says_its_answer_ran_out() {
+    assert_eq!(step(Some(None), false, false, true), Step::Expired);
+    assert_eq!(step(Some(None), false, true, true), Step::Lapsed);
+    assert_eq!(
+        step(Some(Some(pending())), false, false, true),
+        Step::Pending
+    );
 }

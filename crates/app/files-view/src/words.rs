@@ -412,6 +412,7 @@ pub const NODE_SILENT: &str = "Your company's node did not answer in time";
 pub const NODE_UNHEARD: &str =
     "This device stopped hearing the network before your company's node answered";
 pub const SEARCH_UNSENT: &str = "Your search never reached the network: search again";
+pub const ANSWER_EXPIRED: &str = "The answer ran out before this device read it: search again";
 
 pub fn search_caption(company: bool) -> &'static str {
     match company {
