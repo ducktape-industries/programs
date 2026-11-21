@@ -539,6 +539,8 @@ pub(crate) fn sheet(view: &Files, cx: Cx, ladder: &Ladder, theme: &Theme) -> Opt
     let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_seal(cx));
     let body = div()
         .id("files/seal/body")
+        .size_full()
+        .overflow_y_scroll()
         .flex()
         .flex_col()
         .gap(space::LG)
