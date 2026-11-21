@@ -409,6 +409,9 @@ pub const NO_NODE: &str =
     "No company node reads this folder yet: add your node's account to its readers";
 pub const SEARCHING: &str = "Searching…";
 pub const NODE_SILENT: &str = "Your company's node did not answer in time";
+pub const NODE_UNHEARD: &str =
+    "This device stopped hearing the network before your company's node answered";
+pub const SEARCH_UNSENT: &str = "Your search never reached the network: search again";
 
 pub fn search_caption(company: bool) -> &'static str {
     match company {

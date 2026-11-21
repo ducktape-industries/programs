@@ -8,6 +8,7 @@ mod model;
 mod phone;
 mod screens;
 mod sealed;
+mod searching;
 
 use files::{Change, Content, Op, Ownership, Party};
 use view::methods::{HostSession, Session};

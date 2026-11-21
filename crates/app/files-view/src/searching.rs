@@ -6,7 +6,7 @@ use files_sealed::asking::{self, Asking, Found as Page, HITS, QUERY};
 use files_search::{Answer, FilesSearch, Search};
 use futures::StreamExt as _;
 use view::design::Ladder;
-use view::methods::{Changes, Submit, Submitted};
+use view::methods::{ChainHeads, ChainTx, Changes, Outcome, Submit, Submitted, TxAsk, TxRef};
 use view::prelude::Role as Aria;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -57,6 +57,43 @@ async fn node_of(host: &Host, sealed: &SealedState) -> Result<Option<(Vec<u8>, [
     Ok(None)
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) enum Step {
+    Wait,
+    Pending,
+    Answered(Answer),
+    Lapsed,
+    Unsent,
+}
+
+pub(crate) fn step(read: Option<Option<Search>>, past: bool, seen: bool) -> Step {
+    match read {
+        None if past => Step::Unsent,
+        None => Step::Wait,
+        Some(Some(Search::Answered { answer, .. })) => Step::Answered(answer),
+        Some(Some(Search::Pending(_))) => Step::Pending,
+        Some(None) if seen => Step::Lapsed,
+        Some(None) => Step::Wait,
+    }
+}
+
+async fn landed_id(host: &Host, frame: [u8; 32]) -> Result<Option<u64>, Error> {
+    let asked = TxAsk {
+        tx: TxRef::Hash(frame),
+        most: 0,
+    };
+    let Some(located) = host.ask::<ChainTx>(asked).await? else {
+        return Ok(None);
+    };
+    match located.tx.receipt.map(|receipt| receipt.outcome) {
+        Some(Outcome::Applied { output }) => borsh::from_slice(&output)
+            .map(Some)
+            .map_err(|_| refused("files-search answered a search with no id")),
+        Some(Outcome::Rejected(refusal)) => Err(refusal),
+        None => Ok(None),
+    }
+}
+
 async fn asked_node(
     host: &Host,
     held: &crate::sealed::Held,
@@ -80,31 +117,40 @@ async fn asked_node(
             query: asking::sealed(&agreement, QUERY, folder, me, &asking)?,
             wait: None,
         };
-        let mut moved = host.subscribe::<Changes<FilesSearch>>(());
-        let id: u64 = match host.ask::<Submit<FilesSearch>>(op).await? {
-            Submitted::Applied { output, .. } => borsh::from_slice(&output)
-                .map_err(|_| refused("files-search answered a search with no id"))?,
-            Submitted::Refused { refusal, .. } => return Err(refusal),
-            Submitted::InDoubt { .. } => return Err(Error::new("in_doubt", "no answer came back")),
-        };
-        let page: Page = loop {
-            match host.query(files_search::ask::Search { id }).await? {
-                Some(Search::Answered {
-                    answer: Answer::Hits(sealed),
-                    ..
-                }) => break asking::opened(&held.agreement.secret, HITS, folder, me, &sealed)?,
-                Some(Search::Answered {
-                    answer: Answer::Failed(why),
-                    ..
-                }) => return Err(refused(why)),
-                Some(Search::Pending(_)) => {}
-                None => return Err(refused(words::NODE_SILENT)),
+        let moved = host.subscribe::<Changes<FilesSearch>>(());
+        let heads = host.subscribe::<ChainHeads>(());
+        let moved = moved.map(|heard| heard.map(|_| None));
+        let heads = heads.map(|heard| heard.map(|head| Some(head.height)));
+        let mut heard = futures::stream::select(moved, heads);
+        let (frame, until) = match host.ask::<Submit<FilesSearch>>(op).await? {
+            Submitted::Applied { frame, until, .. } | Submitted::InDoubt { frame, until } => {
+                (frame, until)
             }
-            match moved.next().await {
-                Some(heard) => {
-                    heard?;
+            Submitted::Refused { refusal, .. } => return Err(refusal),
+        };
+        let (mut id, mut past, mut seen) = (None, false, false);
+        let page: Page = loop {
+            if id.is_none() {
+                id = landed_id(host, frame).await?;
+            }
+            let read = match id {
+                Some(id) => Some(host.query(files_search::ask::Search { id }).await?),
+                None => None,
+            };
+            match step(read, past, seen) {
+                Step::Answered(Answer::Hits(sealed)) => {
+                    break asking::opened(&held.agreement.secret, HITS, folder, me, &sealed)?;
                 }
-                None => return Err(refused(words::NODE_SILENT)),
+                Step::Answered(Answer::Failed(why)) => return Err(refused(why)),
+                Step::Pending => seen = true,
+                Step::Lapsed => return Err(refused(words::NODE_SILENT)),
+                Step::Unsent => return Err(refused(words::SEARCH_UNSENT)),
+                Step::Wait => {}
+            }
+            match heard.next().await {
+                Some(Ok(height)) => past |= height.is_some_and(|height| height > until),
+                Some(Err(why)) => return Err(why),
+                None => return Err(refused(words::NODE_UNHEARD)),
             }
         };
         hits.extend(page.hits);
