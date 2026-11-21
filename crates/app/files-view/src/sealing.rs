@@ -102,6 +102,17 @@ fn stands(sealed: &SealedState) -> Stands {
     }
 }
 
+async fn waiting(host: &Host, sealed: &SealedState) -> Result<Stands, Error> {
+    let (plan, targets) = sealed::waiting(host, sealed).await?;
+    Ok(
+        match (plan.accounts(&targets) as u64, plan.removes.is_empty()) {
+            (0, true) => Stands::Open,
+            (0, false) => Stands::Behind,
+            (adds, _) => Stands::Adding(adds),
+        },
+    )
+}
+
 fn shown(path: &str, named: &Named) -> EntryInfo {
     let node = match &named.entry.node {
         Node::File { file, size, exec } => Node::File {
@@ -164,12 +175,16 @@ pub(crate) async fn folder(
     let (snapshot, named) = writing.list(host, &below(&sealed.folder, path)).await?;
     let mut entries: Vec<EntryInfo> = named.iter().map(|named| shown(path, named)).collect();
     entries.sort_by_key(|entry| !matches!(entry.node, Node::Dir { .. }));
+    let stands = match stands(sealed) {
+        Stands::Open => waiting(host, sealed).await?,
+        marked => marked,
+    };
     Ok(Listed {
         snapshot,
         entries,
         seal: Seal {
             folder: sealed.folder.clone(),
-            stands: stands(sealed),
+            stands,
             company: sealed.sealed.layout == Layout::Company,
         },
     })

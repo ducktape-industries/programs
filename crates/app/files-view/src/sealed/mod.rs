@@ -9,7 +9,7 @@ use files_sealed::crypt::{SEGMENT, Secret};
 use files_sealed::{
     FilesHost, Opened, PAGE, crypt_secret, fault, folder_of, nonce, readers, refused,
 };
-use mls_view::{mine_live, plan, targets_of};
+use mls_view::{Plan, Target, mine_live, plan, targets_of};
 use view::methods::{BlobBody, BlobGet, FileRead, HostRandom, NewBlob, PutBlobs, ReadFile};
 use view::prelude::*;
 
@@ -63,6 +63,16 @@ async fn landed(
     }
 }
 
+pub(crate) async fn waiting(
+    host: &Host,
+    sealed: &SealedState,
+) -> Result<(Plan, BTreeMap<u64, Vec<Target>>), Error> {
+    let accounts = readers(host, &sealed.folder).await?;
+    let targets = targets_of::<Folders>(host, &accounts, kinds(&sealed.sealed.layout)).await?;
+    let plan = plan::<Folders>(host, &sealed.group, &targets).await?;
+    Ok((plan, targets))
+}
+
 pub(crate) async fn commit(host: &Host, held: &Held, folder: &str) -> Result<(), Error> {
     let sealed = state(host, folder)
         .await?
@@ -73,9 +83,7 @@ pub(crate) async fn commit(host: &Host, held: &Held, folder: &str) -> Result<(),
             "this device does not follow {folder}'s group yet"
         )));
     }
-    let accounts = readers(host, folder).await?;
-    let targets = targets_of::<Folders>(host, &accounts, kinds(&sealed.sealed.layout)).await?;
-    let plan = plan::<Folders>(host, &sealed.group, &targets).await?;
+    let (plan, targets) = waiting(host, &sealed).await?;
     if sealed.behind.is_none() && plan.is_empty() {
         return Ok(());
     }
@@ -89,7 +97,7 @@ pub(crate) async fn commit(host: &Host, held: &Held, folder: &str) -> Result<(),
         let (commit, welcome, left, opened) = {
             let mut member = held.member.borrow_mut();
             let (commit, welcome) = member
-                .propose(folder, &plan.adds, &plan.removes)
+                .propose(folder, &plan.key_packages(), &plan.removes)
                 .map_err(refused)?;
             let left = member
                 .export(folder, crypt::FOLDER_KEY, 32)

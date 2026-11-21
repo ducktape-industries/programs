@@ -212,6 +212,39 @@ fn a_folder_sealed_at_a_press_holds_only_envelopes_that_another_readers_device_o
 }
 
 #[test]
+fn a_readers_device_set_up_after_the_last_commit_is_offered_to_add_and_added() {
+    let net = seeded();
+    mls_member::set_time(net.status().time);
+    let (dev, ada) = (net.me(), net.person("ada"));
+    guarded(&net, dev, FOLDER);
+    let listed_ada = ownership::Writers::Listed(vec![ownership::Party::Account(ada)]);
+    let read = policy(&net, dev, "Finance", listed_ada);
+    let recover = policy(&net, dev, "Owners", ownership::Writers::Owner);
+    let mut cx = rigged(&net);
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/finance");
+    press(&mut cx, "files/seal/begin");
+    press(&mut cx, &format!("files/seal/read/{read}"));
+    press(&mut cx, &format!("files/seal/recover/{recover}"));
+    press(&mut cx, &format!("files/seal/audit/{recover}"));
+    press(&mut cx, "files/seal/seal");
+    let state = sealed_state(&net, FOLDER);
+    let leaves = state.group.leaves.iter().flatten().count();
+    assert_eq!((state.behind.clone(), leaves), (None, 1), "{state:?}");
+    assert!(!cx.has_text(words::SEALED_ADD_VERB), "{:?}", cx.texts());
+
+    let _theirs = phone(&net, ada);
+    press(&mut cx, "files/crumb:/shared");
+    press(&mut cx, "files/entry/finance");
+    assert!(cx.has_text(words::SEALED_ADD_VERB), "{:?}", cx.texts());
+    assert!(cx.has_text(&words::sealed_adding(1)), "{:?}", cx.texts());
+    press(&mut cx, "files/sealed/act");
+    let state = sealed_state(&net, FOLDER);
+    assert_eq!(state.group.leaves.iter().flatten().count(), 2, "{state:?}");
+    assert!(!cx.has_text(words::SEALED_ADD_VERB), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_reader_whose_device_is_not_set_up_sets_it_up_and_then_waits_to_be_added() {
     let net = seeded();
     mls_member::set_time(net.status().time);

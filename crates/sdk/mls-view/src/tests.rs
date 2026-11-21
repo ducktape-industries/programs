@@ -46,3 +46,21 @@ fn a_commit_removes_each_leaf_no_reader_holds_and_adds_each_readers_device_with_
     );
     assert_eq!(leafless, [vec![5], vec![3]]);
 }
+
+#[test]
+fn a_reader_whose_two_devices_wait_counts_once_and_one_with_no_package_not_at_all() {
+    let targets = BTreeMap::from([
+        (1, vec![target(1, 1), target(5, 5)]),
+        (2, vec![target(2, 2)]),
+        (3, vec![target(6, 6)]),
+    ]);
+    let add = |device: u8| Add {
+        device: vec![device],
+        key_package: vec![device],
+    };
+    let plan = Plan {
+        adds: vec![add(1), add(5), add(2)],
+        removes: vec![],
+    };
+    assert_eq!(plan.accounts(&targets), 2);
+}

@@ -68,7 +68,7 @@ pub trait Program: 'static {
     fn key_packages(
         host: &Self::Host,
         devices: Vec<Vec<u8>>,
-    ) -> impl Future<Output = Result<Vec<Vec<u8>>, Error>>;
+    ) -> impl Future<Output = Result<Vec<Add>, Error>>;
     fn rejoin(host: &Self::Host, place: &str) -> impl Future<Output = Result<(), Error>>;
     fn publish_key_packages(
         host: &Self::Host,
@@ -117,14 +117,32 @@ pub struct Target {
     pub agreement_key: [u8; 32],
 }
 
+pub struct Add {
+    pub device: Vec<u8>,
+    pub key_package: Vec<u8>,
+}
+
 pub struct Plan {
-    pub adds: Vec<Vec<u8>>,
+    pub adds: Vec<Add>,
     pub removes: Vec<u32>,
 }
 
 impl Plan {
     pub fn is_empty(&self) -> bool {
         self.adds.is_empty() && self.removes.is_empty()
+    }
+
+    pub fn key_packages(&self) -> Vec<Vec<u8>> {
+        (self.adds.iter())
+            .map(|add| add.key_package.clone())
+            .collect()
+    }
+
+    pub fn accounts(&self, targets: &BTreeMap<u64, Vec<Target>>) -> usize {
+        let added = |target: &Target| self.adds.iter().any(|add| add.device == target.device);
+        (targets.values())
+            .filter(|held| held.iter().any(added))
+            .count()
     }
 }
 
@@ -280,7 +298,8 @@ pub async fn is_live<G: Program>(
     });
     if live {
         let offered = G::key_packages(host, vec![signer.to_vec()]).await?;
-        let one_time = (offered.first()).and_then(|bytes| held.member.borrow().last_resort(bytes))
+        let one_time = (offered.first())
+            .and_then(|add| held.member.borrow().last_resort(&add.key_package))
             == Some(false);
         if !one_time {
             publish_key_packages(host, &held).await?;

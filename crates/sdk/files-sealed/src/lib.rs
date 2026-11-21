@@ -69,11 +69,17 @@ impl<H: FilesHost> Program for Folders<H> {
         host.query(asked).await
     }
 
-    async fn key_packages(host: &H, devices: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, Error> {
+    async fn key_packages(host: &H, devices: Vec<Vec<u8>>) -> Result<Vec<mls_view::Add>, Error> {
         let offered = host.query(ask::KeyPackages { devices }).await?;
         Ok(offered
             .into_iter()
-            .filter_map(|(_, package)| package)
+            .filter_map(|(device, package)| {
+                let key_package = package?;
+                Some(mls_view::Add {
+                    device,
+                    key_package,
+                })
+            })
             .collect())
     }
 

@@ -58,11 +58,17 @@ impl mls_view::Program for Rooms {
         host.query(asked).await
     }
 
-    async fn key_packages(host: &Host, devices: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, Error> {
+    async fn key_packages(host: &Host, devices: Vec<Vec<u8>>) -> Result<Vec<mls_view::Add>, Error> {
         let offered = host.query(ask::KeyPackages { devices }).await?;
         Ok(offered
             .into_iter()
-            .filter_map(|(_, package)| package)
+            .filter_map(|(device, package)| {
+                let key_package = package?;
+                Some(mls_view::Add {
+                    device,
+                    key_package,
+                })
+            })
             .collect())
     }
 
@@ -525,7 +531,7 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<(), 
         let made = held
             .member
             .borrow_mut()
-            .propose(channel, &plan.adds, &plan.removes);
+            .propose(channel, &plan.key_packages(), &plan.removes);
         let made = made.map_err(refused)?;
         held.keep(host).await?;
         made
