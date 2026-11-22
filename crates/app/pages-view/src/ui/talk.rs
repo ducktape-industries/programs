@@ -13,6 +13,7 @@ pub(crate) const DRAFT: &str = "pages-comment-draft";
 
 pub(crate) const RAIL: f32 = 320.;
 pub(crate) const GUTTER: f32 = 12.;
+pub(crate) const LANE_AND_CARD: f32 = super::blocks::LANE_ROOM + RAIL + 2. * GUTTER;
 const TALL: f64 = 440.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,8 +24,7 @@ pub(crate) enum Place {
 
 pub(crate) fn placement(view: &Pages, k: &Kit) -> Place {
     let margins = super::pane_width(view) - super::blocks::column_w(view);
-    let lane_and_card = super::blocks::LANE_ROOM + RAIL + 2. * GUTTER;
-    match !k.ladder.touch & (margins >= 2. * lane_and_card) {
+    match !k.ladder.touch & (margins >= LANE_AND_CARD) {
         true => Place::Beside,
         false => Place::Inline,
     }

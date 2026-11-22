@@ -8,7 +8,7 @@ use view::prelude::*;
 use view::wire::{Edge, Mark};
 use view::{Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, Stateful, Textarea};
 
-use super::talk::{GUTTER, Place};
+use super::talk::{GUTTER, LANE_AND_CARD, Place};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::md::Kind;
@@ -64,15 +64,17 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         return div().id("pages-paper");
     };
     let counts = counts(view);
-    let beside_open = view.talk.on.is_some() & (super::talk::placement(view, k) == Place::Beside);
+    let beside = super::talk::placement(view, k) == Place::Beside;
+    let card_beside = view.talk.on.filter(|on| beside & drawn(&doc.rows, *on));
+    let beside_open = card_beside.is_some();
     let mut column = div()
         .id("pages-paper")
         .role(Role::Document)
         .aria_label(doc.title().unwrap_or_else(|| words::UNTITLED.to_owned()))
         .focusable()
         .w_full()
+        .min_w_0()
         .max_w(rem(column_w(view) as f64))
-        .mx_auto()
         .px(match k.ladder.touch {
             true => space::BLOCK,
             false => space::XL,
@@ -82,7 +84,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex_col()
         .gap(space::XS);
     for row in &doc.rows {
-        column = column.child(block(view, row, 0, &counts, cx, k));
+        column = column.child(block(view, row, 0, &counts, card_beside, cx, k));
     }
     let end =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.end_of_page(window, cx));
@@ -106,7 +108,25 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let pressed = cx.listener(|view: &mut Pages, event: &MouseDownEvent, window, cx| {
         view.pressed(None, event.modifiers.shift, window, cx)
     });
-    column.on_key_down(keys).capture_any_mouse_down(pressed)
+    div()
+        .id("pages-paper-row")
+        .w_full()
+        .flex()
+        .child(div().id("pages-margin-left").flex_1())
+        .child(column.on_key_down(keys).capture_any_mouse_down(pressed))
+        .child(
+            div()
+                .id("pages-margin-right")
+                .flex_1()
+                .when(beside_open, |margin| margin.min_w(px(LANE_AND_CARD))),
+        )
+}
+
+fn drawn(rows: &[Row], id: u64) -> bool {
+    rows.iter().any(|row| {
+        let open = matches!(row.block.kind, Kind::Toggle { open: true });
+        (row.id == id) || (open && drawn(&row.children, id))
+    })
 }
 
 fn rem(px: f64) -> view::Rems {
@@ -158,6 +178,7 @@ fn block(
     row: &Row,
     depth: usize,
     counts: &std::collections::BTreeMap<u64, usize>,
+    card_beside: Option<u64>,
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
@@ -205,7 +226,7 @@ fn block(
     );
     let place = super::talk::placement(view, k);
     let talking = view.talk.on == Some(id);
-    if talking & (place == Place::Beside) {
+    if card_beside == Some(id) {
         line = line.child(super::talk::beside(view, id, cx, k));
     }
     if lane_shown(view) {
@@ -280,7 +301,7 @@ fn block(
             .children(
                 (row.children.iter())
                     .filter(|_| open)
-                    .map(|child| block(view, child, depth + 1, counts, cx, k)),
+                    .map(|child| block(view, child, depth + 1, counts, card_beside, cx, k)),
             )
             .into_any_element(),
         false => line.into_any_element(),
@@ -820,11 +841,13 @@ mod tests {
 
 #[cfg(test)]
 mod row_tests {
+    use view::StyleRefinement;
     use view::prelude::*;
     use view::testing::TestAppContext;
 
     use view::wire::Node;
 
+    use super::{GUTTER, LANE_AND_CARD};
     use crate::doc::Doc;
     use crate::sync::{Sync, Tree};
     use crate::{Menu, MenuKind, Pages};
@@ -1025,5 +1048,116 @@ mod row_tests {
         assert!(cx.interactivity("pages-talk").occlude);
         assert!(cx.find("pages-row-5-lane").is_some());
         assert!(cx.find("pages-row-6-lane").is_some());
+    }
+
+    const NAV: f32 = 240.;
+
+    fn talk_at(width: f32, wide: bool, tree: Tree, on: Option<u64>) -> TestAppContext {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(width, 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.wide = wide;
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
+            view.talk.on = on;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx
+    }
+
+    fn absolute() -> StyleRefinement {
+        StyleRefinement::default().absolute()
+    }
+
+    #[test]
+    fn a_card_that_fits_beside_the_centred_page_sits_in_a_right_margin_as_wide_as_the_left() {
+        let width = NAV + 720. + 2. * LANE_AND_CARD;
+        let cx = talk_at(width, false, two_blocks(), Some(5));
+        assert_eq!(cx.style("pages-talk").position, absolute().position);
+        let left = cx.style("pages-margin-left");
+        let right = cx.style("pages-margin-right");
+        assert_eq!(left.flex_grow, right.flex_grow);
+        assert_eq!(left.flex_basis, right.flex_basis);
+        assert_eq!(right.min_size.width, Some(px(LANE_AND_CARD).into()));
+    }
+
+    #[test]
+    fn where_the_card_fits_only_on_the_right_the_page_gives_way_left() {
+        let shrinks = StyleRefinement::default().min_w_0().min_size.width;
+        for (column, wide) in [(720., false), (960., true)] {
+            let width = NAV + column + LANE_AND_CARD + 1.;
+            let cx = talk_at(width, wide, two_blocks(), Some(5));
+            let card = cx.style("pages-talk");
+            assert_eq!(card.position, absolute().position, "{column}");
+            assert_eq!(card.margin.left, Some(px(super::LANE_ROOM + GUTTER).into()));
+            assert_eq!(card.size.width, Some(px(crate::ui::talk::RAIL).into()));
+            let kept = cx.style("pages-margin-right").min_size.width;
+            assert_eq!(kept, Some(px(LANE_AND_CARD).into()), "{column}");
+            assert_eq!(cx.style("pages-margin-left").min_size.width, None);
+            assert_eq!(cx.style("pages-paper").min_size.width, shrinks, "{column}");
+        }
+    }
+
+    #[test]
+    fn where_the_card_fits_on_neither_side_it_opens_under_its_block_and_the_page_stays_centred() {
+        let width = NAV + 720. + LANE_AND_CARD - 1.;
+        let cx = talk_at(width, false, two_blocks(), Some(5));
+        assert!(cx.find("pages-talk").is_some());
+        assert_ne!(cx.style("pages-talk").position, absolute().position);
+        assert_eq!(cx.style("pages-margin-right").min_size.width, None);
+    }
+
+    #[test]
+    fn once_the_card_closes_the_page_goes_back_to_centre() {
+        let cx = talk_at(NAV + 720. + LANE_AND_CARD + 1., false, two_blocks(), None);
+        assert!(cx.find("pages-talk").is_none());
+        assert_eq!(cx.style("pages-margin-right").min_size.width, None);
+    }
+
+    fn folded() -> Tree {
+        let block = |id, parent, kind, text: &str, pos| pages::Block {
+            id,
+            parent,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 17,
+        };
+        Tree::of(vec![
+            block(pages::TITLE, None, pages::Kind::Title, "T", 1),
+            block(
+                5,
+                None,
+                pages::Kind::Toggle { open: false },
+                "a closed toggle",
+                2,
+            ),
+            block(
+                6,
+                Some(5),
+                pages::Kind::Paragraph,
+                "the block folded in it",
+                1,
+            ),
+        ])
+    }
+
+    #[test]
+    fn a_card_whose_block_is_not_drawn_leaves_the_page_centred() {
+        let width = NAV + 720. + LANE_AND_CARD + 1.;
+        for (tree, on) in [(two_blocks(), 9), (folded(), 6)] {
+            let cx = talk_at(width, false, tree, Some(on));
+            assert!(cx.find("pages-talk").is_none(), "{on}");
+            assert_eq!(cx.style("pages-margin-right").min_size.width, None, "{on}");
+        }
     }
 }
