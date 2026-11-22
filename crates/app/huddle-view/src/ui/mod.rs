@@ -55,6 +55,7 @@ pub(crate) struct Desk {
     anchors: Vec<(Which, Bounds<Pixels>)>,
     /// The open menu's list, scrolled to its active row.
     menu_scroll: UniformListScrollHandle,
+    bar_fit: BarFit,
 }
 
 impl Desk {
@@ -69,6 +70,116 @@ impl Desk {
     fn set_anchor(&mut self, which: Which, bounds: Bounds<Pixels>) {
         self.anchors.retain(|(at, _)| *at != which);
         self.anchors.push((which, bounds));
+    }
+}
+
+/// The widths layout last gave the room's bar and its parts, and what its controls say.
+#[derive(Default)]
+struct BarFit {
+    bar: Option<f32>,
+    title: Option<f32>,
+    controls: Option<f32>,
+    people: Option<f32>,
+    words: Words,
+}
+
+/// What the bar's worded controls show.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+enum Words {
+    /// Each its icon and its word.
+    #[default]
+    Said,
+    /// Icons alone, judged on this content, until the bar is as wide as its worded parts needed.
+    Dropped { needed: f32, content: BarContent },
+}
+
+/// What the bar's worded width is made of, beside the bar's own width.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct BarContent {
+    link: &'static str,
+    mic_retry: bool,
+    share: bool,
+    people: usize,
+    clock_chars: usize,
+    pin_and_back: (bool, bool),
+}
+
+fn bar_content(view: &Huddle) -> BarContent {
+    let (_, _, link) = call::link_control(view);
+    BarContent {
+        link,
+        mic_retry: view.troubled(Device::Microphone),
+        share: view.screen_hosted,
+        people: view.people_here(),
+        clock_chars: words::in_room(&view.clock(), view.people_here())
+            .chars()
+            .count(),
+        pin_and_back: pin_and_back_shown(view),
+    }
+}
+
+/// A part of the room's bar whose width layout tells.
+#[derive(Clone, Copy)]
+enum BarPart {
+    /// The bar itself.
+    Bar,
+    /// Its name and clock.
+    Title,
+    /// The microphone through Leave.
+    Controls,
+    /// Who is here, the pin and back.
+    People,
+}
+
+impl BarPart {
+    fn sensor(self) -> &'static str {
+        match self {
+            BarPart::Bar => "huddle-bar-at",
+            BarPart::Title => "huddle-bar-title-at",
+            BarPart::Controls => "huddle-bar-controls-at",
+            BarPart::People => "huddle-bar-people-at",
+        }
+    }
+}
+
+impl BarFit {
+    fn worded(&self, now: &BarContent) -> bool {
+        match &self.words {
+            Words::Said => true,
+            Words::Dropped { content, .. } => content != now,
+        }
+    }
+
+    fn heard(&mut self, part: BarPart, width: f32, now: BarContent) -> bool {
+        let told = match part {
+            BarPart::Bar => &mut self.bar,
+            BarPart::Title => &mut self.title,
+            BarPart::Controls => &mut self.controls,
+            BarPart::People => &mut self.people,
+        };
+        *told = Some(width);
+        let shown = self.worded(&now);
+        self.words = match self.words {
+            Words::Dropped { needed, content } if content == now => {
+                match self.bar.is_some_and(|bar| bar >= needed) {
+                    true => Words::Said,
+                    false => self.words,
+                }
+            }
+            _ => match self.worded_overflow() {
+                Some(needed) => Words::Dropped {
+                    needed,
+                    content: now,
+                },
+                None => Words::Said,
+            },
+        };
+        shown != self.worded(&now)
+    }
+
+    fn worded_overflow(&self) -> Option<f32> {
+        let needed = self.title? + self.controls? + self.people.unwrap_or(0.);
+        (needed > self.bar?).then_some(needed)
     }
 }
 
@@ -1216,101 +1327,133 @@ fn room_chip(view: &Huddle, speaking: bool) -> Div {
 
 /// The room's bar: its name and clock, the microphone and camera with
 /// their menus, Invite, Leave, and who is here.
-fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
-    div()
-        .id("huddle-bar")
-        .h(BAR)
-        .flex_none()
-        .px(design::space::LG)
+fn bar(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
+    let worded = view.desk.bar_fit.worded(&bar_content(view));
+    let title = div()
+        .min_w(px(0.))
         .flex()
-        .items_center()
-        .gap(design::space::LG)
-        .border_t_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        // the name and clock give way first: in a float sized down to
-        // the room's 480 every control still fits
+        .flex_col()
+        .gap(px(2.))
         .child(
             div()
-                .min_w(px(0.))
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .text_size(design::text::BODY)
-                        .font_weight(FontWeight::MEDIUM)
-                        .truncate()
-                        .child(words::HUDDLE),
-                )
-                .child(
-                    div()
-                        .id("huddle-clock")
-                        .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::CAPTION)
-                        .text_color(theme.muted)
-                        .truncate()
-                        .child(words::in_room(&view.clock(), view.people_here())),
-                ),
+                .text_size(design::text::BODY)
+                .font_weight(FontWeight::MEDIUM)
+                .truncate()
+                .child(words::HUDDLE),
         )
-        .child(split(view, Device::Microphone, cx, theme).ml_auto())
+        .child(
+            div()
+                .id("huddle-clock")
+                .font_family(design::fonts::FAMILY_MONO)
+                .text_size(design::text::CAPTION)
+                .text_color(theme.muted)
+                .truncate()
+                .child(words::in_room(&view.clock(), view.people_here())),
+        );
+    let title = bar_part(BarPart::Title, title, cx).px(design::space::LG);
+    let title = match worded {
+        true => title.flex_none(),
+        false => title.min_w(px(0.)),
+    };
+    let controls = div()
+        .flex()
+        .items_center()
+        .gap(match worded {
+            true => design::space::LG,
+            false => design::space::MD,
+        })
+        .child(split(view, Device::Microphone, cx, theme))
         .children(
             view.troubled(Device::Microphone)
                 .then(|| retry(Device::Microphone, cx, theme)),
         )
         .child(split(view, Device::Camera, cx, theme))
         .children(view.screen_hosted.then(|| share_toggle(view, cx, theme)))
-        .child(call::invite(view, cx, theme))
-        .child(call::link_or_start(view, cx, theme))
+        .child(call::invite(view, worded, cx, theme))
+        .child(call::link_or_start(view, worded, cx, theme))
+        .child(leave_button(worded, cx, theme));
+    let people = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
         .child(
             div()
-                .id("huddle-leave")
-                .flex_none()
-                .h(px(32.))
-                .px(design::space::LG)
+                .id("huddle-count")
                 .flex()
                 .items_center()
-                .gap(design::space::XS)
-                .bg(theme.danger)
-                .text_color(white())
-                .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
-                .role(Role::Button)
-                .focusable()
-                .on_click(
-                    cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| {
-                        leave(view, window, cx)
-                    }),
-                )
-                .child(design::icon(LEAVE, design::rem(14.)))
-                .child(words::LEAVE),
-        )
-        .child(
-            div()
-                .ml_auto()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(design::space::SM)
+                .gap(design::space::XXS)
+                .text_color(theme.muted)
+                .role(Role::Group)
+                .aria_label(words::in_the_huddle(view.people_here()))
+                .child(design::icon(PEOPLE, design::rem(14.)))
                 .child(
                     div()
-                        .id("huddle-count")
-                        .flex()
-                        .items_center()
-                        .gap(design::space::XXS)
-                        .text_color(theme.muted)
-                        .role(Role::Group)
-                        .aria_label(words::in_the_huddle(view.people_here()))
-                        .child(design::icon(PEOPLE, design::rem(14.)))
-                        .child(
-                            div()
-                                .font_family(design::fonts::FAMILY_MONO)
-                                .text_size(design::text::CAPTION)
-                                .child(view.people_here().to_string()),
-                        ),
-                )
-                .children(pin_back(view, false, cx, theme)),
+                        .font_family(design::fonts::FAMILY_MONO)
+                        .text_size(design::text::CAPTION)
+                        .child(view.people_here().to_string()),
+                ),
         )
+        .children(pin_back(view, false, cx, theme));
+    let row = div()
+        .id("huddle-bar")
+        .h(BAR)
+        .flex()
+        .items_center()
+        .overflow_hidden()
+        .border_t_1()
+        .border_color(theme.border)
+        .bg(theme.background)
+        .child(title)
+        .child(
+            bar_part(BarPart::Controls, controls, cx)
+                .flex_none()
+                .ml_auto(),
+        )
+        .child(
+            bar_part(BarPart::People, people, cx)
+                .flex_none()
+                .ml_auto()
+                .px(design::space::LG),
+        );
+    bar_part(BarPart::Bar, row, cx).flex_none()
+}
+
+fn bar_part(part: BarPart, child: impl IntoElement, cx: &mut Context<Huddle>) -> view::Sensor {
+    sensor(part.sensor(), child).on_bounds(cx.listener(
+        move |view: &mut Huddle, bounds: &Bounds<Pixels>, _, cx| {
+            let now = bar_content(view);
+            if view
+                .desk
+                .bar_fit
+                .heard(part, f32::from(bounds.size.width), now)
+            {
+                cx.notify();
+            }
+        },
+    ))
+}
+
+fn leave_button(worded: bool, cx: &mut Context<Huddle>, theme: &Theme) -> Stateful<Div> {
+    div()
+        .id("huddle-leave")
+        .flex_none()
+        .h(px(32.))
+        .px(design::space::LG)
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .bg(theme.danger)
+        .text_color(white())
+        .font_weight(FontWeight::MEDIUM)
+        .cursor_pointer()
+        .role(Role::Button)
+        .focusable()
+        .on_click(
+            cx.listener(|view: &mut Huddle, _: &ClickEvent, window, cx| leave(view, window, cx)),
+        )
+        .child(design::icon(LEAVE, design::rem(14.)))
+        .when(worded, |button| button.child(words::LEAVE))
+        .when(!worded, |button| button.aria_label(words::LEAVE))
 }
 
 fn share_toggle(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> impl IntoElement {
@@ -1333,7 +1476,8 @@ fn pin_back(
 ) -> Vec<Stateful<Div>> {
     let floating = view.placement.floating;
     let on_top = floating && view.placement.on_top;
-    let pin = (!view.no_float && (!floating || !view.no_keep_on_top)).then(|| {
+    let (pin_shown, back_shown) = pin_and_back_shown(view);
+    let pin = pin_shown.then(|| {
         small(
             ("huddle-pin", if on_top { PIN } else { PIN_OFF }),
             if floating {
@@ -1351,7 +1495,7 @@ fn pin_back(
         )
         .aria_toggled(on_top.into())
     });
-    let back = floating.then(|| {
+    let back = back_shown.then(|| {
         small(
             ("huddle-back", BACK),
             "Back to the full window",
@@ -1362,6 +1506,12 @@ fn pin_back(
         )
     });
     pin.into_iter().chain(back).collect()
+}
+
+fn pin_and_back_shown(view: &Huddle) -> (bool, bool) {
+    let floating = view.placement.floating;
+    let pin = !view.no_float && (!floating || !view.no_keep_on_top);
+    (pin, floating)
 }
 
 /// A 28 px control: glass over the picture (`glassy`), else the bar's

@@ -2114,3 +2114,40 @@ fn an_agent_someone_else_called_plays_and_says_who_called_it() {
     line.announce(&tracks, huddle::voice_track(ADA), ADA, false);
     assert!(line.cx.has_text("Call an agent"));
 }
+
+#[test]
+fn dropped_words_are_judged_again_when_the_link_word_changes() {
+    let mut line = line(false);
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx
+        .simulate_bounds("huddle-bar-title-at", (0., 452.), (110., 48.));
+    line.cx
+        .simulate_bounds("huddle-bar-controls-at", (130., 452.), (560., 48.));
+    line.cx
+        .simulate_bounds("huddle-bar-people-at", (700., 452.), (130., 48.));
+    line.cx
+        .simulate_bounds("huddle-bar-at", (0., 452.), (700., 48.));
+    line.cx.run_until_parked();
+    assert!(!line.cx.has_text("Start a call"), "{:?}", line.cx.texts());
+    line.cx
+        .simulate_bounds("huddle-bar-controls-at", (130., 452.), (300., 48.));
+    line.cx.run_until_parked();
+    assert!(
+        !line.cx.has_text("Leave"),
+        "same content, still short of 800"
+    );
+    line.cx.simulate_click("huddle-start");
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text("Copy link"), "{:?}", line.cx.texts());
+    line.cx
+        .simulate_bounds("huddle-bar-controls-at", (130., 452.), (450., 48.));
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text("Copy link"), "690 fits in 700");
+    assert!(line.cx.has_text("Leave"));
+    line.cx
+        .simulate_bounds("huddle-bar-controls-at", (130., 452.), (600., 48.));
+    line.cx.run_until_parked();
+    assert!(!line.cx.has_text("Copy link"), "840 does not fit in 700");
+    assert!(!line.cx.has_text("Leave"));
+}

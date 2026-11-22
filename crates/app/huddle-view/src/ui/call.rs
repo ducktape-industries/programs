@@ -87,7 +87,12 @@ pub(super) fn thumbnail(you: Stateful<Div>, width: f32) -> Stateful<Div> {
 }
 
 /// Invite in the room's bar: the people to ring, in a menu over it.
-pub(super) fn invite(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> view::Sensor {
+pub(super) fn invite(
+    view: &Huddle,
+    worded: bool,
+    cx: &mut Context<Huddle>,
+    theme: &Theme,
+) -> view::Sensor {
     let theme = *theme;
     let id = "huddle-invite";
     let expanded = view.menu.is_some_and(|menu| menu.which == Which::Invite);
@@ -114,9 +119,18 @@ pub(super) fn invite(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
             }),
         )
         .child(design::icon(INVITE, design::rem(14.)))
-        .child(words::INVITE)
+        .when(worded, |button| button.child(words::INVITE))
+        .when(!worded, |button| button.aria_label(words::INVITE))
         .child(design::icon(CARET, design::rem(12.)).text_color(theme.muted));
     anchor(Which::Invite, id, button, cx)
+}
+
+pub(super) fn link_control(view: &Huddle) -> (&'static str, &'static str, &'static str) {
+    match (view.call.is_some(), view.just_copied()) {
+        (false, _) => ("huddle-start", START, words::START_CALL),
+        (true, false) => ("huddle-copy-link", LINK, words::COPY_LINK),
+        (true, true) => ("huddle-copy-link", COPIED, words::LINK_COPIED),
+    }
 }
 
 /// Beside Invite: with no call, Start a call (one with no one rung, whose
@@ -124,15 +138,12 @@ pub(super) fn invite(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
 /// link was copied for a while.
 pub(super) fn link_or_start(
     view: &Huddle,
+    worded: bool,
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Stateful<Div> {
     let theme = *theme;
-    let (id, icon, label) = match (view.call.is_some(), view.just_copied()) {
-        (false, _) => ("huddle-start", START, words::START_CALL),
-        (true, false) => ("huddle-copy-link", LINK, words::COPY_LINK),
-        (true, true) => ("huddle-copy-link", COPIED, words::LINK_COPIED),
-    };
+    let (id, icon, label) = link_control(view);
     div()
         .id(id)
         .flex_none()
@@ -155,7 +166,10 @@ pub(super) fn link_or_start(
             },
         ))
         .child(design::icon(icon, design::rem(14.)))
-        .child(div().id("huddle-link-word").child(label))
+        .when(worded, |button| {
+            button.child(div().id("huddle-link-word").child(label))
+        })
+        .when(!worded, |button| button.aria_label(label))
 }
 
 /// The knocks at the door, over the stage's top: each one's face and

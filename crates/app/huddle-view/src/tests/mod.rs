@@ -1289,3 +1289,58 @@ fn the_float_says_muted_speaking_off_and_gone() {
         Some("Turn camera on")
     );
 }
+
+fn bar_words(cx: &TestAppContext) -> [(&'static str, &'static str); 3] {
+    let link = match cx.find("huddle-start").is_some() {
+        true => ("huddle-start", "Start a call"),
+        false => ("huddle-copy-link", "Copy link"),
+    };
+    [("huddle-invite", "Invite"), link, ("huddle-leave", "Leave")]
+}
+
+#[test]
+fn a_narrow_bar_drops_its_words_and_keeps_the_clock_the_count_and_the_pin() {
+    let (mut cx, ..) = opened();
+    cx.simulate_click("huddle-join");
+    cx.run_until_parked();
+    let worded = bar_words(&cx);
+    for (_, word) in worded {
+        assert!(cx.has_text(word), "{word}: {:?}", cx.texts());
+    }
+    cx.simulate_bounds("huddle-bar-title-at", (0., 452.), (110., 48.));
+    cx.simulate_bounds("huddle-bar-controls-at", (130., 452.), (560., 48.));
+    cx.simulate_bounds("huddle-bar-people-at", (700., 452.), (130., 48.));
+    cx.simulate_bounds("huddle-bar-at", (0., 452.), (514., 48.));
+    cx.run_until_parked();
+    for (id, word) in worded {
+        assert!(!cx.has_text(word), "{word}: {:?}", cx.texts());
+        assert_eq!(cx.interactivity(id).aria.label.as_deref(), Some(word));
+    }
+    for id in ["huddle-clock", "huddle-count", "huddle-pin"] {
+        assert!(cx.find(id).is_some(), "{id}");
+    }
+    cx.simulate_bounds("huddle-bar-controls-at", (130., 452.), (300., 48.));
+    cx.simulate_bounds("huddle-bar-at", (0., 452.), (799., 48.));
+    cx.run_until_parked();
+    assert!(
+        !cx.has_text("Leave"),
+        "short of the 800 the worded bar needed"
+    );
+    cx.simulate_bounds("huddle-bar-at", (0., 452.), (800., 48.));
+    cx.run_until_parked();
+    for (_, word) in worded {
+        assert!(cx.has_text(word), "{word}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_bar_whose_people_were_never_in_view_still_drops_its_words() {
+    let (mut cx, ..) = opened();
+    cx.simulate_click("huddle-join");
+    cx.run_until_parked();
+    cx.simulate_bounds("huddle-bar-at", (0., 452.), (514., 48.));
+    cx.simulate_bounds("huddle-bar-title-at", (0., 452.), (110., 48.));
+    cx.simulate_bounds("huddle-bar-controls-at", (110., 452.), (560., 48.));
+    cx.run_until_parked();
+    assert!(!cx.has_text("Leave"), "{:?}", cx.texts());
+}
