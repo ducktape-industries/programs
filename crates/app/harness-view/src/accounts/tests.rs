@@ -159,3 +159,51 @@ fn the_node_added_to_is_the_persons_own_else_the_first_that_lets_members_add() {
     };
     assert_eq!(members, Step::Op(op));
 }
+
+#[test]
+fn a_kind_chosen_after_continue_ends_the_begun_sign_in_and_begins_its_own() {
+    let mut draft = draft(operators(1), Vec::new());
+    sent(draft.press(Press::Add, Some(31)));
+    let login = Login {
+        login: "l".into(),
+        url: "https://claude.ai/oauth/authorize".into(),
+        to: to("anthropic.31", "claude-31-1"),
+    };
+    draft.press(Press::Done(Ok(Some(login))), Some(31));
+    draft.press(Press::Kind(0), Some(31));
+    assert!(draft.login.is_some(), "the same kind keeps it");
+    draft.press(Press::Kind(1), Some(31));
+    assert!(draft.login.is_none());
+    assert!(matches!(draft.press(Press::Open, Some(31)), Then::Stay));
+    let step = sent(draft.press(Press::Add, Some(31)));
+    let begun = Step::Begin {
+        plan: ModelPlan::ChatGpt,
+        to: to("openai.31", "chatgpt-31-1"),
+    };
+    assert_eq!(step, begun);
+}
+
+#[test]
+fn a_member_shares_with_every_agent_only_a_provider_the_node_serves_every_agent() {
+    let mut draft = draft(operators(1), vec![account("robin", "anthropic.15")]);
+    draft.press(Press::Who(Who::Everyone), Some(31));
+    assert!(!draft.shares(Some(31)));
+    let step = sent(draft.press(Press::Add, Some(31)));
+    let own = Step::Begin {
+        plan: ModelPlan::Claude,
+        to: to("anthropic.31", "claude-31-1"),
+    };
+    assert_eq!(step, own);
+    let mut served = account("shared", "anthropic");
+    served.owner = None;
+    let mut draft = self::draft(operators(1), vec![served]);
+    draft.press(Press::Who(Who::Everyone), Some(31));
+    let step = sent(draft.press(Press::Add, Some(31)));
+    let shared = Step::Begin {
+        plan: ModelPlan::Claude,
+        to: to("anthropic", "claude-31-1"),
+    };
+    assert_eq!(step, shared);
+    draft.press(Press::Kind(1), Some(31));
+    assert!(!draft.shares(Some(31)), "no openai account is served");
+}

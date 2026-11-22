@@ -33,7 +33,7 @@ impl Kind {
         }
     }
 
-    fn provider(self) -> &'static str {
+    pub(crate) fn provider(self) -> &'static str {
         match self {
             Kind::Claude | Kind::AnthropicKey => "anthropic",
             Kind::ChatGpt | Kind::OpenAiKey => "openai",
@@ -95,6 +95,18 @@ impl Held {
     pub(crate) fn operator(&self, me: Option<u64>) -> bool {
         let owner = self.target.as_ref().map(|target| target.adds.owner);
         me.is_some() && owner == me
+    }
+
+    fn shares(&self, kind: Kind, me: Option<u64>) -> bool {
+        let Some(target) = &self.target else {
+            return true;
+        };
+        let served_to_everyone = |account: &model::Account| {
+            account.node == target.node
+                && account.owner.is_none()
+                && account.provider == kind.provider()
+        };
+        self.operator(me) || self.accounts.iter().any(served_to_everyone)
     }
 }
 
@@ -169,9 +181,31 @@ impl AccountsDraft {
         held.target.as_ref().map(|target| target.node.clone())
     }
 
+    pub(crate) fn shares(&self, me: Option<u64>) -> bool {
+        let held = self.held.ready();
+        held.is_none_or(|held| held.shares(self.kind, me))
+    }
+
+    pub(crate) fn who(&self, me: Option<u64>) -> Who {
+        match self.shares(me) {
+            true => self.who,
+            false => Who::Mine,
+        }
+    }
+
+    fn choose(&mut self, kind: Kind, who: Who) {
+        let changed = (kind, who) != (self.kind, self.who);
+        self.kind = kind;
+        self.who = who;
+        if changed {
+            self.login = None;
+            self.pasted = TextField::default();
+        }
+    }
+
     fn to(&self, me: u64) -> ModelTo {
         let provider = self.kind.provider();
-        let provider = match self.who {
+        let provider = match self.who(Some(me)) {
             Who::Mine => format!("{provider}.{me}"),
             Who::Everyone => provider.to_owned(),
         };
@@ -215,11 +249,12 @@ impl AccountsDraft {
                 Then::Stay
             }
             Press::Kind(place) => {
-                self.kind = Kind::ALL.get(place).copied().unwrap_or_default();
+                let kind = Kind::ALL.get(place).copied().unwrap_or_default();
+                self.choose(kind, self.who);
                 Then::Stay
             }
             Press::Who(who) => {
-                self.who = who;
+                self.choose(self.kind, who);
                 Then::Stay
             }
             Press::Add => match me {

@@ -175,7 +175,7 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         "Who uses it",
         ladder,
         theme,
-        whos.iter().position(|who| *who == draft.who),
+        whos.iter().position(|who| *who == draft.who(view.me)),
         ["My agents only", "Every agent"]
             .into_iter()
             .enumerate()
@@ -190,6 +190,18 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             view.press_account(Press::Who(who), cx)
         }),
     );
+    let who = match draft.shares(view.me) {
+        true => who.into_any_element(),
+        false => caption(
+            format!(
+                "Kept for your agents: the node it goes to serves no {} account to every agent.",
+                draft.kind.provider()
+            ),
+            theme,
+        )
+        .id("account-who-mine")
+        .into_any_element(),
+    };
     let key = draft.kind.plan().is_none().then(|| {
         input(
             Input::new("account-key", &draft.key, "API key").secure(true),
