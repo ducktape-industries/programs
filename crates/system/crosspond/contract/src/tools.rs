@@ -228,6 +228,14 @@ impl Described for Ops {
                     opened: proof(),
                 },
             ),
+            op(
+                "Genesis",
+                "Keep this network's genesis for its relay's Join, on a network whose crosspond came after its founding and so holds none: time is the network's genesis time, as `ducktape status` shows it, which must derive this network's own id from its name; epoch_length is its consensus epoch length, which consensus keeps and no program reads. Sent again with the same time, it replaces the epoch length. The validators' vote, or the holder it named; invalid_input for a time that is not this network's or an epoch of no blocks.",
+                Op::Genesis {
+                    time: 1_793_681_541_919,
+                    epoch_length: 64,
+                },
+            ),
         ]
     }
 }

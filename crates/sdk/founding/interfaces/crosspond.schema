@@ -376,6 +376,11 @@
               16,
               "Halos",
               "Op__Halos"
+            ],
+            [
+              17,
+              "Genesis",
+              "Op__Genesis"
             ]
           ]
         }
@@ -482,6 +487,25 @@
               [
                 "door",
                 "Option<Door>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Genesis",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "epoch_length",
+                "u64"
               ]
             ]
           }

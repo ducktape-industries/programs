@@ -1,6 +1,7 @@
 //! The far end of a linked network's relay: a stream from a relay this network names for that
 //! link, each ask answered from crosspond's own rows and each landing submitted as this node;
-//! a pairing stream from any relay, answered its pairings or one Join, landed if crosspond admits it.
+//! a pairing stream from any relay, answered its pairings or one Join, landed if crosspond admits it,
+//! with how the block applied it.
 use abi::prove::{Asked, Found};
 use abi::role::halo::StreamId;
 use abi::{NetworkId, Refusal, reason};
@@ -84,7 +85,7 @@ async fn joined(ctx: &Ctx, network: NetworkId, peer: LinkId, op: Op) -> Result<(
     admits(ctx, &op)
         .await
         .map_err(program::kernel::refusal_from)?;
-    hosted::submit(ctx, &op)
+    hosted::land(ctx, &op)
         .await
         .map_err(program::kernel::refusal_from)
 }
@@ -185,7 +186,8 @@ pub fn landable(op: &Op, link: LinkId) -> bool {
         | Op::Join { .. }
         | Op::Door { .. }
         | Op::Confirm { .. }
-        | Op::Halos { .. } => false,
+        | Op::Halos { .. }
+        | Op::Genesis { .. } => false,
     }
 }
 

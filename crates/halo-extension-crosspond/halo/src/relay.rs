@@ -215,7 +215,7 @@ async fn paired_or_joined(
             header,
             opened: proof,
         };
-        let _ = hosted::submit(ctx, &confirm).await;
+        hosted::land(ctx, &confirm).await?;
     }
     Ok(())
 }
@@ -230,13 +230,22 @@ async fn join(
     let Some(Genesis {
         name,
         time,
-        epoch_length: Some(epoch_length),
+        epoch_length,
     }) = placed::genesis(ctx, &crosspond)?
     else {
-        return Ok(());
+        return Err(program::wrong_state(
+            "crosspond holds no Genesis: its steward sends Genesis { time, epoch_length } once",
+        ));
+    };
+    let Some(epoch_length) = epoch_length else {
+        return Err(program::wrong_state(
+            "Genesis holds no epoch length: its steward sends Genesis { time, epoch_length }",
+        ));
     };
     let Some(opened) = placed::opened(ctx, &crosspond, link)? else {
-        return Ok(());
+        return Err(program::wrong_state(format!(
+            "link {link} holds no Opened row"
+        )));
     };
     let halos = placed::halos(ctx, &crosspond)?;
     if halos.is_empty() {

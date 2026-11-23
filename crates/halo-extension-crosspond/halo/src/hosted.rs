@@ -1,8 +1,8 @@
 //! The host calls the relay makes: its lane's streams (`lane`), proofs of this network's rows
-//! (`prove`) and the node's own ops (`submit`).
+//! (`prove`) and the node's own ops, pooled (`submit`) or applied (`land`).
 use abi::prove::{Prove, Proved};
 use abi::role;
-use abi::role::halo::{LANE as LANE_TARGET, LaneAsk, PROVE, SUBMIT, StreamId};
+use abi::role::halo::{LAND, LANE as LANE_TARGET, LaneAsk, PROVE, SUBMIT, StreamId};
 use borsh::BorshDeserialize;
 use crosspond_contract::Op;
 use program::{Ctx, Error};
@@ -61,4 +61,9 @@ pub(crate) async fn prove(ctx: &Ctx, asked: &Prove) -> Result<(u64, Proved), Err
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     let asked = (crosspond(ctx)?, abi::encode(op));
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
+}
+
+pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<(), Error> {
+    let asked = (crosspond(ctx)?, abi::encode(op));
+    ctx.call_raw(LAND, abi::encode(&asked)).await.map(drop)
 }

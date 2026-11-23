@@ -266,6 +266,10 @@ pub enum Op {
     Halos {
         halos: Vec<Relay>,
     } = 16,
+    Genesis {
+        time: u64,
+        epoch_length: u64,
+    } = 17,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

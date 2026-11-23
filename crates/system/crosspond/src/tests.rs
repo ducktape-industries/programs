@@ -33,6 +33,7 @@ mod acks;
 mod deliver;
 mod described;
 mod founding;
+mod genesis;
 mod header;
 mod join;
 mod links;
@@ -179,6 +180,12 @@ pub(super) fn roles() -> Roles {
 }
 
 pub(super) fn chain_with(roles: Roles) -> MockChain {
+    let chain = seated(roles);
+    chain.init(PROGRAM, &HERE).unwrap();
+    chain
+}
+
+pub(super) fn seated(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat::<::identity::Identity>(::identity::PROGRAM);
     chain.seat::<Valset>(VALIDATORS);
@@ -221,7 +228,6 @@ pub(super) fn chain_with(roles: Roles) -> MockChain {
         .unwrap();
     let asked = ::identity::Query::OfKey { key: USER.to_vec() };
     assert_eq!(number_of(&chain, &asked), Some(ALICE));
-    chain.init(PROGRAM, &HERE).unwrap();
     chain
 }
 

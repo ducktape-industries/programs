@@ -188,6 +188,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Confirm a link on its other end's proof".to_owned(),
             vec![link(id), field("its link", Value::count(*peer))],
         ),
+        Op::Genesis { time, epoch_length } => (
+            "Keep this network's genesis for its relay's Join".to_owned(),
+            vec![
+                field("genesis time", Value::Time(*time)),
+                field("epoch length", Value::count(*epoch_length)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }

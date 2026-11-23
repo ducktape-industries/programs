@@ -2,7 +2,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 15] = [
+const LIVE_OPS: [(&str, i64); 16] = [
     ("Open", 0),
     ("Repin", 1),
     ("Close", 2),
@@ -18,6 +18,7 @@ const LIVE_OPS: [(&str, i64); 15] = [
     ("Door", 14),
     ("Confirm", 15),
     ("Halos", 16),
+    ("Genesis", 17),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];

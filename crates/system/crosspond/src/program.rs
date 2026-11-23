@@ -14,7 +14,7 @@ use crate::queries::{
 #[cfg(feature = "program")]
 use crate::rules::{
     Opening, Sending, acked, close, confirm, deliver, door, halos, hold, init, join, open, port,
-    relays as set_relays, repin, replied, send, send_for, take_header,
+    relays as set_relays, repin, replied, send, send_for, take_genesis, take_header,
 };
 use crate::{LinkId, Op, PROGRAM, Query, Reply};
 use abi::carrier;
@@ -206,6 +206,7 @@ impl Awaiting for Crosspond {
                 opened,
             } => confirm(&ctx, link, peer, header, opened),
             Op::Halos { halos: named } => halos(&ctx, named),
+            Op::Genesis { time, epoch_length } => take_genesis(&ctx, time, epoch_length),
         }
     }
 }

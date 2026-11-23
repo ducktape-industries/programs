@@ -9,7 +9,7 @@ use identity_contract as identity;
 use valset_contract as validators;
 
 use crate::Holder;
-use crate::admit::{Admitted, Held, Joining, admitted, named, paired_already, pinned};
+use crate::admit::{Admitted, Held, Joining, admitted, hex, named, paired_already, pinned};
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
@@ -41,17 +41,7 @@ fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
             ))
         })?,
     };
-    let name = String::from_utf8(env.chain_id.clone())
-        .map_err(|_| invalid("a network's name is UTF-8"))?;
-    HOME.put(ctx, &light::genesis(ctx, &env.chain_id, env.time));
-    GENESIS.put(
-        ctx,
-        &Genesis {
-            name,
-            time: env.time,
-            epoch_length: founding.epoch_length,
-        },
-    );
+    keep_genesis(ctx, env.time, founding.epoch_length)?;
     for anchor in founding.links {
         anchored(ctx, anchor)?;
     }
@@ -73,6 +63,41 @@ fn published(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     })?;
     HOME.put(ctx, &home);
     Ok(())
+}
+
+fn keep_genesis(ctx: &ExecCtx, time: u64, epoch_length: Option<u64>) -> Result<(), Error> {
+    let env = ctx.env();
+    let name = String::from_utf8(env.chain_id.clone())
+        .map_err(|_| invalid("a network's name is UTF-8"))?;
+    let derived = light::genesis(ctx, &env.chain_id, time);
+    let held = HOME.get(ctx)?;
+    let another_network = held.is_some_and(|home| home != derived);
+    if another_network {
+        let home = held.unwrap_or(derived);
+        return Err(invalid(format!(
+            "this network is {}, and {name} at time {time} is {}: that is not its genesis time",
+            hex(&home),
+            hex(&derived)
+        )));
+    }
+    HOME.put(ctx, &derived);
+    GENESIS.put(
+        ctx,
+        &Genesis {
+            name,
+            time,
+            epoch_length,
+        },
+    );
+    Ok(())
+}
+
+pub(crate) fn take_genesis(ctx: &ExecCtx, time: u64, epoch_length: u64) -> Result<(), Error> {
+    steward(ctx)?;
+    if epoch_length == 0 {
+        return Err(invalid("an epoch is at least one block long"));
+    }
+    keep_genesis(ctx, time, Some(epoch_length))
 }
 
 fn anchored(ctx: &ExecCtx, anchor: Anchor) -> Result<(), Error> {
