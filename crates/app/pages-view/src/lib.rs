@@ -105,6 +105,14 @@ pub(crate) struct Pending {
     pub(crate) known: usize,
 }
 
+/// A page asked to be made: its frame settles on the chain's heads before it opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Making {
+    pub(crate) page: pages::PageId,
+    pub(crate) link: Option<(pages::PageId, u64)>,
+    pub(crate) frame: ([u8; 32], u64),
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Pages {
     pub(crate) kept: Option<pages::PageId>,
@@ -130,6 +138,8 @@ pub struct Pages {
     pub(crate) doc: Option<Doc>,
     #[serde(skip)]
     pub(crate) reading: Option<pages::PageId>,
+    #[serde(skip)]
+    pub(crate) making: Option<Making>,
     #[serde(skip)]
     pub(crate) saving: Saving,
     #[serde(skip)]
@@ -188,6 +198,7 @@ impl Default for Pages {
             search: TextField::default(),
             doc: None,
             reading: None,
+            making: None,
             saving: Saving::Saved,
             stale: false,
             focus: None,

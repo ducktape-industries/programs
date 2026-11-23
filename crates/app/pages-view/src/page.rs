@@ -11,7 +11,7 @@ use crate::inline::Inline;
 use crate::md::Kind;
 use crate::store::{self, Found};
 use crate::sync::Sync;
-use crate::{Pages, Saving, words};
+use crate::{Making, Pages, Saving, words};
 
 impl Pages {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
@@ -33,6 +33,7 @@ impl Pages {
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => {
                 view.comment_head(head.height, cx);
+                view.make_head(head.height, cx);
                 view.head(head.height, cx)
             }
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
@@ -243,18 +244,51 @@ impl Pages {
         };
         cx.land(made, move |view, made, cx| {
             match made {
-                Ok((page, Submitted::Applied { .. })) => {
-                    if let Some((parent, after)) = parent.zip(after) {
-                        view.link_page(parent, after, page, cx);
+                Ok((page, answer)) => view.make_submitted(page, parent.zip(after), answer),
+                Err(refusal) => view.note = Some(design::sentence(&refusal)),
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn make_submitted(&mut self, page: PageId, link: Option<(PageId, u64)>, answer: Submitted) {
+        match answer {
+            Submitted::Applied { frame, until, .. } | Submitted::InDoubt { frame, until } => {
+                self.making = Some(Making {
+                    page,
+                    link,
+                    frame: (frame, until),
+                });
+            }
+            Submitted::Refused { refusal, .. } => self.note = Some(design::sentence(&refusal)),
+        }
+    }
+
+    fn make_head(&mut self, height: u64, cx: &mut Context<Self>) {
+        let Some(making) = self.making.clone() else {
+            return;
+        };
+        let read = store::landed(cx.host(), making.frame.0);
+        cx.land(read, move |view, landed, cx| {
+            let Ok(landed) = landed else { return };
+            if view.making.as_ref() != Some(&making) {
+                return;
+            }
+            match making.made(landed, height) {
+                Made::Waiting => return,
+                Made::Landed => {
+                    view.making = None;
+                    if let Some((parent, after)) = making.link {
+                        view.link_page(parent, after, making.page, cx);
                     }
                     view.read_tree(cx);
-                    view.open(page, cx);
+                    view.open(making.page, cx);
                 }
-                Ok((_, Submitted::Refused { refusal, .. })) => {
-                    view.note = Some(design::sentence(&refusal));
+                Made::Lost => {
+                    view.making = None;
+                    view.note = Some(words::NOT_MADE.into());
                 }
-                Ok((_, Submitted::InDoubt { .. })) => view.note = Some(words::IN_DOUBT.into()),
-                Err(refusal) => view.note = Some(design::sentence(&refusal)),
             }
             cx.notify();
         })
@@ -476,9 +510,180 @@ enum Ended {
     Lapsed,
 }
 
+/// How a page being made ended, as far as the chain says.
+enum Made {
+    /// A block carries it: the page reads from now on.
+    Landed,
+    /// A block refused it, or none carried it by its last height.
+    Lost,
+    /// No block carries it yet, and one still may.
+    Waiting,
+}
+
+impl Making {
+    fn made(&self, landed: Option<bool>, height: u64) -> Made {
+        let lapsed = height > self.frame.1;
+        match landed {
+            Some(true) => Made::Landed,
+            Some(false) => Made::Lost,
+            None if lapsed => Made::Lost,
+            None => Made::Waiting,
+        }
+    }
+}
+
 fn touches_title(change: &Change) -> bool {
     match change {
         Change::Text { block, .. } => *block == TITLE,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use pages::{PageId, PageResponse, Place, Query, Reply};
+    use view::methods::{
+        ChainHeads, ChainTx, Head, HostRandom, Located, Outcome, Receipt, Submit, Submitted, Tx,
+    };
+    use view::prelude::*;
+    use view::testing::TestAppContext;
+
+    use crate::{Pages, words};
+
+    const FRAME: [u8; 32] = [9; 32];
+    const UNTIL: u64 = 50;
+
+    fn title() -> pages::Block {
+        pages::Block {
+            id: pages::TITLE,
+            parent: None,
+            pos: vec![1],
+            kind: pages::Kind::Title,
+            text: words::UNTITLED.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 0,
+            by: 15,
+        }
+    }
+
+    fn made_page(page: PageId) -> pages::Page {
+        pages::Page {
+            id: page,
+            place: Place::Shared,
+            parent: None,
+            by: 15,
+            made: 3,
+            seq: 0,
+        }
+    }
+
+    fn answered<T>(items: Vec<T>) -> PageResponse<T> {
+        PageResponse {
+            height: 3,
+            items,
+            next: None,
+        }
+    }
+
+    fn carried() -> Located {
+        let receipt = Receipt {
+            program: pages::PROGRAM.to_owned(),
+            outcome: Outcome::Applied { output: Vec::new() },
+            events: Vec::new(),
+            nested: Vec::new(),
+        };
+        let tx = Tx {
+            hash: FRAME,
+            receipt: Some(receipt),
+            ..Tx::default()
+        };
+        Located {
+            height: 3,
+            position: 0,
+            time: 0,
+            tx,
+        }
+    }
+
+    fn head(height: u64) -> Head {
+        Head {
+            height,
+            time: 0,
+            id: [0; 32],
+        }
+    }
+
+    fn answer(cx: &TestAppContext, landed: Rc<Cell<bool>>) {
+        let host = cx.host();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
+        host.handle::<Submit<pages::Pages>>(|_| {
+            Ok(Submitted::Applied {
+                frame: FRAME,
+                until: UNTIL,
+                output: Vec::new(),
+            })
+        });
+        let made = landed.clone();
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::Page { page } => Ok(Reply::Page(made.get().then(|| made_page(page)))),
+            Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
+            Query::Placed { .. } => Ok(Reply::Pages(answered(Vec::new()))),
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        });
+        host.handle::<ChainTx>(move |_| Ok(landed.get().then(carried)));
+    }
+
+    fn shown(cx: &mut TestAppContext, pages: &Entity<Pages>) -> (Option<String>, Option<u64>) {
+        cx.update(pages, |view, _, _| {
+            (view.note.clone(), view.doc.as_ref().map(|doc| doc.page.id))
+        })
+    }
+
+    #[test]
+    fn a_made_page_opens_once_a_block_carries_it_and_never_reads_as_gone() {
+        let mut cx = TestAppContext::new();
+        let landed = Rc::new(Cell::new(false));
+        answer(&cx, landed.clone());
+        let heads = cx.host().stream::<ChainHeads>();
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
+        cx.run_until_parked();
+        heads.send(head(3));
+        cx.run_until_parked();
+        let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
+        let read_the_page = asked
+            .iter()
+            .any(|query| matches!(query, Query::Page { .. }));
+        assert!(!read_the_page);
+        assert_eq!(shown(&mut cx, &pages), (None, None));
+        landed.set(true);
+        heads.send(head(4));
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(7)));
+    }
+
+    #[test]
+    fn a_made_page_no_block_carried_by_its_last_height_says_so_and_opens_nothing() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(false)));
+        let heads = cx.host().stream::<ChainHeads>();
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.new_page(Place::Shared, cx));
+        cx.run_until_parked();
+        heads.send(head(UNTIL));
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, None));
+        heads.send(head(UNTIL + 1));
+        cx.run_until_parked();
+        let lost = Some(words::NOT_MADE.to_owned());
+        assert_eq!(shown(&mut cx, &pages), (lost, None));
     }
 }
