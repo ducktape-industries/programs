@@ -11,6 +11,7 @@ mod keys;
 mod md;
 mod page;
 mod pointer;
+mod sections;
 mod store;
 mod sync;
 mod ui;

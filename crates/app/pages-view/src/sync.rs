@@ -525,8 +525,11 @@ pub(crate) enum Shown {
     Placed(Change),
 }
 
-/// The open page's sync: what was heard of it, the edit in flight, and the blocks as they will
-/// stand once it lands.
+/// Who edited each block, and the seq of each one's last edit to it.
+pub(crate) type Authors = BTreeMap<BlockId, BTreeMap<u64, u64>>;
+
+/// The open page's sync: what was heard of it, the edit in flight, the blocks as they will
+/// stand once it lands, and who edited each block.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Sync {
     pub(crate) page: PageId,
@@ -534,7 +537,7 @@ pub(crate) struct Sync {
     pub(crate) heard: Tree,
     pub(crate) shadow: Tree,
     pub(crate) flight: Option<Flight>,
-    pub(crate) writers: BTreeMap<BlockId, u64>,
+    pub(crate) authors: Authors,
 }
 
 impl Sync {
@@ -545,7 +548,7 @@ impl Sync {
             shadow: heard.clone(),
             heard,
             flight: None,
-            writers: BTreeMap::new(),
+            authors: Authors::new(),
         }
     }
 
@@ -579,7 +582,9 @@ impl Sync {
     ) -> Result<Vec<Shown>, Gap> {
         self.seq = event.seq;
         for change in &event.changes {
-            self.writers.insert(block_of(change), event.by);
+            let by = self.authors.entry(block_of(change)).or_default();
+            let last = by.entry(event.by).or_default();
+            *last = (*last).max(event.seq);
         }
         let ours = self
             .flight

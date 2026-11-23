@@ -1,5 +1,6 @@
 //! Each page's history: runs of one author's edits over a set of blocks, planned from the blocks
-//! as they stood before an edit and written once it lands, and versions frozen whole.
+//! as they stood before an edit and written once it lands, each block's runs and authors, and
+//! versions frozen whole.
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, corrupt};
@@ -7,12 +8,12 @@ use store::{PageRequest, PageResponse};
 
 use crate::rules::{editor, misfit};
 use crate::state::{
-    BLOCKS, FROZEN, FROZEN_BLOCKS, LATEST, OPEN, OPEN_BLOCK, ORDER, OpenRun, RUNS, RunRow, SEEN,
-    SHAPES,
+    AUTHORS, Authored, BLOCK_RUNS, BLOCKS, FROZEN, FROZEN_BLOCKS, LATEST, OPEN, OPEN_BLOCK, ORDER,
+    OpenRun, RUNS, RunRow, SEEN, SHAPES,
 };
 use crate::{
-    After, Before, BlockEdit, BlockId, Editor, FrozenBlock, Hash, KeptShape, Marked, PageId, Run,
-    RunState, Shape, Version, notes, shape_hash, text,
+    After, Author, Before, BlockEdit, BlockId, BlockRun, Editor, FrozenBlock, Hash, KeptShape,
+    Marked, PageId, Run, RunState, Shape, Version, notes, shape_hash, text,
 };
 
 /// A run closing: its author, its number and its row with every after filled in.
@@ -31,6 +32,7 @@ enum Next {
         by: AccountNumber,
         open: OpenRun,
         seq: u64,
+        touched: Vec<BlockId>,
     },
     /// The edit opens a run of its own.
     Open {
@@ -137,7 +139,12 @@ impl Plan {
         }
         match self.next {
             Next::Nothing => {}
-            Next::Extend { by, open, seq } => {
+            Next::Extend {
+                by,
+                open,
+                seq,
+                touched,
+            } => {
                 LATEST.remove(ctx, &(page, !open.to_seq, open.run));
                 LATEST.insert(ctx, &(page, !seq, open.run));
                 let extended = OpenRun {
@@ -145,6 +152,7 @@ impl Plan {
                     to_seq: seq,
                 };
                 OPEN.put(ctx, &(page, by), &extended);
+                note_edits(ctx, page, by, open.run, seq, touched);
             }
             Next::Open { by, run, seq, row } => {
                 for (block, ..) in &row.blocks {
@@ -153,7 +161,26 @@ impl Plan {
                 RUNS.put(ctx, &(page, !run), &row);
                 OPEN.put(ctx, &(page, by), &OpenRun { run, to_seq: seq });
                 LATEST.insert(ctx, &(page, !seq, run));
+                let blocks = row.blocks.iter().map(|(block, ..)| *block);
+                note_edits(ctx, page, by, run, seq, blocks);
             }
+        }
+    }
+}
+
+fn note_edits(
+    ctx: &ExecCtx,
+    page: PageId,
+    by: AccountNumber,
+    run: u64,
+    seq: u64,
+    blocks: impl IntoIterator<Item = BlockId>,
+) {
+    for block in blocks {
+        BLOCK_RUNS.put(ctx, &(page, block, !run), &seq);
+        let still_there = BLOCKS.has(ctx, &(page, block));
+        if still_there {
+            AUTHORS.put(ctx, &(page, block, by), &Authored { to_seq: seq, run });
         }
     }
 }
@@ -246,7 +273,12 @@ pub(crate) fn plan(
     }
     if let Some(open) = OPEN.get(ctx, &(page, by))? {
         if all_held_by_the_author {
-            plan.next = Next::Extend { by, open, seq };
+            plan.next = Next::Extend {
+                by,
+                open,
+                seq,
+                touched,
+            };
             return Ok(plan);
         }
         plan.close(ctx, page, by)?;
@@ -385,4 +417,86 @@ pub(crate) fn shapes(
             shape: SHAPES.get(ctx, &hash)?,
         })
     })
+}
+
+pub(crate) fn block_runs(
+    ctx: &QueryCtx,
+    page: PageId,
+    block: BlockId,
+    list: &PageRequest,
+) -> Result<PageResponse<BlockRun>, Error> {
+    BLOCK_RUNS
+        .range_of(ctx, &(page, block), list)?
+        .try_map(|((_, _, newest_first), to_seq)| {
+            let run = !newest_first;
+            let missing = || corrupt(BLOCK_RUNS.prefix(), &run.to_be_bytes(), "a block's run");
+            let row = RUNS.get(ctx, &(page, newest_first))?.ok_or_else(missing)?;
+            let (_, before, after) = (row.blocks.into_iter())
+                .find(|(held, ..)| *held == block)
+                .ok_or_else(missing)?;
+            Ok(BlockRun {
+                run,
+                by: row.by,
+                from_seq: row.from_seq,
+                to_seq,
+                height: row.height,
+                state: row.state,
+                before,
+                after,
+            })
+        })
+}
+
+pub(crate) fn authors(
+    ctx: &QueryCtx,
+    page: PageId,
+    list: &PageRequest,
+) -> Result<PageResponse<Author>, Error> {
+    Ok(AUTHORS
+        .range_of(ctx, &page, list)?
+        .map(|((_, block, by), authored)| Author {
+            block,
+            by,
+            to_seq: authored.to_seq,
+            run: authored.run,
+        }))
+}
+
+pub(crate) fn index_history(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+    let listing = list.listing(ctx, PageRequest::scope_of(&LATEST.prefix()))?;
+    let mut walk = Range::prefix(LATEST.prefix()).reverse();
+    if let Some(before) = listing.after() {
+        walk.end = Some(before.to_vec());
+    }
+    let limit = listing.limit();
+    let mut runs = LATEST.scan(ctx, walk.limit(limit.saturating_add(1)))?;
+    let goes_on = runs.len() as u64 > limit;
+    runs.truncate(limit as usize);
+    for (page, newest_seq, run) in &runs {
+        index_run(ctx, *page, *run, !newest_seq)?;
+    }
+    let resume_before = runs.last().filter(|_| goes_on).map(|key| LATEST.key(key));
+    let answered = listing.page(Vec::<()>::new(), resume_before);
+    ctx.set_return_data(abi::encode(&answered.next));
+    Ok(())
+}
+
+fn index_run(ctx: &ExecCtx, page: PageId, run: u64, to_seq: u64) -> Result<(), Error> {
+    let row = RUNS
+        .get(ctx, &(page, !run))?
+        .ok_or_else(|| corrupt(LATEST.prefix(), &run.to_be_bytes(), "a run with no row"))?;
+    for (block, ..) in &row.blocks {
+        let noted_by_an_edit = BLOCK_RUNS.has(ctx, &(page, *block, !run));
+        if noted_by_an_edit {
+            continue;
+        }
+        BLOCK_RUNS.put(ctx, &(page, *block, !run), &to_seq);
+        let still_there = BLOCKS.has(ctx, &(page, *block));
+        let kept = AUTHORS.get(ctx, &(page, *block, row.by))?;
+        let kept_is_later = kept.is_some_and(|kept| kept.to_seq >= to_seq);
+        if still_there & !kept_is_later {
+            AUTHORS.put(ctx, &(page, *block, row.by), &Authored { to_seq, run });
+        }
+    }
+    Ok(())
 }

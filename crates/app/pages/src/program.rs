@@ -4,10 +4,12 @@ use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
-use crate::history::{editing, freeze, frozen, runs, shapes, unseen, versions};
+use crate::history::{
+    authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
+};
 use crate::notes::{comment, notes, reply, resolve, threads};
 use crate::rules::{blocks, create_page, edit, page, pages, remove_page, since};
-use crate::seen::{behind, seen};
+use crate::seen::{behind, cursor, seen};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Pages;
@@ -53,6 +55,7 @@ impl Program for Pages {
                 resolved,
             } => resolve(ctx, page, thread, resolved),
             Op::RemovePage { page } => remove_page(ctx, page),
+            Op::IndexHistory { list } => index_history(ctx, list),
         }
     }
 
@@ -81,6 +84,11 @@ impl Program for Pages {
             }
             Query::Notes { page, thread, list } => Reply::Notes(notes(ctx, page, thread, &list)?),
             Query::Editing { page, list } => Reply::Editing(editing(ctx, page, &list)?),
+            Query::BlockRuns { page, block, list } => {
+                Reply::BlockRuns(block_runs(ctx, page, block, &list)?)
+            }
+            Query::Authors { page, list } => Reply::Authors(authors(ctx, page, &list)?),
+            Query::Cursor { account, page } => Reply::Cursor(cursor(ctx, account, page)?),
         })
     }
 }

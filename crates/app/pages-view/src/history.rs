@@ -31,6 +31,19 @@ pub(crate) struct History {
     pub(crate) freezing: bool,
     pub(crate) viewing: Option<u64>,
     pub(crate) viewed: Loadable<Vec<FrozenBlock>>,
+    pub(crate) read_through: Option<u64>,
+    pub(crate) section: Option<BlockId>,
+    pub(crate) changes: Loadable<Vec<Run>>,
+}
+
+impl History {
+    pub(crate) fn listed(&self) -> Vec<Run> {
+        let shown = match self.section {
+            Some(_) => &self.changes,
+            None => &self.runs,
+        };
+        shown.ready().cloned().unwrap_or_default()
+    }
 }
 
 /// One block of a run as the side draws it: its text before and after.
@@ -217,7 +230,115 @@ async fn unseen(host: Host, account: u64, page: PageId) -> Result<Vec<Run>, Erro
     Ok(answered.items)
 }
 
+async fn changes(
+    host: Host,
+    page: PageId,
+    blocks: Vec<BlockId>,
+    through: u64,
+    me: Option<u64>,
+) -> Result<Vec<Run>, Error> {
+    let mut runs: BTreeMap<u64, Run> = BTreeMap::new();
+    for block in blocks {
+        let mut list = PageRequest::default();
+        loop {
+            let answered = host
+                .query(pages::ask::BlockRuns { page, block, list })
+                .await?;
+            let read = answered.items.len();
+            let past_the_cursor: Vec<pages::BlockRun> = (answered.items.into_iter())
+                .take_while(|part| part.to_seq > through)
+                .collect();
+            let reached_the_cursor = past_the_cursor.len() < read;
+            for part in past_the_cursor {
+                if Some(part.by) != me {
+                    gather(&mut runs, block, part);
+                }
+            }
+            match answered.next.filter(|_| !reached_the_cursor) {
+                Some(next) => {
+                    list = PageRequest {
+                        after: Some(next),
+                        limit: None,
+                    }
+                }
+                None => break,
+            }
+        }
+    }
+    let mut runs: Vec<Run> = runs.into_values().collect();
+    runs.sort_by_key(|run| std::cmp::Reverse(run.to_seq));
+    Ok(runs)
+}
+
+fn gather(runs: &mut BTreeMap<u64, Run>, block: BlockId, part: pages::BlockRun) {
+    let run = runs.entry(part.run).or_insert_with(|| Run {
+        run: part.run,
+        by: part.by,
+        from_seq: part.from_seq,
+        to_seq: part.to_seq,
+        height: part.height,
+        state: part.state,
+        blocks: Vec::new(),
+    });
+    run.to_seq = run.to_seq.max(part.to_seq);
+    run.blocks.push((block, part.before, part.after));
+}
+
 impl Pages {
+    pub(crate) fn read_cursor(&mut self, cx: &mut Context<Self>) {
+        let (Some(doc), Some(me)) = (&self.doc, self.me) else {
+            return;
+        };
+        let page = doc.page.id;
+        let host = cx.host();
+        let read = async move { host.query(pages::ask::Cursor { account: me, page }).await };
+        cx.land(read, move |view, answer, cx| {
+            match answer {
+                Ok(seq) => view.read_through(page, seq),
+                Err(refusal) => cx.log_refused("the page's read cursor", &refusal),
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn read_through(&mut self, page: PageId, seq: u64) {
+        let same_page = self.doc.as_ref().is_some_and(|doc| doc.page.id == page);
+        if same_page {
+            let kept = self.history.read_through.unwrap_or_default();
+            self.history.read_through = Some(kept.max(seq));
+        }
+    }
+
+    pub(crate) fn show_changes(
+        &mut self,
+        head: BlockId,
+        blocks: Vec<BlockId>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+            return;
+        };
+        let Some(through) = self.history.read_through else {
+            return;
+        };
+        let read = changes(cx.host(), page, blocks, through, self.me);
+        self.history.section = Some(head);
+        self.history.expanded = None;
+        cx.load(self, read, |view| &mut view.history.changes);
+        match self.side == Side::History {
+            true => self.mark_read(cx),
+            false => self.show_history(cx),
+        }
+    }
+
+    pub(crate) fn whole_history(&mut self, cx: &mut Context<Self>) {
+        self.history.section = None;
+        self.history.changes = Loadable::Idle;
+        self.history.expanded = None;
+        cx.notify();
+    }
+
     pub(crate) fn read_history(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
         let page = doc.page.id;
@@ -296,9 +417,12 @@ impl Pages {
     pub(crate) fn show_history(&mut self, cx: &mut Context<Self>) {
         let opening = self.side != Side::History;
         self.show_side(Side::History, cx);
-        if opening {
-            self.read_history(cx);
-            self.mark_read(cx);
+        match opening {
+            true => {
+                self.read_history(cx);
+                self.mark_read(cx);
+            }
+            false => self.whole_history(cx),
         }
     }
 
@@ -318,7 +442,10 @@ impl Pages {
         };
         cx.land(work, move |view, answer, cx| {
             match answer {
-                Ok(runs) => view.history.unseen = runs.iter().map(|run| run.run).collect(),
+                Ok(runs) => {
+                    view.history.unseen = runs.iter().map(|run| run.run).collect();
+                    view.read_through(page, seq);
+                }
                 Err(refusal) => cx.log_refused("the page's read cursor", &refusal),
             }
             cx.notify();
@@ -330,7 +457,7 @@ impl Pages {
         let same = self.history.expanded == Some(run);
         self.history.expanded = (!same).then_some(run);
         cx.notify();
-        let runs = self.history.runs.ready().cloned().unwrap_or_default();
+        let runs = self.history.listed();
         let Some(found) = runs.iter().find(|found| found.run == run).filter(|_| !same) else {
             return;
         };

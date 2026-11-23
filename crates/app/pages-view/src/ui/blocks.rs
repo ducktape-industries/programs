@@ -1,6 +1,7 @@
-//! A page's blocks as the editor draws them, under a pointer and a finger: each block's field
-//! styled by its kind, what leads it (a bullet, a number, a box, a chevron), its comments' pin,
-//! who else is in it, its mark when changed since a version, its menu and its words' toolbar.
+//! A page's blocks as the editor draws them, under a pointer and a finger: each block's styled
+//! field, its lead, its comments' pin, who is in it, a heading's section's writers and unread
+//! count, its mark when changed since a version, its menu and its words' toolbar.
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use view::design::{self, space};
@@ -12,7 +13,15 @@ use super::talk::{GUTTER, LANE_AND_CARD, Place};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::md::Kind;
+use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
+
+/// What the page draws beside its blocks: each block's open comment count and each heading's
+/// section.
+struct Marks {
+    comments: BTreeMap<u64, usize>,
+    sections: BTreeMap<u64, Section>,
+}
 
 pub(crate) const LANE_ROOM: f32 = 72.;
 
@@ -63,7 +72,10 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let Some(doc) = &view.doc else {
         return div().id("pages-paper");
     };
-    let counts = counts(view);
+    let marks = Marks {
+        comments: counts(view),
+        sections: view.sections(),
+    };
     let beside = super::talk::placement(view, k) == Place::Beside;
     let card_beside = view.talk.on.filter(|on| beside & drawn(&doc.rows, *on));
     let beside_open = card_beside.is_some();
@@ -84,7 +96,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex_col()
         .gap(space::XS);
     for row in &doc.rows {
-        column = column.child(block(view, row, 0, &counts, card_beside, cx, k));
+        column = column.child(block(view, row, 0, &marks, card_beside, cx, k));
     }
     let end =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.end_of_page(window, cx));
@@ -141,9 +153,9 @@ fn below() -> Div {
     div().absolute().top_full().left_0().mt(space::XS)
 }
 
-fn counts(view: &Pages) -> std::collections::BTreeMap<u64, usize> {
+fn counts(view: &Pages) -> BTreeMap<u64, usize> {
     let threads = view.talk.threads.ready().cloned().unwrap_or_default();
-    let mut counts = std::collections::BTreeMap::new();
+    let mut counts = BTreeMap::new();
     for threaded in threads.iter().filter(|threaded| !threaded.thread.resolved) {
         *counts.entry(threaded.thread.block).or_insert(0) += threaded.thread.notes as usize;
     }
@@ -177,7 +189,7 @@ fn block(
     view: &Pages,
     row: &Row,
     depth: usize,
-    counts: &std::collections::BTreeMap<u64, usize>,
+    marks: &Marks,
     card_beside: Option<u64>,
     cx: Cx,
     k: &Kit,
@@ -185,7 +197,8 @@ fn block(
     let id = row.id;
     let theme = k.theme;
     let selected = view.selected.contains(&id);
-    let count = counts.get(&id).copied().unwrap_or(0);
+    let count = marks.comments.get(&id).copied().unwrap_or(0);
+    let section = marks.sections.get(&id);
     let indent = row.block.kind.indent() as usize + depth;
     let pressed = cx.listener(
         move |view: &mut Pages, event: &MouseDownEvent, window, cx| {
@@ -229,8 +242,12 @@ fn block(
     if card_beside == Some(id) {
         line = line.child(super::talk::beside(view, id, cx, k));
     }
-    if lane_shown(view) {
-        line = line.children(lane(view, id, count, cx, k));
+    match lane_shown(view) {
+        true => line = line.children(lane(view, id, count, section, cx, k)),
+        false => {
+            let drawn = section.and_then(|section| section_marks(view, id, section, cx, k));
+            line = line.children(drawn);
+        }
     }
     if view.history.changed.contains_key(&id) {
         line = line.child(
@@ -301,21 +318,83 @@ fn block(
             .children(
                 (row.children.iter())
                     .filter(|_| open)
-                    .map(|child| block(view, child, depth + 1, counts, card_beside, cx, k)),
+                    .map(|child| block(view, child, depth + 1, marks, card_beside, cx, k)),
             )
             .into_any_element(),
         false => line.into_any_element(),
     }
 }
 
-fn lane(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<AnyElement> {
+fn section_marks(
+    view: &Pages,
+    head: u64,
+    section: &Section,
+    cx: Cx,
+    k: &Kit,
+) -> Option<AnyElement> {
+    let theme = k.theme;
+    if section.writers.is_empty() {
+        return None;
+    }
+    let faces = section.writers.iter().map(|by| {
+        let name = (view.names.get(by).cloned()).unwrap_or_else(|| by.to_string());
+        div()
+            .id(ElementId::Name(
+                format!("pages-section-{head}-by-{by}").into(),
+            ))
+            .flex_none()
+            .role(Role::Image)
+            .aria_label(words::wrote_here(&name))
+            .child(design::avatar(&name, k.ladder.avatar, &theme))
+    });
+    let faces: Vec<_> = faces.collect();
+    let unread = section.unread.len();
+    let changes = (unread > 0).then(|| {
+        let blocks = section.unread.clone();
+        let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+            view.show_changes(head, blocks.clone(), cx)
+        });
+        design::badge(
+            ElementId::Name(format!("pages-section-{head}-unread").into()),
+            words::unread(unread),
+            &k.ladder,
+            theme.accent,
+            theme.accent_soft,
+        )
+        .cursor_pointer()
+        .role(Role::Button)
+        .focusable()
+        .aria_label(words::changed_since_read(unread))
+        .on_click(open)
+    });
+    Some(
+        div()
+            .id(ElementId::Name(format!("pages-section-{head}").into()))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .children(faces)
+            .children(changes)
+            .into_any_element(),
+    )
+}
+
+fn lane(
+    view: &Pages,
+    id: u64,
+    count: usize,
+    section: Option<&Section>,
+    cx: Cx,
+    k: &Kit,
+) -> Option<AnyElement> {
     let theme = k.theme;
     let other = |by: &u64| Some(*by) != view.me;
     let changed_by = view.history.changed.get(&id).copied().flatten();
     let face = (view.editor_of(id).filter(other).map(|by| (by, true)))
-        .or_else(|| changed_by.map(|by| (by, false)))
-        .or_else(|| view.writer_of(id).filter(other).map(|by| (by, false)));
-    if face.is_none() & (count == 0) {
+        .or_else(|| changed_by.map(|by| (by, false)));
+    let section = section.and_then(|section| section_marks(view, id, section, cx, k));
+    if face.is_none() & (count == 0) & section.is_none() {
         return None;
     }
     let face = face.map(|(by, live)| {
@@ -363,6 +442,7 @@ fn lane(view: &Pages, id: u64, count: usize, cx: Cx, k: &Kit) -> Option<AnyEleme
             .gap(space::XS)
             .children(bubble)
             .children(face)
+            .children(section)
             .into_any_element(),
     )
 }
@@ -895,7 +975,7 @@ mod row_tests {
             cx.update(&pages, |view, _, cx| {
                 view.me = Some(15);
                 let mut sync = Sync::of(1, 0, tree());
-                sync.writers = [(5, 17)].into();
+                sync.authors = [(5, [(17, 1)].into())].into();
                 view.doc = Some(Doc::of(page(), sync, 100));
                 view.focus = (state == 1).then_some(5);
                 view.editing = match state == 2 {
@@ -911,11 +991,12 @@ mod row_tests {
             });
             cx.run_until_parked();
             words.push(cx.style("pages-row-5-words").clone());
-            let drawn = match state {
-                4 => "pages-talk",
-                _ => "pages-row-5-lane",
-            };
-            assert!(cx.find(drawn).is_some(), "state {state}");
+            match state {
+                0 | 1 => assert!(cx.find("pages-row-5-lane").is_none(), "state {state}"),
+                2 => assert!(cx.find("pages-row-5-lane").is_some(), "state {state}"),
+                4 => assert!(cx.find("pages-talk").is_some(), "state {state}"),
+                _ => {}
+            }
         }
         assert!(words.windows(2).all(|pair| pair[0] == pair[1]));
     }
@@ -1027,6 +1108,41 @@ mod row_tests {
     }
 
     #[test]
+    fn a_heading_shows_who_wrote_its_section_and_a_count_of_what_others_changed_since_read() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        for width in [1800., 600.] {
+            cx.simulate_resize(width, 1000.);
+            cx.update(&pages, |view, _, cx| {
+                view.me = Some(15);
+                let mut sync = Sync::of(1, 0, tree());
+                sync.authors = [(pages::TITLE, [(15, 1)].into()), (5, [(17, 3)].into())].into();
+                view.doc = Some(Doc::of(page(), sync, 100));
+                view.history.read_through = Some(2);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let title = pages::TITLE;
+            for drawn in ["", "-by-15", "-by-17", "-unread"] {
+                let id = format!("pages-section-{title}{drawn}");
+                assert!(cx.find(&id).is_some(), "{id} at {width}");
+            }
+            assert!(cx.find("pages-row-5-lane").is_none(), "at {width}");
+        }
+        cx.update(&pages, |view, _, cx| {
+            view.history.read_through = Some(3);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let id = format!("pages-section-{}-unread", pages::TITLE);
+        assert!(cx.find(&id).is_none());
+    }
+
+    #[test]
     fn with_a_discussion_open_beside_its_block_every_blocks_lane_stays_drawn() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
@@ -1037,9 +1153,11 @@ mod row_tests {
         cx.simulate_resize(2000., 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
-            let mut sync = Sync::of(1, 0, two_blocks());
-            sync.writers = [(5, 17), (6, 17)].into();
-            view.doc = Some(Doc::of(page(), sync, 100));
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            view.editing = Loadable::Ready(vec![
+                pages::Editor { block: 5, by: 17 },
+                pages::Editor { block: 6, by: 17 },
+            ]);
             view.talk.on = Some(5);
             cx.notify();
         });

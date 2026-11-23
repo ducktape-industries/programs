@@ -74,6 +74,25 @@ pub(crate) fn more(n: usize) -> String {
     format!("{n} more")
 }
 
+pub(crate) const CHANGED_HERE: &str = "Changed in this section since you last read";
+pub(crate) const NOTHING_CHANGED_HERE: &str = "Nothing else changed here since you last read";
+pub(crate) const ALL_HISTORY: &str = "All history";
+
+pub(crate) fn wrote_here(name: &str) -> String {
+    format!("{name} wrote in this section")
+}
+
+pub(crate) fn unread(n: usize) -> String {
+    format!("+{n}")
+}
+
+pub(crate) fn changed_since_read(n: usize) -> String {
+    match n {
+        1 => "1 block changed since you last read".to_owned(),
+        n => format!("{n} blocks changed since you last read"),
+    }
+}
+
 pub(crate) fn written_by(name: &str) -> String {
     format!("Written by {name}")
 }

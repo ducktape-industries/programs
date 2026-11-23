@@ -24,6 +24,10 @@ pub(crate) fn seen(ctx: &ExecCtx, page: PageId, seq: u64) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn cursor(ctx: &QueryCtx, account: AccountNumber, page: PageId) -> Result<u64, Error> {
+    Ok(SEEN.get(ctx, &(account, page))?.unwrap_or(0))
+}
+
 fn unread(ctx: &QueryCtx, account: AccountNumber, id: PageId) -> Result<Option<Unread>, Error> {
     let page = PAGES
         .get(ctx, &id)?

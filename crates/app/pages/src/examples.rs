@@ -173,6 +173,34 @@ pub(crate) fn editing() -> Query {
     }
 }
 
+pub(crate) fn index_history() -> Op {
+    Op::IndexHistory {
+        list: PageRequest::first(50),
+    }
+}
+
+pub(crate) fn block_runs() -> Query {
+    Query::BlockRuns {
+        page: 7,
+        block: 11,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn authors() -> Query {
+    Query::Authors {
+        page: 7,
+        list: PageRequest::first(50),
+    }
+}
+
+pub(crate) fn cursor() -> Query {
+    Query::Cursor {
+        account: 21,
+        page: 7,
+    }
+}
+
 pub(crate) fn notes() -> Query {
     Query::Notes {
         page: 7,

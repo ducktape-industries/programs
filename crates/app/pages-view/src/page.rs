@@ -57,6 +57,7 @@ impl Pages {
         }
         self.read_tree(cx);
         self.read_threads(cx);
+        self.read_cursor(cx);
         cx.notify();
     }
 
@@ -166,6 +167,7 @@ impl Pages {
         self.doc = Some(doc);
         self.saving = Saving::Saved;
         self.read_threads(cx);
+        self.read_cursor(cx);
         if self.side == crate::Side::History {
             self.read_history(cx);
         }
@@ -359,6 +361,7 @@ impl Pages {
     pub(crate) fn pages_moved(&mut self, cx: &mut Context<Self>) {
         if self.doc.is_some() {
             self.read_threads(cx);
+            self.read_cursor(cx);
             let follows_history =
                 (self.side == crate::Side::History) | self.history.since.is_some();
             if follows_history {

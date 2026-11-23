@@ -1,6 +1,6 @@
 //! Everything pages keeps, each table keyed by page first: pages, their blocks and order, the live
-//! log and feed, the pages of a place, each page's runs and versions over shared block shapes, read
-//! cursors, comment threads and removed pages.
+//! log and feed, the pages of a place, each page's runs and versions over shared block shapes, each
+//! block's runs and authors, read cursors, comment threads and removed pages.
 use store::{Map, Set};
 
 use crate::{
@@ -38,6 +38,15 @@ pub struct OpenRun {
     pub to_seq: u64,
 }
 
+/// An author's last edit to a block: the page seq it landed at and the run it was in.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
+pub struct Authored {
+    pub to_seq: u64,
+    pub run: u64,
+}
+
 /// Who removed a page, and the height it was removed at.
 #[derive(
     Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
@@ -67,6 +76,8 @@ pub const THREADS: Map<(PageId, u64), Thread> = Map::new("thread/");
 pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
 pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("note/");
 pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
+pub const BLOCK_RUNS: Map<(PageId, BlockId, u64), u64> = Map::new("blockrun/");
+pub const AUTHORS: Map<(PageId, BlockId, AccountNumber), Authored> = Map::new("author/");
 
 pub const TABLES: &[::program::schema::Table] = &[
     PAGES.table(),
@@ -87,4 +98,6 @@ pub const TABLES: &[::program::schema::Table] = &[
     ON_BLOCK.table(),
     NOTES.table(),
     REMOVED.table(),
+    BLOCK_RUNS.table(),
+    AUTHORS.table(),
 ];

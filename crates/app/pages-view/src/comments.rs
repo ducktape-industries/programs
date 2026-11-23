@@ -254,10 +254,6 @@ impl Pages {
         }
     }
 
-    pub(crate) fn writer_of(&self, block: BlockId) -> Option<u64> {
-        self.doc.as_ref()?.sync.writers.get(&block).copied()
-    }
-
     pub(crate) fn start_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(block) = self.focus else { return };
         self.open_comments(block, window, cx);

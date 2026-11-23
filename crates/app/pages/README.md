@@ -30,6 +30,10 @@ Every table is keyed by page first, so one page's rows are one prefix (`seen/` b
   read.
 - `open/`, `openblock/` — each author's open run on a page, and which author's open run holds a
   block.
+- `blockrun/` — each block's runs, the one opened last first, each with the seq of that run's
+  last edit to the block.
+- `author/` — each standing block's authors by account, each with the seq of its last edit to
+  the block and the run that edit was in; a block's rows go when it is removed.
 - `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
   shapes' hashes.
 - `seen/` — each account's read cursor on a page: the page seq it has read through.
@@ -71,6 +75,18 @@ typing in different blocks keep one run each; taking turns in one block splits t
 nobody closes stays open, and `Freeze` closes every open run on its page. Old apps, new apps and
 agents leave the same history, since the rule is the program's and `Edit` is unchanged.
 
+Each block keeps its own history beside its page's: every `Edit` writes, for each block it
+touches, the run's row in `blockrun/` and the author's row in `author/`, both with the edit's
+seq. A run that opens writes them for each of its blocks; an edit that extends a run writes them
+only for the blocks it touches, so a block's seq is its own last edit, not the run's. A removed
+block and every block under it lose their `author/` rows in the same edit and keep their
+`blockrun/` rows. A block's runs read newest first are also its latest change first: a run on a
+block opens only once every other run holding it has closed, so a reader of what changed past a
+seq stops at the first run at or below it. Who wrote a
+block and when it last changed are one keyed read, never a walk over the page's runs.
+`IndexHistory` writes the same rows for runs kept before this, from each run's blocks and the seq
+of its latest edit.
+
 A version (`Freeze`) keeps every block's shape hash under the next number: one op, so concurrent
 freezes become consecutive versions.
 
@@ -105,6 +121,11 @@ this one.
   `Comment`, `Reply` and `Resolve` on them are refused, as is a page made under one. There is no
   restore, and nothing is erased: blocks, threads and history still read, and the chain keeps
   every write.
+- `IndexHistory { list }` — anyone. Walks every page's runs (`latest/` from its last key, so a
+  page's runs oldest first), `list.limit` a call, and writes each run's `blockrun/` row for each of
+  its blocks with the seq of the run's latest edit and its author's `author/` row unless that one
+  is later; a block's row an edit wrote is left as it is. Answers the cursor for `list.after`,
+  null once the walk is done.
 
 Each `Style::Mention("<@N>")` in a note's or a version's marks is told to attribution as one
 `Attribute` with reason `mention` (object `note` `<page>.<thread>.<n>`, or `version`
@@ -136,5 +157,10 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   given), `Notes { page, thread, list }`.
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
   author: who is editing which block now, as History's runs say).
+- `BlockRuns { page, block, list }` (the runs that edited one block, the one opened last first,
+  each with only that block's shape before and after and the seq of its last edit to it),
+  `Authors { page, list }` (each block's authors in block order, each with the seq of its last
+  edit to the block and its run), `Cursor { account, page }` (the seq the account has read the
+  page through, 0 when never).
 
 Cursors are on chain, so who has read which page through which seq is public.

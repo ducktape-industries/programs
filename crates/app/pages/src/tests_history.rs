@@ -2,7 +2,7 @@
 //! each edit lands, versions keep every block, cursors read back what changed, comments tell mentions.
 use ::program::{Env, Error, MockHost, Program, QueryCtx};
 
-use crate::state::{BLOCKS, SHAPES};
+use crate::state::{AUTHORS, BLOCK_RUNS, BLOCKS, SHAPES};
 use crate::*;
 
 const ADA: u64 = 1;
@@ -821,4 +821,238 @@ fn the_blocks_being_edited_name_whose_open_run_holds_each() {
     };
     run(&host, ADA, 4, freeze).unwrap();
     assert_eq!(editing(&host), Vec::new());
+}
+
+fn block_runs(host: &MockHost, page: PageId, block: BlockId) -> Vec<BlockRun> {
+    let list = PageRequest::first(100);
+    let Reply::BlockRuns(answered) = ask(host, Query::BlockRuns { page, block, list }) else {
+        panic!()
+    };
+    answered.items
+}
+
+fn authors(host: &MockHost, page: PageId) -> Vec<(BlockId, u64, u64, u64)> {
+    let list = PageRequest::first(100);
+    let Reply::Authors(answered) = ask(host, Query::Authors { page, list }) else {
+        panic!()
+    };
+    (answered.items.into_iter())
+        .map(|author| (author.block, author.by, author.to_seq, author.run))
+        .collect()
+}
+
+fn runs_of_block(host: &MockHost, block: BlockId) -> Vec<(u64, u64, u64, u64, RunState)> {
+    (block_runs(host, PAGE, block).into_iter())
+        .map(|run| (run.run, run.by, run.from_seq, run.to_seq, run.state))
+        .collect()
+}
+
+fn two_authors_on_two_pages(host: &MockHost) {
+    shared_page(host);
+    let more = Op::CreatePage {
+        page: PAGE + 1,
+        place: Place::Shared,
+        parent: None,
+        title: "More".into(),
+    };
+    run(host, BO, 1, more).unwrap();
+    edit(host, ADA, 2, vec![paragraph(11, "a"), paragraph(12, "b")]).unwrap();
+    edit(host, ADA, 3, vec![typing(host, 12, "x")]).unwrap();
+    edit(host, BO, 4, vec![typing(host, 11, "y")]).unwrap();
+    let on_more = Op::Edit {
+        page: PAGE + 1,
+        tag: 0,
+        edits: vec![paragraph(21, "c")],
+    };
+    run(host, BO, 5, on_more).unwrap();
+}
+
+fn index_history(host: &MockHost, after: Option<Vec<u8>>, limit: u64) -> Option<Vec<u8>> {
+    let op = Op::IndexHistory {
+        list: PageRequest::resume(after, limit),
+    };
+    Pages::execute(&host.exec(env(BO, 60)), op).unwrap();
+    abi::decode(&host.take_output()).unwrap()
+}
+
+fn index_every_run(host: &MockHost, limit: u64) -> usize {
+    let mut calls = 1;
+    let mut after = index_history(host, None, limit);
+    while after.is_some() {
+        after = index_history(host, after, limit);
+        calls += 1;
+    }
+    calls
+}
+
+fn forget_block_history(host: &MockHost) {
+    let ctx = host.exec(env(ADA, 50));
+    for (key, _) in BLOCK_RUNS.all(&ctx).unwrap() {
+        BLOCK_RUNS.remove(&ctx, &key);
+    }
+    for (key, _) in AUTHORS.all(&ctx).unwrap() {
+        AUTHORS.remove(&ctx, &key);
+    }
+}
+
+#[test]
+fn each_block_names_its_runs_and_who_edited_it_with_the_seq_of_their_last_edit() {
+    let host = MockHost::default();
+    two_authors_on_two_pages(&host);
+    assert_eq!(
+        authors(&host, PAGE),
+        vec![(11, ADA, 1, 1), (11, BO, 3, 2), (12, ADA, 2, 1)]
+    );
+    assert_eq!(authors(&host, PAGE + 1), vec![(21, BO, 1, 1)]);
+    assert_eq!(
+        runs_of_block(&host, 11),
+        vec![
+            (2, BO, 3, 3, RunState::Open),
+            (1, ADA, 1, 1, RunState::Closed)
+        ]
+    );
+    assert_eq!(
+        runs_of_block(&host, 12),
+        vec![(1, ADA, 1, 2, RunState::Closed)]
+    );
+    let on_11 = block_runs(&host, PAGE, 11);
+    assert_eq!(on_11[0].after, After::Open);
+    assert_eq!(before_text(&host, &on_11[0].before).as_deref(), Some("a"));
+    assert_eq!(on_11[1].before, Before::New);
+    assert_eq!(after_text(&host, &on_11[1].after).as_deref(), Some("a"));
+    let on_12 = block_runs(&host, PAGE, 12);
+    assert_eq!(after_text(&host, &on_12[0].after).as_deref(), Some("xb"));
+}
+
+#[test]
+fn a_block_s_runs_and_authors_page_with_a_limit_and_a_cursor() {
+    let host = MockHost::default();
+    two_authors_on_two_pages(&host);
+    let first = PageRequest::first(1);
+    let Reply::BlockRuns(page_one) = ask(
+        &host,
+        Query::BlockRuns {
+            page: PAGE,
+            block: 11,
+            list: first.clone(),
+        },
+    ) else {
+        panic!()
+    };
+    assert_eq!(
+        page_one.items.iter().map(|run| run.run).collect::<Vec<_>>(),
+        [2]
+    );
+    let Reply::BlockRuns(page_two) = ask(
+        &host,
+        Query::BlockRuns {
+            page: PAGE,
+            block: 11,
+            list: PageRequest::resume(page_one.next, 1),
+        },
+    ) else {
+        panic!()
+    };
+    assert_eq!(
+        page_two.items.iter().map(|run| run.run).collect::<Vec<_>>(),
+        [1]
+    );
+    assert!(page_two.next.is_none());
+    let Reply::Authors(authors_one) = ask(
+        &host,
+        Query::Authors {
+            page: PAGE,
+            list: first,
+        },
+    ) else {
+        panic!()
+    };
+    assert_eq!(authors_one.items.len(), 1);
+    assert!(authors_one.next.is_some());
+}
+
+#[test]
+fn index_history_walks_every_pages_runs_a_call_at_a_time_from_what_the_runs_say() {
+    let host = MockHost::default();
+    two_authors_on_two_pages(&host);
+    forget_block_history(&host);
+    assert!(authors(&host, PAGE).is_empty());
+    assert_eq!(index_every_run(&host, 1), 3);
+    assert_eq!(
+        authors(&host, PAGE),
+        vec![(11, ADA, 2, 1), (11, BO, 3, 2), (12, ADA, 2, 1)]
+    );
+    assert_eq!(authors(&host, PAGE + 1), vec![(21, BO, 1, 1)]);
+    assert_eq!(
+        runs_of_block(&host, 11),
+        vec![
+            (2, BO, 3, 3, RunState::Open),
+            (1, ADA, 1, 2, RunState::Closed)
+        ]
+    );
+    assert_eq!(index_every_run(&host, 20), 1);
+    assert_eq!(
+        authors(&host, PAGE),
+        vec![(11, ADA, 2, 1), (11, BO, 3, 2), (12, ADA, 2, 1)]
+    );
+}
+
+#[test]
+fn index_history_leaves_what_edits_noted_as_they_wrote_it() {
+    let host = MockHost::default();
+    two_authors_on_two_pages(&host);
+    let noted = (authors(&host, PAGE), runs_of_block(&host, 11));
+    assert_eq!(index_every_run(&host, 2), 2);
+    assert_eq!((authors(&host, PAGE), runs_of_block(&host, 11)), noted);
+}
+
+#[test]
+fn a_cursor_answers_the_seq_an_account_read_through() {
+    let host = MockHost::default();
+    two_authors_on_two_pages(&host);
+    let cursor = |host: &MockHost| {
+        let Reply::Cursor(seq) = ask(
+            host,
+            Query::Cursor {
+                account: BO,
+                page: PAGE,
+            },
+        ) else {
+            panic!()
+        };
+        seq
+    };
+    assert_eq!(cursor(&host), 0);
+    run(&host, BO, 6, Op::Seen { page: PAGE, seq: 2 }).unwrap();
+    assert_eq!(cursor(&host), 2);
+}
+
+#[test]
+fn a_blocks_runs_come_with_its_latest_change_first_so_a_reader_stops_at_its_cursor() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "a")]).unwrap();
+    for (height, who) in [(3, BO), (4, ADA), (5, BO), (6, ADA)] {
+        edit(&host, who, height, vec![typing(&host, 11, "x")]).unwrap();
+    }
+    let seqs: Vec<u64> = (block_runs(&host, PAGE, 11).iter())
+        .map(|run| run.to_seq)
+        .collect();
+    assert_eq!(seqs, [5, 4, 3, 2, 1]);
+}
+
+#[test]
+fn removing_a_block_forgets_who_wrote_it_and_under_it_and_keeps_their_runs() {
+    let host = MockHost::default();
+    two_authors_on_two_pages(&host);
+    edit(&host, ADA, 6, vec![child(13, 12, "c")]).unwrap();
+    edit(&host, BO, 7, vec![BlockEdit::Remove { block: 12 }]).unwrap();
+    let left = vec![(11, ADA, 1, 1), (11, BO, 3, 2)];
+    assert_eq!(authors(&host, PAGE), left);
+    assert!(!runs_of_block(&host, 12).is_empty());
+    assert!(!runs_of_block(&host, 13).is_empty());
+    forget_block_history(&host);
+    index_every_run(&host, 20);
+    assert_eq!(authors(&host, PAGE), vec![(11, ADA, 2, 1), (11, BO, 3, 2)]);
+    assert!(!runs_of_block(&host, 13).is_empty());
 }

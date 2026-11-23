@@ -72,10 +72,20 @@ pub(crate) async fn open(host: Host, page: PageId) -> Result<Option<(pages::Page
             },
         })
         .await?;
-    let seq = row.seq;
-    let writers = blocks.iter().map(|block| (block.id, block.by)).collect();
-    let mut sync = Sync::of(page, seq, Tree::of(blocks));
-    sync.writers = writers;
+    let authors = host
+        .query_all(|after| pages::ask::Authors {
+            page,
+            list: pages::PageRequest {
+                after,
+                ..pages::PageRequest::every()
+            },
+        })
+        .await?;
+    let mut sync = Sync::of(page, row.seq, Tree::of(blocks));
+    for author in authors {
+        let by = sync.authors.entry(author.block).or_default();
+        by.insert(author.by, author.to_seq);
+    }
     Ok(Some((row, sync)))
 }
 

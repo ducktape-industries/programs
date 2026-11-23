@@ -292,6 +292,29 @@ pub struct Run {
     pub blocks: Vec<(BlockId, Before, After)>,
 }
 
+/// One run's part in one block: its author, the seq it opened at, the seq of its last edit to the
+/// block, whether it is open, and the block before and after it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct BlockRun {
+    pub run: u64,
+    pub by: AccountNumber,
+    pub from_seq: u64,
+    pub to_seq: u64,
+    pub height: u64,
+    pub state: RunState,
+    pub before: Before,
+    pub after: After,
+}
+
+/// An account that edited a block: the seq of its last edit to the block and the run it was in.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Author {
+    pub block: BlockId,
+    pub by: AccountNumber,
+    pub to_seq: u64,
+    pub run: u64,
+}
+
 /// A block someone is editing now: the author whose open run of edits holds it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Editor {
@@ -410,6 +433,8 @@ pub enum Op {
     },
     #[tool_op(description = "Remove a page with every page under it: it leaves placed and behind, page answers null for it, and edits, comments, replies, resolves and freezes on it are refused. Nothing is erased: what was written stays readable in the chain's history, and its blocks and threads still read. A shared page only its maker may remove; a home page only its account.", example = crate::examples::remove_page)]
     RemovePage { page: PageId },
+    #[tool_op(description = "Index the runs kept before each block kept its own history: a walk over every page's runs, list.limit runs a call (20 when null), each run's blocks noted in block_runs and its author in authors, a block an edit has noted since left as that edit wrote it. Answers the cursor to pass as list.after for the next call, null once every run is indexed. Anyone: it writes only what the runs already say.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
+    IndexHistory { list: PageRequest },
 }
 
 #[derive(
@@ -510,6 +535,25 @@ pub enum Query {
     #[reads(state::OPEN_BLOCK)]
     #[tool_query(description = "A page of the blocks of a page someone is editing now, in block order: each with the author whose open run of edits holds it, until another author edits the block, the author moves to other blocks, or the page is frozen.", example = crate::examples::editing)]
     Editing { page: PageId, list: PageRequest },
+    #[ask(Reply::BlockRuns(PageResponse<crate::BlockRun>))]
+    #[reads(state::BLOCK_RUNS, state::RUNS)]
+    #[tool_query(description = "A page of the runs that edited one block, the one opened last first: each with its author, the seq it opened at, the seq of its last edit to this block, whether it is open, and this block's shape hash before it (new: the run made it) and after it (open: still being edited, so read it from blocks; removed).", example = crate::examples::block_runs)]
+    BlockRuns {
+        page: PageId,
+        block: BlockId,
+        list: PageRequest,
+    },
+    #[ask(Reply::Authors(PageResponse<crate::Author>))]
+    #[reads(state::AUTHORS)]
+    #[tool_query(description = "A page of who edited each block of a page, in block order and by account within a block: each with the seq of that account's last edit to the block and the run it was in.", example = crate::examples::authors)]
+    Authors { page: PageId, list: PageRequest },
+    #[ask(Reply::Cursor(u64))]
+    #[reads(state::SEEN)]
+    #[tool_query(description = "An account's read cursor on a page: the page seq it has read through, 0 when it never read the page.", example = crate::examples::cursor)]
+    Cursor {
+        account: AccountNumber,
+        page: PageId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -527,6 +571,9 @@ pub enum Reply {
     Threads(PageResponse<Threaded>),
     Notes(PageResponse<Note>),
     Editing(PageResponse<Editor>),
+    BlockRuns(PageResponse<BlockRun>),
+    Authors(PageResponse<Author>),
+    Cursor(u64),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -564,6 +611,7 @@ pub fn describe(op: &Op) -> describe::Description {
             (title.to_owned(), vec![page_field(page)])
         }
         Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),
+        Op::IndexHistory { .. } => ("Index each block's history".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -582,7 +630,8 @@ fn op_variants_only_append() {
             "Comment",
             "Reply",
             "Resolve",
-            "RemovePage"
+            "RemovePage",
+            "IndexHistory"
         ]
     );
 }
@@ -592,8 +641,22 @@ fn query_variants_only_append() {
     assert_eq!(
         describe::variants::<Query>(),
         [
-            "Page", "Blocks", "Since", "Placed", "Runs", "Versions", "Frozen", "Shapes", "Unseen",
-            "Behind", "Threads", "Notes", "Editing"
+            "Page",
+            "Blocks",
+            "Since",
+            "Placed",
+            "Runs",
+            "Versions",
+            "Frozen",
+            "Shapes",
+            "Unseen",
+            "Behind",
+            "Threads",
+            "Notes",
+            "Editing",
+            "BlockRuns",
+            "Authors",
+            "Cursor"
         ]
     );
 }
@@ -603,8 +666,22 @@ fn reply_variants_only_append() {
     assert_eq!(
         describe::variants::<Reply>(),
         [
-            "Page", "Blocks", "Since", "Pages", "Runs", "Versions", "Frozen", "Shapes", "Unseen",
-            "Unread", "Threads", "Notes", "Editing"
+            "Page",
+            "Blocks",
+            "Since",
+            "Pages",
+            "Runs",
+            "Versions",
+            "Frozen",
+            "Shapes",
+            "Unseen",
+            "Unread",
+            "Threads",
+            "Notes",
+            "Editing",
+            "BlockRuns",
+            "Authors",
+            "Cursor"
         ]
     );
 }

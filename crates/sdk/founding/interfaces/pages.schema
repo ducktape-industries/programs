@@ -73,6 +73,52 @@
       }
     ],
     [
+      "Author",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "to_seq",
+                "u64"
+              ],
+              [
+                "run",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Authored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to_seq",
+                "u64"
+              ],
+              [
+                "run",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Before",
       {
         "enum": {
@@ -367,6 +413,49 @@
               [
                 "kind",
                 "Kind"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlockRun",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "run",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "from_seq",
+                "u64"
+              ],
+              [
+                "to_seq",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "state",
+                "RunState"
+              ],
+              [
+                "before",
+                "Before"
+              ],
+              [
+                "after",
+                "After"
               ]
             ]
           }
@@ -1080,6 +1169,11 @@
               7,
               "RemovePage",
               "Op__RemovePage"
+            ],
+            [
+              8,
+              "IndexHistory",
+              "Op__IndexHistory"
             ]
           ]
         }
@@ -1179,6 +1273,21 @@
               [
                 "marks",
                 "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexHistory",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
               ]
             ]
           }
@@ -1423,6 +1532,29 @@
       }
     ],
     [
+      "PageResponse<Author>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Author>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Block>",
       {
         "struct": {
@@ -1435,6 +1567,29 @@
               [
                 "items",
                 "Vec<Block>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<BlockRun>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<BlockRun>"
               ],
               [
                 "next",
@@ -1762,8 +1917,42 @@
               12,
               "Editing",
               "Query__Editing"
+            ],
+            [
+              13,
+              "BlockRuns",
+              "Query__BlockRuns"
+            ],
+            [
+              14,
+              "Authors",
+              "Query__Authors"
+            ],
+            [
+              15,
+              "Cursor",
+              "Query__Cursor"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Authors",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1791,6 +1980,29 @@
       }
     ],
     [
+      "Query__BlockRuns",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Blocks",
       {
         "struct": {
@@ -1803,6 +2015,25 @@
               [
                 "list",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "u64"
               ]
             ]
           }
@@ -2123,8 +2354,47 @@
               12,
               "Editing",
               "Reply__Editing"
+            ],
+            [
+              13,
+              "BlockRuns",
+              "Reply__BlockRuns"
+            ],
+            [
+              14,
+              "Authors",
+              "Reply__Authors"
+            ],
+            [
+              15,
+              "Cursor",
+              "Reply__Cursor"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Authors",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Author>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__BlockRuns",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<BlockRun>"
+            ]
+          }
         }
       }
     ],
@@ -2135,6 +2405,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Block>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Cursor",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -2305,6 +2587,10 @@
               [
                 "Reply",
                 "u64"
+              ],
+              [
+                "IndexHistory",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -2746,6 +3032,14 @@
               [
                 "removed/",
                 "Removed"
+              ],
+              [
+                "blockrun/",
+                "u64"
+              ],
+              [
+                "author/",
+                "Authored"
               ]
             ]
           }
@@ -2843,6 +3137,19 @@
       }
     ],
     [
+      "Vec<Author>",
+      {
+        "sequence": {
+          "elements": "Author",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Block>",
       {
         "sequence": {
@@ -2860,6 +3167,19 @@
       {
         "sequence": {
           "elements": "BlockEdit",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlockRun>",
+      {
+        "sequence": {
+          "elements": "BlockRun",
           "length_range": {
             "end": 4294967295,
             "start": 0

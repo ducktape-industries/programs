@@ -64,6 +64,16 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .child(head)
             .child(version_page(view, n, cx, k));
     }
+    if view.history.section.is_some() {
+        return div()
+            .id("pages-history")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(head)
+            .child(section_changes(view, cx, k));
+    }
     let versions = view.history.versions.ready().cloned().unwrap_or_default();
     let runs = view.history.runs.ready().cloned().unwrap_or_default();
     let next = versions.first().map_or(1, |version| version.n + 1);
@@ -105,6 +115,51 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                 })
                 .children(more),
         )
+}
+
+fn section_changes(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
+    let theme = k.theme;
+    let whole = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.whole_history(cx));
+    let runs = view.history.listed();
+    let none = view
+        .history
+        .changes
+        .ready()
+        .is_some_and(|runs| runs.is_empty());
+    let muted = |said: &'static str| {
+        div()
+            .text_color(theme.muted)
+            .text_size(design::text::SECONDARY)
+            .child(said)
+    };
+    div()
+        .id("pages-section-changes")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .p(space::MD)
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .child(muted(words::CHANGED_HERE).flex_1().min_w_0())
+                .child(
+                    design::button(
+                        "pages-section-all",
+                        words::ALL_HISTORY,
+                        &k.ladder,
+                        &theme,
+                        whole,
+                    )
+                    .small(),
+                ),
+        )
+        .children(runs.iter().map(|run| run_row(view, run, cx, k)))
+        .when(none, |list| list.child(muted(words::NOTHING_CHANGED_HERE)))
 }
 
 fn freeze(view: &Pages, next: u64, cx: Cx, k: &Kit) -> Div {

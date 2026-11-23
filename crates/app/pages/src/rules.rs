@@ -9,7 +9,7 @@ use ::program::{
 use store::{PageRequest, PageResponse};
 
 use crate::history;
-use crate::state::{BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED, REMOVED, Removed};
+use crate::state::{AUTHORS, BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED, REMOVED, Removed};
 use crate::text::{self, Misfit};
 use crate::{
     Block, BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed,
@@ -478,6 +478,10 @@ impl Editing<'_> {
             BLOCKS.remove(self.ctx, &(self.page, id));
             for ((_, _, rev), _) in LOG.scan(self.ctx, LOG.prefix_of(&(self.page, id)))? {
                 LOG.remove(self.ctx, &(self.page, id, rev));
+            }
+            let authors = AUTHORS.prefix_of(&(self.page, id));
+            for ((_, _, by), _) in AUTHORS.scan(self.ctx, authors)? {
+                AUTHORS.remove(self.ctx, &(self.page, id, by));
             }
         }
         Ok((Change::Removed { block }, row.rev))
