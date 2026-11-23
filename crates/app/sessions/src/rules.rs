@@ -67,6 +67,19 @@ fn running_code(ctx: &QueryCtx, program: &str) -> Result<Option<abi::BlobId>, Er
     }
 }
 
+fn standing(ctx: &QueryCtx, session: &Session, row: Row) -> Result<Row, Error> {
+    let program_runs = running_code(ctx, &session.program)?.is_some();
+    let ended = row.ended || !program_runs;
+    Ok(Row { ended, ..row })
+}
+
+pub fn session(ctx: &QueryCtx, session: &Session) -> Result<Option<Row>, Error> {
+    SESSIONS
+        .get(ctx, &key_of(session))?
+        .map(|row| standing(ctx, session, row))
+        .transpose()
+}
+
 pub fn declare(ctx: &ExecCtx, room: String, declared: Option<Declared>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     let key = (program, room);
@@ -135,8 +148,10 @@ fn leading_node(ctx: &ExecCtx) -> Result<Vec<u8>, Error> {
 pub fn claim(ctx: &ExecCtx, session: Session) -> Result<(), Error> {
     let node = leading_node(ctx)?;
     let mut row = row(ctx, &session)?;
-    if row.ended {
-        return Err(wrong_state("its program ended this session"));
+    if standing(ctx, &session, row.clone())?.ended {
+        return Err(wrong_state(
+            "this session ended: its program ended it or no longer runs",
+        ));
     }
     let height = ctx.env().height;
     let leads_already = row.leader.as_ref() == Some(&node);
@@ -514,8 +529,11 @@ pub fn sessions(
         range.start = start;
     }
     let rows = SESSIONS.scan(ctx, range.limit(u64::from(limit)))?;
-    Ok(rows
-        .into_iter()
-        .map(|((program, room), row)| (Session { program, room }, row))
-        .collect())
+    rows.into_iter()
+        .map(|((program, room), row)| {
+            let session = Session { program, room };
+            let row = standing(ctx, &session, row)?;
+            Ok((session, row))
+        })
+        .collect()
 }

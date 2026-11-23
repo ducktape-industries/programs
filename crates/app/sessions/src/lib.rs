@@ -94,9 +94,7 @@ impl Program for Sessions {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
-            Query::Session(session) => {
-                Reply::Session(rules::SESSIONS.get(ctx, &(session.program, session.room))?)
-            }
+            Query::Session(session) => Reply::Session(rules::session(ctx, &session)?),
             Query::Commits {
                 session,
                 after,

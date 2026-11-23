@@ -5,14 +5,15 @@ The sessions role. A member node runs a room's session off chain: the room progr
 ## Who may call each op
 
 - `Declare { room, declared }`: programs only. The calling program declares the session of one of its own rooms (`declared`: tick length in microseconds and commit period in blocks, each above zero), or ends it with `None`.
-- `Claim(session)`: a member node (a key the validators role's `Members` names) whose key forged no tick. It takes an open session, or one whose leader has not claimed or committed for two commit periods.
+- `Claim(session)`: a member node (a key the validators role's `Members` names) whose key forged no tick. It takes an open session, or one whose leader has not claimed or committed for two commit periods. A session that ended is refused: its program ended it, or its program no longer runs.
 - `Commit(log)`: the node leading the session. The log starts at the session's tip (tick, root of its snapshot, presence), its ticks rise within `from..=to`, and its code is the code the room's program runs now. A session with voided commits takes each of them again first, with the same ticks and the same inputs. The program keeps the log as a blob (kind `session-log`) and derives the commit's `inputs_root`, `roots_root` and `end_root` from it. Returns the commit's number.
 - `Release(session)`: the node leading the session.
 - `Settle { session, commit, position, state }`: anyone. `state` must have the root the log names before that tick. The kernel replays the tick (`HostOp::Replay`). If it reaches the root the node signed, the settle is refused. Otherwise the commit is marked forged, every standing commit after it is voided, the tip rolls back to the forged commit's start, its node key is barred from leading, and the session waits for a member to commit the voided ranges again.
 
 ## Queries
 
-- `Session(session)`: the session's row, or none.
+- `Session(session)`: the session's row, or none. While the session's program does not run, the row reads as ended. The kept row is left as it was, so the session goes on once its program runs again.
+- `Sessions { after, limit }`: up to `limit` sessions with their rows, read as `Session` reads them, from the one after `after`.
 - `Commits { session, after, limit }`: up to `limit` commits, from the one after `after`.
 
 ## Rows

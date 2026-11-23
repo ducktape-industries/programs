@@ -47,26 +47,26 @@ fn host() -> MockHost {
             })
             .collect(),
     );
-    let running = programs::Reply::Program {
-        height: 1,
-        entry: Some(programs_contract::Entry {
-            program: "town".into(),
-            code: CODE,
-            params: Vec::new(),
-        }),
-    };
-    let mut mock = host.borrow_mut();
-    mock.siblings.insert(
+    host.borrow_mut().siblings.insert(
         MockHost::role(abi::role::VALIDATORS),
         Box::new(move |_, _| Ok(abi::encode(&members))),
     );
-    mock.siblings.insert(
-        MockHost::role(abi::role::PROGRAMS),
-        Box::new(move |_, _| Ok(abi::encode(&running))),
-    );
-    drop(mock);
+    town_runs(&host, true);
     held_by(&host, Some(5));
     host
+}
+
+fn town_runs(host: &MockHost, runs: bool) {
+    let entry = runs.then(|| programs_contract::Entry {
+        program: "town".into(),
+        code: CODE,
+        params: Vec::new(),
+    });
+    let answer = programs::Reply::Program { height: 1, entry };
+    host.borrow_mut().siblings.insert(
+        MockHost::role(abi::role::PROGRAMS),
+        Box::new(move |_, _| Ok(abi::encode(&answer))),
+    );
 }
 
 fn at(height: u64) -> Env {
@@ -492,4 +492,46 @@ fn a_node_claims_commits_reads_and_releases_as_carrier_entries() {
     );
     act(9, sessions::Act::Release(session())).expect("the leader releases through the carrier");
     assert_eq!(row(&host).leader, None);
+}
+
+
+#[test]
+fn a_session_whose_program_no_longer_runs_reads_ended_and_no_one_claims_it() {
+    use ::program::Program;
+    use abi::carrier::{self, sessions};
+    let host = host();
+    declared(&host);
+    claimed(&host, NODE, 5).expect("a member claims");
+    town_runs(&host, false);
+    let queried = crate::Sessions::query(&host.query(at(6)), sessions_contract::Query::Session(session()))
+        .expect("the role answers its session");
+    let sessions_contract::Reply::Session(Some(queried)) = queried else {
+        panic!("the session is kept");
+    };
+    assert!(queried.ended);
+    let listed = sessions::Read::Sessions {
+        after: None,
+        limit: 8,
+    };
+    let read = crate::Sessions::read(&host.query(at(6)), carrier::Read::Sessions(listed))
+        .expect("the role lists its sessions");
+    let carrier::Answer::Sessions(sessions::Answer::Sessions(rows)) = read else {
+        panic!("the role answers sessions");
+    };
+    assert!(rows.iter().all(|(_, row)| row.ended));
+    run(&host, at(6).signed(NODE, None), Op::Release(session()))
+        .expect("its leader still releases it");
+    claimed(&host, OTHER, 7).expect_err("no one leads a session whose program no longer runs");
+    let kept = row(&host);
+    assert_eq!((kept.ended, kept.leader), (false, None));
+}
+
+#[test]
+fn a_session_goes_on_once_its_program_runs_again() {
+    let host = host();
+    declared(&host);
+    town_runs(&host, false);
+    claimed(&host, NODE, 5).expect_err("its program does not run");
+    town_runs(&host, true);
+    claimed(&host, NODE, 6).expect("a member claims it once its program runs again");
 }
