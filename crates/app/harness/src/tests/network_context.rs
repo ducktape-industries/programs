@@ -54,3 +54,55 @@ fn a_conversation_is_told_the_network_context_whole_then_only_what_changed() {
     );
     assert_eq!(told(chain, thread, "A test network."), 1, "told whole once");
 }
+
+#[test]
+fn a_suspended_agent_leaves_the_agents_section_and_comes_back_when_resumed() {
+    let world = world();
+    let chain = &world.chain;
+    let manifest = "[[section]]\nname = \"Agents\"\nfolder = \"agents\"\n";
+    commit(chain, ADA, &format!("{ROOT}/context.toml"), manifest);
+    let create = identity::Op::CreateAgent {
+        name: "Twin".into(),
+    };
+    let twin = number(identity_op(chain, ADA, create).unwrap());
+    let scout = world.agent;
+    commit(chain, ADA, &format!("{ROOT}/agents/{scout}.md"), "scouts.");
+    commit(chain, ADA, &format!("{ROOT}/agents/{twin}.md"), "twins.");
+    let vote = Origin::Program(::program::MockHost::role(abi::role::VALIDATORS));
+    let set = Op::SetContext { root: ROOT.into() };
+    chain.submit(vote, harness(), &set).unwrap();
+    let suspend = || identity::Op::Suspend { account: twin };
+    identity_op(chain, ADA, suspend()).unwrap();
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    let entry = format!("Twin (account {twin}): twins.");
+    assert_eq!(
+        told(
+            chain,
+            thread,
+            &format!("- Scout (account {scout}): scouts.")
+        ),
+        1
+    );
+    assert_eq!(
+        told(chain, thread, &entry),
+        0,
+        "a suspended agent is left out"
+    );
+    let done = json!([{ "type": "text", "text": "Hi." }]);
+    chain.at(3, 0);
+    model_says(chain, done.clone(), "end_turn");
+    let resume = identity::Op::Resume { account: twin };
+    identity_op(chain, ADA, resume).unwrap();
+    chain.at(4, 0);
+    world.mention("m2", "again");
+    assert_eq!(told(chain, thread, &format!("- Agents: {entry}")), 1);
+    chain.at(5, 0);
+    model_says(chain, done, "end_turn");
+    identity_op(chain, ADA, suspend()).unwrap();
+    chain.at(6, 0);
+    world.mention("m3", "once more");
+    assert_eq!(
+        told(chain, thread, &format!("- removed from Agents: {entry}")),
+        1
+    );
+}

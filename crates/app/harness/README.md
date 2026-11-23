@@ -653,9 +653,10 @@ file change, or once the conversation is summarized; a message the agent's choic
 the room drops brings none. The network's context (`SetContext { root }`: the validators' vote, or
 an account holding harness's name in programs, `programs::Query::Owner`) is the files folder whose
 `context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
-entry per agent, `<account>.md`). Each new turn reads the folder's tree: a conversation not
-told yet (new, or summarized since) gets every section as one input, one told at another tree
-gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
+entry per agent, `<account>.md`; an agent whose identity standing isn't active, suspended or
+retired, is left out until it is resumed). Each new turn reads the folder's tree and each entry's
+standing: a conversation not told yet (new, or summarized since) gets every section as one input,
+one told something else since gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
 leaves the last context read, and an agent with no entry of its own is asked to write one.
 Where files' params name a root harness owns (`Root { name, depth, owner: Program(harness) }`),
 every prompt is kept beneath it: agents' configurations and opening files, and the network's

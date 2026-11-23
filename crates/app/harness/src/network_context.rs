@@ -63,12 +63,13 @@ pub(crate) fn moved(ctx: &ExecCtx, root: String) {
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    let Some(now) = context_now(ctx)? else {
+    let Some(read) = context_now(ctx)? else {
         return Ok(());
     };
+    let now = read::active_agents_only(ctx, read)?;
     let told = CONTEXT_TOLD.get(ctx, &thread.id)?;
     let refresh = crate::prompts::context_refresh(ctx, thread.id)?;
-    let unchanged = told.as_ref().is_some_and(|told| told.tree == now.tree);
+    let unchanged = told.as_ref() == Some(&now);
     let nothing_to_tell = unchanged && refresh.is_none();
     if nothing_to_tell {
         return Ok(());

@@ -1,6 +1,6 @@
 //! Reading a network context's folder: its tree, its context.toml's sections and their texts.
 use ::program::{BlobId, Error, QueryCtx, code, unexpected_reply};
-use identity_contract::AccountNumber;
+use identity_contract::{AccountNumber, Kind, Profile, Standing};
 
 use super::{ContextPiece as Piece, ContextTold as Told};
 
@@ -74,6 +74,31 @@ pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, 
         }
     }
     Ok(told)
+}
+
+pub(super) fn active_agents_only(ctx: &QueryCtx, mut told: Told) -> Result<Told, Error> {
+    let mut kept = Vec::with_capacity(told.pieces.len());
+    for piece in told.pieces {
+        if !an_agent_not_active(ctx, &piece.key)? {
+            kept.push(piece);
+        }
+    }
+    told.pieces = kept;
+    Ok(told)
+}
+
+fn an_agent_not_active(ctx: &QueryCtx, key: &str) -> Result<bool, Error> {
+    let Ok(number) = key.parse::<AccountNumber>() else {
+        return Ok(false);
+    };
+    let standing = match crate::agents::profile(ctx, number)? {
+        Some(Profile {
+            kind: Kind::Program { standing, .. },
+            ..
+        }) => standing,
+        _ => return Ok(false),
+    };
+    Ok(standing != Standing::Active)
 }
 
 fn problem(path: &str, why: &str) -> Piece {
