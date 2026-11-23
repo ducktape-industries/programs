@@ -389,6 +389,26 @@ fn a_lone_ask_sends_what_its_field_holds_from_its_one_row() {
 }
 
 #[test]
+fn an_answer_takes_a_line_break_and_sends_it_as_its_own_line() {
+    let (mut cx, _view) = waiting_on(vec![ask_place()]);
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    let many_lines = matches!(
+        cx.find("desk-general-3-answer"),
+        Some(view::wire::Node::Field {
+            multiline: true,
+            ..
+        })
+    );
+    assert!(many_lines, "the answer is a many-line field");
+    cx.simulate_input("desk-general-3-answer", "Whatever fits\nin 64 MB");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-send");
+    cx.run_until_parked();
+    assert_eq!(posted_lines(&cx), [["Whatever fits", "in 64 MB"]]);
+}
+
+#[test]
 fn keeping_the_last_answer_sends_nothing_until_send_answers() {
     let mut place = ask_place();
     place.asks.push(second_ask(8));

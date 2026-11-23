@@ -639,7 +639,7 @@ pub(crate) fn answer_bar(
         true => words::ANSWER_OR_ASK,
         false => words::ANSWER_FIELD,
     };
-    let field = Input::new(format!("{key}-answer"), &desk.draft, words::ANSWER_FIELD)
+    let field = Textarea::new(format!("{key}-answer"), &desk.draft, words::ANSWER_FIELD)
         .placeholder(placeholder);
     let ask_back = button(
         format!("{key}-ask-back"),
