@@ -1039,9 +1039,6 @@ fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
         THREADS.put(ctx, &id, &thread);
     }
     let changing = crate::model_change::active(ctx, id)?;
-    if crate::model_change::blocked(ctx, id)? {
-        return Ok(None);
-    }
     let idle = !thread.closed && thread.asking == Asking::Idle;
     let compacting_idle = crate::idle_compaction::due(ctx, id);
     let ready = idle && (changing || compacting_idle) || may_ask(&thread);
@@ -1074,9 +1071,6 @@ fn plan(
 ) -> Result<Option<Step>, Error> {
     let (configured, pin, compaction_instruction, tool_continuation, compact_source) =
         crate::model_change::configured(ctx, thread, agent)?;
-    if crate::model_change::blocked(ctx, thread.id)? {
-        return Ok(None);
-    }
     let awaiting_tools = tool_continuation == crate::config::ToolContinuation::Sync
         && thread.open_calls > 0
         && crate::calls::waited_open(ctx, thread.id)?;

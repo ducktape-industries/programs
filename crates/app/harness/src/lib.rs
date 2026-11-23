@@ -192,10 +192,10 @@ mod op {
         Renew { thread: u64 },
         #[tool_op(description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
         RetirePromises { after: Option<u64>, limit: u64 },
-        #[tool_op(description = "Explicitly pick up an exhausted conversation or failed model change with a fresh initial attempt and three automatic retries, preserving its context. Anyone may, as with Resume; closed conversations or inactive agents cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
+        #[tool_op(description = "Explicitly pick up an exhausted conversation with a fresh initial attempt and three automatic retries, preserving its context. Anyone may, as with Resume; closed conversations or inactive agents cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
         Retry { thread: u64 },
         #[tool_op(
-            description = "Request an in-place model change. Anyone may. The expected kept settings prevent stale replacement; the destination is applied only after its answered turn. Existing tools, history and waits remain in this conversation."
+            description = "Request an in-place model change. Anyone may. The expected kept settings prevent stale replacement, and a destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. Existing tools, history and waits remain in this conversation."
         )]
         ChangeModel {
             thread: u64,

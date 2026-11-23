@@ -507,6 +507,15 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     };
     let moved = failure.moves && (settled || passed.is_some());
     let until = until.filter(|_| !moved);
+    if spent && crate::model_change::active(ctx, id)? {
+        let text = format!(
+            "{}; the destination's {AUTOMATIC_RETRIES} automatic retries are spent",
+            failure.text
+        );
+        give_up(ctx, &mut row, text)?;
+        THREADS.put(ctx, &id, &row);
+        return Ok(());
+    }
     let gap = match until {
         _ if spent => DEFAULT_WAIT,
         Some(_) => 1,
@@ -558,7 +567,6 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     let first_spent = attempt == AUTOMATIC_RETRIES + 1;
     if first_spent {
         append(ctx, &mut row, Body::Notice { text: text.clone() })?;
-        crate::model_change::failed(ctx, id, text.clone())?;
         crate::failures::failed(ctx, &row, text)?;
     } else if spent {
         crate::usage::model_retried(ctx, &row, &text)?;
@@ -976,14 +984,11 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
         ));
     }
     let exhausted = past_allowance(&ctx, id)?;
-    let failed_change = crate::model_change::blocked(&ctx, id)?;
-    let retryable = exhausted || failed_change;
-    if !retryable {
+    if !exhausted {
         return Err(wrong_state(
-            "Retry picks up an exhausted conversation or failed model change; use Resume for an outstanding attempt",
+            "Retry picks up an exhausted conversation; use Resume for an outstanding attempt, or ChangeModel again to retry a failed model change",
         ));
     }
-    crate::model_change::retry(&ctx, id)?;
     MODEL_FAILURES.remove(&ctx, &id);
     RETRIES.remove(&ctx, &id);
     resume(ctx, id).await

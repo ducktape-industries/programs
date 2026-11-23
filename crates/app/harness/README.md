@@ -177,7 +177,7 @@ page }` what each of an agent's conversations keeps with its model's window.
 `Op::ChangeModel { thread, expected, destination, compact }` requests a model change on
 that same conversation. Anyone may call it. `expected` must match its kept settings;
 `destination` names the provider/model and output/thinking/compaction settings, with
-no service pin. An active model request finishes under its original identity first.
+no service pin; a provider harness has no route for is refused. An active model request finishes under its original identity first.
 An unfinished provider-hosted continuation must be resolved before requesting a switch.
 If an active source request pauses after acceptance, its continuation finishes on the
 source model before preparation proceeds.
@@ -197,10 +197,11 @@ readable text through the lane-aware harness wire. A legacy Messages route is re
 
 The kept settings change only after the actual destination model answers. The applied
 status names that turn's frame; its model and Answerers identify the real answer, not
-just requested configuration. A failure keeps the old pin and recorded history, stops
-further model requests for that change, and exposes its reason. A new explicit request
-can retry preparation; the existing `Retry` operation can also retry a failed change
-with its requested destination, including an exhausted automatic allowance. Requesting a change releases the previous model's retry failure
+just requested configuration. A failure keeps the old pin and recorded history and exposes its reason, and the
+conversation goes on asking on its kept settings at once, with a fresh retry allowance;
+a destination found unready at its
+turn (its route removed, a legacy Messages route) fails there and that turn asks the
+kept model. A new explicit request tries the change again. Requesting a change releases the previous model's retry failure
 allowance without replaying tool calls. It does not change other conversations or
 agent defaults. Switching back is another model change, not rollback of external work.
 

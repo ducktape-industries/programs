@@ -488,13 +488,13 @@ fn native_pause_is_not_silently_abandoned() {
 }
 
 #[test]
-fn unsupported_route_fails_without_a_model_request_or_history_loss() {
+fn a_destination_without_a_route_is_refused_at_request() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "retain", Some(WINDOW));
     chain.at(3, 0);
     super::kept::done(chain);
-    chain
+    let refused = chain
         .submit(
             signed(BO),
             PROGRAM,
@@ -508,18 +508,24 @@ fn unsupported_route_fails_without_a_model_request_or_history_loss() {
                 compact: false,
             },
         )
-        .unwrap();
-    assert!(matches!(
-        status(chain, thread).state,
-        ModelChangeState::Failed { .. }
-    ));
+        .unwrap_err();
+    assert!(
+        format!("{refused:?}").contains("no route for provider unrouted"),
+        "{refused:?}"
+    );
+    let Reply::ModelChange(recorded) = chain
+        .query(PROGRAM, &Query::ModelChange { thread })
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(recorded.is_none());
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     assert!(called(chain).is_empty());
-    assert!(
-        frames(chain, thread)
-            .iter()
-            .any(|body| body.text().contains("retain"))
-    );
+    world.mention("m2", "still answered");
+    chain.at(4, 0);
+    let (request, _) = open_request(chain);
+    assert_eq!(provider_body(chain, &request)["model"], MODEL);
 }
 
 #[test]
@@ -558,7 +564,7 @@ fn summary_failure_keeps_the_old_model_and_original_input() {
 }
 
 #[test]
-fn retry_can_reprepare_a_failed_change_without_an_exhausted_allowance() {
+fn a_failed_change_goes_on_with_the_kept_settings() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "pending", Some(WINDOW));
@@ -573,15 +579,61 @@ fn retry_can_reprepare_a_failed_change_without_an_exhausted_allowance() {
         status(chain, thread).state,
         ModelChangeState::Failed { .. }
     ));
-    chain.at(6, 0);
-    chain
-        .submit(signed(BO), PROGRAM, &Op::Retry { thread })
-        .unwrap();
-    assert_eq!(status(chain, thread).state, ModelChangeState::Prepared);
-    assert_eq!(
-        provider_body(chain, &open_request(chain).0)["model"],
-        "claude-next"
+    assert!(
+        chain
+            .submit(signed(BO), PROGRAM, &Op::Retry { thread })
+            .is_err()
     );
+    world.mention("m2", "after the failed change");
+    chain.at(6, 0);
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request);
+    assert_eq!(sent["model"], MODEL);
+    assert!(sent.to_string().contains("after the failed change"));
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+}
+
+#[test]
+fn a_destination_route_removed_before_its_turn_fails_there_and_the_kept_model_answers() {
+    use super::accounts::{harness_wired, model_read_on, turn_open};
+    let world = world();
+    let chain = &world.chain;
+    harness_wired(&world);
+    let route = Op::SetRoute {
+        provider: model_wire::codex::PROVIDER.into(),
+        services: vec![RouteService {
+            service: SERVICE.into(),
+            wire: Wire::Harness,
+        }],
+    };
+    chain.submit(signed(ADA), PROGRAM, &route).unwrap();
+    let thread = world.opened("m1", "keep going", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    let destination = ModelKept {
+        provider: model_wire::codex::PROVIDER.into(),
+        model: "gpt-test".into(),
+        ..settings(MODEL)
+    };
+    let change = Op::ChangeModel {
+        thread,
+        expected: settings(MODEL),
+        destination,
+        compact: false,
+    };
+    chain.submit(signed(BO), PROGRAM, &change).unwrap();
+    let removed = Op::RemoveRoute {
+        provider: model_wire::codex::PROVIDER.into(),
+    };
+    chain.submit(signed(ADA), PROGRAM, &removed).unwrap();
+    chain.at(4, 0);
+    model_read_on(chain, SERVICE, "gpt-test", model_wire::codex::PROVIDER);
+    let ModelChangeState::Failed { reason } = status(chain, thread).state else {
+        panic!("the change fails at its turn")
+    };
+    assert!(reason.contains("has no route"), "{reason}");
+    let (request, _) = turn_open(chain, thread);
+    assert_eq!(body(chain, &request)["model"], MODEL);
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
 }
 
@@ -616,14 +668,14 @@ fn exhausted_destination_retries_fail_the_transition_and_keep_the_source_pin() {
         ModelChangeState::Failed { .. }
     ));
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
-    assert!(called(chain).is_empty());
+    world.mention("m2", "after the spent destination");
     chain.at(height + 1, 0);
-    chain
-        .submit(signed(BO), PROGRAM, &Op::Retry { thread })
-        .unwrap();
     let (request, _) = open_request(chain);
-    assert_eq!(provider_body(chain, &request)["model"], "claude-next");
-    assert_eq!(status(chain, thread).state, ModelChangeState::Prepared);
+    assert_eq!(provider_body(chain, &request)["model"], MODEL);
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Failed { .. }
+    ));
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
 }
 
@@ -688,7 +740,10 @@ fn a_destination_refused_for_good_gives_its_account_back() {
         status(chain, thread).state,
         ModelChangeState::Failed { .. }
     ));
-    assert!(called(chain).is_empty());
+    world.mention("m2", "after the refused destination");
+    chain.at(6, 0);
+    let (request, _) = open_request(chain);
+    assert_eq!(provider_body(chain, &request)["model"], MODEL);
 }
 
 #[test]

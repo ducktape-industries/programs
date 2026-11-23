@@ -50,6 +50,15 @@ pub(crate) fn request(
             "destination needs a model, provider and positive output/context settings; services are selected by the provider route",
         ));
     }
+    if crate::state::PROVIDER_ROUTES
+        .get(ctx, &destination.provider)?
+        .is_none()
+    {
+        return Err(wrong_state(format!(
+            "harness has no route for provider {}: a destination names a provider SetRoute routed",
+            destination.provider
+        )));
+    }
     if expected == destination {
         return Err(wrong_state("the conversation already keeps those settings"));
     }
@@ -108,19 +117,23 @@ pub(crate) fn configured(
         return Ok((source, pin, instruction, continuation, false));
     }
     let destination = crate::kept::laid(ctx, source.clone(), change.destination.clone())?;
+    let unready = match &destination {
+        Configured::Routed { route, .. } => route
+            .iter()
+            .any(|service| service.wire == crate::Wire::AnthropicMessages)
+            .then(|| "model changes require the lane-aware harness wire; the legacy Messages route cannot safely convert foreign history".to_owned()),
+        Configured::NoRoute { provider, .. } => Some(format!(
+            "the destination provider {provider} has no route in harness"
+        )),
+        _ => None,
+    };
+    if let Some(reason) = unready {
+        crate::turns::give_up(ctx, row, reason)?;
+        return Ok((source, pin, instruction, continuation, false));
+    }
     let Configured::Routed { window, .. } = &destination else {
         return Ok((destination, pin, instruction, continuation, false));
     };
-    let legacy = match &destination {
-        Configured::Routed { route, .. } => route
-            .iter()
-            .any(|service| service.wire == crate::Wire::AnthropicMessages),
-        _ => false,
-    };
-    if legacy {
-        failed(ctx, row.id, "model changes require the lane-aware harness wire; the legacy Messages route cannot safely convert foreign history".into())?;
-        return Ok((destination, pin, instruction, continuation, false));
-    }
     if *window == crate::Window::Unasked {
         return Ok((destination, pin, instruction, continuation, false));
     }
@@ -141,23 +154,6 @@ pub(crate) fn configured(
         crate::turns::unseal(ctx, row)?;
     }
     Ok((destination, pin, instruction, continuation, false))
-}
-
-pub(crate) fn blocked(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    Ok(
-        read(ctx, id)?
-            .is_some_and(|change| matches!(change.state, ModelChangeState::Failed { .. })),
-    )
-}
-
-pub(crate) fn retry(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    if let Some(mut change) =
-        read(ctx, id)?.filter(|change| matches!(change.state, ModelChangeState::Failed { .. }))
-    {
-        change.state = ModelChangeState::Pending;
-        CHANGES.put(ctx, &id, &change);
-    }
-    Ok(())
 }
 
 pub(crate) fn prepared(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -181,6 +177,8 @@ pub(crate) fn failed(ctx: &ExecCtx, id: u64, reason: String) -> Result<bool, Err
     };
     change.state = ModelChangeState::Failed { reason };
     CHANGES.put(ctx, &id, &change);
+    crate::state::MODEL_FAILURES.remove(ctx, &id);
+    crate::state::RETRIES.remove(ctx, &id);
     Ok(true)
 }
 
