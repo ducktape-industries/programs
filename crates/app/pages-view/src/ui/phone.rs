@@ -1,6 +1,6 @@
 //! Pages under a finger: the pages as the root screen, a page over it with Back, the toolbar over
 //! the keyboard while a block is being written in (a block, bold, italic, code, link, a list, a
-//! to-do, a comment), and the page's comments and history in sheets.
+//! to-do, a comment), and the page's discussions and history in sheets.
 use view::design::{self, Nav, space};
 use view::prelude::*;
 use view::wire::Mark;
@@ -32,6 +32,18 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
                 .on_dismiss(dismiss)
                 .child(super::history::panel(view, cx, k))
                 .into_any_element(),
+        ),
+        (Some(_), Side::Discussion) => Some(
+            design::sheet(
+                "pages-discussion-sheet",
+                words::DISCUSSION,
+                &k.ladder,
+                &k.theme,
+            )
+            .detents(DETENTS)
+            .on_dismiss(dismiss)
+            .child(super::discussion::panel(view, cx, k))
+            .into_any_element(),
         ),
         _ => None,
     };
@@ -116,6 +128,8 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close(cx));
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
+    let discussion =
+        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_discussion(cx));
     design::page("pages-page", title, Nav::back(1, back), &k.ladder, &theme)
         .when_some(super::blocks::editors(view, k), |page, faces| {
             page.trailing(faces)
@@ -127,6 +141,14 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             &k.ladder,
             &theme,
             history,
+        ))
+        .trailing(design::icon_button(
+            "pages-discussion",
+            design::icon("messages-square", k.ladder.icon),
+            words::DISCUSSION,
+            &k.ladder,
+            &theme,
+            discussion,
         ))
         .child(
             div()

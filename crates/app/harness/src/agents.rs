@@ -530,9 +530,17 @@ fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
     }
 }
 
-fn heard_as(reason: &Reason) -> Option<Heard> {
+pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
+    let from_chat = program == chat::PROGRAM;
+    let from_pages = program == pages::PROGRAM;
     match reason {
         Reason::Mention => Some(Heard::Mention),
+        Reason::Defined(name) if from_pages => match name.as_str() {
+            pages::attributed::ANSWER => Some(Heard::Thread),
+            pages::attributed::FOLLOW => None,
+            _ => None,
+        },
+        Reason::Defined(_) if !from_chat => None,
         Reason::Defined(name) => match name.as_str() {
             chat::attributed::DIRECT => Some(Heard::Direct),
             chat::attributed::THREAD => Some(Heard::Thread),
@@ -593,10 +601,22 @@ fn designation(
         let who = name_of(ctx, actor);
         let Source { program, object } = &change.source;
         let place = format!("{program}/{}/{}", object.kind, object.id);
-        let text = format!(
-            "{who} related you to {program}'s {} {} ({:?}).",
-            object.kind, object.id, change.reason
-        );
+        let text = match placed_of(change) {
+            Some(placed) => {
+                let verb = match heard {
+                    Heard::Thread => "answered you",
+                    _ => "mentioned you",
+                };
+                format!(
+                    "{who} {verb} in {program}'s {} {} (place {}).",
+                    object.kind, object.id, placed.key
+                )
+            }
+            None => format!(
+                "{who} related you to {program}'s {} {} ({:?}).",
+                object.kind, object.id, change.reason
+            ),
+        };
         return Ok(Designation {
             place,
             places: Vec::new(),
@@ -629,7 +649,12 @@ fn tagged_agent_is_told(
     answers(ctx, &agent, actor)
 }
 
-fn with_also_tagged(ctx: &QueryCtx, text: String, also_tagged: &[AccountNumber]) -> String {
+fn with_also_tagged(
+    ctx: &QueryCtx,
+    text: String,
+    also_tagged: &[AccountNumber],
+    held_for_them: bool,
+) -> String {
     if also_tagged.is_empty() {
         return text;
     }
@@ -637,8 +662,16 @@ fn with_also_tagged(ctx: &QueryCtx, text: String, also_tagged: &[AccountNumber])
         .iter()
         .map(|account| name_of(ctx, &Principal::Account(*account)))
         .collect();
+    format!("{text}\n{}", also_tagged_note(&names, held_for_them))
+}
+
+pub(crate) fn also_tagged_note(names: &[String], held_for_them: bool) -> String {
+    let next = match held_for_them {
+        true => "Tag whoever should take it next: they get this message with your tag.",
+        false => "Mention whoever should take it next in your reply: your reply wakes them.",
+    };
     format!(
-        "{text}\n(Also tagged in this message, not woken: {}. Tag whoever should take it next: they get this message with your tag.)",
+        "(Also tagged in this message, not woken: {}. {next})",
         names.join(", ")
     )
 }
@@ -828,7 +861,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         Actor::Account(number) => Principal::Account(*number),
         Actor::Key(_) | Actor::Program(_) | Actor::System => return Ok(Hearing::default()),
     };
-    let Some(why) = heard_as(&change.reason) else {
+    let Some(why) = heard_as(&change.source.program, &change.reason) else {
         return Ok(Hearing::default());
     };
     let by_another = actor != Principal::Account(change.recipient);
@@ -842,8 +875,20 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         return Ok(Hearing::default());
     };
     let posted = posted(ctx, &change)?;
-    let hearing = match &posted {
-        Some(row) => {
+    let placed = placed_of(&change);
+    let hearing = match (&posted, &placed) {
+        (None, Some(placed)) => {
+            let takes_tag = |mentioned| placed_agent_is_told(ctx, mentioned, &actor);
+            Some(crate::hearing::hear_placed(
+                ctx,
+                &actor,
+                placed,
+                why,
+                agent.number,
+                takes_tag,
+            )?)
+        }
+        (Some(row), _) => {
             let takes_tag = |tagged| tagged_agent_is_told(ctx, tagged, row, &actor);
             let chose_to_hear = chooses(ctx, &agent, &change, why)?.is_some();
             let will_be_told = chose_to_hear && answers(ctx, &agent, &actor)?;
@@ -853,7 +898,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             };
             Some(crate::hearing::hear(ctx, row, why, hearer, takes_tag)?)
         }
-        None => None,
+        (None, None) => None,
     };
     let woke = waited(ctx, &agent, &change, &actor, why)?;
     let seen = (change.source.clone(), change.revision);
@@ -939,7 +984,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let also_tagged = hearing
         .map(|hearing| hearing.also_tagged)
         .unwrap_or_default();
-    let text = with_also_tagged(ctx, text, &also_tagged);
+    let text = with_also_tagged(ctx, text, &also_tagged, posted.is_some());
     let body = Body::Post {
         author: actor,
         text,
@@ -971,6 +1016,25 @@ struct Undelivered {
     conversation: u64,
     message_id: String,
     notify: chat::Op,
+}
+
+fn placed_of(change: &Change) -> Option<attribution::Placed> {
+    let from_chat = change.source.program == chat::PROGRAM;
+    if from_chat {
+        return None;
+    }
+    abi::decode(&change.detail).ok()
+}
+
+fn placed_agent_is_told(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    actor: &Principal,
+) -> Result<bool, Error> {
+    let Some(agent) = running(ctx, account)? else {
+        return Ok(false);
+    };
+    answers(ctx, &agent, actor)
 }
 
 fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<chat::MsgRow>, Error> {

@@ -347,6 +347,12 @@ agent posts a failed chat notice (kind `delivery`) in the message's thread conce
 author, so a tag the agent never takes is never silent. A notice chat refuses (a members-only
 room the agent holds no seat in, an id already posted) leaves the drop as it was, and the
 conversation is told the author could not be told, with chat's refusal.
+A relation another program gives an agent whose detail is attribution's `Placed { key,
+mentioned }` (a pages note: reason `mention` or `answer`, key `<page>.<thread>`) wakes the agent
+as a mention does when identity says the agent hears the relation's author, its input naming the
+program's object and that key. Of the agents `mentioned` names, only the first that hears the
+author starts a turn, and it is told to mention the next one in its reply, since nothing is held
+for them. A `follow` wakes no one.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
 Each message reaches one conversation of the agent: one that ends a message wait reaches

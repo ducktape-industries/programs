@@ -53,6 +53,7 @@ mod notices;
 mod opens_with;
 mod oversize;
 mod owned;
+mod pages_notes;
 mod pairing;
 mod payloads;
 mod pictures;

@@ -1,6 +1,8 @@
 //! A page's comments, kept by the pages program: one discussion on each block with its notes in
 //! order, the one open at its block, a note shown at once while it lands, and its mentions picked
 //! whole from the shared @ picker. A version's note still names an `@name` by its words.
+use std::collections::BTreeMap;
+
 use mention_view::MentionChoice;
 use pages::{BlockId, Marked, Note, Op, PageId, PageRequest, Style, Threaded};
 use view::TextField;
@@ -10,7 +12,7 @@ use view::prelude::*;
 
 use crate::inline::Names;
 use crate::ui::talk::DRAFT;
-use crate::{Pages, Pending, words};
+use crate::{Pages, Pending, Side, words};
 
 fn name_ends(byte: u8) -> bool {
     !(byte.is_ascii_alphanumeric() | matches!(byte, b'-' | b'_' | b'.'))
@@ -90,6 +92,20 @@ pub(crate) async fn editing(host: Host, page: PageId) -> Result<Vec<pages::Edito
     .await
 }
 
+pub(crate) async fn followers(
+    host: Host,
+    page: PageId,
+) -> Result<Vec<pages::AccountNumber>, Error> {
+    host.query_all(|after| pages::ask::Followers {
+        page,
+        list: PageRequest {
+            after,
+            ..PageRequest::every()
+        },
+    })
+    .await
+}
+
 pub(crate) async fn notes(host: Host, page: PageId, thread: u64) -> Result<Vec<Note>, Error> {
     host.query_all(|after| pages::ask::Notes {
         page,
@@ -137,6 +153,8 @@ impl Pages {
         cx.load(self, read, |view| &mut view.talk.threads);
         let read = editing(cx.host(), page);
         cx.load(self, read, |view| &mut view.editing);
+        let read = followers(cx.host(), page);
+        cx.load(self, read, |view| &mut view.talk.followers);
     }
 
     fn read_notes(&mut self, block: BlockId, cx: &mut Context<Self>) {
@@ -277,6 +295,75 @@ impl Pages {
             .iter()
             .map(|person| person.menu_choice())
             .collect()
+    }
+
+    pub(crate) fn comment_told(&self) -> Vec<String> {
+        let (Some(doc), Some(me)) = (&self.doc, self.me) else {
+            return Vec::new();
+        };
+        let (_, marks) = note_of(&self.talk.draft);
+        let previous = (self.talk.notes.ready())
+            .and_then(|notes| notes.last())
+            .map(|note| pages::Previous {
+                by: note.by,
+                said_to: None,
+            });
+        let followers = (self.talk.followers.ready())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        pages::told_of_note(doc.page.by, me, &marks, previous.as_ref(), followers)
+            .into_iter()
+            .map(|(by, _)| self.name_of(by))
+            .collect()
+    }
+
+    pub(crate) fn name_of(&self, account: u64) -> String {
+        self.names
+            .get(&account)
+            .cloned()
+            .unwrap_or_else(|| account.to_string())
+    }
+
+    pub(crate) fn block_text(&self, block: BlockId) -> Option<String> {
+        let doc = self.doc.as_ref()?;
+        let text = doc.sync.heard.nodes.get(&block)?.text.clone();
+        (!text.trim().is_empty()).then_some(text)
+    }
+
+    pub(crate) fn discussions(&self) -> (Option<&Threaded>, Vec<&Threaded>) {
+        let mut newest: BTreeMap<BlockId, &Threaded> = BTreeMap::new();
+        for threaded in self.talk.threads.ready().into_iter().flatten() {
+            let block = threaded.thread.block;
+            let newer =
+                (newest.get(&block)).is_none_or(|held| held.thread.thread < threaded.thread.thread);
+            if newer {
+                newest.insert(block, threaded);
+            }
+        }
+        let page = newest.remove(&pages::TITLE);
+        let mut blocks: Vec<&Threaded> = newest.into_values().collect();
+        blocks.sort_by_key(|threaded| std::cmp::Reverse(threaded.thread.thread));
+        (page, blocks)
+    }
+
+    pub(crate) fn show_discussion(&mut self, cx: &mut Context<Self>) {
+        let opening = self.side != Side::Discussion;
+        self.show_side(Side::Discussion, cx);
+        let page_opens = opening & self.talk.on.is_none();
+        if page_opens {
+            self.show_comments(pages::TITLE, cx);
+        }
+    }
+
+    pub(crate) fn open_discussion(
+        &mut self,
+        block: BlockId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.reveals += 1;
+        self.reveal = Some((block, self.reveals));
+        self.open_comments(block, window, cx);
     }
 
     pub(crate) fn comment_menu(&self) -> Vec<MentionChoice> {
@@ -704,6 +791,37 @@ mod tests {
         assert_eq!(
             (talk.draft.text().as_str(), talk.unsent.len()),
             ("half a thought", 0)
+        );
+    }
+
+    fn threaded(thread: u64, block: BlockId) -> Threaded {
+        Threaded {
+            thread: pages::Thread {
+                thread,
+                block,
+                by: 21,
+                height: 0,
+                resolved: false,
+                notes: 1,
+            },
+            opening: note(1, "why"),
+        }
+    }
+
+    #[test]
+    fn the_page_discussion_stands_apart_and_each_block_shows_its_newest_thread_newest_first() {
+        let mut view = Pages::default();
+        view.talk.threads = Loadable::Ready(vec![
+            threaded(1, 4),
+            threaded(2, pages::TITLE),
+            threaded(3, 9),
+            threaded(4, 4),
+        ]);
+        let (page, blocks) = view.discussions();
+        let order: Vec<u64> = blocks.iter().map(|shown| shown.thread.thread).collect();
+        assert_eq!(
+            (page.map(|shown| shown.thread.thread), order),
+            (Some(2), vec![4, 3])
         );
     }
 

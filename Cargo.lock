@@ -3380,6 +3380,7 @@ dependencies = [
  "model",
  "model-wire",
  "ownership",
+ "pages",
  "program",
  "programs",
  "programs-contract",

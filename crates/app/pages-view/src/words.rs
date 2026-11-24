@@ -128,3 +128,23 @@ pub(crate) fn blocks(n: usize) -> String {
 pub(crate) fn place_line(program: &str) -> String {
     format!("program · {program}")
 }
+
+pub(crate) const TELLS_NO_ONE: &str = "Notifies no one: @name someone";
+
+pub(crate) fn tells(names: &str) -> String {
+    format!("Notifies {names}")
+}
+
+pub(crate) const DISCUSSION: &str = "Discussion";
+pub(crate) const THIS_PAGE: &str = "This page";
+pub(crate) const ASK_ABOUT_PAGE: &str = "Ask about this page";
+pub(crate) const NO_DISCUSSIONS: &str = "No block is discussed yet";
+pub(crate) const RESOLVED: &str = "Resolved";
+
+pub(crate) fn replies(n: u64) -> String {
+    match n {
+        0 => "No replies".to_owned(),
+        1 => "1 reply".to_owned(),
+        n => format!("{n} replies"),
+    }
+}

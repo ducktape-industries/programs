@@ -1,6 +1,6 @@
-//! Whom a chat message wakes among the agents harness runs: for a person's top-level `@agents`
-//! every agent of its room, else at most one, the first agent it tags, or for a person's untagged
-//! message the agent it answers; its other tags wait for a handoff.
+//! Whom a chat message or another program's placed note wakes among the agents harness runs: for a
+//! person's top-level `@agents` every agent of its room, else at most one, the first agent it tags,
+//! or for a person's untagged message the agent it answers; its other tags wait for a handoff.
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use chat::{Block, Mark, MsgRow};
@@ -184,6 +184,7 @@ pub(crate) fn said_to_by(
 
 /// How one recipient hears a chat message: its wake, and when it is the one woken for several
 /// tagged agents, the others it may hand the message to.
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Hearing {
     pub wake: Wake,
     pub also_tagged: Vec<AccountNumber>,
@@ -264,6 +265,49 @@ fn person(ctx: &QueryCtx, author: &Principal) -> Result<bool, Error> {
     };
     let profile = crate::agents::profile(ctx, *account)?;
     Ok(profile.is_some_and(|profile| profile.kind == Kind::User))
+}
+
+pub(crate) fn hear_placed(
+    ctx: &QueryCtx,
+    author: &Principal,
+    placed: &attribution::Placed,
+    heard: Heard,
+    recipient: AccountNumber,
+    takes_tag: impl Fn(AccountNumber) -> Result<bool, Error>,
+) -> Result<Hearing, Error> {
+    let agents = tagged_agents(author, &placed.mentioned, takes_tag)?;
+    let by_person = match agents.first() {
+        Some(_) => false,
+        None => person(ctx, author)?,
+    };
+    Ok(placed_hearing(placed, heard, recipient, agents, by_person))
+}
+
+pub(crate) fn placed_hearing(
+    placed: &attribution::Placed,
+    heard: Heard,
+    recipient: AccountNumber,
+    agents: Vec<AccountNumber>,
+    by_person: bool,
+) -> Hearing {
+    let first_agent = agents.first().copied();
+    let facts = Facts {
+        first_agent,
+        tags_recipient: placed.mentioned.contains(&recipient),
+        said_to_recipient: heard == Heard::Thread,
+        reply: true,
+        by_person,
+        person_calls_agents: false,
+    };
+    let wake = match decide(heard, &facts, recipient) {
+        Wake::Held => Wake::Not,
+        decided => decided,
+    };
+    let also_tagged = match first_agent == Some(recipient) {
+        true => agents.into_iter().skip(1).collect(),
+        false => Vec::new(),
+    };
+    Hearing { wake, also_tagged }
 }
 
 pub(crate) fn hold(

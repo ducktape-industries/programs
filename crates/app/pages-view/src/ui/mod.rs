@@ -1,6 +1,6 @@
 //! Pages under a pointer: the pages down the side (a search, Shared and Mine, each under its
-//! folder), the open page with its state and actions, and beside it its history.
-//! Blocks `blocks.rs`, history `history.rs`, discussion `talk.rs`, phone `phone.rs`, tree `tree.rs`.
+//! folder), the open page with its state and actions, and beside it its history or discussions.
+//! `blocks.rs`, `history.rs`, `discussion.rs`, a block's discussion `talk.rs`, `phone.rs`, `tree.rs`.
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
@@ -9,6 +9,7 @@ use crate::store::Found;
 use crate::{Cx, Kit, Pages, Saving, Side, words};
 
 pub(crate) mod blocks;
+pub(crate) mod discussion;
 pub(crate) mod history;
 pub(crate) mod phone;
 pub(crate) mod talk;
@@ -200,6 +201,8 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         Saving::Refused(why) => why.clone(),
     };
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
+    let discussion =
+        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_discussion(cx));
     let wide = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.wide = !view.wide;
         cx.notify();
@@ -249,6 +252,14 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             words::HISTORY,
             view.side == Side::History,
             history,
+            k,
+        ))
+        .action(action(
+            "pages-discussion",
+            "messages-square",
+            words::DISCUSSION,
+            view.side == Side::Discussion,
+            discussion,
             k,
         ))
         .when_some(removable, |head, removable| head.action(removable))
@@ -360,5 +371,10 @@ fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     match view.side {
         Side::None => None,
         Side::History => Some(aside.child(history::panel(view, cx, k)).into_any_element()),
+        Side::Discussion => Some(
+            aside
+                .child(discussion::panel(view, cx, k))
+                .into_any_element(),
+        ),
     }
 }

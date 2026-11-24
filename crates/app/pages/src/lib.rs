@@ -18,6 +18,7 @@ pub mod text;
 mod tree;
 
 pub use ::program::AccountNumber;
+pub use notes::{Previous, Told, mentioned_in_order, said_to, thread_key, told_of_note};
 pub use program::Pages;
 pub use store::{PageRequest, PageResponse};
 pub use text::{Marked, Splice, Style};
@@ -25,6 +26,11 @@ pub use text::{Marked, Splice, Style};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ducktape-industries/pages";
+
+pub mod attributed {
+    pub const ANSWER: &str = "answer";
+    pub const FOLLOW: &str = "follow";
+}
 
 pub type PageId = u64;
 pub type BlockId = u64;
@@ -414,14 +420,14 @@ pub enum Op {
     },
     #[tool_op(description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 },
-    #[tool_op(description = "Comment on a block of a page, text and marks as a block's (a Mention mark of <@N> tells account N through attribution): the note joins the block's discussion, opening one if the block has none and opening it again if it was resolved. Answers the discussion's thread number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
+    #[tool_op(description = "Comment on a block of a page, text and marks as a block's: the note joins the page's followers to its writer and whom it mentions, and tells through attribution (object note <page>.<thread>.<n>, detail a Placed of place <page>.<thread> and its mentions in order) each account it mentions (Mention), else whom it answers (Defined answer: the previous note's writer, or for the first note the page's creator), and every other follower and the creator (Defined follow), never its writer: the note joins the block's discussion, opening one if the block has none and opening it again if it was resolved. Answers the discussion's thread number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
     Comment {
         page: PageId,
         block: BlockId,
         text: String,
         marks: Vec<Marked>,
     },
-    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's (a Mention mark of <@N> tells account N through attribution), opening it again if it was resolved. Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
+    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's, told as a comment's note is (its mentions, else whom it answers, else the page's followers and creator), opening it again if it was resolved. Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
     Reply {
         page: PageId,
         thread: u64,
@@ -569,6 +575,10 @@ pub enum Query {
     #[reads(state::TREE, state::PAGES, state::BLOCKS, state::REMOVED)]
     #[tool_query(description = "A page of the pages of a place in tree order: grouped by the page they are under, and under each in the order they stand (a page made goes last, a moved one where it was put), each with its parent and title. A page under a removed one is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::tree)]
     Tree { place: Place, list: PageRequest },
+    #[ask(Reply::Followers(PageResponse<AccountNumber>))]
+    #[reads(state::FOLLOWERS)]
+    #[tool_query(description = "A page of the accounts that follow a page's discussions, by account: each one that wrote a note on it or was mentioned in one. The page's creator follows it too, and is not listed. Each new note tells every follower but its writer.", example = crate::examples::followers)]
+    Followers { page: PageId, list: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -589,6 +599,7 @@ pub enum Reply {
     BlockRuns(PageResponse<BlockRun>),
     Authors(PageResponse<Author>),
     Cursor(u64),
+    Followers(PageResponse<AccountNumber>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -676,7 +687,8 @@ fn query_variants_only_append() {
             "BlockRuns",
             "Authors",
             "Cursor",
-            "Tree"
+            "Tree",
+            "Followers"
         ]
     );
 }
@@ -701,7 +713,8 @@ fn reply_variants_only_append() {
             "Editing",
             "BlockRuns",
             "Authors",
-            "Cursor"
+            "Cursor",
+            "Followers"
         ]
     );
 }

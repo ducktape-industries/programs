@@ -58,6 +58,8 @@ pub(crate) enum Side {
     None,
     /// The page's runs and versions.
     History,
+    /// The page's discussions, the page's own first.
+    Discussion,
 }
 
 /// The menu a block opened: blocks after `/`, pages after `[[`, people after `@`, or Turn into.
@@ -77,12 +79,13 @@ pub(crate) struct Menu {
     pub(crate) active: usize,
 }
 
-/// The page's comments: its threads, the block whose discussion is open with its notes, the note
-/// being written and its @ menu, a note sent and not yet landed, and refused notes waiting for
-/// their block's empty box.
+/// The page's comments: its threads and followers, the block whose discussion is open with its
+/// notes, the note being written and its @ menu, a note sent and not yet landed, and refused notes
+/// waiting for their block's empty box.
 #[derive(Default)]
 pub(crate) struct Talk {
     pub(crate) threads: Loadable<Vec<pages::Threaded>>,
+    pub(crate) followers: Loadable<Vec<pages::AccountNumber>>,
     pub(crate) on: Option<pages::BlockId>,
     pub(crate) notes: Loadable<Vec<pages::Note>>,
     pub(crate) draft: TextField,

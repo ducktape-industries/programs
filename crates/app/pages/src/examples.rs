@@ -229,3 +229,10 @@ pub(crate) fn tree() -> Query {
         list: PageRequest::first(50),
     }
 }
+
+pub(crate) fn followers() -> Query {
+    Query::Followers {
+        page: 7,
+        list: PageRequest::first(20),
+    }
+}

@@ -575,11 +575,27 @@ fn a_comment_threads_on_its_block_and_tells_attribution_whom_its_notes_mention()
         marks: Vec::new(),
     };
     run(&host, BO, 5, other).unwrap();
-    assert_eq!(told(&host), Vec::new());
+    assert_eq!(told(&host), vec![("note/7.2.0".to_owned(), vec![ADA])]);
+    let own = Op::Reply {
+        page: PAGE,
+        thread: 2,
+        text: "noted".into(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 6, own).unwrap();
+    assert_eq!(told(&host), vec![("note/7.2.1".to_owned(), vec![BO])]);
+    let to_self = Op::Reply {
+        page: PAGE,
+        thread: 2,
+        text: "@bo again".into(),
+        marks: vec![mention(0, 3, BO)],
+    };
+    run(&host, BO, 7, to_self).unwrap();
+    assert_eq!(told(&host), vec![("note/7.2.2".to_owned(), vec![ADA])]);
     run(
         &host,
         ADA,
-        6,
+        8,
         Op::Resolve {
             page: PAGE,
             thread: 1,
@@ -614,7 +630,7 @@ fn a_comment_threads_on_its_block_and_tells_attribution_whom_its_notes_mention()
     assert_eq!(
         threads(None),
         vec![
-            (2, 12, false, 1, "plain".to_owned()),
+            (2, 12, false, 3, "plain".to_owned()),
             (1, 11, true, 2, "@bo look".to_owned())
         ]
     );
@@ -640,7 +656,7 @@ fn a_comment_threads_on_its_block_and_tells_attribution_whom_its_notes_mention()
         text: "x".into(),
         marks: Vec::new(),
     };
-    run(&host, ADA, 7, missing).unwrap_err();
+    run(&host, ADA, 9, missing).unwrap_err();
 }
 
 #[test]
@@ -1055,4 +1071,139 @@ fn removing_a_block_forgets_who_wrote_it_and_under_it_and_keeps_their_runs() {
     index_every_run(&host, 20);
     assert_eq!(authors(&host, PAGE), vec![(11, ADA, 2, 1), (11, BO, 3, 2)]);
     assert!(!runs_of_block(&host, 13).is_empty());
+}
+
+const CY: u64 = 3;
+
+fn told_why(host: &MockHost) -> Vec<(u64, String, attribution::Placed)> {
+    host.take_emissions()
+        .into_iter()
+        .flat_map(|message| {
+            let attribution::Op::Attribute(update) = abi::decode(&message.payload).unwrap() else {
+                panic!()
+            };
+            update
+                .relations
+                .into_iter()
+                .map(|relation| {
+                    let why = match relation.reason {
+                        attribution::Reason::Mention => "mention".to_owned(),
+                        attribution::Reason::Defined(name) => name,
+                        other => format!("{other:?}"),
+                    };
+                    (
+                        relation.recipient,
+                        why,
+                        abi::decode(&relation.detail).unwrap(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn plain_reply(thread: u64) -> Op {
+    Op::Reply {
+        page: PAGE,
+        thread,
+        text: "plain".into(),
+        marks: Vec::new(),
+    }
+}
+
+fn followers(host: &MockHost) -> Vec<u64> {
+    let Reply::Followers(page) = ask(
+        host,
+        Query::Followers {
+            page: PAGE,
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    page.items
+}
+
+#[test]
+fn a_note_tells_whom_it_mentions_in_order_else_whom_it_answers_and_every_other_follower() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "ada")]).unwrap();
+    host.take_emissions();
+    let placed = |mentioned: Vec<u64>| attribution::Placed {
+        key: format!("{PAGE}.1"),
+        mentioned,
+    };
+    let comment = Op::Comment {
+        page: PAGE,
+        block: 11,
+        text: "why".into(),
+        marks: Vec::new(),
+    };
+    run(&host, BO, 3, comment).unwrap();
+    assert_eq!(
+        told_why(&host),
+        vec![(ADA, "answer".into(), placed(vec![]))]
+    );
+    let both = Op::Reply {
+        page: PAGE,
+        thread: 1,
+        text: "@cy @bo".into(),
+        marks: vec![mention(4, 7, BO), mention(0, 3, CY)],
+    };
+    run(&host, ADA, 4, both).unwrap();
+    assert_eq!(
+        told_why(&host),
+        vec![
+            (CY, "mention".into(), placed(vec![CY, BO])),
+            (BO, "mention".into(), placed(vec![CY, BO])),
+        ]
+    );
+    assert_eq!(followers(&host), vec![ADA, BO, CY]);
+    run(&host, CY, 5, plain_reply(1)).unwrap();
+    assert_eq!(
+        told_why(&host),
+        vec![
+            (ADA, "answer".into(), placed(vec![])),
+            (BO, "follow".into(), placed(vec![])),
+        ]
+    );
+    run(&host, CY, 6, plain_reply(1)).unwrap();
+    assert_eq!(
+        told_why(&host),
+        vec![
+            (ADA, "answer".into(), placed(vec![])),
+            (BO, "follow".into(), placed(vec![])),
+        ]
+    );
+    run(&host, BO, 7, plain_reply(1)).unwrap();
+    assert_eq!(
+        told_why(&host),
+        vec![
+            (CY, "answer".into(), placed(vec![])),
+            (ADA, "follow".into(), placed(vec![])),
+        ]
+    );
+}
+
+#[test]
+fn the_view_and_the_program_tell_the_same_accounts_of_a_note() {
+    let marks = vec![mention(0, 3, CY)];
+    let previous = Previous {
+        by: BO,
+        said_to: None,
+    };
+    assert_eq!(
+        told_of_note(ADA, BO, &[], None, &[BO, CY]),
+        vec![(ADA, Told::Answered), (CY, Told::Following)]
+    );
+    assert_eq!(
+        told_of_note(ADA, ADA, &marks, Some(&previous), &[BO]),
+        vec![(CY, Told::Mentioned), (BO, Told::Following)]
+    );
+    assert_eq!(
+        told_of_note(ADA, BO, &[], Some(&previous), &[]),
+        vec![(ADA, Told::Answered)]
+    );
+    assert_eq!(told_of_note(ADA, ADA, &[], None, &[]), Vec::new());
 }

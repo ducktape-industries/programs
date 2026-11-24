@@ -1002,7 +1002,7 @@ mod row_tests {
     }
 
     #[test]
-    fn the_header_draws_history_on_desktop_and_phone() {
+    fn the_header_draws_history_and_the_draft_says_whom_it_notifies() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -1010,13 +1010,21 @@ mod row_tests {
         host.never::<view::methods::Query<chat::Chat>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(17);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert!(cx.find("pages-history").is_some());
+        for (me, told) in [
+            (17, "Notifies orthory"),
+            (15, "Notifies no one: @name someone"),
+        ] {
+            cx.update(&pages, |view, _, cx| {
+                view.me = Some(me);
+                view.names = [(15, "orthory".to_owned())].into();
+                view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
+                view.talk.on = Some(5);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert!(cx.find("pages-history").is_some(), "{me}");
+            assert!(cx.texts().iter().any(|text| text == told), "{me}");
+        }
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
         cx.run_until_parked();

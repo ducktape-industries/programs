@@ -1856,6 +1856,29 @@
       }
     ],
     [
+      "PageResponse<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Place",
       {
         "enum": {
@@ -1985,6 +2008,11 @@
               16,
               "Tree",
               "Query__Tree"
+            ],
+            [
+              17,
+              "Followers",
+              "Query__Followers"
             ]
           ]
         }
@@ -2095,6 +2123,25 @@
     ],
     [
       "Query__Editing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Followers",
       {
         "struct": {
           "fields": {
@@ -2441,6 +2488,11 @@
               15,
               "Cursor",
               "Reply__Cursor"
+            ],
+            [
+              16,
+              "Followers",
+              "Reply__Followers"
             ]
           ]
         }
@@ -2501,6 +2553,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Editor>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Followers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
             ]
           }
         }
@@ -3124,6 +3188,14 @@
               [
                 "spot/",
                 "Vec<u8>"
+              ],
+              [
+                "follower/",
+                "()"
+              ],
+              [
+                "answered/",
+                "Vec<u64>"
               ]
             ]
           }

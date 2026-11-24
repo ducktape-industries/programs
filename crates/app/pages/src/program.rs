@@ -7,7 +7,7 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 use crate::history::{
     authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
 };
-use crate::notes::{comment, notes, reply, resolve, threads};
+use crate::notes::{comment, followers, notes, reply, resolve, threads};
 use crate::rules::{blocks, create_page, edit, page, pages, remove_page, since};
 use crate::seen::{behind, cursor, seen};
 use crate::tree::{index_tree, move_page, tree};
@@ -97,6 +97,7 @@ impl Program for Pages {
             Query::Authors { page, list } => Reply::Authors(authors(ctx, page, &list)?),
             Query::Cursor { account, page } => Reply::Cursor(cursor(ctx, account, page)?),
             Query::Tree { place, list } => Reply::Pages(tree(ctx, &place, &list)?),
+            Query::Followers { page, list } => Reply::Followers(followers(ctx, page, &list)?),
         })
     }
 }

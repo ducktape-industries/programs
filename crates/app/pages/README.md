@@ -43,6 +43,9 @@ Every table is keyed by page first, so one page's rows are one prefix (`seen/` b
 - `seen/` — each account's read cursor on a page: the page seq it has read through.
 - `thread/`, `onblock/`, `note/` — each page's comment threads newest first, each block's threads,
   and each thread's notes in order.
+- `follower/` — each page's followers by account: each account that wrote a note on it or was
+  mentioned in one.
+- `answered/` — each thread's last note's addressees: whom it was said to (`said_to`).
 
 The log and the feed keep an entry for 256 blocks after it lands (`KEPT_FOR_THE_FRAME_ANCHOR_WINDOW`),
 the anchor window a frame lands within (core `crates/kernel/host` `ANCHOR_WINDOW`). Each write
@@ -139,10 +142,23 @@ this one.
   page with no `spot/` row last among its siblings, so the pages made before the tree keep their
   id order. Answers the cursor for `list.after`, null once the walk is done.
 
-Each `Style::Mention("<@N>")` in a note's or a version's marks is told to attribution as one
-`Attribute` with reason `mention` (object `note` `<page>.<thread>.<n>`, or `version`
-`<page>.v<n>`), the sender left out; harness hands it to account N if N is an agent. Nothing is
-sent when no one is mentioned.
+A note is told to attribution as one `Attribute` (object `note` `<page>.<thread>.<n>`), the
+sender left out, with one relation for each account it tells (`told_of_note`, which the view also
+reads to show a draft's recipients):
+
+- reason `mention` to each account its `Style::Mention("<@N>")` marks name, in the order they
+  stand;
+- reason `answer` (`attributed::ANSWER`) to whom it is said to when it mentions no one else
+  (`said_to`): the previous note's writer when that is someone else, else whom that note was said
+  to, and the page's creator for a thread's first note;
+- reason `follow` (`attributed::FOLLOW`) to the page's creator and each follower it tells nothing
+  else.
+
+Each relation's detail is attribution's `Placed { key, mentioned }`: the thread's key
+`<page>.<thread>` (`thread_key`) and the accounts mentioned in order. Harness hands a `mention` or
+an `answer` to an agent as a turn at that place, and a `follow` to no one. A version's
+`Style::Mention` marks are told the same way with reason `mention` (object `version`
+`<page>.v<n>`); a version that mentions no one tells no one.
 
 An `Edit` that changes the set of accounts a block's marks mention (each block it names, and every
 block under a removed one) tells attribution that block's whole set as one `Attribute` (object
@@ -167,7 +183,8 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   `Behind { account, place, list }` (a place's pages edited past it; a page of the place is read
   at a time, so a page of answers may hold fewer than its limit and still go on).
 - `Threads { page, block, list }` (newest first, each with its opening note; one block's when
-  given), `Notes { page, thread, list }`.
+  given), `Notes { page, thread, list }`, `Followers { page, list }` (by account; the creator
+  follows too and is not listed).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
   author: who is editing which block now, as History's runs say).
 - `BlockRuns { page, block, list }` (the runs that edited one block, the one opened last first,

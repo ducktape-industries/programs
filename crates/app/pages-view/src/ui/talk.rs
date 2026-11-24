@@ -7,26 +7,28 @@ use view::design::{self, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, MouseDownEvent, Stateful, Textarea};
 
-use crate::{Cx, Kit, Pages, words};
+use crate::{Cx, Kit, Pages, Side, words};
 
 pub(crate) const DRAFT: &str = "pages-comment-draft";
 
 pub(crate) const RAIL: f32 = 320.;
 pub(crate) const GUTTER: f32 = 12.;
 pub(crate) const LANE_AND_CARD: f32 = super::blocks::LANE_ROOM + RAIL + 2. * GUTTER;
-const TALL: f64 = 440.;
+pub(crate) const TALL: f64 = 440.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Place {
     Beside,
     Inline,
+    Panel,
 }
 
 pub(crate) fn placement(view: &Pages, k: &Kit) -> Place {
     let margins = super::pane_width(view) - super::blocks::column_w(view);
-    match !k.ladder.touch & (margins >= LANE_AND_CARD) {
-        true => Place::Beside,
-        false => Place::Inline,
+    match (view.side, !k.ladder.touch & (margins >= LANE_AND_CARD)) {
+        (Side::Discussion, _) => Place::Panel,
+        (_, true) => Place::Beside,
+        (_, false) => Place::Inline,
     }
 }
 
@@ -246,13 +248,34 @@ fn draft(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .child(design::field(field, &k.ladder, &theme))
         .children(menu)
         .child(
-            div().flex().justify_end().child(
-                design::button("pages-talk-send", words::COMMENT, &k.ladder, &theme, send)
-                    .small()
-                    .busy(!view.talk.can_send()),
-            ),
+            div()
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .child(told(view, k))
+                .child(
+                    design::button("pages-talk-send", words::COMMENT, &k.ladder, &theme, send)
+                        .small()
+                        .busy(!view.talk.can_send()),
+                ),
         )
         .into_any_element()
+}
+
+fn told(view: &Pages, k: &Kit) -> Stateful<Div> {
+    let told = view.comment_told();
+    let line = match told.is_empty() {
+        true => words::TELLS_NO_ONE.to_owned(),
+        false => words::tells(&told.join(", ")),
+    };
+    div()
+        .id("pages-talk-told")
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .text_size(design::text::SECONDARY)
+        .text_color(k.theme.muted)
+        .child(line)
 }
 
 fn people(view: &Pages, choices: &[MentionChoice], cx: Cx, k: &Kit) -> AnyElement {
