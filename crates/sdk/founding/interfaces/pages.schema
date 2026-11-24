@@ -1174,6 +1174,16 @@
               8,
               "IndexHistory",
               "Op__IndexHistory"
+            ],
+            [
+              9,
+              "MovePage",
+              "Op__MovePage"
+            ],
+            [
+              10,
+              "IndexTree",
+              "Op__IndexTree"
             ]
           ]
         }
@@ -1288,6 +1298,44 @@
               [
                 "list",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexTree",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MovePage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "after",
+                "Option<u64>"
               ]
             ]
           }
@@ -1932,6 +1980,11 @@
               15,
               "Cursor",
               "Query__Cursor"
+            ],
+            [
+              16,
+              "Tree",
+              "Query__Tree"
             ]
           ]
         }
@@ -2213,6 +2266,25 @@
               [
                 "block",
                 "Option<u64>"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Tree",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "place",
+                "Place"
               ],
               [
                 "list",
@@ -2590,6 +2662,10 @@
               ],
               [
                 "IndexHistory",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "IndexTree",
                 "Option<Vec<u8>>"
               ]
             ]
@@ -3040,6 +3116,14 @@
               [
                 "author/",
                 "Authored"
+              ],
+              [
+                "tree/",
+                "u64"
+              ],
+              [
+                "spot/",
+                "Vec<u8>"
               ]
             ]
           }

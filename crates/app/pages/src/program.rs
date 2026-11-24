@@ -10,6 +10,7 @@ use crate::history::{
 use crate::notes::{comment, notes, reply, resolve, threads};
 use crate::rules::{blocks, create_page, edit, page, pages, remove_page, since};
 use crate::seen::{behind, cursor, seen};
+use crate::tree::{index_tree, move_page, tree};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Pages;
@@ -56,6 +57,12 @@ impl Program for Pages {
             } => resolve(ctx, page, thread, resolved),
             Op::RemovePage { page } => remove_page(ctx, page),
             Op::IndexHistory { list } => index_history(ctx, list),
+            Op::MovePage {
+                page,
+                parent,
+                after,
+            } => move_page(ctx, page, parent, after),
+            Op::IndexTree { list } => index_tree(ctx, list),
         }
     }
 
@@ -89,6 +96,7 @@ impl Program for Pages {
             }
             Query::Authors { page, list } => Reply::Authors(authors(ctx, page, &list)?),
             Query::Cursor { account, page } => Reply::Cursor(cursor(ctx, account, page)?),
+            Query::Tree { place, list } => Reply::Pages(tree(ctx, &place, &list)?),
         })
     }
 }

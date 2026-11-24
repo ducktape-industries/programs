@@ -324,7 +324,7 @@ impl<V: 'static> Context<'_, V> {
     }
 
     // `load`, and `then` once the answer has landed in the slot.
-    fn load_then<T: PartialEq + 'static>(
+    pub fn load_then<T: PartialEq + 'static>(
         &mut self,
         view: &mut V,
         work: impl Future<Output = Result<T, Error>> + 'static,

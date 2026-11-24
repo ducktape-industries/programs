@@ -11,6 +11,7 @@ use store::{PageRequest, PageResponse};
 use crate::history;
 use crate::state::{AUTHORS, BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED, REMOVED, Removed};
 use crate::text::{self, Misfit};
+use crate::tree;
 use crate::{
     Block, BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed,
     Marked, Page, PageId, Place, Since, Splice, Style, TITLE, notes, order,
@@ -105,6 +106,7 @@ pub(crate) fn create_page(
     };
     BLOCKS.put(ctx, &(page, TITLE), &title);
     PLACED.insert(ctx, &(place.key(), page));
+    tree::place_last(ctx, &place, parent, page)?;
     Ok(())
 }
 
@@ -571,6 +573,24 @@ pub(crate) fn since(
     Ok(Since::Events { events, more })
 }
 
+pub(crate) fn listed_page(ctx: &QueryCtx, id: PageId) -> Result<Option<Listed>, Error> {
+    let page = PAGES.get(ctx, &id)?.ok_or_else(|| {
+        corrupt(
+            PAGES.prefix(),
+            &id.to_be_bytes(),
+            "a listed page with no row",
+        )
+    })?;
+    if removed(ctx, &page)? {
+        return Ok(None);
+    }
+    let title = BLOCKS
+        .get(ctx, &(id, TITLE))?
+        .map(|title| title.text)
+        .unwrap_or_default();
+    Ok(Some(Listed { page, title }))
+}
+
 pub(crate) fn pages(
     ctx: &QueryCtx,
     place: &Place,
@@ -578,19 +598,7 @@ pub(crate) fn pages(
 ) -> Result<PageResponse<Listed>, Error> {
     let listed = PLACED
         .range_of(ctx, &place.key(), list)?
-        .try_map(|(_, id)| {
-            let page = PAGES
-                .get(ctx, &id)?
-                .ok_or_else(|| corrupt(PLACED.prefix(), &id.to_be_bytes(), "a page with no row"))?;
-            if removed(ctx, &page)? {
-                return Ok(None);
-            }
-            let title = BLOCKS
-                .get(ctx, &(id, TITLE))?
-                .map(|title| title.text)
-                .unwrap_or_default();
-            Ok(Some(Listed { page, title }))
-        })?;
+        .try_map(|(_, id)| listed_page(ctx, id))?;
     Ok(PageResponse {
         height: listed.height,
         items: listed.items.into_iter().flatten().collect(),

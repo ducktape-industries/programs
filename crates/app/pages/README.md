@@ -34,6 +34,10 @@ Every table is keyed by page first, so one page's rows are one prefix (`seen/` b
   last edit to the block.
 - `author/` — each standing block's authors by account, each with the seq of its last edit to
   the block and the run that edit was in; a block's rows go when it is removed.
+- `tree/`, `spot/` — each place's pages by the page they are under and their position among its
+  pages (a byte key between their neighbours', as in `order/`), and each page's position.
+  `CreatePage` puts a page last among its siblings and `MovePage` rewrites the moved page's rows
+  alone: the pages under it keep theirs.
 - `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
   shapes' hashes.
 - `seen/` — each account's read cursor on a page: the page seq it has read through.
@@ -126,6 +130,14 @@ this one.
   its blocks with the seq of the run's latest edit and its author's `author/` row unless that one
   is later; a block's row an edit wrote is left as it is. Answers the cursor for `list.after`,
   null once the walk is done.
+- `MovePage { page, parent, after }` — whoever may edit the page. Puts it under `parent` (null:
+  its place's top), right after `after` (null: first), and writes its new parent in `page/`; the
+  pages under it go with it. Refused when the parent lives in another place or is the page or a
+  page under it, and when `after` is not another page under that parent. Links to the page in
+  other pages' blocks stay as they are.
+- `IndexTree { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and puts each
+  page with no `spot/` row last among its siblings, so the pages made before the tree keep their
+  id order. Answers the cursor for `list.after`, null once the walk is done.
 
 Each `Style::Mention("<@N>")` in a note's or a version's marks is told to attribution as one
 `Attribute` with reason `mention` (object `note` `<page>.<thread>.<n>`, or `version`
@@ -146,7 +158,8 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 - `Page { page }`, `Blocks { page, list }` (a page of block rows), `Since { page, after, limit }`
   (feed events after a seq, or `Behind`), `Placed { place, list }` (a place's pages, each with
   its parent and title; pages under a removed one are left out, so a page of answers may hold
-  fewer than its limit and still go on). `Page` answers null for a removed page.
+  fewer than its limit and still go on). `Tree { place, list }` (the same pages in tree order: grouped by the page they are under, and
+  under each in the order they stand). `Page` answers null for a removed page.
 - `Runs { page, list }` (the one edited last first), `Versions { page, list }` (newest first),
   `Frozen { page, n, list }` (version n's blocks and hashes), `Shapes { hashes, list }` (the
   shapes asked for, a page of the hashes at a time).

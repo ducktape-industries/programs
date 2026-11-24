@@ -1,6 +1,6 @@
 //! Everything pages keeps, each table keyed by page first: pages, their blocks and order, the live
 //! log and feed, the pages of a place, each page's runs and versions over shared block shapes, each
-//! block's runs and authors, read cursors, comment threads and removed pages.
+//! block's runs and authors, read cursors, comment threads, removed pages and each place's tree.
 use store::{Map, Set};
 
 use crate::{
@@ -78,6 +78,8 @@ pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("note/");
 pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
 pub const BLOCK_RUNS: Map<(PageId, BlockId, u64), u64> = Map::new("blockrun/");
 pub const AUTHORS: Map<(PageId, BlockId, AccountNumber), Authored> = Map::new("author/");
+pub const TREE: Map<(Place, Option<PageId>, Vec<u8>), PageId> = Map::new("tree/");
+pub const SPOT: Map<PageId, Vec<u8>> = Map::new("spot/");
 
 pub const TABLES: &[::program::schema::Table] = &[
     PAGES.table(),
@@ -100,4 +102,6 @@ pub const TABLES: &[::program::schema::Table] = &[
     REMOVED.table(),
     BLOCK_RUNS.table(),
     AUTHORS.table(),
+    TREE.table(),
+    SPOT.table(),
 ];

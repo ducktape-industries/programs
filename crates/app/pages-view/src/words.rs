@@ -67,8 +67,13 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const PAGE_DELETED: &str = "The page was deleted";
 pub(crate) const REMOVE_IN_DOUBT: &str =
     "No answer from the node yet: the page may still be deleted";
+pub(crate) const MOVE_IN_DOUBT: &str = "No answer from the node yet: the page may still move";
 pub(crate) const BLOCK: &str = "Block";
 pub(crate) const WRITE_AT_END: &str = "Write at the end of the page";
+
+pub(crate) fn pages_under(title: &str) -> String {
+    format!("Pages under {title}")
+}
 
 pub(crate) fn more(n: usize) -> String {
     format!("{n} more")

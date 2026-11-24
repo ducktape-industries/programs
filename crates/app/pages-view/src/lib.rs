@@ -1,6 +1,6 @@
-//! Pages: the pages program's pages, edited block by block, each edit sent as it is made and others'
-//! heard as they land, with their history, versions and block comments. Model `doc.rs`, sync
-//! `sync.rs`/`blocks.rs`, the program `page.rs`/`store.rs`, history `history.rs`, comments `comments.rs`.
+//! Pages: the program's pages, edited block by block, each edit sent as it is made and others' heard
+//! as they land, with history, versions and block comments. Model `doc.rs`, sync `sync.rs`/`blocks.rs`,
+//! the program `page.rs`/`store.rs`, history `history.rs`, comments `comments.rs`, tree `tree.rs`.
 mod blocks;
 mod comments;
 mod doc;
@@ -14,9 +14,11 @@ mod pointer;
 mod sections;
 mod store;
 mod sync;
+mod tree;
 mod ui;
 mod words;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -153,6 +155,14 @@ pub struct Pages {
     #[serde(default)]
     pub(crate) wide: bool,
     pub(crate) removing: bool,
+    #[serde(default)]
+    pub(crate) unfolded: BTreeSet<pages::PageId>,
+    #[serde(skip)]
+    pub(crate) unfolding: Option<pages::PageId>,
+    #[serde(skip)]
+    pub(crate) drag: Option<tree::Drag>,
+    #[serde(skip)]
+    pub(crate) drawn_rows: BTreeMap<pages::PageId, Bounds<Pixels>>,
     #[serde(skip)]
     pub(crate) menu: Option<Menu>,
     #[serde(skip)]
@@ -206,6 +216,10 @@ impl Default for Pages {
             pointer: Pointer::Up,
             wide: false,
             removing: false,
+            unfolded: BTreeSet::new(),
+            unfolding: None,
+            drag: None,
+            drawn_rows: BTreeMap::new(),
             menu: None,
             side: Side::None,
             talk: Talk::default(),

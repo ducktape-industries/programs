@@ -12,7 +12,10 @@ mod state;
 mod tests;
 #[cfg(test)]
 mod tests_history;
+#[cfg(test)]
+mod tests_tree;
 pub mod text;
+mod tree;
 
 pub use ::program::AccountNumber;
 pub use program::Pages;
@@ -435,6 +438,14 @@ pub enum Op {
     RemovePage { page: PageId },
     #[tool_op(description = "Index the runs kept before each block kept its own history: a walk over every page's runs, list.limit runs a call (20 when null), each run's blocks noted in block_runs and its author in authors, a block an edit has noted since left as that edit wrote it. Answers the cursor to pass as list.after for the next call, null once every run is indexed. Anyone: it writes only what the runs already say.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { list: PageRequest },
+    #[tool_op(description = "Move a page under parent (null: the top of its place), right after page after among parent's pages (null: first), with every page under it. The parent is a page of the same place, never the page itself or a page under it; after is another page under that parent. Links to the page in other pages stay as they are. Anyone who may edit the page.", example = crate::examples::move_page)]
+    MovePage {
+        page: PageId,
+        parent: Option<PageId>,
+        after: Option<PageId>,
+    },
+    #[tool_op(description = "Place the pages made before pages kept an order among siblings: a walk over every page in id order, list.limit pages a call (20 when null), each one with no place put last among its siblings. Answers the cursor to pass as list.after for the next call, null once every page is placed. Anyone: it places only pages that have no place.", returns = Option<Vec<u8>>, example = crate::examples::index_tree)]
+    IndexTree { list: PageRequest },
 }
 
 #[derive(
@@ -554,6 +565,10 @@ pub enum Query {
         account: AccountNumber,
         page: PageId,
     },
+    #[ask(Reply::Pages(PageResponse<Listed>))]
+    #[reads(state::TREE, state::PAGES, state::BLOCKS, state::REMOVED)]
+    #[tool_query(description = "A page of the pages of a place in tree order: grouped by the page they are under, and under each in the order they stand (a page made goes last, a moved one where it was put), each with its parent and title. A page under a removed one is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::tree)]
+    Tree { place: Place, list: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -612,6 +627,8 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),
         Op::IndexHistory { .. } => ("Index each block's history".to_owned(), Vec::new()),
+        Op::MovePage { page, .. } => ("Move a page".to_owned(), vec![page_field(page)]),
+        Op::IndexTree { .. } => ("Place each page in its tree".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -631,7 +648,9 @@ fn op_variants_only_append() {
             "Reply",
             "Resolve",
             "RemovePage",
-            "IndexHistory"
+            "IndexHistory",
+            "MovePage",
+            "IndexTree"
         ]
     );
 }
@@ -656,7 +675,8 @@ fn query_variants_only_append() {
             "Editing",
             "BlockRuns",
             "Authors",
-            "Cursor"
+            "Cursor",
+            "Tree"
         ]
     );
 }

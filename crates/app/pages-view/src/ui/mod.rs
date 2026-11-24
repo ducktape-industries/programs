@@ -1,6 +1,6 @@
 //! Pages under a pointer: the pages down the side (a search, Shared and Mine, each under its
 //! folder), the open page with its state and actions, and beside it its history.
-//! Blocks `blocks.rs`, history `history.rs`, a block's discussion `talk.rs`, phone `phone.rs`.
+//! Blocks `blocks.rs`, history `history.rs`, discussion `talk.rs`, phone `phone.rs`, tree `tree.rs`.
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
@@ -12,6 +12,7 @@ pub(crate) mod blocks;
 pub(crate) mod history;
 pub(crate) mod phone;
 pub(crate) mod talk;
+pub(crate) mod tree;
 
 const NAV_W: f32 = 240.;
 const SIDE_W: f32 = 340.;
@@ -99,50 +100,6 @@ fn empty(view: &Pages, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
-pub(crate) fn tree_rows(view: &Pages, found: &[Found], cx: Cx, k: &Kit) -> Vec<AnyElement> {
-    let theme = k.theme;
-    let query = view.search.text().to_lowercase();
-    let open = view.doc.as_ref().map(|doc| doc.page.id);
-    let searching = !query.trim().is_empty();
-    found
-        .iter()
-        .filter(|found| match searching {
-            true => found.title.to_lowercase().contains(query.trim()),
-            false => true,
-        })
-        .map(|found| {
-            let page = found.page;
-            let here = open == Some(page);
-            let depth = match searching {
-                true => 0.,
-                false => found.depth as f64,
-            };
-            let label = match found.title.is_empty() {
-                true => words::UNTITLED.to_owned(),
-                false => found.title.clone(),
-            };
-            let opens =
-                cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open(page, cx));
-            div()
-                .id(ElementId::Name(format!("pages-tree-{page}").into()))
-                .min_h(k.ladder.row)
-                .flex()
-                .items_center()
-                .gap(space::MD)
-                .pl(design::rem(16. + 16. * depth))
-                .pr(space::BLOCK)
-                .when(here, |row| row.bg(theme.accent_soft))
-                .child(design::icon("file-text", k.ladder.icon_row).text_color(theme.muted))
-                .child(div().flex_1().min_w_0().truncate().child(label))
-                .cursor_pointer()
-                .hover(move |style| style.bg(theme.surface))
-                .aria_selected(here)
-                .on_click(opens)
-                .into_any_element()
-        })
-        .collect()
-}
-
 fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let place = |id: &'static str,
@@ -150,11 +107,11 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
                  folder: Option<pages::Place>,
                  found: &Loadable<Vec<Found>>,
                  cx: Cx| {
-        let rows = match (&folder, found.ready()) {
-            (Some(_), Some(found)) => tree_rows(view, found, cx, k),
-            _ => Vec::new(),
+        let list = match (&folder, found.ready()) {
+            (Some(_), Some(found)) => tree::list(view, format!("{id}-list"), found, false, cx, k),
+            _ => None,
         };
-        let empty = rows.is_empty();
+        let empty = list.is_none();
         let new = folder.clone().map(|folder| {
             let make = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
                 view.new_page(folder.clone(), cx)
@@ -172,7 +129,7 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .flex()
             .flex_col()
             .child(design::section_head(id, label, &k.ladder, &theme).children(new))
-            .children(rows)
+            .children(list)
             .when(empty, |list| {
                 list.child(
                     div()

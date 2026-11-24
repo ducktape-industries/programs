@@ -68,10 +68,20 @@ impl Pages {
 
     pub(crate) fn read_tree(&mut self, cx: &mut Context<Self>) {
         let read = store::tree(cx.host(), Place::Shared);
-        cx.load(self, read, |view| &mut view.shared);
+        cx.load_then(
+            self,
+            read,
+            |view| &mut view.shared,
+            |view, _| view.unfold_pending(),
+        );
         if let Some(home) = self.home() {
             let read = store::tree(cx.host(), home);
-            cx.load(self, read, |view| &mut view.mine);
+            cx.load_then(
+                self,
+                read,
+                |view| &mut view.mine,
+                |view, _| view.unfold_pending(),
+            );
         }
     }
 
@@ -164,6 +174,7 @@ impl Pages {
 
     fn show(&mut self, doc: Doc, cx: &mut Context<Self>) {
         self.kept = Some(doc.page.id);
+        self.unfold_to(doc.page.id);
         self.focus = doc.rows.first().map(|row| row.id);
         self.doc = Some(doc);
         self.saving = Saving::Saved;
@@ -633,7 +644,7 @@ mod tests {
         host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::Page { page } => Ok(Reply::Page(made.get().then(|| made_page(page)))),
             Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
-            Query::Placed { .. } => Ok(Reply::Pages(answered(Vec::new()))),
+            Query::Tree { .. } => Ok(Reply::Pages(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
         host.handle::<ChainTx>(move |_| Ok(landed.get().then(carried)));

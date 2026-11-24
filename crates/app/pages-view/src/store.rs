@@ -11,17 +11,20 @@ use view::prelude::*;
 use crate::inline::Names;
 use crate::sync::{Sync, Tree};
 
-/// One page in a place's tree, in reading order: how deep it sits and its title.
+/// One page in a place's tree, in reading order: the page it is under, how deep it sits, its
+/// title and whether pages sit under it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Found {
     pub(crate) page: PageId,
+    pub(crate) parent: Option<PageId>,
     pub(crate) depth: usize,
     pub(crate) title: String,
+    pub(crate) has_children: bool,
 }
 
 pub(crate) async fn tree(host: Host, place: Place) -> Result<Vec<Found>, Error> {
     let listed: Vec<Listed> = host
-        .query_all(|after| pages::ask::Placed {
+        .query_all(|after| pages::ask::Tree {
             place: place.clone(),
             list: pages::PageRequest {
                 after,
@@ -49,11 +52,14 @@ pub(crate) fn in_reading_order(listed: Vec<Listed>) -> Vec<Found> {
         .collect();
     while let Some((listed, depth)) = stack.pop() {
         let children = under.remove(&Some(listed.page.id)).unwrap_or_default();
+        let has_children = !children.is_empty();
         stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
         found.push(Found {
             page: listed.page.id,
+            parent: listed.page.parent.filter(|parent| known.contains(parent)),
             depth,
             title: listed.title,
+            has_children,
         });
     }
     found
@@ -110,6 +116,20 @@ pub(crate) async fn make(
         place,
         parent,
         title,
+    };
+    host.ask::<Submit<pages::Pages>>(op).await
+}
+
+pub(crate) async fn move_page(
+    host: Host,
+    page: PageId,
+    parent: Option<PageId>,
+    after: Option<PageId>,
+) -> Result<Submitted, Error> {
+    let op = pages::Op::MovePage {
+        page,
+        parent,
+        after,
     };
     host.ask::<Submit<pages::Pages>>(op).await
 }

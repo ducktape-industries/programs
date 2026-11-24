@@ -55,14 +55,15 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
 
 fn places(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let shared = view
-        .shared
-        .ready()
-        .map(|found| super::tree_rows(view, found, cx, k))
-        .unwrap_or_default();
+    let shared = match view.shared.ready() {
+        Some(found) => super::tree::list(view, "pages-shared-list".into(), found, true, cx, k),
+        None => None,
+    };
     let mine = match (view.home(), view.mine.ready()) {
-        (Some(_), Some(found)) => super::tree_rows(view, found, cx, k),
-        _ => Vec::new(),
+        (Some(_), Some(found)) => {
+            super::tree::list(view, "pages-mine-list".into(), found, true, cx, k)
+        }
+        _ => None,
     };
     let new = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         let place = view.home().unwrap_or(pages::Place::Shared);
