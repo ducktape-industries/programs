@@ -1,6 +1,7 @@
 //! Sealed rooms on MLS (J-997) over the rig's real chat and identity: this device publishes its chat
 //! entry at a press, a DM between two people seals once both are published, each post goes as an
-//! MLS message the other person's device opens, and a gone device is committed out before a post.
+//! MLS message the other person's device opens, and a device that came or went is committed in or out
+//! as soon as a device already in the room reads it.
 use super::*;
 use crate::sealing::Said;
 use mls_member::{Heard, Member};
@@ -253,28 +254,42 @@ fn a_dm_between_two_people_seals_on_mls_at_a_press_and_each_device_opens_the_oth
     assert!(cx.has_text(words::SEALED_LOCK));
 }
 
+fn reopened(net: &Network, cx: &mut TestAppContext, view: &Entity<Chat>, room: &str) {
+    let other = dm(net, net.me(), net.person("cy"));
+    cx.update(view, |chat, _, cx| chat.choose(other, cx));
+    cx.run_until_parked();
+    let id = room.to_owned();
+    cx.update(view, |chat, _, cx| chat.choose(id, cx));
+    cx.run_until_parked();
+}
+
+fn read_with_no_post(cx: &TestAppContext, before: usize) {
+    let read = submitted(cx).split_off(before);
+    assert!(
+        read.iter().any(|op| matches!(op, Op::Commit { .. })),
+        "{read:?}"
+    );
+    assert!(
+        !read.iter().any(|op| matches!(op, Op::PostMls { .. })),
+        "{read:?}"
+    );
+}
+
 #[test]
-fn a_device_gone_from_identity_is_committed_out_before_the_next_post() {
+fn a_device_gone_from_identity_is_committed_out_when_a_device_in_the_room_reads_it() {
     let (net, me, bo) = network();
     let mut theirs = phone(&net, bo);
     let room = dm(&net, me, bo);
     let (mut cx, view) = backed(&net, &room);
     theirs.join(&net, &room);
+    let before = submitted(&cx).len();
     let retire = identity::Op::RetireDeviceEntry {
         program: chat::PROGRAM.into(),
     };
     net.submit(bo, identity::PROGRAM, &retire).unwrap();
-    heard(&mut cx, &view);
+    reopened(&net, &mut cx, &view, &room);
 
-    typed(&mut cx, &room, "only my devices read this");
-    let posted = submitted(&cx);
-    let commit = posted
-        .iter()
-        .rposition(|op| matches!(op, Op::Commit { .. }));
-    let post = posted
-        .iter()
-        .rposition(|op| matches!(op, Op::PostMls { .. }));
-    assert!(commit < post && commit.is_some(), "{posted:?}");
+    read_with_no_post(&cx, before);
     let group = group_of(&net, &room).unwrap();
     assert_eq!(group.leaves.iter().flatten().count(), 1, "{group:?}");
     theirs.catch_up(&net, &room);
@@ -282,6 +297,76 @@ fn a_device_gone_from_identity_is_committed_out_before_the_next_post() {
         theirs.member.epoch(&room),
         None,
         "the gone phone heard its removal"
+    );
+}
+
+fn commits(cx: &TestAppContext, before: usize) -> usize {
+    (submitted(cx).split_off(before).iter())
+        .filter(|op| matches!(op, Op::Commit { .. }))
+        .count()
+}
+
+fn sealed_group(net: &Network, me: u64, bo: u64) -> (TestAppContext, Entity<Chat>, String) {
+    let room = "design".to_owned();
+    let open = Op::CreateChannel {
+        channel_id: room.clone(),
+        name: "design".into(),
+        post_policy: chat::PostPolicy::MembersOnly,
+    };
+    net.submit(me, chat::PROGRAM, &open).unwrap();
+    let seat = Op::SetMembership {
+        channel_id: room.clone(),
+        member: true,
+        principal: Principal::Account(bo),
+    };
+    net.submit(me, chat::PROGRAM, &seat).unwrap();
+    let (mut cx, view) = backed(net, &room);
+    let id = room.clone();
+    cx.update(&view, |chat, _, cx| chat.seal_conversation(id, cx));
+    cx.run_until_parked();
+    let sealed = group_of(net, &room).expect("the room sealed");
+    assert_eq!(sealed.leaves.iter().flatten().count(), 1, "{sealed:?}");
+    (cx, view, room)
+}
+
+#[test]
+fn an_archived_sealed_room_owes_no_commit_when_a_device_in_it_reads_it() {
+    let (net, me, bo) = network();
+    let (mut cx, view, room) = sealed_group(&net, me, bo);
+    let archive = Op::SetChannelArchived {
+        channel_id: room.clone(),
+        archived: true,
+    };
+    net.submit(me, chat::PROGRAM, &archive).unwrap();
+    let before = submitted(&cx).len();
+    let _theirs = phone(&net, bo);
+    heard(&mut cx, &view);
+    reopened(&net, &mut cx, &view, &room);
+    assert_eq!(
+        commits(&cx, before),
+        0,
+        "{:?}",
+        submitted(&cx).split_off(before)
+    );
+}
+
+#[test]
+fn a_device_new_to_a_sealed_room_is_committed_in_when_a_device_in_the_room_reads_it() {
+    let (net, me, bo) = network();
+    let (mut cx, view, room) = sealed_group(&net, me, bo);
+    let before = submitted(&cx).len();
+    let mut theirs = phone(&net, bo);
+    heard(&mut cx, &view);
+    read_with_no_post(&cx, before);
+    let on_read = commits(&cx, before);
+    theirs.join(&net, &room);
+    typed(&mut cx, &room, "to the device that joined");
+    let group = group_of(&net, &room).unwrap();
+    let said = theirs.read(&net, &room).concat();
+    assert!(
+        said.contains("to the device that joined"),
+        "{said:?}: {on_read} commits on read, {} in all, to {group:?}",
+        commits(&cx, before)
     );
 }
 

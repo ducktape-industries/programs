@@ -629,7 +629,7 @@ pub(crate) const NEXT_IMAGE: &str = "Next image";
 pub(crate) const CLOSE_GALLERY: &str = "Close gallery";
 
 pub(crate) const SEALED_LOCK: &str = "🔒 End-to-end: only the members' devices hold the key. A member can still share what they read.";
-pub(crate) const SEAL_WAITING: &str = "🔒 Waiting for a key from one of your other devices";
+pub(crate) const SEAL_WAITING: &str = "🔒 Waiting for a key: open this chat on a device that's already in it, another of yours or another member's, and this one joins.";
 pub(crate) const SEALED_UNOPENED: &str = "🔒 This message doesn't open on this device";
 pub(crate) const CANT_SEAL_YET: &str = "This app can't seal conversations yet: update it first";
 pub(crate) const PEER_CANT_SEAL: &str = "The other person hasn't opened chat on a device that can seal yet. This conversation seals by itself once they do; your message waits here until then.";
