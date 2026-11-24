@@ -117,16 +117,16 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
     }
 }
 
-async fn restarted(ctx: &Ctx, row: Row) -> Result<(), Error> {
+async fn cut(ctx: &Ctx, row: Row, reason: String) -> Result<(), Error> {
     let op = match row.delivery {
         Delivery::Whole => Op::Answer {
             id: row.id,
-            answer: Answer::Failed(RESTARTED.to_owned()),
+            answer: Answer::Failed(reason),
         },
         _ => Op::End {
             id: row.id,
             events: 0,
-            end: End::Cut(RESTARTED.to_owned()),
+            end: End::Cut(reason),
         },
     };
     hosted::submit(ctx, &op).await
@@ -143,11 +143,19 @@ impl Awaiting for WorkspaceHalo {
         match event {
             Event::Placed { .. } => {
                 let rows = left(pending(&ctx, &placement.node)?, loaded);
-                first_refusal(program::all(rows.into_iter().map(|row| restarted(&ctx, row))).await)
+                let cuts = rows
+                    .into_iter()
+                    .map(|row| cut(&ctx, row, RESTARTED.to_owned()));
+                first_refusal(program::all(cuts).await)
             }
             Event::Head { height, since } => {
                 let rows = due(pending(&ctx, &placement.node)?, since, height);
                 first_refusal(program::all(rows.into_iter().map(|row| handled(&ctx, row))).await)
+            }
+            Event::Unfinished { since, height, why } => {
+                let rows = due(pending(&ctx, &placement.node)?, since, height);
+                let cuts = rows.into_iter().map(|row| cut(&ctx, row, why.clone()));
+                first_refusal(program::all(cuts).await)
             }
             Event::Lane { .. } => Ok(()),
         }

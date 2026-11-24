@@ -152,6 +152,17 @@ where
     }
 }
 
+async fn failed(node: &Node, searches: Vec<Asked>, why: &str) -> Result<(), Error> {
+    let mut refused = None;
+    for asked in searches {
+        let failed = Answer::Failed(why.to_owned());
+        if let Err(why) = answered(node, asked.id, failed).await {
+            refused.get_or_insert(why);
+        }
+    }
+    refused.map_or(Ok(()), Err)
+}
+
 async fn prepared(node: &Node, slot: &Slot<Node>) -> Result<u64, Error> {
     node.hold().await?;
     let me = account(node).await?;
@@ -181,16 +192,12 @@ impl Awaiting for FilesHalo {
         };
         match event {
             Event::Placed { .. } => {
-                let mut refused = None;
-                for asked in left(pending(&node).await?, loaded) {
-                    let failed = Answer::Failed(RESTARTED.to_owned());
-                    if let Err(why) = answered(&node, asked.id, failed).await {
-                        refused.get_or_insert(why);
-                    }
-                }
-                refused.map_or(Ok(()), Err)
+                failed(&node, left(pending(&node).await?, loaded), RESTARTED).await
             }
             Event::Head { height, since } => head(&node, since, height).await,
+            Event::Unfinished { since, height, why } => {
+                failed(&node, due(pending(&node).await?, since, height), &why).await
+            }
             Event::Lane { .. } => Ok(()),
         }
     }

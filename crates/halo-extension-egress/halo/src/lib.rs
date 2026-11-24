@@ -90,8 +90,8 @@ pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }
 
-async fn restarted(ctx: &Ctx, row: RequestRow) -> Result<(), Error> {
-    let answer = Answer::Failed(RESTARTED.to_owned());
+async fn cut(ctx: &Ctx, row: RequestRow, reason: String) -> Result<(), Error> {
+    let answer = Answer::Failed(reason);
     submit(ctx, &Op::Answer { id: row.id, answer }).await
 }
 
@@ -106,7 +106,9 @@ impl Awaiting for EgressHalo {
         match event {
             Event::Placed { .. } => {
                 let rows = left(assigned(&ctx, &placement.node)?, loaded);
-                let failed = rows.into_iter().map(|row| step(restarted(&ctx, row)));
+                let failed = rows
+                    .into_iter()
+                    .map(|row| step(cut(&ctx, row, RESTARTED.to_owned())));
                 let steps = std::iter::once(step(serve_coded(&ctx, &placement))).chain(failed);
                 first_refusal(program::all(steps).await)
             }
@@ -115,6 +117,11 @@ impl Awaiting for EgressHalo {
                 let sent = rows.into_iter().map(|row| step(sent::answered(&ctx, row)));
                 let steps = std::iter::once(step(serve_coded(&ctx, &placement))).chain(sent);
                 first_refusal(program::all(steps).await)
+            }
+            Event::Unfinished { since, height, why } => {
+                let rows = due(assigned(&ctx, &placement.node)?, since, height);
+                let cuts = rows.into_iter().map(|row| cut(&ctx, row, why.clone()));
+                first_refusal(program::all(cuts).await)
             }
             Event::Lane { .. } => Ok(()),
         }

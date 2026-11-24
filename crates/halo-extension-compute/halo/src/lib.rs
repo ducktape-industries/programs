@@ -104,11 +104,11 @@ async fn claimed(ctx: &Ctx, id: u64) -> Result<(), Error> {
     submit(ctx, &Op::Claim { id }).await
 }
 
-async fn restarted(ctx: &Ctx, row: Row) -> Result<(), Error> {
+async fn cut(ctx: &Ctx, row: Row, reason: String) -> Result<(), Error> {
     let end = Op::End {
         id: row.id,
         events: 0,
-        end: End::Cut(RESTARTED.to_owned()),
+        end: End::Cut(reason),
     };
     submit(ctx, &end).await
 }
@@ -125,7 +125,10 @@ impl Awaiting for ComputeHalo {
         match event {
             Event::Placed { .. } => {
                 let rows = left(pending(&ctx, &node)?, loaded);
-                first_refusal(program::all(rows.into_iter().map(|row| restarted(&ctx, row))).await)
+                let cuts = rows
+                    .into_iter()
+                    .map(|row| cut(&ctx, row, RESTARTED.to_owned()));
+                first_refusal(program::all(cuts).await)
             }
             Event::Head { height, since } => {
                 let due = due(pending(&ctx, &node)?, since, height);
@@ -144,6 +147,11 @@ impl Awaiting for ComputeHalo {
                 ended.extend(program::all(runs).await);
                 ended.extend(unadmitted.map(Err));
                 first_refusal(ended)
+            }
+            Event::Unfinished { since, height, why } => {
+                let rows = due(pending(&ctx, &node)?, since, height);
+                let cuts = rows.into_iter().map(|row| cut(&ctx, row, why.clone()));
+                first_refusal(program::all(cuts).await)
             }
             Event::Lane { .. } => Ok(()),
         }

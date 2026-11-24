@@ -107,6 +107,13 @@ impl Awaiting for SpeechHalo {
                 let ran = program::all(rows.into_iter().map(|row| handled(&ctx, row))).await;
                 ran.into_iter().collect()
             }
+            Event::Unfinished { since, height, why } => {
+                let rows = due(pending(&ctx, &placement.node)?, since, height);
+                let failed = rows
+                    .into_iter()
+                    .map(|row| answered(&ctx, row.id, Answer::Failed(why.clone())));
+                program::all(failed).await.into_iter().collect()
+            }
             Event::Lane { .. } => Ok(()),
         }
     }

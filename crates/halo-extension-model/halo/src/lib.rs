@@ -1,6 +1,6 @@
 //! The model extension's placed code: on each head it takes the accounts added to this node and
-//! answers the calls model named to it since the last one as the accounts it holds; a load fails
-//! what an earlier run may have left half answered.
+//! answers the calls model named to it since the last one as the accounts it holds; a load, or a
+//! run the halo says ended unfinished, fails what was left half answered.
 mod accounts;
 mod answer;
 mod hosted;
@@ -86,6 +86,11 @@ impl Awaiting for ModelHalo {
                 let rows = due(pending(&ctx, &placement.node)?, since, height);
                 let ran = program::all(rows.into_iter().map(|row| handled(&ctx, row))).await;
                 first_refusal([vec![took], ran].concat())
+            }
+            Event::Unfinished { since, height, why } => {
+                let rows = due(pending(&ctx, &placement.node)?, since, height);
+                let lost = rows.iter().map(|row| replying(row).lost(&ctx, why.clone()));
+                first_refusal(program::all(lost).await)
             }
             Event::Lane { .. } => Ok(()),
         }

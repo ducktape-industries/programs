@@ -233,7 +233,7 @@ impl Awaiting for ExitHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
             Event::Placed { .. } | Event::Head { .. } => kept(&ctx).await,
-            Event::Lane { .. } => Ok(()),
+            Event::Lane { .. } | Event::Unfinished { .. } => Ok(()),
         }
     }
 }
