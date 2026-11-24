@@ -202,7 +202,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     };
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
     let discussion =
-        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_discussion(cx));
+        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
     let wide = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.wide = !view.wide;
         cx.notify();

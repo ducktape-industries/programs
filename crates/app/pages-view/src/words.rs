@@ -136,15 +136,21 @@ pub(crate) fn tells(names: &str) -> String {
 }
 
 pub(crate) const DISCUSSION: &str = "Discussion";
-pub(crate) const THIS_PAGE: &str = "This page";
-pub(crate) const ASK_ABOUT_PAGE: &str = "Ask about this page";
-pub(crate) const NO_DISCUSSIONS: &str = "No block is discussed yet";
+pub(crate) const THREAD: &str = "Thread";
+pub(crate) const TO_PAGE: &str = "Back to the page's discussion";
+pub(crate) const ON: &str = "on";
+pub(crate) const NOTHING_SAID: &str = "Nothing said here yet: write the first message";
+pub(crate) const PAGE_HINT: &str = "Write to this page, @name to call someone";
 pub(crate) const RESOLVED: &str = "Resolved";
 
 pub(crate) fn replies(n: u64) -> String {
     match n {
-        0 => "No replies".to_owned(),
+        0 => "Reply".to_owned(),
         1 => "1 reply".to_owned(),
         n => format!("{n} replies"),
     }
+}
+
+pub(crate) fn at_block(height: u64) -> String {
+    format!("block {height}")
 }

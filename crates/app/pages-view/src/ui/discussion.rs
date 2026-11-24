@@ -1,59 +1,21 @@
-//! A page's discussions beside it: the page's own first, then each block's newest thread, newest
-//! first, a row each that opens in place to its notes and its draft.
+//! A page's discussion beside it as a chat room: the page's own notes and each discussed block's
+//! thread in one timeline, oldest first and kept at its newest, over the field; a block's thread
+//! opens in its place, its block above its notes, with Back to the page's.
 use pages::{BlockId, Threaded};
-use view::design::{self, rem, space};
+use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::{Cx, Kit, Pages, words};
+use super::talk::{self, Message};
+use crate::comments::Entry;
+use crate::{Cx, Kit, Pages, Side, words};
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
-    let theme = k.theme;
-    let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_discussion(cx));
-    let head = div()
-        .px(space::BLOCK)
-        .py(space::MD)
-        .flex()
-        .items_center()
-        .gap(space::MD)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .flex_1()
-                .font_weight(FontWeight::MEDIUM)
-                .child(words::DISCUSSION),
-        )
-        .when(!k.ladder.touch, |head| {
-            head.child(design::icon_button(
-                "pages-discussion-close",
-                design::icon("x", k.ladder.icon_row),
-                words::CLOSE,
-                &k.ladder,
-                &theme,
-                close,
-            ))
-        });
-    let (page, blocks) = view.discussions();
-    let open = view.talk.on;
-    let page_part = match open == Some(pages::TITLE) {
-        true => opened(view, pages::TITLE, cx, k),
-        false => page_row(view, page, cx, k),
+    let open = view.talk.on.filter(|block| *block != pages::TITLE);
+    let (head, body) = match open {
+        Some(block) => (thread_head(view, block, cx, k), thread(view, block, cx, k)),
+        None => (page_head(cx, k), timeline(view, cx, k)),
     };
-    let unlisted = open.filter(|block| {
-        let listed = blocks.iter().any(|shown| shown.thread.block == *block);
-        (*block != pages::TITLE) & !listed
-    });
-    let fresh = unlisted.map(|block| opened(view, block, cx, k));
-    let empty = blocks.is_empty() & fresh.is_none();
-    let mut rows = Vec::new();
-    for threaded in blocks {
-        let block = threaded.thread.block;
-        rows.push(match open == Some(block) {
-            true => opened(view, block, cx, k),
-            false => block_row(view, threaded, cx, k),
-        });
-    }
     div()
         .id("pages-discussion")
         .flex_1()
@@ -61,143 +23,209 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex()
         .flex_col()
         .child(head)
-        .child(
-            div()
-                .id("pages-discussion-list")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .p(space::MD)
-                .flex()
-                .flex_col()
-                .gap(space::SM)
-                .child(section(words::THIS_PAGE, k))
-                .child(page_part)
-                .child(section(words::BLOCKS, k))
-                .children(fresh)
-                .children(rows)
-                .when(empty, |list| {
-                    list.child(design::quiet(words::NO_DISCUSSIONS, &theme))
-                }),
-        )
+        .child(body)
 }
 
-fn section(label: &'static str, k: &Kit) -> Div {
+fn head(k: &Kit) -> Div {
     div()
-        .pt(space::SM)
-        .text_size(design::text::SECONDARY)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(k.theme.muted)
-        .child(label)
+        .px(space::MD)
+        .py(space::SM)
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .border_b_1()
+        .border_color(k.theme.border)
 }
 
-fn opened(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> AnyElement {
+fn title(words: &'static str) -> Div {
+    div().flex_1().font_weight(FontWeight::MEDIUM).child(words)
+}
+
+fn page_head(cx: Cx, k: &Kit) -> Div {
+    let close =
+        cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
+    head(k)
+        .child(title(words::DISCUSSION))
+        .when(!k.ladder.touch, |head| {
+            head.child(design::icon_button(
+                "pages-discussion-close",
+                design::icon("x", k.ladder.icon_row),
+                words::CLOSE,
+                &k.ladder,
+                &k.theme,
+                close,
+            ))
+        })
+}
+
+fn thread_head(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
+    let back = cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
+        view.open_comments(pages::TITLE, window, cx)
+    });
+    head(k)
+        .child(design::icon_button(
+            "pages-discussion-back",
+            design::icon("chevron-left", k.ladder.icon_row),
+            words::TO_PAGE,
+            &k.ladder,
+            &k.theme,
+            back,
+        ))
+        .child(title(words::THREAD))
+        .children(talk::tools(view, block, cx, k))
+}
+
+fn timeline(view: &Pages, cx: Cx, k: &Kit) -> Div {
+    let entries = view.timeline();
+    let keys: Vec<String> = entries.iter().map(Entry::key).collect();
+    let state = view.talk.feed.rows(&keys);
+    let mut rows: Vec<Option<AnyElement>> = (entries.iter().zip(&keys))
+        .map(|(entry, key)| Some(row(view, entry, key, cx, k)))
+        .collect();
+    let feed = match rows.is_empty() {
+        true => div()
+            .flex_1()
+            .p(space::MD)
+            .child(design::quiet(words::NOTHING_SAID, &k.theme))
+            .into_any_element(),
+        false => list("pages-discussion-feed", state, move |at, _, _| {
+            (rows.get_mut(at).and_then(Option::take)).unwrap_or_else(|| div().into_any_element())
+        })
+        .flex_1()
+        .into_any_element(),
+    };
     div()
-        .id(ElementId::Name(format!("pages-discussion-{block}").into()))
-        .max_h(rem(super::talk::TALL))
+        .flex_1()
+        .min_h_0()
         .flex()
         .flex_col()
-        .bg(k.theme.surface_raised)
-        .border_1()
-        .border_color(k.theme.border)
-        .rounded_md()
-        .child(super::talk::discussion(view, block, cx, k))
+        .child(feed)
+        .children(talk::refused(view, k))
+        .child(talk::draft(view, cx, k))
+}
+
+fn row(view: &Pages, entry: &Entry, key: &str, cx: Cx, k: &Kit) -> AnyElement {
+    let said = match entry {
+        Entry::Note(_, note) => {
+            talk::message(view, Message::of(key.to_owned(), note), None, None, k)
+        }
+        Entry::Thread(threaded) => thread_message(view, key, threaded, cx, k),
+        Entry::Sending(pending) => {
+            let sending = Message {
+                key: key.to_owned(),
+                by: view.me.unwrap_or_default(),
+                height: None,
+                text: &pending.text,
+                marks: &pending.marks,
+            };
+            talk::message(view, sending, None, None, k).opacity(0.6)
+        }
+    };
+    div()
+        .id(ElementId::Name(key.to_owned().into()))
+        .px(space::MD)
+        .py(space::SM)
+        .child(said)
         .into_any_element()
 }
 
-fn page_row(view: &Pages, page: Option<&Threaded>, cx: Cx, k: &Kit) -> AnyElement {
-    let open = cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
-        view.open_discussion(pages::TITLE, window, cx)
-    });
-    match page {
-        Some(threaded) => row(view, threaded, None, open, k),
-        None => div()
-            .id("pages-discussion-page")
-            .p(space::SM)
-            .flex()
-            .items_center()
-            .gap(space::SM)
-            .rounded_md()
-            .cursor_pointer()
-            .role(Role::Button)
-            .focusable()
-            .aria_label(words::ASK_ABOUT_PAGE)
-            .on_click(open)
-            .text_color(k.theme.muted)
-            .child(design::icon("messages-square", k.ladder.icon_row))
-            .child(words::ASK_ABOUT_PAGE)
-            .into_any_element(),
-    }
-}
-
-fn block_row(view: &Pages, threaded: &Threaded, cx: Cx, k: &Kit) -> AnyElement {
+fn thread_message(view: &Pages, key: &str, threaded: &Threaded, cx: Cx, k: &Kit) -> Div {
+    let theme = k.theme;
     let block = threaded.thread.block;
     let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
         view.open_discussion(block, window, cx)
     });
+    let replies = words::replies(threaded.thread.notes.saturating_sub(1));
+    let replies = div()
+        .id(ElementId::Name(format!("{key}-replies").into()))
+        .role(Role::Button)
+        .focusable()
+        .cursor_pointer()
+        .aria_label(replies.clone())
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.link)
+        .on_click(open)
+        .child(replies);
+    let on = on_block(view, block, threaded.thread.resolved, key, cx, k);
+    let said = Message::of(key.to_owned(), &threaded.opening);
+    talk::message(
+        view,
+        said,
+        Some(on.into_any_element()),
+        Some(replies.into_any_element()),
+        k,
+    )
+}
+
+fn on_block(
+    view: &Pages,
+    block: BlockId,
+    resolved: bool,
+    key: &str,
+    cx: Cx,
+    k: &Kit,
+) -> Stateful<Div> {
+    let theme = k.theme;
     let label = view
         .block_text(block)
         .unwrap_or_else(|| words::BLOCK.to_owned());
-    row(view, threaded, Some(label), open, k)
-}
-
-fn row(
-    view: &Pages,
-    threaded: &Threaded,
-    label: Option<String>,
-    open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    k: &Kit,
-) -> AnyElement {
-    let theme = k.theme;
-    let block = threaded.thread.block;
-    let who = view.name_of(threaded.opening.by);
-    let replies = words::replies(threaded.thread.notes.saturating_sub(1));
-    let resolved = threaded.thread.resolved;
-    let caption = div()
+    let reveal = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.reveal_block(block);
+        cx.notify();
+    });
+    div()
+        .id(ElementId::Name(format!("{key}-on").into()))
         .flex()
         .items_center()
         .gap(space::XS)
         .min_w_0()
+        .pl(space::SM)
+        .border_l_2()
+        .border_color(theme.border_strong)
         .text_size(design::text::SECONDARY)
         .text_color(theme.muted)
-        .children(label.map(|label| {
+        .child(words::ON)
+        .child(
             div()
+                .id(ElementId::Name(format!("{key}-block").into()))
                 .min_w_0()
                 .truncate()
+                .cursor_pointer()
+                .role(Role::Link)
+                .focusable()
                 .text_color(theme.link)
-                .child(label)
-        }))
-        .child(replies)
-        .when(resolved, |caption| {
-            caption.child(design::badge(
-                ElementId::Name(format!("pages-discussion-{block}-resolved").into()),
+                .on_click(reveal)
+                .child(label),
+        )
+        .when(resolved, |on| {
+            on.child(design::badge(
+                ElementId::Name(format!("{key}-resolved").into()),
                 words::RESOLVED,
                 &k.ladder,
                 theme.success,
                 theme.success_soft,
             ))
-        });
+        })
+}
+
+fn thread(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
+    let resolved = view
+        .discussion_of(block)
+        .is_some_and(|threaded| threaded.thread.resolved);
     div()
-        .id(ElementId::Name(format!("pages-discussion-{block}").into()))
-        .p(space::SM)
+        .flex_1()
+        .min_h_0()
         .flex()
-        .items_center()
-        .gap(space::SM)
-        .rounded_md()
-        .cursor_pointer()
-        .role(Role::Button)
-        .focusable()
-        .on_click(open)
-        .child(design::avatar(&who, k.ladder.avatar, &theme))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(div().truncate().child(threaded.opening.text.clone()))
-                .child(caption),
-        )
-        .child(design::icon("chevron-right", k.ladder.icon_row).text_color(theme.muted))
-        .into_any_element()
+        .flex_col()
+        .child(div().px(space::MD).pt(space::MD).child(on_block(
+            view,
+            block,
+            resolved,
+            "pages-discussion-thread",
+            cx,
+            k,
+        )))
+        .child(talk::notes(view, block, true, cx, k))
+        .children(talk::refused(view, k))
+        .child(talk::draft(view, cx, k))
 }

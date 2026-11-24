@@ -1,8 +1,8 @@
 //! A block's discussion, in the margin beside its block where the pane has room for the rail and
-//! under it otherwise: its notes in order with their mentions drawn, a note still landing, the
-//! field to add one with the shared @ picker, and Resolve.
+//! under it otherwise: its notes drawn as chat messages with their mentions, a note still landing,
+//! the field to add one with the shared @ picker, and Resolve.
 use mention_view::MentionChoice;
-use pages::{BlockId, Marked, Style};
+use pages::{BlockId, Marked, Note, Style};
 use view::design::{self, rem, space};
 use view::prelude::*;
 use view::{Div, FontWeight, MouseDownEvent, Stateful, Textarea};
@@ -21,6 +21,26 @@ pub(crate) enum Place {
     Beside,
     Inline,
     Panel,
+}
+
+pub(crate) struct Message<'a> {
+    pub(crate) key: String,
+    pub(crate) by: u64,
+    pub(crate) height: Option<u64>,
+    pub(crate) text: &'a str,
+    pub(crate) marks: &'a [Marked],
+}
+
+impl<'a> Message<'a> {
+    pub(crate) fn of(key: String, note: &'a Note) -> Self {
+        Self {
+            key,
+            by: note.by,
+            height: Some(note.height),
+            text: &note.text,
+            marks: &note.marks,
+        }
+    }
 }
 
 pub(crate) fn placement(view: &Pages, k: &Kit) -> Place {
@@ -63,25 +83,9 @@ fn card(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Stateful<Div> {
         .child(discussion(view, block, cx, k))
 }
 
-pub(crate) fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
+fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
     let theme = k.theme;
-    let resolved = view
-        .discussion_of(block)
-        .is_some_and(|threaded| threaded.thread.resolved);
-    let discussed = view.discussion_of(block).is_some();
     let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close_comments(cx));
-    let copy = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-        if let Some(link) = view.block_link(block) {
-            cx.host().notify::<view::methods::ClipboardWrite>(link);
-        }
-    });
-    let resolve = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.resolve(block, !resolved, cx)
-    });
-    let (glyph, label) = match resolved {
-        true => ("rotate-ccw", words::REOPEN),
-        false => ("check", words::RESOLVE),
-    };
     let head = div()
         .px(space::MD)
         .py(space::SM)
@@ -96,24 +100,7 @@ pub(crate) fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
                 .font_weight(FontWeight::MEDIUM)
                 .child(words::COMMENTS),
         )
-        .when(discussed, |head| {
-            head.child(design::icon_button(
-                "pages-talk-resolve",
-                design::icon(glyph, k.ladder.icon_row),
-                label,
-                &k.ladder,
-                &theme,
-                resolve,
-            ))
-        })
-        .child(design::icon_button(
-            "pages-talk-link",
-            design::icon("link", k.ladder.icon_row),
-            words::COPY_LINK,
-            &k.ladder,
-            &theme,
-            copy,
-        ))
+        .children(tools(view, block, cx, k))
         .when(!k.ladder.touch, |head| {
             head.child(design::icon_button(
                 "pages-talk-close",
@@ -124,39 +111,110 @@ pub(crate) fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
                 close,
             ))
         });
-    let notes = view.talk.notes.ready().cloned().unwrap_or_default();
-    let pending = view
-        .talk
-        .pending
-        .as_ref()
-        .filter(|pending| pending.block == block);
-    let me = view.me.unwrap_or_default();
-    let landing = pending.map(|pending| {
-        said(view, me, &pending.text, &pending.marks, k)
-            .opacity(0.6)
-            .child(design::quiet(words::SENDING, &theme))
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .child(head)
+        .child(notes(view, block, false, cx, k))
+        .children(refused(view, k))
+        .child(draft(view, cx, k))
+}
+
+pub(crate) fn tools(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Vec<AnyElement> {
+    let theme = k.theme;
+    let resolved = view
+        .discussion_of(block)
+        .is_some_and(|threaded| threaded.thread.resolved);
+    let discussed = view.discussion_of(block).is_some();
+    let copy = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        if let Some(link) = view.block_link(block) {
+            cx.host().notify::<view::methods::ClipboardWrite>(link);
+        }
     });
-    let folded = (notes.len() > 3) & !view.talk.unfolded;
+    let resolve = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.resolve(block, !resolved, cx)
+    });
+    let (glyph, label) = match resolved {
+        true => ("rotate-ccw", words::REOPEN),
+        false => ("check", words::RESOLVE),
+    };
+    let resolve = discussed.then(|| {
+        design::icon_button(
+            "pages-talk-resolve",
+            design::icon(glyph, k.ladder.icon_row),
+            label,
+            &k.ladder,
+            &theme,
+            resolve,
+        )
+        .into_any_element()
+    });
+    let link = design::icon_button(
+        "pages-talk-link",
+        design::icon("link", k.ladder.icon_row),
+        words::COPY_LINK,
+        &k.ladder,
+        &theme,
+        copy,
+    )
+    .into_any_element();
+    resolve.into_iter().chain([link]).collect()
+}
+
+pub(crate) fn notes(view: &Pages, block: BlockId, whole: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
+    let theme = k.theme;
+    let resolved = view
+        .discussion_of(block)
+        .is_some_and(|threaded| threaded.thread.resolved);
+    let notes = view.talk.notes.ready().cloned().unwrap_or_default();
+    let me = view.me.unwrap_or_default();
+    let landing = (view.talk.pending.as_ref())
+        .filter(|pending| pending.block == block)
+        .map(|pending| {
+            let sending = Message {
+                key: "pages-talk-sending".to_owned(),
+                by: me,
+                height: None,
+                text: &pending.text,
+                marks: &pending.marks,
+            };
+            message(view, sending, None, None, k).opacity(0.6)
+        });
+    let folded = !whole & (notes.len() > 3) & !view.talk.unfolded;
     let unfold = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.talk.unfolded = true;
         cx.notify();
     });
     let hidden = notes.len().saturating_sub(2);
-    let shown: Vec<&pages::Note> = match folded {
-        true => notes.iter().take(1).chain(notes.last()).collect(),
-        false => notes.iter().collect(),
+    let shown: Vec<(usize, &Note)> = match folded {
+        true => (notes.iter().enumerate().take(1))
+            .chain(notes.iter().enumerate().next_back())
+            .collect(),
+        false => notes.iter().enumerate().collect(),
     };
-    let more = folded.then(|| {
-        div()
-            .id("pages-talk-more")
-            .role(Role::Button)
-            .focusable()
-            .aria_label(words::more(hidden))
-            .cursor_pointer()
-            .on_click(unfold)
-            .child(design::quiet(words::more(hidden), &theme))
-    });
-    let list = div()
+    let between = match folded {
+        true => Some(
+            div()
+                .id("pages-talk-more")
+                .role(Role::Button)
+                .focusable()
+                .aria_label(words::more(hidden))
+                .cursor_pointer()
+                .on_click(unfold)
+                .child(design::quiet(words::more(hidden), &theme))
+                .into_any_element(),
+        ),
+        false => {
+            (whole & (notes.len() > 1)).then(|| split(notes.len() as u64 - 1, k).into_any_element())
+        }
+    };
+    let drawn = |(at, note): &(usize, &Note)| {
+        let key = format!("pages-talk-note-{at}");
+        message(view, Message::of(key, note), None, None, k)
+    };
+    div()
         .id("pages-talk-list")
         .flex_1()
         .min_h_0()
@@ -164,61 +222,101 @@ pub(crate) fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
         .p(space::MD)
         .flex()
         .flex_col()
-        .gap(space::MD)
+        .gap(space::LG)
         .when(resolved, |list| list.opacity(0.6))
-        .children(
-            (shown.iter().take(1)).map(|note| said(view, note.by, &note.text, &note.marks, k)),
-        )
-        .children(more)
-        .children(
-            (shown.iter().skip(1)).map(|note| said(view, note.by, &note.text, &note.marks, k)),
-        )
-        .children(landing);
-    let refused = view.talk.refused.clone().map(|why| {
+        .children(shown.iter().take(1).map(drawn))
+        .children(between)
+        .children(shown.iter().skip(1).map(drawn))
+        .children(landing)
+}
+
+fn split(replies: u64, k: &Kit) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .text_size(design::text::CAPTION)
+        .text_color(k.theme.muted)
+        .child(words::replies(replies))
+        .child(div().h(px(1.)).flex_1().bg(k.theme.border))
+}
+
+pub(crate) fn message(
+    view: &Pages,
+    said: Message,
+    above: Option<AnyElement>,
+    below: Option<AnyElement>,
+    k: &Kit,
+) -> Div {
+    let theme = k.theme;
+    let name = view.name_of(said.by);
+    let who = chat::Principal::Account(said.by);
+    let agent = matches!(
+        view.roster.kind(&who),
+        Some(chat::Kind::Program {
+            category: chat::Category::Agent,
+            ..
+        })
+    );
+    let face = match agent {
+        true => design::agent_avatar(&name, None, k.ladder.avatar, &theme),
+        false => design::avatar(&name, k.ladder.avatar, &theme),
+    };
+    let badge = view.roster.badge(&who).map(|label| {
+        let (foreground, background) = match agent {
+            true => (theme.agent, theme.agent_soft),
+            false => (theme.muted, theme.surface_raised),
+        };
+        let id = ElementId::Name(format!("{}-badge", said.key).into());
+        design::badge(id, label, &k.ladder, foreground, background)
+    });
+    let when = match said.height {
+        Some(height) => words::at_block(height),
+        None => words::SENDING.to_owned(),
+    };
+    let mentions = (said.marks.iter())
+        .filter(|marked| matches!(marked.style, Style::Mention(_)))
+        .map(|marked| marked.start as usize..marked.end as usize);
+    let text = mention_view::drawn(said.text.to_owned(), mentions, &theme);
+    let who = div()
+        .flex()
+        .items_center()
+        .gap(space::XS)
+        .min_w_0()
+        .child(div().font_weight(FontWeight::MEDIUM).child(name))
+        .children(badge)
+        .child(
+            div()
+                .text_size(design::text::CAPTION)
+                .text_color(theme.muted)
+                .whitespace_nowrap()
+                .child(when),
+        );
+    div().flex().gap(space::MD).child(face).child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .child(who)
+            .children(above)
+            .child(div().whitespace_normal().child(text))
+            .children(below),
+    )
+}
+
+pub(crate) fn refused(view: &Pages, k: &Kit) -> Option<Div> {
+    view.talk.refused.clone().map(|why| {
         div()
             .px(space::MD)
             .py(space::XS)
-            .bg(theme.warning_soft)
+            .bg(k.theme.warning_soft)
             .child(why)
-    });
-    div()
-        .flex_1()
-        .min_h_0()
-        .flex()
-        .flex_col()
-        .child(head)
-        .child(list)
-        .children(refused)
-        .child(draft(view, cx, k))
+    })
 }
 
-fn said(view: &Pages, by: u64, text: &str, marks: &[Marked], k: &Kit) -> Div {
-    let name = view
-        .names
-        .get(&by)
-        .cloned()
-        .unwrap_or_else(|| by.to_string());
-    let mentions = marks
-        .iter()
-        .filter(|marked| matches!(marked.style, Style::Mention(_)))
-        .map(|marked| marked.start as usize..marked.end as usize);
-    let words = mention_view::drawn(text.to_owned(), mentions, &k.theme);
-    div()
-        .flex()
-        .gap(space::SM)
-        .child(design::avatar(&name, k.ladder.avatar, &k.theme))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(div().font_weight(FontWeight::MEDIUM).child(name))
-                .child(div().whitespace_normal().child(words)),
-        )
-}
-
-fn draft(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
+pub(crate) fn draft(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let send = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.send_comment(cx));
     let keyed = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
@@ -228,8 +326,12 @@ fn draft(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         cx.listener(|view: &mut Pages, _: &view::wire::TextChange, _, cx| view.comment_changed(cx));
     let choices = view.comment_menu();
     let menu_open = !choices.is_empty();
+    let hint = match view.talk.on == Some(pages::TITLE) {
+        true => words::PAGE_HINT,
+        false => words::MENTION_HINT,
+    };
     let mut field = Textarea::new(DRAFT, &view.talk.draft, words::COMMENT_ON)
-        .placeholder(words::MENTION_HINT)
+        .placeholder(hint)
         .on_change(changed)
         .on_key(keyed);
     if menu_open {

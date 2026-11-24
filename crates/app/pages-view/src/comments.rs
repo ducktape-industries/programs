@@ -1,6 +1,7 @@
 //! A page's comments, kept by the pages program: one discussion on each block with its notes in
 //! order, the one open at its block, a note shown at once while it lands, and its mentions picked
 //! whole from the shared @ picker. A version's note still names an `@name` by its words.
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use mention_view::MentionChoice;
@@ -13,6 +14,62 @@ use view::prelude::*;
 use crate::inline::Names;
 use crate::ui::talk::DRAFT;
 use crate::{Pages, Pending, Side, words};
+
+const OVERDRAW: f32 = 600.;
+
+pub(crate) enum Entry<'a> {
+    Note(usize, &'a Note),
+    Thread(&'a Threaded),
+    Sending(&'a Pending),
+}
+
+impl Entry<'_> {
+    pub(crate) fn key(&self) -> String {
+        match self {
+            Self::Note(at, note) => format!("note-{}-{at}", note.height),
+            Self::Thread(threaded) => format!("thread-{}", threaded.thread.thread),
+            Self::Sending(pending) => format!("sending-{}", pending.sent),
+        }
+    }
+
+    fn height(&self) -> u64 {
+        match self {
+            Self::Note(_, note) => note.height,
+            Self::Thread(threaded) => threaded.opening.height,
+            Self::Sending(_) => u64::MAX,
+        }
+    }
+}
+
+pub(crate) struct Feed {
+    state: ListState,
+    keys: RefCell<Vec<String>>,
+}
+
+impl Default for Feed {
+    fn default() -> Self {
+        let state = ListState::new(0, ListAlignment::Bottom, px(OVERDRAW));
+        state.set_follow_mode(FollowMode::Tail);
+        Self {
+            state,
+            keys: RefCell::default(),
+        }
+    }
+}
+
+impl Feed {
+    pub(crate) fn rows(&self, keys: &[String]) -> ListState {
+        let mut held = self.keys.borrow_mut();
+        if *held != keys {
+            let kept = (held.iter().zip(keys))
+                .take_while(|(held, key)| held == key)
+                .count();
+            self.state.splice(kept..held.len(), keys.len() - kept);
+            *held = keys.to_vec();
+        }
+        self.state.clone()
+    }
+}
 
 fn name_ends(byte: u8) -> bool {
     !(byte.is_ascii_alphanumeric() | matches!(byte, b'-' | b'_' | b'.'))
@@ -229,7 +286,7 @@ impl Pages {
         window.focus(DRAFT);
     }
 
-    fn show_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
+    pub(crate) fn show_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
         if self.talk.on == Some(block) {
             return;
         }
@@ -243,7 +300,14 @@ impl Pages {
         cx.notify();
     }
 
+    pub(crate) fn resting(&self) -> Option<BlockId> {
+        (self.side == Side::Discussion).then_some(pages::TITLE)
+    }
+
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
+        if let Some(block) = self.resting() {
+            return self.show_comments(block, cx);
+        }
         self.talk.stash_draft();
         self.talk.on = None;
         self.talk.notes = Loadable::Idle;
@@ -330,7 +394,7 @@ impl Pages {
         (!text.trim().is_empty()).then_some(text)
     }
 
-    pub(crate) fn discussions(&self) -> (Option<&Threaded>, Vec<&Threaded>) {
+    pub(crate) fn timeline(&self) -> Vec<Entry<'_>> {
         let mut newest: BTreeMap<BlockId, &Threaded> = BTreeMap::new();
         for threaded in self.talk.threads.ready().into_iter().flatten() {
             let block = threaded.thread.block;
@@ -340,19 +404,24 @@ impl Pages {
                 newest.insert(block, threaded);
             }
         }
-        let page = newest.remove(&pages::TITLE);
-        let mut blocks: Vec<&Threaded> = newest.into_values().collect();
-        blocks.sort_by_key(|threaded| std::cmp::Reverse(threaded.thread.thread));
-        (page, blocks)
-    }
-
-    pub(crate) fn show_discussion(&mut self, cx: &mut Context<Self>) {
-        let opening = self.side != Side::Discussion;
-        self.show_side(Side::Discussion, cx);
-        let page_opens = opening & self.talk.on.is_none();
-        if page_opens {
-            self.show_comments(pages::TITLE, cx);
-        }
+        newest.remove(&pages::TITLE);
+        let page: &[Note] = match self.talk.on {
+            Some(pages::TITLE) => self
+                .talk
+                .notes
+                .ready()
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+            _ => &[],
+        };
+        let sending = (self.talk.pending.as_ref()).filter(|pending| pending.block == pages::TITLE);
+        let mut entries: Vec<Entry<'_>> = (page.iter().enumerate())
+            .map(|(at, note)| Entry::Note(at, note))
+            .chain(newest.into_values().map(Entry::Thread))
+            .chain(sending.map(Entry::Sending))
+            .collect();
+        entries.sort_by_key(Entry::height);
+        entries
     }
 
     pub(crate) fn open_discussion(
@@ -808,21 +877,57 @@ mod tests {
         }
     }
 
+    fn opened_at(thread: u64, block: BlockId, height: u64) -> Threaded {
+        let mut threaded = threaded(thread, block);
+        threaded.opening.height = height;
+        threaded
+    }
+
     #[test]
-    fn the_page_discussion_stands_apart_and_each_block_shows_its_newest_thread_newest_first() {
+    fn the_timeline_runs_page_notes_and_block_threads_by_height_then_the_note_sending() {
         let mut view = Pages::default();
         view.talk.threads = Loadable::Ready(vec![
-            threaded(1, 4),
-            threaded(2, pages::TITLE),
-            threaded(3, 9),
-            threaded(4, 4),
+            opened_at(1, 4, 20),
+            opened_at(2, pages::TITLE, 5),
+            opened_at(3, 9, 40),
+            opened_at(4, 4, 30),
         ]);
-        let (page, blocks) = view.discussions();
-        let order: Vec<u64> = blocks.iter().map(|shown| shown.thread.thread).collect();
+        view.talk.on = Some(pages::TITLE);
+        view.talk.notes = Loadable::Ready(vec![
+            Note {
+                height: 10,
+                ..note(0, "first")
+            },
+            Note {
+                height: 35,
+                ..note(1, "second")
+            },
+        ]);
+        view.talk.pending = Some(refused_note(pages::TITLE, "next"));
+        let keys: Vec<String> = view.timeline().iter().map(Entry::key).collect();
         assert_eq!(
-            (page.map(|shown| shown.thread.thread), order),
-            (Some(2), vec![4, 3])
+            keys,
+            [
+                "note-10-0",
+                "thread-4",
+                "note-35-1",
+                "thread-3",
+                "sending-1"
+            ]
         );
+        view.talk.on = Some(4);
+        let keys: Vec<String> = view.timeline().iter().map(Entry::key).collect();
+        assert_eq!(keys, ["thread-4", "thread-3", "sending-1"]);
+    }
+
+    #[test]
+    fn the_feed_splices_from_the_first_row_that_changed() {
+        let feed = Feed::default();
+        let keys = |keys: &[&str]| keys.iter().map(|key| key.to_string()).collect::<Vec<_>>();
+        assert_eq!(feed.rows(&keys(&["a", "b"])).item_count(), 2);
+        assert_eq!(feed.rows(&keys(&["a", "b", "c"])).item_count(), 3);
+        assert_eq!(feed.rows(&keys(&["a", "x"])).item_count(), 2);
+        assert_eq!(feed.rows(&keys(&[])).item_count(), 0);
     }
 
     fn names() -> Names {

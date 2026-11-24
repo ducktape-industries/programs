@@ -130,6 +130,7 @@ impl Pages {
         self.menu = None;
         self.selected.clear();
         self.talk = Default::default();
+        self.talk.on = self.resting();
         self.history = Default::default();
         self.read_page(page, cx);
         cx.notify();
@@ -562,7 +563,7 @@ mod tests {
     use view::prelude::*;
     use view::testing::TestAppContext;
 
-    use crate::{Pages, words};
+    use crate::{Pages, Side, words};
 
     const FRAME: [u8; 32] = [9; 32];
     const UNTIL: u64 = 50;
@@ -697,5 +698,26 @@ mod tests {
         cx.run_until_parked();
         let lost = Some(words::NOT_MADE.to_owned());
         assert_eq!(shown(&mut cx, &pages), (lost, None));
+    }
+
+    #[test]
+    fn the_open_panel_rests_on_the_page_s_discussion_across_a_page_change_and_escape_passes() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        let seen = cx.update(&pages, |view, _, cx| {
+            view.show_side(Side::Discussion, cx);
+            let opened = view.talk.on;
+            view.open(7, cx);
+            let moved = view.talk.on;
+            view.close_comments(cx);
+            let closed = view.talk.on;
+            let escape_closes = view.talk.on != view.resting();
+            view.show_side(Side::Discussion, cx);
+            (opened, moved, closed, escape_closes, view.talk.on)
+        });
+        let page = Some(pages::TITLE);
+        assert_eq!(seen, (page, page, page, false, None));
     }
 }

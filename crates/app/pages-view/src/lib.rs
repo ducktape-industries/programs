@@ -58,7 +58,7 @@ pub(crate) enum Side {
     None,
     /// The page's runs and versions.
     History,
-    /// The page's discussions, the page's own first.
+    /// The page's discussion as a chat room, each block's thread a message in it.
     Discussion,
 }
 
@@ -80,7 +80,7 @@ pub(crate) struct Menu {
 }
 
 /// The page's comments: its threads and followers, the block whose discussion is open with its
-/// notes, the note being written and its @ menu, a note sent and not yet landed, and refused notes
+/// notes, the Discussion panel's timeline rows, the note being written and its @ menu, a note sent and not yet landed, and refused notes
 /// waiting for their block's empty box.
 #[derive(Default)]
 pub(crate) struct Talk {
@@ -88,6 +88,7 @@ pub(crate) struct Talk {
     pub(crate) followers: Loadable<Vec<pages::AccountNumber>>,
     pub(crate) on: Option<pages::BlockId>,
     pub(crate) notes: Loadable<Vec<pages::Note>>,
+    pub(crate) feed: crate::comments::Feed,
     pub(crate) draft: TextField,
     pub(crate) pending: Option<Pending>,
     pub(crate) unsent: Vec<Pending>,

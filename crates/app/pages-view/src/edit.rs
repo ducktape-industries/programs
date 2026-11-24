@@ -185,7 +185,7 @@ impl Pages {
                 self.menu = None;
                 return self.open_comments(id, window, cx);
             }
-            Act::Escape if self.talk.on.is_some() => return self.close_comments(cx),
+            Act::Escape if self.talk.on != self.resting() => return self.close_comments(cx),
             Act::Escape => {
                 self.menu = None;
                 self.selected = Selection::new(id, id, vec![id]);
@@ -558,10 +558,15 @@ impl Pages {
     }
 
     pub(crate) fn show_side(&mut self, side: Side, cx: &mut Context<Self>) {
+        let was = self.side == Side::Discussion;
         self.side = match self.side == side {
             true => Side::None,
             false => side,
         };
+        let crossed = was != (self.side == Side::Discussion);
+        if crossed & self.talk.on.is_none_or(|on| on == pages::TITLE) {
+            self.close_comments(cx);
+        }
         cx.notify();
     }
 
