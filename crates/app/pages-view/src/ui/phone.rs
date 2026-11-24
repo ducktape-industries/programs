@@ -121,7 +121,7 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         })
         .trailing(design::icon_button(
             "pages-history",
-            design::icon("history", k.ladder.icon),
+            design::icon("rotate-ccw-clock", k.ladder.icon),
             words::HISTORY,
             &k.ladder,
             &theme,

@@ -162,6 +162,25 @@ pub(crate) fn authored_path(chain: &[&Node]) -> Vec<crate::wire::ElementIdWire> 
         .collect()
 }
 
+const BUNDLED_ICONS: &str = include_str!("testing/icons.txt");
+
+fn unbundled_here(node: &Node) -> Option<&str> {
+    let Node::Svg {
+        source: crate::wire::SvgSource::Asset(path),
+        ..
+    } = node
+    else {
+        return None;
+    };
+    let name = path.strip_prefix("icons/")?.strip_suffix(".svg")?;
+    let bundled = BUNDLED_ICONS.lines().any(|icon| icon == name);
+    (!bundled).then_some(path.as_str())
+}
+
+pub(crate) fn unbundled_icon(root: &Node) -> Option<&str> {
+    unbundled_here(root).or_else(|| root.children().iter().find_map(unbundled_icon))
+}
+
 pub(crate) fn pieces(root: &Node) -> Vec<(Vec<crate::wire::ElementIdWire>, &Node)> {
     fn walk<'a>(
         chain: &mut Vec<&'a Node>,

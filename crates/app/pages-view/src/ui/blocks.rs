@@ -1001,6 +1001,28 @@ mod row_tests {
         assert!(words.windows(2).all(|pair| pair[0] == pair[1]));
     }
 
+    #[test]
+    fn the_header_draws_history_on_desktop_and_phone() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(17);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-history").is_some());
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+        assert!(cx.find("pages-history").is_some());
+    }
+
     fn table() -> Tree {
         let block = |id, parent, kind, text: &str, pos| pages::Block {
             id,

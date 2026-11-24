@@ -324,6 +324,11 @@ impl FakeHost {
     }
 
     pub(crate) fn accept(&self, frame: &Frame, host: &crate::host::Host, tree: Option<&Node>) {
+        if let Some(icon) = tree.and_then(super::unbundled_icon) {
+            panic!(
+                "{icon}: the app bundles no such icon (gpui-kit's AllAssets), so it draws nothing"
+            );
+        }
         let mut state = self.0.borrow_mut();
         if let Some(tree) = tree {
             let mut held = std::mem::take(&mut state.pieces);

@@ -63,7 +63,7 @@ pub(super) fn missing(
     )
     .child(design::empty_state(
         id("forge-missing-empty"),
-        "file-question",
+        "file-question-mark",
         words::no_path(&path),
         words::NOT_ON_THIS_REF,
         ladder,
@@ -312,7 +312,7 @@ fn unreadable(blob: &BlobView, ladder: &Ladder, theme: &Theme) -> Option<AnyElem
     Some(
         design::empty_state(
             id("forge-blob-unreadable"),
-            "file-question",
+            "file-question-mark",
             title,
             body,
             ladder,

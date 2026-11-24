@@ -471,7 +471,7 @@ fn actions(view: &Telegram, topic: &Topic) -> Vec<Action> {
         actions.push(Action {
             id: "delete",
             label: words::DELETE_TOPIC,
-            icon: "trash-2",
+            icon: "trash",
             danger: true,
             act: |view, id, cx| view.delete_topic(id, cx),
         });

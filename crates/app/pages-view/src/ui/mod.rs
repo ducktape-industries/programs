@@ -288,7 +288,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         ))
         .action(action(
             "pages-history",
-            "history",
+            "rotate-ccw-clock",
             words::HISTORY,
             view.side == Side::History,
             history,
