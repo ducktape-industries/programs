@@ -645,6 +645,7 @@ mod tests {
             Query::Page { page } => Ok(Reply::Page(made.get().then(|| made_page(page)))),
             Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
             Query::Tree { .. } => Ok(Reply::Pages(answered(Vec::new()))),
+            Query::Authors { .. } => Ok(Reply::Authors(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
         host.handle::<ChainTx>(move |_| Ok(landed.get().then(carried)));
