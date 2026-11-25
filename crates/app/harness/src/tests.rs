@@ -199,6 +199,10 @@ fn scout() -> Config {
 }
 
 fn commit(chain: &MockChain, key: &[u8], path: &str, text: &str) -> BlobId {
+    commit_bytes(chain, key, path, text.as_bytes())
+}
+
+fn commit_bytes(chain: &MockChain, key: &[u8], path: &str, bytes: &[u8]) -> BlobId {
     let base = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
         files::Reply::Head(head) => head.map(|row| row.id),
         other => panic!("{other:?}"),
@@ -211,12 +215,8 @@ fn commit(chain: &MockChain, key: &[u8], path: &str, text: &str) -> BlobId {
             exec: false,
             meta: Default::default(),
             content: files::Content::Chunks {
-                size: text.len() as u64,
-                chunks: vec![
-                    chain
-                        .put_blob(files::CHUNK, text.as_bytes().to_vec())
-                        .unwrap(),
-                ],
+                size: bytes.len() as u64,
+                chunks: vec![chain.put_blob(files::CHUNK, bytes.to_vec()).unwrap()],
             },
         }],
     };

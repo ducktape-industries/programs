@@ -96,7 +96,7 @@ pub enum Thinking {
 pub enum ServerTool {
     WebSearch,
     WebFetch,
-    ImageGeneration(Image),
+    ImageGeneration(Box<Image>),
 }
 
 impl ServerTool {
@@ -109,8 +109,8 @@ impl ServerTool {
     }
 }
 
-// the image a turn's image tool draws: the size, quality and background asked, each the
-// provider's own word, the provider's default where none is asked and for its image model
+// the image a turn's image tool draws: each option asked in the provider's own word and value,
+// the provider's default where none is asked
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Image {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,6 +119,27 @@ pub struct Image {
     pub quality: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moderation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_fidelity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_format: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_compression: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_image_mask: Option<ImageMask>,
+}
+
+// the picture whose transparent area an edit draws in: its media type and its bytes as base64
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageMask {
+    pub media: String,
+    pub data: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

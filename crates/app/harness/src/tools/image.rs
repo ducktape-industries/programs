@@ -1,17 +1,19 @@
 //! `image_view` shows the model an image file of `files` at a snapshot, scaled off the block path;
 //! `image_generate` asks the Codex account harness's openai route names first for its models and
-//! draws one with its image tool on the first it lists, as harness, committing the kept chunks.
+//! draws one with its image tool on the first it ranks, as harness, from the options and pictures
+//! asked, committing the kept chunks.
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found, unauthorized};
 use abi::role::halo::http::{self, Response};
+use base64::Engine;
 use files::{Change, Content, EntryInfo, Node, Query, Reply};
 use identity_contract::AccountNumber;
-use model_wire::{Block, Message, Offered, ServerTool, Target, UserBlock};
+use model_wire::{Block, ImageMask, Message, Offered, ServerTool, Target, UserBlock};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::files::{resolved, snapshot, snapshot_schema, stat};
+use super::files::{read_all, resolved, snapshot, snapshot_schema, stat};
 use super::{Run, Seat, Tool, blob, held_for, object};
 use crate::pictures::{self, Picture};
 use crate::wire::Answered;
@@ -101,13 +103,28 @@ pub(crate) struct GenerateArgs {
     size: Option<String>,
     quality: Option<String>,
     background: Option<String>,
+    action: Option<String>,
+    model: Option<String>,
+    moderation: Option<String>,
+    input_fidelity: Option<String>,
+    output_format: Option<String>,
+    output_compression: Option<u64>,
+    #[serde(default)]
+    references: Vec<String>,
+    mask: Option<String>,
+    snapshot: Option<String>,
+}
+
+struct Given {
+    references: Vec<UserBlock>,
+    mask: Option<ImageMask>,
 }
 
 pub(crate) struct Generate;
 
 impl Tool for Generate {
     const NAME: &'static str = "image_generate";
-    const DESCRIPTION: &'static str = "Make one image from a text prompt, drawn by the image tool of the Codex account harness's openai route names first, on the model that account's catalog ranks highest. The PNG is committed to files as you under /shared/images/<date>/, and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model (the model whose turn drew it). It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
+    const DESCRIPTION: &'static str = "Make one image from a text prompt, optionally from reference images and a mask, drawn by the image tool of the Codex account harness's openai route names first, on the model that account's catalog ranks highest. Every option goes to the image tool in the provider's own words; one left out keeps the tool's default, and a value the provider refuses fails the call with its message. The image is committed to files as you under /shared/images/<date>/, named by the format it came in (PNG unless asked), and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model (the model whose turn drew it). It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
     const WRITES: bool = true;
     type Args = GenerateArgs;
 
@@ -118,12 +135,22 @@ impl Tool for Generate {
                 "size": { "type": "string", "description": "auto, 1024x1024, 1024x1536 or 1536x1024; a hint the model may override" },
                 "quality": { "type": "string", "description": "auto, low, medium or high; high takes longer" },
                 "background": { "type": "string", "description": "auto, opaque or transparent" },
+                "action": { "type": "string", "description": "generate, edit or auto: draw anew or edit the references; the tool decides if omitted" },
+                "model": { "type": "string", "description": "the image model that draws, like gpt-image-1; the tool's default if omitted (the turn's own model is chosen apart)" },
+                "moderation": { "type": "string", "description": "auto or low" },
+                "input_fidelity": { "type": "string", "description": "high or low: how closely an edit keeps the references' details" },
+                "output_format": { "type": "string", "description": "png, jpeg or webp; the file is named by it; png if omitted" },
+                "output_compression": { "type": "integer", "description": "0-100, how much a jpeg or webp is compressed" },
+                "references": { "type": "array", "items": { "type": "string" }, "description": "absolute files paths of png, jpeg, gif or webp images to draw from or edit, read as you and sent ahead of the prompt" },
+                "mask": { "type": "string", "description": "an absolute files path of a png whose transparent area is where an edit of the first reference draws" },
+                "snapshot": snapshot_schema(),
             }),
             &["prompt"],
         )
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs) -> Result<Run, Error> {
+        let given = given(ctx, seat.agent, &args)?;
         let service = drawing_service(ctx, seat.agent)?;
         let request = model::Op::Request {
             provider: service.clone(),
@@ -140,7 +167,7 @@ impl Tool for Generate {
         let line = held_for(seat.thread, seat.call);
         let then = move |ctx: &ExecCtx, output: &[u8]| {
             let model = turn_model(&service, output)?;
-            drawing(ctx, service, model, line, args)
+            drawing(ctx, service, model, line, args, given)
         };
         Ok(Run::Model {
             request,
@@ -164,7 +191,9 @@ fn turn_model(service: &str, output: &[u8]) -> Result<String, Error> {
             "no image was drawn: {service}'s list of models does not read: {error}"
         ))
     })?;
-    let ranked = offered.into_iter().find(|offered| offered.priority.is_some());
+    let ranked = offered
+        .into_iter()
+        .find(|offered| offered.priority.is_some());
     let Some(first) = ranked else {
         return Err(invalid(format!(
             "no image was drawn: {service} ranks none of its models to draw with"
@@ -173,25 +202,68 @@ fn turn_model(service: &str, output: &[u8]) -> Result<String, Error> {
     Ok(first.id)
 }
 
+fn given(ctx: &ExecCtx, agent: AccountNumber, args: &GenerateArgs) -> Result<Given, Error> {
+    let mut given = Given {
+        references: Vec::new(),
+        mask: None,
+    };
+    let names_no_picture = args.references.is_empty() && args.mask.is_none();
+    if names_no_picture {
+        return Ok(given);
+    }
+    let Some(at) = resolved(ctx, agent, snapshot(&args.snapshot)?)? else {
+        return Err(not_found(
+            "files holds nothing yet, so no reference or mask can be read",
+        ));
+    };
+    let picture = |path: &String| -> Result<(String, String), Error> {
+        let bytes = read_all(ctx, agent, path, Some(&at))?;
+        let Some(format) = pictures::format(&bytes) else {
+            return Err(invalid(format!(
+                "no image was drawn: {path} is not a png, jpeg, gif or webp image"
+            )));
+        };
+        let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        Ok((format.media().to_owned(), data))
+    };
+    for path in &args.references {
+        let (media, data) = picture(path)?;
+        given.references.push(UserBlock::Image { media, data });
+    }
+    if let Some(path) = &args.mask {
+        let (media, data) = picture(path)?;
+        given.mask = Some(ImageMask { media, data });
+    }
+    Ok(given)
+}
+
 fn drawing(
     ctx: &ExecCtx,
     service: String,
     model: String,
     line: Vec<u8>,
     args: GenerateArgs,
+    given: Given,
 ) -> Result<Run, Error> {
     let image = model_wire::Image {
         size: args.size,
         quality: args.quality,
         background: args.background,
+        action: args.action,
+        model: args.model,
+        moderation: args.moderation,
+        input_fidelity: args.input_fidelity,
+        output_format: args.output_format,
+        output_compression: args.output_compression,
+        input_image_mask: given.mask,
     };
+    let mut blocks = given.references;
+    blocks.push(UserBlock::Text { text: args.prompt });
     let turn = model_wire::Request {
         model: model.clone(),
         system: vec![DRAW.into()],
-        server_tools: vec![ServerTool::ImageGeneration(image)],
-        messages: vec![Message::User {
-            blocks: vec![UserBlock::Text { text: args.prompt }],
-        }],
+        server_tools: vec![ServerTool::ImageGeneration(Box::new(image))],
+        messages: vec![Message::User { blocks }],
         target: Target::Unpinned,
         ..model_wire::Request::default()
     };
@@ -317,7 +389,11 @@ fn committed(ctx: &ExecCtx, output: &[u8], model: String) -> Result<Run, Error> 
     let Some(first) = drawn.chunks.first() else {
         return Err(invalid("the image the model drew is empty"));
     };
-    let name = format!("{}.png", &abi::hex(first.digest())[..16]);
+    let name = format!(
+        "{}.{}",
+        &abi::hex(first.digest())[..16],
+        extension_of(&drawn.media)
+    );
     let content = Content::Chunks {
         size,
         chunks: drawn.chunks,
@@ -356,6 +432,11 @@ fn committed(ctx: &ExecCtx, output: &[u8], model: String) -> Result<Run, Error> 
         writes: vec![write],
         read: Box::new(read),
     })
+}
+
+fn extension_of(media: &str) -> &str {
+    let subtype = media.rsplit('/').next().unwrap_or(media);
+    subtype.split('+').next().unwrap_or(subtype)
 }
 
 // the UTC date of a time in milliseconds, as Howard Hinnant's civil_from_days reckons it

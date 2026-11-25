@@ -16,7 +16,7 @@ pub const INSTRUCTIONS: &str = "The developer message that opens this conversati
 pub const RESPONSES: &str = "/responses";
 pub const CLIENT_VERSION: &str = "0.165.0";
 const RETRY_AFTER: &str = "retry-after";
-const IMAGE_MEDIA: &str = "image/png";
+const FORMAT_UNASKED: &str = "png";
 const SESSION_HEADERS: [&str; 3] = ["session-id", "thread-id", "x-client-request-id"];
 
 pub fn listed() -> String {
@@ -84,8 +84,19 @@ fn input_text(text: &str) -> Value {
     json!({ "type": "input_text", "text": text })
 }
 
+fn data_url(media: &str, data: &str) -> String {
+    format!("data:{media};base64,{data}")
+}
+
 fn input_image(media: &str, data: &str) -> Value {
-    json!({ "type": "input_image", "image_url": format!("data:{media};base64,{data}") })
+    json!({ "type": "input_image", "image_url": data_url(media, data) })
+}
+
+fn media_of(format: &str) -> String {
+    match format {
+        "svg" => "image/svg+xml".to_owned(),
+        other => format!("image/{other}"),
+    }
 }
 
 fn said(role: &str, content: Vec<Value>) -> Option<Value> {
@@ -113,19 +124,30 @@ fn assistant_text(text: &str, citations: &[String]) -> Option<Value> {
 }
 
 fn image_tool(image: &Image) -> Value {
+    let format = image.output_format.as_deref().unwrap_or(FORMAT_UNASKED);
     let mut tool = json!({
         "type": "image_generation",
-        "output_format": "png",
+        "output_format": format,
     });
     let asked = [
         ("size", &image.size),
         ("quality", &image.quality),
         ("background", &image.background),
+        ("action", &image.action),
+        ("model", &image.model),
+        ("moderation", &image.moderation),
+        ("input_fidelity", &image.input_fidelity),
     ];
     for (key, value) in asked {
         if let Some(value) = value {
             tool[key] = json!(value);
         }
+    }
+    if let Some(compression) = image.output_compression {
+        tool["output_compression"] = json!(compression);
+    }
+    if let Some(mask) = &image.input_image_mask {
+        tool["input_image_mask"] = json!({ "image_url": data_url(&mask.media, &mask.data) });
     }
     tool
 }
@@ -273,7 +295,7 @@ fn read_item(item: &Value) -> Option<Block> {
             sealed: item.to_string(),
         }),
         "image_generation_call" => Some(Block::Image {
-            media: IMAGE_MEDIA.to_owned(),
+            media: media_of(item["output_format"].as_str().unwrap_or(FORMAT_UNASKED)),
             data: text_of(item, "result"),
             revised_prompt: text_of(item, "revised_prompt"),
         }),

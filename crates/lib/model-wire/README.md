@@ -85,13 +85,17 @@ before it sends history to an adapter, so both layers use the originating provid
 
 ## Codex image generation
 
-`ServerTool::ImageGeneration(Image { size, quality, background })` adds the Codex
-`image_generation` hosted tool with PNG output, naming only the fields asked; the provider's
-defaults hold for the rest, its image model included. The Codex adapter answers `GET /models`
+`ServerTool::ImageGeneration(Image { .. })` adds the Codex `image_generation` hosted tool,
+naming only the options asked, each in the provider's own word: `size`, `quality`, `background`,
+`action`, `model` (the image model), `moderation`, `input_fidelity`, `output_format` (png when
+none is asked) and `output_compression`, and `input_image_mask`, an `ImageMask { media, data }`
+sent as a data URL; the provider's defaults hold for the rest. A turn's reference pictures are its
+user `Image` blocks, sent as `input_image`. The Codex adapter answers `GET /models`
 in the catalog's `priority` order, highest first, unranked models last, each `Offered` carrying
 its `priority`; a key's `/v1/models` and Anthropic's list rank nothing, so their rows carry none. The completed `image_generation_call` item reads as
-`Block::Image { media: "image/png", data, revised_prompt }`, the image as base64 as the provider
-sent it. The model node keeps it before it says it: it puts the PNG as files chunk blobs (1 MiB,
+`Block::Image { media, data, revised_prompt }`, the image as base64 as the provider sent it,
+`media` the item's `output_format` as a media type (`image/<format>`, svg as `image/svg+xml`;
+png when the item names none). The model node keeps it before it says it: it puts the image as files chunk blobs (1 MiB,
 kind `chunk`) and says `Block::Kept { media, chunks, size, revised_prompt }`, `chunks` their
 sha256 ids in hex, so a reply harness reads names the image and never carries it. No adapter
 sends either back to a provider (codex, anthropic and `fit` leave them out of history), and the

@@ -732,12 +732,18 @@ Native `image_generate` asks a model as harness itself, as Revise does. The run 
 the call picks the first service of the `openai` route, after any the agent's manager prefers,
 that speaks the harness wire and serves the agent. It asks that service for its models (the
 harness wire's `GET /models`), then sends it one turn on the model its catalog ranks highest (the first with a `priority`), whose only
-tool is model-wire's `ImageGeneration` (the call's size, quality and background; no image model
-named), each delivered whole (`Run::Model`). A list that is refused or ranks no model (a key's
-`/v1/models` ranks none) fails the call naming the service; a failed turn, or a reply with no image, fails it in the model's words. The model node keeps the drawn PNG as files chunk
+tool is model-wire's `ImageGeneration`, each delivered whole (`Run::Model`). The call's options
+(size, quality, background, action, model, moderation, input_fidelity, output_format,
+output_compression) go to that tool as given, each optional, the tool's default where one is left
+out; `model` there is the image model, apart from the turn's. Its `references` and `mask` are
+files paths read as the agent at the call's `snapshot` before anything is asked, each sent as
+the file holds it: the references as images ahead of the prompt, the mask as the tool's
+`input_image_mask`; one that is not a png, jpeg, gif or webp fails the call naming it. A list that is refused or ranks no model (a key's
+`/v1/models` ranks none) fails the call naming the service; a failed turn, or a reply with no image, fails it in the model's words. The model node keeps the drawn image as files chunk
 blobs, held as its bundle before it answers, and the reply's `Kept` block names them
 (model-wire README); harness commits those chunks as the agent at
-`/shared/images/<UTC date>/<first chunk id, 16 hex>.png`, and the result is
+`/shared/images/<UTC date>/<first chunk id, 16 hex>.<the reply's media subtype>` (png unless
+another format was asked), and the result is
 `{path, snapshot, name, size, content_type, revised_prompt, model}`, `model` the turn's. The image never rides an
 op: a reply that carries its bytes (`Image`) fails the call naming it.
 

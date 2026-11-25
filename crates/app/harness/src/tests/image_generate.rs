@@ -1,9 +1,19 @@
 //! image_generate asks the openai route's first service for its models, then for one turn on the
 //! one its catalog ranks highest, whose only tool draws, as harness, and commits the chunks the model node kept.
 use super::*;
-use model_wire::{Block, Class, Event, Failure, Lane, Stop, codex};
+use base64::Engine;
+use model_wire::{Block, Class, Event, Failure, Lane, Stop, UserBlock, codex};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot really a picture";
+const JPEG: &[u8] = b"\xFF\xD8\xFFnot really a picture either";
+
+fn a_duck() -> Value {
+    json!({ "prompt": "a duck", "size": "1024x1024" })
+}
+
+fn base64_of(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
 
 fn routed_to_codex(world: &World) {
     let route = Op::SetRoute {
@@ -26,12 +36,11 @@ fn the_open_ask(chain: &MockChain, thread: u64) -> Called {
     row
 }
 
-fn asked_for_models(world: &World, call: &str) -> (u64, Called) {
+fn called_with(world: &World, call: &str, input: Value) -> u64 {
     let chain = &world.chain;
     routed_to_codex(world);
     let thread = world.opened("draw", "draw a duck", Some(WINDOW));
     chain.at(3, 0);
-    let input = json!({ "prompt": "a duck", "size": "1024x1024" });
     model_says(
         chain,
         json!([tool_use(call, "image_generate", input)]),
@@ -39,6 +48,12 @@ fn asked_for_models(world: &World, call: &str) -> (u64, Called) {
     );
     chain.at(4, 0);
     let_call_run(chain, call);
+    thread
+}
+
+fn asked_for_models(world: &World, call: &str, input: Value) -> (u64, Called) {
+    let chain = &world.chain;
+    let thread = called_with(world, call, input);
     let row = the_open_ask(chain, thread);
     assert_eq!(row.ask.provider, SERVICE);
     assert_eq!(row.ask.head.target, model_wire::LISTED);
@@ -46,9 +61,9 @@ fn asked_for_models(world: &World, call: &str) -> (u64, Called) {
     (thread, row)
 }
 
-fn asked_to_draw(world: &World, call: &str) -> (u64, Called) {
+fn asked_to_draw(world: &World, call: &str, input: Value) -> (u64, Called) {
     let chain = &world.chain;
-    let (thread, listing) = asked_for_models(world, call);
+    let (thread, listing) = asked_for_models(world, call, input);
     let models = json!([
         { "id": "gpt-test", "name": "GPT test", "priority": 1 },
         { "id": "gpt-other", "name": "GPT other", "priority": 2 },
@@ -98,7 +113,7 @@ fn content_of(chain: &MockChain, path: &str) -> Vec<u8> {
 fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
     let world = world();
     let chain = &world.chain;
-    let (thread, row) = asked_to_draw(&world, "draw");
+    let (thread, row) = asked_to_draw(&world, "draw", a_duck());
     assert_eq!(row.ask.provider, SERVICE);
     assert_eq!(row.ask.head.target, model_wire::TURN);
     let turn: model_wire::Request = serde_json::from_value(body(chain, &row)).unwrap();
@@ -109,7 +124,7 @@ fn the_png_a_drawing_turn_answers_is_committed_as_the_agent() {
     };
     assert_eq!(
         turn.server_tools,
-        vec![model_wire::ServerTool::ImageGeneration(image)]
+        vec![model_wire::ServerTool::ImageGeneration(Box::new(image))]
     );
     assert!(turn.tools.is_empty(), "{:?}", turn.tools);
     let asked = model_wire::Message::User {
@@ -175,7 +190,7 @@ fn a_drawing_turn_that_fails_or_draws_nothing_fails_the_call_with_why() {
     ] {
         let world = world();
         let chain = &world.chain;
-        let (thread, row) = asked_to_draw(&world, "draw");
+        let (thread, row) = asked_to_draw(&world, "draw", a_duck());
         answer_raw(chain, &row, Answer::Output(streamed(&[event])));
         let (text, failed) = result_of(chain, thread, "draw");
         assert!(failed, "{text}");
@@ -205,7 +220,7 @@ fn a_drawing_service_that_ranks_no_model_fails_the_call_naming_it() {
     ] {
         let world = world();
         let chain = &world.chain;
-        let (thread, listing) = asked_for_models(&world, "draw");
+        let (thread, listing) = asked_for_models(&world, "draw", a_duck());
         answer_raw(chain, &listing, Answer::Output(answer));
         let (text, failed) = result_of(chain, thread, "draw");
         assert!(failed, "{text}");
@@ -217,7 +232,7 @@ fn a_drawing_service_that_ranks_no_model_fails_the_call_naming_it() {
 fn a_drawing_turn_an_update_cut_off_fails_past_its_wait_and_says_why() {
     let world = world();
     let chain = &world.chain;
-    let (thread, row) = asked_to_draw(&world, "draw");
+    let (thread, row) = asked_to_draw(&world, "draw", a_duck());
     chain.cancel_parked(PROGRAM);
     let deadline = row.made + crate::TURN_WAIT;
     chain.at(deadline + 2, 0);
@@ -228,4 +243,107 @@ fn a_drawing_turn_an_update_cut_off_fails_past_its_wait_and_says_why() {
         row.made
     );
     assert!(text.starts_with(&why), "{text}");
+}
+
+#[test]
+fn every_option_asked_reaches_the_drawing_turn_with_the_references_ahead_of_the_prompt() {
+    let world = world();
+    let chain = &world.chain;
+    commit_bytes(chain, ADA, "/shared/art/duck.png", PNG);
+    commit_bytes(chain, ADA, "/shared/art/pond.jpg", JPEG);
+    commit_bytes(chain, ADA, "/shared/art/mask.png", PNG);
+    let input = json!({
+        "prompt": "a duck",
+        "size": "1024x1536",
+        "quality": "high",
+        "background": "opaque",
+        "action": "edit",
+        "model": "gpt-image-test",
+        "moderation": "low",
+        "input_fidelity": "high",
+        "output_format": "jpeg",
+        "output_compression": 80,
+        "references": ["/shared/art/duck.png", "/shared/art/pond.jpg"],
+        "mask": "/shared/art/mask.png",
+    });
+    let (_, row) = asked_to_draw(&world, "draw", input);
+    let turn: model_wire::Request = serde_json::from_value(body(chain, &row)).unwrap();
+    assert_eq!(turn.model, "gpt-test");
+    let image = model_wire::Image {
+        size: Some("1024x1536".into()),
+        quality: Some("high".into()),
+        background: Some("opaque".into()),
+        action: Some("edit".into()),
+        model: Some("gpt-image-test".into()),
+        moderation: Some("low".into()),
+        input_fidelity: Some("high".into()),
+        output_format: Some("jpeg".into()),
+        output_compression: Some(80),
+        input_image_mask: Some(model_wire::ImageMask {
+            media: "image/png".into(),
+            data: base64_of(PNG),
+        }),
+    };
+    assert_eq!(
+        turn.server_tools,
+        vec![model_wire::ServerTool::ImageGeneration(Box::new(image))]
+    );
+    let asked = model_wire::Message::User {
+        blocks: vec![
+            UserBlock::Image {
+                media: "image/png".into(),
+                data: base64_of(PNG),
+            },
+            UserBlock::Image {
+                media: "image/jpeg".into(),
+                data: base64_of(JPEG),
+            },
+            UserBlock::Text {
+                text: "a duck".into(),
+            },
+        ],
+    };
+    assert_eq!(turn.messages, vec![asked]);
+}
+
+#[test]
+fn the_image_is_named_and_typed_by_the_format_its_reply_says() {
+    let world = world();
+    let chain = &world.chain;
+    let input = json!({ "prompt": "a duck", "output_format": "jpeg" });
+    let (thread, row) = asked_to_draw(&world, "draw", input);
+    let chunk = chain.put_blob(files::CHUNK, JPEG.to_vec()).unwrap();
+    let image = Block::Kept {
+        media: "image/jpeg".into(),
+        chunks: vec![abi::hex(chunk.digest())],
+        size: JPEG.len() as u64,
+        revised_prompt: String::new(),
+    };
+    answer_raw(chain, &row, Answer::Output(streamed(&[drawn(vec![image])])));
+    let (text, failed) = result_of(chain, thread, "draw");
+    assert!(!failed, "{text}");
+    let result: Value = serde_json::from_str(&text).unwrap();
+    let name = format!("{}.jpeg", &abi::hex(chunk.digest())[..16]);
+    assert_eq!(result["name"], name);
+    assert_eq!(result["content_type"], "image/jpeg");
+    assert_eq!(content_of(chain, result["path"].as_str().unwrap()), JPEG);
+}
+
+#[test]
+fn a_reference_or_mask_that_is_no_image_fails_the_call_naming_it() {
+    for (field, named) in [
+        ("references", json!(["/shared/art/notes.txt"])),
+        ("mask", json!("/shared/art/notes.txt")),
+    ] {
+        let world = world();
+        let chain = &world.chain;
+        commit(chain, ADA, "/shared/art/notes.txt", "a duck, in words");
+        let mut input = a_duck();
+        input[field] = named;
+        let thread = called_with(&world, "draw", input);
+        let (text, failed) = result_of(chain, thread, "draw");
+        assert!(failed, "{text}");
+        let why = "/shared/art/notes.txt is not a png, jpeg, gif or webp image";
+        assert!(text.contains(why), "{field}: {text}");
+    }
 }
