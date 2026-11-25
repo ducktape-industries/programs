@@ -614,11 +614,14 @@ range), so neither a left-out input nor what a summary covers is lost to it. A f
 model call is told to the thread as a notice and not repeated until new input arrives.
 `Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
 will ask the model with, a turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
-a streamed tool call, a booked run); none means nothing will. A streamed tool call whose
-listening run a harness update cut off is still heard through its events; once egress no
-longer holds its stream (checked on new code's first run and at the stream's deadline,
-never by the deadline alone), harness ends it with a notice that its end went unheard
-and how to read its result. A wait (`wait_for`, `Op::Wait`) keeps its own number and row
+a streamed tool call, a booked run); none means nothing will. A compute run or a workspace
+call is judged by its own program alone: harness sets it no deadline and never ends it,
+the run that awaits it hears how it ended (passed, failed, cancelled, expired or its node
+lost), and once a harness update cut that run off its events still bring its end. An egress
+stream whose listening run a harness update cut off is still heard through its events; once
+egress no longer holds its stream (checked on new code's first run and at the stream's
+deadline, never by the deadline alone), harness ends it with a notice that its end went
+unheard and how to read its result. A wait (`wait_for`, `Op::Wait`) keeps its own number and row
 (`Query::Wait`, `Waits` and `Armed` read it, and `Wakes` lists it). `wait_list` lists
 this conversation's open waits, or with `all` the agent's waits across conversations,
 ended ones included. Both views are oldest first, take `limit` (20 if omitted), and

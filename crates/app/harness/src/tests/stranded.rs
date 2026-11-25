@@ -754,3 +754,41 @@ fn a_closed_idle_conversation_s_call_an_update_cut_off_is_settled_after_the_whol
     assert!(settled, "{after:?}");
     assert_eq!(thread_row(chain, stuck).open_calls, 0);
 }
+
+#[test]
+fn a_compute_run_whose_listening_run_an_update_cut_off_still_wakes_with_its_end() {
+    let world = super::service_tools::computed(listed_world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(chain, 3, "c1", "build", json!({ "command": ["true"] }));
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    chain.at(8, 4000);
+    listed(chain, &codes(b"2"));
+    chain.cancel_parked(PROGRAM);
+    resumed(chain, thread);
+    assert!(
+        told(chain, thread).is_empty(),
+        "compute still holds the run"
+    );
+    super::service_tools::as_compute(chain, &compute::Op::Claim { id: 1 });
+    chain.at(9, 5000);
+    let kept = compute::Kept {
+        outcome: compute::Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: "ok".into(),
+        changes: Vec::new(),
+        outputs: Vec::new(),
+    };
+    let ended = compute::Op::Kept {
+        id: 1,
+        events: 0,
+        kept,
+    };
+    super::service_tools::as_compute(chain, &ended);
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    let from = "build call c1 (compute run) ended: ";
+    assert!(woke.starts_with(from), "{woke}");
+}

@@ -1033,7 +1033,7 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
 
 const COMPUTE_NODE: [u8; 32] = [6; 32];
 
-fn computed(mut world: World) -> World {
+pub(super) fn computed(mut world: World) -> World {
     world
         .chain
         .seat_awaiting::<compute_chain::Compute>(compute::PROGRAM);
@@ -1075,7 +1075,7 @@ fn computed(mut world: World) -> World {
     world
 }
 
-fn as_compute(chain: &MockChain, op: &compute::Op) {
+pub(super) fn as_compute(chain: &MockChain, op: &compute::Op) {
     chain
         .submit(signed(&COMPUTE_NODE), compute::PROGRAM, op)
         .unwrap();
@@ -1133,4 +1133,63 @@ fn a_compute_step_queues_a_paced_run_as_the_agent_and_wakes_with_its_notes_and_e
     assert!(noted, "{woke:?}");
     let ended = (woke.iter()).any(|line| line.starts_with("build call c1 (compute run) ended: "));
     assert!(ended, "{woke:?}");
+}
+
+fn queued_run(world: &World) -> u64 {
+    let chain = &world.chain;
+    let thread = world.opened("m1", "build it", Some(WINDOW));
+    turn(chain, 3, &[("c1", "build", json!({ "command": ["true"] }))]);
+    chain.at(5, 1000);
+    chain.at(6, 2000);
+    chain.at(7, 3000);
+    thread
+}
+
+fn passed(events: u64) -> compute::Op {
+    let kept = compute::Kept {
+        outcome: compute::Outcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: "ok".into(),
+        changes: Vec::new(),
+        outputs: Vec::new(),
+    };
+    compute::Op::Kept {
+        id: 1,
+        events,
+        kept,
+    }
+}
+
+#[test]
+fn a_compute_run_queued_past_harness_s_stream_wait_still_wakes_with_its_end() {
+    let world = computed(world());
+    let chain = &world.chain;
+    let thread = queued_run(&world);
+    let past_the_wait = 7 + egress::DEFAULT_WAIT + 2;
+    chain.at(past_the_wait, 9000);
+    assert!(
+        told(chain, thread).is_empty(),
+        "compute still holds the run"
+    );
+    as_compute(chain, &compute::Op::Claim { id: 1 });
+    chain.at(past_the_wait + 1, 10_000);
+    as_compute(chain, &passed(0));
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    let ended = "build call c1 (compute run) ended: ";
+    assert!(woke.starts_with(ended), "{woke}");
+}
+
+#[test]
+fn a_compute_run_compute_expires_unheard_wakes_its_conversation_with_the_expiry() {
+    let world = computed(world());
+    let chain = &world.chain;
+    let thread = queued_run(&world);
+    chain.at(8, 4000);
+    as_compute(chain, &compute::Op::Claim { id: 1 });
+    chain.at(8 + compute::DEFAULT_WAIT + 2, 9000);
+    let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
+    let broke_off = "build call c1 (compute run) lost its stream, which broke off (";
+    assert!(woke.starts_with(broke_off), "{woke}");
+    assert!(woke.contains("expired after"), "{woke}");
 }

@@ -209,7 +209,7 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
     let Some(row) = WATCHES.get(&ctx, &watch)? else {
         return Ok(());
     };
-    crate::resume::listening(&ctx, row.thread, watch).await;
+    crate::resume::listening(&ctx, row.thread, watch, &row.request).await;
     let row = match HEARTBEATS.get(&ctx, &watch)? {
         None => row,
         Some(beat) => {
@@ -243,7 +243,7 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
         }
     };
     let (target, op) = streamed_op(&ctx, &row.request, watch)?;
-    crate::resume::listening(&ctx, row.thread, watch).await;
+    crate::resume::listening(&ctx, row.thread, watch, &row.request).await;
     let started = ctx.env().time;
     let answered = ctx.call_raw_as(row.agent, target, op).await;
     if let Streamed::Egress(request) = &row.request {

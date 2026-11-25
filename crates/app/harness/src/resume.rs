@@ -1,5 +1,5 @@
 //! Turns and tool calls a node restart or a harness update cut off. A model call, a tool call's
-//! write or model call and a watched stream keep their deadline, and new code's first run wakes each turn
+//! write or model call and a watched egress stream keep their deadline, and new code's first run wakes each turn
 //! under way before it: harness records what streamed whole, reruns, fails or asks again.
 use ::program::{
     BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, ProgramId, QueryCtx, all, code,
@@ -18,7 +18,7 @@ use crate::schema::code_of;
 use crate::state::{
     ASKED, AWAITED, Awaited, CALLS, CUT_WATCHES, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS, FRAMES,
     Flight, MODEL_FAILURES, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS, RETRIES, RUNNING, Retry,
-    STREAMING, THREADS, WATCHES, WITH_OPEN_CALLS,
+    STREAMING, Streamed, THREADS, WATCHES, WITH_OPEN_CALLS,
 };
 use crate::tools::Write;
 use crate::turns::{append, bound, conclude, converse, give_up, say, settle};
@@ -280,7 +280,7 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
     tell(ctx, &row, line, "a tool call's answer was lost").await
 }
 
-pub(crate) async fn listening(ctx: &Ctx, id: u64, watch: u64) {
+pub(crate) async fn listening(ctx: &Ctx, id: u64, watch: u64, request: &Streamed) {
     let made = ctx.env().height;
     let mut flight = Flight {
         made,
@@ -289,11 +289,14 @@ pub(crate) async fn listening(ctx: &Ctx, id: u64, watch: u64) {
         config: None,
         watch: None,
     };
-    let after = deadline(&flight).saturating_add(1);
-    flight.watch = ctx
-        .schedule(after, &ctx.env().program, &wake(id))
-        .await
-        .ok();
+    let egress_streams_it = matches!(request, Streamed::Egress(_));
+    if egress_streams_it {
+        let after = deadline(&flight).saturating_add(1);
+        flight.watch = ctx
+            .schedule(after, &ctx.env().program, &wake(id))
+            .await
+            .ok();
+    }
     STREAMING.put(ctx, &(id, watch), &flight);
 }
 
@@ -336,6 +339,10 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
             }
             continue;
         };
+        let its_own_program_ends_it = !matches!(row.request, Streamed::Egress(_));
+        if its_own_program_ends_it {
+            continue;
+        }
         let cut = since.is_some_and(|since| flight.made < since);
         let end = deadline(&flight);
         if !cut && height <= end {
@@ -365,8 +372,12 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
         STREAMING.remove(ctx, &key);
         WATCHES.remove(ctx, &watch);
         ctx.blob_release_lines(crate::tools::held_for(row.thread, &row.call));
+        let unheard_because = match cut {
+            true => "a harness update cut off the run that listened for its end",
+            false => "harness never heard its end",
+        };
         let text = format!(
-            "{} call {} ({}) ended unheard: egress no longer holds its stream, and a harness update cut off the run that listened for its end, so {}",
+            "{} call {} ({}) ended unheard: egress no longer holds its stream, and {unheard_because}, so {}",
             row.tool,
             row.call,
             row.about,
