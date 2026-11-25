@@ -364,6 +364,9 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Session => {
             "plays live in its program's rooms: sends your moves and sees the room as the node running it signs it"
         }
+        Capability::Lane => {
+            "asks a node directly over its program's lanes, off the chain: what it asks and hears passes through no block"
+        }
     }
 }
 

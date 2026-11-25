@@ -636,6 +636,15 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::CallLane>(
+            methods::LaneCall {
+                node: vec![7; 32],
+                lane: "files/search".into(),
+                meta: Vec::new(),
+                body: vec![1, 2, 3],
+            },
+            vec![4, 5],
+        ),
         exchange::<methods::VoiceConnect>(
             methods::VoiceOpen {
                 call: 1,

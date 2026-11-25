@@ -43,6 +43,7 @@ host.visible None () -> bool
 host.widget None TypeName("WidgetCommand") -> Unit tree
 invite.create None CreateInvite -> Invite
 key.sign None Signing -> Vec<u8>
+lane.call None LaneCall -> Vec<u8>
 link.open None String -> ()
 link.pane None String -> ()
 link.press None String -> Pressed
@@ -122,7 +123,7 @@ BlockRef = Enum { tag_width: 1, variants: [(0, "Height", "BlockRef__Height"), (1
 BlockRef__Height = Struct { fields: UnnamedFields(["u64"]) }
 BlockRef__Id = Struct { fields: UnnamedFields(["[u8; 32]"]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Browse = Struct { fields: Empty }
@@ -134,6 +135,7 @@ Capability__File = Struct { fields: Empty }
 Capability__Host = Struct { fields: Empty }
 Capability__Invite = Struct { fields: Empty }
 Capability__Key = Struct { fields: Empty }
+Capability__Lane = Struct { fields: Empty }
 Capability__Link = Struct { fields: Empty }
 Capability__Live = Struct { fields: Empty }
 Capability__Microphone = Struct { fields: Empty }
@@ -185,6 +187,7 @@ HostCalls = Struct { fields: NamedFields([("kind", "String"), ("micros", "Sample
 Hosted = Struct { fields: NamedFields([("level", "u32"), ("kinds", "Vec<String>")]) }
 HttpCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u64"), ("response_heads", "u64"), ("client_errors", "u64"), ("server_errors", "u64"), ("completed", "u64"), ("body_errors", "u64"), ("cancelled", "u64")]) }
 Invite = Struct { fields: NamedFields([("invite", "String"), ("notes", "Vec<Error>")]) }
+LaneCall = Struct { fields: NamedFields([("node", "Vec<u8>"), ("lane", "String"), ("meta", "Vec<u8>"), ("body", "Vec<u8>")]) }
 LinkAsk = Struct { fields: NamedFields([("link", "String"), ("offset", "u64"), ("limit", "u64")]) }
 LinkContent = Struct { fields: NamedFields([("status", "u16"), ("content_type", "Option<String>"), ("total", "Option<u64>"), ("body", "Vec<u8>"), ("next", "Option<u64>")]) }
 LinkPut = Struct { fields: NamedFields([("link", "String"), ("body", "Vec<u8>")]) }

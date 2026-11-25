@@ -1,44 +1,117 @@
-//! The files placement's own choices: which searches a head answers and a load fails, how each is
-//! answered when a step fails, and the halo secret names its device's keys and index are kept under.
-use std::cell::RefCell;
+//! The files placement's own choices: who a search is signed by and read for, how much of a
+//! stream it reads, what the stream is answered, and the halo secret names its keys are kept under.
+use abi::{BLOCK_BYTES, Scheme};
+use files_sealed::asking::{self, Answer, PURPOSE, Request, Sealed};
+use identity::{Account, Card, Control, Key};
+use program::unauthorized;
+use program::view_sign::statement;
 
-use contract::{Answer, Asked, Sealed};
-use error::Error;
-use futures::executor::block_on;
-use program::{invalid, not_found, wrong_state};
+use crate::{answer, past_a_block, reading, secret_name, signer};
 
-use crate::{answer_all, due, left, secret_name};
+const NODE: &[u8] = b"company node";
 
 fn sealed() -> Sealed {
     Sealed {
-        wrapped: Vec::new(),
-        nonce: [0; 24],
-        body: Vec::new(),
+        wrapped: vec![1],
+        nonce: [2; 24],
+        body: vec![3],
     }
 }
 
-fn asked(id: u64, at: u64) -> Asked {
-    Asked {
-        id,
+fn request() -> Request {
+    Request {
         folder: "/shared/company/board".into(),
-        asker: 2,
-        node: vec![7; 32],
         to: [5; 32],
         query: sealed(),
-        asked: at,
-        expires: at + 64,
+        key: vec![7; 32],
+        signature: b"signed".to_vec(),
     }
 }
 
-fn ids(searches: Vec<Asked>) -> Vec<u64> {
-    searches.into_iter().map(|asked| asked.id).collect()
+fn holding(key: Vec<u8>) -> Account {
+    Account {
+        number: 2,
+        card: Card {
+            name: "bo".into(),
+            avatar: None,
+            bio: None,
+            updated_at: 0,
+        },
+        control: Control::User {
+            keys: vec![Key {
+                scheme: Scheme::Ed25519,
+                key,
+                label: None,
+                added_at: 0,
+            }],
+        },
+    }
+}
+
+fn signs(node: &[u8], request: &Request) -> Vec<u8> {
+    let message = asking::signed(node, &request.folder, &request.to, &request.query).unwrap();
+    statement(files::PROGRAM, PURPOSE, &message)
+}
+
+fn verified_over(
+    want: Vec<u8>,
+) -> impl FnOnce(Scheme, Vec<u8>, Vec<u8>) -> Result<bool, error::Error> {
+    move |_, statement, signature| Ok(statement == want && signature == b"signed")
 }
 
 #[test]
-fn a_head_answers_the_searches_asked_since_the_last_and_a_load_fails_those_asked_before_it() {
-    let searches = || vec![asked(1, 4), asked(2, 5), asked(3, 7), asked(4, 9)];
-    assert_eq!(ids(due(searches(), 4, 7)), [2, 3]);
-    assert_eq!(ids(left(searches(), 7)), [1, 2, 3]);
+fn a_search_signed_over_this_node_by_a_key_of_its_account_is_that_accounts() {
+    let asked = request();
+    let acting = Some((2, holding(asked.key.clone())));
+    let verify = verified_over(signs(NODE, &asked));
+    assert_eq!(signer(NODE, &asked, acting, verify).unwrap(), 2);
+}
+
+#[test]
+fn a_search_signed_for_another_node_folder_or_reply_key_is_refused() {
+    let asked = request();
+    let mut elsewhere = asked.clone();
+    elsewhere.folder = "/shared/company/other".into();
+    let mut rekeyed = asked.clone();
+    rekeyed.to = [6; 32];
+    for (node, signed) in [
+        (b"other node".as_slice(), &asked),
+        (NODE, &elsewhere),
+        (NODE, &rekeyed),
+    ] {
+        let acting = Some((2, holding(asked.key.clone())));
+        let verify = verified_over(signs(node, signed));
+        assert!(signer(NODE, &asked, acting, verify).is_err());
+    }
+}
+
+#[test]
+fn a_search_by_a_key_no_account_holds_or_its_account_does_not_is_refused() {
+    let asked = request();
+    let verify = verified_over(signs(NODE, &asked));
+    assert!(signer(NODE, &asked, None, verify).is_err());
+    let acting = Some((2, holding(vec![8; 32])));
+    let verify = verified_over(signs(NODE, &asked));
+    assert!(signer(NODE, &asked, acting, verify).is_err());
+}
+
+#[test]
+fn only_a_reader_of_the_folder_is_searched_for() {
+    assert!(reading(2, &[2, 3], "/shared/company/board").is_ok());
+    assert!(reading(4, &[2, 3], "/shared/company/board").is_err());
+}
+
+#[test]
+fn a_stream_past_a_block_is_refused_before_it_is_read_further() {
+    assert!(past_a_block(BLOCK_BYTES).is_ok());
+    assert!(past_a_block(BLOCK_BYTES + 1).is_err());
+}
+
+#[test]
+fn a_search_is_answered_its_sealed_hits_or_why_it_failed() {
+    assert_eq!(answer(Ok(sealed())), Answer::Hits(sealed()));
+    let why = "account 2 does not read /shared/company/board";
+    assert_eq!(answer(Err(unauthorized(why))), Answer::Failed(why.into()));
 }
 
 #[test]
@@ -59,56 +132,4 @@ fn a_secret_name_is_one_the_halo_keeps_and_tells_names_apart() {
     let distinct: std::collections::BTreeSet<&String> = kept.iter().collect();
     assert_eq!(distinct.len(), names.len());
     assert_eq!(secret_name(names[0]), kept[0]);
-}
-
-fn told(answer: &Answer) -> String {
-    match answer {
-        Answer::Hits(_) => "hits".to_owned(),
-        Answer::Failed(why) => why.clone(),
-    }
-}
-
-fn answers(ready: Result<u64, Error>) -> (Vec<(u64, String)>, Result<(), Error>) {
-    let sent = RefCell::new(Vec::new());
-    let search = |me: u64, asked: Asked| async move {
-        assert_eq!(me, 9);
-        match asked.id {
-            1 => Err(invalid("no company folder")),
-            _ => Ok(sealed()),
-        }
-    };
-    let send = |id: u64, answer: Answer| {
-        sent.borrow_mut().push((id, told(&answer)));
-        async move {
-            match id {
-                2 => Err(wrong_state("refused")),
-                _ => Ok(()),
-            }
-        }
-    };
-    let searches = vec![asked(1, 5), asked(2, 6), asked(3, 7)];
-    let ended = block_on(answer_all(searches, ready, search, send));
-    (sent.into_inner(), ended)
-}
-
-#[test]
-fn each_due_search_is_answered_and_a_refused_answer_stops_none_after_it() {
-    let (sent, ended) = answers(Ok(9));
-    let hits = "hits".to_owned();
-    let expected = vec![
-        (1, "no company folder".to_owned()),
-        (2, hits.clone()),
-        (3, hits),
-    ];
-    assert_eq!(sent, expected);
-    assert_eq!(ended.unwrap_err().message, "refused");
-}
-
-#[test]
-fn a_step_failed_before_the_searches_fails_each_of_them_with_why() {
-    let (sent, ended) = answers(Err(not_found("node acts as no account")));
-    let why = "node acts as no account".to_owned();
-    let expected = vec![(1, why.clone()), (2, why.clone()), (3, why)];
-    assert_eq!(sent, expected);
-    assert_eq!(ended.unwrap_err().message, "node acts as no account");
 }

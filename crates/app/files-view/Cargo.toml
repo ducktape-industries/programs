@@ -33,8 +33,6 @@ mls-member = { path = "../../lib/mls-member" }
 mls-view = { path = "../../sdk/mls-view", features = ["view"] }
 files-sealed = { path = "../../sdk/files-sealed", features = ["view"] }
 seal = { path = "../../lib/seal" }
-# a company folder's search asked of its node device and read back by id (J-997 L2.4 A)
-files-search = { path = "../../halo-extension-files-search/chain" }
 borsh.workspace = true
 futures.workspace = true
 

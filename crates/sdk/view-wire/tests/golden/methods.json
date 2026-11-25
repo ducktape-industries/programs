@@ -1456,6 +1456,56 @@
     }
   },
   {
+    "kind": "lane.call",
+    "reply": [
+      4,
+      5
+    ],
+    "request": {
+      "body": [
+        1,
+        2,
+        3
+      ],
+      "lane": "files/search",
+      "meta": [],
+      "node": [
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7
+      ]
+    }
+  },
+  {
     "kind": "voice.open",
     "reply": {
       "Offer": {
@@ -4129,7 +4179,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4179,7 +4230,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4229,7 +4281,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4279,7 +4332,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4329,7 +4383,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4379,7 +4434,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4429,7 +4485,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4479,7 +4536,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4529,7 +4587,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4579,7 +4638,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4629,7 +4689,8 @@
             "Screen",
             "Browse",
             "Recipient",
-            "Session"
+            "Session",
+            "Lane"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",

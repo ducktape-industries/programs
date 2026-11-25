@@ -11,7 +11,6 @@ view = ["dep:view", "mls-view/view"]
 
 [dependencies]
 view = { path = "../view", optional = true }
-contract = { package = "halo-extension-files-search-contract", path = "../../halo-extension-files-search/contract" }
 error = { path = "../error" }
 files = { path = "../../app/files" }
 mls-view = { path = "../mls-view" }

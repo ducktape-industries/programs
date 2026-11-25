@@ -2460,7 +2460,6 @@ dependencies = [
  "chacha20poly1305 0.11.0",
  "error",
  "files",
- "halo-extension-files-search-contract",
  "hmac 0.12.1",
  "mls-groups",
  "mls-member",
@@ -2468,27 +2467,6 @@ dependencies = [
  "seal",
  "sha2 0.10.9",
  "view",
-]
-
-[[package]]
-name = "files-search"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access",
- "awaits",
- "borsh",
- "describe",
- "halo",
- "halo-extension-files-search-contract",
- "halo-queue",
- "identity",
- "identity-contract",
- "ownership",
- "program",
- "scheduler",
- "scheduler-contract",
- "store",
 ]
 
 [[package]]
@@ -2501,7 +2479,6 @@ dependencies = [
  "ducklink",
  "files",
  "files-sealed",
- "files-search",
  "futures",
  "identity",
  "markdown",
@@ -2680,7 +2657,6 @@ dependencies = [
  "crosspond",
  "egress",
  "files",
- "files-search",
  "forge",
  "forge-chat",
  "gitcore",
@@ -3214,22 +3190,10 @@ dependencies = [
  "error",
  "files",
  "files-sealed",
- "futures",
- "halo-extension-files-search-contract",
  "identity",
  "mls-view",
  "program",
  "sha2 0.10.9",
-]
-
-[[package]]
-name = "halo-extension-files-search-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "program",
- "store",
 ]
 
 [[package]]

@@ -1,12 +1,12 @@
-//! Searching a sealed folder (J-997 L2.4): a field on an open sealed folder, asked at each submit of
-//! the company's node for a company folder and of this device's own index for a shared one, and
-//! what either found as rows that open each entry.
+//! Searching a sealed folder: a field on an open sealed folder, asked at each submit of the
+//! company's node over the lane `files/search` for a company folder and of this device's own index
+//! for a shared one, and what either found as rows that open each entry.
 use files::{Layout, SealedState};
-use files_sealed::asking::{self, Asking, Found as Page, HITS, QUERY};
-use files_search::{Answer, FilesSearch, Search};
-use futures::StreamExt as _;
+use files_sealed::asking::{
+    self, Answer, Asking, Found as Page, HITS, LANE, PURPOSE, QUERY, Request,
+};
 use view::design::Ladder;
-use view::methods::{ChainHeads, ChainTx, Changes, Outcome, Submit, Submitted, TxAsk, TxRef};
+use view::methods::{CallLane, KeySign, LaneCall, Signing};
 use view::prelude::Role as Aria;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -57,117 +57,58 @@ async fn node_of(host: &Host, sealed: &SealedState) -> Result<Option<(Vec<u8>, [
     Ok(None)
 }
 
-#[derive(Debug, PartialEq)]
-pub(crate) enum Step {
-    Wait,
-    Pending,
-    Answered(Answer),
-    Lapsed,
-    Expired,
-    Unsent,
+fn unreached(why: Error) -> Error {
+    refused(format!("{}: {}", words::NODE_UNREACHED, why.message))
 }
 
-pub(crate) fn step(read: Option<Option<Search>>, past: bool, seen: bool, expired: bool) -> Step {
-    match read {
-        None if past => Step::Unsent,
-        None => Step::Wait,
-        Some(Some(Search::Answered { answer, .. })) => Step::Answered(answer),
-        Some(Some(Search::Pending(_))) => Step::Pending,
-        Some(None) if seen => Step::Lapsed,
-        Some(None) if expired => Step::Expired,
-        Some(None) => Step::Wait,
-    }
-}
-
-async fn landed(
-    host: &Host,
-    frame: [u8; 32],
-    wait: Option<u64>,
-) -> Result<Option<(u64, u64)>, Error> {
-    let asked = TxAsk {
-        tx: TxRef::Hash(frame),
-        most: 0,
-    };
-    let Some(located) = host.ask::<ChainTx>(asked).await? else {
-        return Ok(None);
-    };
-    let expires = files_search::expires(located.height, wait)
-        .map_err(|_| refused("files-search's wait runs past the chain's last height"))?;
-    match located.tx.receipt.map(|receipt| receipt.outcome) {
-        Some(Outcome::Applied { output }) => borsh::from_slice(&output)
-            .map(|id| Some((id, expires)))
-            .map_err(|_| refused("files-search answered a search with no id")),
-        Some(Outcome::Rejected(refusal)) => Err(refusal),
-        None => Ok(None),
+pub(crate) fn answered(answer: &[u8]) -> Result<asking::Sealed, Error> {
+    match borsh::from_slice::<Answer>(answer) {
+        Ok(Answer::Hits(sealed)) => Ok(sealed),
+        Ok(Answer::Failed(why)) => Err(refused(why)),
+        Err(_) => Err(refused(words::NODE_GARBLED)),
     }
 }
 
 async fn asked_node(
     host: &Host,
     held: &crate::sealed::Held,
+    device: &Device,
     folder: &str,
     (node, agreement): (Vec<u8>, [u8; 32]),
     text: String,
 ) -> Result<Vec<Hit>, Error> {
     let me = held.account;
+    let to = held.agreement.public;
     let mut hits = Vec::new();
     let mut after = None;
-    let wait = None;
     loop {
         let asking = Asking {
             text: text.clone(),
             after,
             limit: files_sealed::PAGE,
         };
-        let op = files_search::Op::Search {
+        let query = asking::sealed(&agreement, QUERY, folder, me, &asking)?;
+        let signing = Signing {
+            purpose: PURPOSE.into(),
+            message: asking::signed(&node, folder, &to, &query)?,
+        };
+        let signature = host.ask::<KeySign>(signing).await?;
+        let asked = Request {
             folder: folder.to_owned(),
+            to,
+            query,
+            key: device.signer.clone(),
+            signature,
+        };
+        let call = LaneCall {
             node: node.clone(),
-            to: held.agreement.public,
-            query: asking::sealed(&agreement, QUERY, folder, me, &asking)?,
-            wait,
+            lane: LANE.into(),
+            meta: Vec::new(),
+            body: borsh::to_vec(&asked).map_err(|_| refused(words::NODE_GARBLED))?,
         };
-        let moved = host.subscribe::<Changes<FilesSearch>>(());
-        let heads = host.subscribe::<ChainHeads>(());
-        let moved = moved.map(|heard| heard.map(|_| None));
-        let heads = heads.map(|heard| heard.map(|head| Some(head.height)));
-        let mut heard = futures::stream::select(moved, heads);
-        let (frame, until) = match host.ask::<Submit<FilesSearch>>(op).await? {
-            Submitted::Applied { frame, until, .. } | Submitted::InDoubt { frame, until } => {
-                (frame, until)
-            }
-            Submitted::Refused { refusal, .. } => return Err(refusal),
-        };
-        let (mut landing, mut past, mut seen, mut head) = (None, false, false, 0);
-        let page: Page = loop {
-            if landing.is_none() {
-                landing = landed(host, frame, wait).await?;
-            }
-            let read = match landing {
-                Some((id, _)) => Some(host.query(files_search::ask::Search { id }).await?),
-                None => None,
-            };
-            let expired = landing.is_some_and(|(_, expires)| head > expires);
-            match step(read, past, seen, expired) {
-                Step::Answered(Answer::Hits(sealed)) => {
-                    break asking::opened(&held.agreement.secret, HITS, folder, me, &sealed)?;
-                }
-                Step::Answered(Answer::Failed(why)) => return Err(refused(why)),
-                Step::Pending => seen = true,
-                Step::Lapsed => return Err(refused(words::NODE_SILENT)),
-                Step::Expired => return Err(refused(words::ANSWER_EXPIRED)),
-                Step::Unsent => return Err(refused(words::SEARCH_UNSENT)),
-                Step::Wait => {}
-            }
-            match heard.next().await {
-                Some(Ok(Some(height))) => {
-                    head = head.max(height);
-                    past |= height > until;
-                }
-                Some(Ok(None)) => {}
-                Some(Err(why)) => return Err(why),
-                None => return Err(refused(words::NODE_UNHEARD)),
-            }
-        };
+        let answer = host.ask::<CallLane>(call).await.map_err(unreached)?;
+        let sealed = answered(&answer)?;
+        let page: Page = asking::opened(&held.agreement.secret, HITS, folder, me, &sealed)?;
         hits.extend(page.hits);
         match page.next {
             Some(next) => after = Some(next),
@@ -190,7 +131,7 @@ async fn search(
     if sealed.sealed.layout == Layout::Company {
         let node = node_of(&host, &sealed).await?;
         let node = node.ok_or_else(|| refused(words::NO_NODE))?;
-        let hits = asked_node(&host, &held, &sealed.folder, node, asked).await?;
+        let hits = asked_node(&host, &held, &device, &sealed.folder, node, asked).await?;
         return Ok(Searched {
             hits,
             on_node: true,

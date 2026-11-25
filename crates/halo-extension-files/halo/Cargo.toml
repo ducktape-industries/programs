@@ -4,9 +4,9 @@ version.workspace = true
 edition.workspace = true
 
 # The files device a company's node places (as files): its identity entry and KeyPackages, the
-# company folders it holds a leaf in followed and indexed, and the searches files-search names to
-# it answered sealed to their askers. `program` adds its wasm exports, which only its wasm build
-# turns on.
+# company folders it holds a leaf in followed and indexed, and the searches readers open on the
+# lane files/search answered sealed to them. `program` adds its wasm exports, which only its wasm
+# build turns on.
 [lib]
 crate-type = ["cdylib", "rlib"]
 
@@ -20,7 +20,6 @@ host_random = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-contract = { package = "halo-extension-files-search-contract", path = "../../halo-extension-files-search/contract" }
 error = { path = "../../sdk/error" }
 files = { path = "../../app/files" }
 files-sealed = { path = "../../sdk/files-sealed" }
@@ -28,6 +27,3 @@ identity = { path = "../../system/identity" }
 mls-view = { path = "../../sdk/mls-view" }
 program = { path = "../../sdk/program" }
 sha2 = { workspace = true }
-
-[dev-dependencies]
-futures = { workspace = true }

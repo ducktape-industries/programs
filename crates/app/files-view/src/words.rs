@@ -408,11 +408,8 @@ pub const SEARCH_COMPANY_CAPTION: &str =
 pub const NO_NODE: &str =
     "No company node reads this folder yet: add your node's account to its readers";
 pub const SEARCHING: &str = "Searching…";
-pub const NODE_SILENT: &str = "Your company's node did not answer in time";
-pub const NODE_UNHEARD: &str =
-    "This device stopped hearing the network before your company's node answered";
-pub const SEARCH_UNSENT: &str = "Your search never reached the network: search again";
-pub const ANSWER_EXPIRED: &str = "The answer ran out before this device read it: search again";
+pub const NODE_UNREACHED: &str = "Your company's node could not be reached";
+pub const NODE_GARBLED: &str = "Your company's node answered something that is no search";
 
 pub fn search_caption(company: bool) -> &'static str {
     match company {

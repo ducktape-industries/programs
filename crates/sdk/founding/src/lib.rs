@@ -123,6 +123,11 @@ pub fn halo_lanes() -> Genesis {
                 cap: Class::Client,
                 pinned: false,
             },
+            Founded {
+                name: "files/search".into(),
+                cap: Class::Client,
+                pinned: false,
+            },
         ],
         codes: Vec::new(),
     }
@@ -133,7 +138,10 @@ pub fn halo_lanes() -> Genesis {
 pub const HALO_CODES: [(&str, &[Capability]); 6] = [
     ("compute", &[Capability::Process, Capability::Submit]),
     ("crosspond", &[Capability::Lane, Capability::Submit]),
-    ("files", &[Capability::Secrets, Capability::Submit]),
+    (
+        "files",
+        &[Capability::Lane, Capability::Secrets, Capability::Submit],
+    ),
     (
         "model",
         &[Capability::Http, Capability::Secrets, Capability::Submit],

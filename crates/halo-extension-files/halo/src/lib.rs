@@ -1,27 +1,28 @@
-//! The files device a company's node places as files (J-997 L2.4 A): each head, holding its placement,
-//! it publishes its device entry and KeyPackages until live, then answers each search named to it
-//! since the last head with a sealed page of hits from its own index, or Failed with why it can't.
+//! The files device a company's node places as files: each head it publishes its device entry
+//! and KeyPackages until live, and each search a reader opens on the lane `files/search` it
+//! answers on that stream with a sealed page of hits from its own index, or Failed with why.
 mod hosted;
 #[cfg(test)]
 mod tests;
 
-use abi::role::halo::{Event, QUERY as ASK, QueryAsk};
-use contract::{Answer, Asked, Op, PageRequest, Query, Reply, Sealed};
+use abi::BLOCK_BYTES;
+use abi::Scheme;
+use abi::role::halo::{Arrived, Event, LANE, LaneAsk, StreamId};
 use error::Error;
 use files::Layout;
-use files_sealed::asking::{self, Asking, HITS, QUERY};
-use files_sealed::{PAGE, Slot, index, opened, readers, state};
+use files_sealed::asking::{self, Answer, Asking, HITS, PURPOSE, QUERY, Request, Sealed};
+use files_sealed::{Slot, index, opened, readers, state};
+use identity::Account;
 use program::kernel::error_from;
+use program::view_sign::{VIEW_SIGN, statement};
 use program::{Awaiting, Ctx, Program, QueryCtx, invalid, not_found, unauthorized, wrong_state};
 
 pub use hosted::{Node, secret_name};
 
-pub const RESTARTED: &str = "the halo restarted while this search was answered";
-
 pub struct FilesHalo;
 
 impl Program for FilesHalo {
-    const NAME: &'static str = contract::DEVICE;
+    const NAME: &'static str = files::PROGRAM;
     type Op = Event;
     type Query = ();
     type Reply = ();
@@ -31,52 +32,13 @@ impl Program for FilesHalo {
     }
 }
 
-pub fn due(searches: Vec<Asked>, since: u64, height: u64) -> Vec<Asked> {
-    searches
-        .into_iter()
-        .filter(|asked| (since < asked.asked) & (asked.asked <= height))
-        .collect()
+async fn account(node: &Node, key: &[u8]) -> Result<Option<u64>, Error> {
+    let asked = identity::ask::OfKey { key: key.to_vec() };
+    mls_view::Device::query(node, asked).await
 }
 
-pub fn left(searches: Vec<Asked>, loaded: u64) -> Vec<Asked> {
-    searches
-        .into_iter()
-        .filter(|asked| asked.asked <= loaded)
-        .collect()
-}
-
-async fn pending(node: &Node) -> Result<Vec<Asked>, Error> {
-    let mut searches = Vec::new();
-    let mut page = PageRequest::first(PAGE.into());
-    loop {
-        let asked = Query::Pending {
-            node: node.key.clone(),
-            page,
-        };
-        let ask = QueryAsk {
-            program: contract::PROGRAM.into(),
-            query: abi::encode(&asked),
-        };
-        let answer = node.ctx.call_raw(ASK, abi::encode(&ask)).await?;
-        let Reply::Pending(found) = abi::decode(&answer).map_err(error_from)? else {
-            return Err(wrong_state(
-                "files-search answered Pending with another reply",
-            ));
-        };
-        searches.extend(found.items);
-        match found.next {
-            Some(next) => page = PageRequest::resume(Some(next), PAGE.into()),
-            None => return Ok(searches),
-        }
-    }
-}
-
-async fn account(node: &Node) -> Result<u64, Error> {
-    let asked = identity::ask::OfKey {
-        key: node.key.clone(),
-    };
-    let found = mls_view::Device::query(node, asked).await?;
-    found.ok_or_else(|| {
+async fn own_account(node: &Node) -> Result<u64, Error> {
+    account(node, &node.key).await?.ok_or_else(|| {
         not_found(format!(
             "node {} acts as no account: its files device is that account's",
             abi::hex(&node.key)
@@ -84,8 +46,59 @@ async fn account(node: &Node) -> Result<u64, Error> {
     })
 }
 
-async fn searched(node: &Node, slot: &Slot<Node>, me: u64, asked: &Asked) -> Result<Sealed, Error> {
-    let folder = asked.folder.as_str();
+fn unsigned() -> Error {
+    unauthorized("this search is not signed by a key that acts as an account")
+}
+
+pub fn signer(
+    node: &[u8],
+    request: &Request,
+    acting: Option<(u64, Account)>,
+    verify: impl FnOnce(Scheme, Vec<u8>, Vec<u8>) -> Result<bool, Error>,
+) -> Result<u64, Error> {
+    let (number, held) = acting.ok_or_else(unsigned)?;
+    let key = (held.keys().iter())
+        .find(|held| held.key == request.key)
+        .ok_or_else(unsigned)?;
+    let message = asking::signed(node, &request.folder, &request.to, &request.query)?;
+    let statement = statement(files::PROGRAM, PURPOSE, &message);
+    match verify(key.scheme, statement, request.signature.clone())? {
+        true => Ok(number),
+        false => Err(unsigned()),
+    }
+}
+
+pub fn reading(asker: u64, readers: &[u64], folder: &str) -> Result<(), Error> {
+    match readers.contains(&asker) {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "account {asker} does not read {folder}"
+        ))),
+    }
+}
+
+async fn acting(node: &Node, key: &[u8]) -> Result<Option<(u64, Account)>, Error> {
+    let Some(number) = account(node, key).await? else {
+        return Ok(None);
+    };
+    let held = mls_view::Device::query(node, identity::ask::Get { number }).await?;
+    Ok(held.map(|held| (number, held)))
+}
+
+async fn searched(
+    node: &Node,
+    slot: &Slot<Node>,
+    me: u64,
+    request: &Request,
+) -> Result<Sealed, Error> {
+    let acting = acting(node, &request.key).await?;
+    let verify = |scheme, statement, signature| {
+        node.ctx
+            .verify(scheme, request.key.clone(), VIEW_SIGN, statement, signature)
+    };
+    let asker = signer(&node.key, request, acting, verify)?;
+    let folder = request.folder.as_str();
+    reading(asker, &readers(node, folder).await?, folder)?;
     let sealed = state(node, folder).await?;
     let Some(sealed) = sealed.filter(|sealed| sealed.folder == folder) else {
         return Err(not_found(format!("{folder} is no sealed folder")));
@@ -95,15 +108,9 @@ async fn searched(node: &Node, slot: &Slot<Node>, me: u64, asked: &Asked) -> Res
             "{folder} is no company folder: its readers search it on their own devices"
         )));
     }
-    if !readers(node, folder).await?.contains(&asked.asker) {
-        return Err(unauthorized(format!(
-            "account {} does not read {folder}",
-            asked.asker
-        )));
-    }
     let held = mls_view::ready(node, slot, me).await?;
     let secret = held.agreement.secret;
-    let asking: Asking = asking::opened(&secret, QUERY, folder, asked.asker, &asked.query)?;
+    let asking: Asking = asking::opened(&secret, QUERY, folder, asker, &request.query)?;
     let Some(opened) = opened(node, &held, &sealed).await? else {
         return Err(wrong_state(format!(
             "this node holds no leaf of {folder} yet: a reader's device adds it at its next commit"
@@ -115,90 +122,81 @@ async fn searched(node: &Node, slot: &Slot<Node>, me: u64, asked: &Asked) -> Res
     }
     let hits = kept.find(&asking.text);
     let found = asking::page(hits, asking.after.as_deref(), asking.limit);
-    asking::sealed(&asked.to, HITS, folder, asked.asker, &found)
+    asking::sealed(&request.to, HITS, folder, asker, &found)
 }
 
-async fn answered(node: &Node, id: u64, answer: Answer) -> Result<(), Error> {
-    node.submit_search(&Op::Answer { id, answer }).await
-}
-
-pub async fn answer_all<Fs, Fa>(
-    due: Vec<Asked>,
-    ready: Result<u64, Error>,
-    search: impl Fn(u64, Asked) -> Fs,
-    send: impl Fn(u64, Answer) -> Fa,
-) -> Result<(), Error>
-where
-    Fs: Future<Output = Result<Sealed, Error>>,
-    Fa: Future<Output = Result<(), Error>>,
-{
-    let mut refused = None;
-    for asked in due {
-        let id = asked.id;
-        let answer = match &ready {
-            Ok(me) => match search(*me, asked).await {
-                Ok(hits) => Answer::Hits(hits),
-                Err(why) => Answer::Failed(why.message),
-            },
-            Err(why) => Answer::Failed(why.message.clone()),
-        };
-        if let Err(why) = send(id, answer).await {
-            refused.get_or_insert(why);
-        }
-    }
-    match (ready, refused) {
-        (Err(why), _) | (Ok(_), Some(why)) => Err(why),
-        (Ok(_), None) => Ok(()),
-    }
-}
-
-async fn failed(node: &Node, searches: Vec<Asked>, why: &str) -> Result<(), Error> {
-    let mut refused = None;
-    for asked in searches {
-        let failed = Answer::Failed(why.to_owned());
-        if let Err(why) = answered(node, asked.id, failed).await {
-            refused.get_or_insert(why);
-        }
-    }
-    refused.map_or(Ok(()), Err)
-}
-
-async fn prepared(node: &Node, slot: &Slot<Node>) -> Result<u64, Error> {
+async fn published(node: &Node) -> Result<(), Error> {
     node.hold().await?;
-    let me = account(node).await?;
-    if !mls_view::is_live(node, slot, me, &node.key).await? {
-        mls_view::publish(node, slot, me, &node.key).await?;
+    let slot = Slot::<Node>::default();
+    let me = own_account(node).await?;
+    if !mls_view::is_live(node, &slot, me, &node.key).await? {
+        mls_view::publish(node, &slot, me, &node.key).await?;
     }
-    Ok(me)
+    Ok(())
 }
 
-async fn head(node: &Node, since: u64, height: u64) -> Result<(), Error> {
-    let due = due(pending(node).await?, since, height);
-    let slot = Slot::<Node>::default();
-    let ready = prepared(node, &slot).await;
-    let slot = &slot;
-    let search = |me, asked: Asked| async move { searched(node, slot, me, &asked).await };
-    let send = |id, answer| answered(node, id, answer);
-    answer_all(due, ready, search, send).await
+async fn lane(node: &Node, ask: &LaneAsk) -> Result<Vec<u8>, Error> {
+    node.ctx.call_raw(LANE, abi::encode(ask)).await
+}
+
+pub fn past_a_block(read: usize) -> Result<(), Error> {
+    match read > BLOCK_BYTES {
+        true => Err(invalid(format!(
+            "a files search past {BLOCK_BYTES} bytes is past a block's"
+        ))),
+        false => Ok(()),
+    }
+}
+
+async fn read(node: &Node, stream: StreamId) -> Result<Vec<u8>, Error> {
+    let mut whole = Vec::new();
+    loop {
+        let bytes = lane(node, &LaneAsk::Read { stream }).await?;
+        if bytes.is_empty() {
+            return Ok(whole);
+        }
+        whole.extend(bytes);
+        past_a_block(whole.len())?;
+    }
+}
+
+pub fn answer(searched: Result<Sealed, Error>) -> Answer {
+    match searched {
+        Ok(hits) => Answer::Hits(hits),
+        Err(why) => Answer::Failed(why.message),
+    }
+}
+
+async fn answered(node: &Node, stream: StreamId) -> Result<Sealed, Error> {
+    let asked = read(node, stream).await?;
+    let request = abi::decode::<Request>(&asked)
+        .map_err(error_from)
+        .map_err(|why| invalid(format!("this is no files search: {}", why.message)))?;
+    node.hold().await?;
+    let me = own_account(node).await?;
+    searched(node, &Slot::default(), me, &request).await
+}
+
+async fn search(node: &Node, stream: StreamId) -> Result<(), Error> {
+    let bytes = abi::encode(&answer(answered(node, stream).await));
+    lane(node, &LaneAsk::Write { stream, bytes }).await?;
+    lane(node, &LaneAsk::Finish { stream }).await.map(drop)
 }
 
 impl Awaiting for FilesHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         let placement = hosted::placement(&ctx).await?;
-        let loaded = ctx.env().height;
         let node = Node {
             ctx,
             key: placement.node,
         };
         match event {
-            Event::Placed { .. } => {
-                failed(&node, left(pending(&node).await?, loaded), RESTARTED).await
-            }
-            Event::Head { height, since } => head(&node, since, height).await,
-            Event::Unfinished { since, height, why } => {
-                failed(&node, due(pending(&node).await?, since, height), &why).await
-            }
-            Event::Lane { .. } => Ok(()),
+            Event::Head { .. } => published(&node).await,
+            Event::Lane {
+                lane,
+                arrived: Arrived::Opened { stream, .. },
+            } if lane == asking::LANE => search(&node, stream).await,
+            Event::Placed { .. } | Event::Unfinished { .. } | Event::Lane { .. } => Ok(()),
         }
     }
 }

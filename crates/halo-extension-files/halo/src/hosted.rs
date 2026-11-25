@@ -41,12 +41,6 @@ impl Node {
     pub async fn hold(&self) -> Result<(), Error> {
         self.ctx.call_raw(HOLD, Vec::new()).await.map(drop)
     }
-
-    pub async fn submit_search(&self, op: &contract::Op) -> Result<(), Error> {
-        self.submitted(contract::PROGRAM, abi::encode(op))
-            .await
-            .map(drop)
-    }
 }
 
 impl Device for Node {

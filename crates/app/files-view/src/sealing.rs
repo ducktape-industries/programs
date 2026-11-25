@@ -37,7 +37,7 @@ pub struct Seal {
 pub(crate) struct Device {
     pub(crate) slot: Slot,
     pub(crate) me: u64,
-    signer: Vec<u8>,
+    pub(crate) signer: Vec<u8>,
 }
 
 #[derive(Default)]

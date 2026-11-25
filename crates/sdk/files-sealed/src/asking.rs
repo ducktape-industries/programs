@@ -1,15 +1,39 @@
-//! A company folder's search on its node (J-997 L2.4 A): the asker's words sealed to the node
-//! device's agreement key and its hits sealed back to the asker's, each bound to its direction,
-//! the folder and the asker; a page of hits at a time, after the names the last page ended on.
+//! A company folder's search on its node over the lane `files/search`: the asker's words sealed to
+//! the node device's agreement key and signed by the asker's key, and the hits sealed back to the
+//! asker's, each bound to its direction, the folder and the asker; a page at a time.
 use borsh::{BorshDeserialize, BorshSerialize};
-use contract::Sealed;
 use error::Error;
 use seal::{BodyContext, WrapContext};
 
 use crate::fault;
 use crate::index::Hit;
 
-pub use contract::{HITS, QUERY};
+pub const LANE: &str = "files/search";
+pub const PURPOSE: &str = "files-search/v1";
+pub const QUERY: &str = "files-search/query/v1";
+pub const HITS: &str = "files-search/hits/v1";
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Sealed {
+    pub wrapped: Vec<u8>,
+    pub nonce: [u8; 24],
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Request {
+    pub folder: String,
+    pub to: [u8; 32],
+    pub query: Sealed,
+    pub key: Vec<u8>,
+    pub signature: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum Answer {
+    Hits(Sealed),
+    Failed(String),
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Asking {
@@ -22,6 +46,10 @@ pub struct Asking {
 pub struct Found {
     pub hits: Vec<Hit>,
     pub next: Option<Vec<String>>,
+}
+
+pub fn signed(node: &[u8], folder: &str, to: &[u8; 32], query: &Sealed) -> Result<Vec<u8>, Error> {
+    borsh::to_vec(&(node, folder, to, query)).map_err(fault)
 }
 
 fn random<const N: usize>() -> Result<[u8; N], Error> {
@@ -126,6 +154,36 @@ mod tests {
         assert!(opened::<Asking>(&secret, QUERY, "/c/board", 3, &sealed).is_err());
         assert!(opened::<Asking>(&secret, HITS, "/c/board", 2, &sealed).is_err());
         assert!(opened::<Asking>(&[8; 32], QUERY, "/c/board", 2, &sealed).is_err());
+    }
+
+    #[test]
+    fn what_a_request_signs_names_its_node_folder_reply_key_and_query() {
+        let query = Sealed {
+            wrapped: vec![1],
+            nonce: [2; 24],
+            body: vec![3],
+        };
+        let other = Sealed {
+            body: vec![4],
+            ..query.clone()
+        };
+        let signs = signed(b"node", "/c/board", &[5; 32], &query).unwrap();
+        assert_ne!(
+            signs,
+            signed(b"edon", "/c/board", &[5; 32], &query).unwrap()
+        );
+        assert_ne!(
+            signs,
+            signed(b"node", "/c/other", &[5; 32], &query).unwrap()
+        );
+        assert_ne!(
+            signs,
+            signed(b"node", "/c/board", &[6; 32], &query).unwrap()
+        );
+        assert_ne!(
+            signs,
+            signed(b"node", "/c/board", &[5; 32], &other).unwrap()
+        );
     }
 
     #[test]

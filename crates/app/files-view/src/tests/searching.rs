@@ -1,61 +1,33 @@
-//! A company search's steps (J-997): what each read of files-search means once the search was
-//! sent, before and after a block holds it.
-use files_search::{Answer, Asked, Sealed, Search};
+//! What a company node's answer on `files/search` means to the asking view: its sealed
+//! hits, the reason it gave for failing, or bytes that are no answer at all.
+use files_sealed::asking::{Answer, Sealed};
 
-use crate::searching::{Step, step};
+use crate::searching::answered;
+use crate::words;
 
-fn pending() -> Search {
-    Search::Pending(Asked {
-        id: 3,
-        folder: "/shared/acme".into(),
-        asker: 40,
-        node: vec![7; 32],
-        to: [5; 32],
-        query: Sealed {
-            wrapped: Vec::new(),
-            nonce: [0; 24],
-            body: Vec::new(),
-        },
-        asked: 310,
-        expires: 374,
-    })
+fn sealed() -> Sealed {
+    Sealed {
+        wrapped: vec![1],
+        nonce: [2; 24],
+        body: vec![3],
+    }
 }
 
 #[test]
-fn a_search_no_block_holds_yet_is_waited_on_until_its_frame_lapses() {
-    assert_eq!(step(None, false, false, false), Step::Wait);
-    assert_eq!(step(None, true, false, false), Step::Unsent);
+fn a_node_answering_hits_is_its_sealed_page() {
+    let answer = borsh::to_vec(&Answer::Hits(sealed())).unwrap();
+    assert_eq!(answered(&answer).unwrap(), sealed());
 }
 
 #[test]
-fn a_landed_search_read_as_none_before_a_pending_read_is_waited_on_and_after_one_lapsed() {
-    assert_eq!(step(Some(None), false, false, false), Step::Wait);
-    assert_eq!(
-        step(Some(Some(pending())), false, false, false),
-        Step::Pending
-    );
-    assert_eq!(step(Some(None), false, true, false), Step::Lapsed);
+fn a_node_answering_failed_is_refused_with_its_reason() {
+    let why = "account 2 does not read /shared/acme";
+    let answer = borsh::to_vec(&Answer::Failed(why.into())).unwrap();
+    assert_eq!(answered(&answer).unwrap_err().message, why);
 }
 
 #[test]
-fn a_landed_search_answered_is_its_answer() {
-    let failed = Search::Answered {
-        asker: 40,
-        answer: Answer::Failed("the folder is no company folder".into()),
-    };
-    let answer = Answer::Failed("the folder is no company folder".into());
-    assert_eq!(
-        step(Some(Some(failed)), true, true, false),
-        Step::Answered(answer)
-    );
-}
-
-#[test]
-fn a_landed_search_never_read_pending_past_its_wait_says_its_answer_ran_out() {
-    assert_eq!(step(Some(None), false, false, true), Step::Expired);
-    assert_eq!(step(Some(None), false, true, true), Step::Lapsed);
-    assert_eq!(
-        step(Some(Some(pending())), false, false, true),
-        Step::Pending
-    );
+fn bytes_that_are_no_answer_are_refused_as_garbled() {
+    let refused = answered(&[9, 9, 9]).unwrap_err();
+    assert_eq!(refused.message, words::NODE_GARBLED);
 }

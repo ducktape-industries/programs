@@ -1421,6 +1421,19 @@ pub struct SocketSend {
     pub body: Vec<u8>,
 }
 
+/// One stream opened to a node on a lane under the view's own program, `body` written on it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct LaneCall {
+    #[serde(with = "crate::codec::bin")]
+    pub node: Vec<u8>,
+    pub lane: String,
+    #[serde(with = "crate::codec::bin")]
+    pub meta: Vec<u8>,
+    #[serde(with = "crate::codec::bin")]
+    pub body: Vec<u8>,
+}
+
 /// `voice.open`'s ask: call `call` of this view, on the app's one voice I/O.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
@@ -1952,6 +1965,7 @@ methods! {
     FileRead, "file.read", ReadFile, Vec<u8>;
     SocketConnect, "socket.open", SocketOpen, SocketItem;
     SocketSendMessage, "socket.send", SocketSend, ();
+    CallLane, "lane.call", LaneCall, Vec<u8>;
     VoiceConnect, "voice.open", VoiceOpen, VoiceItem;
     VoiceAnswerOffer, "voice.answer", VoiceAnswer, ();
     VoiceSendEvent, "voice.send", VoiceSend, ();
@@ -2075,10 +2089,12 @@ pub enum Capability {
     /// The view reads its program's rooms' sessions and sends them its person's inputs
     /// (`session.*`), through the connected node.
     Session,
+    /// Calls to a node over a lane under the view's own program (`lane.call`).
+    Lane,
 }
 
 impl Capability {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -2105,6 +2121,7 @@ impl Capability {
         Self::Browse,
         Self::Recipient,
         Self::Session,
+        Self::Lane,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -2136,6 +2153,7 @@ impl Capability {
             Self::Browse => "browse",
             Self::Recipient => "recipient",
             Self::Session => "session",
+            Self::Lane => "lane",
         }
     }
 
