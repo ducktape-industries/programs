@@ -18,8 +18,6 @@ pub(crate) const ADDED: &str = "Added";
 pub(crate) const MENTION_HINT: &str = "Comment on this block, @name to call someone";
 pub(crate) const COMMENT: &str = "Comment";
 pub(crate) const COMMENT_ON: &str = "Add a comment";
-pub(crate) const RESOLVE: &str = "Resolve";
-pub(crate) const REOPEN: &str = "Reopen";
 pub(crate) const COPY_LINK: &str = "Copy a link to this block";
 pub(crate) const SENDING: &str = "Sending…";
 pub(crate) const COMMENT_REFUSED: &str = "The comment was refused: it is back in the box";
@@ -79,12 +77,11 @@ pub(crate) fn more(n: usize) -> String {
     format!("{n} more")
 }
 
-pub(crate) const CHANGED_HERE: &str = "Changed in this section since you last read";
-pub(crate) const NOTHING_CHANGED_HERE: &str = "Nothing else changed here since you last read";
-pub(crate) const ALL_HISTORY: &str = "All history";
+pub(crate) const CHANGED_SINCE_READ: &str = "What changed since you last read";
+pub(crate) const CONTENTS: &str = "Contents";
 
-pub(crate) fn wrote_here(name: &str) -> String {
-    format!("{name} wrote in this section")
+pub(crate) fn editing_here(name: &str) -> String {
+    format!("{name} is editing in this section")
 }
 
 pub(crate) fn unread(n: usize) -> String {
@@ -141,7 +138,6 @@ pub(crate) const TO_PAGE: &str = "Back to the page's discussion";
 pub(crate) const ON: &str = "on";
 pub(crate) const NOTHING_SAID: &str = "Nothing said here yet: write the first message";
 pub(crate) const PAGE_HINT: &str = "Write to this page, @name to call someone";
-pub(crate) const RESOLVED: &str = "Resolved";
 
 pub(crate) fn replies(n: u64) -> String {
     match n {

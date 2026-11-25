@@ -8,6 +8,19 @@ use crate::{
     Splice, Thread, Version,
 };
 
+/// A comment thread as kept before threads lost their resolved mark, until MoveThreads moves it.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
+pub struct ResolvableThread {
+    pub thread: u64,
+    pub block: BlockId,
+    pub by: AccountNumber,
+    pub height: u64,
+    pub resolved: bool,
+    pub notes: u64,
+}
+
 /// The edits that made one revision of a block, and the height they landed at.
 #[derive(
     Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
@@ -72,7 +85,8 @@ pub const OPEN_BLOCK: Map<(PageId, BlockId), AccountNumber> = Map::new("openbloc
 pub const FROZEN: Map<(PageId, u64), Version> = Map::new("frozen/");
 pub const FROZEN_BLOCKS: Map<(PageId, u64, BlockId), Hash> = Map::new("frozenblock/");
 pub const SEEN: Map<(AccountNumber, PageId), u64> = Map::new("seen/");
-pub const THREADS: Map<(PageId, u64), Thread> = Map::new("thread/");
+pub const RESOLVABLE_THREADS: Map<(PageId, u64), ResolvableThread> = Map::new("thread/");
+pub const THREADS: Map<(PageId, u64), Thread> = Map::new("threads/");
 pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
 pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("note/");
 pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
@@ -98,6 +112,7 @@ pub const TABLES: &[::program::schema::Table] = &[
     FROZEN.table(),
     FROZEN_BLOCKS.table(),
     SEEN.table(),
+    RESOLVABLE_THREADS.table(),
     THREADS.table(),
     ON_BLOCK.table(),
     NOTES.table(),

@@ -315,8 +315,7 @@ impl Pages {
     }
 
     pub(crate) fn talk_follows(&mut self, block: BlockId, cx: &mut Context<Self>) {
-        let discussed =
-            (self.discussion_of(block)).is_some_and(|threaded| !threaded.thread.resolved);
+        let discussed = self.discussion_of(block).is_some();
         match (discussed, self.talk.on) {
             (true, _) => self.show_comments(block, cx),
             (false, Some(_)) => self.close_comments(cx),
@@ -541,33 +540,6 @@ impl Pages {
         cx.notify();
     }
 
-    pub(crate) fn resolve(&mut self, block: BlockId, resolved: bool, cx: &mut Context<Self>) {
-        let (Some(doc), Some(threaded)) = (&self.doc, self.discussion_of(block)) else {
-            return;
-        };
-        let page = doc.page.id;
-        let op = Op::Resolve {
-            page,
-            thread: threaded.thread.thread,
-            resolved,
-        };
-        let host = cx.host();
-        let work = async move { host.ask::<Submit<pages::Pages>>(op).await };
-        cx.land(work, move |view, answer, cx| {
-            if view.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
-                return;
-            }
-            if let Err(refusal) = &answer
-                && view.talk.on == Some(block)
-            {
-                view.talk.refused = Some(design::sentence(refusal));
-            }
-            view.read_threads(cx);
-            cx.notify();
-        })
-        .detach();
-        cx.notify();
-    }
 }
 
 fn held(notes: &[Note], me: u64, pending: &Pending) -> usize {
@@ -870,7 +842,6 @@ mod tests {
                 block,
                 by: 21,
                 height: 0,
-                resolved: false,
                 notes: 1,
             },
             opening: note(1, "why"),

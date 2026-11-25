@@ -592,17 +592,6 @@ fn a_comment_threads_on_its_block_and_tells_attribution_whom_its_notes_mention()
     };
     run(&host, BO, 7, to_self).unwrap();
     assert_eq!(told(&host), vec![("note/7.2.2".to_owned(), vec![ADA])]);
-    run(
-        &host,
-        ADA,
-        8,
-        Op::Resolve {
-            page: PAGE,
-            thread: 1,
-            resolved: true,
-        },
-    )
-    .unwrap();
     let threads = |block| {
         let Reply::Threads(page) = ask(
             &host,
@@ -620,7 +609,6 @@ fn a_comment_threads_on_its_block_and_tells_attribution_whom_its_notes_mention()
                 (
                     t.thread.thread,
                     t.thread.block,
-                    t.thread.resolved,
                     t.thread.notes,
                     t.opening.text.clone(),
                 )
@@ -630,13 +618,13 @@ fn a_comment_threads_on_its_block_and_tells_attribution_whom_its_notes_mention()
     assert_eq!(
         threads(None),
         vec![
-            (2, 12, false, 3, "plain".to_owned()),
-            (1, 11, true, 2, "@bo look".to_owned())
+            (2, 12, 3, "plain".to_owned()),
+            (1, 11, 2, "@bo look".to_owned())
         ]
     );
     assert_eq!(
         threads(Some(11)),
-        vec![(1, 11, true, 2, "@bo look".to_owned())]
+        vec![(1, 11, 2, "@bo look".to_owned())]
     );
     let Reply::Notes(notes) = ask(
         &host,
@@ -722,7 +710,7 @@ fn the_view_hashes_a_block_as_the_program_kept_it() {
 }
 
 #[test]
-fn a_comment_on_a_block_with_a_discussion_joins_it_and_opens_it_again() {
+fn a_comment_on_a_block_with_a_discussion_joins_it() {
     let host = MockHost::default();
     shared_page(&host);
     edit(&host, ADA, 2, vec![paragraph(11, "ada")]).unwrap();
@@ -733,12 +721,6 @@ fn a_comment_on_a_block_with_a_discussion_joins_it_and_opens_it_again() {
         marks,
     };
     run(&host, ADA, 3, comment("first", Vec::new())).unwrap();
-    let resolve = Op::Resolve {
-        page: PAGE,
-        thread: 1,
-        resolved: true,
-    };
-    run(&host, ADA, 4, resolve).unwrap();
     host.take_emissions();
     let again = comment("@ada again", vec![mention(0, 4, ADA)]);
     run(&host, BO, 5, again).unwrap();
@@ -756,9 +738,104 @@ fn a_comment_on_a_block_with_a_discussion_joins_it_and_opens_it_again() {
     let threads: Vec<_> = page
         .items
         .iter()
-        .map(|t| (t.thread.thread, t.thread.resolved, t.thread.notes))
+        .map(|t| (t.thread.thread, t.thread.notes))
         .collect();
-    assert_eq!(threads, vec![(1, false, 2)]);
+    assert_eq!(threads, vec![(1, 2)]);
+}
+
+#[test]
+fn the_retired_resolve_tag_is_refused_and_the_ops_after_it_keep_their_tags() {
+    let removing = abi::encode(&Op::RemovePage { page: PAGE });
+    assert_eq!(removing[0], 7);
+    let moving = abi::encode(&Op::MoveThreads {
+        list: PageRequest::first(1),
+    });
+    assert_eq!(moving[0], 11);
+    let mut retired = removing.clone();
+    retired[0] = 6;
+    assert!(abi::decode::<Op>(&retired).is_err());
+}
+
+fn kept_before_threads_lost_resolve(host: &MockHost) {
+    let ctx = host.exec(env(ADA, 20));
+    let moved = state::THREADS.range(&ctx, &PageRequest::every()).unwrap();
+    for (key, row) in moved.items {
+        let kept = state::ResolvableThread {
+            thread: row.thread,
+            block: row.block,
+            by: row.by,
+            height: row.height,
+            resolved: row.thread == 1,
+            notes: row.notes,
+        };
+        state::RESOLVABLE_THREADS.put(&ctx, &key, &kept);
+        state::THREADS.remove(&ctx, &key);
+    }
+}
+
+fn move_threads(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let op = Op::MoveThreads {
+        list: PageRequest::resume(after, 1),
+    };
+    Pages::execute(&host.exec(env(BO, 30)), op).unwrap();
+    abi::decode(&host.take_output()).unwrap()
+}
+
+fn listed_threads(host: &MockHost) -> Vec<(u64, BlockId, u64)> {
+    let Reply::Threads(page) = ask(
+        host,
+        Query::Threads {
+            page: PAGE,
+            block: None,
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    (page.items.iter())
+        .map(|t| (t.thread.thread, t.thread.block, t.thread.notes))
+        .collect()
+}
+
+#[test]
+fn move_threads_keeps_every_kept_thread_and_comments_wait_until_their_page_moved() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let blocks = vec![paragraph(11, "a"), paragraph(12, "b"), paragraph(13, "c")];
+    edit(&host, ADA, 2, blocks).unwrap();
+    let comment = |block: BlockId| Op::Comment {
+        page: PAGE,
+        block,
+        text: "look".into(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 3, comment(11)).unwrap();
+    run(&host, BO, 4, comment(12)).unwrap();
+    kept_before_threads_lost_resolve(&host);
+    assert_eq!(listed_threads(&host), []);
+    let refused = run(&host, BO, 21, comment(13)).unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
+    let reply = Op::Reply {
+        page: PAGE,
+        thread: 1,
+        text: "too".into(),
+        marks: Vec::new(),
+    };
+    run(&host, BO, 21, reply.clone()).unwrap_err();
+    let mut calls = 1;
+    let mut after = move_threads(&host, None);
+    while after.is_some() {
+        after = move_threads(&host, after);
+        calls += 1;
+    }
+    assert!(calls <= 3);
+    assert_eq!(listed_threads(&host), [(2, 12, 1), (1, 11, 1)]);
+    let left = state::RESOLVABLE_THREADS.range(&host.exec(env(BO, 31)), &PageRequest::every());
+    assert!(left.unwrap().items.is_empty());
+    run(&host, BO, 32, reply).unwrap();
+    run(&host, BO, 33, comment(13)).unwrap();
+    assert_eq!(listed_threads(&host), [(3, 13, 1), (2, 12, 1), (1, 11, 2)]);
+    assert_eq!(move_threads(&host, None), None);
 }
 
 #[test]

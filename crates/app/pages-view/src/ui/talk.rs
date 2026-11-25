@@ -1,6 +1,6 @@
 //! A block's discussion, in the margin beside its block where the pane has room for the rail and
 //! under it otherwise: its notes drawn as chat messages with their mentions, a note still landing,
-//! the field to add one with the shared @ picker, and Resolve.
+//! the field to add one with the shared @ picker, and its link.
 use mention_view::MentionChoice;
 use pages::{BlockId, Marked, Note, Style};
 use view::design::{self, rem, space};
@@ -100,7 +100,7 @@ fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
                 .font_weight(FontWeight::MEDIUM)
                 .child(words::COMMENTS),
         )
-        .children(tools(view, block, cx, k))
+        .children(tools(block, cx, k))
         .when(!k.ladder.touch, |head| {
             head.child(design::icon_button(
                 "pages-talk-close",
@@ -122,34 +122,12 @@ fn discussion(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
         .child(draft(view, cx, k))
 }
 
-pub(crate) fn tools(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Vec<AnyElement> {
+pub(crate) fn tools(block: BlockId, cx: Cx, k: &Kit) -> Vec<AnyElement> {
     let theme = k.theme;
-    let resolved = view
-        .discussion_of(block)
-        .is_some_and(|threaded| threaded.thread.resolved);
-    let discussed = view.discussion_of(block).is_some();
     let copy = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
         if let Some(link) = view.block_link(block) {
             cx.host().notify::<view::methods::ClipboardWrite>(link);
         }
-    });
-    let resolve = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.resolve(block, !resolved, cx)
-    });
-    let (glyph, label) = match resolved {
-        true => ("rotate-ccw", words::REOPEN),
-        false => ("check", words::RESOLVE),
-    };
-    let resolve = discussed.then(|| {
-        design::icon_button(
-            "pages-talk-resolve",
-            design::icon(glyph, k.ladder.icon_row),
-            label,
-            &k.ladder,
-            &theme,
-            resolve,
-        )
-        .into_any_element()
     });
     let link = design::icon_button(
         "pages-talk-link",
@@ -160,14 +138,11 @@ pub(crate) fn tools(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Vec<AnyEle
         copy,
     )
     .into_any_element();
-    resolve.into_iter().chain([link]).collect()
+    vec![link]
 }
 
 pub(crate) fn notes(view: &Pages, block: BlockId, whole: bool, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
-    let resolved = view
-        .discussion_of(block)
-        .is_some_and(|threaded| threaded.thread.resolved);
     let notes = view.talk.notes.ready().cloned().unwrap_or_default();
     let me = view.me.unwrap_or_default();
     let landing = (view.talk.pending.as_ref())
@@ -223,7 +198,6 @@ pub(crate) fn notes(view: &Pages, block: BlockId, whole: bool, cx: Cx, k: &Kit) 
         .flex()
         .flex_col()
         .gap(space::LG)
-        .when(resolved, |list| list.opacity(0.6))
         .children(shown.iter().take(1).map(drawn))
         .children(between)
         .children(shown.iter().skip(1).map(drawn))

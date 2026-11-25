@@ -131,9 +131,6 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let discussion =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
     design::page("pages-page", title, Nav::back(1, back), &k.ladder, &theme)
-        .when_some(super::blocks::editors(view, k), |page, faces| {
-            page.trailing(faces)
-        })
         .trailing(design::icon_button(
             "pages-history",
             design::icon("rotate-ccw-clock", k.ladder.icon),

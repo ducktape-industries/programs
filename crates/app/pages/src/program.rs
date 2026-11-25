@@ -7,7 +7,7 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 use crate::history::{
     authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
 };
-use crate::notes::{comment, followers, notes, reply, resolve, threads};
+use crate::notes::{comment, followers, move_threads, notes, reply, threads};
 use crate::rules::{blocks, create_page, edit, page, pages, remove_page, since};
 use crate::seen::{behind, cursor, seen};
 use crate::tree::{index_tree, move_page, tree};
@@ -50,11 +50,6 @@ impl Program for Pages {
                 text,
                 marks,
             } => reply(ctx, page, thread, text, marks),
-            Op::Resolve {
-                page,
-                thread,
-                resolved,
-            } => resolve(ctx, page, thread, resolved),
             Op::RemovePage { page } => remove_page(ctx, page),
             Op::IndexHistory { list } => index_history(ctx, list),
             Op::MovePage {
@@ -63,6 +58,7 @@ impl Program for Pages {
                 after,
             } => move_page(ctx, page, parent, after),
             Op::IndexTree { list } => index_tree(ctx, list),
+            Op::MoveThreads { list } => move_threads(ctx, list),
         }
     }
 

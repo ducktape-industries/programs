@@ -79,14 +79,6 @@ pub(crate) fn reply() -> Op {
     }
 }
 
-pub(crate) fn resolve() -> Op {
-    Op::Resolve {
-        page: 7,
-        thread: 1,
-        resolved: true,
-    }
-}
-
 pub(crate) fn page() -> Query {
     Query::Page { page: 7 }
 }
@@ -219,6 +211,12 @@ pub(crate) fn move_page() -> Op {
 
 pub(crate) fn index_tree() -> Op {
     Op::IndexTree {
+        list: PageRequest::first(50),
+    }
+}
+
+pub(crate) fn move_threads() -> Op {
+    Op::MoveThreads {
         list: PageRequest::first(50),
     }
 }

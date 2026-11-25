@@ -3,12 +3,14 @@
 //! attribution.
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply, corrupt, not_found};
+use ::program::{
+    AccountNumber, Error, ExecCtx, QueryCtx, Reply, corrupt, not_found, wrong_state,
+};
 use attribution::{Actor, Object, Placed, Reason, Relation, Update};
 use store::{PageRequest, PageResponse};
 
 use crate::rules::{editor, misfit};
-use crate::state::{ANSWERED, BLOCKS, FOLLOWERS, NOTES, ON_BLOCK, THREADS};
+use crate::state::{ANSWERED, BLOCKS, FOLLOWERS, NOTES, ON_BLOCK, RESOLVABLE_THREADS, THREADS};
 use crate::{BlockId, Marked, Note, PageId, Style, Thread, Threaded, attributed, text};
 
 pub(crate) const NOTE: &str = "note";
@@ -295,7 +297,6 @@ fn add_note(
     };
     NOTES.put(ctx, &(page, row.thread, n), &note);
     row.notes += 1;
-    row.resolved = false;
     THREADS.put(ctx, &(page, !row.thread), &row);
     tell_note(
         ctx,
@@ -305,6 +306,16 @@ fn add_note(
         previous.as_ref(),
     )?;
     Ok(n)
+}
+
+fn threads_moved(ctx: &QueryCtx, page: PageId) -> Result<(), Error> {
+    let unmoved = RESOLVABLE_THREADS.scan(ctx, RESOLVABLE_THREADS.prefix_of(&page).limit(1))?;
+    match unmoved.is_empty() {
+        true => Ok(()),
+        false => Err(wrong_state(format!(
+            "page {page}'s comment threads are not moved yet: MoveThreads moves them"
+        ))),
+    }
 }
 
 fn discussion_of(ctx: &QueryCtx, page: PageId, block: BlockId) -> Result<Option<u64>, Error> {
@@ -323,6 +334,7 @@ pub(crate) fn comment(
     marks: Vec<Marked>,
 ) -> Result<(), Error> {
     let (sender, page_row) = editor(ctx, page)?;
+    threads_moved(ctx, page)?;
     if !BLOCKS.has(ctx, &(page, block)) {
         return Err(not_found(format!("page {page} has no block {block}")));
     }
@@ -358,7 +370,6 @@ fn open_discussion(
         block,
         by: sender,
         height,
-        resolved: false,
         notes: 1,
     };
     THREADS.put(ctx, &(page, !thread), &row);
@@ -383,6 +394,7 @@ pub(crate) fn reply(
     marks: Vec<Marked>,
 ) -> Result<(), Error> {
     let (sender, page_row) = editor(ctx, page)?;
+    threads_moved(ctx, page)?;
     let row = thread_row(ctx, page, thread)?;
     text::marks_fit(&text, &marks).map_err(misfit)?;
     let n = add_note(ctx, page, row, (sender, page_row.by), text, marks)?;
@@ -390,16 +402,20 @@ pub(crate) fn reply(
     Ok(())
 }
 
-pub(crate) fn resolve(
-    ctx: &ExecCtx,
-    page: PageId,
-    thread: u64,
-    resolved: bool,
-) -> Result<(), Error> {
-    editor(ctx, page)?;
-    let mut row = thread_row(ctx, page, thread)?;
-    row.resolved = resolved;
-    THREADS.put(ctx, &(page, !thread), &row);
+pub(crate) fn move_threads(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
+    let walked = RESOLVABLE_THREADS.range(ctx, &list)?;
+    for (key, kept) in &walked.items {
+        let row = Thread {
+            thread: kept.thread,
+            block: kept.block,
+            by: kept.by,
+            height: kept.height,
+            notes: kept.notes,
+        };
+        THREADS.put(ctx, key, &row);
+        RESOLVABLE_THREADS.remove(ctx, key);
+    }
+    ctx.set_return_data(abi::encode(&walked.next));
     Ok(())
 }
 

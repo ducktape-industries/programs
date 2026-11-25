@@ -13,7 +13,7 @@ use crate::{Cx, Kit, Pages, Side, words};
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let open = view.talk.on.filter(|block| *block != pages::TITLE);
     let (head, body) = match open {
-        Some(block) => (thread_head(view, block, cx, k), thread(view, block, cx, k)),
+        Some(block) => (thread_head(block, cx, k), thread(view, block, cx, k)),
         None => (page_head(cx, k), timeline(view, cx, k)),
     };
     div()
@@ -58,7 +58,7 @@ fn page_head(cx: Cx, k: &Kit) -> Div {
         })
 }
 
-fn thread_head(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
+fn thread_head(block: BlockId, cx: Cx, k: &Kit) -> Div {
     let back = cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
         view.open_comments(pages::TITLE, window, cx)
     });
@@ -72,7 +72,7 @@ fn thread_head(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
             back,
         ))
         .child(title(words::THREAD))
-        .children(talk::tools(view, block, cx, k))
+        .children(talk::tools(block, cx, k))
 }
 
 fn timeline(view: &Pages, cx: Cx, k: &Kit) -> Div {
@@ -146,7 +146,7 @@ fn thread_message(view: &Pages, key: &str, threaded: &Threaded, cx: Cx, k: &Kit)
         .text_color(theme.link)
         .on_click(open)
         .child(replies);
-    let on = on_block(view, block, threaded.thread.resolved, key, cx, k);
+    let on = on_block(view, block, key, cx, k);
     let said = Message::of(key.to_owned(), &threaded.opening);
     talk::message(
         view,
@@ -157,14 +157,7 @@ fn thread_message(view: &Pages, key: &str, threaded: &Threaded, cx: Cx, k: &Kit)
     )
 }
 
-fn on_block(
-    view: &Pages,
-    block: BlockId,
-    resolved: bool,
-    key: &str,
-    cx: Cx,
-    k: &Kit,
-) -> Stateful<Div> {
+fn on_block(view: &Pages, block: BlockId, key: &str, cx: Cx, k: &Kit) -> Stateful<Div> {
     let theme = k.theme;
     let label = view
         .block_text(block)
@@ -197,21 +190,9 @@ fn on_block(
                 .on_click(reveal)
                 .child(label),
         )
-        .when(resolved, |on| {
-            on.child(design::badge(
-                ElementId::Name(format!("{key}-resolved").into()),
-                words::RESOLVED,
-                &k.ladder,
-                theme.success,
-                theme.success_soft,
-            ))
-        })
 }
 
 fn thread(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
-    let resolved = view
-        .discussion_of(block)
-        .is_some_and(|threaded| threaded.thread.resolved);
     div()
         .flex_1()
         .min_h_0()
@@ -220,7 +201,6 @@ fn thread(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Div {
         .child(div().px(space::MD).pt(space::MD).child(on_block(
             view,
             block,
-            resolved,
             "pages-discussion-thread",
             cx,
             k,

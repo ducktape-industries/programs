@@ -1,6 +1,7 @@
 //! A page's blocks as the editor draws them, under a pointer and a finger: each block's styled
-//! field, its lead, its comments' pin, who is in it, a heading's section's writers and unread
-//! count, its mark when changed since a version, its menu and its words' toolbar.
+//! field, its lead, its comments' pin, who is in it, a heading's section's editors and unread
+//! count, the blocks changed since read tinted with their words' changes, its mark when changed
+//! since a version, its menu and its words' toolbar.
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use view::{Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, Stateful, Te
 use super::talk::{GUTTER, LANE_AND_CARD, Place};
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
+use crate::history::{Change, word_diff};
 use crate::md::Kind;
 use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
@@ -36,36 +38,10 @@ pub(crate) fn lane_shown(view: &Pages) -> bool {
     super::pane_width(view) >= column_w(view) + 2. * LANE_ROOM
 }
 
-pub(crate) fn editors(view: &Pages, k: &Kit) -> Option<AnyElement> {
-    if lane_shown(view) {
-        return None;
-    }
-    let mut by: Vec<u64> = (view.editing.ready()?.iter())
-        .map(|editor| editor.by)
-        .filter(|by| Some(*by) != view.me)
-        .collect();
-    by.sort_unstable();
-    by.dedup();
-    let faces = by.into_iter().map(|by| {
-        let name = (view.names.get(&by).cloned()).unwrap_or_else(|| by.to_string());
-        div()
-            .id(ElementId::Name(format!("pages-editor-{by}").into()))
-            .flex_none()
-            .role(Role::Image)
-            .aria_label(words::editing(&name))
-            .child(design::avatar(&name, k.ladder.avatar, &k.theme))
-    });
-    let faces: Vec<_> = faces.collect();
-    (!faces.is_empty()).then(|| {
-        div()
-            .id("pages-editors")
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(space::XXS)
-            .children(faces)
-            .into_any_element()
-    })
+pub(crate) fn card_beside(view: &Pages, k: &Kit) -> Option<u64> {
+    let doc = view.doc.as_ref()?;
+    let beside = super::talk::placement(view, k) == Place::Beside;
+    view.talk.on.filter(|on| beside & drawn(&doc.rows, *on))
 }
 
 pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
@@ -76,8 +52,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         comments: counts(view),
         sections: view.sections(),
     };
-    let beside = super::talk::placement(view, k) == Place::Beside;
-    let card_beside = view.talk.on.filter(|on| beside & drawn(&doc.rows, *on));
+    let card_beside = card_beside(view, k);
     let beside_open = card_beside.is_some();
     let mut column = div()
         .id("pages-paper")
@@ -156,7 +131,7 @@ fn below() -> Div {
 fn counts(view: &Pages) -> BTreeMap<u64, usize> {
     let threads = view.talk.threads.ready().cloned().unwrap_or_default();
     let mut counts = BTreeMap::new();
-    for threaded in threads.iter().filter(|threaded| !threaded.thread.resolved) {
+    for threaded in threads.iter() {
         *counts.entry(threaded.thread.block).or_insert(0) += threaded.thread.notes as usize;
     }
     counts
@@ -199,6 +174,7 @@ fn block(
     let selected = view.selected.contains(&id);
     let count = marks.comments.get(&id).copied().unwrap_or(0);
     let section = marks.sections.get(&id);
+    let tinted = view.history.tinted.contains_key(&id);
     let indent = row.block.kind.indent() as usize + depth;
     let pressed = cx.listener(
         move |view: &mut Pages, event: &MouseDownEvent, window, cx| {
@@ -223,6 +199,7 @@ fn block(
         .capture_any_mouse_down(pressed)
         .on_mouse_move(moved)
         .when(count > 0, |line| line.bg(theme.warning_soft))
+        .when(tinted, |line| line.bg(theme.accent_soft))
         .when(selected, |line| line.bg(theme.accent_soft));
     if let Some(lead) = lead(view, row, cx, k) {
         line = line.child(lead);
@@ -265,6 +242,8 @@ fn block(
         line = line.child(
             div()
                 .id(ElementId::Name(format!("pages-reveal-{n}").into()))
+                .role(Role::Group)
+                .aria_label(words::BLOCK)
                 .absolute()
                 .inset_0()
                 .aria_active_descendant(),
@@ -308,12 +287,17 @@ fn block(
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
     let inline = talking & (place == Place::Inline);
-    match (open & !row.children.is_empty()) | inline {
+    let changes = (view.history.tinted.get(&id))
+        .filter(|_| focused)
+        .map(|before| changed_words(id, before.as_deref(), &row.field.text(), k));
+    let stacked = (open & !row.children.is_empty()) | inline | changes.is_some();
+    let drawn = match stacked {
         true => div()
             .flex()
             .flex_col()
             .gap(space::XS)
             .child(line)
+            .children(changes)
             .children(inline.then(|| super::talk::inline(view, id, cx, k)))
             .children(
                 (row.children.iter())
@@ -322,7 +306,35 @@ fn block(
             )
             .into_any_element(),
         false => line.into_any_element(),
+    };
+    let listed = matches!(row.block.kind, Kind::Heading(1) | Kind::Heading(2)) & (depth == 0);
+    match listed & super::contents::shown(view, k) {
+        true => super::contents::sensed(view, id, drawn, cx),
+        false => drawn,
     }
+}
+
+fn changed_words(id: u64, before: Option<&str>, now: &str, k: &Kit) -> AnyElement {
+    let theme = k.theme;
+    let runs = word_diff(before.unwrap_or_default(), now);
+    let drawn = runs.into_iter().map(|(change, said)| match change {
+        Change::Kept => div().text_color(theme.muted).child(said),
+        Change::Cut => div().line_through().text_color(theme.warning).child(said),
+        Change::Added => div().bg(theme.accent_soft).child(said),
+    });
+    div()
+        .id(ElementId::Name(format!("pages-row-{id}-changes").into()))
+        .role(Role::Group)
+        .aria_label(words::CHANGED_SINCE_READ)
+        .pl(space::SM)
+        .border_l_2()
+        .border_color(theme.border)
+        .whitespace_normal()
+        .flex()
+        .flex_wrap()
+        .text_size(design::text::SECONDARY)
+        .children(drawn)
+        .into_any_element()
 }
 
 fn section_marks(
@@ -333,10 +345,11 @@ fn section_marks(
     k: &Kit,
 ) -> Option<AnyElement> {
     let theme = k.theme;
-    if section.writers.is_empty() {
+    let quiet = section.editing.is_empty() & section.unread.is_empty();
+    if quiet {
         return None;
     }
-    let faces = section.writers.iter().map(|by| {
+    let faces = section.editing.iter().map(|by| {
         let name = (view.names.get(by).cloned()).unwrap_or_else(|| by.to_string());
         div()
             .id(ElementId::Name(
@@ -344,16 +357,14 @@ fn section_marks(
             ))
             .flex_none()
             .role(Role::Image)
-            .aria_label(words::wrote_here(&name))
+            .aria_label(words::editing_here(&name))
             .child(design::avatar(&name, k.ladder.avatar, &theme))
     });
     let faces: Vec<_> = faces.collect();
     let unread = section.unread.len();
     let changes = (unread > 0).then(|| {
-        let blocks = section.unread.clone();
-        let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-            view.show_changes(head, blocks.clone(), cx)
-        });
+        let open =
+            cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.tint_changes(cx));
         design::badge(
             ElementId::Name(format!("pages-section-{head}-unread").into()),
             words::unread(unread),
@@ -391,8 +402,13 @@ fn lane(
     let theme = k.theme;
     let other = |by: &u64| Some(*by) != view.me;
     let changed_by = view.history.changed.get(&id).copied().flatten();
-    let face = (view.editor_of(id).filter(other).map(|by| (by, true)))
-        .or_else(|| changed_by.map(|by| (by, false)));
+    let live = view.editor_of(id).filter(other);
+    let at_the_head = |by: u64| section.is_some_and(|section| section.editing.contains(&by));
+    let face = match (live, live.is_some_and(at_the_head)) {
+        (_, true) => None,
+        (Some(by), false) => Some((by, true)),
+        (None, false) => changed_by.map(|by| (by, false)),
+    };
     let section = section.and_then(|section| section_marks(view, id, section, cx, k));
     if face.is_none() & (count == 0) & section.is_none() {
         return None;
@@ -1076,7 +1092,8 @@ mod row_tests {
         });
         cx.run_until_parked();
         assert!(cx.find("pages-row-5-lane").is_none());
-        assert!(cx.find("pages-editor-17").is_some());
+        let editing = format!("pages-section-{}-by-17", pages::TITLE);
+        assert!(cx.find(&editing).is_some());
         let paper = cx.style("pages-paper");
         assert_eq!(paper.padding.right, paper.padding.left);
         let frame = cx.node("pages-table-6").style();
@@ -1138,7 +1155,8 @@ mod row_tests {
     }
 
     #[test]
-    fn a_heading_shows_who_wrote_its_section_and_a_count_of_what_others_changed_since_read() {
+    fn a_heading_shows_who_else_is_editing_its_section_and_a_count_of_what_others_changed_since_read()
+     {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -1153,15 +1171,25 @@ mod row_tests {
                 sync.authors = [(pages::TITLE, [(15, 1)].into()), (5, [(17, 3)].into())].into();
                 view.doc = Some(Doc::of(page(), sync, 100));
                 view.history.read_through = Some(2);
+                view.editing = Loadable::Ready(vec![
+                    pages::Editor { block: 5, by: 17 },
+                    pages::Editor {
+                        block: pages::TITLE,
+                        by: 15,
+                    },
+                ]);
                 cx.notify();
             });
             cx.run_until_parked();
             let title = pages::TITLE;
-            for drawn in ["", "-by-15", "-by-17", "-unread"] {
+            for drawn in ["", "-by-17", "-unread"] {
                 let id = format!("pages-section-{title}{drawn}");
                 assert!(cx.find(&id).is_some(), "{id} at {width}");
             }
-            assert!(cx.find("pages-row-5-lane").is_none(), "at {width}");
+            let mine = format!("pages-section-{title}-by-15");
+            assert!(cx.find(&mine).is_none(), "at {width}");
+            let laned = width == 1800.;
+            assert_eq!(cx.find("pages-row-5-face").is_some(), laned, "at {width}");
         }
         cx.update(&pages, |view, _, cx| {
             view.history.read_through = Some(3);
@@ -1170,6 +1198,32 @@ mod row_tests {
         cx.run_until_parked();
         let id = format!("pages-section-{}-unread", pages::TITLE);
         assert!(cx.find(&id).is_none());
+    }
+
+    #[test]
+    fn a_block_changed_since_read_is_tinted_and_shows_its_words_changes_while_focused() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
+            view.history.tinted = [(5, Some("words that moved".to_owned()))].into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-row-5").is_some());
+        assert!(cx.find("pages-row-5-changes").is_none());
+        cx.update(&pages, |view, _, cx| {
+            view.focus = Some(5);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-row-5-changes").is_some());
     }
 
     #[test]

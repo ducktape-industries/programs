@@ -182,6 +182,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) reveals: u64,
     #[serde(skip)]
+    pub(crate) contents: sections::Contents,
+    #[serde(skip)]
     pub(crate) sends: u64,
     #[serde(skip)]
     pub(crate) pictures: std::collections::BTreeMap<String, Loadable<Option<Arc<Image>>>>,
@@ -231,6 +233,7 @@ impl Default for Pages {
             landing: None,
             reveal: None,
             reveals: 0,
+            contents: sections::Contents::default(),
             sends: 0,
             pictures: Default::default(),
             note: None,

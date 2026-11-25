@@ -1,6 +1,7 @@
 //! Pages under a pointer: the pages down the side (a search, Shared and Mine, each under its
 //! folder), the open page with its state and actions, and beside it its history or discussions.
-//! `blocks.rs`, `history.rs`, `discussion.rs`, a block's discussion `talk.rs`, `phone.rs`, `tree.rs`.
+//! `blocks.rs`, `contents.rs`, `history.rs`, `discussion.rs`, a block's discussion `talk.rs`,
+//! `phone.rs`, `tree.rs`.
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
@@ -9,6 +10,7 @@ use crate::store::Found;
 use crate::{Cx, Kit, Pages, Saving, Side, words};
 
 pub(crate) mod blocks;
+pub(crate) mod contents;
 pub(crate) mod discussion;
 pub(crate) mod history;
 pub(crate) mod phone;
@@ -64,15 +66,27 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
                 .flex()
                 .child(
                     div()
-                        .id("pages-scroll")
+                        .relative()
                         .flex_1()
                         .min_w_0()
                         .h_full()
-                        .overflow_y_scroll()
-                        .child(match view.doc.is_some() {
-                            true => blocks::paper(view, cx, k).into_any_element(),
-                            false => empty(view, k),
-                        }),
+                        .flex()
+                        .child(
+                            div()
+                                .id("pages-scroll")
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .overflow_y_scroll()
+                                .child(match view.doc.is_some() {
+                                    true => {
+                                        let paper = blocks::paper(view, cx, k).into_any_element();
+                                        contents::sensed_content(view, paper, cx, k)
+                                    }
+                                    false => empty(view, k),
+                                }),
+                        )
+                        .children(contents::column(view, cx, k)),
                 )
                 .children(side(view, cx, k)),
         );
@@ -229,7 +243,6 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     });
     design::page_header("pages-head", title, &k.ladder, &theme)
         .state(design::quiet(state, &theme))
-        .when_some(blocks::editors(view, k), |head, faces| head.action(faces))
         .action(action(
             "pages-copy",
             "copy",

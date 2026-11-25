@@ -41,8 +41,9 @@ Every table is keyed by page first, so one page's rows are one prefix (`seen/` b
 - `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
   shapes' hashes.
 - `seen/` — each account's read cursor on a page: the page seq it has read through.
-- `thread/`, `onblock/`, `note/` — each page's comment threads newest first, each block's threads,
-  and each thread's notes in order.
+- `threads/`, `onblock/`, `note/` — each page's comment threads newest first, each block's threads,
+  and each thread's notes in order. `thread/` holds the threads kept before threads lost their
+  resolved mark, until `MoveThreads` moves each to `threads/`.
 - `follower/` — each page's followers by account: each account that wrote a note on it or was
   mentioned in one.
 - `answered/` — each thread's last note's addressees: whom it was said to (`said_to`).
@@ -117,15 +118,15 @@ this one.
 - `Freeze { page, note, marks }` — whoever may edit the page. Answers the version's number.
 - `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
   page's seq is refused.
-- `Comment { page, block, text, marks }`, `Reply { page, thread, text, marks }`,
-  `Resolve { page, thread, resolved }` — whoever may edit the page. A block has one discussion: a
-  comment on an existing block adds its note to the block's newest thread, opening one when it has
-  none, and answers that thread's number; a reply answers its note's number. A new note opens a
-  resolved thread again. A thread keeps its block id when the block is removed. Threads opened
+- `Comment { page, block, text, marks }`, `Reply { page, thread, text, marks }` — whoever may
+  edit the page. A block has one discussion: a comment on an existing block adds its note to the
+  block's newest thread, opening one when it has none, and answers that thread's number; a reply
+  answers its note's number. Both are refused on a page with a thread still in `thread/`. A
+  thread keeps its block id when the block is removed. Threads opened
   on one block before this rule stay as they are, each with its notes.
 - `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. It writes one
   `removed` row and nothing else; the page and every page under it leave `Placed` and `Behind`, `Page` answers null for them, and `Edit`, `Freeze`,
-  `Comment`, `Reply` and `Resolve` on them are refused, as is a page made under one. There is no
+  `Comment` and `Reply` on them are refused, as is a page made under one. There is no
   restore, and nothing is erased: blocks, threads and history still read, and the chain keeps
   every write.
 - `IndexHistory { list }` — anyone. Walks every page's runs (`latest/` from its last key, so a
@@ -141,6 +142,9 @@ this one.
 - `IndexTree { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and puts each
   page with no `spot/` row last among its siblings, so the pages made before the tree keep their
   id order. Answers the cursor for `list.after`, null once the walk is done.
+- `MoveThreads { list }` — anyone. Walks `thread/` in key order, `list.limit` a call, and moves
+  each thread there to `threads/` without its resolved mark. Answers the cursor for `list.after`,
+  null once every thread is moved. Tag 6, `Resolve`, is retired: its bytes are refused.
 
 A note is told to attribution as one `Attribute` (object `note` `<page>.<thread>.<n>`), the
 sender left out, with one relation for each account it tells (`told_of_note`, which the view also

@@ -1161,11 +1161,6 @@
               "Op__Reply"
             ],
             [
-              6,
-              "Resolve",
-              "Op__Resolve"
-            ],
-            [
               7,
               "RemovePage",
               "Op__RemovePage"
@@ -1184,6 +1179,11 @@
               10,
               "IndexTree",
               "Op__IndexTree"
+            ],
+            [
+              11,
+              "MoveThreads",
+              "Op__MoveThreads"
             ]
           ]
         }
@@ -1343,6 +1343,21 @@
       }
     ],
     [
+      "Op__MoveThreads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RemovePage",
       {
         "struct": {
@@ -1378,29 +1393,6 @@
               [
                 "marks",
                 "Vec<Marked>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Resolve",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "u64"
-              ],
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "resolved",
-                "bool"
               ]
             ]
           }
@@ -2703,6 +2695,41 @@
       }
     ],
     [
+      "ResolvableThread",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "resolved",
+                "bool"
+              ],
+              [
+                "notes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -2730,6 +2757,10 @@
               ],
               [
                 "IndexTree",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "MoveThreads",
                 "Option<Vec<u8>>"
               ]
             ]
@@ -3159,6 +3190,10 @@
               ],
               [
                 "thread/",
+                "ResolvableThread"
+              ],
+              [
+                "threads/",
                 "Thread"
               ],
               [
@@ -3223,10 +3258,6 @@
               [
                 "height",
                 "u64"
-              ],
-              [
-                "resolved",
-                "bool"
               ],
               [
                 "notes",
