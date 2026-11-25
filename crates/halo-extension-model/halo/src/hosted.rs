@@ -2,7 +2,10 @@
 //! (the accounts it holds, their refreshed grants, and an account sealed to it opened), this
 //! placement, and the node's own ops.
 use abi::role::halo::http::{Head, Opened};
-use abi::role::halo::{HTTP_NEXT, HTTP_OPEN, PLACEMENT, Placement, SECRETS, SUBMIT, SecretAsk};
+use abi::role::halo::{
+    BLOBS_READ, BlobsRead, HTTP_NEXT, HTTP_OPEN, PLACEMENT, Placement, SECRETS, SUBMIT, SecretAsk,
+};
+use abi::{Blob, BlobId};
 use borsh::BorshDeserialize;
 use contract::Op;
 use program::{Ctx, Error, decoded};
@@ -21,6 +24,13 @@ pub(crate) async fn open(ctx: &Ctx, head: &Head, body: Vec<u8>) -> Result<Opened
 pub(crate) async fn next(ctx: &Ctx, stream: u64) -> Result<Option<Vec<u8>>, Error> {
     let answer = ctx.call_raw(HTTP_NEXT, abi::encode(&stream)).await?;
     read("Option<Vec<u8>>", &answer)
+}
+
+pub(crate) async fn blobs(ctx: &Ctx, ids: Vec<BlobId>) -> Result<Vec<Option<Blob>>, Error> {
+    let answer = ctx
+        .call_raw(BLOBS_READ, abi::encode(&BlobsRead { ids }))
+        .await?;
+    read("Vec<Option<Blob>>", &answer)
 }
 
 pub(crate) async fn whole(ctx: &Ctx, stream: u64) -> Result<Vec<u8>, Error> {

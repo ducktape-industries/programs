@@ -2,7 +2,7 @@ use abi::role::halo::http::{Head, Method, Response};
 use model_wire::adapt::{Ask, Credential, Provider};
 
 use crate::accounts::{self, Account, Auth, Grant};
-use crate::answer::{Asking, Summary, merged_into, named, reset_of};
+use crate::answer::{Asking, Summary, body_of, merged_into, named, reset_of};
 use crate::kept;
 use crate::reply::Replying;
 use crate::split::Splitter;
@@ -383,4 +383,25 @@ fn an_image_this_node_cannot_read_or_whose_ids_miss_its_chunks_ends_the_turn_say
     assert_eq!(failure.class, model_wire::Class::Wire);
     let said = "answered 0 chunk ids for the 1 chunks";
     assert!(failure.message.contains(said), "{}", failure.message);
+}
+
+fn part(body: &[u8]) -> abi::Blob {
+    abi::Blob {
+        kind: "part".to_owned(),
+        body: body.to_vec(),
+    }
+}
+
+#[test]
+fn a_calls_body_is_its_parts_read_joined_in_order() {
+    let parts = [abi::BlobId::Sha256([1; 32]), abi::BlobId::Sha256([2; 32])];
+    let read = vec![Some(part(b"{\"a\":")), Some(part(b"1}"))];
+    assert_eq!(body_of(&parts, read).unwrap(), b"{\"a\":1}");
+}
+
+#[test]
+fn a_part_its_node_holds_not_fails_the_body_naming_it() {
+    let parts = [abi::BlobId::Sha256([1; 32]), abi::BlobId::Sha256([2; 32])];
+    let unheld = body_of(&parts, vec![Some(part(b"a")), None]).unwrap_err();
+    assert!(unheld.contains(&abi::hex(&[2; 32])), "{unheld}");
 }

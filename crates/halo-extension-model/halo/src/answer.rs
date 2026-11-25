@@ -2,6 +2,7 @@
 //! model-wire's adapt steps, sent as the account model named, and its answer read back, a streamed
 //! one's events sent as they fold; an account its provider limits goes back to model to hand on.
 use abi::role::halo::http::{Head, Method, Opened, Response};
+use abi::{Blob, BlobId};
 use contract::{Ask, Op};
 use model_wire::adapt::{self, Ask as Asked, Folding, Provider, Summarizing};
 use model_wire::{
@@ -93,10 +94,16 @@ fn response(
     }
 }
 
-fn parts(ctx: &Ctx, ask: &Ask) -> Result<Vec<u8>, String> {
+async fn parts(ctx: &Ctx, ask: &Ask) -> Result<Vec<u8>, String> {
+    let read = hosted::blobs(ctx, ask.body.clone()).await;
+    let read = read.map_err(|error| error.message.to_string())?;
+    body_of(&ask.body, read)
+}
+
+pub(crate) fn body_of(parts: &[BlobId], read: Vec<Option<Blob>>) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
-    for part in &ask.body {
-        let Some(blob) = ctx.blob_get(*part) else {
+    for (part, blob) in parts.iter().zip(read) {
+        let Some(blob) = blob else {
             return Err(format!(
                 "part {} is not held on this node",
                 abi::hex(part.digest())
@@ -118,7 +125,7 @@ pub(crate) fn reset_of(provider: Provider, headers: &[(String, String)]) -> Opti
 
 pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) -> Result<(), Error> {
     let failed = |failure: &Failure| response(400, Vec::new(), JSON, adapt::failed(failure));
-    let body = match parts(ctx, ask) {
+    let body = match parts(ctx, ask).await {
         Ok(body) => body,
         Err(why) => {
             return replying
