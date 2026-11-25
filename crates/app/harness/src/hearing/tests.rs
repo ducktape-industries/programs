@@ -135,3 +135,58 @@ fn a_placed_note_wakes_its_first_mentioned_agent_or_the_agent_a_person_answers()
     );
     assert_eq!(wakes(answered_past_a_mention), Wake::Not);
 }
+
+fn reply(seq: u64, author: AccountNumber, text: &str) -> MsgRow {
+    MsgRow {
+        seq,
+        thread: Some(1),
+        blocks: chat::parse_message(text),
+        ..MsgRow::by(Principal::Account(author))
+    }
+}
+
+#[test]
+fn a_message_of_only_mentions_is_a_call() {
+    let call = |text: &str| is_call(&chat::parse_message(text));
+    assert!(call("<@21>"));
+    assert!(call("<@21> <@17>!"));
+    assert!(call("  <@21>, ?"));
+    assert!(!call("<@21> please look"));
+    assert!(!call("thanks"));
+    assert!(!call(""));
+    assert!(!is_call(&[Block::Divider]));
+}
+
+#[test]
+fn an_untagged_reply_after_a_call_wakes_whom_the_message_before_the_call_was_said_to() {
+    let asked_chief = reply(2, EDDY, "<@17> what broke?");
+    let (said, floor) = floor_after(None, &asked_chief, None);
+    assert_eq!(said, vec![CHIEF]);
+    let floor = floor.expect("the first message sets the floor");
+    let call = reply(3, EDDY, "<@21>");
+    assert_eq!(floor_after(Some(&floor), &call, None), (vec![ME], None));
+    let called_again = reply(4, EDDY, "<@21>");
+    assert_eq!(floor_after(Some(&floor), &called_again, None).1, None);
+    let untagged = reply(5, EDDY, "and the logs too");
+    let (said, moved) = floor_after(Some(&floor), &untagged, None);
+    assert_eq!(said, vec![CHIEF]);
+    assert_eq!(moved.map(|floor| floor.seq), Some(5));
+    let heard_by = |recipient| Facts {
+        reply: true,
+        by_person: true,
+        said_to_recipient: said.contains(&recipient),
+        ..Facts::default()
+    };
+    assert_eq!(decide(Heard::Thread, &heard_by(CHIEF), CHIEF), Wake::Now);
+    assert_eq!(decide(Heard::Thread, &heard_by(ME), ME), Wake::Not);
+}
+
+#[test]
+fn a_call_with_nothing_heard_before_it_sets_the_floor_as_any_message_does() {
+    let call = reply(2, EDDY, "<@21>");
+    let (said, floor) = floor_after(None, &call, None);
+    assert_eq!(said, vec![ME]);
+    let floor = floor.expect("a call on an empty floor sets it");
+    let untagged = reply(3, EDDY, "are you there?");
+    assert_eq!(floor_after(Some(&floor), &untagged, None).0, vec![ME]);
+}

@@ -468,7 +468,8 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          default), Mentions (mentions only) or Off (nothing). A message wakes one agent at \
          most: the first agent it tags. Untagged, a person's message wakes you where you listen \
          (top level) and in a thread you started, replied in or were mentioned in when it answers \
-         you (it follows a message that tagged you or that you wrote); an agent's untagged \
+         you (it follows a message that tagged you or that you wrote, passing over a call, a \
+         message of only tags); an agent's untagged \
          message wakes no one, so tag whoever should answer next. A message that tags you after \
          another agent waits until that agent tags you, then comes with the handoff. Direct \
          messages always reach you, and a message wait still ends with its message; a reaction \

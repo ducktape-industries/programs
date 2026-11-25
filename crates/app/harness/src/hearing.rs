@@ -114,6 +114,31 @@ pub(crate) fn tagged(blocks: &[Block]) -> Vec<AccountNumber> {
     tagged
 }
 
+fn is_call(blocks: &[Block]) -> bool {
+    let mut mentions_someone = false;
+    for block in chat::every_block(blocks) {
+        let speaks_in_spans = matches!(
+            block,
+            Block::Paragraph(_) | Block::Quote(_) | Block::Details { .. }
+        );
+        if !speaks_in_spans {
+            return false;
+        }
+        for span in block.spans() {
+            let mentions = (span.marks.iter())
+                .any(|mark| matches!(mark, Mark::Mention(Principal::Account(_))));
+            let says_words =
+                (span.text.chars()).any(|c| !c.is_whitespace() && !c.is_ascii_punctuation());
+            mentions_someone |= mentions;
+            let says_more_than_tags = says_words && !mentions;
+            if says_more_than_tags {
+                return false;
+            }
+        }
+    }
+    mentions_someone
+}
+
 pub(crate) fn root(row: &MsgRow) -> u64 {
     row.thread.unwrap_or(row.seq)
 }
@@ -150,14 +175,26 @@ pub(crate) fn said_to_by(
 ) -> Result<Vec<AccountNumber>, Error> {
     let key = (row.channel_id.clone(), root(row));
     let before = FLOORS.get(ctx, &key)?;
-    if let Some(kept) = before.as_ref().filter(|kept| kept.seq == row.seq) {
-        return Ok(kept.said_to.clone());
+    let (said, moved) = floor_after(before.as_ref(), row, unknown_before);
+    if let Some(floor) = moved {
+        FLOORS.put(ctx, &key, &floor);
+    }
+    Ok(said)
+}
+
+fn floor_after(
+    before: Option<&Floor>,
+    row: &MsgRow,
+    unknown_before: Option<AccountNumber>,
+) -> (Vec<AccountNumber>, Option<Floor>) {
+    if let Some(kept) = before.filter(|kept| kept.seq == row.seq) {
+        return (kept.said_to.clone(), None);
     }
     let tagged = tagged(&row.blocks);
     let reply_to_an_unheard_thread = before.is_none() && tagged.is_empty() && row.thread.is_some();
     if reply_to_an_unheard_thread {
         let Some(claimant) = unknown_before else {
-            return Ok(Vec::new());
+            return (Vec::new(), None);
         };
         let floor = Floor {
             seq: row.seq,
@@ -165,21 +202,19 @@ pub(crate) fn said_to_by(
             tagged,
             said_to: vec![claimant],
         };
-        FLOORS.put(ctx, &key, &floor);
-        return Ok(vec![claimant]);
+        return (vec![claimant], Some(floor));
     }
-    let said = said_to(before.as_ref(), &row.author, &tagged);
-    let newest = before.as_ref().is_none_or(|kept| kept.seq < row.seq);
-    if newest {
-        let floor = Floor {
-            seq: row.seq,
-            author: row.author.clone(),
-            tagged,
-            said_to: said.clone(),
-        };
-        FLOORS.put(ctx, &key, &floor);
-    }
-    Ok(said)
+    let said = said_to(before, &row.author, &tagged);
+    let newest = before.is_none_or(|kept| kept.seq < row.seq);
+    let a_call_leaves_the_floor = before.is_some() && is_call(&row.blocks);
+    let moves = newest && !a_call_leaves_the_floor;
+    let moved = moves.then(|| Floor {
+        seq: row.seq,
+        author: row.author.clone(),
+        tagged,
+        said_to: said.clone(),
+    });
+    (said, moved)
 }
 
 /// How one recipient hears a chat message: its wake, and when it is the one woken for several
