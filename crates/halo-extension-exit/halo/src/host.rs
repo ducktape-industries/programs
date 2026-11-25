@@ -2,8 +2,8 @@
 //! programs through the halo's `QUERY`, read over rows the halo proved.
 use abi::BlobId;
 use abi::role::halo::{
-    BLOBS, BlobsAsk, PLACEMENT, PROCESS, Placement, Port, ProcessAsk, QUERY, QueryAsk, Resident,
-    Residing, SECRETS, SUBMIT, SecretAsk, Stopped, WORKDIR, WorkdirAsk,
+    BLOBS, BlobsAsk, HOLD, LAND, PLACEMENT, PROCESS, Placement, Port, ProcessAsk, QUERY, QueryAsk,
+    Resident, Residing, SECRETS, SecretAsk, Stopped, WORKDIR, WorkdirAsk,
 };
 use program::kernel::error_from;
 use program::{Ask, Ctx, Error, Interface};
@@ -31,6 +31,10 @@ async fn asked<A: Ask>(ctx: &Ctx, ask: A) -> Result<A::Reply, Error> {
     let reply: <A::Program as Interface>::Reply = decoded(&answer)?;
     A::answer(reply)
         .ok_or_else(|| program::wrong_state(format!("{program} answered another query")))
+}
+
+pub async fn hold(ctx: &Ctx) -> Result<(), Error> {
+    ctx.call_raw(HOLD, Vec::new()).await.map(drop)
 }
 
 pub async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
@@ -196,8 +200,6 @@ pub async fn put_file(ctx: &Ctx, path: &str, bytes: Vec<u8>) -> Result<(), Error
         message: format!("exit: {path}"),
         changes: vec![put],
     };
-    let submitted = (files::PROGRAM.to_owned(), abi::encode(&commit));
-    ctx.call_raw(SUBMIT, abi::encode(&submitted))
-        .await
-        .map(drop)
+    let landed = (files::PROGRAM.to_owned(), abi::encode(&commit));
+    ctx.call_raw(LAND, abi::encode(&landed)).await.map(drop)
 }

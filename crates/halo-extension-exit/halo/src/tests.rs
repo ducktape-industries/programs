@@ -1,5 +1,7 @@
-use abi::role::halo::{Placement, Port, Proto};
+use abi::role::halo::{BLOBS, HOLD, LAND, Placement, Port, Proto, QUERY, WORKDIR, WorkdirAsk};
 use ed25519_dalek::{Signature, Verifier as _, VerifyingKey};
+use program::awaiting::{Answer, Step};
+use program::{Called, MockHost};
 
 use super::*;
 
@@ -292,4 +294,105 @@ fn settings_that_are_not_text_or_not_settings_do_not_read() {
         settings::read(written.as_bytes().to_vec()).unwrap().group,
         7
     );
+}
+
+const WRITE: &str = "workdir write";
+
+fn asked(call: &Called) -> String {
+    let target = [HOLD, QUERY, BLOBS, LAND, WORKDIR]
+        .into_iter()
+        .find(|target| call.target == *target)
+        .unwrap_or("another");
+    match abi::decode::<WorkdirAsk>(&call.payload) {
+        Ok(WorkdirAsk::Write { .. }) if target == WORKDIR => WRITE.into(),
+        _ => target.into(),
+    }
+}
+
+fn answered(call: &Called, landed: &Answer) -> Answer {
+    match asked(call).as_str() {
+        HOLD => Ok(abi::encode(&())),
+        BLOBS => Ok(abi::encode(&vec![abi::BlobId::Sha256([0; 32])])),
+        LAND => landed.clone(),
+        WRITE => Ok(abi::encode(&String::from(PUBLISHED))),
+        _ => Err(program::not_found("nothing here")),
+    }
+}
+
+fn ran<A: Awaiting>(op: Vec<u8>, landed: Answer) -> (Result<(), Error>, Vec<String>) {
+    let host = MockHost::default();
+    let env = MockHost::env(A::NAME);
+    let mut step = program::awaiting::start::<A>(host.exec(env.clone()), &op);
+    loop {
+        let suspended = match step {
+            Step::Done(done) => return (done, host.borrow().calls.iter().map(asked).collect()),
+            Step::Parked(suspended) => suspended,
+        };
+        let call = host
+            .borrow()
+            .calls
+            .last()
+            .cloned()
+            .expect("a parked run awaits a call");
+        let answer = answered(&call, &landed);
+        step = program::awaiting::resume(suspended, env.clone(), call.ticket, answer);
+    }
+}
+
+#[test]
+fn a_run_holds_its_placement_before_it_asks_anything_else() {
+    let head = abi::encode(&Event::Head {
+        height: 2,
+        since: 1,
+    });
+    let (_, asked) = ran::<ExitHalo>(head, Ok(Vec::new()));
+    assert_eq!(asked.first().map(String::as_str), Some(HOLD));
+    assert_eq!(asked.iter().filter(|asked| *asked == HOLD).count(), 1);
+}
+
+struct Publishing;
+
+impl Program for Publishing {
+    const NAME: &'static str = "exit";
+    type Op = ();
+    type Query = ();
+    type Reply = ();
+
+    fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl Awaiting for Publishing {
+    async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
+        let named = Named {
+            owner: "eddy".into(),
+            name: "fra".into(),
+        };
+        let written = "group = 7\nregion = \"F\"\nhandshake = \"a:443\"\ndns = \"192.0.2.53\"\n";
+        let settings = settings::parsed(written).unwrap();
+        let keys = Keys {
+            reality: [1; 32],
+            exit: [2; 32],
+            hy2: [3; 32],
+        };
+        let reach = Reach {
+            address: "203.0.113.7".into(),
+            tcp: Some(443),
+            udp: None,
+        };
+        let public = public(&named, &settings, &keys, Vec::new(), &[]);
+        publish(&ctx, &named, public, reach).await
+    }
+}
+
+#[test]
+fn a_publish_is_recorded_only_once_files_applied_its_commit() {
+    let refused = program::unauthorized("the node may not write /home/eddy/exit/");
+    let (done, asked) = ran::<Publishing>(abi::encode(&()), Err(refused.clone()));
+    assert_eq!(done.map_err(|error| error.code), Err(refused.code));
+    assert_eq!(asked, [QUERY, WORKDIR, BLOBS, QUERY, LAND]);
+    let (done, asked) = ran::<Publishing>(abi::encode(&()), Ok(Vec::new()));
+    assert!(done.is_ok(), "{done:?}");
+    assert_eq!(asked, [QUERY, WORKDIR, BLOBS, QUERY, LAND, WRITE]);
 }
