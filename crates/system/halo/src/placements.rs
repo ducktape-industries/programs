@@ -10,12 +10,12 @@ use store::{Item, Map};
 use crate::{Capability, Code, MAX_PAGE, Node, Placement, PlacementId, Port, Proto};
 
 pub const NODES: Map<Vec<u8>, Node> = Map::new("n/");
-const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new("p/");
+const PLACED: Map<(Vec<u8>, PlacementId), Placement> = Map::new(abi::role::halo::PLACED);
 const NODE_OF: Map<PlacementId, Vec<u8>> = Map::new("i/");
 const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
 const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/");
 const CODES: Map<String, Code> = Map::new("c/");
-const LISTENING: Map<PlacementId, Vec<Port>> = Map::new("l/");
+const LISTENING: Map<PlacementId, Vec<Port>> = Map::new(abi::role::halo::LISTENING);
 const LISTENED: Map<(Vec<u8>, u8, u16), PlacementId> = Map::new("w/");
 
 pub(crate) fn seed(ctx: &ExecCtx, codes: Vec<(String, Code)>) -> Result<(), Error> {

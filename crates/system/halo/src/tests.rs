@@ -488,6 +488,7 @@ fn a_port_binds_only_under_listen_and_once_a_node_until_its_placement_goes() {
         .unwrap();
     assert_eq!(listening(&chain, 2), []);
     place_listening(&chain, 20, "compute", listen(), vec![tcp(443)]).unwrap();
+    assert_eq!(lanes(&chain), founded());
 }
 
 fn placements_on(
