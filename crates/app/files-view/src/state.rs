@@ -30,6 +30,8 @@ pub const PIN_GLYPH: &str = "pin";
 pub enum Holds {
     /// a picture the app draws
     Picture,
+    /// a video the host plays
+    Video,
     Text,
     /// bytes neither: shown by their size
     Bytes,
@@ -39,6 +41,7 @@ pub enum Holds {
 /// carries no bytes. The page that opens it reads the bytes and knows.
 pub fn holds_by_name(name: &str) -> Holds {
     const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
+    const VIDEOS: [&str; 3] = ["mp4", "m4v", "mov"];
     const TEXTS: [&str; 18] = [
         "txt", "md", "markdown", "json", "toml", "yaml", "yml", "csv", "log", "html", "css", "js",
         "ts", "rs", "py", "sh", "svg", "xml",
@@ -49,6 +52,8 @@ pub fn holds_by_name(name: &str) -> Holds {
     };
     if PICTURES.contains(&extension.as_str()) {
         Holds::Picture
+    } else if VIDEOS.contains(&extension.as_str()) {
+        Holds::Video
     } else if TEXTS.contains(&extension.as_str()) {
         Holds::Text
     } else {
@@ -75,6 +80,7 @@ pub fn entry_glyph(entry: &EntryInfo) -> &'static str {
 pub fn file_glyph(name: &str) -> &'static str {
     match holds_by_name(name) {
         Holds::Picture => "image",
+        Holds::Video => "circle-play",
         Holds::Text => "file-text",
         Holds::Bytes => "file",
     }
@@ -242,6 +248,8 @@ pub struct Opened {
     // kept: a restored view reads the file again
     #[serde(skip)]
     pub doc: Option<Arc<Vec<markdown::Block>>>,
+    #[serde(skip)]
+    pub chunks: Option<Vec<[u8; 32]>>,
 }
 
 impl Opened {
@@ -270,12 +278,20 @@ impl Opened {
         }
     }
 
-    /// What the file holds, by its first bytes.
     pub fn holds(&self) -> Holds {
-        match (picture_format(&self.bytes), self.text()) {
-            (Some(_), _) => Holds::Picture,
-            (None, Some(_)) => Holds::Text,
-            (None, None) => Holds::Bytes,
+        let named_as_video = holds_by_name(name_of(&self.path)) == Holds::Video;
+        match (picture_format(&self.bytes), named_as_video, self.text()) {
+            (Some(_), _, _) => Holds::Picture,
+            (None, true, _) => Holds::Video,
+            (None, false, Some(_)) => Holds::Text,
+            (None, false, None) => Holds::Bytes,
+        }
+    }
+
+    pub fn content(&self) -> Option<BlobId> {
+        match self.file().map(|entry| &entry.node) {
+            Some(Node::File { file, .. }) => Some(*file),
+            _ => None,
         }
     }
 
@@ -426,6 +442,12 @@ pub struct Files {
     pub(crate) sealing: crate::sealing::Sealing,
     #[serde(skip)]
     pub(crate) searching: crate::searching::Searching,
+    #[serde(skip)]
+    pub(crate) host_draws_videos: bool,
+    #[serde(skip)]
+    pub(crate) watching: Option<crate::video::Watching>,
+    #[serde(skip)]
+    pub(crate) watch_refused: Option<(BlobId, String)>,
 }
 
 fn picture_zoom() -> f32 {
@@ -458,6 +480,9 @@ impl Default for Files {
             showing: None,
             sealing: Default::default(),
             searching: Default::default(),
+            host_draws_videos: false,
+            watching: None,
+            watch_refused: None,
         }
     }
 }

@@ -74,6 +74,7 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `voice.farewell`. Level 41: `VoiceItem::Reconnecting`. Level 42: `voice.output`.
 // Level 43: `voice.lend`, `voice.join` and `VoiceItem::Room`.
 pub const WIRE_LEVEL: u32 = 43;
+pub const NODE_VIDEO_LEVEL: u32 = 32;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

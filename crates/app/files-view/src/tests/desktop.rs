@@ -1764,3 +1764,98 @@ fn a_text_file_offers_no_preview() {
     assert!(cx.find("files-preview").is_none());
     assert!(cx.find("files-html").is_none());
 }
+
+fn video_page() -> TestAppContext {
+    let net = seeded();
+    commit(
+        &net,
+        net.me(),
+        "A clip",
+        vec![put(&net, "/shared/IMG_1369.MOV", &NOT_TEXT)],
+    );
+    let mut cx = desktop(&net);
+    cx.simulate_click("files/place/shared");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/IMG_1369.MOV");
+    cx.run_until_parked();
+    cx
+}
+
+fn told(status: view::MediaStatus) -> view::MediaState {
+    view::MediaState {
+        status,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_video_shows_its_first_picture_and_a_press_plays_and_pauses_it_until_it_ends() {
+    const POSTER: &str = "files-video-poster";
+    const VIDEO: &str = "files-video";
+    const SCREEN: &str = "files-video-screen";
+    let mut cx = video_page();
+    assert!(shows(&cx, "Video · 4 bytes"), "{:?}", cx.texts());
+    let Some(wire::Node::Video { file, paused, .. }) = cx.find(POSTER) else {
+        panic!(
+            "before a press it shows its first picture: {:?}",
+            cx.texts()
+        );
+    };
+    assert!(*paused, "its first picture holds still");
+    assert_eq!(file.name, "IMG_1369.MOV");
+    assert_eq!(file.blobs.len(), 1, "its one chunk, streamed by the host");
+    assert!(cx.find(VIDEO).is_none());
+    cx.simulate_click(SCREEN);
+    cx.run_until_parked();
+    assert!(
+        matches!(
+            cx.find(VIDEO),
+            Some(wire::Node::Video { paused: false, .. })
+        ),
+        "pressed, it plays as a piece of its own"
+    );
+    assert!(cx.find(POSTER).is_none());
+    cx.simulate_click(SCREEN);
+    cx.run_until_parked();
+    assert!(
+        matches!(cx.find(VIDEO), Some(wire::Node::Video { paused: true, .. })),
+        "a press again pauses it"
+    );
+    cx.simulate_media_state(VIDEO, told(view::MediaStatus::Gone));
+    cx.run_until_parked();
+    assert!(
+        cx.find(POSTER).is_some() && cx.find(VIDEO).is_none(),
+        "played to its end, it shows its first picture again"
+    );
+}
+
+#[test]
+fn a_video_the_host_cannot_play_says_so_in_place_of_its_screen() {
+    let mut cx = video_page();
+    cx.simulate_media_state("files-video-poster", told(view::MediaStatus::Unsupported));
+    cx.run_until_parked();
+    assert!(cx.has_text(words::VIDEO_UNSUPPORTED), "{:?}", cx.texts());
+    assert!(cx.find("files-video-poster").is_none());
+    assert!(cx.find("files-video-screen").is_none());
+}
+
+#[test]
+fn a_video_that_failed_plays_again_on_a_press() {
+    let mut cx = video_page();
+    cx.simulate_click("files-video-screen");
+    cx.run_until_parked();
+    cx.simulate_media_state("files-video", told(view::MediaStatus::Busy));
+    cx.run_until_parked();
+    assert!(cx.has_text(words::VIDEO_FAILED), "{:?}", cx.texts());
+    assert!(cx.find("files-video").is_none());
+    cx.simulate_click("files-video-again");
+    cx.run_until_parked();
+    assert!(!cx.has_text(words::VIDEO_FAILED), "{:?}", cx.texts());
+    assert!(
+        matches!(
+            cx.find("files-video"),
+            Some(wire::Node::Video { paused: false, .. })
+        ),
+        "the press plays it again"
+    );
+}

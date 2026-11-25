@@ -1394,6 +1394,10 @@ impl Hosted {
     pub fn has(&self, kind: &str) -> bool {
         self.kinds.iter().any(|known| known == kind)
     }
+
+    pub fn draws_videos(&self) -> bool {
+        self.level >= crate::NODE_VIDEO_LEVEL
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]

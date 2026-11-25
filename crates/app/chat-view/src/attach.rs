@@ -98,8 +98,6 @@ pub(crate) struct Watching {
     pub(crate) paused: bool,
 }
 
-pub(crate) const VIDEO_WIRE_LEVEL: u32 = 32;
-
 pub(crate) fn is_video(file: &Attachment) -> bool {
     let typed_as_video = file.content_type.starts_with("video/");
     let named_as_video = attachments::content_type(&file.name).starts_with("video/");

@@ -44,6 +44,10 @@ pub const FINDING_HOME: &str = "Finding your home…";
 
 pub const READING_FOLDER: &str = "Reading the folder…";
 pub const READING_FILE: &str = "Reading the file…";
+pub const PLAY: &str = "Play";
+pub const PAUSE: &str = "Pause";
+pub const VIDEO_UNSUPPORTED: &str = "This device doesn't play videos here yet.";
+pub const VIDEO_FAILED: &str = "The video didn't play.";
 pub const READING_HISTORY: &str = "Reading the history…";
 pub const READING_SNAPSHOT: &str = "Reading the snapshot…";
 pub const READING_PICTURE: &str = "Reading the image…";
@@ -223,6 +227,7 @@ pub fn kind(node: &Node, holds: Holds) -> &'static str {
         (Node::Symlink { .. }, _) => "Link",
         (Node::Dir { .. }, _) => "Folder",
         (_, Holds::Picture) => "Image",
+        (_, Holds::Video) => "Video",
         (_, Holds::Text) => "Text",
         (_, Holds::Bytes) => "File",
     }

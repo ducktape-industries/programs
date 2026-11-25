@@ -12,6 +12,7 @@ mod searching;
 mod state;
 mod ui;
 mod upload;
+mod video;
 mod watch;
 mod words;
 mod write;
@@ -48,11 +49,13 @@ impl View for Files {
         Capability::Clipboard,
         Capability::Artifact,
         Capability::Lane,
+        Capability::Sound,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.watch(cx);
+        self.learn_hosted(cx);
         self.read_all(cx);
     }
 }

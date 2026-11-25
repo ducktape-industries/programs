@@ -1,6 +1,6 @@
 //! A file: the path as crumbs, its name over its kind and size, the writes the reader may make to
-//! it, then what it holds: its picture, a markdown file drawn, its text, where a link points, or
-//! how big it is. Split, the same without the crumbs, beside the folder it is in.
+//! it, then what it holds: its picture or video, a markdown file drawn, its text, where a link
+//! points, or how big it is. Split, the same without the crumbs, beside the folder it is in.
 use files::Node;
 
 use super::*;
@@ -8,6 +8,7 @@ use crate::state::{Holds, Opened, is_page, name_of};
 
 const ZOOM_MIN: f32 = 0.25;
 const ZOOM_MAX: f32 = 4.;
+const VIDEO_H: Pixels = px(240.);
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     div()
@@ -92,6 +93,11 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
         let page = artifact("files-html", link).open().w_full();
         return body.child(page).into_any_element();
     }
+    if file.holds() == Holds::Video {
+        return body
+            .child(video_screen(view, file, cx, k))
+            .into_any_element();
+    }
     if file.holds() == Holds::Picture {
         return body.child(picture(view, file, cx, k)).into_any_element();
     }
@@ -147,6 +153,70 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::MONO)
                 .child(text.to_owned()),
+        )
+        .into_any_element()
+}
+
+fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
+    let theme = k.theme;
+    let quiet = move |sentence: String| {
+        design::quiet(sentence, &theme)
+            .id("files-video-note")
+            .into_any_element()
+    };
+    let (Some(content), Some(blobs)) = (file.content(), file.chunks.clone()) else {
+        return quiet(words::not_text(file.size()));
+    };
+    if !view.host_draws_videos {
+        return quiet(words::VIDEO_UNSUPPORTED.to_owned());
+    }
+    let refused = (view.watch_refused.as_ref())
+        .filter(|(refused, _)| *refused == content)
+        .map(|(_, sentence)| sentence.clone());
+    if let Some(sentence) = refused {
+        let again = cx
+            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.press_video(content, cx));
+        let play = design::button("files-video-again", words::PLAY, &k.ladder, &theme, again);
+        return div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(quiet(sentence))
+            .child(div().child(play.small()))
+            .into_any_element();
+    }
+    let watching = (view.watching.as_ref()).filter(|watching| watching.content == content);
+    let (piece, paused) = match watching {
+        Some(watching) => ("files-video", watching.paused),
+        None => ("files-video-poster", true),
+    };
+    let heard = cx.listener(move |view: &mut Files, state: &MediaState, _, cx| {
+        view.video_state(content, state, cx)
+    });
+    let press =
+        cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.press_video(content, cx));
+    let said = match paused {
+        true => words::PLAY,
+        false => words::PAUSE,
+    };
+    let saved = SaveFile {
+        name: name_of(&file.path).to_owned(),
+        blobs,
+    };
+    div()
+        .id("files-video-screen")
+        .w_full()
+        .h(VIDEO_H)
+        .bg(theme.surface)
+        .role(Role::Button)
+        .aria_label(said)
+        .focusable()
+        .on_click(press)
+        .child(
+            video(piece, saved)
+                .paused(paused)
+                .on_state(heard)
+                .size_full(),
         )
         .into_any_element()
 }

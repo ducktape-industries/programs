@@ -10,7 +10,8 @@ use view::prelude::*;
 use crate::policies::guard_item;
 use crate::sealing::Device;
 use crate::state::{
-    Folder, Guard, HISTORY_PAGE, History, Names, Opened, PREVIEW, ROOT, Snapshot, picture_format,
+    Folder, Guard, HISTORY_PAGE, History, Holds, Names, Opened, PREVIEW, ROOT, Snapshot,
+    holds_by_name, name_of, picture_format,
 };
 
 async fn sealed_at(host: &Host, path: &str) -> Result<Option<files::SealedState>, Error> {
@@ -190,6 +191,7 @@ async fn sealed_file(
         picture,
         guard,
         doc: None,
+        chunks: None,
     };
     opened.doc = opened.parsed();
     Ok(opened)
@@ -207,9 +209,9 @@ async fn open_file(
             at: None,
         })
         .await?;
-    let (bytes, whole, picture) = match entry.as_ref().map(|entry| &entry.node) {
+    let (bytes, whole, picture, chunks) = match entry.as_ref().map(|entry| &entry.node) {
         None | Some(files::Node::Dir { .. } | files::Node::Symlink { .. }) => {
-            (Vec::new(), true, None)
+            (Vec::new(), true, None, None)
         }
         Some(node) => {
             let Ok(contents) = read_at(host, path, snapshot, 0, PREVIEW).await? else {
@@ -226,7 +228,13 @@ async fn open_file(
                 }
                 (_, _) => None,
             };
-            (contents.bytes, contents.eof, picture)
+            let chunks = match node {
+                files::Node::File { file, .. } if holds_by_name(name_of(path)) == Holds::Video => {
+                    Some(chunks_of(host, file).await?)
+                }
+                _ => None,
+            };
+            (contents.bytes, contents.eof, picture, chunks)
         }
     };
     let guard = match entry {
@@ -242,9 +250,28 @@ async fn open_file(
         picture,
         guard,
         doc: None,
+        chunks,
     };
     opened.doc = opened.parsed();
     Ok(Ok(opened))
+}
+
+async fn chunks_of(host: &Host, file: &BlobId) -> Result<Vec<[u8; 32]>, Error> {
+    let name = view::pictures::blob_get_id(file);
+    let Some(bytes) = host.ask::<BlobGet>(name.clone()).await? else {
+        return Err(view::host::malformed(format!(
+            "the node holds no file object {name}"
+        )));
+    };
+    let object: files::FileObj =
+        abi::decode(&bytes).map_err(|refusal| view::host::malformed(refusal.sentence))?;
+    let chunks = (object.chunks.iter())
+        .filter_map(|chunk| match chunk {
+            BlobId::Sha256(digest) => Some(*digest),
+            BlobId::Sha1(_) => None,
+        })
+        .collect();
+    Ok(chunks)
 }
 
 async fn read_picture_at_snapshot(
