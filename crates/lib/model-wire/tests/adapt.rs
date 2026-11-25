@@ -144,8 +144,8 @@ fn a_providers_own_list_is_asked_and_read_as_ids_and_names() {
         r#"{"models":[{"slug":"gpt-z","visibility":"list"},{"slug":"gpt-y","display_name":"GPT Y","visibility":"list","priority":3},{"slug":"hidden","visibility":"hide","priority":0},{"slug":"gpt-x","display_name":"GPT X","visibility":"list","priority":1}]}"#,
     );
     let expected = serde_json::json!([
-        {"id": "gpt-x", "name": "GPT X"},
-        {"id": "gpt-y", "name": "GPT Y"},
+        {"id": "gpt-x", "name": "GPT X", "priority": 1},
+        {"id": "gpt-y", "name": "GPT Y", "priority": 3},
         {"id": "gpt-z", "name": "gpt-z"}
     ]);
     assert_eq!(codex, (200, expected));

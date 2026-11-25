@@ -728,10 +728,10 @@ file write in place. The chunk rule is the existing one, so this changes no cons
 Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
 the call picks the first service of the `openai` route, after any the agent's manager prefers,
 that speaks the harness wire and serves the agent. It asks that service for its models (the
-harness wire's `GET /models`), then sends it one turn on the first model it lists, whose only
+harness wire's `GET /models`), then sends it one turn on the model its catalog ranks highest (the first with a `priority`), whose only
 tool is model-wire's `ImageGeneration` (the call's size, quality and background; no image model
-named), each delivered whole (`Run::Model`). A list that is refused or empty fails the call
-naming the service; a failed turn, or a reply with no image, fails it in the model's words. The model node keeps the drawn PNG as files chunk
+named), each delivered whole (`Run::Model`). A list that is refused or ranks no model (a key's
+`/v1/models` ranks none) fails the call naming the service; a failed turn, or a reply with no image, fails it in the model's words. The model node keeps the drawn PNG as files chunk
 blobs, held as its bundle before it answers, and the reply's `Kept` block names them
 (model-wire README); harness commits those chunks as the agent at
 `/shared/images/<UTC date>/<first chunk id, 16 hex>.png`, and the result is

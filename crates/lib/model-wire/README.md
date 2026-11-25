@@ -88,7 +88,8 @@ before it sends history to an adapter, so both layers use the originating provid
 `ServerTool::ImageGeneration(Image { size, quality, background })` adds the Codex
 `image_generation` hosted tool with PNG output, naming only the fields asked; the provider's
 defaults hold for the rest, its image model included. The Codex adapter answers `GET /models`
-in the catalog's `priority` order, highest first, unranked models last. The completed `image_generation_call` item reads as
+in the catalog's `priority` order, highest first, unranked models last, each `Offered` carrying
+its `priority`; a key's `/v1/models` and Anthropic's list rank nothing, so their rows carry none. The completed `image_generation_call` item reads as
 `Block::Image { media: "image/png", data, revised_prompt }`, the image as base64 as the provider
 sent it. The model node keeps it before it says it: it puts the PNG as files chunk blobs (1 MiB,
 kind `chunk`) and says `Block::Kept { media, chunks, size, revised_prompt }`, `chunks` their

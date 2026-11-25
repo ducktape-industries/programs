@@ -56,7 +56,11 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
         let id = row.get("id")?.as_str()?.to_owned();
         let name = row.get("display_name").and_then(Value::as_str);
         let name = name.unwrap_or(&id).to_owned();
-        Some(Offered { id, name })
+        Some(Offered {
+            id,
+            name,
+            priority: None,
+        })
     });
     Some(offered.collect())
 }

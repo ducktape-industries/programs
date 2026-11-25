@@ -107,7 +107,7 @@ pub(crate) struct Generate;
 
 impl Tool for Generate {
     const NAME: &'static str = "image_generate";
-    const DESCRIPTION: &'static str = "Make one image from a text prompt, drawn by the image tool of the Codex account harness's openai route names first, on the first model that account lists. The PNG is committed to files as you under /shared/images/<date>/, and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model (the model whose turn drew it). It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
+    const DESCRIPTION: &'static str = "Make one image from a text prompt, drawn by the image tool of the Codex account harness's openai route names first, on the model that account's catalog ranks highest. The PNG is committed to files as you under /shared/images/<date>/, and the result gives a chat Attachment's fields: path, snapshot, name, size, content_type, plus revised_prompt and model (the model whose turn drew it). It takes 30-60 s and spends that account's Codex quota, so make an image only when it was asked for.";
     const WRITES: bool = true;
     type Args = GenerateArgs;
 
@@ -149,7 +149,7 @@ impl Tool for Generate {
     }
 }
 
-// the first model the drawing service lists, in its provider's order, else why there is none
+// the model the drawing service's catalog ranks highest, else why there is none
 fn turn_model(service: &str, output: &[u8]) -> Result<String, Error> {
     let response = abi::decode::<Response>(output).map_err(::program::kernel::error_from)?;
     if response.status != 200 {
@@ -164,9 +164,10 @@ fn turn_model(service: &str, output: &[u8]) -> Result<String, Error> {
             "no image was drawn: {service}'s list of models does not read: {error}"
         ))
     })?;
-    let Some(first) = offered.into_iter().next() else {
+    let ranked = offered.into_iter().find(|offered| offered.priority.is_some());
+    let Some(first) = ranked else {
         return Err(invalid(format!(
-            "no image was drawn: {service} lists no model to draw with"
+            "no image was drawn: {service} ranks none of its models to draw with"
         )));
     };
     Ok(first.id)

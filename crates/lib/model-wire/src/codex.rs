@@ -35,11 +35,11 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
             let name = row.get("display_name").and_then(Value::as_str);
             let name = name.unwrap_or(&id).to_owned();
             let priority = row.get("priority").and_then(Value::as_i64);
-            Some((priority.unwrap_or(i64::MAX), Offered { id, name }))
+            Some(Offered { id, name, priority })
         });
-        let mut ranked: Vec<(i64, Offered)> = ranked.collect();
-        ranked.sort_by_key(|(priority, _)| *priority);
-        return Some(ranked.into_iter().map(|(_, offered)| offered).collect());
+        let mut ranked: Vec<Offered> = ranked.collect();
+        ranked.sort_by_key(|offered| offered.priority.unwrap_or(i64::MAX));
+        return Some(ranked);
     }
     let rows = value.get("data")?.as_array()?;
     let offered = rows.iter().filter_map(|row| {
@@ -47,6 +47,7 @@ pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
         Some(Offered {
             name: id.clone(),
             id,
+            priority: None,
         })
     });
     Some(offered.collect())

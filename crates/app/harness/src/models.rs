@@ -72,7 +72,7 @@ fn kept(ctx: &Ctx, provider: &str, offered: Vec<Offered>) -> u64 {
         PROVIDER_MODELS.remove(ctx, &key);
     }
     let mut count = 0;
-    for Offered { id, name } in offered {
+    for Offered { id, name, .. } in offered {
         let key = (provider.to_owned(), id.clone());
         let row = ProviderModel {
             provider: provider.to_owned(),

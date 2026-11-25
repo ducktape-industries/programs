@@ -1,5 +1,5 @@
 //! image_generate asks the openai route's first service for its models, then for one turn on the
-//! first it lists whose only tool draws, as harness, and commits the chunks the model node kept.
+//! one its catalog ranks highest, whose only tool draws, as harness, and commits the chunks the model node kept.
 use super::*;
 use model_wire::{Block, Class, Event, Failure, Lane, Stop, codex};
 
@@ -50,8 +50,8 @@ fn asked_to_draw(world: &World, call: &str) -> (u64, Called) {
     let chain = &world.chain;
     let (thread, listing) = asked_for_models(world, call);
     let models = json!([
-        { "id": "gpt-test", "name": "GPT test" },
-        { "id": "gpt-other", "name": "GPT other" },
+        { "id": "gpt-test", "name": "GPT test", "priority": 1 },
+        { "id": "gpt-other", "name": "GPT other", "priority": 2 },
     ]);
     answer_raw(chain, &listing, Answer::Output(response(200, models)));
     let row = the_open_ask(chain, thread);
@@ -184,11 +184,20 @@ fn a_drawing_turn_that_fails_or_draws_nothing_fails_the_call_with_why() {
 }
 
 #[test]
-fn a_drawing_service_that_lists_no_model_fails_the_call_naming_it() {
+fn a_drawing_service_that_ranks_no_model_fails_the_call_naming_it() {
     let empty = response(200, json!([]));
+    let unranked = response(
+        200,
+        json!([
+            { "id": "text-embedding-3-small", "name": "text-embedding-3-small" },
+            { "id": "gpt-4o", "name": "gpt-4o" },
+        ]),
+    );
     let refused = response(503, json!({ "error": "down" }));
+    let unchosen = format!("{SERVICE} ranks none of its models to draw with");
     for (answer, why) in [
-        (empty, format!("{SERVICE} lists no model to draw with")),
+        (empty, unchosen.clone()),
+        (unranked, unchosen),
         (
             refused,
             format!("{SERVICE} answered its models with status 503"),
