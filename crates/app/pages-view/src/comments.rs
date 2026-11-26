@@ -1,45 +1,21 @@
 //! A page's comments, kept by the pages program: one discussion on each block with its notes in
-//! order, the one open at its block, a note shown at once while it lands, and its mentions picked
-//! whole from the shared @ picker. A version's note still names an `@name` by its words.
+//! order, a box open under each block asked for, a note shown at once while it lands, and its
+//! mentions picked whole from the shared @ picker. A version's note names an `@name` by its words.
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mention_view::MentionChoice;
 use pages::{BlockId, Marked, Note, Op, PageId, PageRequest, Style, Threaded};
 use view::TextField;
 use view::design;
-use view::methods::{Submit, Submitted};
+use view::methods::{BlockAsk, BlockRef, ChainBlock, Submit, Submitted};
 use view::prelude::*;
 
 use crate::inline::Names;
-use crate::ui::talk::DRAFT;
-use crate::{Pages, Pending, Side, words};
+use crate::ui::talk::draft_id;
+use crate::{Opened, Pages, Pending, words};
 
 const OVERDRAW: f32 = 600.;
-
-pub(crate) enum Entry<'a> {
-    Note(usize, &'a Note),
-    Thread(&'a Threaded),
-    Sending(&'a Pending),
-}
-
-impl Entry<'_> {
-    pub(crate) fn key(&self) -> String {
-        match self {
-            Self::Note(at, note) => format!("note-{}-{at}", note.height),
-            Self::Thread(threaded) => format!("thread-{}", threaded.thread.thread),
-            Self::Sending(pending) => format!("sending-{}", pending.sent),
-        }
-    }
-
-    fn height(&self) -> u64 {
-        match self {
-            Self::Note(_, note) => note.height,
-            Self::Thread(threaded) => threaded.opening.height,
-            Self::Sending(_) => u64::MAX,
-        }
-    }
-}
 
 pub(crate) struct Feed {
     state: ListState,
@@ -197,7 +173,8 @@ async fn discussion(host: Host, page: PageId, block: BlockId) -> Result<Vec<Note
 impl Pages {
     pub(crate) fn read_threads(&mut self, cx: &mut Context<Self>) {
         self.read_pins(cx);
-        if let Some(block) = self.talk.on {
+        let open: Vec<BlockId> = self.talk.open.keys().copied().collect();
+        for block in open {
             self.read_notes(block, cx);
         }
     }
@@ -207,7 +184,12 @@ impl Pages {
             return;
         };
         let read = threads(cx.host(), page);
-        cx.load(self, read, |view| &mut view.talk.threads);
+        cx.load_then(
+            self,
+            read,
+            |view| &mut view.talk.threads,
+            |view, cx| view.read_times(cx),
+        );
         let read = editing(cx.host(), page);
         cx.load(self, read, |view| &mut view.editing);
         let read = followers(cx.host(), page);
@@ -225,7 +207,10 @@ impl Pages {
             match said {
                 Ok(said) => {
                     let me = view.me.unwrap_or_default();
-                    view.talk.heard(block, said, me);
+                    if let Some(opened) = view.talk.open.get_mut(&block) {
+                        opened.heard(said, me);
+                    }
+                    view.read_times(cx);
                 }
                 Err(refusal) => cx.log_refused("the block's comments", &refusal),
             }
@@ -235,28 +220,28 @@ impl Pages {
     }
 
     pub(crate) fn comment_head(&mut self, height: u64, cx: &mut Context<Self>) {
-        let Some(pending) = &self.talk.pending else {
-            return;
-        };
-        let (sent, block) = (pending.sent, pending.block);
-        let Some((frame, until)) = pending.frame else {
-            return;
-        };
-        let read = crate::store::landed(cx.host(), frame);
-        cx.land(read, move |view, landed, cx| {
-            let Ok(landed) = landed else { return };
-            if !view.talk.sending(sent) {
-                return;
-            }
-            let carried = view.talk.carried(landed, height > until);
-            match (carried, view.talk.on == Some(block)) {
-                (true, true) => view.read_notes(block, cx),
-                (true, false) => view.talk.pending = None,
-                (false, _) => {}
-            }
-            cx.notify();
-        })
-        .detach();
+        let landing: Vec<(BlockId, u64, [u8; 32], u64)> = (self.talk.open.iter())
+            .filter_map(|(block, opened)| {
+                let pending = opened.pending.as_ref()?;
+                let (frame, until) = pending.frame?;
+                Some((*block, pending.sent, frame, until))
+            })
+            .collect();
+        for (block, sent, frame, until) in landing {
+            let read = crate::store::landed(cx.host(), frame);
+            cx.land(read, move |view, landed, cx| {
+                let Ok(landed) = landed else { return };
+                let opened = view.talk.open.get_mut(&block);
+                let Some(opened) = opened.filter(|opened| opened.sending(sent)) else {
+                    return;
+                };
+                if opened.carried(landed, height > until) {
+                    view.read_notes(block, cx);
+                }
+                cx.notify();
+            })
+            .detach();
+        }
     }
 
     pub(crate) fn editor_of(&self, block: BlockId) -> Option<u64> {
@@ -276,57 +261,59 @@ impl Pages {
             .max_by_key(|threaded| threaded.thread.thread)
     }
 
+    pub(crate) fn read_times(&mut self, cx: &mut Context<Self>) {
+        let notes =
+            (self.talk.open.values()).flat_map(|opened| opened.notes.ready().into_iter().flatten());
+        let threads = self.talk.threads.ready().into_iter().flatten();
+        let openings = threads.map(|threaded| &threaded.opening);
+        let heights: BTreeSet<u64> = (notes.chain(openings))
+            .map(|note| note.height)
+            .filter(|height| !self.talk.times.contains_key(height))
+            .collect();
+        for height in heights {
+            self.talk.times.insert(height, None);
+            let ask = BlockAsk {
+                by: BlockRef::Height(height),
+                most: 0,
+            };
+            let read = cx.host().ask::<ChainBlock>(ask);
+            cx.land(read, move |view, block, cx| match block {
+                Ok(block) => {
+                    view.talk.times.insert(height, block.map(|block| block.time));
+                    cx.notify();
+                }
+                Err(refusal) => cx.log_refused("a note's block time", &refusal),
+            })
+            .detach();
+        }
+    }
+
     pub(crate) fn open_comments(
         &mut self,
         block: BlockId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_comments(block, cx);
-        window.focus(DRAFT);
+        self.open_box(block, cx);
+        window.focus(draft_id(block));
     }
 
-    pub(crate) fn show_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
-        if self.talk.on == Some(block) {
+    pub(crate) fn open_box(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        if self.talk.open.contains_key(&block) {
             return;
         }
-        self.talk.stash_draft();
-        self.talk.on = Some(block);
-        self.talk.notes = Loadable::Idle;
-        self.talk.refused = None;
-        self.talk.unfolded = false;
-        self.talk.take_unsent();
+        self.talk.open.insert(block, Opened::default());
         self.read_notes(block, cx);
         cx.notify();
     }
 
-    pub(crate) fn resting(&self) -> Option<BlockId> {
-        (self.side == Side::Discussion).then_some(pages::TITLE)
-    }
-
-    pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {
-        if let Some(block) = self.resting() {
-            return self.show_comments(block, cx);
+    pub(crate) fn close_box(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        if !self.talk.open.get(&block).is_some_and(Opened::closable) {
+            return;
         }
-        self.talk.stash_draft();
-        self.talk.on = None;
-        self.talk.notes = Loadable::Idle;
+        self.talk.open.remove(&block);
+        self.pending_focus = Some(block);
         cx.notify();
-    }
-
-    pub(crate) fn talk_follows(&mut self, block: BlockId, cx: &mut Context<Self>) {
-        let discussed = self.discussion_of(block).is_some();
-        match (discussed, self.talk.on) {
-            (true, _) => self.show_comments(block, cx),
-            (false, Some(_)) => self.close_comments(cx),
-            (false, None) => {}
-        }
-    }
-
-    pub(crate) fn pressed_away(&mut self, cx: &mut Context<Self>) {
-        if self.pointer.row() != self.talk.on {
-            self.close_comments(cx);
-        }
     }
 
     pub(crate) fn comment_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -360,12 +347,13 @@ impl Pages {
             .collect()
     }
 
-    pub(crate) fn comment_told(&self) -> Vec<String> {
-        let (Some(doc), Some(me)) = (&self.doc, self.me) else {
+    pub(crate) fn comment_told(&self, block: BlockId) -> Vec<String> {
+        let (Some(doc), Some(me), Some(opened)) = (&self.doc, self.me, self.talk.open.get(&block))
+        else {
             return Vec::new();
         };
-        let (_, marks) = note_of(&self.talk.draft);
-        let previous = (self.talk.notes.ready())
+        let (_, marks) = note_of(&opened.draft);
+        let previous = (opened.notes.ready())
             .and_then(|notes| notes.last())
             .map(|note| pages::Previous {
                 by: note.by,
@@ -393,7 +381,7 @@ impl Pages {
         (!text.trim().is_empty()).then_some(text)
     }
 
-    pub(crate) fn timeline(&self) -> Vec<Entry<'_>> {
+    pub(crate) fn timeline(&self) -> Vec<&Threaded> {
         let mut newest: BTreeMap<BlockId, &Threaded> = BTreeMap::new();
         for threaded in self.talk.threads.ready().into_iter().flatten() {
             let block = threaded.thread.block;
@@ -403,24 +391,9 @@ impl Pages {
                 newest.insert(block, threaded);
             }
         }
-        newest.remove(&pages::TITLE);
-        let page: &[Note] = match self.talk.on {
-            Some(pages::TITLE) => self
-                .talk
-                .notes
-                .ready()
-                .map(Vec::as_slice)
-                .unwrap_or_default(),
-            _ => &[],
-        };
-        let sending = (self.talk.pending.as_ref()).filter(|pending| pending.block == pages::TITLE);
-        let mut entries: Vec<Entry<'_>> = (page.iter().enumerate())
-            .map(|(at, note)| Entry::Note(at, note))
-            .chain(newest.into_values().map(Entry::Thread))
-            .chain(sending.map(Entry::Sending))
-            .collect();
-        entries.sort_by_key(Entry::height);
-        entries
+        let mut threads: Vec<&Threaded> = newest.into_values().collect();
+        threads.sort_by_key(|threaded| threaded.opening.height);
+        threads
     }
 
     pub(crate) fn open_discussion(
@@ -434,11 +407,12 @@ impl Pages {
         self.open_comments(block, window, cx);
     }
 
-    pub(crate) fn comment_menu(&self) -> Vec<MentionChoice> {
-        if self.talk.menu_closed {
+    pub(crate) fn comment_menu(&self, block: BlockId) -> Vec<MentionChoice> {
+        let opened = self.talk.open.get(&block);
+        let Some(opened) = opened.filter(|opened| !opened.menu_closed) else {
             return Vec::new();
-        }
-        let Some((sigil, partial)) = mention_view::typed(&self.talk.draft) else {
+        };
+        let Some((sigil, partial)) = mention_view::typed(&opened.draft) else {
             return Vec::new();
         };
         let people = self.people();
@@ -450,54 +424,102 @@ impl Pages {
 
     pub(crate) fn comment_key(
         &mut self,
+        block: BlockId,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let count = self.comment_menu().len();
+        let count = self.comment_menu(block).len();
         let Some(last) = count.checked_sub(1) else {
+            let plain = !event.keystroke.modifiers.shift & !self.touch;
+            match event.keystroke.key.as_str() {
+                "escape" => self.close_box(block, cx),
+                "enter" if plain => self.send_comment(block, cx),
+                _ => {}
+            }
             return;
         };
-        let active = self.talk.menu_active.min(last);
+        let Some(opened) = self.talk.open.get_mut(&block) else {
+            return;
+        };
+        let active = opened.menu_active.min(last);
         match event.keystroke.key.as_str() {
-            "up" => self.talk.menu_active = (active + last) % count,
-            "down" => self.talk.menu_active = (active + 1) % count,
-            "enter" => return self.pick_for_comment(active, window, cx),
-            "escape" => self.talk.menu_closed = true,
+            "up" => opened.menu_active = (active + last) % count,
+            "down" => opened.menu_active = (active + 1) % count,
+            "enter" => return self.pick_for_comment(block, active, window, cx),
+            "escape" => opened.menu_closed = true,
             _ => {}
         }
         cx.notify();
     }
 
-    pub(crate) fn comment_changed(&mut self, cx: &mut Context<Self>) {
-        self.talk.menu_closed = false;
-        self.talk.menu_active = 0;
+    pub(crate) fn comment_changed(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        if let Some(opened) = self.talk.open.get_mut(&block) {
+            opened.menu_closed = false;
+            opened.menu_active = 0;
+        }
         cx.notify();
     }
 
     pub(crate) fn pick_for_comment(
         &mut self,
+        block: BlockId,
         index: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(choice) = self.comment_menu().into_iter().nth(index) else {
+        let Some(choice) = self.comment_menu(block).into_iter().nth(index) else {
             return;
         };
-        let target = ElementId::Name(DRAFT.into());
-        for command in mention_view::pick(&self.talk.draft, &target, &choice) {
+        let Some(opened) = self.talk.open.get_mut(&block) else {
+            return;
+        };
+        let target = draft_id(block);
+        for command in mention_view::pick(&opened.draft, &target, &choice) {
             window.dispatch(command);
         }
-        self.talk.menu_active = 0;
+        opened.menu_active = 0;
         window.focus(target);
         cx.notify();
     }
 
-    pub(crate) fn send_comment(&mut self, cx: &mut Context<Self>) {
-        let (Some(doc), Some(block)) = (&self.doc, self.talk.on) else {
+    pub(crate) fn resolve(&mut self, block: BlockId, resolved: bool, cx: &mut Context<Self>) {
+        let (Some(doc), Some(threaded)) = (&self.doc, self.discussion_of(block)) else {
             return;
         };
-        let (text, marks) = note_of(&self.talk.draft);
+        let page = doc.page.id;
+        let op = Op::Resolve {
+            page,
+            thread: threaded.thread.thread,
+            resolved,
+        };
+        let host = cx.host();
+        let work = async move { host.ask::<Submit<pages::Pages>>(op).await };
+        cx.land(work, move |view, answer, cx| {
+            if view.doc.as_ref().is_none_or(|doc| doc.page.id != page) {
+                return;
+            }
+            let refusal = match &answer {
+                Ok(Submitted::Refused { refusal, .. }) | Err(refusal) => Some(refusal),
+                Ok(_) => None,
+            };
+            if let Some(refusal) = refusal
+                && let Some(opened) = view.talk.open.get_mut(&block)
+            {
+                opened.refused = Some(design::sentence(refusal));
+            }
+            view.read_threads(cx);
+            cx.notify();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn send_comment(&mut self, block: BlockId, cx: &mut Context<Self>) {
+        let (Some(doc), Some(opened)) = (&self.doc, self.talk.open.get(&block)) else {
+            return;
+        };
+        let (text, marks) = note_of(&opened.draft);
         if text.is_empty() {
             return;
         }
@@ -511,26 +533,30 @@ impl Pages {
         let sent = self.sends + 1;
         let pending = Pending {
             sent,
-            block,
             text,
             marks,
-            typed: self.talk.draft.text(),
-            tokens: self.talk.draft.tokens(),
+            typed: opened.draft.text(),
+            tokens: opened.draft.tokens(),
             frame: None,
             known: 0,
         };
-        if !self.talk.send(pending, self.me.unwrap_or_default()) {
+        let me = self.me.unwrap_or_default();
+        let Some(opened) = self.talk.open.get_mut(&block) else {
+            return;
+        };
+        if !opened.send(pending, me) {
             return;
         }
         self.sends = sent;
         let host = cx.host();
         let work = async move { host.ask::<Submit<pages::Pages>>(op).await };
         cx.land(work, move |view, answer, cx| {
-            if !view.talk.sending(sent) {
+            let opened = view.talk.open.get_mut(&block);
+            let Some(opened) = opened.filter(|opened| opened.sending(sent)) else {
                 return;
-            }
-            view.talk.submitted(answer);
-            if view.talk.sending(sent) & (view.talk.on == Some(block)) {
+            };
+            opened.submitted(answer);
+            if opened.sending(sent) {
                 view.read_notes(block, cx);
             }
             view.read_pins(cx);
@@ -551,9 +577,13 @@ fn held(notes: &[Note], me: u64, pending: &Pending) -> usize {
         .count()
 }
 
-impl crate::Talk {
+impl Opened {
     pub(crate) fn can_send(&self) -> bool {
         self.pending.is_none() & self.notes.ready().is_some()
+    }
+
+    pub(crate) fn closable(&self) -> bool {
+        self.pending.is_none()
     }
 
     fn send(&mut self, mut pending: Pending, me: u64) -> bool {
@@ -568,7 +598,6 @@ impl crate::Talk {
     }
 
     fn submitted(&mut self, answer: Result<Submitted, Error>) {
-        let here = (self.pending.as_ref()).is_some_and(|pending| self.on == Some(pending.block));
         let (frame, refusal) = match answer {
             Ok(Submitted::Applied { frame, until, .. } | Submitted::InDoubt { frame, until }) => {
                 (Some((frame, until)), None)
@@ -580,9 +609,7 @@ impl crate::Talk {
             }) => (Some((frame, until)), Some(refusal)),
             Err(refusal) => (None, Some(refusal)),
         };
-        if here {
-            self.refused = refusal.map(|refusal| design::sentence(&refusal));
-        }
+        self.refused = refusal.map(|refusal| design::sentence(&refusal));
         match (frame, self.pending.take()) {
             (Some(frame), Some(mut pending)) => {
                 pending.frame = Some(frame);
@@ -601,21 +628,15 @@ impl crate::Talk {
             None => return false,
         };
         if let Some(pending) = self.pending.take() {
-            if self.on == Some(pending.block) {
-                self.refused = Some(why.into());
-            }
+            self.refused = Some(why.into());
             self.give_back(pending);
         }
         false
     }
 
-    fn heard(&mut self, block: BlockId, said: Vec<Note>, me: u64) {
-        if self.on != Some(block) {
-            return;
-        }
-        let landed = (self.pending.as_ref())
-            .filter(|pending| pending.block == block)
-            .is_some_and(|pending| held(&said, me, pending) > pending.known);
+    fn heard(&mut self, said: Vec<Note>, me: u64) {
+        let landed =
+            (self.pending.as_ref()).is_some_and(|pending| held(&said, me, pending) > pending.known);
         if landed {
             self.pending = None;
             self.refused = None;
@@ -630,50 +651,31 @@ impl crate::Talk {
     }
 
     fn give_back(&mut self, pending: Pending) {
-        let here = self.on == Some(pending.block);
-        match here & self.draft.text().is_empty() {
-            true => self.draft.reset_with_tokens(pending.typed, pending.tokens),
-            false => self.unsent.push(pending),
+        let since = self.draft.text();
+        if since.is_empty() {
+            return self.draft.reset_with_tokens(pending.typed, pending.tokens);
         }
-    }
-
-    fn stash_draft(&mut self) {
-        let Some(block) = self.on else { return };
-        if self.draft.text().trim().is_empty() {
-            return;
-        }
-        self.unsent.push(Pending {
-            sent: 0,
-            block,
-            text: String::new(),
-            marks: Vec::new(),
-            typed: self.draft.text(),
-            tokens: self.draft.tokens(),
-            frame: None,
-            known: 0,
+        let shift = pending.typed.len() + 1;
+        let moved = self.draft.tokens().into_iter().map(|token| {
+            let (start, end) = (token.range.start as usize, token.range.end as usize);
+            view::wire::TextToken {
+                range: view::wire::TextRange::from(start + shift..end + shift),
+                id: token.id,
+            }
         });
-        self.draft.reset("");
-    }
-
-    fn take_unsent(&mut self) {
-        let Some(block) = self.on else { return };
-        let at = self.unsent.iter().position(|unsent| unsent.block == block);
-        if let Some(at) = at.filter(|_| self.draft.text().is_empty()) {
-            let pending = self.unsent.remove(at);
-            self.draft.reset_with_tokens(pending.typed, pending.tokens);
-        }
+        let tokens = pending.tokens.into_iter().chain(moved).collect();
+        let typed = format!("{}\n{since}", pending.typed);
+        self.draft.reset_with_tokens(typed, tokens);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Talk;
 
-    fn refused_note(block: BlockId, typed: &str) -> Pending {
+    fn refused_note(typed: &str) -> Pending {
         Pending {
             sent: 1,
-            block,
             text: typed.to_owned(),
             marks: Vec::new(),
             typed: typed.to_owned(),
@@ -693,7 +695,7 @@ mod tests {
         }
     }
 
-    fn shown(talk: &Talk, text: &str) -> bool {
+    fn shown(talk: &Opened, text: &str) -> bool {
         let listed = (talk.notes.ready()).is_some_and(|notes| notes.iter().any(|n| n.text == text));
         listed
             | talk
@@ -722,20 +724,19 @@ mod tests {
         ];
         for answer in answers {
             let predicted_refusal = matches!(answer, Submitted::Refused { .. });
-            let mut talk = Talk {
-                on: Some(1),
+            let mut talk = Opened {
                 notes: Loadable::Ready(vec![note(0, "again")]),
-                ..Talk::default()
+                ..Opened::default()
             };
-            assert!(talk.send(refused_note(1, "again"), 21));
+            assert!(talk.send(refused_note("again"), 21));
             talk.submitted(Ok(answer));
             assert_eq!(talk.refused.is_some(), predicted_refusal);
-            talk.heard(1, vec![note(0, "again")], 21);
+            talk.heard(vec![note(0, "again")], 21);
             assert!(talk.pending.is_some() & shown(&talk, "again"));
             assert!(!talk.carried(None, false));
             assert!(talk.pending.is_some());
             assert!(talk.carried(Some(true), false));
-            talk.heard(1, vec![note(0, "again"), note(1, "again")], 21);
+            talk.heard(vec![note(0, "again"), note(1, "again")], 21);
             assert!(talk.pending.is_none() & shown(&talk, "again"));
             assert_eq!(talk.draft.text(), "");
         }
@@ -743,27 +744,23 @@ mod tests {
 
     #[test]
     fn no_note_is_sent_before_the_block_s_notes_are_read_or_while_one_is_pending() {
-        let mut talk = Talk {
-            on: Some(1),
-            ..Talk::default()
-        };
+        let mut talk = Opened::default();
         talk.draft.reset("again");
-        assert!(!talk.can_send() & !talk.send(refused_note(1, "again"), 21));
+        assert!(!talk.can_send() & !talk.send(refused_note("again"), 21));
         assert!(talk.pending.is_none());
         assert_eq!(talk.draft.text(), "again");
         talk.notes = Loadable::Ready(vec![note(0, "again")]);
-        assert!(talk.can_send() & talk.send(refused_note(1, "again"), 21));
+        assert!(talk.can_send() & talk.send(refused_note("again"), 21));
         assert_eq!(talk.pending.as_ref().map(|pending| pending.known), Some(1));
-        assert!(!talk.can_send() & !talk.send(refused_note(1, "more"), 21));
+        assert!(!talk.can_send() & !talk.send(refused_note("more"), 21));
     }
 
     #[test]
     fn a_note_goes_back_to_its_box_only_once_no_block_carried_it_by_its_last_height() {
-        let mut talk = Talk {
-            on: Some(1),
-            ..Talk::default()
+        let mut talk = Opened {
+            pending: Some(refused_note("first")),
+            ..Opened::default()
         };
-        talk.pending = Some(refused_note(1, "first"));
         talk.submitted(Ok(Submitted::InDoubt {
             frame: [7; 32],
             until: 10,
@@ -778,61 +775,36 @@ mod tests {
 
     #[test]
     fn only_the_send_still_pending_takes_its_answer_after_the_page_was_left_and_opened_again() {
-        let mut talk = Talk {
-            pending: Some(refused_note(1, "first")),
-            ..Talk::default()
+        let mut talk = Opened {
+            pending: Some(refused_note("first")),
+            ..Opened::default()
         };
         assert!(talk.sending(1));
-        talk = Talk::default();
+        talk = Opened::default();
         talk.pending = Some(Pending {
             sent: 2,
-            ..refused_note(1, "second")
+            ..refused_note("second")
         });
         assert!(!talk.sending(1));
         assert!(talk.sending(2));
     }
 
     #[test]
-    fn a_refused_note_comes_back_only_into_its_own_blocks_empty_box() {
-        let mut talk = Talk {
-            on: Some(1),
-            ..Talk::default()
-        };
-        talk.give_back(refused_note(1, "first"));
+    fn a_refused_note_comes_back_in_front_of_what_was_typed_since_with_its_mentions_kept() {
+        let mut talk = Opened::default();
+        talk.give_back(refused_note("first"));
         assert_eq!(talk.draft.text(), "first");
-        talk.draft.reset("typed since");
-        talk.give_back(refused_note(1, "second"));
-        assert_eq!(talk.draft.text(), "typed since");
-        talk.draft.reset("");
-        talk.on = Some(2);
-        talk.take_unsent();
-        assert_eq!(talk.draft.text(), "");
-        talk.on = Some(1);
-        talk.take_unsent();
-        assert_eq!(
-            (talk.draft.text().as_str(), talk.unsent.len()),
-            ("second", 0)
-        );
-    }
-
-    #[test]
-    fn a_draft_left_unsent_waits_for_its_block_and_comes_back_when_it_opens_again() {
-        let mut talk = Talk {
-            on: Some(1),
-            ..Talk::default()
+        let token = view::wire::TextToken {
+            range: view::wire::TextRange::from(3..8),
+            id: "<@21>".into(),
         };
-        talk.draft.reset("half a thought");
-        talk.stash_draft();
-        talk.on = Some(2);
-        talk.take_unsent();
-        assert_eq!(talk.draft.text(), "");
-        talk.stash_draft();
-        talk.on = Some(1);
-        talk.take_unsent();
-        assert_eq!(
-            (talk.draft.text().as_str(), talk.unsent.len()),
-            ("half a thought", 0)
-        );
+        talk.draft.reset_with_tokens("hi @tech", vec![token]);
+        talk.give_back(refused_note("back"));
+        assert_eq!(talk.draft.text(), "back\nhi @tech");
+        let ranges: Vec<(usize, usize)> = (talk.draft.tokens().iter())
+            .map(|token| (token.range.start as usize, token.range.end as usize))
+            .collect();
+        assert_eq!(ranges, [(8, 13)]);
     }
 
     fn threaded(thread: u64, block: BlockId) -> Threaded {
@@ -844,6 +816,7 @@ mod tests {
                 height: 0,
                 notes: 1,
             },
+            resolved: false,
             opening: note(1, "why"),
         }
     }
@@ -855,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn the_timeline_runs_page_notes_and_block_threads_by_height_then_the_note_sending() {
+    fn the_timeline_holds_each_blocks_newest_thread_by_its_opening_height_whatever_is_open() {
         let mut view = Pages::default();
         view.talk.threads = Loadable::Ready(vec![
             opened_at(1, 4, 20),
@@ -863,32 +836,15 @@ mod tests {
             opened_at(3, 9, 40),
             opened_at(4, 4, 30),
         ]);
-        view.talk.on = Some(pages::TITLE);
-        view.talk.notes = Loadable::Ready(vec![
-            Note {
-                height: 10,
-                ..note(0, "first")
-            },
-            Note {
-                height: 35,
-                ..note(1, "second")
-            },
-        ]);
-        view.talk.pending = Some(refused_note(pages::TITLE, "next"));
-        let keys: Vec<String> = view.timeline().iter().map(Entry::key).collect();
-        assert_eq!(
-            keys,
-            [
-                "note-10-0",
-                "thread-4",
-                "note-35-1",
-                "thread-3",
-                "sending-1"
-            ]
-        );
-        view.talk.on = Some(4);
-        let keys: Vec<String> = view.timeline().iter().map(Entry::key).collect();
-        assert_eq!(keys, ["thread-4", "thread-3", "sending-1"]);
+        let threads = |view: &Pages| -> Vec<u64> {
+            (view.timeline().iter())
+                .map(|threaded| threaded.thread.thread)
+                .collect()
+        };
+        assert_eq!(threads(&view), [2, 4, 3]);
+        view.talk.open.insert(4, Opened::default());
+        view.talk.open.insert(pages::TITLE, Opened::default());
+        assert_eq!(threads(&view), [2, 4, 3]);
     }
 
     #[test]

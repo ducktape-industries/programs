@@ -744,16 +744,68 @@ fn a_comment_on_a_block_with_a_discussion_joins_it() {
 }
 
 #[test]
-fn the_retired_resolve_tag_is_refused_and_the_ops_after_it_keep_their_tags() {
+fn resolve_keeps_tag_6_and_the_ops_after_it_keep_their_tags() {
+    let resolving = abi::encode(&Op::Resolve {
+        page: PAGE,
+        thread: 1,
+        resolved: true,
+    });
+    assert_eq!(resolving[0], 6);
     let removing = abi::encode(&Op::RemovePage { page: PAGE });
     assert_eq!(removing[0], 7);
     let moving = abi::encode(&Op::MoveThreads {
         list: PageRequest::first(1),
     });
     assert_eq!(moving[0], 11);
-    let mut retired = removing.clone();
-    retired[0] = 6;
-    assert!(abi::decode::<Op>(&retired).is_err());
+}
+
+fn resolved_threads(host: &MockHost) -> Vec<u64> {
+    let Reply::Threads(page) = ask(
+        host,
+        Query::Threads {
+            page: PAGE,
+            block: None,
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    (page.items.iter())
+        .filter(|t| t.resolved)
+        .map(|t| t.thread.thread)
+        .collect()
+}
+
+#[test]
+fn a_resolved_thread_opens_again_on_resolve_false_or_on_a_new_note() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "a")]).unwrap();
+    let comment = Op::Comment {
+        page: PAGE,
+        block: 11,
+        text: "look".into(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 3, comment.clone()).unwrap();
+    let resolve = |resolved| Op::Resolve {
+        page: PAGE,
+        thread: 1,
+        resolved,
+    };
+    run(&host, BO, 4, resolve(true)).unwrap();
+    assert_eq!(resolved_threads(&host), [1]);
+    run(&host, BO, 5, resolve(false)).unwrap();
+    assert_eq!(resolved_threads(&host), Vec::<u64>::new());
+    run(&host, BO, 6, resolve(true)).unwrap();
+    run(&host, ADA, 7, comment).unwrap();
+    assert_eq!(resolved_threads(&host), Vec::<u64>::new());
+    let missing = Op::Resolve {
+        page: PAGE,
+        thread: 9,
+        resolved: true,
+    };
+    assert!(run(&host, BO, 8, missing).is_err());
 }
 
 fn kept_before_threads_lost_resolve(host: &MockHost) {
@@ -830,9 +882,11 @@ fn move_threads_keeps_every_kept_thread_and_comments_wait_until_their_page_moved
     }
     assert!(calls <= 3);
     assert_eq!(listed_threads(&host), [(2, 12, 1), (1, 11, 1)]);
+    assert_eq!(resolved_threads(&host), [1]);
     let left = state::RESOLVABLE_THREADS.range(&host.exec(env(BO, 31)), &PageRequest::every());
     assert!(left.unwrap().items.is_empty());
     run(&host, BO, 32, reply).unwrap();
+    assert_eq!(resolved_threads(&host), Vec::<u64>::new());
     run(&host, BO, 33, comment(13)).unwrap();
     assert_eq!(listed_threads(&host), [(3, 13, 1), (2, 12, 1), (1, 11, 2)]);
     assert_eq!(move_threads(&host, None), None);

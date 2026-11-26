@@ -19,6 +19,9 @@ pub(crate) const MENTION_HINT: &str = "Comment on this block, @name to call some
 pub(crate) const COMMENT: &str = "Comment";
 pub(crate) const COMMENT_ON: &str = "Add a comment";
 pub(crate) const COPY_LINK: &str = "Copy a link to this block";
+pub(crate) const RESOLVE: &str = "Resolve";
+pub(crate) const REOPEN: &str = "Reopen";
+pub(crate) const RESOLVED: &str = "Resolved";
 pub(crate) const SENDING: &str = "Sending…";
 pub(crate) const COMMENT_REFUSED: &str = "The comment was refused: it is back in the box";
 pub(crate) const COMMENT_LAPSED: &str = "No block took the comment: it is back in the box";
@@ -133,10 +136,9 @@ pub(crate) fn tells(names: &str) -> String {
 }
 
 pub(crate) const DISCUSSION: &str = "Discussion";
-pub(crate) const THREAD: &str = "Thread";
-pub(crate) const TO_PAGE: &str = "Back to the page's discussion";
+pub(crate) const COMMENT_ON_PAGE: &str = "Comment on the page";
 pub(crate) const ON: &str = "on";
-pub(crate) const NOTHING_SAID: &str = "Nothing said here yet: write the first message";
+pub(crate) const NOTHING_SAID: &str = "Nothing said here yet";
 pub(crate) const PAGE_HINT: &str = "Write to this page, @name to call someone";
 
 pub(crate) fn replies(n: u64) -> String {
@@ -145,6 +147,10 @@ pub(crate) fn replies(n: u64) -> String {
         1 => "1 reply".to_owned(),
         n => format!("{n} replies"),
     }
+}
+
+pub(crate) fn at_time(millis: u64) -> String {
+    format!("{} {}", view::design::day(millis), view::design::clock(millis))
 }
 
 pub(crate) fn at_block(height: u64) -> String {

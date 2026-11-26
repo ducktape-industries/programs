@@ -376,10 +376,11 @@ pub struct Note {
     pub marks: Vec<Marked>,
 }
 
-/// A thread with its opening note.
+/// A thread with whether it is resolved and its opening note.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Threaded {
     pub thread: Thread,
+    pub resolved: bool,
     pub opening: Note,
 }
 
@@ -421,21 +422,27 @@ pub enum Op {
     },
     #[tool_op(description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 },
-    #[tool_op(description = "Comment on a block of a page, text and marks as a block's: the note joins the page's followers to its writer and whom it mentions, and tells through attribution (object note <page>.<thread>.<n>, detail a Placed of place <page>.<thread> and its mentions in order) each account it mentions (Mention), else whom it answers (Defined answer: the previous note's writer, or for the first note the page's creator), and every other follower and the creator (Defined follow), never its writer: the note joins the block's discussion, opening one if the block has none. Refused on a page whose threads MoveThreads has not moved yet. Answers the discussion's thread number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
+    #[tool_op(description = "Comment on a block of a page, text and marks as a block's: the note joins the page's followers to its writer and whom it mentions, and tells through attribution (object note <page>.<thread>.<n>, detail a Placed of place <page>.<thread> and its mentions in order) each account it mentions (Mention), else whom it answers (Defined answer: the previous note's writer, or for the first note the page's creator), and every other follower and the creator (Defined follow), never its writer: the note joins the block's discussion, opening one if the block has none and opening it again if it was resolved. Refused on a page whose threads MoveThreads has not moved yet. Answers the discussion's thread number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
     Comment {
         page: PageId,
         block: BlockId,
         text: String,
         marks: Vec<Marked>,
     },
-    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's, told as a comment's note is (its mentions, else whom it answers, else the page's followers and creator). Refused on a page whose threads MoveThreads has not moved yet. Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
+    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's, told as a comment's note is (its mentions, else whom it answers, else the page's followers and creator), opening it again if it was resolved. Refused on a page whose threads MoveThreads has not moved yet. Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
     Reply {
         page: PageId,
         thread: u64,
         text: String,
         marks: Vec<Marked>,
     },
-    #[tool_op(description = "Remove a page with every page under it: it leaves placed and behind, page answers null for it, and edits, comments, replies and freezes on it are refused. Nothing is erased: what was written stays readable in the chain's history, and its blocks and threads still read. A shared page only its maker may remove; a home page only its account.", example = crate::examples::remove_page)]
+    #[tool_op(description = "Mark a comment thread resolved, or open it again. Refused on a page whose threads MoveThreads has not moved yet. Anyone who may edit the page.", example = crate::examples::resolve)]
+    Resolve {
+        page: PageId,
+        thread: u64,
+        resolved: bool,
+    } = 6,
+    #[tool_op(description = "Remove a page with every page under it: it leaves placed and behind, page answers null for it, and edits, comments, replies, resolves and freezes on it are refused. Nothing is erased: what was written stays readable in the chain's history, and its blocks and threads still read. A shared page only its maker may remove; a home page only its account.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
     #[tool_op(description = "Index the runs kept before each block kept its own history: a walk over every page's runs, list.limit runs a call (20 when null), each run's blocks noted in block_runs and its author in authors, a block an edit has noted since left as that edit wrote it. Answers the cursor to pass as list.after for the next call, null once every run is indexed. Anyone: it writes only what the runs already say.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
     IndexHistory { list: PageRequest },
@@ -447,7 +454,7 @@ pub enum Op {
     },
     #[tool_op(description = "Place the pages made before pages kept an order among siblings: a walk over every page in id order, list.limit pages a call (20 when null), each one with no place put last among its siblings. Answers the cursor to pass as list.after for the next call, null once every page is placed. Anyone: it places only pages that have no place.", returns = Option<Vec<u8>>, example = crate::examples::index_tree)]
     IndexTree { list: PageRequest },
-    #[tool_op(description = "Move the comment threads kept before threads lost their resolved mark into the threads table: a walk over the old rows in key order, list.limit threads a call (20 when null), each kept with its block, opener, height and note count and taken out of the old table. Until a page's threads are moved, comments and replies on it are refused. Answers the cursor to pass as list.after for the next call, null once every thread is moved. Anyone: it moves only rows still in the old table.", returns = Option<Vec<u8>>, example = crate::examples::move_threads)]
+    #[tool_op(description = "Move the comment threads kept in the old rows into the threads table: a walk over the old rows in key order, list.limit threads a call (20 when null), each kept with its block, opener, height and note count, its resolved mark kept beside it, and taken out of the old table. Until a page's threads are moved, comments and replies on it are refused. Answers the cursor to pass as list.after for the next call, null once every thread is moved. Anyone: it moves only rows still in the old table.", returns = Option<Vec<u8>>, example = crate::examples::move_threads)]
     MoveThreads { list: PageRequest },
 }
 
@@ -626,6 +633,13 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Seen { page, seq } => (format!("Read through edit {seq}"), vec![page_field(page)]),
         Op::Comment { page, text, .. } => (format!("Comment: {text}"), vec![page_field(page)]),
         Op::Reply { page, text, .. } => (format!("Reply: {text}"), vec![page_field(page)]),
+        Op::Resolve { page, resolved, .. } => {
+            let title = match resolved {
+                true => "Resolve a comment",
+                false => "Open a comment again",
+            };
+            (title.to_owned(), vec![page_field(page)])
+        }
         Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),
         Op::IndexHistory { .. } => ("Index each block's history".to_owned(), Vec::new()),
         Op::MovePage { page, .. } => ("Move a page".to_owned(), vec![page_field(page)]),
@@ -648,7 +662,7 @@ fn op_variants_only_append() {
             "Seen",
             "Comment",
             "Reply",
-            "-",
+            "Resolve",
             "RemovePage",
             "IndexHistory",
             "MovePage",

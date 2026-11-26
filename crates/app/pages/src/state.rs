@@ -8,7 +8,7 @@ use crate::{
     Splice, Thread, Version,
 };
 
-/// A comment thread as kept before threads lost their resolved mark, until MoveThreads moves it.
+/// A comment thread as kept in the old rows, its resolved mark inside, until MoveThreads moves it.
 #[derive(
     Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
 )]
@@ -87,6 +87,7 @@ pub const FROZEN_BLOCKS: Map<(PageId, u64, BlockId), Hash> = Map::new("frozenblo
 pub const SEEN: Map<(AccountNumber, PageId), u64> = Map::new("seen/");
 pub const RESOLVABLE_THREADS: Map<(PageId, u64), ResolvableThread> = Map::new("thread/");
 pub const THREADS: Map<(PageId, u64), Thread> = Map::new("threads/");
+pub const RESOLVED: Set<(PageId, u64)> = Set::new("resolved/");
 pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
 pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("note/");
 pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
@@ -114,6 +115,7 @@ pub const TABLES: &[::program::schema::Table] = &[
     SEEN.table(),
     RESOLVABLE_THREADS.table(),
     THREADS.table(),
+    RESOLVED.table(),
     ON_BLOCK.table(),
     NOTES.table(),
     REMOVED.table(),

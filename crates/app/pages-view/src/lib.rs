@@ -79,30 +79,28 @@ pub(crate) struct Menu {
     pub(crate) active: usize,
 }
 
-/// The page's comments: its threads and followers, the block whose discussion is open with its
-/// notes, the Discussion panel's timeline rows, the note being written and its @ menu, a note sent and not yet landed, and refused notes
-/// waiting for their block's empty box.
 #[derive(Default)]
 pub(crate) struct Talk {
     pub(crate) threads: Loadable<Vec<pages::Threaded>>,
     pub(crate) followers: Loadable<Vec<pages::AccountNumber>>,
-    pub(crate) on: Option<pages::BlockId>,
-    pub(crate) notes: Loadable<Vec<pages::Note>>,
+    pub(crate) open: std::collections::BTreeMap<pages::BlockId, Opened>,
     pub(crate) feed: crate::comments::Feed,
+    pub(crate) times: std::collections::BTreeMap<u64, Option<u64>>,
+}
+
+#[derive(Default)]
+pub(crate) struct Opened {
+    pub(crate) notes: Loadable<Vec<pages::Note>>,
     pub(crate) draft: TextField,
     pub(crate) pending: Option<Pending>,
-    pub(crate) unsent: Vec<Pending>,
     pub(crate) refused: Option<String>,
     pub(crate) menu_active: usize,
     pub(crate) menu_closed: bool,
     pub(crate) unfolded: bool,
 }
 
-/// A note sent and not yet read back: its block, its text and marks, the field as it was typed,
-/// the frame and last height the node named, and how many notes like it were read before.
 pub(crate) struct Pending {
     pub(crate) sent: u64,
-    pub(crate) block: pages::BlockId,
     pub(crate) text: String,
     pub(crate) marks: Vec<pages::Marked>,
     pub(crate) typed: String,
@@ -197,6 +195,8 @@ pub struct Pages {
     pub(crate) pending_focus: Option<u64>,
     #[serde(skip)]
     pub(crate) width: f32,
+    #[serde(skip)]
+    pub(crate) touch: bool,
 }
 
 impl Default for Pages {
@@ -241,6 +241,7 @@ impl Default for Pages {
             pending: Vec::new(),
             pending_focus: None,
             width: 0.,
+            touch: false,
         }
     }
 }
@@ -273,6 +274,7 @@ impl View for Pages {
 impl Render for Pages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = window.viewport_size().width.into();
+        self.touch = window.touch();
         self.settle_since();
         self.settle_pictures(cx);
         for command in std::mem::take(&mut self.pending) {

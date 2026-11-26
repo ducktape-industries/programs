@@ -130,7 +130,6 @@ impl Pages {
         self.menu = None;
         self.selected.clear();
         self.talk = Default::default();
-        self.talk.on = self.resting();
         self.history = Default::default();
         self.read_page(page, cx);
         cx.notify();
@@ -701,23 +700,19 @@ mod tests {
     }
 
     #[test]
-    fn the_open_panel_rests_on_the_page_s_discussion_across_a_page_change_and_escape_passes() {
+    fn the_panel_leaves_open_boxes_open_and_opening_another_page_closes_every_box() {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
         let seen = cx.update(&pages, |view, _, cx| {
+            view.open_box(5, cx);
+            view.open_box(pages::TITLE, cx);
             view.show_side(Side::Discussion, cx);
-            let opened = view.talk.on;
+            let kept = view.talk.open.len();
             view.open(7, cx);
-            let moved = view.talk.on;
-            view.close_comments(cx);
-            let closed = view.talk.on;
-            let escape_closes = view.talk.on != view.resting();
-            view.show_side(Side::Discussion, cx);
-            (opened, moved, closed, escape_closes, view.talk.on)
+            (kept, view.talk.open.len())
         });
-        let page = Some(pages::TITLE);
-        assert_eq!(seen, (page, page, page, false, None));
+        assert_eq!(seen, (2, 0));
     }
 }

@@ -1161,6 +1161,11 @@
               "Op__Reply"
             ],
             [
+              6,
+              "Resolve",
+              "Op__Resolve"
+            ],
+            [
               7,
               "RemovePage",
               "Op__RemovePage"
@@ -1393,6 +1398,29 @@
               [
                 "marks",
                 "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Resolve",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "resolved",
+                "bool"
               ]
             ]
           }
@@ -3197,6 +3225,10 @@
                 "Thread"
               ],
               [
+                "resolved/",
+                "()"
+              ],
+              [
                 "onblock/",
                 "()"
               ],
@@ -3277,6 +3309,10 @@
               [
                 "thread",
                 "Thread"
+              ],
+              [
+                "resolved",
+                "bool"
               ],
               [
                 "opening",

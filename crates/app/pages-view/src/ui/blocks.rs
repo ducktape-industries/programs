@@ -10,7 +10,7 @@ use view::prelude::*;
 use view::wire::{Edge, Mark};
 use view::{Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, Stateful, Textarea};
 
-use super::talk::{GUTTER, LANE_AND_CARD, Place};
+use super::talk::GUTTER;
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::history::{Change, word_diff};
@@ -38,12 +38,6 @@ pub(crate) fn lane_shown(view: &Pages) -> bool {
     super::pane_width(view) >= column_w(view) + 2. * LANE_ROOM
 }
 
-pub(crate) fn card_beside(view: &Pages, k: &Kit) -> Option<u64> {
-    let doc = view.doc.as_ref()?;
-    let beside = super::talk::placement(view, k) == Place::Beside;
-    view.talk.on.filter(|on| beside & drawn(&doc.rows, *on))
-}
-
 pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let Some(doc) = &view.doc else {
         return div().id("pages-paper");
@@ -52,8 +46,6 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         comments: counts(view),
         sections: view.sections(),
     };
-    let card_beside = card_beside(view, k);
-    let beside_open = card_beside.is_some();
     let mut column = div()
         .id("pages-paper")
         .role(Role::Document)
@@ -71,7 +63,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex_col()
         .gap(space::XS);
     for row in &doc.rows {
-        column = column.child(block(view, row, 0, &marks, card_beside, cx, k));
+        column = column.child(block(view, row, 0, &marks, cx, k));
     }
     let end =
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.end_of_page(window, cx));
@@ -82,10 +74,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
             .aria_label(words::WRITE_AT_END)
             .focusable()
             .w_full()
-            .h(rem(match beside_open {
-                true => 460.,
-                false => 120.,
-            }))
+            .h(rem(120.))
             .cursor_text()
             .on_click(end),
     );
@@ -101,19 +90,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex()
         .child(div().id("pages-margin-left").flex_1())
         .child(column.on_key_down(keys).capture_any_mouse_down(pressed))
-        .child(
-            div()
-                .id("pages-margin-right")
-                .flex_1()
-                .when(beside_open, |margin| margin.min_w(px(LANE_AND_CARD))),
-        )
-}
-
-fn drawn(rows: &[Row], id: u64) -> bool {
-    rows.iter().any(|row| {
-        let open = matches!(row.block.kind, Kind::Toggle { open: true });
-        (row.id == id) || (open && drawn(&row.children, id))
-    })
+        .child(div().id("pages-margin-right").flex_1())
 }
 
 fn rem(px: f64) -> view::Rems {
@@ -131,7 +108,7 @@ fn below() -> Div {
 fn counts(view: &Pages) -> BTreeMap<u64, usize> {
     let threads = view.talk.threads.ready().cloned().unwrap_or_default();
     let mut counts = BTreeMap::new();
-    for threaded in threads.iter() {
+    for threaded in threads.iter().filter(|threaded| !threaded.resolved) {
         *counts.entry(threaded.thread.block).or_insert(0) += threaded.thread.notes as usize;
     }
     counts
@@ -154,21 +131,13 @@ fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx
         ("down", false, true) => view.select_more(true, window, cx),
         ("escape", _, _) => {
             view.selected.clear();
-            view.close_comments(cx);
+            cx.notify();
         }
         _ => {}
     }
 }
 
-fn block(
-    view: &Pages,
-    row: &Row,
-    depth: usize,
-    marks: &Marks,
-    card_beside: Option<u64>,
-    cx: Cx,
-    k: &Kit,
-) -> AnyElement {
+fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) -> AnyElement {
     let id = row.id;
     let theme = k.theme;
     let selected = view.selected.contains(&id);
@@ -214,11 +183,6 @@ fn block(
             .when_some(drop, |words, drop| words.pt(drop))
             .child(words),
     );
-    let place = super::talk::placement(view, k);
-    let talking = view.talk.on == Some(id);
-    if card_beside == Some(id) {
-        line = line.child(super::talk::beside(view, id, cx, k));
-    }
     match lane_shown(view) {
         true => line = line.children(lane(view, id, count, section, cx, k)),
         false => {
@@ -286,11 +250,11 @@ fn block(
         line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
-    let inline = talking & (place == Place::Inline);
+    let card = super::talk::boxed(view, id, cx, k);
     let changes = (view.history.tinted.get(&id))
         .filter(|_| focused)
         .map(|before| changed_words(id, before.as_deref(), &row.field.text(), k));
-    let stacked = (open & !row.children.is_empty()) | inline | changes.is_some();
+    let stacked = (open & !row.children.is_empty()) | changes.is_some() | card.is_some();
     let drawn = match stacked {
         true => div()
             .flex()
@@ -298,17 +262,17 @@ fn block(
             .gap(space::XS)
             .child(line)
             .children(changes)
-            .children(inline.then(|| super::talk::inline(view, id, cx, k)))
+            .children(card)
             .children(
                 (row.children.iter())
                     .filter(|_| open)
-                    .map(|child| block(view, child, depth + 1, marks, card_beside, cx, k)),
+                    .map(|child| block(view, child, depth + 1, marks, cx, k)),
             )
             .into_any_element(),
         false => line.into_any_element(),
     };
-    let listed = matches!(row.block.kind, Kind::Heading(1) | Kind::Heading(2)) & (depth == 0);
-    match listed & super::contents::shown(view, k) {
+    let listed = matches!(row.block.kind, Kind::Heading(_)) & (depth == 0);
+    match listed {
         true => super::contents::sensed(view, id, drawn, cx),
         false => drawn,
     }
@@ -943,7 +907,6 @@ mod row_tests {
 
     use view::wire::Node;
 
-    use super::{GUTTER, LANE_AND_CARD};
     use crate::doc::Doc;
     use crate::sync::{Sync, Tree};
     use crate::{Menu, MenuKind, Pages};
@@ -1002,7 +965,9 @@ mod row_tests {
                     true => [(5, Some(17))].into(),
                     false => Default::default(),
                 };
-                view.talk.on = (state == 4).then_some(5);
+                view.talk.open = ((state == 4).then(|| (5, Default::default())))
+                    .into_iter()
+                    .collect();
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1010,7 +975,7 @@ mod row_tests {
             match state {
                 0 | 1 => assert!(cx.find("pages-row-5-lane").is_none(), "state {state}"),
                 2 => assert!(cx.find("pages-row-5-lane").is_some(), "state {state}"),
-                4 => assert!(cx.find("pages-talk").is_some(), "state {state}"),
+                4 => assert!(cx.find("pages-talk-5").is_some(), "state {state}"),
                 _ => {}
             }
         }
@@ -1034,7 +999,7 @@ mod row_tests {
                 view.me = Some(me);
                 view.names = [(15, "orthory".to_owned())].into();
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
-                view.talk.on = Some(5);
+                view.talk.open = [(5, Default::default())].into();
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1227,7 +1192,7 @@ mod row_tests {
     }
 
     #[test]
-    fn with_a_discussion_open_beside_its_block_every_blocks_lane_stays_drawn() {
+    fn with_a_discussion_open_under_its_block_every_blocks_lane_stays_drawn() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -1242,17 +1207,108 @@ mod row_tests {
                 pages::Editor { block: 5, by: 17 },
                 pages::Editor { block: 6, by: 17 },
             ]);
-            view.talk.on = Some(5);
+            view.talk.open = [(5, Default::default())].into();
             cx.notify();
         });
         cx.run_until_parked();
-        assert_eq!(drawn_deferred(cx.root(), false, "pages-talk"), Some(false));
-        assert!(cx.interactivity("pages-talk").occlude);
+        assert_eq!(
+            drawn_deferred(cx.root(), false, "pages-talk-5"),
+            Some(false)
+        );
+        assert!(cx.interactivity("pages-talk-5").occlude);
         assert!(cx.find("pages-row-5-lane").is_some());
         assert!(cx.find("pages-row-6-lane").is_some());
     }
 
     const NAV: f32 = 240.;
+
+    #[test]
+    fn boxes_open_under_their_blocks_stay_open_together_and_each_closes_on_its_own() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(2000., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            view.open_box(5, cx);
+            view.open_box(6, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5-head").is_some());
+        assert!(cx.find("pages-talk-6-head").is_some());
+        assert_eq!(
+            drawn_deferred(cx.root(), false, "pages-talk-5"),
+            Some(false)
+        );
+        cx.update(&pages, |view, _, cx| view.close_box(5, cx));
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5-head").is_none());
+        assert!(cx.find("pages-talk-6-head").is_some());
+        cx.update(&pages, |view, _, cx| {
+            view.close_box(6, cx);
+            assert_eq!(view.pending_focus, Some(6));
+            view.open_box(5, cx);
+            view.open_box(6, cx);
+            view.show_side(crate::Side::Discussion, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5-head").is_some());
+        assert!(cx.find("pages-talk-6-head").is_some());
+    }
+
+    #[test]
+    fn a_box_whose_note_is_still_landing_offers_no_close_and_stays_open_until_it_settles() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(2000., 1000.);
+        let pending = crate::Pending {
+            sent: 1,
+            text: "why".into(),
+            marks: Vec::new(),
+            typed: "why".into(),
+            tokens: Vec::new(),
+            frame: None,
+            known: 0,
+        };
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            let opened = crate::Opened {
+                pending: Some(pending),
+                ..Default::default()
+            };
+            view.talk.open = [(5, opened)].into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5-close").is_none());
+        cx.update(&pages, |view, _, cx| view.close_box(5, cx));
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5").is_some());
+        cx.update(&pages, |view, _, cx| {
+            if let Some(opened) = view.talk.open.get_mut(&5) {
+                opened.pending = None;
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5-close").is_some());
+        cx.update(&pages, |view, _, cx| view.close_box(5, cx));
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5").is_none());
+    }
 
     fn talk_at(width: f32, wide: bool, tree: Tree, on: Option<u64>) -> TestAppContext {
         let mut cx = TestAppContext::new();
@@ -1266,60 +1322,71 @@ mod row_tests {
             view.me = Some(15);
             view.wide = wide;
             view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
-            view.talk.on = on;
+            view.talk.open = on
+                .into_iter()
+                .map(|block| (block, Default::default()))
+                .collect();
             cx.notify();
         });
         cx.run_until_parked();
         cx
     }
 
-    fn absolute() -> StyleRefinement {
-        StyleRefinement::default().absolute()
+    #[test]
+    fn a_click_on_a_highlighted_block_opens_its_box_and_a_click_elsewhere_leaves_it_open() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(2000., 1000.);
+        let opening = pages::Note {
+            n: 0,
+            by: 17,
+            height: 1,
+            text: "why".into(),
+            marks: Vec::new(),
+        };
+        let thread = pages::Thread {
+            thread: 1,
+            block: 5,
+            by: 17,
+            height: 1,
+            notes: 1,
+        };
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            view.talk.threads = Loadable::Ready(vec![pages::Threaded {
+                thread,
+                resolved: false,
+                opening,
+            }]);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.simulate_mouse_down("pages-row-5", view::MouseDownEvent::default());
+        cx.run_until_parked();
+        let open = |view: &Pages| view.talk.open.keys().copied().collect::<Vec<_>>();
+        cx.update(&pages, |view, _, _| assert_eq!(open(view), [5]));
+        cx.simulate_mouse_down("pages-row-6", view::MouseDownEvent::default());
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, _| assert_eq!(open(view), [5]));
     }
 
     #[test]
-    fn a_card_that_fits_beside_the_centred_page_sits_in_a_right_margin_as_wide_as_the_left() {
-        let width = NAV + 720. + 2. * LANE_AND_CARD;
-        let cx = talk_at(width, false, two_blocks(), Some(5));
-        assert_eq!(cx.style("pages-talk").position, absolute().position);
-        let left = cx.style("pages-margin-left");
-        let right = cx.style("pages-margin-right");
-        assert_eq!(left.flex_grow, right.flex_grow);
-        assert_eq!(left.flex_basis, right.flex_basis);
-        assert_eq!(right.min_size.width, Some(px(LANE_AND_CARD).into()));
-    }
-
-    #[test]
-    fn where_the_card_fits_only_on_the_right_the_page_gives_way_left() {
-        let shrinks = StyleRefinement::default().min_w_0().min_size.width;
-        for (column, wide) in [(720., false), (960., true)] {
-            let width = NAV + column + LANE_AND_CARD + 1.;
+    fn an_open_box_sits_in_the_page_under_its_block_and_the_page_stays_centred() {
+        for (width, wide) in [(NAV + 720., false), (2000., false), (2000., true)] {
             let cx = talk_at(width, wide, two_blocks(), Some(5));
-            let card = cx.style("pages-talk");
-            assert_eq!(card.position, absolute().position, "{column}");
-            assert_eq!(card.margin.left, Some(px(super::LANE_ROOM + GUTTER).into()));
-            assert_eq!(card.size.width, Some(px(crate::ui::talk::RAIL).into()));
-            let kept = cx.style("pages-margin-right").min_size.width;
-            assert_eq!(kept, Some(px(LANE_AND_CARD).into()), "{column}");
-            assert_eq!(cx.style("pages-margin-left").min_size.width, None);
-            assert_eq!(cx.style("pages-paper").min_size.width, shrinks, "{column}");
+            assert!(cx.find("pages-talk-5").is_some(), "{width}");
+            let absolute = StyleRefinement::default().absolute().position;
+            assert_ne!(cx.style("pages-talk-5").position, absolute, "{width}");
+            let left = cx.style("pages-margin-left");
+            let right = cx.style("pages-margin-right");
+            assert_eq!(left.flex_grow, right.flex_grow, "{width}");
+            assert_eq!(right.min_size.width, None, "{width}");
         }
-    }
-
-    #[test]
-    fn where_the_card_fits_on_neither_side_it_opens_under_its_block_and_the_page_stays_centred() {
-        let width = NAV + 720. + LANE_AND_CARD - 1.;
-        let cx = talk_at(width, false, two_blocks(), Some(5));
-        assert!(cx.find("pages-talk").is_some());
-        assert_ne!(cx.style("pages-talk").position, absolute().position);
-        assert_eq!(cx.style("pages-margin-right").min_size.width, None);
-    }
-
-    #[test]
-    fn once_the_card_closes_the_page_goes_back_to_centre() {
-        let cx = talk_at(NAV + 720. + LANE_AND_CARD + 1., false, two_blocks(), None);
-        assert!(cx.find("pages-talk").is_none());
-        assert_eq!(cx.style("pages-margin-right").min_size.width, None);
     }
 
     fn folded() -> Tree {
@@ -1355,10 +1422,10 @@ mod row_tests {
 
     #[test]
     fn a_card_whose_block_is_not_drawn_leaves_the_page_centred() {
-        let width = NAV + 720. + LANE_AND_CARD + 1.;
+        let width = 2000.;
         for (tree, on) in [(two_blocks(), 9), (folded(), 6)] {
             let cx = talk_at(width, false, tree, Some(on));
-            assert!(cx.find("pages-talk").is_none(), "{on}");
+            assert!(cx.find(&format!("pages-talk-{on}")).is_none(), "{on}");
             assert_eq!(cx.style("pages-margin-right").min_size.width, None, "{on}");
         }
     }

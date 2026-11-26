@@ -70,6 +70,14 @@ pub(crate) fn comment() -> Op {
     }
 }
 
+pub(crate) fn resolve() -> Op {
+    Op::Resolve {
+        page: 7,
+        thread: 1,
+        resolved: true,
+    }
+}
+
 pub(crate) fn reply() -> Op {
     Op::Reply {
         page: 7,

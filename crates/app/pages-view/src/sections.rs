@@ -19,17 +19,18 @@ pub(crate) struct Section {
     pub(crate) unread: Vec<BlockId>,
 }
 
-/// One line of a page's contents: a heading or subheading, its level and its words.
+/// One line of a page's contents: a heading, how far it stands below the page's shallowest one
+/// and its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Entry {
     pub(crate) block: BlockId,
-    pub(crate) level: u8,
+    pub(crate) depth: u8,
     pub(crate) words: String,
 }
 
 /// Where the open page's headings stand in its scrolled content, where that content and the view
 /// it scrolls in stand in the window, the headings heard since the content last spoke, and the
-/// heading the reader last went to from the contents.
+/// heading the reader last went to from the contents, and whether they float over a narrow page.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Contents {
     pub(crate) page: Option<PageId>,
@@ -39,6 +40,7 @@ pub(crate) struct Contents {
     pub(crate) heard: BTreeMap<BlockId, f32>,
     pub(crate) heads: BTreeMap<BlockId, f32>,
     pub(crate) chosen: Option<BlockId>,
+    pub(crate) floating: bool,
 }
 
 impl Contents {
@@ -175,14 +177,16 @@ fn section_of(
 }
 
 pub(crate) fn contents(rows: &[Row]) -> Vec<Entry> {
-    (rows.iter())
-        .filter_map(|row| match row.block.kind {
-            Kind::Heading(level @ (1 | 2)) => Some(Entry {
-                block: row.id,
-                level,
-                words: row.field.text().trim().to_owned(),
-            }),
-            _ => None,
+    let heads = (rows.iter()).filter_map(|row| match row.block.kind {
+        Kind::Heading(level) => Some((row, level)),
+        _ => None,
+    });
+    let top = heads.clone().map(|(_, level)| level).min().unwrap_or(1);
+    heads
+        .map(|(row, level)| Entry {
+            block: row.id,
+            depth: level - top,
+            words: row.field.text().trim().to_owned(),
         })
         .collect()
 }
@@ -213,6 +217,7 @@ impl Pages {
 
     pub(crate) fn go_to_heading(&mut self, block: BlockId) {
         self.contents.chosen = Some(block);
+        self.contents.floating = false;
         self.reveal_block(block);
     }
 }
@@ -306,19 +311,29 @@ mod tests {
     }
 
     #[test]
-    fn the_contents_list_headings_and_subheadings_in_page_order_and_never_the_title() {
+    fn the_contents_list_every_heading_in_page_order_by_its_depth_and_never_the_title() {
         let doc = headed();
         let listed: Vec<(BlockId, u8, String)> = (contents(&doc.rows).into_iter())
-            .map(|entry| (entry.block, entry.level, entry.words))
+            .map(|entry| (entry.block, entry.depth, entry.words))
             .collect();
         assert_eq!(
             listed,
             [
-                (2, 1, "words 2".to_owned()),
-                (4, 2, "words 4".to_owned()),
-                (7, 1, "words 7".to_owned()),
+                (2, 0, "words 2".to_owned()),
+                (4, 1, "words 4".to_owned()),
+                (6, 2, "words 6".to_owned()),
+                (7, 0, "words 7".to_owned()),
             ]
         );
+        let from_two = self::doc(&[
+            (pages::TITLE, pages::Kind::Title),
+            (1, pages::Kind::Heading(2)),
+            (2, pages::Kind::Heading(3)),
+        ]);
+        let depths: Vec<u8> = (contents(&from_two.rows).into_iter())
+            .map(|entry| entry.depth)
+            .collect();
+        assert_eq!(depths, [0, 1]);
     }
 
     #[test]

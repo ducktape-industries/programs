@@ -81,7 +81,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
                                 .child(match view.doc.is_some() {
                                     true => {
                                         let paper = blocks::paper(view, cx, k).into_any_element();
-                                        contents::sensed_content(view, paper, cx, k)
+                                        contents::sensed_content(view, paper, cx)
                                     }
                                     false => empty(view, k),
                                 }),

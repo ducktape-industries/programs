@@ -1,19 +1,16 @@
-//! The open page's contents in the empty space left of it: its headings and subheadings, each
-//! going to its heading, the one being read marked; shown only where that margin has room.
+//! The open page's contents left of it: its headings and subheadings, each going to its heading,
+//! the one being read marked; docked where that margin has room, else a thin rail that opens them
+//! floating over the page.
 use view::design::{self, space};
 use view::prelude::*;
+use view::{Div, KeyDownEvent, Rems, Stateful};
 
-use super::talk::LANE_AND_CARD;
 use crate::sections::{contents, reading};
 use crate::{Cx, Kit, Pages, words};
 
-pub(crate) fn shown(view: &Pages, k: &Kit) -> bool {
+pub(crate) fn shown(view: &Pages) -> bool {
     let spare = super::pane_width(view) - super::blocks::column_w(view);
-    let left = match super::blocks::card_beside(view, k).is_some() {
-        true => (spare / 2.).min(spare - LANE_AND_CARD),
-        false => spare / 2.,
-    };
-    left >= design::width::SIDE as f32
+    spare / 2. >= design::width::SIDE as f32
 }
 
 pub(crate) fn sensed(view: &Pages, block: u64, drawn: AnyElement, cx: Cx) -> AnyElement {
@@ -32,9 +29,8 @@ pub(crate) fn sensed(view: &Pages, block: u64, drawn: AnyElement, cx: Cx) -> Any
         .into_any_element()
 }
 
-pub(crate) fn sensed_content(view: &Pages, content: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
-    let page = view.doc.as_ref().map(|doc| doc.page.id);
-    let Some(page) = page.filter(|_| shown(view, k)) else {
+pub(crate) fn sensed_content(view: &Pages, content: AnyElement, cx: Cx) -> AnyElement {
+    let Some(page) = view.doc.as_ref().map(|doc| doc.page.id) else {
         return content;
     };
     let heard = cx.listener(move |view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
@@ -50,13 +46,18 @@ pub(crate) fn sensed_content(view: &Pages, content: AnyElement, cx: Cx, k: &Kit)
 pub(crate) fn column(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let doc = view.doc.as_ref()?;
     let entries = contents(&doc.rows);
-    if entries.is_empty() | !shown(view, k) {
+    if entries.is_empty() {
         return None;
     }
     let theme = k.theme;
+    let docked = shown(view);
     let read = reading(&entries, &view.contents, doc.page.id);
+    let ticks: Vec<(bool, u8)> = (entries.iter())
+        .map(|entry| (read == Some(entry.block), entry.depth))
+        .collect();
     let items = entries.into_iter().map(|entry| {
         let block = entry.block;
+        let indent = Rems(space::SM.0 + f32::from(entry.depth) * space::LG.0);
         let here = read == Some(block);
         let words = match entry.words.is_empty() {
             true => words::UNTITLED.to_owned(),
@@ -73,10 +74,7 @@ pub(crate) fn column(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
             .cursor_pointer()
             .truncate()
             .py(space::XXS)
-            .pl(match entry.level {
-                1 => space::SM,
-                _ => space::XL,
-            })
+            .pl(indent)
             .border_l_2()
             .border_color(match here {
                 true => theme.accent,
@@ -103,20 +101,104 @@ pub(crate) fn column(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         .aria_label(words::CONTENTS)
         .child(design::quiet(words::CONTENTS, &theme))
         .children(items);
+    let floating = !docked & view.contents.floating;
+    let body = match (docked, floating) {
+        (true, _) => list.into_any_element(),
+        (false, true) => over(list, cx, k),
+        (false, false) => rail(&ticks, cx, k),
+    };
     let heard = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
         (view.contents).heard_view(f32::from(bounds.origin.y), f32::from(bounds.size.height));
         cx.notify();
     });
     Some(
-        sensor("pages-contents-at", list)
+        sensor("pages-contents-at", body)
             .absolute()
             .top_0()
             .bottom_0()
             .left_0()
-            .w(design::widths::SIDE)
+            .when(docked | floating, |at| at.w(design::widths::SIDE))
             .on_bounds(heard)
             .into_any_element(),
     )
+}
+
+fn rail(ticks: &[(bool, u8)], cx: Cx, k: &Kit) -> AnyElement {
+    let theme = k.theme;
+    let open = cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
+        view.contents.floating = true;
+        window.focus("pages-contents-over");
+        cx.notify();
+    });
+    let ticks = ticks.iter().map(|(here, depth)| {
+        div()
+            .h(px(2.))
+            .w(px(12. - 4. * f32::from((*depth).min(2))))
+            .rounded_sm()
+            .bg(match here {
+                true => theme.accent,
+                false => theme.border_strong,
+            })
+    });
+    div()
+        .id("pages-contents-rail")
+        .role(Role::Button)
+        .focusable()
+        .aria_label(words::CONTENTS)
+        .cursor_pointer()
+        .h_full()
+        .px(space::SM)
+        .pt(space::XL)
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(space::XS)
+        .on_click(open)
+        .children(ticks)
+        .into_any_element()
+}
+
+fn over(list: Stateful<Div>, cx: Cx, k: &Kit) -> AnyElement {
+    let theme = k.theme;
+    let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.contents.floating = false;
+        cx.notify();
+    });
+    let keys = cx.listener(|view: &mut Pages, event: &KeyDownEvent, _, cx| {
+        if event.keystroke.key == "escape" {
+            view.contents.floating = false;
+            cx.notify();
+        }
+    });
+    div()
+        .id("pages-contents-over")
+        .role(Role::Dialog)
+        .aria_label(words::CONTENTS)
+        .focusable()
+        .relative()
+        .size_full()
+        .bg(theme.surface_raised)
+        .border_r_1()
+        .border_color(theme.border)
+        .shadow_md()
+        .occlude()
+        .on_key_down(keys)
+        .child(list)
+        .child(
+            div()
+                .absolute()
+                .top(space::SM)
+                .right(space::SM)
+                .child(design::icon_button(
+                    "pages-contents-close",
+                    design::icon("x", k.ladder.icon_row),
+                    words::CLOSE,
+                    &k.ladder,
+                    &theme,
+                    close,
+                )),
+        )
+        .into_any_element()
 }
 
 #[cfg(test)]
@@ -158,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn the_contents_stand_left_of_the_page_only_where_the_pane_has_room_and_go_to_a_heading() {
+    fn the_contents_dock_left_of_the_page_where_it_has_room_and_float_from_a_rail_where_not() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -173,9 +255,10 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.find("pages-contents").is_some());
+        assert!(cx.find("pages-contents-rail").is_none());
         assert!(cx.find("pages-contents-2").is_some());
         assert!(cx.find("pages-contents-4").is_some());
-        assert!(cx.find("pages-contents-5").is_none());
+        assert!(cx.find("pages-contents-5").is_some());
         assert!(cx.find("pages-head-2").is_some());
         assert!(cx.find("pages-content").is_some());
         cx.simulate_click("pages-contents-4");
@@ -187,7 +270,18 @@ mod tests {
         cx.simulate_resize(1000., 1000.);
         cx.run_until_parked();
         assert!(cx.find("pages-contents").is_none());
-        assert!(cx.find("pages-head-2").is_none());
-        assert!(cx.find("pages-content").is_none());
+        assert!(cx.find("pages-contents-rail").is_some());
+        assert!(cx.find("pages-head-2").is_some());
+        cx.simulate_click("pages-contents-rail");
+        cx.run_until_parked();
+        assert!(cx.find("pages-contents-over").is_some());
+        cx.simulate_click("pages-contents-2");
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, _| {
+            assert_eq!(view.contents.chosen, Some(2));
+            assert!(!view.contents.floating);
+        });
+        assert!(cx.find("pages-contents-over").is_none());
+        assert!(cx.find("pages-contents-rail").is_some());
     }
 }

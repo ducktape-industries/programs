@@ -39,14 +39,6 @@ impl Pointer {
         }
     }
 
-    pub(crate) fn row(self) -> Option<u64> {
-        match self {
-            Pointer::Down { from } => from,
-            Pointer::Across { from } => Some(from),
-            Pointer::Up => None,
-        }
-    }
-
     pub(crate) fn across(self) -> bool {
         matches!(self, Pointer::Across { .. })
     }
@@ -111,7 +103,8 @@ mod tests {
         let (shifted, span) = Pointer::Up.press(Some(5), true, Some(2));
         assert_eq!((shifted, span), (Pointer::Across { from: 2 }, Some((2, 5))));
         assert_eq!(Pointer::Up.press(Some(2), true, Some(2)).1, None);
-        assert_eq!(Pointer::Up.press(None, true, Some(2)).0.row(), None);
+        let off_rows = Pointer::Up.press(None, true, Some(2)).0;
+        assert!(matches!(off_rows, Pointer::Up | Pointer::Down { from: None }));
         assert_eq!(Pointer::Up.moved(4, true), (Pointer::Up, None));
     }
 

@@ -10,7 +10,9 @@ use attribution::{Actor, Object, Placed, Reason, Relation, Update};
 use store::{PageRequest, PageResponse};
 
 use crate::rules::{editor, misfit};
-use crate::state::{ANSWERED, BLOCKS, FOLLOWERS, NOTES, ON_BLOCK, RESOLVABLE_THREADS, THREADS};
+use crate::state::{
+    ANSWERED, BLOCKS, FOLLOWERS, NOTES, ON_BLOCK, RESOLVABLE_THREADS, RESOLVED, THREADS,
+};
 use crate::{BlockId, Marked, Note, PageId, Style, Thread, Threaded, attributed, text};
 
 pub(crate) const NOTE: &str = "note";
@@ -298,6 +300,7 @@ fn add_note(
     NOTES.put(ctx, &(page, row.thread, n), &note);
     row.notes += 1;
     THREADS.put(ctx, &(page, !row.thread), &row);
+    RESOLVED.remove(ctx, &(page, row.thread));
     tell_note(
         ctx,
         (sender, creator),
@@ -402,6 +405,22 @@ pub(crate) fn reply(
     Ok(())
 }
 
+pub(crate) fn resolve(
+    ctx: &ExecCtx,
+    page: PageId,
+    thread: u64,
+    resolved: bool,
+) -> Result<(), Error> {
+    editor(ctx, page)?;
+    threads_moved(ctx, page)?;
+    thread_row(ctx, page, thread)?;
+    match resolved {
+        true => RESOLVED.insert(ctx, &(page, thread)),
+        false => RESOLVED.remove(ctx, &(page, thread)),
+    }
+    Ok(())
+}
+
 pub(crate) fn move_threads(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error> {
     let walked = RESOLVABLE_THREADS.range(ctx, &list)?;
     for (key, kept) in &walked.items {
@@ -413,6 +432,9 @@ pub(crate) fn move_threads(ctx: &ExecCtx, list: PageRequest) -> Result<(), Error
             notes: kept.notes,
         };
         THREADS.put(ctx, key, &row);
+        if kept.resolved {
+            RESOLVED.insert(ctx, &(key.0, kept.thread));
+        }
         RESOLVABLE_THREADS.remove(ctx, key);
     }
     ctx.set_return_data(abi::encode(&walked.next));
@@ -427,7 +449,12 @@ fn threaded(ctx: &QueryCtx, page: PageId, thread: Thread) -> Result<Threaded, Er
             "a thread with no opening note",
         )
     })?;
-    Ok(Threaded { thread, opening })
+    let resolved = RESOLVED.has(ctx, &(page, thread.thread));
+    Ok(Threaded {
+        thread,
+        resolved,
+        opening,
+    })
 }
 
 pub(crate) fn threads(
