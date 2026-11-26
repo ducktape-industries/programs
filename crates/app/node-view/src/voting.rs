@@ -8,7 +8,7 @@
 //! ([`Voting::confirming`]). The words for a motion are here, pure, so
 //! each is a unit test.
 use abi::hex;
-use abi::role::halo;
+use halo_contract as halo;
 use programs::{Change, Entry, Pending};
 use valset::{Motion, Op, Valset, Voted};
 use view::methods::Submitted;

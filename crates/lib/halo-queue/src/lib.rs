@@ -10,10 +10,8 @@ use ::program::{
     Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, invalid, not_found,
     unauthorized, wrong_state,
 };
-use abi::role::halo::{
-    Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Query as HaloQuery,
-    Reply as HaloReply, Seeding,
-};
+use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Seeding};
+use halo::{Query as HaloQuery, Reply as HaloReply};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use programs_contract::renames::Renames;

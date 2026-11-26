@@ -4,7 +4,7 @@
 //! each; the words for each motion.
 use super::*;
 use crate::voting::{said, words};
-use abi::role::halo;
+use halo_contract as halo;
 use programs::{Change, Entry, Programs, Scheduled};
 use valset::{Motion, Op, Pending, Voted};
 use view::methods::{HostSession, Session, Submit, Submitted};

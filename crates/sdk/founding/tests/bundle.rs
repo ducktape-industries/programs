@@ -190,16 +190,16 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let home = ["home".to_owned(), "ada".to_owned()];
     assert!(roots.is_namespace_root(&home));
     let params = fs::read(out.path().join("halo.params")).unwrap();
-    let lanes = abi::decode::<abi::role::halo::Genesis>(&params).unwrap();
+    let lanes = abi::decode::<halo::Genesis>(&params).unwrap();
     assert_eq!(lanes.lanes, founding::halo_lanes().lanes);
-    let seeded: Vec<(String, abi::role::halo::Code)> = founding::HALO_CODES
+    let seeded: Vec<(String, halo::Code)> = founding::HALO_CODES
         .iter()
         .map(|(program, grants)| {
             let guest = module(&format!("{program}.halo"));
             let shipped = fs::read(out.path().join(format!("{program}.halo.wasm"))).unwrap();
             assert_eq!(shipped, guest);
             let entry = founding::code_entry(&guest).unwrap();
-            let code = abi::role::halo::Code {
+            let code = halo::Code {
                 code: entry.id,
                 len: entry.len,
                 grants: grants.to_vec(),

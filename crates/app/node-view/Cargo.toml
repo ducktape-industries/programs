@@ -18,6 +18,7 @@ view = { path = "../../sdk/view" }
 identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }
+halo-contract = { path = "../../system/halo/contract" }
 serde.workspace = true
 futures.workspace = true
 

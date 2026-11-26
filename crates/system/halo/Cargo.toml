@@ -17,6 +17,7 @@ describe = []
 [dependencies]
 valset-contract = { path = "../valset/contract" }
 identity-contract = { path = "../identity/contract" }
+halo-contract = { path = "contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }

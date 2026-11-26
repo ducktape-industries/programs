@@ -37,6 +37,7 @@ files = { path = "../../app/files" }
 forge = { path = "../../app/forge" }
 forge-chat = { path = "../../app/forge-chat" }
 halo = { path = "../../system/halo" }
+halo-contract = { path = "../../system/halo/contract" }
 harness = { path = "../../app/harness" }
 huddle = { path = "../../app/huddle" }
 identity = { path = "../../system/identity" }

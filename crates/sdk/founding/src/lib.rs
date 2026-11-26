@@ -16,7 +16,7 @@ use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
 
-use abi::role::halo::{Capability, Class, Code, Founded, Genesis};
+use halo_contract::{Capability, Class, Code, Founded, Genesis};
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use program::schema::roots;

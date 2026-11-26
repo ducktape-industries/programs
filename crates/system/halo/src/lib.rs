@@ -7,14 +7,9 @@ mod rules;
 mod tests;
 mod tools;
 
-pub use abi::role::halo::{
-    Capability, Class, Code, Founded, Genesis, Lane, LaneId, MAX_NAME, MAX_PAGE, Node, Op,
-    Placement, PlacementId, Port, Proto, Query, Reply,
-};
+pub use halo_contract::*;
 pub use placements::NODES;
 pub use program::Halo;
-
-pub const PROGRAM: &str = "halo";
 
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};

@@ -1,7 +1,7 @@
 //! The halo role: the lane table the node serves halo's lanes by, each name to the wire id
 //! no other lane ever had. [`run`] checks every rule below.
 
-use abi::role::halo::{Class, Founded, Genesis, Lane, Op, Query, Reply};
+use halo_contract::{Class, Founded, Genesis, Lane, Op, Query, Reply};
 use program::{Error, MockHost, Origin, Principal, Program, code};
 
 use crate::{ask, env, execute, init, same_bytes};

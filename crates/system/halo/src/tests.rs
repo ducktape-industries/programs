@@ -893,3 +893,60 @@ fn a_program_changes_the_lanes_named_under_it_and_no_other() {
     chain.submit(huddle, PROGRAM, &close).unwrap();
     assert_eq!(lanes(&chain), founded());
 }
+
+#[test]
+fn a_node_registers_reads_its_listing_and_unplaces_through_the_carrier() {
+    use ::program::{Env, MockHost, Program as _};
+    use abi::carrier::{self, halo};
+    let chain = chain();
+    let store = chain.host(PROGRAM);
+    let env = |origin| Env {
+        origin,
+        ..MockHost::env(PROGRAM)
+    };
+    let act = |act| store.attempt(|| crate::Halo::carrier(&store.exec(env(as_key(3))), act));
+    let read = |read| {
+        let answer = crate::Halo::read(&store.query(env(Origin::Root)), carrier::Read::Halo(read));
+        match answer.unwrap() {
+            carrier::Answer::Halo(answer) => answer,
+            other => panic!("halo answered {other:?}"),
+        }
+    };
+    let register = carrier::Act::Halo(halo::Act::Register { owner: PLACER });
+    assert!(
+        crate::Halo::carrier_access(&store.query(env(as_key(3))), &register)
+            .unwrap()
+            .is_empty()
+    );
+    act(register).unwrap();
+    assert_eq!(
+        read(halo::Read::Node { key: key(3) }),
+        halo::Answer::Node(Some(halo::Listed {
+            owner: None,
+            asks: Some(PLACER)
+        }))
+    );
+    claimed(&chain, 3, PLACER).unwrap();
+    place_on(&chain, 3, owner_key(PLACER)).unwrap();
+    let halo::Answer::Placements { placements, next } = read(halo::Read::Placements {
+        node: key(3),
+        after: None,
+        limit: None,
+    }) else {
+        panic!("Placements answers Placements");
+    };
+    assert_eq!((placements.len(), next), (1, None));
+    assert_eq!(read(halo::Read::Lanes), halo::Answer::Lanes(lanes(&chain)));
+    let unplace = carrier::Act::Halo(halo::Act::Unplace {
+        id: placements[0].id,
+    });
+    act(unplace).unwrap();
+    let halo::Answer::Placements { placements, .. } = read(halo::Read::Placements {
+        node: key(3),
+        after: None,
+        limit: None,
+    }) else {
+        panic!("Placements answers Placements");
+    };
+    assert!(placements.is_empty());
+}

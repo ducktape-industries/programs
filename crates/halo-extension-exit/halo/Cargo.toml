@@ -19,6 +19,7 @@ chat = { path = "../../app/chat" }
 ed25519-dalek = { workspace = true }
 exit = { path = "../../lib/exit" }
 files = { path = "../../app/files" }
+halo-contract = { path = "../../system/halo/contract" }
 identity-contract = { path = "../../system/identity/contract" }
 ownership-contract = { path = "../../system/ownership/contract" }
 program = { path = "../../sdk/program" }

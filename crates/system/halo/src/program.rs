@@ -1,7 +1,8 @@
 //! The program: every op and every query, each handed to its rule.
 
 use ::program::tools::Tools;
-use ::program::{Error, ExecCtx, Program, QueryCtx, decoded};
+use ::program::{Error, ExecCtx, Need, Program, QueryCtx, decoded};
+use abi::carrier;
 
 use crate::placements::{
     claim, code, leave, listening, node, nodes, nodes_of, place, placement, placements, register,
@@ -54,6 +55,40 @@ impl Program for Halo {
             Op::Code { program, code } => set_code(ctx, program, code),
             Op::Claim { node } => claim(ctx, node),
         }
+    }
+
+    fn carrier(ctx: &ExecCtx, act: carrier::Act) -> Result<(), Error> {
+        match act {
+            carrier::Act::Halo(carrier::halo::Act::Register { owner }) => register(ctx, owner),
+            carrier::Act::Halo(carrier::halo::Act::Unplace { id }) => unplace(ctx, id),
+            other => Err(::program::carrier_unasked(&other)),
+        }
+    }
+
+    fn carrier_access(_ctx: &QueryCtx, act: &carrier::Act) -> Result<Vec<Need>, Error> {
+        match act {
+            carrier::Act::Halo(_) => Ok(Vec::new()),
+            other => Err(::program::carrier_unasked(other)),
+        }
+    }
+
+    fn read(ctx: &QueryCtx, read: carrier::Read) -> Result<carrier::Answer, Error> {
+        use carrier::halo::{Answer, Listed, Read};
+        let answer = match read {
+            carrier::Read::Halo(Read::Lanes) => Answer::Lanes(lanes(ctx)?),
+            carrier::Read::Halo(Read::Node { key }) => {
+                Answer::Node(node(ctx, &key)?.map(|node| Listed {
+                    owner: node.owner,
+                    asks: node.asks,
+                }))
+            }
+            carrier::Read::Halo(Read::Placements { node, after, limit }) => {
+                let (placements, next) = placements(ctx, node, after, limit)?;
+                Answer::Placements { placements, next }
+            }
+            other => return Err(::program::carrier_unasked(&other)),
+        };
+        Ok(carrier::Answer::Halo(answer))
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

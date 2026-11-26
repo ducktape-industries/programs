@@ -51,10 +51,10 @@ pub async fn listening(ctx: &Ctx, id: u64) -> Result<Vec<Port>, Error> {
     let halo = (ctx.env().roles.bound(abi::role::HALO))
         .map_err(error_from)?
         .to_string();
-    let query = abi::role::halo::Query::Listening { id };
+    let query = halo_contract::Query::Listening { id };
     let answer = queried(ctx, &halo, abi::encode(&query)).await?;
     match decoded(&answer)? {
-        abi::role::halo::Reply::Listening(ports) => Ok(ports),
+        halo_contract::Reply::Listening(ports) => Ok(ports),
         _ => Err(program::wrong_state(
             "halo answered Listening with another reply",
         )),
