@@ -6455,6 +6455,10 @@
               [
                 "message",
                 "Option<String>"
+              ],
+              [
+                "posting",
+                "Option<String>"
               ]
             ]
           }

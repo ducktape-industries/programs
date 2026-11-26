@@ -759,7 +759,9 @@ conversations do not consume its output page. Activity and ActivityTools retain 
 `PostedWork { channel, thread, page }` is available to anyone and uses the same
 active-only projection and pagination as CurrentWork. Each item wraps Activity
 with the latest successfully written post's message id in that exact place, or
-null before a post succeeds. The identity is kept by the writing conversation,
+null before a post succeeds, and `posting`, the id of the `chat_post` call writing
+that place's answer now (its tool use's id while the input streams), or null when
+no answer is forming there. The identity is kept by the writing conversation,
 not inferred from the author or message text. It clears with that turn's activity,
 including a terminal wait, close and new-turn boundary. No tool input or result is
 published. Existing Activity, ActivityTools and CurrentWork replies are unchanged.

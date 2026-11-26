@@ -5,8 +5,9 @@ use view::methods::AudioKind;
 use view::prelude::*;
 use view::{Div, FontWeight, Input, Stateful};
 
-use crate::talk::{Row, Speaker, Step};
+use crate::talk::{Moment, Row, Step};
 use crate::{Language, Stage, Voice, clock, dollars, other_of};
+use speech::words::Line;
 
 const WORKING_LINES: view::Rems = view::design::rem(36.);
 
@@ -197,13 +198,6 @@ impl Voice {
     ) -> AnyElement {
         let agent = self.agent_name();
         let (who, body): (String, AnyElement) = match &row.step {
-            Step::Said { speaker, text } => {
-                let who = match speaker {
-                    Speaker::Person => "You".to_owned(),
-                    Speaker::Model => "Voice".to_owned(),
-                };
-                (who, div().child(text.clone()).into_any_element())
-            }
             Step::Asked { ask, .. } => {
                 let open =
                     cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.open_thread(cx));
@@ -313,6 +307,18 @@ impl Voice {
         )
     }
 
+    fn said(&self, index: usize, line: &Line, ladder: &Ladder, theme: &Theme) -> AnyElement {
+        grid_row(
+            SharedString::from(format!("voice-said-{index}")),
+            Some(line.start_ms),
+            self.who_said(&line.who),
+            div().child(line.text.clone()).into_any_element(),
+            ladder,
+            theme,
+            self.touch,
+        )
+    }
+
     fn working_row(&self, ladder: &Ladder, theme: &Theme) -> Option<AnyElement> {
         let activity = self.working()?;
         let running = activity.tools.items.iter().find(|tool| {
@@ -357,9 +363,9 @@ impl Voice {
     }
 
     fn timeline(&mut self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
-        let rows = self.talk.rows.clone();
+        let moments = self.talk.timeline();
         let working = self.working_row(ladder, theme).is_some();
-        let count = rows.len() + usize::from(working);
+        let count = moments.len() + usize::from(working);
         let state = self.timeline_state(count);
         state.set_scroll_handler(cx.listener(
             |view: &mut Voice, event: &view::ListScrollEvent, _, cx| {
@@ -372,8 +378,11 @@ impl Voice {
             "voice-timeline",
             state,
             cx.processor(move |view: &mut Voice, index: usize, _window, cx| {
-                match rows.get(index) {
-                    Some(row) => view.step(index, row, &ladder_copy, &theme_copy, cx),
+                match moments.get(index) {
+                    Some(Moment::Said(line)) => view.said(index, line, &ladder_copy, &theme_copy),
+                    Some(Moment::Step(at, row)) => {
+                        view.step(*at, row, &ladder_copy, &theme_copy, cx)
+                    }
                     None => view
                         .working_row(&ladder_copy, &theme_copy)
                         .unwrap_or_else(|| div().into_any_element()),

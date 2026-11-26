@@ -91,6 +91,9 @@ pub(crate) const UNSUPPORTED: &str = "No camera or microphone in this build";
 pub(crate) const UNSUPPORTED_DETAIL: &str = "This copy of Ducktape was built without camera and \
      microphone support, so a huddle has nothing to carry. Install a full build.";
 
+pub(crate) const AGENT_NEEDS_UPDATE: &str =
+    "This app is too old to call an agent into a huddle: update it and call again";
+
 /// The room's clock, and who is in the room.
 pub(crate) fn in_room(clock: &str, people: usize) -> String {
     match people {
@@ -176,6 +179,11 @@ pub(crate) const VOICE_COMING: &str = "Your agent is joining\u{2026}";
 pub(crate) fn voice_ended(why: &str) -> String {
     format!("The agent left: {why}")
 }
+
+pub(crate) fn said_by(speaker: &str, said: &str) -> String {
+    format!("{speaker}: {said}")
+}
+pub(crate) const SOMEONE: &str = "Someone";
 
 // ---------- the door ----------
 

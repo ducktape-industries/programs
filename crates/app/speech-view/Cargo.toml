@@ -23,6 +23,8 @@ ducklink = { path = "../../sdk/ducklink" }
 # asks them by, no host import.
 speech = { path = "../../halo-extension-speech/chain" }
 chat = { path = "../chat" }
+# the track a huddle seat publishes the call's transcript on
+huddle = { path = "../huddle" }
 # the agent's public work in the call's thread, live
 harness = { path = "../harness" }
 # the agent's name
@@ -32,6 +34,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 view = { path = "../../sdk/view", features = ["rig"] }
+borsh.workspace = true
 
 [package.metadata.ducktape]
 ships = true

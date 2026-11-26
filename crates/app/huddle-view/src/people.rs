@@ -6,6 +6,8 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
+use speech::words::Fragment;
+
 use crate::Huddle;
 use crate::call::Piece;
 use crate::look::{SPEAKING, black, glass, white};
@@ -75,7 +77,10 @@ pub(crate) fn agents(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
     call.place.as_ref()?;
     let lines = call.voices.iter().map(|(who, since)| {
         let said = words::voice_of(&view.name(*who), &spoken(view, *since));
-        agent_line(format!("huddle-agent-{who}"), said, theme)
+        let line = agent_line(format!("huddle-agent-{who}"), said, theme);
+        let heard = call.words.get(who);
+        let transcript = heard.map(|heard| transcript(view, *who, &heard.fragments, theme));
+        div().flex().flex_col().child(line).children(transcript)
     });
     let mine = match &view.lend {
         Some(lend) => {
@@ -105,6 +110,35 @@ pub(crate) fn agents(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
             .children(lines)
             .children(mine),
     )
+}
+
+fn transcript(view: &Huddle, voice: u64, fragments: &[Fragment], theme: &Theme) -> Stateful<Div> {
+    let lines = speech::words::lines(fragments)
+        .into_iter()
+        .enumerate()
+        .map(|(at, line)| {
+            let names: Vec<String> = line.who.iter().map(|account| view.name(*account)).collect();
+            let speaker = match names.is_empty() {
+                true => words::SOMEONE.to_owned(),
+                false => names.join(", "),
+            };
+            div()
+                .id(SharedString::from(format!("huddle-words-{voice}-{at}")))
+                .child(words::said_by(&speaker, &line.text))
+        });
+    div()
+        .id(SharedString::from(format!("huddle-words-{voice}")))
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .pl(design::space::LG)
+        .max_h(px(160.))
+        .overflow_y_scroll()
+        .text_size(design::text::CAPTION)
+        .text_color(theme.foreground)
+        .role(Role::Log)
+        .aria_live(view::accesskit::Live::Polite)
+        .children(lines)
 }
 
 fn spoken(view: &Huddle, since: u64) -> String {

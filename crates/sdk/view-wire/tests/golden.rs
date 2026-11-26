@@ -744,6 +744,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 track: "voice/18".into(),
                 to: "ducktape-industries/speech".into(),
                 hears: vec!["mic/".into()],
+                tracks: vec!["words/18".into()],
             },
             methods::VoiceLent::Claimed,
         ),
@@ -753,6 +754,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 track: "voice/18".into(),
                 to: "ducktape-industries/speech".into(),
                 hears: vec!["mic/".into()],
+                tracks: Vec::new(),
             },
             methods::VoiceLent::Ended {
                 reason: "the call ended".into(),
@@ -768,6 +770,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             methods::VoiceItem::Room {
                 here: vec![15, 18],
                 speaking: vec![18],
+                at_ms: 1240,
             },
         ),
         exchange::<methods::OpAllow>("chat".into(), ()),

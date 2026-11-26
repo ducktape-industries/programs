@@ -2006,6 +2006,8 @@ fn calling_an_agent_lends_the_room_and_opens_the_speech_view_at_the_place() {
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
+    line.cx
+        .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
     line.cx.simulate_click("huddle-call-agent");
     line.cx.run_until_parked();
     assert_eq!(
@@ -2015,6 +2017,7 @@ fn calling_an_agent_lends_the_room_and_opens_the_speech_view_at_the_place() {
             track: "voice/1".into(),
             to: speech::PROGRAM.into(),
             hears: vec!["mic/".into()],
+            tracks: vec!["words/1".into()],
         }]
     );
     let speech_view = ducklink::mint(
@@ -2060,6 +2063,8 @@ fn an_agent_called_into_a_channels_call_asks_in_its_start_posts_thread() {
     line.cx.run_until_parked();
     line.cx.simulate_click("huddle-join");
     line.cx.run_until_parked();
+    line.cx
+        .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
     line.cx.simulate_click("huddle-call-agent");
     line.cx.run_until_parked();
     let speech_view = ducklink::mint(
@@ -2068,6 +2073,29 @@ fn an_agent_called_into_a_channels_call_asks_in_its_start_posts_thread() {
         &["huddle", ADAS, "lobby", "42"],
     );
     assert_eq!(opened.borrow().first().cloned(), speech_view);
+}
+
+#[test]
+fn calling_an_agent_on_a_host_too_old_for_its_words_asks_for_an_update() {
+    let mut line = line(false);
+    line.route.send("place/lobby/7".into());
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx
+        .update(&line.view, |view, _, _| view.agent_hosted = Some(false));
+    line.cx.simulate_click("huddle-call-agent");
+    line.cx.run_until_parked();
+    assert!(
+        line.cx
+            .host()
+            .requests::<view::methods::VoiceLendRoom>()
+            .is_empty()
+    );
+    let note = line
+        .cx
+        .update(&line.view, |view, _, _| view.call_note.clone());
+    assert_eq!(note.as_deref(), Some(crate::words::AGENT_NEEDS_UPDATE));
 }
 
 #[test]
@@ -2113,6 +2141,49 @@ fn an_agent_someone_else_called_plays_and_says_who_called_it() {
     assert!(!line.cx.has_text("Call an agent"), "one voice a call");
     line.announce(&tracks, huddle::voice_track(ADA), ADA, false);
     assert!(line.cx.has_text("Call an agent"));
+}
+
+#[test]
+fn an_agent_someone_else_called_shows_its_transcript_from_the_latest_whole_group() {
+    let mut line = line(false);
+    line.route.send("place/lobby".into());
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    let tracks = line.tracks();
+    line.arrives(&tracks, ADA);
+    line.announce(&tracks, huddle::voice_track(ADA), ADA, true);
+    let words = line.cx.host().stream::<view::methods::LiveSubscribeTrack>();
+    line.announce(&tracks, huddle::words_track(ADA), ADA, true);
+    let said = |group: u64, who: u64, start_ms: u64, text: &str| {
+        let fragment = speech::words::Fragment {
+            who: vec![who],
+            start_ms,
+            end_ms: start_ms + 100,
+            text: text.into(),
+        };
+        view::methods::LiveItem::Object {
+            group,
+            object: 0,
+            body: borsh::to_vec(&fragment).unwrap(),
+        }
+    };
+    words.send(said(0, ADA, 0, "stale"));
+    words.send(said(1, ADA, 0, "Did it ship?"));
+    words.send(said(1, BO, 200, "It shipped."));
+    line.cx.run_until_parked();
+    assert!(
+        line.cx.has_text("ada: Did it ship?"),
+        "{:?}",
+        line.cx.texts()
+    );
+    assert!(
+        !line.cx.has_text("ada: stale"),
+        "a newer group starts whole"
+    );
+    assert!(line.cx.has_text("bo: It shipped."), "{:?}", line.cx.texts());
+    line.announce(&tracks, huddle::words_track(ADA), ADA, false);
+    assert!(!line.cx.has_text("ada: Did it ship?"));
 }
 
 #[test]

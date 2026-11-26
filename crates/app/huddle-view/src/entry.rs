@@ -47,7 +47,7 @@ impl Huddle {
         match self.entry.intent.take() {
             Some(Intent::NewPublic) => self.start_public(cx),
             Some(Intent::Join(id)) => {
-                self.enter_call(id, cx);
+                self.enter_call(id, None, cx);
                 self.join_row(cx);
             }
             Some(Intent::Place(place)) => self.start_at(place, Vec::new(), cx),

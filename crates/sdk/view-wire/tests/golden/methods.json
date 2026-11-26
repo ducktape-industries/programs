@@ -1773,7 +1773,10 @@
       ],
       "room": "call-1",
       "to": "ducktape-industries/speech",
-      "track": "voice/18"
+      "track": "voice/18",
+      "tracks": [
+        "words/18"
+      ]
     }
   },
   {
@@ -1789,13 +1792,15 @@
       ],
       "room": "call-1",
       "to": "ducktape-industries/speech",
-      "track": "voice/18"
+      "track": "voice/18",
+      "tracks": []
     }
   },
   {
     "kind": "voice.join",
     "reply": {
       "Room": {
+        "at_ms": 1240,
         "here": [
           15,
           18

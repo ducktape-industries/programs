@@ -6,7 +6,8 @@ use std::rc::Rc;
 use chat::{Block, MsgRow, PageResponse, Principal, Span};
 use speech::{Listed, Ring, RingAnswer, Session as Row, Standing};
 use view::methods::{
-    AudioDevices, ChainHeads, Head, NotifyPost, NotifySeen, Session, Submitted, VoiceItem,
+    AudioDevices, ChainHeads, Head, LiveSendObject, NotifyPost, NotifySeen, Session, Submitted,
+    VoiceItem,
 };
 use view::prelude::Query as Asked;
 use view::testing::{TestAppContext, TestNotifier};
@@ -140,8 +141,35 @@ fn delegated(call_id: &str, question: &str) -> String {
 fn spoken(cx: &TestAppContext) -> Vec<serde_json::Value> {
     sent(cx)
         .into_iter()
-        .filter(|event| event["type"] == "session.commentary.append")
+        .filter(|event| event["type"] == "session.instructions.append")
         .collect()
+}
+
+fn answering(draft: &str) -> harness::Reply {
+    let activity = harness::Activity {
+        agent: AGENT,
+        conversation: 1,
+        place: harness::Place::Thread {
+            channel: ROOM.into(),
+            root: 5,
+        },
+        state: harness::ActivityState::Answering,
+        text: draft.into(),
+        tools: harness::PageResponse {
+            height: 9,
+            items: Vec::new(),
+            next: None,
+        },
+    };
+    harness::Reply::PostedWork(harness::PageResponse {
+        height: 9,
+        items: vec![harness::PostedWork {
+            activity,
+            message: None,
+            posting: Some("toolu_post".into()),
+        }],
+        next: None,
+    })
 }
 
 fn named(query: identity::Query) -> identity::Reply {
@@ -303,6 +331,7 @@ fn working(tool: Option<&str>) -> harness::Reply {
                 },
             },
             message: None,
+            posting: None,
         })
         .into_iter()
         .collect();
@@ -447,7 +476,8 @@ fn a_call_relays_its_offer_posts_the_ask_to_the_agent_and_speaks_its_first_parag
     cx.run_until_parked();
     let [said] = spoken(&cx).try_into().expect("one spoken reply");
     assert_eq!(said["delegation_id"], serde_json::Value::Null);
-    assert_eq!(said["content"], "It shipped this morning.");
+    let content = said["content"].as_str().unwrap();
+    assert!(content.ends_with(": It shipped this morning."), "{content}");
     cx.host().stream::<Changes<chat::Chat>>().send(None);
     cx.run_until_parked();
     assert_eq!(spoken(&cx).len(), 1);
@@ -615,6 +645,36 @@ fn the_agents_live_work_shows_as_a_working_row_under_the_ask() {
     ] {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
+}
+
+#[test]
+fn the_voice_speaks_each_finished_sentence_of_the_agents_forming_answer_once() {
+    let mut cx = rigged();
+    let draft = Rc::new(RefCell::new(String::new()));
+    let drafting = draft.clone();
+    cx.host()
+        .handle::<Asked<harness::Harness>>(move |_| Ok(answering(&drafting.borrow())));
+    let standing = cx.host().stand::<harness::Harness>();
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(delegated("c1", "Did the release ship?")));
+    cx.run_until_parked();
+    for written in ["It ship", "It shipped. Change 8", "It shipped. Change 82"] {
+        *draft.borrow_mut() = written.to_owned();
+        standing.moved();
+        cx.run_until_parked();
+    }
+    let said: Vec<String> = spoken(&cx)
+        .into_iter()
+        .map(|event| event["content"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].ends_with(": It shipped."), "{said:?}");
+    assert!(
+        cx.has_text("writing: It shipped. Change 82"),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
@@ -788,10 +848,16 @@ fn the_shipped_setup_delegates_through_ask_chief_speaks_english_yields_to_the_pe
         "Speak English.",
         "switch to it",
         "Interruption policy",
-        "while you speak chief's answer",
+        "while you speak your answer",
+        "You are chief",
+        "word for word",
     ] {
         assert!(told.contains(said), "{said}: {told}");
     }
+    assert!(
+        !told.contains("asking chief"),
+        "the voice never narrates a handoff: {told}"
+    );
     let backend = setup["delegation"]["responses"]["instructions"]
         .as_str()
         .unwrap();
@@ -1359,6 +1425,7 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
     call.send(VoiceItem::Room {
         here: vec![ME, 15],
         speaking: Vec::new(),
+        at_ms: 0,
     });
     call.send(VoiceItem::Offer {
         sdp: "v=0 offer".into(),
@@ -1384,6 +1451,7 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
     call.send(VoiceItem::Room {
         here: vec![ME, 15],
         speaking: vec![15],
+        at_ms: 1000,
     });
     cx.run_until_parked();
     let speaking = sent(&cx)
@@ -1395,9 +1463,11 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
         speaking.last(),
         Some(&serde_json::json!("Speaking now: Account 15 (15)."))
     );
+    call.send(VoiceItem::Event(said(1100, "저요")));
     call.send(VoiceItem::Room {
         here: vec![ME, 15],
         speaking: Vec::new(),
+        at_ms: 2000,
     });
     call.send(VoiceItem::Event(delegated("c1", "Is the release out?")));
     cx.run_until_parked();
@@ -1405,6 +1475,73 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
     assert_eq!(thread, Some(40));
     assert!(ask.contains("**Asked by:** Account 15 (15)"), "{ask}");
     assert!(ask.contains("**In the huddle:** "), "{ask}");
+    assert!(
+        cx.has_text("Account 15"),
+        "the room's speaker names the line: {:?}",
+        cx.texts()
+    );
+    let words = cx.host().requests::<LiveSendObject>();
+    let shared: Vec<Fragment> = words
+        .iter()
+        .filter(|sent| !sent.body.is_empty())
+        .map(|sent| borsh::from_slice(&sent.body).unwrap())
+        .collect();
+    assert_eq!(
+        shared.last().map(|fragment| fragment.who.clone()),
+        Some(vec![15]),
+        "the transcript goes to the room on words/{ME}"
+    );
+    assert!(
+        words
+            .iter()
+            .all(|sent| sent.track.name == format!("words/{ME}"))
+    );
+}
+
+#[test]
+fn a_post_that_lands_between_two_reads_is_no_problem_and_one_that_failed_is() {
+    for (failed, problem) in [(false, false), (true, true)] {
+        let (mut cx, voice) = rigged_view();
+        let draft = Rc::new(RefCell::new(None));
+        let drafting = draft.clone();
+        let posted = harness::CallRow {
+            thread: 1,
+            id: "toolu_post".into(),
+            tool: "chat_post".into(),
+            input: String::new(),
+            made: 9,
+            state: harness::CallState::Done { height: 9, failed },
+        };
+        cx.host()
+            .handle::<Asked<harness::Harness>>(move |query| match query {
+                harness::Query::Call { .. } => Ok(harness::Reply::Call(Some(posted.clone()))),
+                _ => Ok(match *drafting.borrow() {
+                    Some(text) => answering(text),
+                    None => working(None),
+                }),
+            });
+        let standing = cx.host().stand::<harness::Harness>();
+        live(&mut cx);
+        let call = cx.host().stream::<VoiceConnect>();
+        call.send(VoiceItem::Event(delegated("c1", "Did the release ship?")));
+        cx.run_until_parked();
+        *draft.borrow_mut() = Some("It shipped. Chan");
+        standing.moved();
+        cx.run_until_parked();
+        assert_eq!(spoken(&cx).len(), 1, "the draft's sentence is spoken");
+        *draft.borrow_mut() = None;
+        standing.moved();
+        cx.run_until_parked();
+        let problems = cx.update(&voice, |voice, _, _| {
+            voice
+                .talk
+                .rows
+                .iter()
+                .filter(|row| matches!(row.step, crate::talk::Step::Problem { .. }))
+                .count()
+        });
+        assert_eq!(problems, usize::from(problem), "failed: {failed}");
+    }
 }
 
 #[test]

@@ -40,8 +40,20 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   backend's `hang_up` function ends the call as Hang up does. The call's end
   posts only how it ended.
 - **Reply:** the agent's next reply in the thread answers every ask still
-  open. Its first paragraph is spoken (one `session.commentary.append` on no
-  delegation), and the rest stays in chat.
+  open. Its first paragraph is spoken word for word
+  (`session.instructions.append` on no delegation; `commentary.append` would
+  paraphrase), and the rest stays in chat. The voice speaks it as the agent
+  writes it: harness `PostedWork` for the thread is watched, and each sentence
+  of the forming post's first paragraph is spoken once it is finished. What was
+  spoken is kept for that post alone, by the `chat_post` call `PostedWork`
+  names (`posting`), so the posted reply adds only what its own draft did not
+  reach and the next answer starts from nothing. A spoken draft that
+  never posts (its `chat_post` call failed or was voided, or it broke off
+  before any call) is a Problem row, and nothing more of it is spoken.
+- **Transcript:** the call keeps its words as fragments (speech `words`), each
+  named by who said it: the caller and the agent, or in a huddle whoever the
+  room said was speaking at the fragment's `start_ms`. The timeline's lines
+  are made from them by `words::lines`, merged by time with the call's steps.
 - **Cost:** the call's status line reads Live · time billed · its cost, beside
   the cost figures; the figure is the service's billed voice audio, which
   does not count a Responses backend's tokens.
@@ -56,7 +68,9 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   and `hang_up`, the voice it speaks in, English unless the person asks for
   another language, an interruption policy that holds while the agent's
   answer is spoken, a voice that answers and delegates only speech addressed
-  to it, and one that never claims an action it can't do. When the speech
+  to it, and one that never claims an action it can't do. The voice speaks
+  as chief, never as chief's relay: while an ask is open it says at most a
+  short filler, and it says the answer as worded. When the speech
   owner starts a call and speech `Setup` is not the shipped one, the view
   sets it with speech `SetSetup` before `Open`; anyone else's call uses the
   setup speech holds.
@@ -90,11 +104,19 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   and on the lent track for everyone. The lend ending (the reader leaves the
   call) ends the call; nothing ends it on a timer.
 - **Who speaks:** each `VoiceItem::Room` names who is in the room and who
-  speaks; a change of speakers is told to the model as silent context
+  speaks, and `at_ms`, how much input audio the call had sent then; the
+  transcript names each input fragment by those cues. The huddle view offers
+  Call an agent only on a host at wire level 45 or later (`at_ms` and the
+  lend's `tracks`); an older host is told to update. A change
+  of speakers is told to the model as silent context
   (`session.thinking.append`, "Speaking now: eddy (18)."), and at connect it is
   told it is in a group huddle and speaks only when called by name or plainly
   spoken to. Each Voice ask posted adds who asked (the last speakers heard) and
   who was in the huddle.
+- **Shared transcript:** once connected, the call publishes its fragments on
+  the seat's `words/{me}` track (lent beside `voice/{me}`) in stream mode, one
+  object each, and the whole transcript in a new group whenever a listener
+  comes or the host cut a group, so everyone seated reads it from the start.
 - **Thread:** the call header is a reply in the huddle's thread (the thread
   the huddle is in, or its start post's), and the asks follow it there; with
   no thread named it is a new post in the channel, as in a direct room.

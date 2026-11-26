@@ -72,3 +72,8 @@ opening a session that names it or declines it. `Ring` books the program's own
 every end of a ring is a write a follower sees. `Ringing { account, page }`
 answers the rings still ringing for an account, oldest first, a page at a time
 (`next` resumes), from an index that holds only ringing rings.
+
+The crate also holds `words`, a call's transcript as the views share it: each fragment named by
+the accounts speaking at its start and placed on the session's audio timeline, and `lines`, the
+rows a reader sees, made from the fragments alone. speech-view keeps and publishes it; huddle-view
+reads it off each voice's `words/{account}` track.

@@ -5,14 +5,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chat::{MsgRow, PageRequest, Principal};
 use serde::{Deserialize, Serialize};
+use speech::words::Fragment;
 use speech::{Speech as SpeechProgram, Standing};
+use view::live::{DEFAULT_PRIORITY, Track};
 use view::methods::ChainHeads;
 use view::methods::{
-    AudioDevice, AudioKind, HostRandom, HostRoute, HostSession, MicrophoneDevices, OpAllow,
-    Session as HostSessionInfo, Submitted, VoiceAccept, VoiceAcceptAnswer, VoiceConnect,
-    VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin, VoiceJoinRoom, VoiceMute, VoiceMuting,
-    VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal, VoiceSealOffer, VoiceSealed, VoiceSend,
-    VoiceSendEvent,
+    AudioDevice, AudioKind, HostRandom, HostRoute, HostSession, LiveMode, LivePublish, LiveTrack,
+    MicrophoneDevices, OpAllow, Publishing, Session as HostSessionInfo, Submitted, VoiceAccept,
+    VoiceAcceptAnswer, VoiceConnect, VoiceFarewell, VoiceFarewellEvent, VoiceItem, VoiceJoin,
+    VoiceJoinRoom, VoiceMute, VoiceMuting, VoiceOpen, VoiceOutput, VoiceOutputRoute, VoiceSeal,
+    VoiceSealOffer, VoiceSealed, VoiceSend, VoiceSendEvent,
 };
 use view::prelude::*;
 
@@ -164,7 +166,17 @@ pub struct Voice {
     #[serde(skip)]
     connection: Option<Task<()>>,
     #[serde(skip)]
-    work: view::Live<harness::PageResponse<harness::PostedWork>>,
+    work: Option<harness::PageResponse<harness::PostedWork>>,
+    #[serde(skip)]
+    work_standing: Option<view::Standing>,
+    #[serde(skip)]
+    work_reading: bool,
+    #[serde(skip)]
+    work_again: bool,
+    #[serde(skip)]
+    words: Option<Track<Fragment>>,
+    #[serde(skip)]
+    words_listening: u32,
     #[serde(skip)]
     budget_field: Option<view::TextField>,
     #[serde(skip)]
@@ -192,6 +204,7 @@ impl View for Voice {
         Capability::Program,
         Capability::Op,
         Capability::Voice,
+        Capability::Live,
         Capability::Microphone,
         Capability::Link,
         Capability::Chain,
@@ -330,6 +343,33 @@ impl Voice {
     pub fn agent(&self) -> Option<u64> {
         self.other()
             .filter(|other| self.agents.get(other) == Some(&true))
+    }
+
+    pub fn who_said(&self, who: &[u64]) -> String {
+        if who.is_empty() {
+            return "Someone".to_owned();
+        }
+        let name = |account: &u64| {
+            let mine = Some(*account) == self.account;
+            let the_agents = Some(*account) == self.agent();
+            match (mine, the_agents) {
+                (true, _) => "You".to_owned(),
+                (false, true) => self.agent_name(),
+                (false, false) => match self.names.get(account) {
+                    Some(name) => name.clone(),
+                    None => format!("Account {account}"),
+                },
+            }
+        };
+        who.iter().map(name).collect::<Vec<_>>().join(", ")
+    }
+
+    fn voices(&self) -> talk::Voices {
+        talk::Voices {
+            person: self.account.into_iter().collect(),
+            model: self.agent().into_iter().collect(),
+            in_room: self.huddle.is_some(),
+        }
     }
 
     pub fn agent_name(&self) -> String {
@@ -643,7 +683,11 @@ impl Voice {
             self.left.insert(self.call, left);
         }
         self.call += 1;
-        self.talk = Talk::default();
+        self.talk = Talk::for_call(self.voices());
+        self.words = None;
+        self.words_listening = 0;
+        self.work = None;
+        self.work_standing = None;
         self.session = None;
         self.live = None;
         self.answered = false;
@@ -735,11 +779,16 @@ impl Voice {
                 self.list_outputs(cx);
                 self.post_root(cx);
                 self.tell_huddle(cx);
+                self.open_words(cx);
                 if self.language != Language::Auto {
                     self.tell_language(cx);
                 }
             }
-            Ok(VoiceItem::Room { here, speaking }) => self.room_heard(here, speaking, cx),
+            Ok(VoiceItem::Room {
+                here,
+                speaking,
+                at_ms,
+            }) => self.room_heard(here, speaking, at_ms, cx),
             Ok(VoiceItem::Event(event)) => self.event(&event, cx),
             Ok(VoiceItem::Microphone { problem }) => self.talk.problem("Microphone", problem),
             Ok(VoiceItem::Closed { reason }) => self.finish(reason, cx),
@@ -927,7 +976,10 @@ impl Voice {
     }
 
     fn event(&mut self, event: &str, cx: &mut Context<Self>) {
-        match self.talk.heard(event) {
+        let fragments_before = self.talk.fragments.len();
+        let heard = self.talk.heard(event);
+        self.share_words(fragments_before, cx);
+        match heard {
             Heard::Nothing => {}
             Heard::Billed => self.bill(cx),
             Heard::Delegated(mut delegation) => {
@@ -979,7 +1031,14 @@ impl Voice {
         self.send(talk::huddle_cue(&here), cx);
     }
 
-    fn room_heard(&mut self, here: Vec<u64>, speaking: Vec<u64>, cx: &mut Context<Self>) {
+    fn room_heard(
+        &mut self,
+        here: Vec<u64>,
+        speaking: Vec<u64>,
+        at_ms: u64,
+        cx: &mut Context<Self>,
+    ) {
+        self.talk.cue(at_ms, speaking.clone());
         let unnamed: Vec<u64> = here
             .iter()
             .copied()
@@ -1004,6 +1063,72 @@ impl Voice {
             self.send(talk::speakers_cue(&speaking), cx);
         }
         cx.notify();
+    }
+
+    fn open_words(&mut self, cx: &mut Context<Self>) {
+        let (Some(huddle), Some(me)) = (self.huddle.as_ref(), self.account) else {
+            return;
+        };
+        if self.words.is_some() {
+            return;
+        }
+        let request = LivePublish {
+            track: LiveTrack {
+                room: huddle.call.clone(),
+                name: huddle::words_track(me),
+            },
+            mode: LiveMode::Stream,
+            priority: DEFAULT_PRIORITY,
+        };
+        let call = self.call;
+        let words = Track::publish(cx, request, move |view: &mut Voice, item, cx| {
+            if view.on(call) {
+                view.words_heard(item, cx);
+            }
+        });
+        self.words = Some(words);
+        self.words_listening = 0;
+    }
+
+    fn words_heard(&mut self, item: Result<Publishing, Error>, cx: &mut Context<Self>) {
+        match item {
+            Ok(Publishing::Waiting) => {}
+            Ok(Publishing::Subscribers(listening)) => {
+                let someone_new_listens = listening > self.words_listening;
+                self.words_listening = listening;
+                if someone_new_listens {
+                    self.resend_words(cx);
+                }
+            }
+            Ok(Publishing::Cut { .. }) => self.resend_words(cx),
+            Err(refusal) => {
+                self.words = None;
+                let why = format!("the room no longer reads this call: {}", sentence(&refusal));
+                self.talk.problem("Transcript", why);
+                cx.notify();
+            }
+        }
+    }
+
+    fn resend_words(&mut self, cx: &mut Context<Self>) {
+        let Some(words) = self.words.as_mut() else {
+            return;
+        };
+        let host = cx.host();
+        words.next_group(&host);
+        for fragment in &self.talk.fragments {
+            words.send(&host, fragment);
+        }
+    }
+
+    fn share_words(&mut self, from: usize, cx: &mut Context<Self>) {
+        let Some(words) = self.words.as_mut() else {
+            return;
+        };
+        let host = cx.host();
+        for fragment in self.talk.fragments.iter().skip(from) {
+            words.send(&host, fragment);
+        }
     }
 
     fn send(&mut self, event: String, cx: &mut Context<Self>) {
@@ -1123,38 +1248,126 @@ impl Voice {
         let Some(question) = self.work_ask() else {
             return;
         };
-        cx.live(
-            self,
-            |view| &mut view.work,
-            question,
-            Some,
-            |view, cx| view.read_work(cx),
-        );
+        let call = self.call;
+        let standing = cx.watch(question, move |view: &mut Voice, pushed, cx| {
+            if view.on(call) {
+                view.work_pushed(pushed, cx);
+            }
+        });
+        self.work_standing = Some(standing);
+    }
+
+    fn work_pushed(
+        &mut self,
+        pushed: Pushed<harness::PageResponse<harness::PostedWork>>,
+        cx: &mut Context<Self>,
+    ) {
+        match pushed {
+            Pushed::Answer(work) => self.work_landed(work, cx),
+            Pushed::Moved | Pushed::Ended(_) => self.read_work(cx),
+            Pushed::Refused(refusal) => cx.log_refused("the agent's work", &refusal),
+        }
     }
 
     fn read_work(&mut self, cx: &mut Context<Self>) {
         let Some(question) = self.work_ask() else {
             return;
         };
-        cx.reread(
-            self,
-            |view| &mut *view.work,
-            move |_, cx| cx.host().query(question),
-            |view, cx| view.read_work(cx),
-        );
+        if self.work_reading {
+            self.work_again = true;
+            return;
+        }
+        self.work_reading = true;
+        let reading = cx.host().query(question);
+        let call = self.call;
+        cx.land(reading, move |view, read, cx| {
+            view.work_reading = false;
+            if !view.on(call) {
+                return;
+            }
+            match read {
+                Ok(work) => view.work_landed(work, cx),
+                Err(refusal) => cx.log_refused("the agent's work", &refusal),
+            }
+            if std::mem::take(&mut view.work_again) {
+                view.read_work(cx);
+            }
+        })
+        .detach();
+    }
+
+    fn work_landed(
+        &mut self,
+        work: harness::PageResponse<harness::PostedWork>,
+        cx: &mut Context<Self>,
+    ) {
+        let moved = self.work.as_ref() != Some(&work);
+        self.work = Some(work);
+        self.follow_draft(cx);
+        if moved {
+            cx.notify();
+        }
+    }
+
+    fn follow_draft(&mut self, cx: &mut Context<Self>) {
+        let drafted = self.posted_work().and_then(|posted| {
+            let post = (posted.activity.conversation, posted.posting.clone()?);
+            Some((post, posted.activity.text.clone()))
+        });
+        let (events, left) = match drafted {
+            Some((post, draft)) => self.talk.drafted(post, &draft),
+            None => (Vec::new(), self.talk.draft_left()),
+        };
+        for event in events {
+            self.send(event, cx);
+        }
+        if let Some(left) = left {
+            self.draft_left(left, cx);
+        }
+    }
+
+    fn draft_left(&mut self, left: crate::talk::Left, cx: &mut Context<Self>) {
+        let (thread, call) = left.post.clone();
+        let reading = cx.host().query(harness::ask::Call { thread, call });
+        let on_call = self.call;
+        cx.land(reading, move |view, read, cx| {
+            if !view.on(on_call) {
+                return;
+            }
+            let dropped = match read {
+                Ok(Some(post)) => match post.state {
+                    harness::CallState::Done { failed: true, .. } => {
+                        Some("the agent's answer failed to post")
+                    }
+                    harness::CallState::Voided { .. } => Some("the agent's answer was withdrawn"),
+                    _ => None,
+                },
+                Ok(None) => Some("the agent's answer broke off before it was posted"),
+                Err(refusal) => {
+                    cx.log_refused("the agent's post", &refusal);
+                    None
+                }
+            };
+            if let Some(why) = dropped {
+                view.talk.draft_dropped(&left, why);
+                cx.notify();
+            }
+        })
+        .detach();
     }
 
     pub fn working(&self) -> Option<&harness::Activity> {
+        self.posted_work().map(|posted| &posted.activity)
+    }
+
+    fn posted_work(&self) -> Option<&harness::PostedWork> {
         let agent = self.agent()?;
         let live = matches!(self.stage, Stage::Live | Stage::Ending);
-        let work = self.work.ready().filter(|_| live)?;
-        work.items
-            .iter()
-            .map(|posted| &posted.activity)
-            .find(|activity| {
-                let busy = !matches!(activity.state, harness::ActivityState::Stopped);
-                busy && activity.agent == agent
-            })
+        let work = self.work.as_ref().filter(|_| live)?;
+        work.items.iter().find(|posted| {
+            let busy = !matches!(posted.activity.state, harness::ActivityState::Stopped);
+            busy && posted.activity.agent == agent
+        })
     }
 
     fn thread_ask(&self) -> Option<chat::ask::Thread> {
@@ -1323,6 +1536,8 @@ impl Voice {
         self.stage = Stage::Ended(reason.clone());
         self.talk.ended(&reason);
         self.connection = None;
+        self.words = None;
+        self.work_standing = None;
         self.speech_again = None;
         match (self.root, self.session.clone()) {
             (Some(_), _) => self.post_ending(&reason, cx),

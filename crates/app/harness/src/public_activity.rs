@@ -40,6 +40,7 @@ pub struct ActivityTool {
 pub struct PostedWork {
     pub activity: Activity,
     pub message: Option<String>,
+    pub posting: Option<String>,
 }
 
 pub(crate) fn posted(ctx: &ExecCtx, conversation: u64, row: &chat::MsgRow) {
@@ -238,7 +239,8 @@ pub(crate) fn in_channel(
     let result = ACTIVITY_PLACES
         .range_of(ctx, &channel.to_owned(), &page(asked))?
         .try_map(|((_, conversation), place)| {
-            projected(ctx, conversation, place, tool_limit, false)
+            let projected = projected(ctx, conversation, place, tool_limit, false)?;
+            Ok(projected.map(|(activity, _)| activity))
         })?;
     Ok(PageResponse {
         height: result.height,
@@ -253,6 +255,15 @@ pub(crate) fn current_work(
     thread: Option<u64>,
     asked: &PageRequest,
 ) -> Result<PageResponse<Activity>, Error> {
+    current(ctx, channel, thread, asked)?.try_map(|(activity, _)| Ok(activity))
+}
+
+fn current(
+    ctx: &QueryCtx,
+    channel: &str,
+    thread: Option<u64>,
+    asked: &PageRequest,
+) -> Result<PageResponse<(Activity, Option<String>)>, Error> {
     let channel = channel.to_owned();
     let scope = PageRequest::scope_of(&("current-work", &channel, thread));
     let cursor = asked.open(&scope)?;
@@ -281,7 +292,7 @@ pub(crate) fn current_work(
             &PageRequest::resume(after, listing.limit().saturating_add(1)),
         )?;
         for ((_, conversation), at) in slice.items {
-            let Some(activity) = projected(ctx, conversation, at, Some(1), true)? else {
+            let Some((activity, posting)) = projected(ctx, conversation, at, Some(1), true)? else {
                 continue;
             };
             let working = matches!(
@@ -293,7 +304,7 @@ pub(crate) fn current_work(
             if local {
                 rows.push((
                     ACTIVITY_PLACES.key(&(channel.clone(), conversation)),
-                    activity,
+                    (activity, posting),
                 ));
                 if rows.len() as u64 > listing.limit() {
                     return Ok(listing.reply(rows));
@@ -335,10 +346,14 @@ pub(crate) fn posted_work(
     thread: Option<u64>,
     page: &PageRequest,
 ) -> Result<PageResponse<PostedWork>, Error> {
-    current_work(ctx, channel, thread, page)?.try_map(|activity| {
+    current(ctx, channel, thread, page)?.try_map(|(activity, posting)| {
         let message = crate::state::ACTIVITY_POSTS
             .get(ctx, &(activity.conversation, activity.place.key()))?;
-        Ok(PostedWork { activity, message })
+        Ok(PostedWork {
+            activity,
+            message,
+            posting,
+        })
     })
 }
 
@@ -348,7 +363,7 @@ fn projected(
     place: Place,
     tool_limit: Option<u64>,
     current: bool,
-) -> Result<Option<Activity>, Error> {
+) -> Result<Option<(Activity, Option<String>)>, Error> {
     let row = THREADS.get(ctx, &conversation)?.ok_or_else(|| {
         corrupt(
             "activity",
@@ -465,18 +480,21 @@ fn projected(
             }
         }
     }
-    if let Some((_, answer, _)) = posting.filter(|(at, _, _)| *at == place) {
+    let mut answering = None;
+    if let Some((_, answer, call)) = posting.filter(|(at, _, _)| *at == place) {
         text = answer;
         state = ActivityState::Answering;
+        answering = Some(call);
     }
-    Ok(Some(Activity {
+    let activity = Activity {
         conversation,
         agent: row.agent,
         place,
         state,
         text,
         tools,
-    }))
+    };
+    Ok(Some((activity, answering)))
 }
 
 fn running_tools(

@@ -24,7 +24,7 @@ serde.workspace = true
 huddle = { path = "../huddle" }
 # a huddle's place: its start post, and the direct room a call to one person is held in
 chat = { path = "../chat" }
-# the speech program a huddle lends its room to, by its id
+# the speech program a huddle lends its room to, by its id, and the words its voices carry
 speech = { path = "../../halo-extension-speech/chain" }
 # `Reads`: which tables a query reads, asked of each block's change
 program = { path = "../../sdk/program" }
@@ -40,6 +40,8 @@ view = { path = "../../sdk/view", features = ["rig"] }
 # `examples/frames.rs`: the frames the view draws as the JSON the app's
 # `--render-tree` reads
 serde_json.workspace = true
+# a voice's transcript fragments as its words track carries them
+borsh.workspace = true
 
 [package.metadata.ducktape]
 ships = true

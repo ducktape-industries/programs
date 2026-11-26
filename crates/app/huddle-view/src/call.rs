@@ -3,9 +3,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use huddle::{KNOCK_SECONDS, Listed, Op, Place, Standing};
 use identity::{Identity, Kind as Account, Profile};
+use speech::words::Fragment;
+use view::live::{Received, subscribe};
 use view::methods::{
-    ClipboardWrite, LinkPane, LiveAnnounce, Submitted, VoiceLend, VoiceLendRoom, VoiceLent,
-    Watching,
+    ClipboardWrite, LinkPane, LiveAnnounce, LiveStart, LiveSubscribe, LiveTrack, Submitted,
+    VoiceLend, VoiceLendRoom, VoiceLent, Watching,
 };
 use view::prelude::*;
 
@@ -103,6 +105,15 @@ pub(crate) struct Call {
     last_spoke: Option<u64>,
     pub(crate) place: Option<Place>,
     pub(crate) voices: BTreeMap<u64, u64>,
+    /// The transcript of each other person's voice, read off their words track.
+    pub(crate) words: BTreeMap<u64, Words>,
+}
+
+/// One voice's transcript as its words track carries it: the latest group, which starts whole.
+pub(crate) struct Words {
+    pub(crate) fragments: Vec<Fragment>,
+    group: Option<u64>,
+    _heard: Task<()>,
 }
 
 /// One other person in the call.
@@ -171,6 +182,7 @@ impl Call {
             last_spoke: None,
             place: None,
             voices: BTreeMap::new(),
+            words: BTreeMap::new(),
         }
     }
 
@@ -484,6 +496,14 @@ impl Huddle {
         if self.lend.is_some() {
             return;
         }
+        match self.agent_hosted {
+            Some(true) => {}
+            Some(false) => {
+                self.say(words::AGENT_NEEDS_UPDATE.into());
+                return cx.notify();
+            }
+            None => return,
+        }
         let Some(call) = &self.call else {
             return;
         };
@@ -536,6 +556,7 @@ impl Huddle {
             track: huddle::voice_track(me),
             to: speech::PROGRAM.to_owned(),
             hears: vec![huddle::MICROPHONES.to_owned()],
+            tracks: vec![huddle::words_track(me)],
         };
         let lent = id.clone();
         let task = cx
@@ -1056,7 +1077,7 @@ impl Huddle {
         );
         match refused(started) {
             None if current => {
-                self.enter_call(id.clone(), cx);
+                self.enter_call(id.clone(), request.place.clone(), cx);
                 if let Some(place) = request.place.clone() {
                     self.post_start(&id, place, cx);
                 }
@@ -1094,7 +1115,7 @@ impl Huddle {
         self.door = None;
         self.call_note = None;
         self.muted = false;
-        self.enter_call(id, cx);
+        self.enter_call(id, None, cx);
         self.join_row(cx);
         match self.screen {
             Screen::Room => {}
@@ -1143,11 +1164,36 @@ impl Huddle {
 
     /// Into call `id`: its tracks followed, its door read; the pieces
     /// publish from the next frame.
-    pub(crate) fn enter_call(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(crate) fn enter_call(
+        &mut self,
+        id: String,
+        started_at: Option<Place>,
+        cx: &mut Context<Self>,
+    ) {
+        if started_at.is_none() {
+            self.read_place(id.clone(), cx);
+        }
+        let watch = cx.follow::<LiveTracks>(id.clone(), |view, item, cx| match item {
+            Ok(Watching::Waiting) => view.join_row(cx),
+            Ok(Watching::Announce(announce)) => view.announced(announce, cx),
+            Err(refusal) => view.call_over(&refusal, cx),
+        });
+        let mut call = Call::new(id, watch);
+        call.place = started_at;
+        self.call = Some(call);
+        self.sharing = false;
+        self.sharing_trouble = None;
+        self.copied = None;
+        self.read_knocks(cx);
+        let title = words::in_the_room(1);
+        cx.host().notify::<HostTitle>(title);
+        cx.notify();
+    }
+
+    fn read_place(&mut self, id: String, cx: &mut Context<Self>) {
         let held = cx.host().query(huddle::ask::HeldAt { call: id.clone() });
-        let entered = id.clone();
         cx.land(held, move |view, held, cx| {
-            let Some(call) = view.call.as_mut().filter(|call| call.id == entered) else {
+            let Some(call) = view.call.as_mut().filter(|call| call.id == id) else {
                 return;
             };
             if let Ok(place) = held {
@@ -1156,18 +1202,50 @@ impl Huddle {
             }
         })
         .detach();
-        let watch = cx.follow::<LiveTracks>(id.clone(), |view, item, cx| match item {
-            Ok(Watching::Waiting) => view.join_row(cx),
-            Ok(Watching::Announce(announce)) => view.announced(announce, cx),
-            Err(refusal) => view.call_over(&refusal, cx),
-        });
-        self.call = Some(Call::new(id, watch));
-        self.sharing = false;
-        self.sharing_trouble = None;
-        self.copied = None;
-        self.read_knocks(cx);
-        let title = words::in_the_room(1);
-        cx.host().notify::<HostTitle>(title);
+    }
+
+    fn heard_words(
+        &mut self,
+        id: &str,
+        who: u64,
+        item: Result<Received<Fragment>, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        let call = self.call.as_mut().filter(|call| call.id == id);
+        let Some(words) = call.and_then(|call| call.words.get_mut(&who)) else {
+            return;
+        };
+        match item {
+            Ok(Received::Opened { .. }) => {
+                words.fragments.clear();
+                words.group = None;
+            }
+            Ok(Received::Object { group, value, .. }) => {
+                let starts_whole = words.group.is_none_or(|held| group > held);
+                if starts_whole {
+                    words.fragments.clear();
+                    words.group = Some(group);
+                }
+                let current = words.group == Some(group);
+                if current {
+                    words.fragments.push(value);
+                }
+            }
+            Ok(Received::Waiting | Received::GroupEnd { .. }) => return,
+            Err(refusal) => return cx.log_refused("a voice's transcript", &refusal),
+        }
+        let speakers: BTreeSet<u64> = words
+            .fragments
+            .iter()
+            .flat_map(|fragment| fragment.who.iter().copied())
+            .collect();
+        let unnamed: Vec<u64> = speakers
+            .into_iter()
+            .filter(|account| !self.names.contains_key(account))
+            .collect();
+        if !unnamed.is_empty() {
+            self.ask_names(unnamed, cx);
+        }
         cx.notify();
     }
 
@@ -1245,6 +1323,31 @@ impl Huddle {
                 true => call.voices.insert(who, self.ticks),
                 false => call.voices.remove(&who),
             };
+        } else if announce.name == huddle::words_track(who) {
+            match announce.up {
+                true => {
+                    let id = call.id.clone();
+                    let request = LiveSubscribe {
+                        track: LiveTrack {
+                            room: id.clone(),
+                            name: announce.name.clone(),
+                        },
+                        from: LiveStart::Latest,
+                    };
+                    let heard = subscribe(cx, request, move |view: &mut Huddle, item, cx| {
+                        view.heard_words(&id, who, item, cx)
+                    });
+                    let words = Words {
+                        fragments: Vec::new(),
+                        group: None,
+                        _heard: heard,
+                    };
+                    call.words.insert(who, words);
+                }
+                false => {
+                    call.words.remove(&who);
+                }
+            }
         }
         cx.notify();
     }

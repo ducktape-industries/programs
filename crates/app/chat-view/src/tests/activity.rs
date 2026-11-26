@@ -85,6 +85,7 @@ fn activity_in_shell(phone: bool, distinct_agents: bool) {
                 .map(|activity| harness::PostedWork {
                     activity,
                     message: None,
+                    posting: None,
                 })
                 .collect(),
         }))
@@ -222,6 +223,7 @@ fn activity_failure_stays_out_of_the_conversation_in_both_shells() {
                 next: None,
                 items: vec![harness::PostedWork {
                     message: None,
+                    posting: None,
                     activity: harness::Activity {
                         conversation: 41,
                         agent: 8,
@@ -321,6 +323,7 @@ fn post_continuation_updates_cached_message_and_clears_in_both_shells() {
                 3 => vec![],
                 phase => vec![harness::PostedWork {
                     message: Some(if phase == 4 { "m1" } else { "m2" }.into()),
+                    posting: None,
                     activity: harness::Activity {
                         conversation: 41,
                         agent: 8,
@@ -434,6 +437,7 @@ fn a_block_that_moves_no_work_draws_nothing() {
         }
         let preparing = harness::PostedWork {
             message: None,
+            posting: None,
             activity: harness::Activity {
                 conversation: 41,
                 agent: 8,
@@ -485,6 +489,7 @@ fn quiet_agents_share_one_row_that_names_them_in_both_shells() {
                 .into_iter()
                 .map(|conversation| harness::PostedWork {
                     message: None,
+                    posting: None,
                     activity: harness::Activity {
                         conversation,
                         agent: conversation + 100,

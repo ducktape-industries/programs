@@ -6,6 +6,7 @@ mod program;
 mod rules;
 #[cfg(test)]
 mod tests;
+pub mod words;
 
 pub use program::Speech;
 
@@ -29,6 +30,7 @@ pub const RING_BLOCKS: u64 = 45;
 pub const CREATE_SESSION_PATH: &str = "/v1/live/sessions";
 
 pub const CLIENT_EVENTS: &[&str] = &[
+    "session.instructions.append",
     "session.commentary.append",
     "session.thinking.append",
     "session.input_audio.mute",
@@ -44,6 +46,7 @@ pub const SERVER_EVENTS: &[&str] = &[
     "session.delegation.created",
     "session.input_transcript.delta",
     "session.output_transcript.delta",
+    "session.instructions.appended",
     "session.commentary.appended",
     "session.thinking.appended",
     "session.input_audio.muted",

@@ -36,4 +36,5 @@ place at a time: StartIn there is refused while it is, and takes the place
 once it is over. Join takes, besides those asked and public joiners,
 anyone the call's place lets post. InPlace, InChannels and HeldAt read
 what is live where; LinkPreviews labels `call/<id>` links for chat. Each
-seat also publishes `voice/{account}`, the voice its holder called in.
+seat also publishes `voice/{account}`, the voice its holder called in, and
+`words/{account}`, that voice's transcript, which everyone seated reads.

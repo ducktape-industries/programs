@@ -17,8 +17,14 @@ impl std::ops::Deref for Work {
 impl PartialEq for Work {
     fn eq(&self, other: &Self) -> bool {
         same_page(&self.0, &other.0, |one, two| {
-            let harness::PostedWork { activity, message } = one;
-            *message == two.message && same_activity(activity, &two.activity)
+            let harness::PostedWork {
+                activity,
+                message,
+                posting,
+            } = one;
+            *message == two.message
+                && *posting == two.posting
+                && same_activity(activity, &two.activity)
         })
     }
 }

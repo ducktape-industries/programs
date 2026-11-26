@@ -253,6 +253,11 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     let id = format!("harness-{thread}-toolu_p");
     through(chain, &request, &events, 6);
     assert_eq!(drafts(chain), [writing("Hel")], "the post's text alone");
+    assert_eq!(
+        posting(chain),
+        [Some("toolu_p".to_owned())],
+        "the forming post names its call before the call exists"
+    );
     from(chain, &request, &events, 6);
     end(chain, &request, events.len() as u64);
     assert!(
@@ -264,6 +269,7 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
         [writing("Hello **world** [^recorded]")],
         "the draft stays while its post is on its way"
     );
+    assert_eq!(posting(chain), [Some("toolu_p".to_owned())]);
     ran(chain, "toolu_p");
     let [posted] = posts_by(chain, world.agent).try_into().unwrap();
     assert_eq!(posted.message_id, id);
@@ -277,6 +283,10 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     );
     assert!(message(chain, &format!("{id}-moved")).is_none());
     assert!(drafts(chain).is_empty(), "the post took the draft's place");
+    assert!(
+        posting(chain).iter().all(Option::is_none),
+        "a post that landed is no longer forming"
+    );
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(!failed, "{text}");
     let (_, head) = open_request(chain);
@@ -763,6 +773,23 @@ fn draft(doing: &str, text: &str) -> (String, String) {
 
 fn writing(text: &str) -> (String, String) {
     draft("writing an answer", text)
+}
+
+fn posting(chain: &MockChain) -> Vec<Option<String>> {
+    let Reply::PostedWork(page) = chain
+        .query(
+            PROGRAM,
+            &Query::PostedWork {
+                channel: "general".into(),
+                thread: None,
+                page: PageRequest::default(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    page.items.into_iter().map(|work| work.posting).collect()
 }
 
 // each draft in #general: the thread root it answers under, and its text

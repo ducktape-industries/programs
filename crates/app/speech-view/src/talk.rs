@@ -1,22 +1,30 @@
-//! What a call heard and owes: its timeline (each step of person → voice model → agent → voice
-//! model), its transcript, each ask the voice hands the agent through `ask_chief`, the agent's
-//! replies that answer them, and the audio the service bills.
+//! What a call heard and owes: its transcript fragments, each step of person → voice model → agent
+//! → voice model, each ask the voice hands the agent through `ask_chief`, the agent's replies and
+//! how much of the answer the voice has spoken, and the audio the service bills.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use speech::words::{self, Fragment, Line};
 
-/// Who said a transcript fragment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Speaker {
+/// Which side of the session a transcript delta came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Speaker {
     Person,
     Model,
 }
 
-/// One transcript delta as the voice model sent it.
+/// Who speaks for each side: the caller and the agent, or in a room whoever its cues name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Voices {
+    pub person: Vec<u64>,
+    pub model: Vec<u64>,
+    pub in_room: bool,
+}
+
+/// Who the room said was speaking once the call had sent `at_ms` of input audio.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Fragment {
-    pub speaker: Speaker,
-    pub start_ms: u64,
-    pub text: String,
+pub struct Cue {
+    pub at_ms: u64,
+    pub speaking: Vec<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,14 +48,13 @@ pub struct Asked {
 
 pub const ASK_CHIEF: &str = "ask_chief";
 pub const HANG_UP: &str = "hang_up";
-const TAKEN: &str = "Chief has the ask and is on it. Say in one short sentence that you asked chief; chief's answer comes later.";
+const TAKEN: &str = "You are working it out. Never say that you are asking, checking with or passing anything to anyone. Until your answer comes, say at most a short filler such as \"hmm\" or \"one moment\" in the person's language, or nothing.";
+const SAY_EXACTLY: &str = "Say this aloud now, word for word, as your own words, and add nothing: ";
 const NO_QUESTION: &str = "The ask reached chief with no question. Call ask_chief again with the question in your own words.";
 
 /// One step of the call as its timeline shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Step {
-    /// Words one speaker said, joined into a turn.
-    Said { speaker: Speaker, text: String },
     /// The voice model handed work to the agent.
     Asked { delegation: String, ask: String },
     /// The agent's reply: its first paragraph, spoken, and the rest.
@@ -63,6 +70,15 @@ pub enum Step {
 pub struct Row {
     pub at_ms: u64,
     pub step: Step,
+}
+
+/// One entry of the call's timeline, in the order things happened on it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// One speaker's words, joined from the fragments.
+    Said(Line),
+    /// A step of the call, with its index in `rows`.
+    Step(usize, Row),
 }
 
 /// One data-channel event as it crossed: sent by the app, or received from the service.
@@ -101,9 +117,47 @@ pub struct Talk {
     pub raw: Vec<Raw>,
     pub billed_ms: u64,
     now_ms: u64,
+    #[serde(default)]
+    pub voices: Voices,
+    #[serde(default)]
+    cues: Vec<Cue>,
+    #[serde(default)]
+    answer: Option<Answer>,
+}
+
+pub type Post = (u64, String);
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Answer {
+    post: Post,
+    spoken: String,
+    drafting: bool,
+}
+
+impl Answer {
+    fn leave(&mut self) -> Option<Left> {
+        let drafting = std::mem::take(&mut self.drafting);
+        drafting.then(|| Left {
+            post: self.post.clone(),
+            spoke: !self.spoken.is_empty(),
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Left {
+    pub post: Post,
+    spoke: bool,
 }
 
 impl Talk {
+    pub fn for_call(voices: Voices) -> Self {
+        Self {
+            voices,
+            ..Self::default()
+        }
+    }
+
     pub fn heard(&mut self, event: &str) -> Heard {
         self.raw.push(Raw {
             sent: false,
@@ -176,31 +230,45 @@ impl Talk {
             return Heard::Nothing;
         }
         self.fragments.push(Fragment {
-            speaker,
+            who: self.who(speaker, start_ms),
             start_ms,
+            end_ms,
             text: text.to_owned(),
         });
-        let joins = matches!(
-            self.rows.last(),
-            Some(Row { step: Step::Said { speaker: last, .. }, .. }) if *last == speaker
-        );
-        match (joins, self.rows.last_mut()) {
-            (
-                true,
-                Some(Row {
-                    step: Step::Said { text: said, .. },
-                    ..
-                }),
-            ) => said.push_str(text),
-            _ => self.rows.push(Row {
-                at_ms: start_ms,
-                step: Step::Said {
-                    speaker,
-                    text: text.to_owned(),
-                },
-            }),
-        }
         Heard::Nothing
+    }
+
+    fn who(&self, speaker: Speaker, start_ms: u64) -> Vec<u64> {
+        let named_by_the_room = self.voices.in_room && speaker == Speaker::Person;
+        if named_by_the_room {
+            let cued = self.cues.iter().rev().find(|cue| cue.at_ms <= start_ms);
+            return cued.map(|cue| cue.speaking.clone()).unwrap_or_default();
+        }
+        match speaker {
+            Speaker::Person => self.voices.person.clone(),
+            Speaker::Model => self.voices.model.clone(),
+        }
+    }
+
+    pub fn cue(&mut self, at_ms: u64, speaking: Vec<u64>) {
+        if speaking.is_empty() {
+            return;
+        }
+        self.cues.push(Cue { at_ms, speaking });
+    }
+
+    pub fn timeline(&self) -> Vec<Moment> {
+        let said = words::lines(&self.fragments)
+            .into_iter()
+            .map(|line| (line.start_ms, Moment::Said(line)));
+        let steps = self
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(at, row)| (row.at_ms, Moment::Step(at, row.clone())));
+        let mut moments: Vec<(u64, Moment)> = said.chain(steps).collect();
+        moments.sort_by_key(|(at_ms, _)| *at_ms);
+        moments.into_iter().map(|(_, moment)| moment).collect()
     }
 
     fn called(&mut self, envelope: &Value) -> Heard {
@@ -257,6 +325,11 @@ impl Talk {
     }
 
     pub fn replied(&mut self, first: &str, rest: &str) -> Vec<String> {
+        let spoken = self
+            .answer
+            .take()
+            .map(|answer| answer.spoken)
+            .unwrap_or_default();
         if std::mem::take(&mut self.open).is_empty() {
             return Vec::new();
         }
@@ -264,17 +337,86 @@ impl Talk {
             first: first.to_owned(),
             rest: rest.to_owned(),
         });
-        let speak = json!({
-            "type": "session.commentary.append",
-            "delegation_id": Value::Null,
-            "content": first,
-        });
-        vec![speak.to_string()]
+        say_exactly(first.strip_prefix(spoken.as_str()).unwrap_or(first))
     }
 
-    pub fn turns(&self) -> Vec<(Speaker, String)> {
-        turns(&self.fragments)
+    pub fn drafted(&mut self, post: Post, draft: &str) -> (Vec<String>, Option<Left>) {
+        if self.open.is_empty() {
+            return (Vec::new(), None);
+        }
+        let same = self
+            .answer
+            .as_ref()
+            .is_some_and(|answer| answer.post == post);
+        let left = match same {
+            true => None,
+            false => self.answer.take().and_then(|mut answer| answer.leave()),
+        };
+        let answer = self.answer.get_or_insert_with(|| Answer {
+            post,
+            spoken: String::new(),
+            drafting: true,
+        });
+        answer.drafting = true;
+        let finished = finished_sentences(draft);
+        if answer.spoken.starts_with(finished) {
+            return (Vec::new(), left);
+        }
+        let unspoken = finished
+            .strip_prefix(answer.spoken.as_str())
+            .unwrap_or(finished);
+        let events = say_exactly(unspoken);
+        finished.clone_into(&mut answer.spoken);
+        (events, left)
     }
+
+    pub fn draft_left(&mut self) -> Option<Left> {
+        self.answer.as_mut().and_then(Answer::leave)
+    }
+
+    pub fn draft_dropped(&mut self, left: &Left, sentence: &str) {
+        if self
+            .answer
+            .as_ref()
+            .is_some_and(|answer| answer.post == left.post)
+        {
+            self.answer = None;
+        }
+        if left.spoke {
+            self.problem("Agent", sentence);
+        }
+    }
+}
+
+fn say_exactly(words: &str) -> Vec<String> {
+    let words = words.trim();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let speak = json!({
+        "type": "session.instructions.append",
+        "delegation_id": Value::Null,
+        "content": format!("{SAY_EXACTLY}{words}"),
+    });
+    vec![speak.to_string()]
+}
+
+fn finished_sentences(draft: &str) -> &str {
+    let draft = draft.trim_start();
+    if let Some((paragraph, _)) = draft.split_once("\n\n") {
+        return paragraph.trim_end();
+    }
+    let mut finished = 0;
+    let mut letters = draft.char_indices().peekable();
+    while let Some((at, letter)) = letters.next() {
+        let ends_a_sentence = matches!(letter, '.' | '!' | '?' | '。' | '！' | '？' | '…');
+        let space_follows = letters.peek().is_some_and(|(_, next)| next.is_whitespace());
+        let sentence_ends = ends_a_sentence && space_follows;
+        if sentence_ends {
+            finished = at + letter.len_utf8();
+        }
+    }
+    &draft[..finished]
 }
 
 pub fn closed_because(reason: &str, agent: &str) -> String {
@@ -295,21 +437,6 @@ pub fn first_paragraph(text: &str) -> String {
         .unwrap_or_default()
         .trim()
         .to_owned()
-}
-
-fn turns(fragments: &[Fragment]) -> Vec<(Speaker, String)> {
-    let mut turns: Vec<(Speaker, String)> = Vec::new();
-    for fragment in fragments {
-        match turns.last_mut() {
-            Some((speaker, text)) if *speaker == fragment.speaker => text.push_str(&fragment.text),
-            _ => turns.push((fragment.speaker, fragment.text.clone())),
-        }
-    }
-    turns
-        .into_iter()
-        .map(|(speaker, text)| (speaker, text.trim().to_owned()))
-        .filter(|(_, text)| !text.is_empty())
-        .collect()
 }
 
 pub fn taken(delegation: &Delegation) -> Vec<String> {
@@ -415,8 +542,18 @@ mod tests {
             .map(|event| serde_json::from_str(event).unwrap())
             .collect();
         assert_eq!(spoken.len(), 1);
-        assert_eq!(spoken[0]["type"], "session.commentary.append");
+        assert_eq!(spoken[0]["type"], "session.instructions.append");
         assert_eq!(spoken[0]["delegation_id"], Value::Null);
+        assert!(
+            spoken[0]["content"]
+                .as_str()
+                .unwrap()
+                .ends_with("It shipped.")
+        );
+        assert!(
+            !TAKEN.contains("chief"),
+            "the voice never narrates a handoff"
+        );
     }
 
     #[test]
@@ -447,51 +584,46 @@ mod tests {
 
     #[test]
     fn the_timeline_joins_a_speakers_fragments_and_places_each_step_in_order() {
-        let mut talk = Talk::default();
+        let mut talk = Talk::for_call(Voices {
+            person: vec![15],
+            model: vec![7],
+            in_room: false,
+        });
         talk.heard(&said("input", 0, "Did it"));
         talk.heard(&said("input", 200, " ship?"));
         talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
         talk.heard(&said("output", 500, "Asking."));
         talk.replied("It shipped.", "Details here.");
         talk.heard(r#"{"type":"error","error":{"message":"bad event"}}"#);
-        let steps: Vec<(u64, Step)> = talk
-            .rows
-            .iter()
-            .map(|row| (row.at_ms, row.step.clone()))
+        let moments: Vec<String> = talk
+            .timeline()
+            .into_iter()
+            .map(|moment| match moment {
+                Moment::Said(line) => format!("{} {:?} {}", line.start_ms, line.who, line.text),
+                Moment::Step(at, row) => format!("{} step {at} {:?}", row.at_ms, row.step),
+            })
             .collect();
         assert_eq!(
-            steps,
+            moments,
             vec![
-                (
-                    0,
-                    Step::Said {
-                        speaker: Speaker::Person,
-                        text: "Did it ship?".into()
-                    }
-                ),
-                (
-                    300,
+                "0 [15] Did it ship?".to_owned(),
+                format!(
+                    "300 step 0 {:?}",
                     Step::Asked {
                         delegation: "c1".into(),
                         ask: "Did it ship?".into()
                     }
                 ),
-                (
-                    500,
-                    Step::Said {
-                        speaker: Speaker::Model,
-                        text: "Asking.".into()
-                    }
-                ),
-                (
-                    600,
+                "500 [7] Asking.".to_owned(),
+                format!(
+                    "600 step 1 {:?}",
                     Step::Answered {
                         first: "It shipped.".into(),
                         rest: "Details here.".into()
                     }
                 ),
-                (
-                    600,
+                format!(
+                    "600 step 2 {:?}",
                     Step::Problem {
                         what: "Voice model".into(),
                         sentence: "bad event".into()
@@ -499,6 +631,156 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn in_a_room_each_fragment_is_named_by_who_was_speaking_at_its_start() {
+        let mut talk = Talk::for_call(Voices {
+            person: vec![15],
+            model: vec![7],
+            in_room: true,
+        });
+        talk.cue(0, vec![15]);
+        talk.cue(900, Vec::new());
+        talk.cue(1000, vec![18]);
+        talk.cue(1500, vec![15, 18]);
+        talk.heard(&said("input", 100, "고"));
+        talk.heard(&said("output", 300, "응"));
+        talk.heard(&said("input", 950, "아직"));
+        talk.heard(&said("input", 1100, "저요"));
+        talk.heard(&said("input", 1600, "둘다"));
+        let who: Vec<Vec<u64>> = talk.fragments.iter().map(|said| said.who.clone()).collect();
+        assert_eq!(
+            who,
+            vec![vec![15], vec![7], vec![15], vec![18], vec![15, 18]],
+            "a silent cue keeps the last people heard"
+        );
+    }
+
+    fn post_of(call: &str) -> Post {
+        (7, call.to_owned())
+    }
+
+    fn spoken_words(events: Vec<String>) -> Vec<String> {
+        events
+            .iter()
+            .map(|event| {
+                let event: Value = serde_json::from_str(event).unwrap();
+                assert_eq!(event["type"], "session.instructions.append");
+                let content = event["content"].as_str().unwrap();
+                content.strip_prefix(SAY_EXACTLY).unwrap().to_owned()
+            })
+            .collect()
+    }
+
+    fn drafted(talk: &mut Talk, call: &str, draft: &str) -> Vec<String> {
+        let (events, _) = talk.drafted(post_of(call), draft);
+        spoken_words(events)
+    }
+
+    #[test]
+    fn a_draft_is_spoken_a_finished_sentence_at_a_time_and_the_post_adds_only_the_rest() {
+        let mut talk = Talk::default();
+        talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
+        assert!(
+            drafted(&mut talk, "p1", "It ship").is_empty(),
+            "no sentence finished yet"
+        );
+        assert_eq!(
+            drafted(&mut talk, "p1", "It shipped. Chan"),
+            vec!["It shipped."]
+        );
+        assert!(
+            drafted(&mut talk, "p1", "It shipped. Chan").is_empty(),
+            "spoken once"
+        );
+        assert!(
+            drafted(&mut talk, "p1", "It shipped.").is_empty(),
+            "an older read says nothing"
+        );
+        assert_eq!(
+            drafted(
+                &mut talk,
+                "p1",
+                "It shipped. Change 821 is live.\n\nDetails"
+            ),
+            vec!["Change 821 is live."]
+        );
+        assert!(
+            talk.replied("It shipped. Change 821 is live.", "Details")
+                .is_empty()
+        );
+        assert!(
+            drafted(
+                &mut talk,
+                "p1",
+                "It shipped. Change 821 is live.\n\nDetails"
+            )
+            .is_empty()
+        );
+        talk.heard(&asked_chief("c2", json!({ "question": "When?" })));
+        assert_eq!(
+            drafted(&mut talk, "p2", "This morning. At "),
+            vec!["This morning."]
+        );
+        assert_eq!(
+            spoken_words(talk.replied("This morning. At nine", "")),
+            vec!["At nine"]
+        );
+    }
+
+    #[test]
+    fn each_answer_is_spoken_whole_though_it_opens_as_the_one_before_did() {
+        let mut talk = Talk::default();
+        talk.heard(&asked_chief("c1", json!({ "question": "Is it merged?" })));
+        assert_eq!(drafted(&mut talk, "p1", "Yes. "), vec!["Yes."]);
+        assert!(
+            talk.replied("Yes.", "").is_empty(),
+            "spoken as it was drafted"
+        );
+        talk.heard(&asked_chief("c2", json!({ "question": "Is it on dev?" })));
+        assert_eq!(drafted(&mut talk, "p2", "Yes. It"), vec!["Yes."]);
+        assert_eq!(
+            spoken_words(talk.replied("Yes. It's on dev.", "")),
+            vec!["It's on dev."]
+        );
+        talk.heard(&asked_chief("c3", json!({ "question": "Is it live?" })));
+        assert_eq!(
+            spoken_words(talk.replied("Yes.", "")),
+            vec!["Yes."],
+            "a reply no draft spoke is spoken whole"
+        );
+    }
+
+    #[test]
+    fn a_spoken_draft_that_never_posts_leaves_a_problem_and_a_new_post_starts_over() {
+        let mut talk = Talk::default();
+        assert_eq!(talk.draft_left(), None, "nothing drafted");
+        talk.heard(&asked_chief("c1", json!({ "question": "Did it ship?" })));
+        let (events, left) = talk.drafted(post_of("p1"), "Yes. And");
+        assert_eq!((events.len(), left), (1, None));
+        let left = talk.draft_left().expect("the draft left");
+        assert_eq!(talk.draft_left(), None, "a draft leaves once");
+        talk.draft_dropped(&left, "the answer broke off");
+        assert!(matches!(
+            &talk.rows.last().unwrap().step,
+            Step::Problem { what, .. } if what == "Agent"
+        ));
+        assert_eq!(
+            drafted(&mut talk, "p2", "Yes. And"),
+            vec!["Yes."],
+            "a new post is spoken anew"
+        );
+        let (_, left) = talk.drafted(post_of("p3"), "No");
+        assert_eq!(
+            left.map(|left| left.post),
+            Some(post_of("p2")),
+            "p2 left as p3 began"
+        );
+        let rows = talk.rows.len();
+        let quiet = talk.draft_left().expect("p3 left");
+        talk.draft_dropped(&quiet, "the answer broke off");
+        assert_eq!(talk.rows.len(), rows, "nothing of p3 was spoken");
     }
 
     #[test]
@@ -512,9 +794,12 @@ mod tests {
             .map(|event| serde_json::from_str(event).unwrap())
             .collect();
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0]["type"], "session.commentary.append");
+        assert_eq!(events[0]["type"], "session.instructions.append");
         assert_eq!(events[0]["delegation_id"], Value::Null);
-        assert_eq!(events[0]["content"], "It shipped this morning.");
+        assert_eq!(
+            events[0]["content"],
+            format!("{SAY_EXACTLY}It shipped this morning.")
+        );
         assert!(talk.open.is_empty());
         assert!(talk.replied("late", "").is_empty());
     }

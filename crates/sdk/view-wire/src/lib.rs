@@ -74,8 +74,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `voice.farewell`. Level 41: `VoiceItem::Reconnecting`. Level 42: `voice.output`.
 // Level 43: `voice.lend`, `voice.join` and `VoiceItem::Room`. Level 44: `Node::Field`'s
 // `language`, `Node::RichText`'s `marks`, `language` and `code_line`, and `code.open` and
-// `code.close`.
-pub const WIRE_LEVEL: u32 = 44;
+// `code.close`. Level 45: `VoiceItem::Room`'s `at_ms` and `VoiceLend`'s `tracks`.
+pub const WIRE_LEVEL: u32 = 45;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {

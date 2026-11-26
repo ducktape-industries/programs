@@ -84,9 +84,13 @@ pub fn voice_track(account: u64) -> String {
     format!("voice/{account}")
 }
 
+pub fn words_track(account: u64) -> String {
+    format!("words/{account}")
+}
+
 /// The row each person asked into a call has in its room: they publish
 /// their own camera, microphone, shared screen and its sound, and the voice
-/// they called in, under their number
+/// they called in and its transcript, under their number
 /// (`{account}`), so no one speaks as another, and hear every track.
 pub fn seat() -> Grant {
     Grant {
@@ -96,6 +100,7 @@ pub fn seat() -> Grant {
             "screen/{account}".into(),
             "sound/{account}".into(),
             "voice/{account}".into(),
+            "words/{account}".into(),
         ],
         subscribe: vec!["*".into()],
     }

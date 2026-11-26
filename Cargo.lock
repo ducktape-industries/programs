@@ -3665,6 +3665,7 @@ dependencies = [
 name = "huddle-view"
 version = "0.1.0"
 dependencies = [
+ "borsh",
  "chat",
  "ducklink",
  "huddle",
@@ -6721,6 +6722,7 @@ dependencies = [
  "program",
  "scheduler",
  "scheduler-contract",
+ "serde",
  "serde_json",
  "store",
  "valset",
@@ -6731,9 +6733,11 @@ dependencies = [
 name = "speech-view"
 version = "0.1.0"
 dependencies = [
+ "borsh",
  "chat",
  "ducklink",
  "harness",
+ "huddle",
  "identity",
  "serde",
  "serde_json",

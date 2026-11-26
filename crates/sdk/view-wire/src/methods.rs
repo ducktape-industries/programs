@@ -1464,8 +1464,12 @@ pub enum VoiceItem {
     Closed { reason: String },
     /// The network dropped and the call is finding a path again; `Connected` follows once it has.
     Reconnecting,
-    /// A joined room's people by account and those of them speaking now, told on each change.
-    Room { here: Vec<u64>, speaking: Vec<u64> },
+    /// A joined room's people by account, those of them speaking now, and how many ms of input audio the call had sent then.
+    Room {
+        here: Vec<u64>,
+        speaking: Vec<u64>,
+        at_ms: u64,
+    },
 }
 
 /// `voice.answer`'s ask: the peer's answer to call `call`'s offer.
@@ -1539,7 +1543,8 @@ pub struct VoiceOutput {
 
 /// `voice.lend`'s ask: this view's room `room` lent to one voice call of a view of program `to`,
 /// whose audio the host publishes as this view's track `track` in it. The call hears the room's
-/// tracks whose names start with one of `hears` (`mic/`), mixed, and never `track` itself.
+/// tracks whose names start with one of `hears` (`mic/`), mixed, and never `track` itself; the
+/// joining view publishes `tracks` of the room itself, as this view's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct VoiceLend {
@@ -1547,6 +1552,7 @@ pub struct VoiceLend {
     pub track: String,
     pub to: String,
     pub hears: Vec<String>,
+    pub tracks: Vec<String>,
 }
 
 /// What a lent room tells the view that lent it, in order.

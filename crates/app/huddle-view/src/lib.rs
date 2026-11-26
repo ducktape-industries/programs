@@ -39,6 +39,7 @@ view::export_notifier!(HuddleNotices);
 /// The wire level whose hosts draw a screen piece: below it Share screen is not offered.
 #[cfg(not(feature = "notifier"))]
 pub const SCREEN_WIRE_LEVEL: u32 = 16;
+pub const AGENT_WIRE_LEVEL: u32 = 45;
 
 /// How long "Record and play back" records, in seconds.
 pub const RECORD_SECONDS: u8 = 5;
@@ -177,6 +178,8 @@ pub struct Huddle {
     #[serde(skip)]
     pub(crate) screen_hosted: bool,
     #[serde(skip)]
+    pub(crate) agent_hosted: Option<bool>,
+    #[serde(skip)]
     pub(crate) sharing: bool,
     #[serde(skip)]
     pub(crate) sharing_trouble: Option<String>,
@@ -299,10 +302,9 @@ impl View for Huddle {
         self.watch_calls(cx);
         let hosted = cx.host().hosted();
         cx.land(async move { Ok(hosted.await) }, |view, hosted, cx| {
-            view.screen_hosted = hosted
-                .ok()
-                .flatten()
-                .is_some_and(|hosted| hosted.level >= SCREEN_WIRE_LEVEL);
+            let level = hosted.ok().flatten().map_or(0, |hosted| hosted.level);
+            view.screen_hosted = level >= SCREEN_WIRE_LEVEL;
+            view.agent_hosted = Some(level >= AGENT_WIRE_LEVEL);
             cx.notify();
         })
         .detach();

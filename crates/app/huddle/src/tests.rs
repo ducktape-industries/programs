@@ -198,6 +198,8 @@ fn start_seats_the_caller_and_each_invitee_and_opens_the_room_to_no_one_else() {
     let row = seat();
     assert!(row.publishes("mic/2", BO) && row.publishes("cam/2", BO));
     assert!(row.publishes("screen/2", BO));
+    assert!(row.publishes("voice/2", BO) && row.publishes("words/2", BO));
+    assert!(!row.publishes("words/1", BO));
     assert!(!row.publishes("mic/1", BO));
     assert!(!row.publishes("screen/1", BO));
     assert!(row.subscribes("cam/1", BO));
