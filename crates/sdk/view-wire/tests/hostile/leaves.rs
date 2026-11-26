@@ -88,6 +88,7 @@ pub(super) fn gen_field(rng: &mut Rng) -> Node {
         marks: Default::default(),
         edge_claims: Default::default(),
         conceal: Default::default(),
+        language: rng.next_bool().then(|| gen_string(rng)),
         options: Box::new(InputOptions {
             label: gen_string(rng),
             description: Some(gen_string(rng)),

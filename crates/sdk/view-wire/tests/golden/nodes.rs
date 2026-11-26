@@ -233,6 +233,9 @@ fn first_nodes() -> Vec<Node> {
             on_click: Some(1),
             on_hover: Some(2),
             tooltip: None,
+            marks: Default::default(),
+            language: None,
+            code_line: None,
         },
         Node::Anchored {
             anchor: Anchor::TopLeft,
@@ -500,6 +503,7 @@ fn first_nodes() -> Vec<Node> {
             on_key: None,
             on_submit: Some(21),
             style: style(),
+            language: None,
         },
         Node::Space,
         Node::Overlay {
@@ -562,6 +566,12 @@ fn full_nodes() -> Vec<Node> {
             on_click: Some(1),
             on_hover: Some(2),
             tooltip: Some(40),
+            marks: Box::new([view_wire::TextMark {
+                range: TextRange { start: 5, end: 9 },
+                mark: view_wire::Mark::Code,
+            }]),
+            language: Some("rust".into()),
+            code_line: Some(view_wire::CodeLine { source: 7, line: 3 }),
         },
         Node::RichText {
             id: None,
@@ -596,6 +606,9 @@ fn full_nodes() -> Vec<Node> {
             on_click: None,
             on_hover: None,
             tooltip: None,
+            marks: Default::default(),
+            language: None,
+            code_line: None,
         },
         Node::Anchored {
             anchor: Anchor::TopLeft,
@@ -829,6 +842,7 @@ fn full_nodes() -> Vec<Node> {
                     mark: view_wire::Mark::Comment { chosen: false },
                 },
             ]),
+            language: Some("rust".into()),
             edge_claims: Box::new([
                 view_wire::EdgeClaim {
                     claim: KeyClaim {

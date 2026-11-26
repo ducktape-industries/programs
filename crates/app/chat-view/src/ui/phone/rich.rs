@@ -2,7 +2,7 @@
 //! a line of runs per paragraph or quote, list lines with their marker,
 //! code blocks that scroll sideways, dividers. Bold is medium, a link
 //! underlined in the line's own tone, a mention medium on the accent's
-//! soft ground, inline code in the data face on the raised ground. Reads
+//! soft ground, inline code a Code mark the host draws. Reads
 //! the message and the roster; a press on a link or a mention opens it
 //! (the shared runs machinery, `ui::message::rich`).
 use view::Rems;
@@ -351,16 +351,8 @@ fn run(span: &ChatSpan, theme: &Theme) -> Run {
             Some(account),
         ),
         SpanStyle::Code => Run {
-            text: format!(" {} ", span.text),
-            mono: true,
-            ..Run::of(
-                span,
-                HighlightStyle {
-                    background_color: Some(theme.code),
-                    ..Default::default()
-                },
-                None,
-            )
+            code: true,
+            ..Run::of(span, HighlightStyle::default(), None)
         },
     }
 }

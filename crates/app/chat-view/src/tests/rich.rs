@@ -60,27 +60,23 @@ fn rich_message_keeps_styles_and_dispatches_each_link_by_value() {
         runs,
         clickable_ranges,
         font_family_overrides,
+        marks,
         ..
     }) = cx.find(key)
     else {
         panic!("message paragraph is one rich text node");
     };
-    assert_eq!(text, "bold italic first @reviewer  code ");
+    assert_eq!(text, "bold italic first @reviewer code");
     let wire::RichTextRuns::Highlights(highlights) = runs else {
         panic!("chat authors highlight ranges");
     };
     assert_eq!(highlights.len(), 5);
     assert!(highlights[0].1.font_weight.is_some());
     assert!(highlights[1].1.font_style.is_some());
-    // a code span: the fenced block's ground, in the mono face
-    assert!(highlights[4].1.background_color.is_some());
-    assert_eq!(
-        *font_family_overrides,
-        vec![(
-            highlights[4].0.clone(),
-            view::design::fonts::FAMILY_MONO.into()
-        )]
-    );
+    assert!(highlights[4].1.background_color.is_none());
+    assert!(font_family_overrides.is_empty());
+    assert_eq!(marks.len(), 1);
+    assert!(matches!(marks[0].mark, wire::Mark::Code));
     assert_eq!(clickable_ranges.len(), 2);
     assert!(cx.has_text("rust"));
     assert!(cx.has_text("fn main() {}"));

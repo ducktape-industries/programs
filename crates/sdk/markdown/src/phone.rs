@@ -1,16 +1,17 @@
 //! A markdown document on the phone (Expo `src/forge/Document.tsx`): [`Block`]s as the kit's text
-//! at the phone's scale, code on `surface_raised` in the [`highlight`]er's colours, scrolling
-//! sideways, links pressed through the caller's [`OnLink`].
+//! at the phone's scale, code on `surface_raised` naming its language for the host to colour,
+//! scrolling sideways, links pressed through the caller's [`OnLink`].
 use std::ops::Range;
 
-use view::design::{Ladder, TextType, Type};
+use view::design::{Ladder, TextType};
 use view::prelude::*;
 use view::{
     Div, FontStyle, FontWeight, HighlightStyle, InteractiveText, Stateful, StrikethroughStyle,
     StyledText, UnderlineStyle,
 };
 
-use crate::highlight::{self, Token};
+use view::wire::{Mark, TextMark};
+
 use crate::{Block, OnLink, Text, id};
 
 // A list item's marker column and how far its marker sits down to meet
@@ -258,18 +259,10 @@ fn table(
         .into_any_element()
 }
 
-// A fenced block (`CodeBox`): code on `surface_raised`, 12 in, in the
-// colours of `lang` (a file name or a fence's language), scrolling sideways.
+// A fenced block (`CodeBox`): code on `surface_raised`, 12 in, in monospace
+// naming `lang` (a file name or a fence's language), scrolling sideways.
 pub fn code_box(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
-    let lines: Vec<&str> = text.trim_end_matches('\n').split('\n').collect();
-    let tokens = highlight::tokens(lang, &lines);
-    let rows = lines
-        .iter()
-        .zip(&tokens)
-        .enumerate()
-        .map(|(at, (line, tokens))| {
-            code_line(id(format!("{key}-{at}")), line, tokens, ladder.code, theme)
-        });
+    let source = StyledText::new(text.trim_end_matches('\n').to_owned()).language(lang);
     div()
         .id(id(format!("{key}-code")))
         .flex()
@@ -278,51 +271,24 @@ pub fn code_box(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Them
         .p(design::space::LG)
         .bg(theme.surface_raised)
         .overflow_x_scroll()
-        .children(rows)
+        .child(
+            div()
+                .font_family(design::fonts::FAMILY_MONO)
+                .text_type(ladder.code)
+                .text_color(theme.foreground)
+                .whitespace_nowrap()
+                .child(source),
+        )
         .into_any_element()
 }
 
-// One source line in its tokens' colours (`Code`): keywords agent,
-// strings success, numbers warning, comments muted italic, types and
-// keys medium; on one line, at `role`.
-pub fn code_line(
-    element_id: ElementId,
-    line: &str,
-    tokens: &[(Range<usize>, Token)],
-    role: Type,
-    theme: &Theme,
-) -> Stateful<Div> {
-    let styled = StyledText::new(line.to_owned()).with_highlights(
-        tokens
-            .iter()
-            .map(|(range, token)| (range.clone(), token_style(*token, theme))),
-    );
-    div()
-        .id(element_id)
-        .font_family(design::fonts::FAMILY_MONO)
-        .text_type(role)
-        .text_color(theme.foreground)
-        .whitespace_nowrap()
-        .child(styled)
-}
-
-// The tokens' shared colours ([`highlight::style`]), types and keys at
-// the Expo app's medium where the desktop sets them semibold (`Document.tsx` `Code`).
-fn token_style(token: Token, theme: &Theme) -> HighlightStyle {
-    let style = highlight::style(token, theme);
-    HighlightStyle {
-        font_weight: style.font_weight.map(|_| FontWeight::MEDIUM),
-        ..style
-    }
-}
-
 // A run of prose (`Runs`): bold medium, italic, struck through, inline
-// code mono on `surface_raised`, quiet muted, a link underlined and
+// code a Code mark the host draws, quiet muted, a link underlined and
 // pressed through `on_link`.
 fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyElement {
     let mut links = Vec::new();
     let mut targets = Vec::new();
-    let mut mono = Vec::new();
+    let mut code = Vec::new();
     let highlights: Vec<(Range<usize>, HighlightStyle)> = text
         .runs
         .iter()
@@ -335,7 +301,6 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
                     color: None,
                 }),
                 color: marks.quiet.then_some(theme.muted),
-                background_color: marks.code.then_some(theme.surface_raised),
                 underline: marks.link.as_ref().map(|_| UnderlineStyle {
                     thickness: px(1.),
                     color: None,
@@ -344,7 +309,10 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
                 ..Default::default()
             };
             if marks.code {
-                mono.push((range.clone(), design::fonts::FAMILY_MONO.into()));
+                code.push(TextMark {
+                    range: range.clone().into(),
+                    mark: Mark::Code,
+                });
             }
             if let Some(target) = &marks.link {
                 links.push(range.clone());
@@ -355,7 +323,7 @@ fn runs(element_id: &str, text: &Text, on_link: &OnLink, theme: &Theme) -> AnyEl
         .collect();
     let styled = StyledText::new(text.text.clone())
         .with_highlights(highlights)
-        .with_font_family_overrides(mono);
+        .with_marks(code);
     let on_link = on_link.clone();
     InteractiveText::new(id(element_id.to_owned()), styled)
         .on_click(links, move |index, window, cx| {

@@ -18,10 +18,9 @@ use view::{
 
 use crate::Forge;
 use crate::blob::Lines;
-use crate::editor::{Definition, Destination, Found, Pointed, found, words};
+use crate::editor::{Definition, Destination, Found, Pointed, found};
 use crate::resolve::Opened;
 use crate::ui::components::{button, heading, id, path_text, quiet, ref_label, short_hex};
-use markdown::highlight::{self, Token};
 use symbols::Item;
 
 const TAB_H: Pixels = px(34.);
@@ -357,16 +356,8 @@ fn merged(base: HighlightStyle, over: HighlightStyle) -> HighlightStyle {
     }
 }
 
-fn layered(
-    tokens: &[(Range<usize>, Token)],
-    marks: &[(Range<usize>, HighlightStyle)],
-    theme: &Theme,
-) -> Vec<(Range<usize>, HighlightStyle)> {
-    let spans: Vec<(Range<usize>, HighlightStyle)> = tokens
-        .iter()
-        .map(|(range, token)| (range.clone(), highlight::style(*token, theme)))
-        .chain(marks.iter().cloned())
-        .collect();
+fn layered(marks: &[(Range<usize>, HighlightStyle)]) -> Vec<(Range<usize>, HighlightStyle)> {
+    let spans: Vec<(Range<usize>, HighlightStyle)> = marks.to_vec();
     let cuts: BTreeSet<usize> = spans
         .iter()
         .flat_map(|(range, _)| [range.start, range.end])
@@ -393,7 +384,7 @@ fn layered(
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "the open file's lines, items and name ride beside the theme into the list's painter"
+    reason = "the open file's lines, items, names and name ride beside the theme into the list's painter"
 )]
 pub(crate) fn code(
     forge: &Forge,
@@ -401,13 +392,20 @@ pub(crate) fn code(
     oid: &str,
     lines: Rc<Lines>,
     items: Rc<Vec<Item>>,
+    named: Rc<Vec<Vec<Range<usize>>>>,
     cx: &mut Context<Forge>,
     theme: &Theme,
 ) -> AnyElement {
     let count = lines.rows.len();
     let digit = design::type_scale::SECONDARY as f32 * MONO_DIGIT_EM;
     let gutter = design::rem(f64::from(count.to_string().len() as f32 * digit)) + space::BLOCK;
-    let rust = markdown::highlight::language_of(&path_text(path)) == Some("rust");
+    let name = path_text(path);
+    let source = forge.code_sources.source(
+        &format!("{oid}:{name}"),
+        &name,
+        || lines.rows.join("\n"),
+        cx,
+    );
     let wanted = forge
         .editor
         .find
@@ -434,19 +432,7 @@ pub(crate) fn code(
         Some(&forge.editor.scroll),
         move |index| {
             let row = &lines.rows[index];
-            let tokens = &lines.tokens[index];
-            let keyword = |word: &Range<usize>| {
-                tokens.iter().any(|(range, token)| {
-                    *token == Token::Keyword && range.start <= word.start && word.end <= range.end
-                })
-            };
-            let names: Vec<Range<usize>> = match rust {
-                true => words(row, tokens)
-                    .into_iter()
-                    .filter(|word| !keyword(word))
-                    .collect(),
-                false => Vec::new(),
-            };
+            let names: Vec<Range<usize>> = named.get(index).cloned().unwrap_or_default();
             let mut marks: Vec<(Range<usize>, HighlightStyle)> = matches
                 .iter()
                 .enumerate()
@@ -478,8 +464,11 @@ pub(crate) fn code(
                     },
                 ));
             }
-            let styled =
-                StyledText::new(row.clone()).with_highlights(layered(tokens, &marks, &theme));
+            let styled = StyledText::new(row.clone()).with_highlights(layered(&marks));
+            let styled = match source {
+                Some(source) => styled.code_line(source, index as u32),
+                None => styled,
+            };
             let click = {
                 let this = this.clone();
                 let names = names.clone();
@@ -881,7 +870,7 @@ pub(crate) fn outline(
         .into_any_element()
 }
 
-pub(crate) fn edit_area(field: &TextField, theme: &Theme) -> AnyElement {
+pub(crate) fn edit_area(field: &TextField, name: &str, theme: &Theme) -> AnyElement {
     div()
         .id(id("forge-edit"))
         .flex_1()
@@ -890,6 +879,7 @@ pub(crate) fn edit_area(field: &TextField, theme: &Theme) -> AnyElement {
         .p(space::SM)
         .child(
             view::Textarea::new(id("forge-edit-text"), field, "The file's text")
+                .language(name)
                 .size_full()
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::SECONDARY)

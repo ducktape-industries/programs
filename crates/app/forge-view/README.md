@@ -46,6 +46,14 @@ comment anchors remain separate from the document body.
   `resolve.rs` finds them by the `symbols` crate's token scan, no compiler: the
   file's own items, then the files its `use` paths and module tree name, read
   at the browsed commit. Find in file (Cmd+F), Cmd+W, Ctrl+Tab, Cmd+[ and ].
+  A Cmd-held name is a word of the row outside strings, comments and keywords
+  (`symbols::names`, kept beside the file's items); one that names no item goes
+  nowhere.
+- The lines it shows (`sources.rs`): an open file and each diff are handed to
+  the host once with `code.open` (the `code` capability), and each row is a
+  rich text naming that source and its line (`code_line`), which the host
+  colours. A source is let go with `code.close` at the first render after one
+  that no longer drew it.
 - An edit (`commit.rs`): Edit turns the file into a text field; Commit builds
   the blob, the trees above it and a commit in the view (`gitcore`), puts the
   pack and pushes it as the reader: onto a new branch from the commit the

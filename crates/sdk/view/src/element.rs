@@ -554,6 +554,7 @@ pub struct Input {
     on_key: Option<EventListener<gpui::KeyDownEvent>>,
     on_submit: Option<EventListener<()>>,
     quiet: bool,
+    language: Option<String>,
 }
 
 impl Input {
@@ -589,6 +590,7 @@ impl Input {
             on_key: None,
             on_submit: None,
             quiet: false,
+            language: None,
         }
     }
 
@@ -607,6 +609,11 @@ impl Input {
 
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();
+        self
+    }
+
+    pub fn language(mut self, language: impl Into<String>) -> Self {
+        self.language = Some(language.into());
         self
     }
 
@@ -779,6 +786,7 @@ impl Element for Input {
             on_key,
             on_submit,
             style: lowering.style(&this.style),
+            language: this.language,
         }
     }
 }
@@ -811,6 +819,10 @@ impl Textarea {
 
     pub fn placeholder(self, placeholder: impl Into<String>) -> Self {
         Self(self.0.placeholder(placeholder))
+    }
+
+    pub fn language(self, language: impl Into<String>) -> Self {
+        Self(self.0.language(language))
     }
 
     pub fn read_only(self, read_only: bool) -> Self {

@@ -1,8 +1,7 @@
-//! Markdown as a document every view draws the same way: [`Block`]s of rich [`Text`],
-//! a small [`highlight`]er, and both designs' drawing ([`desktop`], [`phone`]), a pressed link
-//! handed to the caller's [`OnLink`]. [`parse`] (feature `parse`) reads markdown text into blocks.
+//! Markdown as a document every view draws the same way: [`Block`]s of rich [`Text`] and both
+//! designs' drawing ([`desktop`], [`phone`]), a pressed link handed to the caller's [`OnLink`].
+//! [`parse`] (feature `parse`) reads markdown text into blocks.
 pub mod desktop;
-pub mod highlight;
 pub mod links;
 #[cfg(feature = "parse")]
 mod parse;

@@ -13,7 +13,6 @@
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::ops::Range;
 use std::rc::Rc;
 
 use view::Rems;
@@ -26,12 +25,11 @@ use super::review;
 use crate::Forge;
 use crate::id;
 use crate::select::{Published, path_of};
+use crate::sources::SourceText;
 use crate::state::Anchor;
 use crate::words::path_text;
 use crate::words::{self, file_status, why_no_lines};
 use forge::{FileDiff, LineKind};
-use markdown::highlight::{self, Token};
-use markdown::phone as document;
 
 const GUTTER: Rems = design::rem(40.);
 const MARKER: Rems = design::rem(16.);
@@ -53,7 +51,7 @@ pub(super) struct Line {
     pub(super) anchor: Option<Anchor>,
     pub(super) marker: Option<char>,
     pub(super) text: String,
-    pub(super) tokens: Vec<(Range<usize>, Token)>,
+    pub(super) code: Option<(Rc<SourceText>, u32)>,
     pub(super) ground: Ground,
 }
 
@@ -139,9 +137,18 @@ fn file_rows(file: &FileDiff, notes: &Notes, rows: &mut Vec<Item>) {
                 .to_owned()
         })
         .collect();
-    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let mut tokens = highlight::tokens(&path_text(&path), &refs).into_iter();
+    let source = Rc::new(SourceText {
+        key: format!(
+            "diff:{}:{}:{}",
+            path_text(&path),
+            file.old_oid.as_deref().unwrap_or_default(),
+            file.new_oid.as_deref().unwrap_or_default(),
+        ),
+        language: path_text(&path),
+        text: texts.join("\n"),
+    });
     let mut texts = texts.into_iter();
+    let mut at: u32 = 0;
     for hunk in &file.hunks {
         rows.push(Item::Hunk(words::hunk(hunk)));
         for line in &hunk.lines {
@@ -156,13 +163,14 @@ fn file_rows(file: &FileDiff, notes: &Notes, rows: &mut Vec<Item>) {
                 anchor: notes.commentable.then(|| anchor.clone()),
                 marker: Some(marker(line.kind)),
                 text: texts.next().unwrap_or_default(),
-                tokens: tokens.next().unwrap_or_default(),
+                code: Some((source.clone(), at)),
                 ground: match line.kind {
                     LineKind::Added => Ground::Added,
                     LineKind::Deleted => Ground::Deleted,
                     LineKind::Context => Ground::Plain,
                 },
             }));
+            at += 1;
             notes.under(&anchor, rows);
         }
     }
@@ -178,7 +186,7 @@ fn marker(kind: LineKind) -> char {
 
 pub(super) fn file_lines(
     texts: &[String],
-    tokens: &[Vec<(Range<usize>, Token)>],
+    source: Rc<SourceText>,
     marked: Option<(usize, usize)>,
 ) -> Vec<Item> {
     texts
@@ -192,7 +200,7 @@ pub(super) fn file_lines(
                 anchor: None,
                 marker: None,
                 text: text.clone(),
-                tokens: tokens.get(at).cloned().unwrap_or_default(),
+                code: Some((source.clone(), at as u32)),
                 ground: match marked_here {
                     true => Ground::Marked,
                     false => Ground::Plain,
@@ -420,7 +428,7 @@ fn draw(
             deletions,
         } => file_head(index, path, status, (*additions, *deletions), look).into_any_element(),
         Item::Hunk(text) => hunk_row(index, text, look).into_any_element(),
-        Item::Line(line) => line_row(index, line, look, cx).into_any_element(),
+        Item::Line(line) => line_row(index, line, look, forge, cx).into_any_element(),
         Item::Comment(comment) => comment_card(index, comment, look).into_any_element(),
         Item::Draft {
             anchor,
@@ -431,7 +439,13 @@ fn draw(
     }
 }
 
-fn line_row(index: usize, line: &Line, look: &Look, cx: &mut Context<Forge>) -> Stateful<Div> {
+fn line_row(
+    index: usize,
+    line: &Line,
+    look: &Look,
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+) -> Stateful<Div> {
     let theme = &look.theme;
     let ground = match line.ground {
         Ground::Plain => theme.background,
@@ -439,14 +453,25 @@ fn line_row(index: usize, line: &Line, look: &Look, cx: &mut Context<Forge>) -> 
         Ground::Deleted => theme.danger_soft,
         Ground::Marked => theme.accent_soft,
     };
-    let code = document::code_line(
-        id(format!("{}-code-{index}", look.key)),
-        &line.text,
-        &line.tokens,
-        look.ladder.code,
-        theme,
-    )
-    .when(look.wrapped, |code| code.whitespace_normal());
+    let handle = line.code.as_ref().and_then(|(source, at)| {
+        forge
+            .code_sources
+            .source(&source.key, &source.language, || source.text.clone(), cx)
+            .map(|handle| (handle, *at))
+    });
+    let text = view::StyledText::new(line.text.clone());
+    let text = match handle {
+        Some((handle, at)) => text.code_line(handle, at),
+        None => text,
+    };
+    let code = div()
+        .id(id(format!("{}-code-{index}", look.key)))
+        .font_family(design::fonts::FAMILY_MONO)
+        .text_type(look.ladder.code)
+        .text_color(theme.foreground)
+        .whitespace_nowrap()
+        .child(text)
+        .when(look.wrapped, |code| code.whitespace_normal());
     div()
         .id(id(format!("{}-line-{index}", look.key)))
         .w_full()

@@ -11,8 +11,9 @@
 // - `sync`: which reads the screen needs; `queries`: how one read is asked.
 // - `navigate`, `actions`, `review`, `tree`: what an event changes.
 // - `words`: every sentence both designs say; `markdown`: where a document's links go; `blob`:
-//   the open file's lines, tokens and blocks, read once for either design (the SDK's `markdown`
-//   crate parses, highlights and draws them); `list`: a list as one Tab stop.
+//   the open file's lines, text and blocks, read once for either design (the SDK's `markdown`
+//   crate parses and draws them); `sources`: the texts the host colours a line per row;
+//   `list`: a list as one Tab stop.
 // - `ui`: the desktop's screens; `ui::phone`: the phone's (the Expo app's).
 //
 // What becomes a notice is forge's NOTIFIER's (`notifier.rs`): the host runs it once per
@@ -42,6 +43,8 @@ mod queries;
 mod resolve;
 #[cfg(not(feature = "notifier"))]
 mod select;
+#[cfg(not(feature = "notifier"))]
+mod sources;
 #[cfg(not(feature = "notifier"))]
 mod state;
 #[cfg(not(feature = "notifier"))]
@@ -87,6 +90,7 @@ impl View for Forge {
         // each card's picture (`blob.get`)
         Capability::Blob,
         Capability::Chain,
+        Capability::Code,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
@@ -156,6 +160,7 @@ impl Render for Forge {
         self.settle_title(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);
+        self.code_sources.sweep(cx);
         if self.touch != window.touch() {
             self.touch = window.touch();
             self.sync(cx);

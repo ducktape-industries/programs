@@ -165,6 +165,12 @@ Ours, defined in this crate:
   (`src/window.rs`): the entity graph and the tick loop run inside the
   view, so the host never sees a closure. Its `EventEmitter` and
   `Subscription` are gpui's.
+- Code (wire level 44): `Input::language`, `Textarea::language` and
+  `StyledText::language` name the language their whole text is in,
+  `StyledText::with_marks` carries marks (a `Code` mark draws as inline code),
+  and `StyledText::code_line(source, line)` names a row as one line of a
+  source the view handed the host with `code.open` (the `code` capability).
+  The host colours them; a host below 44 draws them plain.
 - `div`, `uniform_list`, `list`, `Input`, `Textarea`, `img`/`Img`, `svg`/`Svg`,
   `canvas`/`Canvas`, `InteractiveText`/`StyledText`, `sensor`,
   `resize_handle`, `modal_overlay`, `web`, `artifact`, `camera`, `microphone`,

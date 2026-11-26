@@ -19,6 +19,8 @@ clipboard.image None SaveFile -> ()
 clipboard.read None () -> Clipboard
 clipboard.write None String -> ()
 clock.ticks None i64 -> ()
+code.close None u32 -> ()
+code.open None CodeSource -> u32
 file.pick None Pick -> Vec<Picked>
 file.preview None PreviewFiles -> bool
 file.read None ReadFile -> Vec<u8>
@@ -123,7 +125,7 @@ BlockRef = Enum { tag_width: 1, variants: [(0, "Height", "BlockRef__Height"), (1
 BlockRef__Height = Struct { fields: UnnamedFields(["u64"]) }
 BlockRef__Id = Struct { fields: UnnamedFields(["[u8; 32]"]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Screen", "Capability__Screen"), (23, "Browse", "Capability__Browse"), (24, "Recipient", "Capability__Recipient"), (25, "Session", "Capability__Session"), (26, "Lane", "Capability__Lane"), (27, "Code", "Capability__Code")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Browse = Struct { fields: Empty }
@@ -131,6 +133,7 @@ Capability__Camera = Struct { fields: Empty }
 Capability__Chain = Struct { fields: Empty }
 Capability__Clipboard = Struct { fields: Empty }
 Capability__Clock = Struct { fields: Empty }
+Capability__Code = Struct { fields: Empty }
 Capability__File = Struct { fields: Empty }
 Capability__Host = Struct { fields: Empty }
 Capability__Invite = Struct { fields: Empty }
@@ -158,6 +161,7 @@ CatalogPage = Struct { fields: NamedFields([("offered", "Vec<Offered>"), ("next"
 CatalogPut = Struct { fields: NamedFields([("codes", "Vec<CatalogCode>")]) }
 Change = Struct { fields: NamedFields([("height", "u64"), ("keys", "Vec<Vec<u8>>")]) }
 Clipboard = Struct { fields: NamedFields([("text", "String")]) }
+CodeSource = Struct { fields: NamedFields([("text", "String"), ("language", "String")]) }
 CreateInvite = Struct { fields: NamedFields([("ttl_days", "u64")]) }
 Delivery = Enum { tag_width: 1, variants: [(0, "Banner", "Delivery__Banner"), (1, "Logged", "Delivery__Logged"), (2, "Blocked", "Delivery__Blocked")] }
 Delivery__Banner = Struct { fields: Empty }
@@ -629,6 +633,9 @@ Click enum
     position: TypeName("Point")
     tap_count: U64
     long_press: Bool
+CodeLine struct
+  source: U32
+  line: U32
 ContainerNode struct
   id: Option(TypeName("WireRepr"))
   style: U32
@@ -1177,6 +1184,9 @@ Node enum
     on_click: Option(U32)
     on_hover: Option(U32)
     tooltip: Option(U32)
+    marks: Seq(TypeName("TextMark"))
+    language: Option(Str)
+    code_line: Option(TypeName("CodeLine"))
   1 Anchored struct
     anchor: TypeName("Anchor")
     fit: TypeName("AnchoredFitMode")
@@ -1271,6 +1281,7 @@ Node enum
     marks: Seq(TypeName("TextMark"))
     edge_claims: Seq(TypeName("EdgeClaim"))
     conceal: Seq(TypeName("TextConceal"))
+    language: Option(Str)
   12 Space: Unit
   13 Overlay struct
     id: TypeName("WireRepr")

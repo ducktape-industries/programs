@@ -1585,6 +1585,13 @@ pub enum Pressed {
     /// Nothing opened: the view previews the link, by the press's place in the window if a pointer made it.
     Preview { at: Option<(f32, f32)> },
 }
+/// What `code.open` hands the host: a whole text of code and its language (a fence's name or a file name).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct CodeSource {
+    pub text: String,
+    pub language: String,
+}
 /// What `link.read` asks: the bytes of a link's content (a `duck://` file or blob, or an `http(s)`
 /// page the host fetches itself) from `offset`, at most `limit`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -1725,6 +1732,10 @@ methods! {
     /// `host.unfloat`: the pane back onto the desk it left (the main
     /// window's when that one is gone). Nothing while not floating.
     HostUnfloat, "host.unfloat", (), ();
+    /// `code.open`: a text the host keeps parsed for this view, under the handle it answers.
+    CodeOpen, "code.open", CodeSource, u32;
+    /// `code.close`: the host lets a `code.open` handle go.
+    CodeClose, "code.close", u32, ();
     /// `host.placement`: a subscription, an item per change of where this
     /// view's pane is ([`Placement`]); the first item is the state at
     /// subscribe. `host.float` itself, the host's own controls (keeping a
@@ -2095,10 +2106,11 @@ pub enum Capability {
     Session,
     /// Calls to a node over a lane under the view's own program (`lane.call`).
     Lane,
+    Code,
 }
 
 impl Capability {
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -2126,6 +2138,7 @@ impl Capability {
         Self::Recipient,
         Self::Session,
         Self::Lane,
+        Self::Code,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -2158,6 +2171,7 @@ impl Capability {
             Self::Recipient => "recipient",
             Self::Session => "session",
             Self::Lane => "lane",
+            Self::Code => "code",
         }
     }
 

@@ -556,7 +556,11 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
             let styled = match kind {
                 Kind::Title => area.font_weight(FontWeight::BOLD),
                 Kind::Heading(_) => area.font_weight(FontWeight::SEMIBOLD),
-                Kind::Code { .. } | Kind::Raw => area
+                Kind::Code { lang } => area
+                    .font_family(design::fonts::FAMILY_MONO)
+                    .text_size(design::text::MONO)
+                    .language(lang.clone()),
+                Kind::Raw => area
                     .font_family(design::fonts::FAMILY_MONO)
                     .text_size(design::text::MONO),
                 Kind::Todo { done: true, .. } => area.text_color(theme.muted).line_through(),

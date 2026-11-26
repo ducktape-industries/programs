@@ -1105,6 +1105,19 @@
     "request": null
   },
   {
+    "kind": "code.open",
+    "reply": 7,
+    "request": {
+      "language": "main.rs",
+      "text": "fn main() {}\n"
+    }
+  },
+  {
+    "kind": "code.close",
+    "reply": null,
+    "request": 7
+  },
+  {
     "kind": "host.placement",
     "reply": {
       "floating": false,
@@ -4180,7 +4193,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4231,7 +4245,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4282,7 +4297,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4333,7 +4349,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4384,7 +4401,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4435,7 +4453,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4486,7 +4505,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4537,7 +4557,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4588,7 +4609,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4639,7 +4661,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4690,7 +4713,8 @@
             "Browse",
             "Recipient",
             "Session",
-            "Lane"
+            "Lane",
+            "Code"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",

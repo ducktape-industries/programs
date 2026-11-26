@@ -516,7 +516,7 @@ pub(crate) struct Run {
     pub text: String,
     pub style: HighlightStyle,
     pub target: Option<String>,
-    pub mono: bool,
+    pub code: bool,
 }
 
 impl Run {
@@ -525,7 +525,7 @@ impl Run {
             text: span.text.clone(),
             style,
             target: target.filter(|target| !target.is_empty()).cloned(),
-            mono: false,
+            code: false,
         }
     }
 }
@@ -625,13 +625,13 @@ fn word(
 ) -> InteractiveText {
     let range = 0..text.len();
     let highlights = found.marks(&text, vec![(range.clone(), drawn.style)]);
-    let mono = match drawn.mono {
-        true => vec![(range.clone(), design::fonts::FAMILY_MONO.into())],
+    let code = match drawn.code {
+        true => vec![code_mark(range.clone())],
         false => Vec::new(),
     };
     let styled = StyledText::new(text)
         .with_highlights(highlights)
-        .with_font_family_overrides(mono);
+        .with_marks(code);
     let word = InteractiveText::new(id, styled);
     let Some(target) = drawn.target.clone() else {
         return word;
@@ -666,7 +666,7 @@ pub(crate) fn marked_line(
     let mut highlights = Vec::new();
     let mut clickable = Vec::new();
     let mut targets = Vec::new();
-    let mut mono = Vec::new();
+    let mut code = Vec::new();
     for span in &styled {
         let start = text.len();
         let drawn = run(span);
@@ -676,15 +676,15 @@ pub(crate) fn marked_line(
             clickable.push(range.clone());
             targets.push(target);
         }
-        if drawn.mono {
-            mono.push((range.clone(), design::fonts::FAMILY_MONO.into()));
+        if drawn.code {
+            code.push(code_mark(range.clone()));
         }
         highlights.push((range, drawn.style));
     }
     let highlights = found.marks(&text, highlights);
     let styled = StyledText::new(text)
         .with_highlights(highlights)
-        .with_font_family_overrides(mono);
+        .with_marks(code);
     let open = cx.processor(move |chat, index: usize, _window, cx| {
         if let Some(target) = targets.get(index) {
             cx.notify();
@@ -694,6 +694,14 @@ pub(crate) fn marked_line(
     InteractiveText::new(id, styled)
         .w_full()
         .on_click(clickable, open)
+}
+
+#[cfg(not(feature = "notifier"))]
+fn code_mark(range: std::ops::Range<usize>) -> view::wire::TextMark {
+    view::wire::TextMark {
+        range: range.into(),
+        mark: view::wire::Mark::Code,
+    }
 }
 
 pub(crate) fn citation_spans(citation: &chat::Citation, index: usize) -> Vec<Span> {

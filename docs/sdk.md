@@ -12,11 +12,9 @@ than writing it twice.
   caller's `OnLink`. forge-view's READMEs, markdown files and change bodies draw this way, and so do files-view's
   `.md` files. `markdown::links::target(dir, dest)` says where a pressed link goes: the web, or a
   path of the document's own tree resolved against its folder.
-- **Highlighting.** `markdown::highlight::tokens(name, lines)` colours source by a file name or a
-  fence's language (Rust, JS/TS, shell, TOML/YAML, JSON, markdown source), `style(token, theme)`
-  is a token's colour, `language_of(name)` a file's language. Lines draw with
-  `desktop::source_line` or `phone::code_line`; a whole fenced block with `desktop::code` or
-  `phone::code_box`, a panel that scrolls sideways.
+- **Code.** A fenced block draws with `desktop::code` or `phone::code_box`, a panel that scrolls
+  sideways around one rich text naming the fence's language; the host colours it (wire level 44)
+  and a host below 44 draws it plain monospace. Inline code is a `Code` mark the host draws.
 - **Tables and headings.** `Block::Table(rows)` (the header row first) and `Block::Heading(level,
   text)` draw through `desktop::block` / `phone::block`, one block at a time, for a view that keeps
   blocks of its own. chat-view reads its tables (`| … |` lines under a `|---|` row) and `#`

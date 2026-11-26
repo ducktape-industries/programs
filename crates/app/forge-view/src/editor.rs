@@ -9,7 +9,6 @@ use view::prelude::*;
 
 use crate::Forge;
 use crate::blob::Lines;
-use markdown::highlight::Token;
 use symbols::{Item, Kind, Lookup};
 
 /// A file open in a tab; a tab never pinned is the preview the next file replaces.
@@ -123,34 +122,6 @@ pub(crate) struct Editor {
     pub(crate) follow_when_found: bool,
     #[serde(skip)]
     pub(crate) scroll: UniformListScrollHandle,
-}
-
-pub(crate) fn words(row: &str, tokens: &[(Range<usize>, Token)]) -> Vec<Range<usize>> {
-    let quoted = |at: usize| {
-        tokens.iter().any(|(range, token)| {
-            matches!(token, Token::Comment | Token::String) && range.contains(&at)
-        })
-    };
-    let mut words = Vec::new();
-    let mut start = None;
-    for (at, c) in row.char_indices().chain([(row.len(), ' ')]) {
-        let word_char = c == '_' || c.is_alphanumeric();
-        match (start, word_char) {
-            (None, true) => start = Some(at),
-            (Some(from), false) => {
-                start = None;
-                let word = &row[from..at];
-                let named = word.chars().any(char::is_alphanumeric)
-                    && !word.starts_with(|c: char| c.is_ascii_digit());
-                let is_name = named && !quoted(from);
-                if is_name {
-                    words.push(from..at);
-                }
-            }
-            _ => {}
-        }
-    }
-    words
 }
 
 pub(crate) fn definitions(
@@ -568,24 +539,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn words_are_identifiers_outside_strings_and_comments() {
+    fn a_rust_files_names_are_its_identifiers_outside_strings_comments_and_keywords() {
         let row = "let s = \"in string\"; call(2x, _y, _) // note";
-        let tokens = markdown::highlight::tokens("a.rs", &[row]).remove(0);
-        let named: Vec<&str> = words(row, &tokens)
-            .into_iter()
-            .map(|range| &row[range])
+        let cache = crate::blob::BlobCache::default();
+        let symbols = cache.symbols("0", "a.rs", row.as_bytes());
+        let named: Vec<&str> = symbols.names[0]
+            .iter()
+            .map(|range| &row[range.clone()])
             .collect();
-        assert_eq!(named, ["let", "s", "call", "_y"]);
+        assert_eq!(named, ["s", "call", "_y"]);
+        assert!(cache.symbols("1", "a.md", row.as_bytes()).names.is_empty());
     }
 
     #[test]
     fn a_name_finds_its_definitions_with_signature_and_doc() {
         let text = "/// The config.\n#[derive(Debug)]\npub struct Config {\n}\nimpl Config {\n    /// Makes one.\n    pub fn new() -> Config {\n        Config {}\n    }\n}\n";
         let rows: Vec<String> = text.split('\n').map(str::to_owned).collect();
-        let lines = Lines {
-            tokens: vec![Vec::new(); rows.len()],
-            rows,
-        };
+        let lines = Lines { rows };
         let items = symbols::items(text);
         let config = definitions(b"a.rs", "0", &lines, &items, "Config", true);
         assert_eq!(config.len(), 1);

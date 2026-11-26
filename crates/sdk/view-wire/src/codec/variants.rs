@@ -73,7 +73,7 @@ by_variant! {
     fields: [
         RichText {
             id, style, text, runs, font_family_overrides, clickable_ranges, on_click, on_hover,
-            tooltip,
+            tooltip, marks, language, code_line,
         },
         Anchored { anchor, fit, position, position_mode, offset, children },
         UniformList {
@@ -98,7 +98,7 @@ by_variant! {
         Field {
             id, multiline, value, cursor, generation, revision, tokens, claims, options,
             placeholder, secure, on_change, on_key, on_submit, style, marks, edge_claims,
-            conceal,
+            conceal, language,
         },
         Overlay { id, label, style, on_dismiss, children },
         Sheet { id, label, style, detents, on_dismiss, child },

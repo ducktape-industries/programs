@@ -133,6 +133,12 @@ pub enum Node {
         /// The route the host asks for the tooltip over a character
         /// ([`crate::Event::TooltipRequest`] with its index).
         tooltip: Option<u32>,
+        #[serde(default)]
+        marks: Box<[TextMark]>,
+        #[serde(default)]
+        language: Option<String>,
+        #[serde(default)]
+        code_line: Option<crate::CodeLine>,
     },
     /// A native GPUI anchored element. The host owns fitting and clipping.
     Anchored {
@@ -275,6 +281,8 @@ pub enum Node {
         edge_claims: Box<[EdgeClaim]>,
         #[serde(default)]
         conceal: Box<[TextConceal]>,
+        #[serde(default)]
+        language: Option<String>,
     },
     /// Nothing: what an empty view renders as, and what stands in for a
     /// subtree the host cut.

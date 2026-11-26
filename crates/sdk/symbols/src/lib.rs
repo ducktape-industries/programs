@@ -1,6 +1,8 @@
 //! Rust items of a text, found by a token scanner rather than a parser: each `fn`, `struct`, `enum`,
-//! `union`, `trait`, `type`, `const`, `static`, `mod`, `macro_rules!` and `impl` at the top, in inline
-//! modules and in impl and trait blocks, from the line its attributes or doc comment open to its end.
+//! `union`, `trait`, `type`, `const`, `static`, `mod`, `macro_rules!` and `impl` with its lines, at the
+//! top, in inline modules and in impl and trait blocks; and the names on each line, keywords left out.
+use std::ops::Range;
+
 /// One item: its path of names, what declares it, and its lines, counted from 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
@@ -72,7 +74,15 @@ enum Lexeme {
 struct Token {
     lexeme: Lexeme,
     line: u64,
+    at: usize,
 }
+
+const KEYWORDS: &[&str] = &[
+    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
+    "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
+    "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type",
+    "unsafe", "use", "where", "while",
+];
 
 fn word_char(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
@@ -166,6 +176,7 @@ fn tokens(text: &str) -> Vec<Token> {
                     found.push(Token {
                         lexeme: Lexeme::Doc,
                         line,
+                        at,
                     });
                 }
                 while chars.get(at).is_some_and(|&c| c != '\n') {
@@ -179,6 +190,7 @@ fn tokens(text: &str) -> Vec<Token> {
                     found.push(Token {
                         lexeme: Lexeme::Doc,
                         line,
+                        at,
                     });
                 }
                 at = comment(&chars, at, &mut line);
@@ -213,11 +225,13 @@ fn tokens(text: &str) -> Vec<Token> {
                         found.push(Token {
                             lexeme: Lexeme::Word(chars[start..at].iter().collect()),
                             line,
+                            at: start,
                         });
                     }
                     _ => found.push(Token {
                         lexeme: Lexeme::Word(word),
                         line,
+                        at: start,
                     }),
                 }
             }
@@ -225,6 +239,7 @@ fn tokens(text: &str) -> Vec<Token> {
                 found.push(Token {
                     lexeme: Lexeme::Mark(c),
                     line,
+                    at,
                 });
                 at += 1;
             }
@@ -519,6 +534,32 @@ pub fn items(text: &str) -> Vec<Item> {
     scan.items
 }
 
+pub fn names(text: &str) -> Vec<Vec<Range<usize>>> {
+    let bytes: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+        .collect();
+    let mut lines = vec![Vec::new(); starts.len()];
+    for token in tokens(text) {
+        let Lexeme::Word(word) = token.lexeme else {
+            continue;
+        };
+        let named = word.chars().any(char::is_alphanumeric)
+            && !word.starts_with(|c: char| c.is_ascii_digit())
+            && !KEYWORDS.contains(&word.as_str());
+        let line = usize::try_from(token.line - 1).unwrap_or(usize::MAX);
+        let (Some(row), Some(&from), Some(&start)) =
+            (lines.get_mut(line), bytes.get(token.at), starts.get(line))
+        else {
+            continue;
+        };
+        if named && from >= start {
+            row.push(from - start..from - start + word.len());
+        }
+    }
+    lines
+}
+
 pub fn spelled(name: &str) -> String {
     let mut angle = 0usize;
     let mut kept = String::new();
@@ -747,6 +788,21 @@ fn native() {}
             panic!("impl G is named");
         };
         assert_eq!(grouped[0].last, 5);
+    }
+
+    #[test]
+    fn names_are_the_identifiers_outside_strings_comments_and_keywords() {
+        let text = "let s = \"in string\"; call(2x, _y, _) // note\nlet café = r#naïve; /* one\nmore */ done(b\"x\", 'c', 'a)";
+        let rows: Vec<&str> = text.split('\n').collect();
+        let named: Vec<Vec<&str>> = super::names(text)
+            .into_iter()
+            .zip(&rows)
+            .map(|(ranges, row)| ranges.into_iter().map(|range| &row[range]).collect())
+            .collect();
+        assert_eq!(
+            named,
+            [vec!["s", "call", "_y"], vec!["café", "naïve"], vec!["done"]]
+        );
     }
 
     #[test]

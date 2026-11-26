@@ -1,6 +1,6 @@
 //! The desktop's documents: [`Block`]s drawn as elements, styled runs over one `StyledText` per
-//! paragraph, links pressed through the caller's [`OnLink`], code as [`source_line`]s in the
-//! [`highlight`]er's colours on a bordered panel that scrolls sideways.
+//! paragraph, links pressed through the caller's [`OnLink`], code as one text naming its language
+//! on a bordered panel that scrolls sideways, which the host colours.
 use std::ops::Range;
 
 use view::prelude::*;
@@ -8,7 +8,8 @@ use view::{
     Div, FontStyle, FontWeight, HighlightStyle, Stateful, StrikethroughStyle, UnderlineStyle,
 };
 
-use crate::highlight;
+use view::wire::{Mark, TextMark};
+
 use crate::{Block, OnLink, Text, id};
 
 // A list item's marker column: room for a two-digit number and its dot.
@@ -18,7 +19,7 @@ const LIST_MARKER_W: Pixels = px(18.);
 fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> AnyElement {
     let mut links = Vec::new();
     let mut targets = Vec::new();
-    let mut mono = Vec::new();
+    let mut code = Vec::new();
     let highlights: Vec<(Range<usize>, HighlightStyle)> = text
         .runs
         .iter()
@@ -40,8 +41,10 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
                 style.color = Some(theme.muted);
             }
             if marks.code {
-                style.background_color = Some(theme.surface_raised);
-                mono.push((range.clone(), design::fonts::FAMILY_MONO.into()));
+                code.push(TextMark {
+                    range: range.clone().into(),
+                    mark: Mark::Code,
+                });
             }
             if let Some(target) = &marks.link {
                 style.color = Some(theme.link);
@@ -58,7 +61,7 @@ fn rich(element_id: String, text: &Text, theme: &Theme, on_link: &OnLink) -> Any
         .collect();
     let styled = StyledText::new(text.text.clone())
         .with_highlights(highlights)
-        .with_font_family_overrides(mono);
+        .with_marks(code);
     let on_link = on_link.clone();
     InteractiveText::new(id(element_id), styled)
         .on_click(links, move |index, window, cx| {
@@ -184,12 +187,11 @@ fn item(key: &str, marker: &str, body: &[Block], theme: &Theme, on_link: &OnLink
         .into_any_element()
 }
 
-// A fenced block: a bordered panel on `surface`, one line per line in the
-// colours of `lang` (a file name or a fence's language), scrolling sideways.
+// A fenced block: a bordered panel on `surface`, its text in monospace naming
+// `lang` (a file name or a fence's language), scrolling sideways.
 pub fn code(key: &str, lang: &str, text: &str, theme: &Theme) -> AnyElement {
-    let lines: Vec<&str> = text.split('\n').collect();
-    let tokens = highlight::tokens(lang, &lines);
-    let mut block = div()
+    let source = StyledText::new(text.trim_end_matches('\n').to_owned()).language(lang);
+    div()
         .id(id(format!("{key}-code")))
         .flex()
         .flex_col()
@@ -198,11 +200,16 @@ pub fn code(key: &str, lang: &str, text: &str, theme: &Theme) -> AnyElement {
         .border_1()
         .border_color(theme.border)
         .bg(theme.surface)
-        .overflow_x_scroll();
-    for (at, (line, tokens)) in lines.iter().zip(&tokens).enumerate() {
-        block = block.child(source_line(id(format!("{key}-{at}")), line, tokens, theme));
-    }
-    block.into_any_element()
+        .overflow_x_scroll()
+        .child(
+            div()
+                .font_family(design::fonts::FAMILY_MONO)
+                .text_size(design::text::SECONDARY)
+                .text_color(theme.foreground)
+                .whitespace_nowrap()
+                .child(source),
+        )
+        .into_any_element()
 }
 
 // A grid with a hairline around and between its cells, the header row first
@@ -239,30 +246,6 @@ fn table(key: &str, rows: &[Vec<Text>], theme: &Theme, on_link: &OnLink) -> AnyE
         .border_color(theme.border)
         .children(cells.collect::<Vec<_>>());
     div().flex().child(grid).into_any_element()
-}
-
-// One source line as mono rich text in its tokens' colours.
-pub fn source_line(
-    element_id: ElementId,
-    text: &str,
-    tokens: &[(Range<usize>, highlight::Token)],
-    theme: &Theme,
-) -> AnyElement {
-    let styled = StyledText::new(text.to_owned()).with_highlights(
-        tokens
-            .iter()
-            .map(|(range, token)| (range.clone(), highlight::style(*token, theme))),
-    );
-    div()
-        .id(element_id)
-        .flex_1()
-        .min_w(px(0.))
-        .font_family(design::fonts::FAMILY_MONO)
-        .text_size(design::text::SECONDARY)
-        .text_color(theme.foreground)
-        .whitespace_nowrap()
-        .child(styled)
-        .into_any_element()
 }
 
 #[cfg(all(test, feature = "parse"))]

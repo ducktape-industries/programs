@@ -3,6 +3,13 @@ use crate::{finite, style_sanitize};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
+/// A row of code: line `line` of the text the host keeps under `source` (`code.open`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CodeLine {
+    pub source: u32,
+    pub line: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HighlightStyle {
     pub color: Option<gpui::Hsla>,
@@ -249,6 +256,9 @@ mod tests {
             on_click: None,
             on_hover: None,
             tooltip: None,
+            marks: Default::default(),
+            language: None,
+            code_line: None,
         };
         let mut duplicate = Frame {
             root: Some(Node::Container(crate::ContainerNode {

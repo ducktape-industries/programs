@@ -72,8 +72,10 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 37: `op.model_seal` in `op.model_accounts`' place. Level 38: `voice.seal`
 // and `voice.accept`, a call's offer and answer sealed. Level 40: `op.allow` and
 // `voice.farewell`. Level 41: `VoiceItem::Reconnecting`. Level 42: `voice.output`.
-// Level 43: `voice.lend`, `voice.join` and `VoiceItem::Room`.
-pub const WIRE_LEVEL: u32 = 43;
+// Level 43: `voice.lend`, `voice.join` and `VoiceItem::Room`. Level 44: `Node::Field`'s
+// `language`, `Node::RichText`'s `marks`, `language` and `code_line`, and `code.open` and
+// `code.close`.
+pub const WIRE_LEVEL: u32 = 44;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -117,7 +119,8 @@ mod qr;
 pub use qr::{Qr, QrCorrection, QrSize, QrVersion};
 mod rich_text;
 pub use rich_text::{
-    HighlightStyle as RichTextHighlightStyle, Runs as RichTextRuns, TextRun as RichTextRun,
+    CodeLine, HighlightStyle as RichTextHighlightStyle, Runs as RichTextRuns,
+    TextRun as RichTextRun,
 };
 mod canvas;
 pub mod list;

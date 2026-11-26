@@ -1,23 +1,30 @@
-//! The open file decoded once, for either design: its lines and their
-//! highlight tokens, and its markdown blocks, so a frame redraws a file
-//! without decoding and tokenizing it again.
+//! The open file decoded once, for either design: its lines, its text as the
+//! host colours it, and its markdown blocks, so a frame redraws a file
+//! without decoding it again.
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use markdown::highlight::{self, Token};
 use markdown::{Block, parse};
+
+use crate::sources::SourceText;
 
 pub(crate) struct Lines {
     pub(crate) rows: Vec<String>,
-    pub(crate) tokens: Vec<Vec<(Range<usize>, Token)>>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Symbols {
+    pub(crate) items: Rc<Vec<symbols::Item>>,
+    pub(crate) names: Rc<Vec<Vec<Range<usize>>>>,
 }
 
 #[derive(Default)]
 pub(crate) struct BlobCache {
     lines: RefCell<Option<(String, String, Rc<Lines>)>>,
+    source: RefCell<Option<Rc<SourceText>>>,
     doc: RefCell<Option<(String, Rc<Vec<Block>>)>>,
-    items: RefCell<Option<(String, Rc<Vec<symbols::Item>>)>>,
+    symbols: RefCell<Option<(String, Symbols)>>,
 }
 
 impl BlobCache {
@@ -31,26 +38,44 @@ impl BlobCache {
         }
         let text = String::from_utf8_lossy(bytes);
         let rows: Vec<String> = text.split('\n').map(str::to_owned).collect();
-        let tokens = highlight::tokens(name, &rows.iter().map(String::as_str).collect::<Vec<_>>());
-        let lines = Rc::new(Lines { rows, tokens });
+        let lines = Rc::new(Lines { rows });
         *slot = Some((oid.to_owned(), name.to_owned(), lines.clone()));
         lines
     }
 
-    pub(crate) fn items(&self, oid: &str, name: &str, bytes: &[u8]) -> Rc<Vec<symbols::Item>> {
-        let mut slot = self.items.borrow_mut();
-        if let Some((o, items)) = slot.as_ref()
+    pub(crate) fn source(&self, oid: &str, name: &str, bytes: &[u8]) -> Rc<SourceText> {
+        let key = format!("{oid}:{name}");
+        let mut slot = self.source.borrow_mut();
+        if let Some(source) = slot.as_ref().filter(|source| source.key == key) {
+            return source.clone();
+        }
+        let source = Rc::new(SourceText {
+            key,
+            language: name.to_owned(),
+            text: String::from_utf8_lossy(bytes).into_owned(),
+        });
+        *slot = Some(source.clone());
+        source
+    }
+
+    pub(crate) fn symbols(&self, oid: &str, name: &str, bytes: &[u8]) -> Symbols {
+        let mut slot = self.symbols.borrow_mut();
+        if let Some((o, symbols)) = slot.as_ref()
             && o == oid
         {
-            return items.clone();
+            return symbols.clone();
         }
-        let items = match markdown::highlight::language_of(name) {
-            Some("rust") => symbols::items(&String::from_utf8_lossy(bytes)),
-            _ => Vec::new(),
+        let text = String::from_utf8_lossy(bytes);
+        let (items, names) = match name.ends_with(".rs") {
+            true => (symbols::items(&text), symbols::names(&text)),
+            false => (Vec::new(), Vec::new()),
         };
-        let items = Rc::new(items);
-        *slot = Some((oid.to_owned(), items.clone()));
-        items
+        let symbols = Symbols {
+            items: Rc::new(items),
+            names: Rc::new(names),
+        };
+        *slot = Some((oid.to_owned(), symbols.clone()));
+        symbols
     }
 
     pub(crate) fn doc(&self, oid: &str, bytes: &[u8]) -> Rc<Vec<Block>> {

@@ -478,6 +478,14 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
         ),
         exchange::<HostUnfloat>((), ()),
+        exchange::<CodeOpen>(
+            CodeSource {
+                text: "fn main() {}\n".into(),
+                language: "main.rs".into(),
+            },
+            7,
+        ),
+        exchange::<CodeClose>(7, ()),
         exchange::<HostPlacement>(
             (),
             Placement {

@@ -35,6 +35,21 @@ ranges the host lays out as their `shown` text while no end of the selection lie
 in the span, and as themselves while one does, drawn faint either way. The host
 carries them across its own edits as it carries marks.
 
+A `Node::Field` and a `Node::RichText` name a `language` when their whole text is
+code (wire level 44): the host colours it by that language, a fence's name or a
+file name, and an unknown one stays plain. A `Node::RichText` also carries
+`marks` as a field does; the host draws a `Code` mark as inline code. A host
+below 44 draws the text plain.
+
+A view that shows a long text a line per row hands it to the host once with
+`code.open` (`CodeSource { text, language }`, the `code` capability), which
+answers a handle the host keeps for that view, and lets it go with
+`code.close`; the host drops a view's handles when the view goes. A
+`Node::RichText`'s `code_line { source, line }` says the row is that line of
+that source: the host colours it from the source's own parse, so a comment or
+a string that spans lines keeps its colour. A row naming a handle the host
+does not hold is drawn plain (wire level 44).
+
 A web pane takes `WebCommand::Find` (its text, forward or back), `StopFinding`,
 `Zoom` (the page's zoom in percent) and `Print` (wire level 30), and its
 `WebState` tells `icon`, the site's icon as the host drew it into a PNG (empty

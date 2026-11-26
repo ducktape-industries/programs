@@ -256,7 +256,8 @@ impl Opened {
     // Its text as markdown's blocks, when its name says it is markdown
     // (`.md`, `.markdown`) and it reads as text.
     pub fn parsed(&self) -> Option<Arc<Vec<markdown::Block>>> {
-        let named = markdown::highlight::language_of(name_of(&self.path)) == Some("markdown");
+        let name = name_of(&self.path).to_ascii_lowercase();
+        let named = name.ends_with(".md") || name.ends_with(".markdown");
         let text = self.text().filter(|_| named)?;
         Some(Arc::new(markdown::parse(text)))
     }

@@ -6,8 +6,7 @@ use crate::find::Found;
 use crate::message::{Line, Run, drawn_line};
 
 // The desktop's runs: bold is bold, a link and a mention in the link
-// tone, inline code on its own ground at the paragraph's size with a
-// space either side, as the phone pads it and forge-view grounds it.
+// tone, inline code marked for the host to draw.
 pub(crate) fn rich_line(
     id: ElementId,
     spans: &[Span],
@@ -43,10 +42,8 @@ pub(crate) fn rich_line(
                 return Run::of(span, mention_view::mention_style(&theme), Some(account));
             }
             SpanStyle::Code => {
-                style.background_color = Some(theme.code);
                 return Run {
-                    text: format!(" {} ", span.text),
-                    mono: true,
+                    code: true,
                     ..Run::of(span, style, None)
                 };
             }

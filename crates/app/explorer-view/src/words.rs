@@ -367,6 +367,7 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Lane => {
             "asks a node directly over its program's lanes, off the chain: what it asks and hears passes through no block"
         }
+        Capability::Code => "hands the app texts to colour as code, a line at a time",
     }
 }
 

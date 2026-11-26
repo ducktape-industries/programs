@@ -182,10 +182,7 @@ fn editor(state: &str) -> TestAppContext {
                 let opened = crate::resolve::Opened {
                     path: std::rc::Rc::from(&b"src/config.rs"[..]),
                     oid: std::rc::Rc::from(RUST_OID),
-                    lines: std::rc::Rc::new(crate::blob::Lines {
-                        tokens: vec![Vec::new(); rows.len()],
-                        rows,
-                    }),
+                    lines: std::rc::Rc::new(crate::blob::Lines { rows }),
                     items: std::rc::Rc::new(symbols::items(RUST)),
                 };
                 forge.aim(
@@ -200,10 +197,7 @@ fn editor(state: &str) -> TestAppContext {
             }
             "editor-choices" => {
                 let rows: Vec<String> = RUST.split('\n').map(str::to_owned).collect();
-                let lines = crate::blob::Lines {
-                    tokens: vec![Vec::new(); rows.len()],
-                    rows,
-                };
+                let lines = crate::blob::Lines { rows };
                 let items = symbols::items(RUST);
                 let found = crate::editor::definitions(
                     b"src/config.rs",

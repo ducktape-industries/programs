@@ -21,7 +21,6 @@ use crate::Forge;
 use crate::id;
 use crate::words::{self, path_text, ref_label};
 use forge::{BlobView, Content, Query, Reply};
-use markdown::highlight;
 use markdown::phone as document;
 
 pub(super) fn render(
@@ -242,10 +241,12 @@ fn body(
     if let Some(none) = unreadable(blob, ladder, theme) {
         return none;
     }
-    let markdown = highlight::language_of(name) == Some("markdown");
+    let lower = name.to_ascii_lowercase();
+    let markdown = lower.ends_with(".md") || lower.ends_with(".markdown");
     let shown = forge.blob_cache.lines(oid, name, &blob.bytes);
     let facts = [
-        highlight::language_of(name).map(str::to_owned),
+        name.rsplit_once('.')
+            .map(|(_, extension)| extension.to_owned()),
         Some(design::plural(shown.rows.len() as u64, "line", "lines")),
         Some(parts::size_of(blob.size)),
     ];
@@ -285,7 +286,11 @@ fn body(
             let shown = Shown {
                 key: "forge-blob-lines",
                 page: lines::page_of((oid, marked)),
-                rows: lines::file_lines(&shown.rows, &shown.tokens, marked),
+                rows: lines::file_lines(
+                    &shown.rows,
+                    forge.blob_cache.source(oid, name, &blob.bytes),
+                    marked,
+                ),
                 head: None,
                 wrapped: forge.wrap,
             };

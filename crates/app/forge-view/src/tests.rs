@@ -452,6 +452,11 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
             })
         });
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
+    let opened = std::sync::atomic::AtomicU32::new(0);
+    cx.host().handle::<view::methods::CodeOpen>(move |_| {
+        Ok(opened.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
+    });
+    cx.host().handle::<view::methods::CodeClose>(|_| Ok(()));
     // each card's picture: no account holds one
     cx.host().handle::<ProgramQuery<Identity>>(|query| {
         Ok(match query {
@@ -1279,6 +1284,49 @@ fn a_relative_link_opens_its_file_in_the_code_tab() {
         cx.host().requests::<view::methods::LinkOpen>(),
         vec!["https://x.example"]
     );
+}
+
+#[test]
+fn an_open_file_is_handed_to_the_host_once_and_let_go_once_it_closes() {
+    let (mut cx, view) = opened("default");
+    cx.simulate_click("forge-ref-picker");
+    cx.simulate_click("forge-ref-refs/heads/clean");
+    cx.run_until_parked();
+    cx.update(&view, |forge, _, cx| {
+        forge.follow_link(b"docs", "../src", cx)
+    });
+    cx.run_until_parked();
+    let child = view.read(|forge| {
+        forge
+            .tree_rows()
+            .into_iter()
+            .find(|row| row.depth == 1 && !row.is_dir())
+            .expect("a file inside src")
+            .path
+    });
+    let name = path_of(&child).to_string();
+    cx.update(&view, |forge, _, cx| {
+        forge.follow_link(b"", &format!("./{name}"), cx)
+    });
+    cx.run_until_parked();
+    cx.update(&view, |_, _, cx| cx.notify());
+    cx.run_until_parked();
+    let asked = cx.host().requests::<view::methods::CodeOpen>();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].language, name);
+    let Some(view::wire::Node::RichText { code_line, .. }) = cx.find("forge-blob-code-1") else {
+        panic!("the file's first row is one rich text");
+    };
+    assert_eq!(
+        code_line.as_ref().map(|line| (line.source, line.line)),
+        Some((1, 0))
+    );
+    cx.update(&view, |forge, _, cx| forge.nav_close_blob(cx));
+    cx.run_until_parked();
+    cx.update(&view, |_, _, cx| cx.notify());
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<view::methods::CodeClose>(), vec![1]);
+    assert_eq!(cx.host().requests::<view::methods::CodeOpen>().len(), 1);
 }
 
 #[test]

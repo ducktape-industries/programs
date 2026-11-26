@@ -301,7 +301,10 @@
               ],
               "on_click": 1,
               "on_hover": 2,
-              "tooltip": null
+              "tooltip": null,
+              "marks": [],
+              "language": null,
+              "code_line": null
             }
           },
           {
@@ -905,7 +908,8 @@
               "style": 0,
               "marks": [],
               "edge_claims": [],
-              "conceal": []
+              "conceal": [],
+              "language": null
             }
           },
           "Space",
@@ -1042,7 +1046,21 @@
               ],
               "on_click": 1,
               "on_hover": 2,
-              "tooltip": 40
+              "tooltip": 40,
+              "marks": [
+                {
+                  "range": {
+                    "start": 5,
+                    "end": 9
+                  },
+                  "mark": "Code"
+                }
+              ],
+              "language": "rust",
+              "code_line": {
+                "source": 7,
+                "line": 3
+              }
             }
           },
           {
@@ -1079,7 +1097,10 @@
               "clickable_ranges": [],
               "on_click": null,
               "on_hover": null,
-              "tooltip": null
+              "tooltip": null,
+              "marks": [],
+              "language": null,
+              "code_line": null
             }
           },
           {
@@ -1819,7 +1840,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "language": "rust"
             }
           },
           {

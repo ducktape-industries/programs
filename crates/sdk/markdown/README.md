@@ -14,16 +14,14 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   `http://` or `duck://` word links, and nothing is fetched. A view that keeps blocks of its own
   (chat-view reads its tables and headings out of chat's paragraphs) leaves the feature off and
   links no parser.
-- `highlight`: a small scanner per language family (Rust, JS/TS, shell, TOML/YAML, JSON, and
-  markdown source). `tokens(name, lines)` takes a file name or a fence's language (`rust`, `ts`,
-  `toml`); `style(token, theme)` is the token's colour; `language_of(name)` names a file's
-  language. An unknown language is plain.
+- Code: the crate colours nothing. A fenced block is one monospace text naming its language (a
+  fence's language or a file name: `rust`, `ts`, `main.rs`), and inline code is a `Code` mark over
+  its own text; the host colours the one and draws the other (wire level 44).
 - `desktop`: `render_blocks(name, blocks, theme, on_link)` draws a document, `render` parses and
-  draws one (feature `parse`), `block(key, block, theme, on_link)` draws one block, `code(key,
-  lang, text, theme)` a fenced block (a bordered panel, highlighted, scrolling sideways) and
-  `source_line` one highlighted mono line.
+  draws one (feature `parse`), `block(key, block, theme, on_link)` draws one block, and `code(key,
+  lang, text, theme)` a fenced block (a bordered panel scrolling sideways).
 - `phone`: the same at the touch ladder (Expo `src/forge/Document.tsx`): `markdown(name, blocks,
-  on_link, ladder, theme)`, `block`, `code_box` and `code_line`.
+  on_link, ladder, theme)`, `block` and `code_box`.
 - Links: a pressed link calls the caller's `OnLink` with its raw destination. Where it goes is the
   caller's. `links::target(dir, dest)` reads one: `Web` (an `https://`, `http://` or `duck://`
   link, for the host) or `Path` (a file of the document's own tree, resolved against `dir`, its
@@ -31,14 +29,13 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   in the repository, files-view in the network's files; chat-view opens a link or a mention as it
   opens one in a paragraph.
 - Element ids: a document named `name` keys block `i` as `name-i`; a heading's box is `-h`, a
-  table `-table` (cell `-r-c`), a code block `-code` (line `-n`), a list item `-li`.
+  table `-table` (cell `-r-c`), a code block `-code`, a list item `-li`.
 
 ## Repository overview
 
 markdown as a document every view draws the same way: the block model (`Block`, `Text`
 and its `Marks`), `parse` (pulldown-cmark, behind the `parse` feature a view that keeps
-its own blocks leaves off), the `highlight`er (a small scanner per language family), and
-both designs' drawing (`desktop`, `phone`: a document, one block, a code panel, a
+its own blocks leaves off), and both designs' drawing (`desktop`, `phone`: a document, one block, a code panel, a
 table), links pressed through the caller's `OnLink`. forge-view's documents and
 chat-view's code blocks, tables and headings draw through it;
 [docs/sdk.md](../../../docs/sdk.md) says what else the SDK and the views already

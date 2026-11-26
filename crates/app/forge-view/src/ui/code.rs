@@ -377,7 +377,7 @@ fn blob_content(
         .edit_here(path)
         .filter(|_| blob.content == Content::Text);
     if let Some(edit) = edited {
-        return crate::ui::editor::edit_area(&edit.text, theme);
+        return crate::ui::editor::edit_area(&edit.text, &name, theme);
     }
     match blob.content {
         Content::Text if is_markdown(&name) => div()
@@ -445,7 +445,7 @@ fn source(
     ladder: &Ladder,
 ) -> AnyElement {
     let lines = forge.blob_cache.lines(oid, name, bytes);
-    let items = forge.blob_cache.items(oid, name, bytes);
+    let crate::blob::Symbols { items, names } = forge.blob_cache.symbols(oid, name, bytes);
     let find = forge.editor.find.as_ref().map(|field| {
         let found_lines: Rc<Vec<usize>> = Rc::new(
             crate::editor::found(&lines.rows, &field.text())
@@ -455,7 +455,16 @@ fn source(
         );
         crate::ui::editor::find_bar(field, found_lines, forge.editor.found_at, cx, theme, ladder)
     });
-    let code = crate::ui::editor::code(forge, path, oid, lines.clone(), items.clone(), cx, theme);
+    let code = crate::ui::editor::code(
+        forge,
+        path,
+        oid,
+        lines.clone(),
+        items.clone(),
+        names,
+        cx,
+        theme,
+    );
     let outline = forge
         .editor
         .outline

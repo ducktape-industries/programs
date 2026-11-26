@@ -12,8 +12,16 @@ pub struct StyledText {
     text: SharedString,
     runs: Option<Vec<TextRun>>,
     highlights: Option<Vec<(Range<usize>, HighlightStyle)>>,
-    font_family_overrides: Vec<(Range<usize>, SharedString)>,
+    extras: Option<Box<Extras>>,
     style: Box<StyleRefinement>,
+}
+
+#[derive(Default)]
+struct Extras {
+    font_family_overrides: Vec<(Range<usize>, SharedString)>,
+    marks: Vec<wire::TextMark>,
+    language: Option<String>,
+    code_line: Option<wire::CodeLine>,
 }
 
 impl StyledText {
@@ -22,9 +30,24 @@ impl StyledText {
             text: text.into(),
             runs: None,
             highlights: None,
-            font_family_overrides: Vec::new(),
+            extras: None,
             style: Box::default(),
         }
+    }
+
+    pub fn code_line(mut self, source: u32, line: u32) -> Self {
+        self.extras.get_or_insert_default().code_line = Some(wire::CodeLine { source, line });
+        self
+    }
+
+    pub fn with_marks(mut self, marks: impl IntoIterator<Item = wire::TextMark>) -> Self {
+        self.extras.get_or_insert_default().marks = marks.into_iter().collect();
+        self
+    }
+
+    pub fn language(mut self, language: impl Into<String>) -> Self {
+        self.extras.get_or_insert_default().language = Some(language.into());
+        self
     }
 
     pub fn with_default_highlights(
@@ -66,7 +89,7 @@ impl StyledText {
         mut self,
         overrides: impl IntoIterator<Item = (Range<usize>, SharedString)>,
     ) -> Self {
-        self.font_family_overrides = overrides.into_iter().collect();
+        self.extras.get_or_insert_default().font_family_overrides = overrides.into_iter().collect();
         self
     }
 
@@ -104,16 +127,20 @@ impl StyledText {
                     .collect(),
             ),
         };
+        let extras = self.extras.map(|extras| *extras).unwrap_or_default();
         wire::Node::RichText {
             id,
             style: lowering.style(&self.style),
             text: self.text.to_string(),
             runs,
-            font_family_overrides: self.font_family_overrides,
+            font_family_overrides: extras.font_family_overrides,
             clickable_ranges,
             on_click,
             on_hover,
             tooltip,
+            marks: extras.marks.into(),
+            language: extras.language,
+            code_line: extras.code_line,
         }
     }
 }

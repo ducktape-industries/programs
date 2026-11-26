@@ -80,6 +80,7 @@ fn input(label: &str) -> Node {
         marks: Default::default(),
         conceal: Default::default(),
         edge_claims: Default::default(),
+        language: None,
     }
 }
 
@@ -94,6 +95,9 @@ fn rich(text: &str, clickable: std::ops::Range<usize>) -> Node {
         on_click: Some(1),
         on_hover: None,
         tooltip: None,
+        marks: Default::default(),
+        language: None,
+        code_line: None,
     }
 }
 

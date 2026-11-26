@@ -175,10 +175,12 @@ fn sanitize_fields(
             runs,
             font_family_overrides,
             clickable_ranges,
+            marks,
             ..
         } => {
             walk.style(*style)?;
             rich_text::sanitize(text, runs, font_family_overrides, clickable_ranges);
+            crate::validate_marks(text, marks)?;
         }
         Node::Image {
             data,
