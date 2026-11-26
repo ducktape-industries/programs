@@ -17,6 +17,7 @@ fn menus_and_dialogs_are_modal_overlays_with_dismiss_routes() {
 
     cx.simulate_dismiss("chat-menu-overlay");
     view.read(|chat| assert!(chat.menu.is_none()));
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-new-channel");
     assert!(matches!(
         cx.find("chat-create-overlay"),
@@ -85,8 +86,7 @@ fn a_chosen_message_lets_go_on_escape_a_press_elsewhere_or_an_arrow() {
     );
     let root = cx.interactivity("chat-root");
     assert!(root.on_key_down.is_some() && root.consumes_keys.contains(&"escape".into()));
-    cx.simulate_focus("chat-sidebar-search");
-    cx.simulate_key_down("chat-sidebar-search", "escape");
+    cx.simulate_key_down("chat-root", "escape");
     assert_eq!(chosen(&view), None);
     assert!(cx.find("chat-message-m1-actions").is_none());
     assert!(

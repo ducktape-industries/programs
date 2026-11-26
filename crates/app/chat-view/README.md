@@ -8,8 +8,13 @@ app's screens). `lib.rs` picks the design once per frame by `window.touch()`;
 NOTIFIER (`notifier.rs`) alone, in place of the view.
 
 ## Panes and screens
-- Rooms: the desktop sidebar (`ui/sidebar.rs`) and the phone's rooms page
-  (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
+- A room window shows the room alone: the app's global sidebar (`crates/app/sidebar`) holds the
+  rows the reader opened. Asked by the host (`host.items`), chat names a route's item as its room
+  (`watch.rs`, `item_of`), so a room, its messages and its threads are one sidebar row; an exit
+  route is its own item. The notifier posts each notice with `notify.about` naming its room where
+  the host lists that kind, and with `notify.post` elsewhere.
+- Rooms: the desktop's home body, the window with no room open (`ui/sidebar.rs`), and the phone's
+  rooms page (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
   every channel the reader joined (chat's `Seated`, one read for every room),
   a channel they have not joined while it holds an unread message meant for
   them (`ReadCounts`' meant: a mention, a reply in a thread they are in) or
@@ -18,7 +23,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
   listed room its name files there. Archived rooms leave both lists. While
   `Seated` is refused nothing is hidden. Browse channels (the compass on the
-  sidebar and on the phone's Channels heading; `ui/browse.rs`, `joining.rs`) lists every channel open
+  room list and on the phone's Channels heading; `ui/browse.rs`, `joining.rs`) lists every channel open
   to every poster that is not archived, found by name, with how many joined it
   (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
   An open room the reader reads without having joined shows Join in its header
@@ -532,7 +537,7 @@ Opening a timeline advances only its loaded timeline; a thread advances only whi
 is displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
 advances only through a contiguous prefix of loaded, read messages; a missing or unread
 reply stops it. Pending or refused counts do not clear an uncertain unread mark.
-A room's sidebar dot counts only what is unread past the head it was last on screen at
+A room's dot in the room list counts only what is unread past the head it was last on screen at
 (`read-seen/<signer>`): opening a room puts its dot out at once, an older unread thread reply
 never brings it back, and only a message that arrives after it does.
 The host tells the notifier and every other pane when positions change (`store.changes`): a pane

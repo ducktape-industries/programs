@@ -6,7 +6,6 @@ pub(crate) const SEARCH: &str = "Search pages";
 pub(crate) const SHARED: &str = "Shared";
 pub(crate) const MINE: &str = "Mine";
 pub(crate) const NONE_YET: &str = "No pages here yet";
-pub(crate) const PICK: &str = "Pick a page, or start a new one";
 pub(crate) const UNTITLED: &str = "Untitled";
 pub(crate) const SAVED: &str = "Saved";
 pub(crate) const EDITED: &str = "Edited";
@@ -150,7 +149,11 @@ pub(crate) fn replies(n: u64) -> String {
 }
 
 pub(crate) fn at_time(millis: u64) -> String {
-    format!("{} {}", view::design::day(millis), view::design::clock(millis))
+    format!(
+        "{} {}",
+        view::design::day(millis),
+        view::design::clock(millis)
+    )
 }
 
 pub(crate) fn at_block(height: u64) -> String {

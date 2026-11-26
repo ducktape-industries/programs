@@ -1,7 +1,6 @@
-//! Pages under a pointer: the pages down the side (a search, Shared and Mine, each under its
-//! folder), the open page with its state and actions, and beside it its history or discussions.
-//! `blocks.rs`, `contents.rs`, `history.rs`, `discussion.rs`, a block's discussion `talk.rs`,
-//! `phone.rs`, `tree.rs`.
+//! Pages under a pointer: with no page open, the search and the Shared and Mine trees; else the
+//! open page with its state and actions, and beside it its history or discussions (`blocks.rs`,
+//! `contents.rs`, `history.rs`, `discussion.rs`, `talk.rs`, `phone.rs`, `tree.rs`).
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
@@ -17,20 +16,14 @@ pub(crate) mod phone;
 pub(crate) mod talk;
 pub(crate) mod tree;
 
-const NAV_W: f32 = 240.;
 const SIDE_W: f32 = 340.;
 
 pub(crate) fn pane_width(view: &Pages) -> f32 {
-    let narrow = view.width < NAV_W + 560.;
-    let nav = match !narrow | view.doc.is_none() {
-        true => NAV_W,
-        false => 0.,
-    };
     let side = match view.side {
         Side::None => 0.,
         _ => SIDE_W,
     };
-    view.width - nav - side
+    view.width - side
 }
 
 pub(crate) fn popup(slot: Div, anchor: Anchor, frame: impl IntoElement) -> AnyElement {
@@ -48,7 +41,6 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         theme: *cx.global::<Theme>(),
         ladder: design::POINTER,
     };
-    let narrow = view.width < NAV_W + 560.;
     let main = div()
         .id("pages-main")
         .flex_1()
@@ -97,20 +89,18 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         .bg(k.theme.background)
         .text_color(k.theme.foreground)
         .text_size(design::text::BODY)
-        .when(!narrow | view.doc.is_none(), |root| {
-            root.child(nav(view, cx, k))
+        .child(match view.doc.is_none() && view.reading.is_none() {
+            true => nav(view, cx, k).into_any_element(),
+            false => main.into_any_element(),
         })
-        .child(main)
         .into_any_element()
 }
 
 fn empty(view: &Pages, k: &Kit) -> AnyElement {
-    let title = match &view.reading {
-        Some(page) => view
-            .title_of(*page)
-            .unwrap_or_else(|| words::UNTITLED.to_owned()),
-        None => words::PICK.to_owned(),
-    };
+    let title = view
+        .reading
+        .and_then(|page| view.title_of(page))
+        .unwrap_or_else(|| words::UNTITLED.to_owned());
     design::empty_state("pages-empty", "file-text", title, "", &k.ladder, &k.theme)
         .into_any_element()
 }
@@ -163,13 +153,11 @@ fn nav(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     .lead("search");
     div()
         .id("pages-nav")
-        .flex_none()
-        .w(px(NAV_W))
+        .flex_1()
+        .min_w_0()
         .h_full()
         .flex()
         .flex_col()
-        .border_r_1()
-        .border_color(theme.border)
         .child(div().p(space::MD).child(search))
         .child(
             div()

@@ -98,20 +98,8 @@ fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes()
         renders + 1,
         "one frame, laid out to the new size"
     );
-    view.read(|chat| {
-        assert_eq!(chat.layout.viewport, (640., 480.));
-        assert!(chat.layout.sidebar <= 320.);
-    });
-    assert!(matches!(
-        cx.find("chat-sidebar-resize"),
-        Some(wire::Node::ResizeHandle {
-            on_drag: Some(_),
-            ..
-        })
-    ));
-    let sidebar = view.read(|chat| chat.layout.sidebar);
-    cx.simulate_drag("chat-sidebar-resize", 18., 0.);
-    view.read(|chat| assert_eq!(chat.layout.sidebar, sidebar + 18.));
+    view.read(|chat| assert_eq!(chat.layout.viewport, (640., 480.)));
+    assert!(cx.find("chat-sidebar-resize").is_none());
 
     cx.simulate_resize(1280., 800.);
     cx.simulate_click("chat-room-details");
@@ -124,7 +112,7 @@ fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes()
     ));
     assert!(cx.find("chat-side-over").is_none());
 
-    cx.simulate_resize(720., 480.);
+    cx.simulate_resize(560., 480.);
     assert!(cx.find("chat-details-resize").is_none());
     let Some(wire::Node::Container(view::wire::ContainerNode { style, .. })) =
         cx.find("chat-side-over")
@@ -177,6 +165,7 @@ fn unread_rooms_carry_a_dot_and_the_open_room_a_divider() {
         cx.notify();
     });
     cx.run_until_parked();
+    home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-channel-general-unread").is_some());
     cx.update(&view, |chat, _, cx| {
         chat.reads.entering = true;
@@ -254,7 +243,7 @@ fn a_menu_opening_leaves_the_timeline_where_it_was() {
 }
 
 #[test]
-fn create_channel_leaves_the_room_where_it_was() {
+fn create_channel_leaves_the_home_where_it_was() {
     fn paths(
         node: &wire::Node,
         above: &mut Vec<wire::ElementIdWire>,
@@ -279,13 +268,15 @@ fn create_channel_leaves_the_room_where_it_was() {
         out.retain(|path| path.contains(&root));
         out
     };
-    let (mut cx, _view) = opened();
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
     let closed = room(&cx);
     assert!(
-        closed.iter().any(|path| path.ends_with(&[wire::ElementIdWire::Name(
-            "draft-general/editor".into()
-        )])),
-        "the composer is in the room"
+        closed
+            .iter()
+            .any(|path| path
+                .ends_with(&[wire::ElementIdWire::Name("chat-sidebar-rooms-list".into())])),
+        "the list is chat's home"
     );
     cx.simulate_click("chat-sidebar-new-channel");
     assert!(cx.find("chat-create-name").is_some(), "the dialog is open");
@@ -327,6 +318,7 @@ fn a_field_is_named_apart_from_its_hint() {
         (name.as_str(), hint.as_str()),
         ("Find an emoji to react with", "Search emoji")
     );
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-new-channel");
     let (name, hint, _) = named(&cx, "chat-create-name");
     assert_eq!(
@@ -475,7 +467,8 @@ fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
 /// before the name; an agent's badge is its description.
 #[test]
 fn a_dm_row_is_named_by_its_peer_not_the_avatar() {
-    let (cx, _) = opened();
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
     let Some(wire::Node::Container(view::wire::ContainerNode {
         interactivity: Some(interactivity),
         ..
@@ -506,6 +499,7 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     seat_both(&mut cx);
     assert!(cx.find("chat-details-add-member").is_some());
     assert!(cx.has_text("Remove"));
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-dm-8");
     cx.run_until_parked();
     cx.simulate_click("chat-room-details");
@@ -639,6 +633,7 @@ fn jump_to_latest_floats_over_the_list() {
 #[test]
 fn an_arrow_and_enter_on_the_rooms_opens_the_next_room() {
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     let list = cx.interactivity("chat-sidebar-rooms-list");
     assert_eq!(list.role, Some(view::Role::ListBox));
     assert!(list.focusable && list.tab_stop == Some(true));
@@ -659,14 +654,9 @@ fn an_arrow_and_enter_on_the_rooms_opens_the_next_room() {
     let dm = cx.interactivity("chat-sidebar-dm-8");
     assert_eq!(dm.role, Some(view::Role::ListBoxOption));
     assert!(dm.aria.active_descendant && dm.aria.selected == Some(false));
-    view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
     cx.simulate_key_down("chat-sidebar-rooms-list", "enter");
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "dm-7-8"));
-    assert_eq!(
-        cx.interactivity("chat-sidebar-dm-8").aria.selected,
-        Some(true)
-    );
     assert_eq!(
         cx.host().requests::<view::methods::LinkOpen>(),
         Vec::<String>::new()
@@ -805,6 +795,7 @@ fn every_message_row_says_its_place_in_its_set() {
 fn a_jump_to_a_hit_in_the_open_room_shows_the_room_loading() {
     let (mut cx, view) = opened();
     assert!(cx.has_text("hello"), "{:?}", cx.texts());
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -837,6 +828,7 @@ fn a_reconnect_shows_the_rooms_loading() {
     props.send(session);
     cx.run_until_parked();
     view.read(|chat| assert!(chat.channels.is_loading(), "{:?}", chat.channels));
+    home(&mut cx, &view);
     assert!(cx.interactivity("chat-sidebar-loading").aria.busy);
     assert!(
         cx.find("chat-sidebar-channel-general").is_none(),
@@ -848,9 +840,6 @@ fn a_reconnect_shows_the_rooms_loading() {
 fn the_window_is_named_for_the_open_room() {
     use view::methods::HostTitle;
     let (mut cx, view) = opened();
-    assert_eq!(cx.host().requests::<HostTitle>(), ["", "#General"]);
-    cx.simulate_click("chat-sidebar-channel-general");
-    cx.run_until_parked();
     assert_eq!(cx.host().requests::<HostTitle>(), ["", "#General"]);
     cx.update(&view, |chat, _, cx| {
         cx.notify();
@@ -964,7 +953,7 @@ fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum(
     }
     assert_eq!(width(&cx), expected(930.));
     view.read(|chat| assert_eq!(chat.layout.thread, 930.));
-    cx.simulate_resize(1280., 800.);
+    cx.simulate_resize(1044., 800.);
     assert_eq!(width(&cx), expected(704.));
     view.read(|chat| assert_eq!(chat.layout.thread, 930.));
     cx.simulate_resize(1920., 800.);

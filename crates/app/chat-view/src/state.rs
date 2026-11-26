@@ -181,7 +181,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) rooms_cursor: Option<crate::room_list::Spot>,
     #[serde(skip)]
-    pub(crate) dm_heads: BTreeMap<String, DmHead>,
+    pub(crate) dm_heads: crate::rooms::DmHeads,
     /// The message the arrows are on in the room, and in the thread.
     #[serde(skip)]
     pub(crate) timeline_cursor: Cursor,
@@ -723,13 +723,6 @@ pub struct InviteAsk {
     pub(crate) missing: Vec<chat::Principal>,
 }
 
-#[derive(Default)]
-pub struct DmHead {
-    pub(crate) seq: u64,
-    pub(crate) time: Option<u64>,
-    pub(crate) reading: Option<view::Task<()>>,
-}
-
 #[derive(Serialize, Deserialize, Default)]
 pub struct Details {
     pub(crate) name_draft: TextField,
@@ -764,7 +757,6 @@ pub struct Layout {
     pub(crate) viewport: (f32, f32),
     #[serde(skip, default = "root_size")]
     pub(crate) rem: f32,
-    pub(crate) sidebar: f32,
     pub(crate) details: f32,
     pub(crate) thread: f32,
     /// where the pointer last pressed: a menu opens there
@@ -783,7 +775,6 @@ impl Default for Layout {
         Self {
             viewport: (0., 0.),
             rem: root_size(),
-            sidebar: 236.,
             details: 320.,
             thread: 330.,
             press: (0., 0.),
@@ -794,8 +785,6 @@ impl Default for Layout {
     }
 }
 
-/// The sidebar's width bounds; it never takes more than half the window.
-const SIDEBAR_W: (f32, f32) = (180., 420.);
 /// The details pane's width bounds.
 const DETAILS_W: (f32, f32) = (260., 520.);
 const THREAD_MIN_W: f32 = 280.;
@@ -815,14 +804,11 @@ impl Layout {
     /// leaves no mark on a wide one after it (rule 12).
     pub(crate) fn clamped(&self) -> Layout {
         let (w, _) = self.viewport;
-        let (lo, hi) = SIDEBAR_W;
-        let sidebar = self.sidebar.clamp(lo, (w * 0.5).clamp(lo, hi));
-        let side = w - sidebar - ROOM_KEEPS_W;
+        let side = w - ROOM_KEEPS_W;
         let (lo, hi) = DETAILS_W;
         let details = self.details.clamp(lo, side.clamp(lo, hi));
         let thread = self.thread.clamp(THREAD_MIN_W, side.max(THREAD_MIN_W));
         Layout {
-            sidebar,
             details,
             thread,
             ..*self
@@ -836,9 +822,6 @@ impl Layout {
 
     /// A drag's new width, kept inside the pane's own bounds: what the
     /// viewport allows is settled at read ([`Self::clamped`]).
-    pub(crate) fn drag_sidebar(&mut self, dx: f32) {
-        self.sidebar = (self.sidebar + dx).clamp(SIDEBAR_W.0, SIDEBAR_W.1);
-    }
     pub(crate) fn drag_details(&mut self, dx: f32) {
         self.details = (self.details - dx).clamp(DETAILS_W.0, DETAILS_W.1);
     }
@@ -846,10 +829,10 @@ impl Layout {
         self.thread = (self.thread - dx).max(THREAD_MIN_W);
     }
 
-    /// Whether a side pane `side` wide fits beside the sidebar and the
-    /// room's narrowest; else it floats over the room.
+    /// Whether a side pane `side` wide fits beside the room's
+    /// narrowest; else it floats over the room.
     pub(crate) fn docks(&self, side: f32) -> bool {
-        view::design::docks(self.viewport.0, self.sidebar + ROOM_KEEPS_W, side)
+        view::design::docks(self.viewport.0, ROOM_KEEPS_W, side)
     }
 }
 

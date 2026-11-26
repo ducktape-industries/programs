@@ -89,7 +89,13 @@ impl Chat {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.close_room_menu(window, cx);
+        match item {
+            RoomItem::Open | RoomItem::Details => {
+                self.room_menu = None;
+                cx.notify();
+            }
+            _ => self.close_room_menu(window, cx),
+        }
         match item {
             RoomItem::Open => self.choose(room, cx),
             RoomItem::CopyLink(link) => self.copy_text(link, words::ROOM_LINK, cx),

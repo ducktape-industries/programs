@@ -177,8 +177,9 @@ impl Reader {
                 let quiet = off || place_on_screen(&self.screen, row);
                 let tell = !first && !quiet && !told.contains(&at);
                 if tell {
-                    self.host
-                        .notify::<NotifyPost>(notice(row, me, name, chain, names));
+                    let post = notice(row, me, name, chain, names);
+                    let title = super::tag(me, &place.channel_id, name, names);
+                    super::tell(&self.host, self.about, post, &place.channel_id, title);
                 }
                 now.insert(at);
             }

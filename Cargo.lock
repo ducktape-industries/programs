@@ -2678,6 +2678,7 @@ dependencies = [
  "secrets",
  "serde_json",
  "sessions",
+ "sidebar",
  "speech",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
@@ -6614,6 +6615,27 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "sidebar"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "describe",
+ "program",
+]
+
+[[package]]
+name = "sidebar-view"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "ducklink",
+ "serde",
+ "serde_json",
+ "sidebar",
+ "view",
+]
 
 [[package]]
 name = "signal-hook-registry"

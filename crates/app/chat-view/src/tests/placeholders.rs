@@ -22,7 +22,6 @@ fn rooms_read_before_the_session_wait_for_it_under_their_placeholders() {
     cx.run_until_parked();
     assert!(!cx.has_text("Not connected"), "{:?}", cx.texts());
     busy(&cx, "chat-sidebar-loading", "Loading rooms…");
-    busy(&cx, "chat-no-room-loading", "Loading channels…");
 }
 
 #[test]
@@ -34,7 +33,6 @@ fn before_the_host_hands_a_session_the_panes_draw_their_placeholders() {
     cx.run_until_parked();
     assert!(!cx.has_text("Not connected"), "{:?}", cx.texts());
     busy(&cx, "chat-sidebar-loading", "Loading rooms…");
-    busy(&cx, "chat-no-room-loading", "Loading channels…");
 }
 
 #[test]

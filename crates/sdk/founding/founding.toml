@@ -103,6 +103,11 @@ id = "huddle"
 code = "huddle.wasm"
 roles = ["huddle"]
 
+[[programs]]
+id = "sidebar"
+code = "sidebar.wasm"
+roles = ["sidebar"]
+
 [[views]]
 name = "explorer"
 code = "explorer_view.wasm"

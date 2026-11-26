@@ -18,7 +18,8 @@ pub(crate) fn sensed(view: &Pages, block: u64, drawn: AnyElement, cx: Cx) -> Any
         return drawn;
     };
     let heard = cx.listener(move |view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
-        view.contents.heard_head(page, block, f32::from(bounds.origin.y));
+        view.contents
+            .heard_head(page, block, f32::from(bounds.origin.y));
         cx.notify();
     });
     sensor(ElementId::Name(format!("pages-head-{block}").into()), drawn)
@@ -34,7 +35,8 @@ pub(crate) fn sensed_content(view: &Pages, content: AnyElement, cx: Cx) -> AnyEl
         return content;
     };
     let heard = cx.listener(move |view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
-        view.contents.heard_content(page, f32::from(bounds.origin.y));
+        view.contents
+            .heard_content(page, f32::from(bounds.origin.y));
         cx.notify();
     });
     sensor("pages-content", content)

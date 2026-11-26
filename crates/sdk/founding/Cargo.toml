@@ -51,6 +51,7 @@ rank = { path = "../../halo-extension-rank/chain" }
 secrets = { path = "../../app/secrets" }
 scheduler = { path = "../../system/scheduler" }
 sessions = { path = "../../app/sessions" }
+sidebar = { path = "../../app/sidebar" }
 town = { path = "../../app/town" }
 valset = { path = "../../system/valset" }
 speech = { path = "../../halo-extension-speech/chain" }

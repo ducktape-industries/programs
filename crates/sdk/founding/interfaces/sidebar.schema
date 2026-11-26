@@ -1,0 +1,48 @@
+{
+  "declaration": "Interface<(), (), (), Returns<()>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "Interface<(), (), (), Returns<()>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "()"
+              ],
+              [
+                "query",
+                "()"
+              ],
+              [
+                "reply",
+                "()"
+              ],
+              [
+                "returns",
+                "Returns<()>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<()>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ]
+  ]
+}

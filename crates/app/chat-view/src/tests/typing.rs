@@ -184,9 +184,11 @@ fn leaving_keeps_words_but_drops_publication_and_returning_does_not_publish() {
     cx.simulate_input("draft-general/editor", "half a thought");
     cx.run_until_parked();
     assert!(track.subscribed());
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-dm-8");
     cx.run_until_parked();
     assert!(!track.subscribed());
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     assert_eq!(published(&cx).len(), 1);

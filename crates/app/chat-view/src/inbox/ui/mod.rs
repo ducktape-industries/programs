@@ -911,6 +911,7 @@ pub(crate) fn render(desk: &Inbox, window: &Window, cx: &mut Context<Inbox>) -> 
         _ => None,
     };
     let side = desk.side_width(f32::from(window.viewport_size().width));
+    let back = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(crate::inbox::Moved::Closed));
     let shown = match beside {
         Some(stack) => div()
             .size_full()
@@ -923,7 +924,7 @@ pub(crate) fn render(desk: &Inbox, window: &Window, cx: &mut Context<Inbox>) -> 
                     .flex_col()
                     .child(listed_page(
                         desk,
-                        design::Nav::Child,
+                        design::Nav::back(1, back),
                         true,
                         cx,
                         &theme,
@@ -946,7 +947,7 @@ pub(crate) fn render(desk: &Inbox, window: &Window, cx: &mut Context<Inbox>) -> 
             };
             match card {
                 Some(card) => card,
-                None => list_page(desk, design::Nav::Child, cx, &theme, ladder),
+                None => list_page(desk, design::Nav::back(1, back), cx, &theme, ladder),
             }
         }
     };

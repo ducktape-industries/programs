@@ -10,7 +10,6 @@ use view::design::{date, grouped, plural};
 use crate::state::{Holds, Names, NoHome, Note, Opened, PREVIEW, Place, holds_by_name, name_of};
 use crate::write::{ListChoice, Naming, Write};
 
-pub const RESIZE_PLACES: &str = "Resize places";
 pub const RESIZE_LIST: &str = "Resize file list";
 pub const ZOOM_IN: &str = "Zoom in";
 pub const ZOOM_OUT: &str = "Zoom out";
@@ -30,7 +29,6 @@ pub const CHAIN: &str = "the chain";
 /// What the desktop's tab list is called to assistive tech.
 pub const TABS: &str = "Pages";
 /// What a wide desktop's side is called to assistive tech.
-pub const SIDE: &str = "Places and history";
 /// What a folder's or a file's crumbs are called to assistive tech.
 pub const PATH: &str = "Path";
 /// What a folder's list of entries is called to assistive tech.

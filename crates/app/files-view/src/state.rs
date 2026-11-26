@@ -149,6 +149,11 @@ impl Route {
     }
 }
 
+/// The home folder of the account named `name`.
+pub fn home_of(name: &str) -> String {
+    format!("/home/{name}")
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Reader {
     pub account: Option<u64>,
@@ -172,9 +177,7 @@ impl Reader {
             return Err(NoHome::SignedOut);
         }
         match &*self.name {
-            Loadable::Ready(Some(name)) | Loadable::Reloading(Some(name), _) => {
-                Ok(format!("/home/{name}"))
-            }
+            Loadable::Ready(Some(name)) | Loadable::Reloading(Some(name), _) => Ok(home_of(name)),
             Loadable::Ready(None) | Loadable::Reloading(None, _) => Err(NoHome::Unnamed),
             Loadable::Failed(refusal) => Err(NoHome::Refused(refusal)),
             Loadable::Idle | Loadable::Loading(_) => Err(NoHome::Asking),
@@ -424,8 +427,6 @@ pub struct Files {
     #[serde(skip)]
     pub(crate) width: f32,
     #[serde(skip)]
-    pub(crate) side_width: Option<f32>,
-    #[serde(skip)]
     pub(crate) list_width: Option<f32>,
     #[serde(skip)]
     pub(crate) picture_width: f32,
@@ -471,7 +472,6 @@ impl Default for Files {
             sheet: None,
             forms: 0,
             width: 0.,
-            side_width: None,
             list_width: None,
             picture_width: 0.,
             picture_zoom: picture_zoom(),

@@ -1003,6 +1003,106 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<StoreList>("rooms/".into(), vec!["rooms/collapsed".into()]),
         exchange::<HostShowing>("general".into(), ()),
         exchange::<HostScreen>((), vec!["dm-3-5".into(), "general".into()]),
+        exchange::<WatchSlotWindows>(
+            (),
+            SlotWindows {
+                here: 2,
+                front: Some(2),
+                windows: vec![SlotWindow {
+                    window: 2,
+                    panes: vec![SlotPane {
+                        program: "chat".into(),
+                        item: "general".into(),
+                        title: "#general".into(),
+                    }],
+                    front_pane: 0,
+                }],
+            },
+        ),
+        exchange::<WatchSlotRail>(
+            (),
+            SlotRail {
+                rows: vec![SlotRow {
+                    program: "chat".into(),
+                    label: "Chat".into(),
+                    group: None,
+                    badge: 3,
+                }],
+            },
+        ),
+        exchange::<WatchSlotNotices>(
+            (),
+            SlotNotices {
+                rows: vec![SlotNotice {
+                    program: "chat".into(),
+                    item: "general".into(),
+                    title: "#general".into(),
+                    posted: 1_700,
+                }],
+            },
+        ),
+        exchange::<SetSlotFindable>(
+            SlotFindable {
+                rows: vec![Findable {
+                    title: "#general".into(),
+                    link: "duck://chat/general".into(),
+                }],
+            },
+            (),
+        ),
+        exchange::<WatchItemAsks>(
+            (),
+            ItemAsk {
+                ask: 1,
+                route: "general/40".into(),
+            },
+        ),
+        exchange::<AnswerItem>(
+            ItemIs {
+                ask: 1,
+                item: "general".into(),
+            },
+            (),
+        ),
+        exchange::<NotifyPostAbout>(
+            NoticeAbout {
+                notice: notification(),
+                item: "room".into(),
+                title: "#room".into(),
+            },
+            Delivery::Banner,
+        ),
+        exchange::<WatchSlotListed>(
+            (),
+            SlotListed {
+                programs: vec!["chat".into()],
+            },
+        ),
+        exchange::<SlotList>(
+            ListAsk {
+                program: "chat".into(),
+                limit: 2,
+            },
+            Listing::Page(ListPage {
+                rows: vec![ListRow {
+                    item: "general".into(),
+                    title: "#general".into(),
+                }],
+                more: true,
+            }),
+        ),
+        exchange::<SlotList>(ListAsk::default(), Listing::Failed("node_failed".into())),
+        exchange::<SlotList>(ListAsk::default(), Listing::Unlisted),
+        exchange::<SlotList>(ListAsk::default(), Listing::Gone),
+        exchange::<WatchListAsks>((), ListAsked::Open { ask: 1, limit: 2 }),
+        exchange::<WatchListAsks>((), ListAsked::Closed { ask: 1 }),
+        exchange::<AnswerList>(
+            ListAnswer {
+                ask: 1,
+                listing: Listing::Page(ListPage::default()),
+            },
+            (),
+        ),
         exchange::<ChainHeads>(
             (),
             Head {

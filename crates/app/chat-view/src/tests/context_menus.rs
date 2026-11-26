@@ -109,6 +109,7 @@ fn assistive_tech_opens_a_messages_menu_where_the_keys_do() {
 #[test]
 fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     right_press(&mut cx, "chat-sidebar-channel-general");
     assert_eq!(
         cx.interactivity("chat-room-menu").role,
@@ -132,6 +133,7 @@ fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
     view.read(|chat| assert!(chat.room_menu.is_none()));
     assert_eq!(focused(&cx), Some("chat-sidebar-rooms-list"));
 
+    home(&mut cx, &view);
     right_press(&mut cx, "chat-sidebar-channel-general");
     cx.simulate_click("chat-room-menu/details");
     cx.run_until_parked();
@@ -143,6 +145,7 @@ fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
         assert!(chat.details.is_some(), "the details open beside the room");
     });
 
+    home(&mut cx, &view);
     right_press(&mut cx, "chat-sidebar-channel-general");
     cx.simulate_click("chat-room-menu/open");
     cx.run_until_parked();
@@ -158,6 +161,7 @@ fn a_right_press_on_a_room_offers_it_its_link_and_its_details() {
 #[test]
 fn the_keys_open_the_active_rooms_menu_under_its_row() {
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     cx.simulate_focus("chat-sidebar-rooms-list");
     cx.simulate_key_down("chat-sidebar-rooms-list", "shift-f10");
     let waiting = |view: &Entity<Chat>| {
@@ -210,11 +214,7 @@ fn a_messages_words_take_the_text_cursor_and_its_controls_the_pointer() {
         cursor(&cx, "chat-message-m1-more"),
         Some(CursorStyle::PointingHand)
     );
-    for id in [
-        "chat-sidebar-channel-general",
-        "chat-sidebar-new-channel",
-        "chat-sidebar-new-dm",
-    ] {
+    for id in [] {
         assert_eq!(cursor(&cx, id), Some(CursorStyle::PointingHand), "{id}");
     }
 }

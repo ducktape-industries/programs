@@ -36,8 +36,9 @@ fn shown(cx: &TestAppContext) -> Vec<u64> {
 
 #[test]
 fn more_results_on_the_desktop_reads_the_next_page_and_goes_at_the_last() {
-    let (mut cx, _) = opened();
+    let (mut cx, view) = opened();
     two_pages(&cx);
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -52,6 +53,7 @@ fn more_results_on_the_desktop_reads_the_next_page_and_goes_at_the_last() {
 fn more_results_out_when_a_new_search_is_made_land_in_none_of_its_hits() {
     let (mut cx, view) = opened();
     two_pages(&cx);
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -68,6 +70,7 @@ fn more_results_out_when_a_new_search_is_made_land_in_none_of_its_hits() {
             query => chat_reply(query),
         })
     }));
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "bye");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -99,8 +102,9 @@ fn more_results_on_the_phone_reads_the_next_page_and_goes_at_the_last() {
 
 #[test]
 fn a_restored_search_keeps_its_hits_and_asks_no_search_again() {
-    let (mut cx, _) = opened();
+    let (mut cx, view) = opened();
     two_pages(&cx);
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();

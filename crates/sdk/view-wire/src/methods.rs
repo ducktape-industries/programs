@@ -916,6 +916,17 @@ pub struct Notification {
     #[serde(default)]
     pub answers: Vec<NoticeAnswer>,
 }
+/// A notice and the item it is about, in `host.showing`'s grammar: the room, page or folder it belongs to,
+/// with `title` that item's name as its own view's `host.title` gives it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeAbout {
+    pub notice: Notification,
+    pub item: String,
+    pub title: String,
+}
 /// What the person may answer on a [`Notification`] itself, where the carrier offers it: `key` the
 /// program's own name for the answer, handed back in [`Answered`]; `typed` asks for words with it.
 /// A notice with `attention` needs the person: the carrier raises it past Focus where the OS has
@@ -2034,6 +2045,247 @@ methods! {
     /// the speaker, telling [`VoiceItem::Room`]. Refused `malformed_request` when no lend of
     /// that room waits for this view's program; `unknown_request` before.
     VoiceJoinRoom, "voice.join", VoiceJoin, VoiceItem;
+    /// `slot.windows`: a subscription for the view seated in the app's sidebar slot: every window and the item each pane shows, an item per change, the first at subscribe.
+    WatchSlotWindows, "slot.windows", (), SlotWindows;
+    /// `slot.rail`: a subscription for the slot's view: the rail as it stands, an item per change, the first at subscribe.
+    WatchSlotRail, "slot.rail", (), SlotRail;
+    /// `slot.notices`: a subscription for the slot's view: the notification centre's rows for this network, an item per change, the first at subscribe.
+    WatchSlotNotices, "slot.notices", (), SlotNotices;
+    /// `slot.findable`: the slot's view hands the host the rows Search matches under Items, replacing the ones it handed before.
+    SetSlotFindable, "slot.findable", SlotFindable, ();
+    /// `host.items`: a subscription, one item per link the host is about to open into this program: the view answers its item with `host.item`.
+    WatchItemAsks, "host.items", (), ItemAsk;
+    /// `host.item`: the item a `host.items` ask's route belongs to, in `host.showing`'s grammar.
+    AnswerItem, "host.item", ItemIs, ();
+    /// `notify.about`: `notify.post` of a notice that names the item it is about; a notifier posts with it where `host.hosted` lists it, and with `notify.post` elsewhere.
+    NotifyPostAbout, "notify.about", NoticeAbout, Delivery;
+    /// `slot.listed`: a subscription for the slot's view: the programs on this network whose notifier answers `slot.list`, an item per change, the first at subscribe.
+    WatchSlotListed, "slot.listed", (), SlotListed;
+    /// `slot.list`: a subscription for the slot's view: the first rows of a program's list, which that program's notifier answers, an item each time they move.
+    SlotList, "slot.list", ListAsk, Listing;
+    /// `notify.lists`: a subscription for a notifier: each ask of its program's list opening and closing; it answers an open ask with `notify.list`, and again each time its rows move.
+    WatchListAsks, "notify.lists", (), ListAsked;
+    /// `notify.list`: a notifier's rows for an open `notify.lists` ask.
+    AnswerList, "notify.list", ListAnswer, ();
+}
+
+/// Every window of the app as the sidebar slot sees it: the one this slot sits in, and the one in front.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotWindows {
+    pub here: u32,
+    pub front: Option<u32>,
+    pub windows: Vec<SlotWindow>,
+}
+/// One window: its panes and the one in front.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotWindow {
+    pub window: u32,
+    pub panes: Vec<SlotPane>,
+    pub front_pane: u32,
+}
+/// One pane: its program; its item: what its view answers `host.item` for its `host.showing`, else that
+/// `host.showing` itself; and its title: the view's `host.title`, empty while it has sent none.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotPane {
+    pub program: String,
+    pub item: String,
+    pub title: String,
+}
+/// The rail as the slot's view sees it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotRail {
+    pub rows: Vec<SlotRow>,
+}
+/// One program on the rail: its label, group and unread badge.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotRow {
+    pub program: String,
+    pub label: String,
+    pub group: Option<String>,
+    pub badge: i64,
+}
+/// The notification centre's rows for this network, as the slot's view sees them.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotNotices {
+    pub rows: Vec<SlotNotice>,
+}
+/// One centre row: the program that posted it, the item it names with that item's title (both from
+/// `notify.about`), and when it last took a post.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotNotice {
+    pub program: String,
+    pub item: String,
+    pub title: String,
+    pub posted: u64,
+}
+/// The rows the slot's view offers Search.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotFindable {
+    pub rows: Vec<Findable>,
+}
+/// One row Search matches by its title and opens by its link.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Findable {
+    pub title: String,
+    pub link: String,
+}
+/// A route the host asks this program's view to name the item of.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ItemAsk {
+    pub ask: u64,
+    pub route: String,
+}
+/// A view's answer to an [`ItemAsk`].
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ItemIs {
+    pub ask: u64,
+    pub item: String,
+}
+/// The programs on this network whose notifier answers `slot.list`.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotListed {
+    pub programs: Vec<String>,
+}
+/// The slot's view follows the first `limit` rows of `program`'s list.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ListAsk {
+    pub program: String,
+    pub limit: u32,
+}
+/// An item of a `slot.list`: its rows; `Failed` with why its notifier could not read them, until it
+/// can; `Unlisted` when no notifier of that program answers lists, and `Gone` when its notifier
+/// stopped, each ending it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum Listing {
+    Page(ListPage),
+    Failed(String),
+    #[default]
+    Unlisted,
+    Gone,
+}
+/// The first rows of a program's list, and whether it holds more after them.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ListPage {
+    pub rows: Vec<ListRow>,
+    pub more: bool,
+}
+
+impl ListPage {
+    /// The first `limit` of `rows`, a list read whole.
+    pub fn first(limit: u32, rows: &[ListRow]) -> Self {
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        ListPage {
+            rows: rows.iter().take(limit).cloned().collect(),
+            more: rows.len() > limit,
+        }
+    }
+}
+/// One row of a program's list: its item, in `host.showing`'s grammar, and its title.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ListRow {
+    pub item: String,
+    pub title: String,
+}
+/// An ask of this notifier's list: opened for its first `limit` rows, or closed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum ListAsked {
+    Open { ask: u64, limit: u32 },
+    Closed { ask: u64 },
+}
+
+/// A notifier's open list asks, each with what it was last answered.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ListAsks {
+    open: std::collections::BTreeMap<u64, (u32, Option<Listing>)>,
+}
+
+impl ListAsks {
+    /// Hears a `notify.lists` item.
+    pub fn heard(&mut self, asked: ListAsked) {
+        match asked {
+            ListAsked::Open { ask, limit } => self.open.insert(ask, (limit, None)),
+            ListAsked::Closed { ask } => self.open.remove(&ask),
+        };
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.open.is_empty()
+    }
+
+    /// What `rows`, the list read whole or why it could not be, owes the open asks: each its first
+    /// rows, where they differ from what it was last answered.
+    pub fn answers(&mut self, rows: Result<&[ListRow], &str>) -> Vec<ListAnswer> {
+        let mut owed = Vec::new();
+        for (ask, (limit, told)) in &mut self.open {
+            let listing = match rows {
+                Ok(rows) => Listing::Page(ListPage::first(*limit, rows)),
+                Err(why) => Listing::Failed(why.to_owned()),
+            };
+            if told.as_ref() != Some(&listing) {
+                *told = Some(listing.clone());
+                owed.push(ListAnswer { ask: *ask, listing });
+            }
+        }
+        owed
+    }
+}
+/// A notifier's answer to a [`ListAsked`]: a page, or why it could not read one.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct ListAnswer {
+    pub ask: u64,
+    pub listing: Listing,
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest
@@ -2113,10 +2365,12 @@ pub enum Capability {
     /// Calls to a node over a lane under the view's own program (`lane.call`).
     Lane,
     Code,
+    /// The view can fill the app's sidebar slot (`slot.*`): the host seats it there only when the network's sidebar role names its program.
+    Slot,
 }
 
 impl Capability {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -2145,6 +2399,7 @@ impl Capability {
         Self::Session,
         Self::Lane,
         Self::Code,
+        Self::Slot,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -2178,6 +2433,7 @@ impl Capability {
             Self::Session => "session",
             Self::Lane => "lane",
             Self::Code => "code",
+            Self::Slot => "slot",
         }
     }
 
@@ -2310,6 +2566,58 @@ pub mod refusal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_open_ask_is_answered_its_first_rows_again_only_when_they_move_until_it_closes() {
+        let rows = |items: &[&str]| -> Vec<ListRow> {
+            (items.iter())
+                .map(|item| ListRow {
+                    item: (*item).to_owned(),
+                    title: format!("#{item}"),
+                })
+                .collect()
+        };
+        let shown = |answers: Vec<ListAnswer>| -> Vec<(u64, Vec<String>, bool)> {
+            (answers.into_iter())
+                .map(|answer| match answer.listing {
+                    Listing::Page(page) => {
+                        let items = page.rows.into_iter().map(|row| row.item).collect();
+                        (answer.ask, items, page.more)
+                    }
+                    other => panic!("not a page: {other:?}"),
+                })
+                .collect()
+        };
+        let mut asks = ListAsks::default();
+        asks.heard(ListAsked::Open { ask: 1, limit: 2 });
+        asks.heard(ListAsked::Open { ask: 2, limit: 3 });
+        let list = rows(&["a", "b", "c"]);
+        assert_eq!(
+            shown(asks.answers(Ok(&list))),
+            vec![
+                (1, vec!["a".into(), "b".into()], true),
+                (2, vec!["a".into(), "b".into(), "c".into()], false),
+            ]
+        );
+        assert!(asks.answers(Ok(&list)).is_empty());
+        let moved = rows(&["a", "b", "d"]);
+        assert_eq!(
+            shown(asks.answers(Ok(&moved))),
+            vec![(2, vec!["a".into(), "b".into(), "d".into()], false)]
+        );
+        asks.heard(ListAsked::Closed { ask: 2 });
+        let failed = asks.answers(Err("node_failed"));
+        assert_eq!(
+            failed,
+            vec![ListAnswer {
+                ask: 1,
+                listing: Listing::Failed("node_failed".into()),
+            }]
+        );
+        asks.heard(ListAsked::Closed { ask: 1 });
+        assert!(asks.is_empty());
+        assert!(asks.answers(Ok(&list)).is_empty());
+    }
 
     #[test]
     fn capabilities_are_exactly_the_prefixes_of_every_kind() {

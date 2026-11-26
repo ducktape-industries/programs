@@ -265,21 +265,9 @@ fn connected(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let panes = div()
-        .id("chat-panes")
-        .relative()
-        .flex()
-        .size_full()
-        .child(sidebar::render(chat, cx, theme, ladder))
-        .child(design::divider(
-            "chat-sidebar-resize",
-            "Resize the room list",
-            theme,
-            cx,
-            |chat, dx| chat.layout.drag_sidebar(dx),
-        ))
-        .child(match (&chat.exit, chat.inbox_open, &chat.inbox) {
-            (Some(page), _, _) => {
+    let panes = div().id("chat-panes").relative().flex().size_full().child(
+        match (&chat.exit, chat.inbox_open, &chat.inbox, &chat.room) {
+            (Some(page), _, _, _) => {
                 let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
                     chat.close_exit();
                     cx.notify();
@@ -292,15 +280,17 @@ fn connected(
                     .child(exit::page(chat, page, 1, close, cx, theme, ladder))
                     .into_any_element()
             }
-            (None, true, Some(inbox)) => div()
+            (None, true, Some(inbox), _) => div()
                 .id("chat-inbox")
                 .flex_1()
                 .min_w(px(0.))
                 .h_full()
                 .child(inbox.clone())
                 .into_any_element(),
-            _ => room::render(chat, cx, theme, ladder).into_any_element(),
-        });
+            (_, _, _, Some(open)) => room::render(chat, open, cx, theme, ladder).into_any_element(),
+            _ => sidebar::render(chat, cx, theme, ladder).into_any_element(),
+        },
+    );
     let details = chat.details.is_some() && chat.room.is_some();
     let thread = chat.room.as_ref().is_some_and(|room| room.thread.is_some());
     let layout = chat.layout.clamped();

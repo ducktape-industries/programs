@@ -563,29 +563,18 @@ fn a_removed_folder_returns_to_the_folder_it_was_in() {
 }
 
 #[test]
-fn a_wide_pane_lists_the_places_down_the_side_in_place_of_the_tabs() {
+fn a_wide_pane_keeps_the_tabs_and_lists_a_folder_in_columns() {
     let net = seeded();
     let mut cx = desktop_at(&net, 1000.);
-    assert!(cx.find("files-side").is_some(), "{:?}", cx.texts());
-    assert!(cx.find("files-tabs").is_none());
-    assert!(
-        cx.find("files/side/pin/v1").is_some(),
-        "the pins are listed"
-    );
-    cx.simulate_click("files/side/home");
+    assert!(cx.find("files-tabs").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("files-side").is_none());
+    cx.simulate_click("files/place/home");
     cx.run_until_parked();
     assert!(cx.has_text(words::KIND), "a wide folder lists in columns");
     assert!(
         cx.has_text(words::kind(&file(), Holds::Text)),
         "{:?}",
         cx.texts()
-    );
-    cx.simulate_resize(700., 900.);
-    cx.run_until_parked();
-    assert!(cx.find("files-side").is_none());
-    assert!(
-        cx.find("files-tabs").is_some(),
-        "narrowed, the tabs are back"
     );
 }
 
@@ -594,39 +583,26 @@ fn width_is(cx: &TestAppContext, id: &str, width: f32) -> bool {
 }
 
 #[test]
-fn both_dividers_resize_and_keep_the_neighboring_panes_usable() {
+fn the_list_divider_resizes_and_keeps_the_detail_usable() {
     let net = seeded();
     let mut cx = desktop_at(&net, 1440.);
-    cx.simulate_click("files/side/home");
+    cx.simulate_click("files/place/home");
     cx.run_until_parked();
-    assert!(width_is(&cx, "files-side", 220.));
-    cx.simulate_drag("files-side-resize", 60., 0.);
-    assert!(width_is(&cx, "files-side", 280.));
-    cx.simulate_drag("files-list-resize", 30., 0.);
-    assert!(width_is(&cx, "files-list", 609.));
-    cx.simulate_drag("files-list-resize", 1000., 0.);
-    assert!(width_is(&cx, "files-list", 638.));
-    cx.simulate_drag("files-side-resize", 1000., 0.);
-    assert!(width_is(&cx, "files-side", 458.));
-    assert!(width_is(&cx, "files-list", 460.));
-    cx.simulate_drag("files-side-resize", -1000., 0.);
-    assert!(width_is(&cx, "files-side", 180.));
-    cx.simulate_focus("files-side-resize");
-    cx.simulate_key_down("files-side-resize", "right");
-    assert!(width_is(&cx, "files-side", 188.));
-    cx.simulate_resize(1000., 900.);
-    assert!(cx.find("files-list-resize").is_none());
-    cx.simulate_drag("files-side-resize", 1000., 0.);
-    assert!(width_is(&cx, "files-side", 339.));
-    cx.simulate_resize(700., 900.);
     assert!(cx.find("files-side-resize").is_none());
+    assert!(width_is(&cx, "files-list", 719.5));
+    cx.simulate_drag("files-list-resize", 30., 0.);
+    assert!(width_is(&cx, "files-list", 749.5));
+    cx.simulate_drag("files-list-resize", 1000., 0.);
+    assert!(width_is(&cx, "files-list", 919.));
+    cx.simulate_resize(700., 900.);
+    assert!(cx.find("files-list-resize").is_none());
 }
 
 #[test]
 fn split_a_file_opens_beside_its_folder_and_a_folder_there_takes_its_place() {
     let net = seeded();
     let mut cx = desktop_at(&net, 1440.);
-    cx.simulate_click("files/side/home");
+    cx.simulate_click("files/place/home");
     cx.run_until_parked();
     assert!(cx.has_text(words::PICK_A_FILE));
     cx.simulate_click("files/entry/notes.txt");
@@ -647,7 +623,9 @@ fn split_a_file_opens_beside_its_folder_and_a_folder_there_takes_its_place() {
 fn split_a_snapshot_opens_beside_the_history() {
     let net = seeded();
     let mut cx = desktop_at(&net, 1440.);
-    cx.simulate_click("files/side/pin/v1");
+    cx.simulate_click("files/tab/history");
+    cx.run_until_parked();
+    cx.simulate_click("files/pin/v1");
     cx.run_until_parked();
     assert!(cx.has_text(words::FIRST_SNAPSHOT), "{:?}", cx.texts());
     assert!(
@@ -677,37 +655,11 @@ fn an_image_shows_as_its_picture() {
     );
 }
 
-fn picked(cx: &TestAppContext, key: &str) -> bool {
-    cx.interactivity(&format!("files/side/{key}")).aria.selected == Some(true)
-}
-
-#[test]
-fn a_pin_made_while_a_folder_is_open_joins_the_side() {
-    let net = seeded();
-    let mut cx = desktop_at(&net, 1000.);
-    cx.simulate_click("files/side/home");
-    cx.run_until_parked();
-    let snapshot = commit(
-        &net,
-        net.me(),
-        "More notes",
-        vec![put(&net, "/home/dev/more.txt", b"more")],
-    );
-    let pin = Op::Pin {
-        name: "v2".into(),
-        snapshot,
-    };
-    net.submit(net.me(), files::PROGRAM, &pin)
-        .expect("a pin on a minted snapshot");
-    cx.run_until_parked();
-    assert!(cx.find("files/side/pin/v2").is_some(), "{:?}", cx.texts());
-}
-
 #[test]
 fn a_restored_view_reads_what_landed_while_it_was_away() {
     let net = seeded();
     let mut cx = desktop_at(&net, 1000.);
-    cx.simulate_click("files/side/home");
+    cx.simulate_click("files/tab/history");
     cx.run_until_parked();
     let bytes = cx.snapshot().unwrap();
     let snapshot = commit(
@@ -724,34 +676,7 @@ fn a_restored_view_reads_what_landed_while_it_was_away() {
         .expect("a pin on a minted snapshot");
     cx.restore::<Files>(&bytes).unwrap();
     cx.run_until_parked();
-    assert!(cx.find("files/side/pin/v2").is_some(), "{:?}", cx.texts());
-}
-
-#[test]
-fn the_side_picks_the_place_or_the_pin_the_page_is_under() {
-    let net = seeded();
-    let mut cx = desktop_at(&net, 1000.);
-    cx.simulate_click("files/side/home");
-    cx.run_until_parked();
-    cx.simulate_click("files/entry/notes.txt");
-    cx.run_until_parked();
-    assert!(picked(&cx, "home") && !picked(&cx, "everything"));
-    cx.simulate_click("files/side/shared");
-    cx.run_until_parked();
-    cx.simulate_click("files/entry/readme.txt");
-    cx.run_until_parked();
-    assert!(picked(&cx, "shared"));
-    cx.simulate_click("files/side/pin/v1");
-    cx.run_until_parked();
-    assert!(picked(&cx, "pin/v1") && !picked(&cx, "history"));
-    cx.simulate_focus("files-side-list");
-    cx.simulate_key_down("files-side-list", "up");
-    cx.run_until_parked();
-    assert!(picked(&cx, "history"), "{:?}", cx.texts());
-    assert!(cx.has_text("Say more"), "the history opened");
-    cx.simulate_key_down("files-side-list", "down");
-    cx.run_until_parked();
-    assert!(picked(&cx, "pin/v1"));
+    assert!(cx.find("files/pin/v2").is_some(), "{:?}", cx.texts());
 }
 
 type Reads = Rc<RefCell<Vec<Option<BlobId>>>>;
@@ -1359,7 +1284,7 @@ fn a_rename_from_a_rows_menu_moves_that_row() {
 fn split_the_row_of_the_file_open_beside_offers_its_edit() {
     let net = seeded();
     let mut cx = desktop_at(&net, 1440.);
-    cx.simulate_click("files/side/home");
+    cx.simulate_click("files/place/home");
     cx.run_until_parked();
     right_press(&mut cx, "files/entry/notes.txt");
     assert!(
@@ -1542,22 +1467,6 @@ fn the_keys_open_a_places_row_menu_and_give_the_keys_back() {
     cx.simulate_key_down(MENU, "escape");
     assert_eq!(menu(&cx), None);
     assert_eq!(focused(&cx), Some("files/place/shared"));
-}
-
-#[test]
-fn a_place_down_the_side_opens_its_menu_and_the_history_none() {
-    let net = seeded();
-    let mut cx = desktop_at(&net, 1440.);
-    right_press(&mut cx, "files/side/shared");
-    assert_eq!(items(&cx), ["open"]);
-    cx.simulate_key_down(MENU, "escape");
-    assert_eq!(focused(&cx), Some("files-side-list"));
-    right_press(&mut cx, "files/side/history");
-    assert_eq!(menu(&cx), None);
-    cx.simulate_focus("files-side-list");
-    cx.simulate_key_down("files-side-list", "menu");
-    opened_under_the_row(&mut cx);
-    assert_eq!(items(&cx), ["open"]);
 }
 
 #[test]

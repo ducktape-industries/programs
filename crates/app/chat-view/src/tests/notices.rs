@@ -41,6 +41,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
     cx.run_until_parked();
     assert!(cx.host().requests::<NotifyPost>().is_empty());
     assert!(cx.host().requests::<HostBadge>().is_empty());
+    home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-dm-8-unread").is_some());
     cx.update(&view, |chat, _, cx| {
         cx.notify();

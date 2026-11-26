@@ -8,6 +8,7 @@ mod edit;
 mod history;
 mod inline;
 mod keys;
+mod lists;
 mod md;
 mod page;
 mod pointer;
@@ -197,6 +198,8 @@ pub struct Pages {
     pub(crate) width: f32,
     #[serde(skip)]
     pub(crate) touch: bool,
+    #[serde(skip)]
+    pub(crate) showing: Option<(String, String)>,
 }
 
 impl Default for Pages {
@@ -242,6 +245,7 @@ impl Default for Pages {
             pending_focus: None,
             width: 0.,
             touch: false,
+            showing: None,
         }
     }
 }
@@ -277,6 +281,7 @@ impl Render for Pages {
         self.touch = window.touch();
         self.settle_since();
         self.settle_pictures(cx);
+        self.settle_showing(cx);
         for command in std::mem::take(&mut self.pending) {
             window.dispatch(command);
         }
@@ -290,4 +295,9 @@ impl Render for Pages {
     }
 }
 
+pub use lists::PagesLists;
+#[cfg(feature = "notifier")]
+view::export_notifier!(PagesLists);
+
+#[cfg(not(feature = "notifier"))]
 export_view!(Pages);

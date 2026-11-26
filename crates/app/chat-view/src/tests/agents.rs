@@ -109,7 +109,7 @@ fn the_mention_menu_says_which_agents_would_not_answer_the_writer() {
 
 #[test]
 fn a_dm_header_says_when_the_agent_will_not_reply() {
-    let (mut cx, _) = agents();
+    let (mut cx, view) = agents();
     assert!(cx.find("chat-room-unanswered").is_none(), "a channel");
     for (peer, line) in [
         (
@@ -122,6 +122,7 @@ fn a_dm_header_says_when_the_agent_will_not_reply() {
         ),
         (13, None),
     ] {
+        home(&mut cx, &view);
         cx.simulate_click(&format!("chat-sidebar-dm-{peer}"));
         cx.run_until_parked();
         match line {

@@ -10,6 +10,12 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Builds pages' notifier alone (`lists.rs`, `export_notifier!`) in place
+# of the view: what a founding packs as the program's `ducktape.notify`
+# section. Never on in the view's build.
+notifier = []
+
 [dependencies]
 # the @ picker every view shares, over chat's roster of who a mention may name
 mention-view = { path = "../../sdk/mention-view" }

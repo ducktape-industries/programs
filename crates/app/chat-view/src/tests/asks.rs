@@ -265,11 +265,13 @@ fn an_ask_whose_answers_are_not_read_draws_no_buttons() {
 #[test]
 fn an_answered_ask_reads_answered_the_moment_its_room_is_entered_again() {
     let replies = Rc::new(RefCell::new(vec![reply(4, 7, "64 MB")]));
-    let (mut cx, _) = asked(ask_row(vec![7]), replies);
+    let (mut cx, view) = asked(ask_row(vec![7]), replies);
     assert!(cx.has_text("Answered: 64 MB"), "{:?}", cx.texts());
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-dm-8");
     cx.run_until_parked();
     refuse_answers(&mut cx, ask_row(vec![7]));
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     assert!(cx.has_text("Answered: 64 MB"), "{:?}", cx.texts());
@@ -282,12 +284,13 @@ fn an_answered_ask_reads_answered_the_moment_its_room_is_entered_again() {
 
 #[test]
 fn an_ask_answered_while_its_room_was_away_draws_no_buttons_until_read() {
-    let (mut cx, _) = asked(ask_row(vec![7]), Rc::default());
+    let (mut cx, view) = asked(ask_row(vec![7]), Rc::default());
     assert!(
         cx.find("chat-message-m3-ask-1").is_some(),
         "{:?}",
         cx.texts()
     );
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-dm-8");
     cx.run_until_parked();
     let replied = chat::tables::REPLIES.key(&("general".to_owned(), 3u64, 5u64));
@@ -296,6 +299,7 @@ fn an_ask_answered_while_its_room_was_away_draws_no_buttons_until_read() {
         .send(block(5, vec![replied]));
     cx.run_until_parked();
     refuse_answers(&mut cx, ask_row(vec![7]));
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     assert!(

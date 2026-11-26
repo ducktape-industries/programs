@@ -68,16 +68,6 @@ fn without_the_pointer_the_keys_act_on_the_message_they_are_on() {
 }
 
 #[test]
-fn with_the_room_list_holding_the_keys_e_edits_the_message_under_the_pointer() {
-    let (mut cx, view) = opened();
-    cx.simulate_hover("chat-message-m1-row", true);
-    cx.run_until_parked();
-    cx.simulate_key_down("chat-sidebar-rooms-list", "e");
-    cx.run_until_parked();
-    assert_eq!(menu_of(&view), Some((1, Mode::Editing)));
-}
-
-#[test]
 fn a_modified_e_is_not_the_edit_key() {
     let (mut cx, view) = opened();
     pointing_at(&mut cx, "chat-message-m1-row");

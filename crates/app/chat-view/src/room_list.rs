@@ -1,35 +1,17 @@
 //! The rooms both lists draw, as one tree: every channel its room's rules list for the reader,
 //! under the folders a `/` in a name files, in the reader's order, then their direct rooms newest
 //! first.
-use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use borsh::{BorshDeserialize, BorshSerialize};
 use chat::{ChannelInfo, Principal};
 use view::Point;
 use view::prelude::*;
 use view::wire;
 
 use crate::Chat;
-use crate::names::{NO_NAMES, direct_of_mine, direct_peer_of};
-use crate::queries;
-
-#[derive(BorshSerialize, BorshDeserialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Entry {
-    Room(String),
-    Folder(String),
-}
-
-// A direct room in the list: the room and the other person.
-pub(crate) struct DmEntry<'a> {
-    pub info: &'a ChannelInfo,
-    pub peer: Principal,
-}
-
-pub(crate) struct RoomList<'a> {
-    pub channels: Vec<&'a ChannelInfo>,
-    pub dms: Vec<DmEntry<'a>>,
-}
+use crate::names::NO_NAMES;
+pub(crate) use crate::rooms::{DmEntry, Entry, RoomList, segments};
+use crate::rooms::{Node, Tree, held, newest};
 
 // A row of the desktop's list the arrows stand on: a room, or a folder,
 // with the channel named as the folder, which its row opens.
@@ -100,18 +82,6 @@ pub(crate) struct FolderLine<'a> {
     pub unread: usize,
 }
 
-// A channel's name in parts: the folder before its first `/` and the name after it, each trimmed,
-// later `/`s the name's own. A name with no `/`, or nothing on one side of the first, is one part,
-// as it is.
-pub(crate) fn segments(name: &str) -> Vec<&str> {
-    match name.split_once('/') {
-        Some((folder, rest)) if !folder.trim().is_empty() && !rest.trim().is_empty() => {
-            vec![folder.trim(), rest.trim()]
-        }
-        _ => vec![name],
-    }
-}
-
 // What the create form's name field asks once `change` landed, `had` its folder chip before it:
 // while none is chipped, the text before a `/` just typed or pasted becomes the chip, an atomic span
 // at the field's start (`wire::CHIP`); the chip deleted whole with nothing in its place (Backspace
@@ -171,106 +141,7 @@ pub(crate) fn label(name: &str) -> &str {
 
 // The channels as their names file them, in the list's order: a folder
 // stands where its first channel would.
-#[derive(Default)]
-struct Tree<'a> {
-    top: Vec<Node<'a>>,
-    folders: Vec<Folder<'a>>,
-    // each folder's place in `folders`, by its path
-    places: BTreeMap<String, usize>,
-}
-
-enum Node<'a> {
-    Room(&'a ChannelInfo),
-    Folder(usize),
-}
-
-struct Folder<'a> {
-    path: String,
-    name: &'a str,
-    own: Option<&'a ChannelInfo>,
-    nodes: Vec<Node<'a>>,
-}
-
 impl<'a> Tree<'a> {
-    fn of(channels: &[&'a ChannelInfo]) -> Self {
-        let paths: BTreeSet<String> = channels
-            .iter()
-            .flat_map(|info| {
-                let parts = segments(&info.channel.name);
-                (1..parts.len()).map(move |end| parts[..end].join("/"))
-            })
-            .collect();
-        let mut tree = Tree::default();
-        for &info in channels {
-            let parts = segments(&info.channel.name);
-            // the first channel named as a folder is the folder's own row
-            if paths.contains(&parts.join("/"))
-                && let Some(at) = tree.folder(&parts)
-                && tree.folders[at].own.is_none()
-            {
-                tree.folders[at].own = Some(info);
-                continue;
-            }
-            let dirs = parts.split_last().map_or(&[][..], |(_, dirs)| dirs);
-            let above = tree.folder(dirs);
-            tree.nodes(above).push(Node::Room(info));
-        }
-        tree
-    }
-
-    // The folder at `parts`, made where it is not yet, with each folder
-    // above it, after what its parent holds; none for no parts.
-    fn folder(&mut self, parts: &[&'a str]) -> Option<usize> {
-        let mut above = None;
-        for (depth, &name) in parts.iter().enumerate() {
-            let path = parts[..=depth].join("/");
-            let at = match self.places.get(&path).copied() {
-                Some(at) => at,
-                None => {
-                    let at = self.folders.len();
-                    self.places.insert(path.clone(), at);
-                    self.folders.push(Folder {
-                        path,
-                        name,
-                        own: None,
-                        nodes: Vec::new(),
-                    });
-                    self.nodes(above).push(Node::Folder(at));
-                    at
-                }
-            };
-            above = Some(at);
-        }
-        above
-    }
-
-    // Each level, the top and each folder's, in the reader's `order`: what it leaves out first, in
-    // the order it stood, then what it names, in its order.
-    fn arrange(&mut self, order: &[Entry]) {
-        let top = std::mem::take(&mut self.top);
-        self.top = self.ranked(top, order);
-        for at in 0..self.folders.len() {
-            let nodes = std::mem::take(&mut self.folders[at].nodes);
-            self.folders[at].nodes = self.ranked(nodes, order);
-        }
-    }
-
-    fn ranked(&self, mut nodes: Vec<Node<'a>>, order: &[Entry]) -> Vec<Node<'a>> {
-        let rank = |node: &Node| {
-            let entry = self.entry(node);
-            order.iter().position(|listed| *listed == entry)
-        };
-        nodes.sort_by_cached_key(|node| rank(node).map_or((false, 0), |at| (true, at)));
-        nodes
-    }
-
-    fn entry(&self, node: &Node) -> Entry {
-        match *node {
-            Node::Room(info) => Entry::Room(info.channel.id.clone()),
-            Node::Folder(at) => Entry::Folder(self.folders[at].path.clone()),
-        }
-    }
-
     // the entries of the level that holds `entry`, as drawn
     fn level(&self, entry: &Entry) -> Option<Vec<Entry>> {
         let folders = self.folders.iter().map(|folder| &folder.nodes);
@@ -283,13 +154,6 @@ impl<'a> Tree<'a> {
                     .collect::<Vec<_>>()
             })
             .find(|level| level.contains(entry))
-    }
-
-    fn nodes(&mut self, folder: Option<usize>) -> &mut Vec<Node<'a>> {
-        match folder {
-            Some(at) => &mut self.folders[at].nodes,
-            None => &mut self.top,
-        }
     }
 
     // `nodes` as lines `depth` folders deep, a closed folder's left out
@@ -329,22 +193,6 @@ impl<'a> Tree<'a> {
                 self.lines(&folder.nodes, depth + 1, open, unread, lines);
             }
         }
-    }
-
-    // every channel in `nodes`, each folder's own included
-    fn rooms(&self, nodes: &[Node<'a>]) -> Vec<&'a ChannelInfo> {
-        let mut rooms = Vec::new();
-        for node in nodes {
-            match *node {
-                Node::Room(info) => rooms.push(info),
-                Node::Folder(at) => {
-                    let folder = &self.folders[at];
-                    rooms.extend(folder.own);
-                    rooms.extend(self.rooms(&folder.nodes));
-                }
-            }
-        }
-        rooms
     }
 }
 
@@ -403,7 +251,7 @@ impl DmChoice {
 impl Chat {
     pub(crate) fn room_list(&self) -> RoomList<'_> {
         let mut list = self.held_rooms();
-        list.dms.sort_by_key(|dm| Reverse(self.recency(dm)));
+        self.dm_heads.newest_first(&mut list.dms);
         list
     }
 
@@ -585,81 +433,39 @@ impl Chat {
         }
     }
 
-    fn recency(&self, dm: &DmEntry) -> u64 {
-        let created = dm.info.channel.created_at;
-        self.dm_heads
-            .get(&dm.info.channel.id)
-            .and_then(|head| head.time)
-            .unwrap_or(created)
-    }
-
     fn held_rooms(&self) -> RoomList<'_> {
-        let mine = self.my_account();
         let names = self.names.ready().unwrap_or(&NO_NAMES);
-        let mut list = RoomList {
-            channels: Vec::new(),
-            dms: Vec::new(),
-        };
         let channels = self.channels.ready().into_iter().flatten();
-        for (_, info) in view::keyed(channels, |info| info.channel.id.clone()) {
-            let id = info.channel.id.as_str();
-            let direct = chat::is_direct(id);
-            let pond = chat::pond_link(id).is_some();
-            let listed = (direct || self.listed_for_me(info)) && !info.channel.archived && !pond;
-            if !listed {
-                continue;
-            }
-            if !direct {
-                list.channels.push(info);
-                continue;
-            }
-            list.dms.extend(
-                mine.and_then(|mine| direct_peer_of(names, mine, id))
-                    .map(|peer| DmEntry { info, peer }),
-            );
-        }
-        list.dms = view::keyed(list.dms, |dm| crate::names::peer_key(&dm.peer))
-            .map(|(_, dm)| dm)
-            .collect();
-        list
+        held(
+            channels,
+            |info| self.listed_for_me(info),
+            self.my_account(),
+            names,
+        )
     }
 
     pub(crate) fn settle_dm_heads(&mut self, cx: &mut Context<Self>) {
         let Some(mine) = self.my_account() else {
             return;
         };
-        let heads: Vec<(String, u64)> = self
-            .channels
-            .ready()
-            .into_iter()
-            .flatten()
-            .filter(|info| direct_of_mine(mine, &info.channel.id))
-            .map(|info| (info.channel.id.clone(), info.head_seq))
-            .collect();
-        self.dm_heads
-            .retain(|id, _| heads.iter().any(|(held, _)| held == id));
+        let channels = self.channels.ready().into_iter().flatten();
+        let moved = self.dm_heads.moved(mine, channels);
         let viewer = self.viewer();
-        for (id, seq) in heads {
-            let head = self.dm_heads.entry(id.clone()).or_default();
-            let moved = seq > 0 && head.seq != seq;
-            if !moved {
-                continue;
-            }
-            head.seq = seq;
-            let newest = queries::newest(cx.host(), id.clone(), seq, viewer.clone());
-            head.reading = Some(cx.land(newest, move |chat, time, cx| {
-                let Some(head) = chat.dm_heads.get_mut(&id).filter(|head| head.seq == seq) else {
-                    return;
-                };
-                head.reading = None;
-                match time {
-                    Ok(time) => {
-                        head.time = time.or(head.time);
+        for (id, seq) in moved {
+            let read = newest(cx.host(), id.clone(), seq, viewer.clone());
+            let landing = id.clone();
+            let task = cx.land(read, move |chat, time, cx| match time {
+                Ok(time) => {
+                    if chat.dm_heads.landed(&landing, seq, time) {
                         cx.notify();
                     }
-                    Err(refusal) => cx.log_refused("a direct room's newest message", &refusal),
                 }
-            }));
+                Err(refusal) => {
+                    chat.dm_heads.landed(&landing, seq, None);
+                    cx.log_refused("a direct room's newest message", &refusal);
+                }
+            });
+            self.dm_heads.reading(&id, seq, task);
         }
     }
 

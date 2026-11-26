@@ -296,10 +296,6 @@ fn the_small_press_targets_are_at_least_24_px_each_way() {
         floor("chat-message-m1-height"),
         (Some(design::rem(24.).into()), Some(design::rem(24.).into()))
     );
-    assert_eq!(
-        floor("chat-sidebar-new-channel"),
-        (Some(px(24.).into()), Some(px(24.).into()))
-    );
     for key in [
         "chat-message-m1-reaction-🔥",
         "chat-message-m1-reaction-add",
@@ -311,6 +307,12 @@ fn the_small_press_targets_are_at_least_24_px_each_way() {
             "{key}"
         );
     }
+    home(&mut cx, &view);
+    let floor = cx.style("chat-sidebar-new-channel").min_size.clone();
+    assert_eq!(
+        (floor.width, floor.height),
+        (Some(px(24.).into()), Some(px(24.).into()))
+    );
 }
 
 #[test]
@@ -337,17 +339,17 @@ fn the_strip_and_the_glyph_buttons_are_at_least_24_px_each_way() {
             "{key}"
         );
     }
-    for key in [
-        "chat-sidebar-clear-search",
-        "chat-room-confirmation-dismiss",
-    ] {
-        let style = style(key);
-        assert_eq!(
-            (style.min_size.width, style.min_size.height),
-            (Some(design::rem(24.).into()), Some(design::rem(24.).into())),
-            "{key}"
-        );
-    }
+    let dismiss = style("chat-room-confirmation-dismiss");
+    assert_eq!(
+        (dismiss.min_size.width, dismiss.min_size.height),
+        (Some(design::rem(24.).into()), Some(design::rem(24.).into()))
+    );
+    home(&mut cx, &view);
+    let clear = cx.style("chat-sidebar-clear-search").min_size.clone();
+    assert_eq!(
+        (clear.width, clear.height),
+        (Some(design::rem(24.).into()), Some(design::rem(24.).into()))
+    );
 }
 
 #[test]

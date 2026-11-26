@@ -1,0 +1,25 @@
+[package]
+name = "sidebar-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+ducklink = { path = "../../sdk/ducklink" }
+sidebar = { path = "../sidebar" }
+borsh.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "sidebar"

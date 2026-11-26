@@ -81,7 +81,8 @@ fn search(cx: &mut TestAppContext, view: &Entity<Chat>, text: &str) {
 
 #[test]
 fn direct_messages_hold_only_the_rooms_the_reader_has() {
-    let (cx, view) = opened();
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-dm-8").is_some(), "the agent's room");
     for (peer, who) in [(9, "forge's account"), (10, "ada"), (7, "the reader")] {
         assert!(
@@ -139,6 +140,7 @@ fn direct_messages_offers_new_message_with_no_room_under_it() {
 #[test]
 fn new_message_lists_every_account_but_the_reader() {
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-new-dm");
     assert!(cx.find("chat-dm-pick-card").is_some(), "the picker is open");
     assert!(cx.find("chat-dm-pick-8").is_some(), "the agent");
@@ -163,6 +165,7 @@ fn new_message_lists_every_account_but_the_reader() {
 #[test]
 fn choosing_someone_opens_their_room() {
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-new-dm");
     cx.simulate_click("chat-dm-pick-10");
     cx.run_until_parked();
@@ -183,6 +186,7 @@ fn choosing_someone_opens_their_room() {
     });
     assert!(cx.find("chat-dm-pick-card").is_none());
     assert!(cx.has_text("Message ada"), "{:?}", cx.texts());
+    home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-dm-10").is_none(), "no message yet");
     cx.simulate_click("chat-sidebar-new-dm");
     cx.simulate_input("chat-dm-pick-search", "review");

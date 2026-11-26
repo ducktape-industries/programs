@@ -377,6 +377,7 @@ fn a_press_on_a_room_or_folder_row_is_the_rows_and_selects_no_text() {
 fn a_row_clicked_and_left_is_put_down_by_the_next_move() {
     let (mut cx, view) = desk(Vec::new());
     let at = laid_out(&mut cx);
+    home(&mut cx, &view);
     cx.simulate_mouse_down("chat-sidebar-channel-general", press(at(0)));
     cx.simulate_click("chat-sidebar-channel-general");
     let hovered = view::MouseMoveEvent {
@@ -384,6 +385,7 @@ fn a_row_clicked_and_left_is_put_down_by_the_next_move() {
         pressed_button: None,
         modifiers: Default::default(),
     };
+    home(&mut cx, &view);
     cx.simulate_mouse_move("chat-sidebar-channel-random", hovered);
     cx.run_until_parked();
     assert!(

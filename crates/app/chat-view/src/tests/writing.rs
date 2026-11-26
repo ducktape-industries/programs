@@ -4,6 +4,7 @@ use super::*;
 #[test]
 fn a_send_shows_greyed_then_lands_and_a_refusal_is_a_banner() {
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -11,6 +12,9 @@ fn a_send_shows_greyed_then_lands_and_a_refusal_is_a_banner() {
     // the clear control is a glyph named in words
     cx.simulate_click("chat-sidebar-clear-search");
     view.read(|chat| assert!(chat.search.query.is_empty()));
+    home(&mut cx, &view);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
     // the host mints the ids: `message-1`, `channel-1`
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.simulate_input("draft-general/editor", "on its way");
@@ -46,6 +50,7 @@ fn a_send_shows_greyed_then_lands_and_a_refusal_is_a_banner() {
     assert!(cx.has_text("on its way") && !greyed(&cx, "message-1"));
     assert_eq!(shown(&view, "message-1"), 1);
     cx.host().refuse::<Submit<::chat::Chat>>("no", "no");
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-new-channel");
     assert!(cx.has_text("Create a channel"));
     cx.simulate_input("chat-create-name", "random");
@@ -54,6 +59,9 @@ fn a_send_shows_greyed_then_lands_and_a_refusal_is_a_banner() {
     cx.run_until_parked();
     assert!(cx.host().requests::<Submit<::chat::Chat>>().iter().any(|op| matches!(op, Op::CreateChannel { channel_id, name, post_policy: PostPolicy::MembersOnly } if channel_id == "channel-1" && name == "random")));
     assert!(cx.has_text("That didn’t go through: no"));
+    home(&mut cx, &view);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
     let (restored, view) = restored(&cx);
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
     assert!(restored.host().requests::<Ask<::chat::Chat>>().len() >= 2);
@@ -82,9 +90,8 @@ fn posted_then_left(others: bool) -> (TestAppContext, Entity<Chat>) {
     cx.simulate_input("draft-general/editor", "mine");
     cx.simulate_field_key("draft-general/editor", "enter");
     cx.run_until_parked();
-    cx.simulate_click("chat-sidebar-dm-8");
-    cx.run_until_parked();
-    view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "dm-7-8"));
+    home(&mut cx, &view);
+    view.read(|chat| assert!(chat.room.is_none()));
     let head = if others { 5 } else { 4 };
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
@@ -258,6 +265,9 @@ fn a_window_opened_around_a_hit_settles_a_post_it_serves() {
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
+                Query::Channels { .. } => {
+                    Reply::Channels(page(vec![channel("general", "General", 3)]))
+                }
                 Query::TextSearch { .. } => Reply::TextHits(page(vec![row(1, 7, "hello")])),
                 Query::MessagesAround { .. } => Reply::Messages(vec![
                     row(1, 7, "hello"),
@@ -269,6 +279,7 @@ fn a_window_opened_around_a_hit_settles_a_post_it_serves() {
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -348,6 +359,7 @@ fn channel_create_preserves_busy_and_account_gates() {
     }
 
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-new-channel");
     cx.update(&view, |chat, _, cx| {
         chat.create.as_mut().unwrap().busy = true;
@@ -440,7 +452,8 @@ fn a_members_only_room_takes_its_owner_and_its_members() {
 /// apart; one identity for both stopped the view.
 #[test]
 fn search_hits_in_two_channels_at_one_seq_are_two_rows() {
-    let (mut cx, _) = opened();
+    let (mut cx, view) = opened();
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -543,6 +556,7 @@ fn the_first_key_is_kept_however_the_room_came_on_screen() {
     types(&mut cx, &view, "draft-forge:web:3", "hello");
     types(&mut cx, &view, "draft-forge:web:3", "hello!");
 
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     types(&mut cx, &view, "draft-general", "a");
@@ -555,6 +569,7 @@ fn the_first_key_is_kept_however_the_room_came_on_screen() {
     view.read(|chat| assert!(chat.info("dm-7-9").is_none(), "not opened yet"));
     types(&mut cx, &view, "draft-dm-7-9", "a");
 
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "hello");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -993,6 +1008,7 @@ fn a_refusal_notice_goes_when_the_room_changes() {
         cx.notify();
     });
     cx.run_until_parked();
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     assert!(cx.find("draft-general/note").is_none(), "{:?}", cx.texts());

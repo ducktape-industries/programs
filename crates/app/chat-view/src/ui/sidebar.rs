@@ -1,4 +1,5 @@
-//! The channel and direct-message pane, authored as native GPUI elements.
+//! Chat's home, the body of a window that holds no room: the message search over the
+//! channels and direct rooms, or over the search's results.
 
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
@@ -20,7 +21,8 @@ pub fn render(
         .id("chat-sidebar")
         .flex()
         .flex_col()
-        .w(px(chat.layout.clamped().sidebar))
+        .flex_1()
+        .min_w(px(0.))
         .h_full()
         .bg(theme.sidebar)
         .text_color(theme.sidebar_foreground)
@@ -39,7 +41,10 @@ pub fn render(
                     cx,
                 )),
         )
-        .child(rooms(chat, cx, theme, ladder))
+        .child(match chat.search.query.is_empty() {
+            true => rooms(chat, cx, theme, ladder).into_any_element(),
+            false => super::room::search_results(chat, cx, theme, ladder).into_any_element(),
+        })
 }
 
 /// The message search field, and its clear button once it holds a search.

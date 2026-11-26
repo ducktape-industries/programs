@@ -731,6 +731,16 @@ fn opened() -> (TestAppContext, Entity<Chat>) {
     opened_with(|_| {})
 }
 
+pub(crate) fn home(cx: &mut TestAppContext, view: &Entity<Chat>) {
+    cx.update(view, |chat, _, cx| {
+        if chat.room.is_some() {
+            chat.close_room();
+            cx.notify();
+        }
+    });
+    cx.run_until_parked();
+}
+
 fn opened_with(prepare: impl FnOnce(&mut TestAppContext)) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
@@ -743,15 +753,11 @@ fn opened_with(prepare: impl FnOnce(&mut TestAppContext)) -> (TestAppContext, En
     );
     seat(&mut cx);
     assert!(cx.has_text("General"));
-    assert!(cx.has_text("No channel open"));
     assert!(cx.has_text("Channels"));
     assert!(
         cx.has_text("Review web#3"),
         "a program's room is listed as any room is"
     );
-    cx.simulate_click("chat-sidebar-channel-general");
-    cx.run_until_parked();
-    view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
     let Some(wire::Node::Container(view::wire::ContainerNode {
         style,
         interactivity: Some(interactivity),
@@ -763,10 +769,16 @@ fn opened_with(prepare: impl FnOnce(&mut TestAppContext)) -> (TestAppContext, En
     let style = &cx.styles()[*style];
     assert!(style.size.width.is_some(), "channel rows fill the sidebar");
     assert_eq!(interactivity.role, Some(view::Role::ListBoxOption));
-    assert_eq!(interactivity.aria.selected, Some(true));
     assert!(
         interactivity.on_click.is_some(),
         "channel rows keep their route"
+    );
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
+    assert!(
+        cx.find("chat-sidebar").is_none(),
+        "a room's window draws the room alone"
     );
     (cx, view)
 }

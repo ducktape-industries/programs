@@ -77,10 +77,15 @@ impl Chat {
             let answers_hosted =
                 hosted.has(<view::methods::NotifyAnswered as view::methods::Method>::KIND);
             let opens_panes = hosted.has(<view::methods::LinkPane as view::methods::Method>::KIND);
+            let names_items =
+                hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
             let _ = this.update(cx, |chat, cx| {
                 chat.opens_panes = opens_panes;
                 if answers_hosted {
                     chat.follow_answers(cx);
+                }
+                if names_items {
+                    chat.follow_item_asks(cx);
                 }
                 cx.notify();
             });
@@ -132,3 +137,27 @@ impl Chat {
         .detach();
     }
 }
+
+impl Chat {
+    fn follow_item_asks(&mut self, cx: &mut Context<Self>) {
+        cx.follow::<view::methods::WatchItemAsks>((), |_, ask, cx| match ask {
+            Ok(ask) => {
+                let item = item_of(&ask.route);
+                let answer = view::methods::ItemIs { ask: ask.ask, item };
+                cx.host().notify::<view::methods::AnswerItem>(answer);
+            }
+            Err(refusal) => cx.log_refused("the host's item asks", &refusal),
+        })
+        .detach();
+    }
+}
+
+pub(crate) fn item_of(route: &str) -> String {
+    match crate::exit::At::of_route(route) {
+        Some(_) => route.to_owned(),
+        None => links::route_target(route).map_or_else(|| route.to_owned(), |(room, _)| room),
+    }
+}
+
+#[cfg(test)]
+mod tests;

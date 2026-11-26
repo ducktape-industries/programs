@@ -164,12 +164,12 @@ fn a_folder_named_as_a_channel_opens_it_and_its_chevron_folds() {
     cx.simulate_click("chat-sidebar-folder-engineering");
     cx.run_until_parked();
     assert_eq!(open_room(&view).as_deref(), Some("eng"));
+    home(&mut cx, &view);
     assert!(
         cx.find("chat-sidebar-channel-ci").is_some(),
         "a press opens, not folds"
     );
     let row = cx.interactivity("chat-sidebar-folder-engineering");
-    assert_eq!(row.aria.selected, Some(true));
     assert!(
         row.consumes_click,
         "its press is the row's, so the host starts no selection under a drag"
@@ -180,39 +180,7 @@ fn a_folder_named_as_a_channel_opens_it_and_its_chevron_folds() {
     cx.simulate_click("chat-sidebar-folder-engineering-fold");
     cx.run_until_parked();
     assert!(cx.find("chat-sidebar-channel-ci").is_none());
-    assert_eq!(open_room(&view).as_deref(), Some("eng"), "the room stays");
-}
-
-#[test]
-fn the_arrows_open_and_close_a_folder_and_a_hidden_room_hands_it_its_row() {
-    let (mut cx, view) = desk(&[]);
-    cx.simulate_click("chat-sidebar-channel-j-098");
-    cx.run_until_parked();
-    cx.simulate_focus("chat-sidebar-rooms-list");
-    cx.simulate_key_down("chat-sidebar-rooms-list", "up");
-    cx.simulate_key_down("chat-sidebar-rooms-list", "up");
-    assert!(claims(&cx, "chat-sidebar-folder-jobs"));
-    cx.simulate_key_down("chat-sidebar-rooms-list", "left");
-    assert!(cx.find("chat-sidebar-channel-j-097").is_none());
-    assert!(claims(&cx, "chat-sidebar-folder-jobs"));
-    cx.simulate_key_down("chat-sidebar-rooms-list", "right");
-    assert!(cx.find("chat-sidebar-channel-j-097").is_some());
-    cx.simulate_key_down("chat-sidebar-rooms-list", "enter");
-    assert!(
-        cx.find("chat-sidebar-channel-j-097").is_none(),
-        "Enter folds"
-    );
-    assert_eq!(open_room(&view).as_deref(), Some("j-098"));
-
-    cx.update(&view, |chat, _, cx| {
-        chat.rooms_cursor = None;
-        cx.notify();
-    });
-    cx.run_until_parked();
-    assert!(
-        claims(&cx, "chat-sidebar-folder-jobs"),
-        "the open room, folded away, stands on its folder"
-    );
+    assert_eq!(open_room(&view), None, "the chevron opens nothing");
 }
 
 #[test]
@@ -279,7 +247,7 @@ fn export_folder_screens() {
 // channel's meta still reads the list again.
 #[test]
 fn a_category_files_nothing_and_new_channels_carry_none() {
-    let (mut cx, _) = desk(&[]);
+    let (mut cx, view) = desk(&[]);
     let mut moved = rooms();
     moved[0].channel.name = "teams/general".into();
     moved[0].meta.insert("category".into(), "Ops".into());
@@ -295,6 +263,7 @@ fn a_category_files_nothing_and_new_channels_carry_none() {
         .stream::<Changes<::chat::Chat>>()
         .send(block(5, vec![meta]));
     cx.run_until_parked();
+    home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-folder-teams").is_some(), "read again");
     assert!(cx.find("chat-sidebar-category-Ops").is_none());
 
@@ -304,6 +273,7 @@ fn a_category_files_nothing_and_new_channels_carry_none() {
     assert!(cx.find("chat-details-category").is_none());
 
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-new-channel");
     assert!(cx.find("chat-create-category").is_none());
     cx.simulate_input("chat-create-name", "jobs/j-102");

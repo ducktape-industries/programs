@@ -18,7 +18,7 @@ fn card(number: u64) -> identity::Account {
     account
 }
 
-fn pictured(touch: bool) -> TestAppContext {
+fn pictured(touch: bool) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
@@ -34,14 +34,14 @@ fn pictured(touch: bool) -> TestAppContext {
         query => panic!("unexpected identity query: {query:?}"),
     });
     cx.host().handle::<BlobGet>(|_| Ok(Some(PNG.to_vec())));
-    cx.open::<Chat>();
+    let view = cx.open::<Chat>();
     if touch {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
     }
     cx.run_until_parked();
     seat(&mut cx);
-    cx
+    (cx, view)
 }
 
 fn holds_picture(node: &wire::Node) -> bool {
@@ -60,7 +60,8 @@ fn read_once(cx: &TestAppContext) {
 
 #[test]
 fn a_persons_picture_is_their_face_in_the_room_and_the_sidebar() {
-    let mut cx = pictured(false);
+    let (mut cx, view) = pictured(false);
+    home(&mut cx, &view);
     assert!(
         pictured_at(&cx, "chat-sidebar-dm-8-avatar"),
         "the dm's person"
@@ -72,6 +73,7 @@ fn a_persons_picture_is_their_face_in_the_room_and_the_sidebar() {
         pictured_at(&cx, "chat-message-m2-avatar"),
         "reviewer's message"
     );
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-dm-8");
     cx.run_until_parked();
     assert!(pictured_at(&cx, "chat-room-avatar"), "over the direct room");
@@ -80,7 +82,7 @@ fn a_persons_picture_is_their_face_in_the_room_and_the_sidebar() {
 
 #[test]
 fn an_agents_picture_draws_with_no_frame() {
-    let mut cx = pictured(false);
+    let (mut cx, _) = pictured(false);
     let framed = |cx: &TestAppContext, key: &str| cx.style(key).border_widths.left.is_some();
     assert!(!framed(&cx, "chat-sidebar-dm-8-avatar"), "the dm's agent");
     cx.simulate_click("chat-sidebar-channel-general");
@@ -94,7 +96,7 @@ fn an_agents_picture_draws_with_no_frame() {
 
 #[test]
 fn the_cards_picture_opens_whole_over_the_room() {
-    let mut cx = pictured(false);
+    let (mut cx, _) = pictured(false);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     cx.simulate_click("chat-message-m2-avatar");
@@ -114,7 +116,7 @@ fn the_cards_picture_opens_whole_over_the_room() {
 
 #[test]
 fn on_a_phone_the_rooms_page_leads_with_the_readers_picture() {
-    let mut cx = pictured(true);
+    let (mut cx, _) = pictured(true);
     assert!(
         pictured_at(&cx, "chat-rooms-page-account"),
         "{:?}",

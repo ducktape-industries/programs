@@ -111,6 +111,21 @@ impl Pages {
         }
     }
 
+    pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
+        let showing = self.doc.as_ref().map(|doc| {
+            let title = doc.title().filter(|title| !title.is_empty());
+            let title = title.unwrap_or_else(|| crate::words::UNTITLED.to_owned());
+            (doc.page.id.to_string(), title)
+        });
+        if self.showing == showing {
+            return;
+        }
+        let (item, title) = showing.clone().unwrap_or_default();
+        cx.host().notify::<view::methods::HostShowing>(item);
+        cx.host().notify::<view::methods::HostTitle>(title);
+        self.showing = showing;
+    }
+
     pub(crate) fn title_of(&self, page: PageId) -> Option<String> {
         let found = self.found().into_iter().find(|found| found.page == page)?;
         Some(found.title)

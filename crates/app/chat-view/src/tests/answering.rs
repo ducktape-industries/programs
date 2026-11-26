@@ -72,6 +72,7 @@ fn waiting_resets_presence_and_prepares_only_the_open_rooms_permissions() {
     announce(&cx, 8, "desk", None, true);
     cx.run_until_parked();
     assert!(cx.has_text("typing…"));
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-dm-8");
     cx.run_until_parked();
     view.read(|chat| assert!(chat.typists().is_empty()));

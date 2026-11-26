@@ -1,7 +1,7 @@
 //! The desktop's pages, under a pointer, laid out by the pane's width
-//! ([`Layout`]): narrow, a bar with the Places and History tabs over the
-//! page; wide, the places down the side instead; wider still, a file or a
-//! snapshot opens beside the list it is in. A folder's or a file's path
+//! ([`Layout`]): a bar with the Places and History tabs over the page,
+//! and once the pane is wide enough a file or a snapshot opens beside the
+//! list it is in. A folder's or a file's path
 //! runs as crumbs over it, the line the last write left over the page,
 //! and a write's form opens as a sheet over it all. Square corners, rows
 //! split by one-pixel rules, paths and sizes in the data face, as the
@@ -23,7 +23,6 @@ mod history;
 mod menu;
 pub(crate) mod phone;
 mod places;
-mod side;
 
 const BAR_H: Pixels = px(44.);
 const ROW_H: Pixels = px(40.);
@@ -31,41 +30,24 @@ const ROW_H: Pixels = px(40.);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
     Narrow,
-    Wide,
     Split,
 }
 
-const SIDE_W: f32 = 220.;
-const SIDE_MIN: f32 = 180.;
 const DIVIDER_W: f32 = 1.;
-const PAGE_KEEPS: f32 = 660.;
 const LIST_KEEPS: f32 = 460.;
 const DETAIL_KEEPS: f32 = 520.;
 
 impl Layout {
     pub(crate) fn of(width: f32) -> Layout {
-        if !design::docks(width, PAGE_KEEPS + DIVIDER_W, SIDE_W) {
-            Layout::Narrow
-        } else if !design::docks(width, SIDE_W + LIST_KEEPS + 2. * DIVIDER_W, DETAIL_KEEPS) {
-            Layout::Wide
-        } else {
-            Layout::Split
+        match design::docks(width, LIST_KEEPS + DIVIDER_W, DETAIL_KEEPS) {
+            true => Layout::Split,
+            false => Layout::Narrow,
         }
     }
 }
 
-fn side_width(view: &Files) -> f32 {
-    let keeps = match Layout::of(view.width) {
-        Layout::Split => LIST_KEEPS + DETAIL_KEEPS + 2. * DIVIDER_W,
-        Layout::Narrow | Layout::Wide => PAGE_KEEPS + DIVIDER_W,
-    };
-    view.side_width
-        .unwrap_or(SIDE_W)
-        .clamp(SIDE_MIN, (view.width - keeps).max(SIDE_MIN))
-}
-
 fn list_width(view: &Files) -> f32 {
-    let available = view.width - side_width(view) - 2. * DIVIDER_W;
+    let available = view.width - DIVIDER_W;
     view.list_width
         .unwrap_or(available / 2.)
         .clamp(LIST_KEEPS, (available - DETAIL_KEEPS).max(LIST_KEEPS))
@@ -84,36 +66,19 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
         .bg(k.theme.background)
         .text_color(k.theme.foreground)
         .text_size(design::text::BODY);
-    let files = match layout {
-        Layout::Narrow => files
-            .flex_col()
-            .child(bar(view, cx, k))
-            .children(note(view, k))
-            .child(scrolled("files-page", page(view, layout, cx, k))),
-        Layout::Wide | Layout::Split => files
-            .child(side::side(view, cx, k))
-            .child(design::divider(
-                "files-side-resize",
-                words::RESIZE_PLACES,
-                &k.theme,
-                cx,
-                |view, dx| {
-                    view.side_width = Some(side_width(view) + dx);
-                    view.side_width = Some(side_width(view));
-                },
-            ))
-            .child(
-                div()
-                    .id("files-main")
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .children(note(view, k))
-                    .child(body(view, layout, cx, k)),
-            ),
-    };
+    let files = files
+        .flex_col()
+        .child(bar(view, cx, k))
+        .children(note(view, k))
+        .child(
+            div()
+                .id("files-main")
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(body(view, layout, cx, k)),
+        );
     let form = form::sheet(view, cx, k);
     let policy = crate::policies::sheet(view, cx, &k.ladder, &k.theme);
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);

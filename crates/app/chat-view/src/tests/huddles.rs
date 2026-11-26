@@ -44,10 +44,6 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
         cx.texts()
     );
     assert!(cx.has_text("Join huddle \u{b7} 2"));
-    assert!(
-        cx.find(&format!("chat-sidebar-channel-{room}-huddle"))
-            .is_some()
-    );
     cx.host().handle::<view::methods::LinkWindow>(|_| Ok(()));
     cx.simulate_click("chat-room-huddle");
     cx.run_until_parked();
@@ -57,5 +53,10 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
             .last()
             .cloned(),
         ducklink::mint(&chain, huddle::PROGRAM, &["place", &room])
+    );
+    home(&mut cx, &view);
+    assert!(
+        cx.find(&format!("chat-sidebar-channel-{room}-huddle"))
+            .is_some()
     );
 }

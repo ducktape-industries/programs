@@ -40,6 +40,7 @@ fn long_messages_draw_whole_until_the_reader_turns_folding_on() {
         cx.find("chat-settings-fold").is_none(),
         "the setting waits behind its gear"
     );
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-settings");
     cx.run_until_parked();
     assert!(
@@ -52,6 +53,8 @@ fn long_messages_draw_whole_until_the_reader_turns_folding_on() {
     cx.simulate_click("chat-settings-fold-switch");
     cx.run_until_parked();
     assert_eq!(kept(&cx), Some(true), "kept on the device");
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
     assert!(
         cx.style(FOLD).max_size.height.is_some(),
         "on, the long one shuts"
@@ -59,9 +62,12 @@ fn long_messages_draw_whole_until_the_reader_turns_folding_on() {
     cx.simulate_bounds(&format!("{FOLD}-measure"), (0., 0.), (360., 600.));
     cx.run_until_parked();
     assert!(cx.has_text("Show more"));
+    home(&mut cx, &view);
     cx.simulate_click("chat-settings-fold-switch");
     cx.run_until_parked();
     assert_eq!(kept(&cx), Some(false));
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
     assert!(cx.find(FOLD).is_none(), "off again, it draws whole");
     assert!(!cx.has_text("Show more"));
 }

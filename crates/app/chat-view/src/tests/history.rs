@@ -204,12 +204,15 @@ fn a_block_reads_again_only_the_rows_it_wrote_and_a_new_root_one_page() {
 fn a_room_opened_again_shows_at_once_and_reads_only_what_was_written_since() {
     let (mut cx, view) = history(Rc::new(Cell::new(600)));
     let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-random");
     let edited = ("general".to_owned(), 597u64);
     changes.send(block(4, vec![chat::tables::MESSAGES.key(&edited)]));
     cx.run_until_parked();
     let before = asked(&cx).len();
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     assert_eq!(held(&view), (11, 590, 600), "the rows it showed");
     let since = &asked(&cx)[before..];
@@ -716,10 +719,12 @@ fn kept(view: &Entity<Chat>, room: &str) -> (usize, u64, u64) {
 #[test]
 fn a_room_left_keeps_its_newest_page_however_far_up_it_was_read() {
     let (mut cx, view) = history(Rc::new(Cell::new(600)));
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     reach_first(&mut cx, &view);
     reach_first(&mut cx, &view);
     assert_eq!(held(&view).0, 33, "two pages above the first");
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-random");
     assert_eq!(kept(&view, "general"), (11, 590, 600));
     view.read(|chat| assert!(chat.visited["general"].has_older));
@@ -737,7 +742,9 @@ fn rows_streamed_into_a_kept_room_slide_its_page() {
             cx.run_until_parked();
         }
     };
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-random");
     stream(&mut cx, 20);
     assert_eq!(
@@ -746,6 +753,7 @@ fn rows_streamed_into_a_kept_room_slide_its_page() {
         "nothing read while away"
     );
     let before = asked(&cx).len();
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     let pages = asked(&cx)[before..]
         .iter()
@@ -753,6 +761,7 @@ fn rows_streamed_into_a_kept_room_slide_its_page() {
         .count();
     assert_eq!(pages, 1, "one read of what came");
     stream(&mut cx, 30);
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-random");
     assert_eq!(
         kept(&view, "general"),
@@ -764,12 +773,15 @@ fn rows_streamed_into_a_kept_room_slide_its_page() {
 #[test]
 fn a_room_returned_to_opens_its_thread_where_it_stood() {
     let (mut cx, view) = paged(Rc::new(Cell::new(600)), 40);
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     thread_open(&mut cx, &view, 595);
     stood(&mut cx, "chat-message-rows", 3, 12.);
     stood(&mut cx, "chat-thread-rows", 30, 7.);
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-random");
     let before = asked(&cx).len();
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     view.read(|chat| {
         let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
@@ -801,10 +813,13 @@ fn a_room_returned_to_opens_its_thread_where_it_stood() {
 #[test]
 fn a_room_left_above_its_newest_page_lands_where_the_reader_stood() {
     let (mut cx, view) = history(Rc::new(Cell::new(600)));
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     reach_first(&mut cx, &view);
     stood(&mut cx, "chat-message-rows", 4, 0.);
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-random");
+    home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();

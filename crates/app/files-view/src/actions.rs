@@ -160,12 +160,14 @@ impl Files {
     }
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        let showing = match self.page() {
-            Route::Folder(path) | Route::File(path) => path.trim_start_matches('/').to_owned(),
+        let path = match self.page() {
+            Route::Folder(path) | Route::File(path) => path.clone(),
             Route::Places | Route::History | Route::Snapshot(_) => String::new(),
         };
+        let showing = path.trim_start_matches('/').to_owned();
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());
+            cx.host().notify::<view::methods::HostTitle>(path);
             self.showing = Some(showing);
         }
     }

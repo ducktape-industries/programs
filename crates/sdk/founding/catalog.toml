@@ -174,6 +174,11 @@ summary = "calls with camera and microphone"
 needs = ["chat"]
 
 [[programs]]
+id = "sidebar"
+title = "Sidebar"
+summary = "the app's sidebar: what you opened and what was pushed to you"
+
+[[programs]]
 id = "explorer"
 view = "explorer_view"
 title = "Explorer"

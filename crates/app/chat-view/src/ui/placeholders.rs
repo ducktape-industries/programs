@@ -122,12 +122,6 @@ pub(crate) fn phone_messages(pane: Pane, theme: &Theme, ladder: &Ladder) -> Stat
         }))
 }
 
-// The room's pane while there is no room to open yet: an empty region that says the rooms are
-// read.
-pub(crate) fn no_room() -> Stateful<Div> {
-    placeholder::region("chat-no-room-loading", words::LOADING_CHANNELS).size_full()
-}
-
 fn loading(pane: Pane) -> (&'static str, &'static str) {
     match pane {
         Pane::Timeline => ("chat-messages-loading", words::LOADING_MESSAGES),

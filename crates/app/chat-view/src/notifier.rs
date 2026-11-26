@@ -20,6 +20,10 @@ pub(crate) fn reads_key(signer: &str) -> String {
     format!("reads/{signer}")
 }
 
+pub(crate) fn order_key(signer: &str) -> String {
+    format!("{}/order", reads_key(signer))
+}
+
 fn notified_key(signer: &str) -> String {
     format!("notified/{signer}")
 }
@@ -34,6 +38,7 @@ fn since_key(signer: &str) -> String {
 pub struct ChatNotices {
     session: Session,
     fanned: bool,
+    hosting: Hosting,
     run: u64,
     names: Option<Rc<Names>>,
     reading_names: bool,
@@ -43,6 +48,7 @@ pub struct ChatNotices {
     reading_rooms: bool,
     screen: Rc<BTreeSet<String>>,
     readers: BTreeMap<(String, Option<u64>), Entity<Reader>>,
+    lists: lists::Lists,
 }
 
 /// What every reader shares: the names, the rooms and what is on screen.
@@ -53,10 +59,22 @@ struct Shared {
     screen: Rc<BTreeSet<String>>,
 }
 
+enum Hosting {
+    Asking(Option<Vec<Session>>),
+    Known(bool),
+}
+
+impl Default for Hosting {
+    fn default() -> Self {
+        Self::Asking(None)
+    }
+}
+
 /// One account's notices: where it read, what it chose, and what was counted and announced.
 #[derive(Default)]
 pub(crate) struct Reader {
     host: Host,
+    about: bool,
     session: Session,
     run: u64,
     names: Option<Rc<Names>>,
@@ -81,7 +99,16 @@ pub(crate) struct Reader {
     at_screen: bool,
     in_app_since: Option<BTreeMap<String, u64>>,
     begun: Option<BTreeMap<String, u64>>,
+    meant_told: BTreeSet<String>,
 }
+
+// The rooms holding what is meant for a reader's seat, told each time they move.
+pub(crate) struct MeantRooms {
+    seat: (String, Option<u64>),
+    rooms: BTreeSet<String>,
+}
+
+impl EventEmitter<MeantRooms> for Reader {}
 
 fn heads(rooms: &[ChannelInfo]) -> BTreeMap<String, u64> {
     rooms
@@ -140,6 +167,14 @@ impl Notifier for ChatNotices {
             Err(refusal) => log_refused(cx, "the screen", &refusal),
         })
         .detach();
+        Self::follow_list_asks(cx);
+        let hosted = cx.host().hosted();
+        cx.spawn(async move |this, cx| {
+            let kind = <NotifyPostAbout as view::methods::Method>::KIND;
+            let about = hosted.await.is_some_and(|hosted| hosted.has(kind));
+            let _ = this.update(cx, |notices, cx| notices.hosted(about, cx));
+        })
+        .detach();
         Self::default()
     }
 }
@@ -158,6 +193,13 @@ impl ChatNotices {
         }
     }
 
+    fn hosted(&mut self, about: bool, cx: &mut Context<Self>) {
+        let held = std::mem::replace(&mut self.hosting, Hosting::Known(about));
+        if let Hosting::Asking(Some(sessions)) = held {
+            self.seat(sessions, cx);
+        }
+    }
+
     fn each_reader(
         &self,
         cx: &mut Context<Self>,
@@ -172,13 +214,17 @@ impl ChatNotices {
         let network = (&next.chain_id, next.connected);
         let was = (&self.session.chain_id, self.session.connected);
         let moved_network = network != was;
+        let moved_seat =
+            (&next.signer, next.account) != (&self.session.signer, self.session.account);
         self.session = next.clone();
         if moved_network {
             *self = Self {
                 session: next.clone(),
                 fanned: self.fanned,
+                hosting: std::mem::take(&mut self.hosting),
                 run: self.run + 1,
                 screen: std::mem::take(&mut self.screen),
+                lists: std::mem::take(&mut self.lists).kept(),
                 readers: std::mem::take(&mut self.readers),
                 ..Self::default()
             };
@@ -186,6 +232,9 @@ impl ChatNotices {
                 self.load_names(cx);
                 self.load_rooms(cx);
             }
+        } else if moved_seat {
+            self.lists = std::mem::take(&mut self.lists).kept();
+            self.lists_moved(cx);
         }
         if !self.fanned {
             self.seat(vec![next], cx);
@@ -205,6 +254,13 @@ impl ChatNotices {
     }
 
     fn seat(&mut self, sessions: Vec<Session>, cx: &mut Context<Self>) {
+        let about = match &mut self.hosting {
+            Hosting::Known(about) => *about,
+            Hosting::Asking(held) => {
+                *held = Some(sessions);
+                return;
+            }
+        };
         let wanted: BTreeMap<(String, Option<u64>), Session> = sessions
             .into_iter()
             .map(|session| ((session.signer.clone(), session.account), session))
@@ -222,9 +278,14 @@ impl ChatNotices {
                     let at_screen = !self.fanned;
                     let reader = cx.new(|_| Reader {
                         host,
+                        about,
                         at_screen,
                         ..Reader::default()
                     });
+                    cx.subscribe(&reader, |notices, _, meant, cx| {
+                        notices.meant_moved(meant, cx)
+                    })
+                    .detach();
                     self.readers.insert(seat, reader.clone());
                     reader
                 }
@@ -264,6 +325,9 @@ impl ChatNotices {
     }
 
     fn store_changed(&mut self, key: &str, cx: &mut Context<Self>) {
+        if key == order_key(&self.session.signer) {
+            self.order_moved(cx);
+        }
         self.each_reader(cx, |reader, cx| {
             if key == crate::read::key(&reader.session.signer) {
                 reader.load_places(cx);
@@ -308,10 +372,14 @@ impl ChatNotices {
                     Ok(names) => {
                         let names = Rc::new(names);
                         notices.names = Some(names.clone());
+                        notices.lists_landed("the names", cx);
                         notices
                             .each_reader(cx, |reader, cx| reader.names_landed(names.clone(), cx));
                     }
-                    Err(refusal) => log_refused(cx, "the names", &refusal),
+                    Err(refusal) => {
+                        log_refused(cx, "the names", &refusal);
+                        notices.lists_refused("the names", &refusal, cx);
+                    }
                 }
                 if std::mem::take(&mut notices.names_again) {
                     notices.load_names(cx);
@@ -338,6 +406,7 @@ impl ChatNotices {
                     notices.reading_rooms = false;
                     notices.moved.put_back(moved);
                     log_refused(cx, "the rooms", &refusal);
+                    notices.lists_refused("the rooms", &refusal, cx);
                 }
             },
             cx,
@@ -364,6 +433,7 @@ impl ChatNotices {
         };
         let rooms = Rc::new(landed(self.rooms.as_deref().cloned(), read));
         self.rooms = Some(rooms.clone());
+        self.lists_landed("the rooms", cx);
         let Some(moved) = moved else {
             let fanned = self.fanned;
             self.each_reader(cx, |reader, cx| {
@@ -479,6 +549,7 @@ impl Reader {
             names: shared.names,
             rooms: shared.rooms,
             screen: shared.screen,
+            about: self.about,
             badge: self.badge,
             whole: true,
             ..Self::default()
@@ -808,7 +879,20 @@ impl Reader {
             self.read(room, news, head, me, cx);
         }
         self.save_announced();
+        self.tell_meant(cx);
         self.settle_badge(cx);
+    }
+
+    fn tell_meant(&mut self, cx: &mut Context<Self>) {
+        let meant: BTreeSet<String> = (self.counted.iter())
+            .filter(|(_, count)| count.meant > 0)
+            .map(|(room, _)| room.clone())
+            .collect();
+        if meant != self.meant_told {
+            self.meant_told = meant.clone();
+            let seat = (self.session.signer.clone(), self.session.account);
+            cx.emit(MeantRooms { seat, rooms: meant });
+        }
     }
 
     fn count(&mut self, rooms: Vec<(String, chat::ReadPosition)>, me: u64, cx: &mut Context<Self>) {
@@ -884,6 +968,7 @@ impl Reader {
                 let empty = Names::default();
                 let names = reader.names.as_deref().unwrap_or(&empty);
                 let name = reader.room_name(&room);
+                let title = tag(me, &room, &name, names);
                 let meant = match reader.archived(&room) {
                     true => Vec::new(),
                     false => reader.meant_rows(&room, &rows, (from, head), me, &followed),
@@ -899,7 +984,7 @@ impl Reader {
                         continue;
                     }
                     let post = notice(row, why, me, &name, &reader.session.chain_id, names);
-                    reader.host.notify::<NotifyPost>(post);
+                    tell(&reader.host, reader.about, post, &room, title.clone());
                 }
                 reader.settle(cx);
             },
@@ -1103,6 +1188,19 @@ fn notification_reason(
     chat::notice::why(row, me, followed, listening, cut, reader_in_app)
 }
 
+fn tell(host: &Host, about: bool, notice: Notification, item: &str, title: String) {
+    if about {
+        let item = item.to_owned();
+        host.notify::<NotifyPostAbout>(NoticeAbout {
+            notice,
+            item,
+            title,
+        });
+    } else {
+        host.notify::<NotifyPost>(notice);
+    }
+}
+
 fn notice(row: &MsgRow, why: Why, me: u64, name: &str, chain: &str, names: &Names) -> Notification {
     let sender = names.author(&row.author);
     let tag = place_tag(tag(me, &row.channel_id, name, names), row.thread);
@@ -1214,6 +1312,7 @@ pub(crate) fn choices_moved(change: &Change, me: u64) -> bool {
 }
 
 mod asks;
+mod lists;
 #[cfg(test)]
 mod tests;
 

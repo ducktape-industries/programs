@@ -14,7 +14,6 @@ const EMOJI: &str = "emoji";
 const TONE: &str = "tone";
 const OPENED: &str = "opened";
 const FOLDERS: &str = "folders";
-const ORDER: &str = "order";
 const SETTLED: &str = "settled";
 const FOLDING: &str = "fold";
 
@@ -76,7 +75,7 @@ impl Chat {
     }
 
     pub(crate) fn order_key(&self) -> Option<String> {
-        self.reads_key().map(|key| format!("{key}/{ORDER}"))
+        (!self.session.signer.is_empty()).then(|| crate::notifier::order_key(&self.session.signer))
     }
 
     fn load_order(&mut self, cx: &mut Context<Self>) {

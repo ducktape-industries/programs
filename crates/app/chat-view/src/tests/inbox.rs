@@ -3,13 +3,17 @@
 use super::*;
 
 #[test]
-fn the_inbox_row_opens_the_inbox_in_the_rooms_place_and_a_room_closes_it() {
+fn the_inbox_row_opens_the_inbox_in_the_homes_place_and_back_closes_it() {
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-inbox");
     cx.run_until_parked();
     view.read(|chat| assert!(chat.inbox_open && chat.room.is_none()));
     assert!(cx.find("chat-inbox").is_some(), "{:?}", cx.texts());
     assert!(cx.has_text("Waiting on you"), "{:?}", cx.texts());
+    cx.simulate_click("desk-waiting-back");
+    cx.run_until_parked();
+    view.read(|chat| assert!(!chat.inbox_open));
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     view.read(|chat| {
@@ -25,6 +29,7 @@ fn the_inbox_row_opens_the_inbox_in_the_rooms_place_and_a_room_closes_it() {
 #[test]
 fn a_message_opened_from_the_inbox_opens_its_room_at_it() {
     let (mut cx, view) = opened();
+    home(&mut cx, &view);
     cx.simulate_click("chat-sidebar-inbox");
     cx.run_until_parked();
     let inbox = view

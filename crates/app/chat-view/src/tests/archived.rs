@@ -76,7 +76,7 @@ fn archiving_hides_a_room_as_its_block_lands_and_unarchiving_brings_it_back() {
 }
 
 #[test]
-fn the_open_room_archived_stays_open_and_the_arrows_take_the_next_room() {
+fn the_open_room_archived_stays_open_and_leaves_the_list() {
     let rooms = vec![
         channel("alpha", "Alpha", 0),
         channel("general", "General", 3),
@@ -96,14 +96,8 @@ fn the_open_room_archived_stays_open_and_the_arrows_take_the_next_room() {
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
     assert!(cx.find("chat-room-archived").is_some());
     assert!(cx.find("draft-general/editor").is_none(), "read-only");
+    home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-channel-general").is_none());
-    assert!(claims(&cx, "chat-sidebar-channel-zed"));
-    cx.simulate_focus("chat-sidebar-rooms-list");
-    cx.simulate_key_down("chat-sidebar-rooms-list", "down");
-    assert!(claims(&cx, "chat-sidebar-dm-8"));
-    cx.simulate_key_down("chat-sidebar-rooms-list", "enter");
-    cx.run_until_parked();
-    view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "dm-7-8"));
 }
 
 #[test]

@@ -133,13 +133,7 @@ fn a_hover_keeps_every_row_it_did_not_touch() {
         .children()
         .iter()
         .filter(|row| !row.key().unwrap_or_default().starts_with(&hovered));
-    let mut kept: usize = untouched.map(|row| row.count()).sum();
-    let rooms = cx.node("chat-sidebar-rooms-list").children().iter();
-    let room = |row: &&wire::Node| {
-        let key = row.key().unwrap_or_default();
-        key.starts_with("chat-sidebar-channel-") || key.starts_with("chat-sidebar-dm-")
-    };
-    kept += rooms.filter(room).map(|row| row.count()).sum::<usize>();
+    let kept: usize = untouched.map(|row| row.count()).sum();
     let whole = cx.root().count();
     let anew = cx.memos_lowered();
     assert_eq!(anew, [format!("chat-message-m{seq}-drawn")], "lowered anew");
@@ -380,25 +374,6 @@ fn room_and_view(rooms: usize) -> (TestAppContext, Entity<Chat>) {
 }
 
 // A name typed after `#` narrows the menu and leaves the room list kept.
-#[test]
-fn a_name_typed_keeps_the_room_list() {
-    let mut cx = room_among(30);
-    cx.memo_checks(false);
-    cx.simulate_input("draft-general/editor", "x #");
-    cx.simulate_input("draft-general/editor", "x #r");
-    assert!(drew(&cx), "the menu narrows");
-    let anew = cx.memos_lowered();
-    assert!(
-        !anew.iter().any(|memo| memo.starts_with("chat-sidebar")),
-        "{anew:?}"
-    );
-    let kept = cx.memos_kept();
-    assert!(
-        kept.iter().any(|memo| memo == "chat-sidebar-rooms-list"),
-        "the room list is kept whole: {kept:?}"
-    );
-}
-
 #[test]
 #[ignore = "measurement: prints what a name typed after # costs the view against the rooms listed"]
 fn a_name_typed_measured() {

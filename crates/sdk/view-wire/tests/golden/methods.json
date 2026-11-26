@@ -2537,6 +2537,187 @@
     "request": null
   },
   {
+    "kind": "slot.windows",
+    "reply": {
+      "front": 2,
+      "here": 2,
+      "windows": [
+        {
+          "front_pane": 0,
+          "panes": [
+            {
+              "item": "general",
+              "program": "chat",
+              "title": "#general"
+            }
+          ],
+          "window": 2
+        }
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.rail",
+    "reply": {
+      "rows": [
+        {
+          "badge": 3,
+          "group": null,
+          "label": "Chat",
+          "program": "chat"
+        }
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.notices",
+    "reply": {
+      "rows": [
+        {
+          "item": "general",
+          "posted": 1700,
+          "program": "chat",
+          "title": "#general"
+        }
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.findable",
+    "reply": null,
+    "request": {
+      "rows": [
+        {
+          "link": "duck://chat/general",
+          "title": "#general"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "host.items",
+    "reply": {
+      "ask": 1,
+      "route": "general/40"
+    },
+    "request": null
+  },
+  {
+    "kind": "host.item",
+    "reply": null,
+    "request": {
+      "ask": 1,
+      "item": "general"
+    }
+  },
+  {
+    "kind": "notify.about",
+    "reply": "Banner",
+    "request": {
+      "item": "room",
+      "notice": {
+        "answers": [],
+        "attention": false,
+        "body": "@bob hi",
+        "end_link": "",
+        "kind": "Notice",
+        "link": "duck://chat/room",
+        "tag": "room",
+        "title": "alice mentioned you",
+        "until": 0
+      },
+      "title": "#room"
+    }
+  },
+  {
+    "kind": "slot.listed",
+    "reply": {
+      "programs": [
+        "chat"
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.list",
+    "reply": {
+      "Page": {
+        "more": true,
+        "rows": [
+          {
+            "item": "general",
+            "title": "#general"
+          }
+        ]
+      }
+    },
+    "request": {
+      "limit": 2,
+      "program": "chat"
+    }
+  },
+  {
+    "kind": "slot.list",
+    "reply": {
+      "Failed": "node_failed"
+    },
+    "request": {
+      "limit": 0,
+      "program": ""
+    }
+  },
+  {
+    "kind": "slot.list",
+    "reply": "Unlisted",
+    "request": {
+      "limit": 0,
+      "program": ""
+    }
+  },
+  {
+    "kind": "slot.list",
+    "reply": "Gone",
+    "request": {
+      "limit": 0,
+      "program": ""
+    }
+  },
+  {
+    "kind": "notify.lists",
+    "reply": {
+      "Open": {
+        "ask": 1,
+        "limit": 2
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.lists",
+    "reply": {
+      "Closed": {
+        "ask": 1
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.list",
+    "reply": null,
+    "request": {
+      "ask": 1,
+      "listing": {
+        "Page": {
+          "more": false,
+          "rows": []
+        }
+      }
+    }
+  },
+  {
     "kind": "chain.heads",
     "reply": {
       "height": 9,
@@ -4199,7 +4380,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4251,7 +4433,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4303,7 +4486,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4355,7 +4539,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4407,7 +4592,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4459,7 +4645,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4511,7 +4698,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4563,7 +4751,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4615,7 +4804,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4667,7 +4857,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",
@@ -4719,7 +4910,8 @@
             "Recipient",
             "Session",
             "Lane",
-            "Code"
+            "Code",
+            "Slot"
           ],
           "description": "Rooms and threads.",
           "icon": "icons/chat.svg",

@@ -95,6 +95,7 @@ mod room;
 mod room_list;
 #[cfg(not(feature = "notifier"))]
 mod room_menu;
+mod rooms;
 #[cfg(not(feature = "notifier"))]
 mod rules;
 #[cfg(not(feature = "notifier"))]

@@ -2,6 +2,7 @@
 //! its pins, and the writes a path's guard lets the reader make (`policies.rs`). State `state.rs`,
 //! reads `queries.rs`/`load.rs`/`watch.rs`, writes `write.rs`, words `words.rs`, pages `ui/`.
 mod actions;
+mod lists;
 mod load;
 mod menu;
 mod policies;
@@ -73,6 +74,11 @@ impl Render for Files {
     }
 }
 
+pub use lists::FilesLists;
+#[cfg(feature = "notifier")]
+view::export_notifier!(FilesLists);
+
+#[cfg(not(feature = "notifier"))]
 export_view!(Files);
 
 #[cfg(test)]

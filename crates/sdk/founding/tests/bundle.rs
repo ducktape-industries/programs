@@ -303,7 +303,14 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
         founding::modules("chat"),
         Some((Some("chat_view"), Some("chat_view")))
     );
-    assert_eq!(founding::modules("files"), Some((Some("files_view"), None)));
+    assert_eq!(
+        founding::modules("files"),
+        Some((Some("files_view"), Some("files_view")))
+    );
+    assert_eq!(
+        founding::modules("pages"),
+        Some((Some("pages_view"), Some("pages_view")))
+    );
     assert_eq!(founding::modules("egress"), Some((None, None)));
     assert_eq!(
         founding::modules("compute"),

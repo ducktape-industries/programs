@@ -15,6 +15,7 @@ use view::methods::{HostShow, Place};
 
 pub fn render(
     chat: &Chat,
+    room: &Room,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -28,13 +29,6 @@ pub fn render(
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground);
-    let Some(room) = &chat.room else {
-        // a search asked with no room open answers here: what the lists leave out is found so
-        return match chat.search.query.is_empty() {
-            true => pane.child(no_room(chat, cx, theme, ladder)),
-            false => pane.child(search_results(chat, cx, theme, ladder)),
-        };
-    };
     let over_the_timeline = chat.search.query.is_empty() && chat.write_gate().is_none();
     let beneath = match over_the_timeline {
         true => px(chat.layout.composer),
@@ -367,60 +361,7 @@ fn header(
         .child(design::section_bar(named, buttons))
 }
 
-fn no_room(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    match &chat.channels {
-        _ if !chat.session_heard => super::placeholders::no_room().into_any_element(),
-        Loadable::Idle | Loadable::Loading(_) => super::placeholders::no_room().into_any_element(),
-        Loadable::Failed(refusal) => empty_state(
-            "chat-no-room-failed",
-            "message-square",
-            "Couldn’t read the channels",
-            design::sentence(refusal),
-            ladder,
-            theme,
-        )
-        .into_any_element(),
-        Loadable::Ready(rooms) | Loadable::Reloading(rooms, _) if !rooms.is_empty() => empty_state(
-            "chat-no-room",
-            "message-square",
-            "No channel open",
-            "Choose a channel from the sidebar.",
-            ladder,
-            theme,
-        )
-        .into_any_element(),
-        Loadable::Ready(_) | Loadable::Reloading(_, _) => {
-            let open = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-                chat.create = Some(Default::default());
-                cx.notify();
-            });
-            div()
-                .id("chat-no-room-empty")
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p_6()
-                .child(div().text_size(design::text::BODY).child("No channels"))
-                .child(
-                    div()
-                        .text_size(design::text::SECONDARY)
-                        .text_color(theme.muted)
-                        .child("Create the first channel in this network."),
-                )
-                .child(button(
-                    "chat-no-room-create",
-                    "Create a channel",
-                    ladder,
-                    theme,
-                    open,
-                ))
-                .into_any_element()
-        }
-    }
-    .into_any_element()
-}
-
-fn search_results(
+pub(crate) fn search_results(
     chat: &Chat,
     cx: &mut Context<Chat>,
     theme: &Theme,

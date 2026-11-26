@@ -152,6 +152,7 @@ fn the_desks_search_finds_rooms_by_name_with_no_room_open() {
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();
+    home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "review");
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
@@ -167,6 +168,7 @@ fn the_desks_search_finds_rooms_by_name_with_no_room_open() {
         assert_eq!(chat.room.as_ref().unwrap().id, "forge:web:3");
         assert!(chat.search.query.is_empty(), "the search let go");
     });
+    home(&mut cx, &view);
     assert!(cx.find("chat-sidebar-channel-forge:web:3").is_some());
 }
 
