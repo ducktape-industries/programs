@@ -1,6 +1,6 @@
 //! Compute's placed code: each head claims the queued runs its offer covers that the host admits
-//! by what the computer has free and runs those claimed since the last head confined here, beating
-//! and sending what it kept; a load puts back in the queue what an earlier run left.
+//! by what the computer has free; it follows the runs claimed here and runs each new one confined,
+//! beating and sending what it kept; a load puts back in the queue what an earlier run left.
 mod inputs;
 mod ran;
 
@@ -22,22 +22,6 @@ impl Program for ComputeHalo {
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
-}
-
-pub fn due(rows: Vec<Row>, since: u64, height: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| (since < row.assigned) & (row.assigned <= height))
-        .collect()
-}
-
-pub fn left(rows: Vec<Row>, loaded: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| row.assigned <= loaded)
-        .collect()
-}
-
-fn pending(ctx: &Ctx, node: &[u8]) -> Result<Vec<Row>, Error> {
-    halo_queue::placed_pending(ctx, compute::PROGRAM, node)
 }
 
 fn offer(ctx: &Ctx, node: &[u8]) -> Result<Option<Offer>, Error> {
@@ -75,11 +59,11 @@ async fn admitted(ctx: &Ctx, offer: &Offer, unstarted: &[Row]) -> Result<Vec<u64
     if covered.is_empty() {
         return Ok(Vec::new());
     }
-    let unstarted = (unstarted.iter())
-        .map(|row| candidate(ctx, row.id))
-        .collect::<Result<_, _>>()?;
     let queued = (covered.into_iter())
         .map(|id| candidate(ctx, id))
+        .collect::<Result<_, _>>()?;
+    let unstarted = (unstarted.iter())
+        .map(|row| candidate(ctx, row.id))
         .collect::<Result<_, _>>()?;
     let admit = Admit { unstarted, queued };
     process(ctx, &ProcessAsk::Admit(admit)).await
@@ -122,41 +106,39 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
+async fn claims(ctx: &Ctx, node: &[u8], since: u64, height: u64) -> Result<(), Error> {
+    let Some(offer) = offer(ctx, node)? else {
+        return Ok(());
+    };
+    let unstarted = halo_queue::placed_assigned_in(ctx, compute::PROGRAM, node, since, height)?;
+    let admitted = admitted(ctx, &offer, &unstarted).await?;
+    first_refusal(program::all(admitted.into_iter().map(|id| claimed(ctx, id))).await)
+}
+
 impl Awaiting for ComputeHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         let placement = placement(&ctx).await?;
         let node = placement.node;
-        let loaded = ctx.env().height;
         match event {
-            Event::Placed { .. } => {
-                let rows = left(pending(&ctx, &node)?, loaded);
-                let requeued = rows.into_iter().map(|row| requeue(&ctx, row));
-                first_refusal(program::all(requeued).await)
+            Event::Placed { .. } | Event::Unfinished { .. } => {
+                halo_queue::placed_follow_assigned(&ctx, compute::PROGRAM, &node).await
             }
-            Event::Head { height, since } => {
-                let due = due(pending(&ctx, &node)?, since, height);
+            Event::Head { since, height } => claims(&ctx, &node, since, height).await,
+            Event::Lane { .. } => Ok(()),
+            event => {
+                let assigned = halo_queue::placed_assigned(&ctx, compute::PROGRAM, event)?;
+                let Some(assigned) = assigned else {
+                    return Ok(());
+                };
                 let offer = offer(&ctx, &node)?;
-                let admitted = match &offer {
-                    Some(offer) => admitted(&ctx, offer, &due).await,
-                    None => Ok(Vec::new()),
-                };
-                let (claims, unadmitted) = match admitted {
-                    Ok(claims) => (claims, None),
-                    Err(refusal) => (Vec::new(), Some(refusal)),
-                };
-                let claimed = claims.into_iter().map(|id| claimed(&ctx, id));
-                let mut ended = program::all(claimed).await;
-                let runs = due.into_iter().map(|row| ran::run(&ctx, row, offer.clone()));
+                let requeued = assigned.left.into_iter().map(|row| requeue(&ctx, row));
+                let mut ended = program::all(requeued).await;
+                let cuts = (assigned.refused.into_iter()).map(|(row, why)| cut(&ctx, row, why));
+                ended.extend(program::all(cuts).await);
+                let runs = (assigned.due.into_iter()).map(|row| ran::run(&ctx, row, offer.clone()));
                 ended.extend(program::all(runs).await);
-                ended.extend(unadmitted.map(Err));
                 first_refusal(ended)
             }
-            Event::Unfinished { since, height, why } => {
-                let rows = due(pending(&ctx, &node)?, since, height);
-                let cuts = rows.into_iter().map(|row| cut(&ctx, row, why.clone()));
-                first_refusal(program::all(cuts).await)
-            }
-            Event::Lane { .. } => Ok(()),
         }
     }
 }

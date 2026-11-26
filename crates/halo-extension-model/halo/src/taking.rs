@@ -1,11 +1,23 @@
-//! The accounts added to this node and not taken yet: each opened by the host for this placement,
-//! kept in the `accounts` secret and said Ready, or Failed with why; an account the chain no longer
-//! holds on this node leaves the secret, its refreshed grant with it.
+//! The accounts added to this node, taken under HOLD each time they move, read whole at the run's
+//! head: each waiting one is opened by the host for this placement, kept in the `accounts` secret and
+//! said Ready, or Failed with why; one the chain no longer holds here leaves the secret, its grant too.
+use abi::role::halo::FollowAsk;
 use contract::{Op, Sealed, State};
 use program::{Ctx, Error};
 
 use crate::accounts::{self, ACCOUNTS, Account, Auth};
 use crate::hosted;
+
+pub(crate) const FOLLOWED: u32 = 1;
+
+pub(crate) fn following(node: &[u8]) -> FollowAsk {
+    let node = node.to_vec();
+    FollowAsk {
+        id: FOLLOWED,
+        program: model::PROGRAM.to_owned(),
+        prefixes: vec![model::WAITING.key(&node), model::ON_NODE.key(&node)],
+    }
+}
 
 pub(crate) fn merged(mut kept: Vec<Account>, taken: Account) -> Vec<Account> {
     kept.retain(|account| (&account.service, &account.name) != (&taken.service, &taken.name));
@@ -53,6 +65,7 @@ async fn forgotten(ctx: &Ctx, account: &Account) -> Result<(), Error> {
 }
 
 pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
+    hosted::hold(ctx).await?;
     let node = node.to_vec();
     let asked = model::WAITING.rows_of(ctx, model::PROGRAM, model::WAITING.prefix_of(&node))?;
     let mut waiting = Vec::with_capacity(asked.len());
@@ -100,6 +113,39 @@ pub(crate) async fn taken(ctx: &Ctx, node: &[u8]) -> Result<(), Error> {
     }
     for op in &said {
         hosted::submit(ctx, op).await?;
+    }
+    Ok(())
+}
+
+pub(crate) fn added_waiting(
+    writes: &[(Vec<u8>, Option<Vec<u8>>)],
+) -> Result<Vec<(String, String)>, Error> {
+    (writes.iter())
+        .filter(|(raw, value)| value.is_some() && model::WAITING.owns(raw))
+        .map(|(raw, _)| model::WAITING.key_of(raw).map(|(_, key)| key))
+        .collect()
+}
+
+pub(crate) async fn unanswered(
+    ctx: &Ctx,
+    node: &[u8],
+    writes: &[(Vec<u8>, Option<Vec<u8>>)],
+    why: String,
+) -> Result<(), Error> {
+    hosted::hold(ctx).await?;
+    for key in added_waiting(writes)? {
+        let still = model::WAITING.row_of(ctx, model::PROGRAM, &(node.to_vec(), key.clone()))?;
+        if !still {
+            continue;
+        }
+        let state = State::Failed(why.clone());
+        let (provider, name) = key;
+        let op = Op::Account {
+            provider,
+            name,
+            state,
+        };
+        hosted::submit(ctx, &op).await?;
     }
     Ok(())
 }

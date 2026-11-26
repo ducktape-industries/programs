@@ -1,6 +1,6 @@
 //! Egress's placed code: a node's egress placement keeps its key serving the services whose
-//! endpoint is its code, and on each head sends the requests elected to the node since the last
-//! one, answering whole or as the reply's events; a load fails what an earlier run left half done.
+//! endpoint is its code, and follows the requests elected to the node, sending each new one whole
+//! or as the reply's events; a load fails what an earlier run left half done.
 mod sent;
 mod stream;
 
@@ -33,16 +33,6 @@ impl Program for EgressHalo {
     }
 }
 
-pub fn due(rows: Vec<RequestRow>, since: u64, height: u64) -> Vec<RequestRow> {
-    rows.into_iter()
-        .filter(|row| (since < row.made) & (row.made <= height))
-        .collect()
-}
-
-pub fn left(rows: Vec<RequestRow>, loaded: u64) -> Vec<RequestRow> {
-    rows.into_iter().filter(|row| row.made <= loaded).collect()
-}
-
 pub fn grants_cover(needs: &[Capability], grants: &[Capability]) -> bool {
     needs.iter().all(|need| grants.contains(need))
 }
@@ -51,10 +41,6 @@ pub fn serve_when_changed(mut servable: Vec<String>, served: Vec<String>) -> Opt
     servable.sort();
     servable.dedup();
     (servable != served).then_some(servable)
-}
-
-fn assigned(ctx: &Ctx, node: &[u8]) -> Result<Vec<RequestRow>, Error> {
-    egress::placed_assigned(ctx, node)
 }
 
 fn coded(ctx: &Ctx, code: BlobId) -> Result<Vec<String>, Error> {
@@ -102,28 +88,23 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
 impl Awaiting for EgressHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         let placement = placement(&ctx).await?;
-        let loaded = ctx.env().height;
         match event {
             Event::Placed { .. } => {
-                let rows = left(assigned(&ctx, &placement.node)?, loaded);
-                let failed = rows
-                    .into_iter()
-                    .map(|row| step(cut(&ctx, row, RESTARTED.to_owned())));
-                let steps = std::iter::once(step(serve_coded(&ctx, &placement))).chain(failed);
-                first_refusal(program::all(steps).await)
+                let served = serve_coded(&ctx, &placement).await;
+                let followed = egress::placed_follow(&ctx, &placement.node).await;
+                first_refusal(vec![served, followed])
             }
-            Event::Head { height, since } => {
-                let rows = due(assigned(&ctx, &placement.node)?, since, height);
-                let sent = rows.into_iter().map(|row| step(sent::answered(&ctx, row)));
-                let steps = std::iter::once(step(serve_coded(&ctx, &placement))).chain(sent);
-                first_refusal(program::all(steps).await)
-            }
-            Event::Unfinished { since, height, why } => {
-                let rows = due(assigned(&ctx, &placement.node)?, since, height);
-                let cuts = rows.into_iter().map(|row| cut(&ctx, row, why.clone()));
-                first_refusal(program::all(cuts).await)
-            }
+            Event::Unfinished { .. } => egress::placed_follow(&ctx, &placement.node).await,
+            Event::Head { .. } => serve_coded(&ctx, &placement).await,
             Event::Lane { .. } => Ok(()),
+            event => {
+                let Some((due, lost)) = egress::placed_assigned(&ctx, event, RESTARTED)? else {
+                    return Ok(());
+                };
+                let cuts = (lost.into_iter()).map(|(row, why)| step(cut(&ctx, row, why)));
+                let sent = due.into_iter().map(|row| step(sent::answered(&ctx, row)));
+                first_refusal(program::all(cuts.chain(sent)).await)
+            }
         }
     }
 }

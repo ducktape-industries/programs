@@ -1,24 +1,10 @@
-//! rank's placed code without a halo: which rows a head or a load hands it, what jev is asked, how
-//! its scores, refusals and token cap read, how too long an ask is halved, and the ranking.
+//! rank's placed code without a halo: what jev is asked, how its scores, refusals and token cap
+//! read, how too long an ask is halved, and the ranking.
 use abi::role::halo::http::Response;
-use contract::{Asked, Item, Ranker, Row};
-use scheduler_contract::EntryId;
+use contract::{Asked, Item, Ranker};
 use serde_json::{Map, Value, json};
 
 use crate::jev::{Scoring, Unscored, head, ranked, refused, scored, too_long};
-use crate::{due, left};
-
-fn row(id: u64, assigned: u64) -> Row {
-    Row {
-        id,
-        requester: "harness".into(),
-        ask: Vec::new(),
-        node: vec![7; 32],
-        delivery: contract::Delivery::Whole,
-        assigned,
-        expiry: EntryId::default(),
-    }
-}
 
 fn item(id: u64, title: &str, status: &str, note: &str) -> Item {
     Item {
@@ -71,15 +57,6 @@ fn ids(asked: &Asked, response: &Response) -> Vec<u64> {
         .iter()
         .map(|one| one.id)
         .collect()
-}
-
-#[test]
-fn a_head_hands_the_rows_named_after_its_since_up_to_its_height_and_a_load_those_before() {
-    let rows = || vec![row(1, 3), row(2, 4), row(3, 6), row(4, 7)];
-    let of = |rows: Vec<Row>| rows.into_iter().map(|row| row.id).collect::<Vec<u64>>();
-    assert_eq!(of(due(rows(), 3, 6)), [2, 3]);
-    assert_eq!(of(due(rows(), 6, 6)), Vec::<u64>::new());
-    assert_eq!(of(left(rows(), 4)), [1, 2]);
 }
 
 #[test]

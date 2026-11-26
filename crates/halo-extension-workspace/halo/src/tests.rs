@@ -1,40 +1,12 @@
-//! The workspace extension's placed code without a halo: which rows a head or a load hands it, and
-//! each tool's reading and printing.
+//! The workspace extension's placed code without a halo: each tool's reading and printing.
 use abi::role::halo::{Ended, Found};
-use contract::{Delivery, Row};
 use regex::RegexBuilder;
-use scheduler_contract::EntryId;
 use serde_json::json;
 
 use crate::answer::{self, Refused, Whole};
 use crate::files;
 use crate::runs;
 use crate::search::{self, Around, Mode};
-use crate::{due, left};
-
-fn made(id: u64, assigned: u64) -> Row {
-    Row {
-        id,
-        requester: "harness".into(),
-        ask: Vec::new(),
-        node: vec![7; 32],
-        delivery: Delivery::Whole,
-        assigned,
-        expiry: EntryId::default(),
-    }
-}
-
-fn ids(rows: Vec<Row>) -> Vec<u64> {
-    rows.into_iter().map(|row| row.id).collect()
-}
-
-#[test]
-fn a_head_hands_the_rows_made_after_its_since_up_to_its_height_and_a_load_those_before() {
-    let rows = || vec![made(1, 3), made(2, 4), made(3, 6), made(4, 7)];
-    assert_eq!(ids(due(rows(), 3, 6)), [2, 3]);
-    assert_eq!(ids(due(rows(), 6, 6)), Vec::<u64>::new());
-    assert_eq!(ids(left(rows(), 4)), [1, 2]);
-}
 
 #[test]
 fn a_whole_answer_streamed_says_ended_or_refused_as_event_stream_lines() {

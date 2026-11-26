@@ -1,6 +1,6 @@
-//! The model extension's placed code: on each head it takes the accounts added to this node and
-//! answers the calls model named to it since the last one as the accounts it holds; a load, or a
-//! run the halo says ended unfinished, fails what was left half answered.
+//! The model extension's placed code: it follows the calls model names to this node and answers each
+//! new one as the accounts it holds, and takes the accounts added to this node under HOLD as they
+//! move; a load fails what was left half answered, and a run left unanswered fails its own.
 mod accounts;
 mod answer;
 mod hosted;
@@ -9,8 +9,9 @@ mod reply;
 mod split;
 mod taking;
 
-use abi::role::halo::{Event, Placement};
+use abi::role::halo::Event;
 use contract::{Ask, Delivery, Row};
+use halo_queue::Assigned;
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
 use reply::Replying;
@@ -28,22 +29,6 @@ impl Program for ModelHalo {
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
-}
-
-pub fn due(rows: Vec<Row>, since: u64, height: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| (since < row.assigned) & (row.assigned <= height))
-        .collect()
-}
-
-pub fn left(rows: Vec<Row>, loaded: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| row.assigned <= loaded)
-        .collect()
-}
-
-fn pending(ctx: &Ctx, node: &[u8]) -> Result<Vec<Row>, Error> {
-    halo_queue::placed_pending(ctx, contract::PROGRAM, node)
 }
 
 fn replying(row: &Row) -> Replying {
@@ -68,31 +53,51 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
+async fn followed(ctx: &Ctx) -> Result<(), Error> {
+    let placement = hosted::placement(ctx).await?;
+    halo_queue::placed_follow_assigned(ctx, contract::PROGRAM, &placement.node).await?;
+    halo_queue::placed_follow(ctx, &taking::following(&placement.node)).await
+}
+
+async fn answered(ctx: &Ctx, mut assigned: Assigned) -> Result<(), Error> {
+    let lost = assigned.lost(RESTARTED);
+    let lost = program::all(
+        lost.iter()
+            .map(|(row, why)| replying(row).lost(ctx, why.clone())),
+    )
+    .await;
+    let ran = program::all(assigned.due.into_iter().map(|row| handled(ctx, row))).await;
+    first_refusal([lost, ran].concat())
+}
+
 impl Awaiting for ModelHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        let placement: Placement = hosted::placement(&ctx).await?;
-        let loaded = ctx.env().height;
         match event {
-            Event::Placed { .. } => {
-                let took = taking::taken(&ctx, &placement.node).await;
-                let rows = left(pending(&ctx, &placement.node)?, loaded);
-                let lost = rows
-                    .iter()
-                    .map(|row| replying(row).lost(&ctx, RESTARTED.to_owned()));
-                first_refusal([vec![took], program::all(lost).await].concat())
+            Event::Placed { .. } | Event::Unfinished { .. } => followed(&ctx).await,
+            Event::Seeded {
+                id: taking::FOLLOWED,
+                ..
             }
-            Event::Head { height, since } => {
-                let took = taking::taken(&ctx, &placement.node).await;
-                let rows = due(pending(&ctx, &placement.node)?, since, height);
-                let ran = program::all(rows.into_iter().map(|row| handled(&ctx, row))).await;
-                first_refusal([vec![took], ran].concat())
+            | Event::Changed {
+                id: taking::FOLLOWED,
+                ..
+            } => {
+                let placement = hosted::placement(&ctx).await?;
+                taking::taken(&ctx, &placement.node).await
             }
-            Event::Unfinished { since, height, why } => {
-                let rows = due(pending(&ctx, &placement.node)?, since, height);
-                let lost = rows.iter().map(|row| replying(row).lost(&ctx, why.clone()));
-                first_refusal(program::all(lost).await)
+            Event::Unanswered {
+                id: taking::FOLLOWED,
+                writes,
+                why,
+                ..
+            } => {
+                let placement = hosted::placement(&ctx).await?;
+                taking::unanswered(&ctx, &placement.node, &writes, why).await
             }
-            Event::Lane { .. } => Ok(()),
+            event => match halo_queue::placed_assigned(&ctx, contract::PROGRAM, event)? {
+                Some(assigned) => answered(&ctx, assigned).await,
+                None => Ok(()),
+            },
         }
     }
 }

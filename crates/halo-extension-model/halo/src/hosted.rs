@@ -3,7 +3,8 @@
 //! placement, and the node's own ops.
 use abi::role::halo::http::{Head, Opened};
 use abi::role::halo::{
-    BLOBS_READ, BlobsRead, HTTP_NEXT, HTTP_OPEN, PLACEMENT, Placement, SECRETS, SUBMIT, SecretAsk,
+    BLOBS_READ, BlobsRead, HOLD, HTTP_NEXT, HTTP_OPEN, PLACEMENT, Placement, SECRETS, SUBMIT,
+    SecretAsk,
 };
 use abi::{Blob, BlobId};
 use borsh::BorshDeserialize;
@@ -72,4 +73,8 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     let asked = (contract::PROGRAM.to_owned(), abi::encode(op));
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
+}
+
+pub(crate) async fn hold(ctx: &Ctx) -> Result<(), Error> {
+    ctx.call_raw(HOLD, Vec::new()).await.map(drop)
 }

@@ -1,23 +1,9 @@
-//! speech's placed code without a halo: which rows a head or a load hands it, how the service is
-//! asked, and how its answer or refusal reads.
+//! speech's placed code without a halo: how the service is asked, and how its answer or refusal
+//! reads.
 use abi::role::halo::http::{Method, Response};
-use halo_queue::{Delivery, Row};
-use scheduler_contract::EntryId;
 use serde_json::{Value, json};
 
-use crate::{due, head, left};
-
-fn row(id: u64, assigned: u64) -> Row {
-    Row {
-        id,
-        requester: speech::PROGRAM.into(),
-        ask: Vec::new(),
-        node: vec![7; 32],
-        delivery: Delivery::Whole,
-        assigned,
-        expiry: EntryId::default(),
-    }
-}
+use crate::head;
 
 fn answered(status: u16, body: Value) -> Response {
     Response {
@@ -25,15 +11,6 @@ fn answered(status: u16, body: Value) -> Response {
         headers: vec![("content-type".into(), "application/json".into())],
         body: serde_json::to_vec(&body).unwrap(),
     }
-}
-
-#[test]
-fn a_head_hands_the_rows_assigned_since_the_last_and_a_load_those_before_it() {
-    let rows = || vec![row(1, 3), row(2, 5), row(3, 8)];
-    let ids = |rows: Vec<Row>| rows.into_iter().map(|row| row.id).collect::<Vec<_>>();
-    assert_eq!(ids(due(rows(), 3, 5)), [2]);
-    assert_eq!(ids(due(rows(), 0, 8)), [1, 2, 3]);
-    assert_eq!(ids(left(rows(), 5)), [1, 2]);
 }
 
 #[test]

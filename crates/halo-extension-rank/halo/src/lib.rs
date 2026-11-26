@@ -1,6 +1,6 @@
-//! The rank extension's placed code: on each head it scores the asks rank named to this node since
-//! the last one with the ranker each carries, its key opened from its seal, in halves while jev
-//! finds them too long; a load fails what an earlier run may have left half answered.
+//! The rank extension's placed code: it follows the asks rank names to this node and scores each new
+//! one with the ranker it carries, its key opened from its seal, in halves while jev finds them too
+//! long; a load fails what an earlier run may have left half answered.
 mod hosted;
 mod jev;
 #[cfg(test)]
@@ -25,22 +25,6 @@ impl Program for RankHalo {
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
-}
-
-pub fn due(rows: Vec<Row>, since: u64, height: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| (since < row.assigned) & (row.assigned <= height))
-        .collect()
-}
-
-pub fn left(rows: Vec<Row>, loaded: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| row.assigned <= loaded)
-        .collect()
-}
-
-fn pending(ctx: &Ctx, node: &[u8]) -> Result<Vec<Row>, Error> {
-    halo_queue::placed_pending(ctx, contract::PROGRAM, node)
 }
 
 async fn answered(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
@@ -88,30 +72,20 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
 
 impl Awaiting for RankHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        let placement: Placement = hosted::placement(&ctx).await?;
-        let loaded = ctx.env().height;
-        match event {
-            Event::Placed { .. } => {
-                let rows = left(pending(&ctx, &placement.node)?, loaded);
-                let failed = rows
-                    .into_iter()
-                    .map(|row| answered(&ctx, row.id, Answer::Failed(RESTARTED.to_owned())));
-                program::all(failed).await.into_iter().collect()
-            }
-            Event::Head { height, since } => {
-                let rows = due(pending(&ctx, &placement.node)?, since, height);
-                let ran = program::all(rows.into_iter().map(|row| handled(&ctx, row))).await;
-                ran.into_iter().collect()
-            }
-            Event::Unfinished { since, height, why } => {
-                let rows = due(pending(&ctx, &placement.node)?, since, height);
-                let failed = rows
-                    .into_iter()
-                    .map(|row| answered(&ctx, row.id, Answer::Failed(why.clone())));
-                program::all(failed).await.into_iter().collect()
-            }
-            Event::Lane { .. } => Ok(()),
+        if let Event::Placed { .. } | Event::Unfinished { .. } = event {
+            let placement: Placement = hosted::placement(&ctx).await?;
+            return halo_queue::placed_follow_assigned(&ctx, contract::PROGRAM, &placement.node)
+                .await;
         }
+        let assigned = halo_queue::placed_assigned(&ctx, contract::PROGRAM, event)?;
+        let Some(mut assigned) = assigned else {
+            return Ok(());
+        };
+        let failed = (assigned.lost(RESTARTED).into_iter())
+            .map(|(row, why)| answered(&ctx, row.id, Answer::Failed(why)));
+        let mut ran = program::all(failed).await;
+        ran.extend(program::all(assigned.due.into_iter().map(|row| handled(&ctx, row))).await);
+        ran.into_iter().collect()
     }
 }
 

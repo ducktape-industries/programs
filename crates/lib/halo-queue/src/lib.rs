@@ -10,7 +10,10 @@ use ::program::{
     Cause, Ctx, Error, ExecCtx, Origin, ProgramId, QueryCtx, Reply, invalid, not_found,
     unauthorized, wrong_state,
 };
-use abi::role::halo::{MAX_PAGE, Placement, Query as HaloQuery, Reply as HaloReply};
+use abi::role::halo::{
+    Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Query as HaloQuery,
+    Reply as HaloReply, Seeding,
+};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use programs_contract::renames::Renames;
@@ -230,10 +233,150 @@ pub fn placed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
     Ok(listed.and_then(|listed| listed.owner))
 }
 
-pub fn placed_pending(ctx: &QueryCtx, program: &str, node: &[u8]) -> Result<Vec<Row>, Error> {
-    let assigned = ASSIGNED.rows_of(ctx, program, ASSIGNED.prefix_of(&node.to_vec()))?;
-    let mut rows = Vec::with_capacity(assigned.len());
-    for (_, id) in assigned {
+pub const FOLLOWED: u32 = 0;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Assigned {
+    pub due: Vec<Row>,
+    pub left: Vec<Row>,
+    pub refused: Vec<(Row, String)>,
+}
+
+impl Assigned {
+    pub fn lost(&mut self, restarted: &str) -> Vec<(Row, String)> {
+        let left = std::mem::take(&mut self.left).into_iter();
+        let left = left.map(|row| (row, restarted.to_owned()));
+        left.chain(std::mem::take(&mut self.refused)).collect()
+    }
+}
+
+pub fn assigned_to(node: &[u8]) -> Vec<u8> {
+    ASSIGNED.key(&node.to_vec())
+}
+
+pub fn following(program: &str, prefixes: Vec<Vec<u8>>) -> FollowAsk {
+    FollowAsk {
+        id: FOLLOWED,
+        program: program.to_owned(),
+        prefixes,
+    }
+}
+
+pub async fn placed_follow(ctx: &Ctx, ask: &FollowAsk) -> Result<(), Error> {
+    ctx.call_raw(FOLLOW, abi::encode(ask)).await.map(drop)
+}
+
+pub async fn placed_follow_assigned(ctx: &Ctx, program: &str, node: &[u8]) -> Result<(), Error> {
+    placed_follow(ctx, &following(program, vec![assigned_to(node)])).await
+}
+
+pub fn placed_assigned(
+    ctx: &QueryCtx,
+    program: &str,
+    event: Handed,
+) -> Result<Option<Assigned>, Error> {
+    let assigned = match event {
+        Handed::Seeded {
+            id: FOLLOWED,
+            since,
+            height,
+            entries,
+            after,
+        } => {
+            let keys = entries.into_iter().map(|(key, _)| key);
+            let rows = rows_assigned(ctx, program, keys)?;
+            let (due, left) = match after {
+                Seeding::Load => split_at_load(rows, since, height),
+                Seeding::Cut => (in_window(rows, since, height), Vec::new()),
+            };
+            Assigned {
+                due,
+                left,
+                refused: Vec::new(),
+            }
+        }
+        Handed::Changed {
+            id: FOLLOWED,
+            since,
+            height,
+            writes,
+        } => Assigned {
+            due: in_window(rows_assigned(ctx, program, added(writes))?, since, height),
+            ..Assigned::default()
+        },
+        Handed::Unanswered {
+            id: FOLLOWED,
+            since,
+            height,
+            why,
+            writes,
+        } => {
+            let rows = in_window(rows_assigned(ctx, program, added(writes))?, since, height);
+            let refused = rows.into_iter().map(|row| (row, why.clone())).collect();
+            Assigned {
+                refused,
+                ..Assigned::default()
+            }
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(assigned))
+}
+
+pub fn in_window(rows: Vec<Row>, since: u64, height: u64) -> Vec<Row> {
+    rows.into_iter()
+        .filter(|row| (since < row.assigned) & (row.assigned <= height))
+        .collect()
+}
+
+pub fn split_at_load(rows: Vec<Row>, since: u64, height: u64) -> (Vec<Row>, Vec<Row>) {
+    let (left, after): (Vec<Row>, Vec<Row>) =
+        rows.into_iter().partition(|row| row.assigned <= since);
+    (in_window(after, since, height), left)
+}
+
+fn added(writes: Vec<(Vec<u8>, Option<Vec<u8>>)>) -> impl Iterator<Item = Vec<u8>> {
+    (writes.into_iter()).filter_map(|(key, value)| value.map(|_| key))
+}
+
+fn assigned_ids(keys: impl IntoIterator<Item = Vec<u8>>) -> Result<Vec<u64>, Error> {
+    (keys.into_iter())
+        .filter(|key| ASSIGNED.owns(key))
+        .map(|key| ASSIGNED.key_of(&key).map(|(_, id)| id))
+        .collect()
+}
+
+pub fn placed_assigned_in(
+    ctx: &QueryCtx,
+    program: &str,
+    node: &[u8],
+    since: u64,
+    height: u64,
+) -> Result<Vec<Row>, Error> {
+    let newest = ASSIGNED.prefix_of(&node.to_vec()).reverse();
+    let page = newest.limit(u64::from(MAX_PAGE));
+    let ids = ASSIGNED
+        .rows_of(ctx, program, page)?
+        .into_iter()
+        .map(|(_, id)| id);
+    Ok(in_window(rows_by_id(ctx, program, ids)?, since, height))
+}
+
+fn rows_assigned(
+    ctx: &QueryCtx,
+    program: &str,
+    keys: impl IntoIterator<Item = Vec<u8>>,
+) -> Result<Vec<Row>, Error> {
+    rows_by_id(ctx, program, assigned_ids(keys)?)
+}
+
+fn rows_by_id(
+    ctx: &QueryCtx,
+    program: &str,
+    ids: impl IntoIterator<Item = u64>,
+) -> Result<Vec<Row>, Error> {
+    let mut rows = Vec::new();
+    for id in ids {
         let Some(stored) = REQUESTS.row_of(ctx, program, &id)? else {
             continue;
         };

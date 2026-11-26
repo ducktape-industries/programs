@@ -799,9 +799,28 @@ pub(crate) fn assigned(
     halo_queue::pending(ctx, key, page)?.try_map(request_row_of)
 }
 
-pub fn placed_assigned(ctx: &QueryCtx, key: &[u8]) -> Result<Vec<RequestRow>, Error> {
-    let rows = halo_queue::placed_pending(ctx, crate::PROGRAM, key)?;
-    rows.into_iter().map(request_row_of).collect()
+pub type Placed = (Vec<RequestRow>, Vec<(RequestRow, String)>);
+
+pub async fn placed_follow(ctx: &Ctx, key: &[u8]) -> Result<(), Error> {
+    halo_queue::placed_follow_assigned(ctx, crate::PROGRAM, key).await
+}
+
+pub fn placed_assigned(
+    ctx: &QueryCtx,
+    event: abi::role::halo::Event,
+    restarted: &str,
+) -> Result<Option<Placed>, Error> {
+    let Some(mut assigned) = halo_queue::placed_assigned(ctx, crate::PROGRAM, event)? else {
+        return Ok(None);
+    };
+    let lost = assigned.lost(restarted);
+    let due = (assigned.due.into_iter())
+        .map(request_row_of)
+        .collect::<Result<_, _>>()?;
+    let lost = (lost.into_iter())
+        .map(|(row, why)| request_row_of(row).map(|row| (row, why)))
+        .collect::<Result<_, _>>()?;
+    Ok(Some((due, lost)))
 }
 
 pub fn placed_coded(ctx: &QueryCtx, code: BlobId) -> Result<Vec<String>, Error> {

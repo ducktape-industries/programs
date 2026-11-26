@@ -236,7 +236,12 @@ impl Awaiting for ExitHalo {
                 host::hold(&ctx).await?;
                 kept(&ctx).await
             }
-            Event::Lane { .. } | Event::Unfinished { .. } => Ok(()),
+            Event::Lane { .. }
+            | Event::Unfinished { .. }
+            | Event::Seeded { .. }
+            | Event::Changed { .. }
+            | Event::Cut { .. }
+            | Event::Unanswered { .. } => Ok(()),
         }
     }
 }

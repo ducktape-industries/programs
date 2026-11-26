@@ -239,6 +239,10 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
     pub fn owns(&self, key: &[u8]) -> bool {
         key.starts_with(self.prefix.as_bytes())
     }
+
+    pub fn key_of(&self, raw: &[u8]) -> Result<K, Error> {
+        decode_key(self.prefix, raw)
+    }
 }
 
 // One batch of a table's rows in key order after the raw key `after`, at most `limit` of them, and
@@ -348,6 +352,10 @@ impl<K: KeyCodec> Set<K> {
     /// Whether `key`, as a block's writes list it, is a row of this set.
     pub fn owns(&self, key: &[u8]) -> bool {
         self.map.owns(key)
+    }
+
+    pub fn key_of(&self, raw: &[u8]) -> Result<K, Error> {
+        self.map.key_of(raw)
     }
 }
 

@@ -211,6 +211,25 @@ fn a_taken_account_replaces_the_one_it_names_and_one_the_chain_dropped_leaves() 
 }
 
 #[test]
+fn the_accounts_follow_covers_this_nodes_accounts_and_an_unanswered_run_names_the_ones_it_added() {
+    let node = vec![7; 32];
+    let key = |provider: &str| (provider.to_owned(), "team".to_owned());
+    let waiting = |provider: &str| model::WAITING.key(&(node.clone(), key(provider)));
+    let on = |provider: &str| model::ON_NODE.key(&(node.clone(), key(provider)));
+    let following = taking::following(&node);
+    let covered = |raw: &[u8]| following.prefixes.iter().any(|p| raw.starts_with(p));
+    assert!(covered(&waiting("anthropic")) && covered(&on("openai")));
+    let elsewhere = model::WAITING.key(&(vec![8; 32], key("anthropic")));
+    assert!(!covered(&elsewhere));
+    let block = vec![
+        (waiting("anthropic"), None),
+        (on("anthropic"), Some(Vec::new())),
+        (waiting("google"), Some(Vec::new())),
+    ];
+    assert_eq!(taking::added_waiting(&block).unwrap(), vec![key("google")]);
+}
+
+#[test]
 fn a_sealed_account_is_taken_only_as_the_provider_and_name_it_was_added_as() {
     let opened = serde_json::to_vec(&account("anthropic", "team")).unwrap();
     assert_eq!(

@@ -1,45 +1,10 @@
-//! Egress's placed code without a halo: which rows a head or a load hands it, where a request goes
-//! and how an event-stream reply splits into its events.
+//! Egress's placed code without a halo: where a request goes, which grants cover a service and how
+//! an event-stream reply splits into its events.
 use abi::role::halo::Capability;
-use abi::role::halo::http::{Head, Method};
-use egress_contract::{Delivery, Request, RequestRow};
-use scheduler_contract::EntryId;
 
 use crate::sent::{end_to_end, event_stream, joined, numbered};
 use crate::stream::Splitter;
-use crate::{due, grants_cover, left, serve_when_changed};
-
-fn made(id: u64, made: u64) -> RequestRow {
-    RequestRow {
-        id,
-        requester: "harness".into(),
-        request: Request::Http {
-            service: "node".into(),
-            head: Head {
-                method: Method::Get,
-                target: "/v1/health".into(),
-                headers: Vec::new(),
-            },
-            body: Vec::new(),
-        },
-        delivery: Delivery::Whole,
-        node: vec![7; 32],
-        made,
-        expiry: EntryId::default(),
-    }
-}
-
-fn ids(rows: Vec<RequestRow>) -> Vec<u64> {
-    rows.into_iter().map(|row| row.id).collect()
-}
-
-#[test]
-fn a_head_hands_the_rows_made_after_its_since_up_to_its_height_and_a_load_those_before() {
-    let rows = || vec![made(1, 3), made(2, 4), made(3, 6), made(4, 7)];
-    assert_eq!(ids(due(rows(), 3, 6)), [2, 3]);
-    assert_eq!(ids(due(rows(), 6, 6)), Vec::<u64>::new());
-    assert_eq!(ids(left(rows(), 4)), [1, 2]);
-}
+use crate::{grants_cover, serve_when_changed};
 
 #[test]
 fn a_service_target_lands_under_its_base() {

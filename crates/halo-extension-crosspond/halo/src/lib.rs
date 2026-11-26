@@ -40,7 +40,12 @@ async fn arrived(ctx: &Ctx, lane: &str, arrived: Arrived) -> Result<(), Error> {
 impl Awaiting for CrosspondHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
-            Event::Placed { .. } | Event::Unfinished { .. } => Ok(()),
+            Event::Placed { .. }
+            | Event::Unfinished { .. }
+            | Event::Seeded { .. }
+            | Event::Changed { .. }
+            | Event::Cut { .. }
+            | Event::Unanswered { .. } => Ok(()),
             Event::Head { .. } => relay::every_link(&ctx).await,
             Event::Lane {
                 lane,

@@ -11,7 +11,10 @@ pub use abi::role::halo::Capability;
 pub use egress_contract::*;
 pub use identity_contract::AccountNumber;
 pub use program::Egress;
-pub use rules::{placed_assigned, placed_coded, placed_endpoint, placed_served, service_key};
+pub use rules::{
+    Placed, placed_assigned, placed_coded, placed_endpoint, placed_follow, placed_served,
+    service_key,
+};
 pub use store::{PageRequest, PageResponse};
 
 // The table of the services egress claims, for what reads its owned kinds.

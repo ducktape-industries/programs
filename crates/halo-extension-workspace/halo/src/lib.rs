@@ -1,6 +1,6 @@
-//! The workspace extension's placed code: on each head the requests made for this node since the last
-//! one run here (bash, stop, read, write, edit, grep, glob in the placement's folder) and their
-//! answers go back as the node; a load fails what an earlier run may have left half done.
+//! The workspace extension's placed code: it follows the requests made for this node and runs each
+//! new one here (bash, stop, read, write, edit, grep, glob in the placement's folder), its answers
+//! going back as the node; a load fails what an earlier run may have left half done.
 mod answer;
 mod files;
 mod hosted;
@@ -31,22 +31,6 @@ impl Program for WorkspaceHalo {
 pub(crate) enum Outcome {
     Whole(Whole),
     Streamed(u64),
-}
-
-pub fn due(rows: Vec<Row>, since: u64, height: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| (since < row.assigned) & (row.assigned <= height))
-        .collect()
-}
-
-pub fn left(rows: Vec<Row>, loaded: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| row.assigned <= loaded)
-        .collect()
-}
-
-fn pending(ctx: &Ctx, node: &[u8]) -> Result<Vec<Row>, Error> {
-    halo_queue::placed_pending(ctx, contract::PROGRAM, node)
 }
 
 async fn routed(ctx: &Ctx, tool: Tool, beats: bool) -> Result<Outcome, Refused> {
@@ -138,27 +122,19 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
 
 impl Awaiting for WorkspaceHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        let placement: Placement = hosted::placement(&ctx).await?;
-        let loaded = ctx.env().height;
-        match event {
-            Event::Placed { .. } => {
-                let rows = left(pending(&ctx, &placement.node)?, loaded);
-                let cuts = rows
-                    .into_iter()
-                    .map(|row| cut(&ctx, row, RESTARTED.to_owned()));
-                first_refusal(program::all(cuts).await)
-            }
-            Event::Head { height, since } => {
-                let rows = due(pending(&ctx, &placement.node)?, since, height);
-                first_refusal(program::all(rows.into_iter().map(|row| handled(&ctx, row))).await)
-            }
-            Event::Unfinished { since, height, why } => {
-                let rows = due(pending(&ctx, &placement.node)?, since, height);
-                let cuts = rows.into_iter().map(|row| cut(&ctx, row, why.clone()));
-                first_refusal(program::all(cuts).await)
-            }
-            Event::Lane { .. } => Ok(()),
+        if let Event::Placed { .. } | Event::Unfinished { .. } = event {
+            let placement: Placement = hosted::placement(&ctx).await?;
+            return halo_queue::placed_follow_assigned(&ctx, contract::PROGRAM, &placement.node)
+                .await;
         }
+        let assigned = halo_queue::placed_assigned(&ctx, contract::PROGRAM, event)?;
+        let Some(mut assigned) = assigned else {
+            return Ok(());
+        };
+        let cuts = (assigned.lost(RESTARTED).into_iter()).map(|(row, why)| cut(&ctx, row, why));
+        let mut ran = program::all(cuts).await;
+        ran.extend(program::all(assigned.due.into_iter().map(|row| handled(&ctx, row))).await);
+        first_refusal(ran)
     }
 }
 

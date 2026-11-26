@@ -1,38 +1,12 @@
-//! The decisions compute's placed code makes apart from the host: which claimed runs a head starts,
-//! which a load puts back in the queue, a phase's line, a kept run in the chain's words and a
-//! snapshot id read from a run's body.
+//! The decisions compute's placed code makes apart from the host: a phase's line, a kept run in the
+//! chain's words and a snapshot id read from a run's body.
 use abi::role::halo::{self, Phase, RunOutcome};
-use compute::{Delivery, Outcome, Row};
+use compute::Outcome;
 use program::BlobId;
 use serde_json::json;
 
 use crate::inputs::blob_of;
 use crate::ran::{alive, kept_of, line};
-use crate::{due, left};
-
-fn assigned(id: u64, assigned: u64) -> Row {
-    Row {
-        id,
-        requester: "harness".into(),
-        ask: Vec::new(),
-        node: vec![7; 32],
-        delivery: Delivery::Events { deliver: vec![1] },
-        assigned,
-        expiry: Default::default(),
-    }
-}
-
-fn ids(rows: Vec<Row>) -> Vec<u64> {
-    rows.into_iter().map(|row| row.id).collect()
-}
-
-#[test]
-fn a_head_starts_the_runs_claimed_since_the_last_and_a_load_puts_back_the_ones_before_it() {
-    let rows = || vec![assigned(1, 3), assigned(2, 5), assigned(3, 6)];
-    assert_eq!(ids(due(rows(), 3, 5)), [2]);
-    assert_eq!(ids(due(rows(), 5, 6)), [3]);
-    assert_eq!(ids(left(rows(), 5)), [1, 2]);
-}
 
 #[test]
 fn a_kept_run_reads_in_the_chains_words() {

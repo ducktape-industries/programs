@@ -196,7 +196,13 @@ impl Awaiting for FilesHalo {
                 lane,
                 arrived: Arrived::Opened { stream, .. },
             } if lane == asking::LANE => search(&node, stream).await,
-            Event::Placed { .. } | Event::Unfinished { .. } | Event::Lane { .. } => Ok(()),
+            Event::Placed { .. }
+            | Event::Unfinished { .. }
+            | Event::Lane { .. }
+            | Event::Seeded { .. }
+            | Event::Changed { .. }
+            | Event::Cut { .. }
+            | Event::Unanswered { .. } => Ok(()),
         }
     }
 }

@@ -582,3 +582,59 @@ fn a_node_that_lost_a_request_ends_it_with_the_lost_code_whole_or_streamed() {
     chain.at(2 + DEFAULT_WAIT + 1, 0);
     assert_eq!(asker(&chain).0.len(), 2, "no expiry is left behind");
 }
+
+fn row_at(id: u64, assigned: u64) -> Row {
+    Row {
+        id,
+        requester: "harness".into(),
+        ask: Vec::new(),
+        node: NODE.to_vec(),
+        delivery: Delivery::Events { deliver: vec![1] },
+        assigned,
+        expiry: Default::default(),
+    }
+}
+
+fn ids(rows: Vec<Row>) -> Vec<u64> {
+    rows.into_iter().map(|row| row.id).collect()
+}
+
+#[test]
+fn a_window_holds_the_calls_assigned_in_it_and_a_load_seed_loses_the_ones_before_the_load() {
+    let rows = || vec![row_at(1, 3), row_at(2, 5), row_at(3, 6)];
+    assert_eq!(ids(in_window(rows(), 3, 5)), [2]);
+    assert_eq!(ids(in_window(rows(), 5, 6)), [3]);
+    let (due, left) = split_at_load(rows(), 5, 6);
+    assert_eq!((ids(due), ids(left)), (vec![3], vec![1, 2]));
+}
+
+#[test]
+fn the_calls_a_follow_names_are_the_assigned_keys_its_writes_add() {
+    let key = |id: u64| crate::state::ASSIGNED.key(&(NODE.to_vec(), id));
+    let writes = vec![
+        (key(4), Some(Vec::new())),
+        (key(5), None),
+        (b"queue/queued/x".to_vec(), Some(Vec::new())),
+    ];
+    assert_eq!(crate::assigned_ids(crate::added(writes)).unwrap(), [4]);
+    assert!(assigned_to(&NODE).starts_with(b"queue/assigned/"));
+    assert!(key(4).starts_with(&assigned_to(&NODE)));
+    assert!(!key(4).starts_with(&assigned_to(&OTHER)));
+}
+
+#[test]
+fn the_calls_a_load_left_and_the_ones_a_refused_run_left_stay_apart_until_asked_as_one() {
+    let mut assigned = Assigned {
+        due: vec![row_at(3, 6)],
+        left: vec![row_at(1, 2)],
+        refused: vec![(row_at(2, 4), "refused".to_owned())],
+    };
+    let lost = assigned.lost("restarted");
+    let named: Vec<(u64, &str)> = lost
+        .iter()
+        .map(|(row, why)| (row.id, why.as_str()))
+        .collect();
+    assert_eq!(named, [(1, "restarted"), (2, "refused")]);
+    assert_eq!(ids(assigned.due), [3]);
+    assert!(assigned.left.is_empty() && assigned.refused.is_empty());
+}

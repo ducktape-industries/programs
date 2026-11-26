@@ -1,6 +1,6 @@
-//! The speech extension's placed code: on each head it opens each session offer handed to this node
-//! and the service key beside it, creates the live session, and answers its id with the answer sdp
-//! sealed to the app's key; a load fails what an earlier run may have left half answered.
+//! The speech extension's placed code: it follows the session offers handed to this node, opens each
+//! new one and the service key beside it, creates the live session, and answers its id with the
+//! answer sdp sealed to the app's key; a load fails what an earlier run may have left half answered.
 mod hosted;
 #[cfg(test)]
 mod tests;
@@ -24,18 +24,6 @@ impl Program for SpeechHalo {
     fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
         Ok(())
     }
-}
-
-pub fn due(rows: Vec<Row>, since: u64, height: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| (since < row.assigned) & (row.assigned <= height))
-        .collect()
-}
-
-pub fn left(rows: Vec<Row>, loaded: u64) -> Vec<Row> {
-    rows.into_iter()
-        .filter(|row| row.assigned <= loaded)
-        .collect()
 }
 
 pub fn head(url: &str, key: &str) -> Head {
@@ -86,36 +74,22 @@ async fn handled(ctx: &Ctx, row: Row) -> Result<(), Error> {
     answered(ctx, row.id, answer).await
 }
 
-fn pending(ctx: &Ctx, node: &[u8]) -> Result<Vec<Row>, Error> {
-    halo_queue::placed_pending(ctx, speech::PROGRAM, node)
-}
-
 impl Awaiting for SpeechHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
-        let placement: Placement = hosted::placement(&ctx).await?;
-        let loaded = ctx.env().height;
-        match event {
-            Event::Placed { .. } => {
-                let rows = left(pending(&ctx, &placement.node)?, loaded);
-                let failed = rows
-                    .into_iter()
-                    .map(|row| answered(&ctx, row.id, Answer::Failed(RESTARTED.to_owned())));
-                program::all(failed).await.into_iter().collect()
-            }
-            Event::Head { height, since } => {
-                let rows = due(pending(&ctx, &placement.node)?, since, height);
-                let ran = program::all(rows.into_iter().map(|row| handled(&ctx, row))).await;
-                ran.into_iter().collect()
-            }
-            Event::Unfinished { since, height, why } => {
-                let rows = due(pending(&ctx, &placement.node)?, since, height);
-                let failed = rows
-                    .into_iter()
-                    .map(|row| answered(&ctx, row.id, Answer::Failed(why.clone())));
-                program::all(failed).await.into_iter().collect()
-            }
-            Event::Lane { .. } => Ok(()),
+        if let Event::Placed { .. } | Event::Unfinished { .. } = event {
+            let placement: Placement = hosted::placement(&ctx).await?;
+            return halo_queue::placed_follow_assigned(&ctx, speech::PROGRAM, &placement.node)
+                .await;
         }
+        let assigned = halo_queue::placed_assigned(&ctx, speech::PROGRAM, event)?;
+        let Some(mut assigned) = assigned else {
+            return Ok(());
+        };
+        let failed = (assigned.lost(RESTARTED).into_iter())
+            .map(|(row, why)| answered(&ctx, row.id, Answer::Failed(why)));
+        let mut ran = program::all(failed).await;
+        ran.extend(program::all(assigned.due.into_iter().map(|row| handled(&ctx, row))).await);
+        ran.into_iter().collect()
     }
 }
 
