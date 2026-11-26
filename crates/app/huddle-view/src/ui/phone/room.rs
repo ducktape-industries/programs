@@ -394,8 +394,6 @@ fn solo(view: &Huddle, ladder: &Ladder) -> Div {
         )
 }
 
-/// The bar: the microphone, the camera, the flip and the Sound route, each
-/// a square, and Leave taking the rest.
 fn bar(view: &Huddle, cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     // the host lays the view out above the home bar: nothing under the bar
     div()
@@ -429,17 +427,17 @@ fn share_toggle(
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_sharing(cx));
     let name = words::share(view.sharing);
     let button = design::icon_button("huddle-share", glyph, name, ladder, theme, toggle);
-    square(button.toggled(view.sharing), false, theme)
+    square(button.toggled(view.sharing), false, ladder, theme)
 }
 
 /// A square of the bar (SPEC §2), the kit's glyph button grown to the
 /// thumb's reach: its glyph in a strong hairline, the danger fill while
 /// `off`.
-fn square<F>(button: IconButton<F>, off: bool, theme: &Theme) -> IconButton<F>
+fn square<F>(button: IconButton<F>, off: bool, ladder: &Ladder, theme: &Theme) -> IconButton<F>
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    let button = button.size(BAR_BUTTON);
+    let button = button.size(BAR_BUTTON).flex_shrink(1.).min_w(ladder.hit);
     match off {
         true => button.bg(theme.danger).text_color(white()),
         false => button.border_1().border_color(theme.border_strong),
@@ -459,7 +457,7 @@ fn mic_toggle(
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_mute(cx));
     let name = words::mute(view.muted);
     let button = design::icon_button("huddle-mic", glyph, name, ladder, theme, toggle);
-    square(button.toggled(view.muted), off, theme)
+    square(button.toggled(view.muted), off, ladder, theme)
 }
 
 fn camera_toggle(
@@ -473,7 +471,7 @@ fn camera_toggle(
     let toggle = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.toggle_camera(cx));
     let name = words::camera_toggle(off);
     let button = design::icon_button("huddle-camera", glyph, name, ladder, theme, toggle);
-    square(button.toggled(off), off, theme)
+    square(button.toggled(off), off, ladder, theme)
 }
 
 /// The flip to the camera on the other side; standing still while the
@@ -492,6 +490,7 @@ fn flip(
     square(
         button.enabled(other.is_some() && !view.camera_off),
         false,
+        ladder,
         theme,
     )
 }
@@ -509,28 +508,13 @@ fn sound(
     });
     let name = words::sound(&view.shown_device(Kind::Speaker));
     let button = design::icon_button("huddle-sound", glyph, name, ladder, theme, open);
-    square(button, false, theme)
+    square(button, false, ladder, theme)
 }
 
 /// Leave: back to the check.
-fn leave(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let leave = div()
-        .id("huddle-leave")
-        .flex_1()
-        .min_w_0()
-        .h(BAR_BUTTON)
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(design::space::SM)
-        .bg(theme.danger)
-        .text_color(white())
-        .text_type(ladder.body)
-        .font_weight(FontWeight::MEDIUM)
-        .role(Role::Button)
-        .child(design::icon(LEAVE, ladder.icon_row))
-        .child(words::LEAVE);
-    design::pressed(leave, ladder)
-        .focusable()
-        .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_room(cx)))
+fn leave(cx: &mut Context<Huddle>, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
+    let glyph = design::icon(LEAVE, ladder.icon);
+    let leave = cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.leave_room(cx));
+    let button = design::icon_button("huddle-leave", glyph, words::LEAVE, ladder, theme, leave);
+    square(button, true, ladder, theme)
 }

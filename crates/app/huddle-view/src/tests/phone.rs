@@ -553,9 +553,9 @@ fn join_and_leave_keep_the_view_where_it_is() {
         &[
             "00:00 \u{b7} only you",
             "Only you are here. Invite someone, or start a call and share its link.",
-            "Leave",
         ],
     );
+    assert!(cx.find("huddle-leave").is_some(), "Leave is in the bar");
     let (_, device, mirror, fit) = camera_piece(&cx).unwrap();
     assert_eq!(
         (device.as_deref(), mirror, fit),
@@ -835,4 +835,45 @@ fn a_microphone_in_trouble_in_the_room_says_so() {
     cx.simulate_click("huddle-microphone-retry");
     cx.run_until_parked();
     assert_ne!(mic_key(&cx), key, "a new piece");
+}
+
+#[test]
+fn every_square_of_the_bar_gives_way_down_to_the_press_box() {
+    let (mut cx, _ticks) = phone_host();
+    let view = cx.open::<Huddle>();
+    cx.update(&view, |view, _, cx| {
+        view.prepare_entry(crate::entry::Intent::Private, cx)
+    });
+    cx.run_until_parked();
+    cx.update(&view, |view, _, cx| {
+        view.screen_hosted = true;
+        cx.notify();
+    });
+    on_phone(&mut cx);
+    cx.simulate_click("huddle-join");
+    cx.run_until_parked();
+    let ladder = view::design::ladder(true);
+    let press_box = view::testing::drawn_px(Some(ladder.hit.into()));
+    let mic_width = cx.style("huddle-mic").size.width;
+    let squares = [
+        "huddle-mic",
+        "huddle-camera",
+        "huddle-flip",
+        "huddle-sound",
+        "huddle-share",
+        "huddle-leave",
+    ];
+    for key in squares {
+        let style = cx.style(key);
+        assert_eq!(
+            style.size.width, mic_width,
+            "{key} is as wide as the microphone"
+        );
+        assert_eq!(
+            view::testing::drawn_px(style.min_size.width),
+            press_box,
+            "{key} gives way down to the press box"
+        );
+        assert_eq!(style.flex_shrink, Some(1.), "{key} shrinks");
+    }
 }
