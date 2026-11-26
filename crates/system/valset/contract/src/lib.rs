@@ -47,7 +47,7 @@ pub enum Motion {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Voted {
     Counted { votes: u64, needed: u64 },
     Enacted,

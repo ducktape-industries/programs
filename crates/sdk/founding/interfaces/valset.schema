@@ -885,7 +885,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Vote",
+                "Voted"
+              ]
+            ]
           }
         }
       }
@@ -1001,6 +1006,53 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Voted",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Counted",
+              "Voted__Counted"
+            ],
+            [
+              1,
+              "Enacted",
+              "Voted__Enacted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Voted__Counted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "votes",
+                "u64"
+              ],
+              [
+                "needed",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Voted__Enacted",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
