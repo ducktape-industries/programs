@@ -154,6 +154,13 @@ impl TextField {
         self.0.borrow().generation
     }
 
+    /// A field holding a copy of this one's state and bound to nothing: it
+    /// equals another field by value, so a memo's deps can hold what a field
+    /// shows, all of it, as it was when the copy was taken.
+    pub fn detached(&self) -> Self {
+        Self(Rc::new(RefCell::new(self.0.borrow().clone())))
+    }
+
     /// A new document in the field: `text`, caret at its end, no tokens.
     pub fn reset(&mut self, text: impl Into<String>) {
         self.reset_with_tokens(text, Vec::new());

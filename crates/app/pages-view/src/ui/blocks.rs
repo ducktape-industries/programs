@@ -173,16 +173,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     if let Some(lead) = lead(view, row, cx, k) {
         line = line.child(lead);
     }
-    let words = body(view, row, cx, k);
-    let drop = todo_drop(&row.block.kind, &k.ladder);
-    line = line.child(
-        div()
-            .id(ElementId::Name(format!("pages-row-{id}-words").into()))
-            .flex_1()
-            .min_w_0()
-            .when_some(drop, |words, drop| words.pt(drop))
-            .child(words),
-    );
+    line = line.child(kept_words(view, row, cx, k));
     match lane_shown(view) {
         true => line = line.children(lane(view, id, count, section, cx, k)),
         false => {
@@ -498,6 +489,53 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
     }
 }
 
+#[derive(PartialEq)]
+struct WordsLook {
+    block: crate::md::Block,
+    field: view::TextField,
+    cells: Vec<Vec<view::TextField>>,
+    focused: bool,
+    menu_open: bool,
+    picture: Option<usize>,
+}
+
+fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
+    let id = row.id;
+    let picture = match &row.block.kind {
+        Kind::Image { url } => loaded(view, url).map(|image| Arc::as_ptr(&image) as usize),
+        _ => None,
+    };
+    let look = WordsLook {
+        block: row.block.clone(),
+        field: row.field.detached(),
+        cells: (row.cells.iter())
+            .map(|cells| cells.iter().map(view::TextField::detached).collect())
+            .collect(),
+        focused: view.focus == Some(id),
+        menu_open: view.menu.as_ref().is_some_and(|menu| menu.row == id),
+        picture,
+    };
+    let k = *k;
+    let words_id = ElementId::Name(format!("pages-row-{id}-words").into());
+    cx.memo(words_id.clone(), look, move |view, _, cx| {
+        let view = &*view;
+        let row = view.doc.as_ref().and_then(|doc| doc.row(id));
+        let drop = row.and_then(|row| todo_drop(&row.block.kind, &k.ladder));
+        div()
+            .id(words_id)
+            .flex_1()
+            .min_w_0()
+            .when_some(drop, |words, drop| words.pt(drop))
+            .children(row.map(|row| body(view, row, cx, &k)))
+    })
+    .into_any_element()
+}
+
+fn loaded(view: &Pages, url: &str) -> Option<Arc<Image>> {
+    let path = crate::edit::picture_path(url)?;
+    (view.pictures.get(&path)).and_then(|loaded| loaded.ready().cloned().flatten())
+}
+
 fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     match &row.block.kind {
@@ -669,14 +707,7 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
 }
 
 fn picture(view: &Pages, row: &Row, url: &str, k: &Kit) -> AnyElement {
-    let shown = crate::edit::picture_path(url);
-    let image: Option<Arc<Image>> = shown
-        .and_then(|path| {
-            view.pictures
-                .get(&path)
-                .and_then(|loaded| loaded.ready().cloned())
-        })
-        .flatten();
+    let image = loaded(view, url);
     let alt = row.block.inline.text.clone();
     match image {
         Some(image) => img(image)
@@ -1308,6 +1339,72 @@ mod row_tests {
         cx.update(&pages, |view, _, cx| view.close_box(5, cx));
         cx.run_until_parked();
         assert!(cx.find("pages-talk-5").is_none());
+    }
+
+    #[test]
+    fn opening_and_closing_a_box_keeps_every_other_blocks_words_as_they_were_drawn() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(2000., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        for open in [true, false] {
+            cx.update(&pages, |view, _, cx| match open {
+                true => view.open_box(5, cx),
+                false => view.close_box(5, cx),
+            });
+            cx.run_until_parked();
+            assert_eq!(cx.find("pages-talk-5").is_some(), open);
+            let anew = cx.memos_lowered();
+            assert!(
+                !anew.iter().any(|memo| memo == "pages-row-6-words"),
+                "open {open}: {anew:?}"
+            );
+            let kept = cx.memos_kept();
+            assert!(
+                kept.iter().any(|memo| memo == "pages-row-6-words"),
+                "open {open}: {kept:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_field_the_host_echoes_at_a_newer_revision_draws_its_words_again_before_they_are_kept() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(2000., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let text = cx.update(&pages, |view, _, _| {
+            let row = view.doc.as_ref().and_then(|doc| doc.row(6));
+            row.map(|row| row.field.text()).unwrap_or_default()
+        });
+        cx.simulate_input(&crate::doc::field_id(6), &text);
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.open_box(5, cx));
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5").is_some());
+        let kept = cx.memos_kept();
+        assert!(
+            kept.iter().any(|memo| memo == "pages-row-6-words"),
+            "{kept:?}"
+        );
     }
 
     fn talk_at(width: f32, wide: bool, tree: Tree, on: Option<u64>) -> TestAppContext {

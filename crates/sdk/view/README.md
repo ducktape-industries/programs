@@ -663,7 +663,10 @@ window, cx| ..)`, which builds on the entity) is lowered once and kept while
 `deps` compare equal to the ones it was kept with: a row's
 `memo(format!("row-{seq}"), (row.clone(), hovered), ..)`. `id` is unique
 among its siblings, the element it builds has an id (or is a list row), and
-`deps` hold everything the build reads. A child entity drawn
+`deps` hold everything the build reads. A field in `deps` goes as
+`field.detached()`: a `TextField` is a handle, so a clone is the same field
+and always equals itself, while a detached copy holds its whole state by
+value, revision included. A child entity drawn
 `AnyView::from(entity).cached()` is kept while it, and every entity drawn
 inside it, has not notified (gpui's `cached`); its render must read only its
 own state and what it observes. Everything a subtree may read lowers every
