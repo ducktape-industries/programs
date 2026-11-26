@@ -181,6 +181,7 @@ impl Awaiting for Compute {
                 peak,
                 tail,
             } => evict(&ctx, id, events, peak, tail).await,
+            Op::Requeue { id, why } => requeue(&ctx, id, why).await,
         }
     }
 }
@@ -319,6 +320,24 @@ async fn evict(ctx: &Ctx, id: u64, events: u64, peak: u64, tail: String) -> Resu
     halo_queue::requeue(ctx, id, event("note", &told.to_string())).await?;
     EVICTED.put(ctx, &id, &peak);
     Ok(())
+}
+
+async fn requeue(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
+    if STOPPING.has(ctx, &id) {
+        STOPPING.remove(ctx, &id);
+        EVICTED.remove(ctx, &id);
+        let cut = End::Cut(format!(
+            "run {id} was cancelled and its node lost it: {why}"
+        ));
+        return halo_queue::end(ctx, id, 0, cut).await;
+    }
+    let node = abi::hex(&ctx.env().signer()?);
+    let line = format!("run {id} was lost by node {node} ({why}) and is queued again");
+    let told = json!({
+        "line": line,
+        "requeued": { "run": id, "node": node, "why": why },
+    });
+    halo_queue::requeue(ctx, id, event("note", &told.to_string())).await
 }
 
 fn state(ctx: &QueryCtx, id: u64) -> Result<Option<State>, Error> {
@@ -584,6 +603,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::End { id, .. } => run(format!("End run {id}'s stream"), *id),
         Op::Expire { id } => run(format!("Expire run {id}"), *id),
         Op::Evict { id, .. } => run(format!("Put evicted run {id} back in the queue"), *id),
+        Op::Requeue { id, .. } => run(format!("Put lost run {id} back in the queue"), *id),
     };
     describe::Description { title, fields }
 }

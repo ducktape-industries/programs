@@ -106,7 +106,7 @@ pub(crate) async fn run(ctx: &Ctx, row: Row, offer: Option<Offer>) -> Result<(),
     };
     workload["keep"]["to"] = json!(run.keep);
     let confined = Confined {
-        name: id.to_string(),
+        name: format!("{id}-{}", row.assigned),
         requester: run.account,
         workload: workload.to_string().into_bytes(),
         read: offer.read,

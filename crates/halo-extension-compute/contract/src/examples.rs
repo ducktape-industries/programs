@@ -84,3 +84,10 @@ pub(crate) fn evict() -> Op {
         tail: "Compiling halo-node".into(),
     }
 }
+
+pub(crate) fn requeue() -> Op {
+    Op::Requeue {
+        id: RUN,
+        why: "the halo restarted while this run ran".into(),
+    }
+}

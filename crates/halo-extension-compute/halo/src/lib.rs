@@ -1,6 +1,6 @@
-//! Compute's placed code: on each head it claims the queued runs its offer covers that the host
-//! admits by what the computer has free, and runs each run claimed since the last head confined
-//! here, beating while it runs and sending what it kept; a load cuts what an earlier run left.
+//! Compute's placed code: each head claims the queued runs its offer covers that the host admits
+//! by what the computer has free and runs those claimed since the last head confined here, beating
+//! and sending what it kept; a load puts back in the queue what an earlier run left.
 mod inputs;
 mod ran;
 
@@ -113,6 +113,11 @@ async fn cut(ctx: &Ctx, row: Row, reason: String) -> Result<(), Error> {
     submit(ctx, &end).await
 }
 
+async fn requeue(ctx: &Ctx, row: Row) -> Result<(), Error> {
+    let why = RESTARTED.to_owned();
+    submit(ctx, &Op::Requeue { id: row.id, why }).await
+}
+
 fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
@@ -125,10 +130,8 @@ impl Awaiting for ComputeHalo {
         match event {
             Event::Placed { .. } => {
                 let rows = left(pending(&ctx, &node)?, loaded);
-                let cuts = rows
-                    .into_iter()
-                    .map(|row| cut(&ctx, row, RESTARTED.to_owned()));
-                first_refusal(program::all(cuts).await)
+                let requeued = rows.into_iter().map(|row| requeue(&ctx, row));
+                first_refusal(program::all(requeued).await)
             }
             Event::Head { height, since } => {
                 let due = due(pending(&ctx, &node)?, since, height);

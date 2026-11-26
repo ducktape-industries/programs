@@ -124,4 +124,6 @@ pub enum Op {
         peak: u64,
         tail: String,
     },
+    #[tool_op(description = "The node a run is assigned to lost it, as when its halo restarted while the run ran: compute tells its caller a `note` whose `requeued` names the node and why, and puts the run back in the queue under its id, where a node takes it again and runs it from its start; a run being cancelled ends cut instead.", example = crate::examples::requeue)]
+    Requeue { id: u64, why: String },
 }

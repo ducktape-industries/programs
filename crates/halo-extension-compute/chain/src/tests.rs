@@ -562,3 +562,64 @@ fn an_evicted_run_tells_its_caller_goes_back_to_the_queue_and_is_evicted_once_at
         .unwrap_err();
     assert_eq!(again.code, code::WRONG_STATE);
 }
+
+#[test]
+fn a_run_its_node_lost_goes_back_to_the_queue_each_time_reruns_from_its_start_and_ends_cut_once_cancelled()
+ {
+    let World { chain, agent } = world();
+    offered(&chain, OWNER_KEY, NODE, Some(offer(&[], false))).unwrap();
+    run(&chain, agent, &[]);
+    claim(&chain, NODE, 1).unwrap();
+    chain.at(2, 0);
+    let beat = || Event {
+        id: 1,
+        seq: 0,
+        data: event("alive", &serde_json::json!({ "run": 1 }).to_string()),
+    };
+    let beaten = Op::Events(vec![beat()]);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &beaten)
+        .unwrap();
+    let requeue = Op::Requeue {
+        id: 1,
+        why: "the halo restarted while this run ran".into(),
+    };
+    let stranger = chain
+        .submit(Origin::Signed(RESERVED.to_vec()), PROGRAM, &requeue)
+        .unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &requeue)
+        .unwrap();
+    assert!(matches!(state(&chain, 1), Some(State::Queued(_))));
+    let (answers, heard) = caller(&chain);
+    assert!(answers.is_empty(), "the call stays open");
+    let (name, said) = data(heard.last().unwrap());
+    assert_eq!(name, "note");
+    assert_eq!(
+        said["requeued"]["why"],
+        "the halo restarted while this run ran"
+    );
+    claim(&chain, NODE, 1).unwrap();
+    chain.at(3, 0);
+    let rerun = Op::Events(vec![beat()]);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &rerun)
+        .unwrap();
+    let (_, heard) = caller(&chain);
+    let names: Vec<String> = heard.iter().map(|event| data(event).0).collect();
+    assert_eq!(names, ["alive", "note", "alive"]);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &requeue)
+        .expect("a run goes back each time its node loses it");
+    claim(&chain, NODE, 1).unwrap();
+    ask(&chain, agent, Op::Cancel { id: 1 });
+    chain.at(4, 0);
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), PROGRAM, &requeue)
+        .unwrap();
+    assert!(
+        state(&chain, 1).is_none(),
+        "a cancelled run its node lost ends"
+    );
+}

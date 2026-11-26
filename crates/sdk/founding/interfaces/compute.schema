@@ -363,6 +363,11 @@
               8,
               "Evict",
               "Op__Evict"
+            ],
+            [
+              9,
+              "Requeue",
+              "Op__Requeue"
             ]
           ]
         }
@@ -511,6 +516,25 @@
               [
                 "offer",
                 "Option<Offer>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Requeue",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }

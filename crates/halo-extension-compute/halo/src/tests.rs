@@ -1,5 +1,5 @@
 //! The decisions compute's placed code makes apart from the host: which claimed runs a head starts,
-//! which a load cuts, a phase's line, a kept run in the chain's words and a
+//! which a load puts back in the queue, a phase's line, a kept run in the chain's words and a
 //! snapshot id read from a run's body.
 use abi::role::halo::{self, Phase, RunOutcome};
 use compute::{Delivery, Outcome, Row};
@@ -27,7 +27,7 @@ fn ids(rows: Vec<Row>) -> Vec<u64> {
 }
 
 #[test]
-fn a_head_starts_the_runs_claimed_since_the_last_and_a_load_cuts_the_ones_before_it() {
+fn a_head_starts_the_runs_claimed_since_the_last_and_a_load_puts_back_the_ones_before_it() {
     let rows = || vec![assigned(1, 3), assigned(2, 5), assigned(3, 6)];
     assert_eq!(ids(due(rows(), 3, 5)), [2]);
     assert_eq!(ids(due(rows(), 5, 6)), [3]);
