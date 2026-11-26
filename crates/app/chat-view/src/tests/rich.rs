@@ -329,6 +329,36 @@ fn an_indented_list_line_nests_under_the_item_above_it_on_a_desk_and_a_phone() {
     }
 }
 
+#[test]
+fn a_nested_list_line_and_each_card_it_links_indent_apart() {
+    let (mut cx, view) = opened();
+    let board = "duck://testnet-0a1b2c3d/files/shared/board.html";
+    let notes = "duck://testnet-0a1b2c3d/files/shared/notes.html";
+    let text = format!("- fruit\n  - see [board]({board}) and [notes]({notes})");
+    cx.update(&view, |chat, _, cx| {
+        let mut list = parsed_row(3, 7, &text);
+        list.message_id = "list".into();
+        chat.room
+            .as_mut()
+            .unwrap()
+            .messages
+            .ready_mut()
+            .unwrap()
+            .push(list);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for touch in [false, true] {
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        for id in ["block-1", "block-1-link-0", "block-1-link-1"] {
+            let nested = format!("chat-message-list-{id}-nested");
+            assert!(cx.find(&nested).is_some(), "{nested} touch {touch}");
+        }
+        cx.frame_bytes();
+    }
+}
+
 /// The reader's offset landing after the rows moves the day dividers onto
 /// the reader's midnights without a refresh.
 #[test]

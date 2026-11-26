@@ -41,6 +41,31 @@ impl Piece<'_> {
             | Piece::Spec(_) => false,
         }
     }
+
+    pub(crate) fn id(&self, key: &str, index: usize) -> String {
+        match self {
+            Piece::Gallery(_) => format!("{key}-gallery"),
+            Piece::Site(_) => format!("{key}-block-{index}-page"),
+            Piece::Linked(_, n) => format!("{key}-block-{index}-link-{n}"),
+            Piece::Code(_, _, n) => format!("{key}-block-{index}-code-{n}"),
+            Piece::Canvas(_, n) => format!("{key}-block-{index}-canvas-{n}"),
+            Piece::Chat(_) | Piece::Artifact(_) | Piece::Spec(_) | Piece::Markdown(_) => {
+                format!("{key}-block-{index}")
+            }
+        }
+    }
+}
+
+pub(crate) fn nested(id: &str, depth: usize, drawn: AnyElement) -> AnyElement {
+    if depth == 0 {
+        return drawn;
+    }
+    div()
+        .id(format!("{id}-nested"))
+        .flex()
+        .children((0..depth).map(|_| div().w(markdown::NESTED_LIST_STEP).flex_none()))
+        .child(div().flex_1().min_w(px(0.)).child(drawn))
+        .into_any_element()
 }
 
 pub(crate) fn pieces<'a>(

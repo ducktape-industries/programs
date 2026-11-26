@@ -16,7 +16,7 @@ mod controls;
 pub(crate) mod rich;
 use crate::copy_picture::Holder;
 use crate::find::Found;
-use crate::markup::{Piece, opens, pieces};
+use crate::markup::{Piece, nested, opens, pieces};
 use crate::words;
 use controls::{Face, action_button, reaction_button, replies_button};
 use rich::rich_line;
@@ -886,27 +886,16 @@ fn found_drawn(
         .into_iter()
         .map(|(index, piece)| {
             let folds = piece.folds(chat);
-            let drawn = piece_view(chat, (key, index), piece, whose, found, cx, theme);
-            (folds, nested(key, index, depths[index], drawn))
+            let id = piece.id(key, index);
+            let drawn = piece_view(chat, id.clone(), piece, whose, found, cx, theme);
+            (folds, nested(&id, depths[index], drawn))
         })
         .collect()
 }
 
-fn nested(key: &str, index: usize, depth: usize, drawn: AnyElement) -> AnyElement {
-    if depth == 0 {
-        return drawn;
-    }
-    div()
-        .id(format!("{key}-block-{index}-nested"))
-        .flex()
-        .children((0..depth).map(|_| div().w(markdown::NESTED_LIST_STEP).flex_none()))
-        .child(div().flex_1().min_w(px(0.)).child(drawn))
-        .into_any_element()
-}
-
 fn piece_view(
     chat: &Chat,
-    (key, index): (&str, usize),
+    id: String,
     piece: Piece<'_>,
     whose: Whose<'_>,
     found: &Found,
@@ -914,58 +903,33 @@ fn piece_view(
     theme: &Theme,
 ) -> AnyElement {
     match piece {
-        Piece::Chat(block) => {
-            let key = format!("{key}-block-{index}");
-            block_view(chat, key, block, found, whose, cx, theme)
-        }
+        Piece::Chat(block) => block_view(chat, id, block, found, whose, cx, theme),
         Piece::Gallery(files) => crate::ui::attachment::gallery::view(
             chat,
-            format!("{key}-gallery"),
+            id,
             &files,
             whose.holder,
             cx,
             theme,
             &design::POINTER,
         ),
-        Piece::Artifact(link) => artifact(format!("{key}-block-{index}"), link)
-            .w_full()
-            .into_any_element(),
-        Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
-            .w_full()
-            .into_any_element(),
-        Piece::Linked(link, n) => artifact(format!("{key}-block-{index}-link-{n}"), link)
-            .w_full()
-            .into_any_element(),
-        Piece::Code(url, link, n) => crate::code_cards::card(
+        Piece::Artifact(link) | Piece::Site(link) | Piece::Linked(link, _) => {
+            artifact(id, link).w_full().into_any_element()
+        }
+        Piece::Code(url, link, _) => crate::code_cards::card(
             chat,
-            &format!("{key}-block-{index}-code-{n}"),
+            &id,
             (url.as_str(), &link),
             false,
             cx,
             (theme, &design::POINTER),
         ),
-        Piece::Canvas(url, n) => crate::canvas_cards::card(
-            chat,
-            &format!("{key}-block-{index}-canvas-{n}"),
-            &url,
-            cx,
-            theme,
-        ),
-        Piece::Spec(source) => crate::specs::draw(
-            chat,
-            &format!("{key}-block-{index}"),
-            source,
-            &design::POINTER,
-            theme,
-            cx,
-        ),
-        Piece::Markdown(block) => {
-            let key = format!("{key}-block-{index}");
-            div()
-                .cursor_text()
-                .child(markdown::desktop::block(&key, &block, theme, &opens(cx)))
-                .into_any_element()
-        }
+        Piece::Canvas(url, _) => crate::canvas_cards::card(chat, &id, &url, cx, theme),
+        Piece::Spec(source) => crate::specs::draw(chat, &id, source, &design::POINTER, theme, cx),
+        Piece::Markdown(block) => div()
+            .cursor_text()
+            .child(markdown::desktop::block(&id, &block, theme, &opens(cx)))
+            .into_any_element(),
     }
 }
 

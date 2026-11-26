@@ -13,7 +13,7 @@ use super::parts::HAIRLINE;
 use crate::Chat;
 use crate::Pane;
 use crate::custom::Custom;
-use crate::markup::{Piece, opens, pieces};
+use crate::markup::{Piece, nested, opens, pieces};
 use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
 use crate::ui::message::Whose;
 use chat::view::Names;
@@ -81,57 +81,38 @@ fn whose_drawn(
     pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
         .map(|(index, piece)| {
-            let id = format!("{key}-block-{index}");
+            let id = piece.id(key, index);
             let folds = piece.folds(chat);
-            let drawn = match piece {
-                Piece::Chat(block) => block_view(chat, id, block, whose, cx, theme, ladder),
-                Piece::Gallery(files) => crate::ui::attachment::gallery::view(
-                    chat,
-                    format!("{key}-gallery"),
-                    &files,
-                    whose.holder,
-                    cx,
-                    theme,
-                    ladder,
-                ),
-                Piece::Artifact(link) => artifact(id, link).w_full().into_any_element(),
-                Piece::Site(link) => artifact(format!("{id}-page"), link)
-                    .w_full()
-                    .into_any_element(),
-                Piece::Linked(link, n) => artifact(format!("{id}-link-{n}"), link)
-                    .w_full()
-                    .into_any_element(),
-                Piece::Code(url, link, n) => crate::code_cards::card(
-                    chat,
-                    &format!("{id}-code-{n}"),
-                    (url.as_str(), &link),
-                    true,
-                    cx,
-                    (theme, ladder),
-                ),
-                Piece::Canvas(url, n) => {
-                    crate::canvas_cards::card(chat, &format!("{id}-canvas-{n}"), &url, cx, theme)
-                }
-                Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
-                Piece::Markdown(block) => {
-                    markdown::phone::block(&id, &block, &opens(cx), ladder, theme)
-                }
-            };
-            (folds, nested(key, index, depths[index], drawn))
+            let drawn = piece_view(chat, id.clone(), piece, whose, cx, theme, ladder);
+            (folds, nested(&id, depths[index], drawn))
         })
         .collect()
 }
 
-fn nested(key: &str, index: usize, depth: usize, drawn: AnyElement) -> AnyElement {
-    if depth == 0 {
-        return drawn;
+fn piece_view(
+    chat: &Chat,
+    id: String,
+    piece: Piece<'_>,
+    whose: Whose<'_>,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    match piece {
+        Piece::Chat(block) => block_view(chat, id, block, whose, cx, theme, ladder),
+        Piece::Gallery(files) => {
+            crate::ui::attachment::gallery::view(chat, id, &files, whose.holder, cx, theme, ladder)
+        }
+        Piece::Artifact(link) | Piece::Site(link) | Piece::Linked(link, _) => {
+            artifact(id, link).w_full().into_any_element()
+        }
+        Piece::Code(url, link, _) => {
+            crate::code_cards::card(chat, &id, (url.as_str(), &link), true, cx, (theme, ladder))
+        }
+        Piece::Canvas(url, _) => crate::canvas_cards::card(chat, &id, &url, cx, theme),
+        Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
+        Piece::Markdown(block) => markdown::phone::block(&id, &block, &opens(cx), ladder, theme),
     }
-    div()
-        .id(format!("{key}-block-{index}-nested"))
-        .flex()
-        .children((0..depth).map(|_| div().w(markdown::NESTED_LIST_STEP).flex_none()))
-        .child(div().flex_1().min_w(px(0.)).child(drawn))
-        .into_any_element()
 }
 
 fn block_view(
