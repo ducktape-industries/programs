@@ -1,7 +1,10 @@
-//! A view as mls-view's device: its store keeps the member and its secrets, its randomness seeds it,
-//! its seated key signs the device entry and its submits publish it.
+//! A view as mls-view's device: its clock is the tip block's time, its store keeps the member and
+//! its secrets, its randomness seeds it, its seated key signs the device entry and its submits
+//! publish it.
 use error::Error;
-use view::methods::{ChainStatus, HostRandom, KeySign, Signing, Submit, Submitted};
+use view::methods::{
+    ChainFacts, ChainStatus, FactsAsk, HostRandom, KeySign, Signing, Submit, Submitted,
+};
 use view::prelude::*;
 
 use crate::{Device, Status, fault};
@@ -11,8 +14,15 @@ impl Device for Host {
 
     async fn status(&self) -> Result<Status, Error> {
         let status = self.ask::<ChainStatus>(()).await?;
+        let tip_only = FactsAsk {
+            before: None,
+            limit: 1,
+        };
+        let page = self.ask::<ChainFacts>(tip_only).await?;
+        let tip = (page.blocks.into_iter().next())
+            .ok_or_else(|| fault("the node lists no block facts at its tip"))?;
         Ok(Status {
-            time: status.time,
+            time: tip.time,
             chain_id: status.chain_id,
         })
     }

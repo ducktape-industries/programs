@@ -408,3 +408,29 @@ fn a_company_folder_with_no_node_device_says_so_and_searches_nowhere_else() {
     cx.run_until_parked();
     assert!(cx.has_text(words::NO_NODE), "{:?}", cx.texts());
 }
+
+#[test]
+fn a_readers_device_stamped_a_day_after_founding_is_added_by_the_seal() {
+    let net = seeded();
+    let tip = net.status().time + 24 * 60 * 60 * 1000;
+    let (dev, ada) = (net.me(), net.person("ada"));
+    net.at(tip);
+    guarded(&net, dev, FOLDER);
+    mls_member::set_time(tip);
+    let theirs = phone(&net, ada);
+    let listed_ada = ownership::Writers::Listed(vec![ownership::Party::Account(ada)]);
+    let read = policy(&net, dev, "Finance", listed_ada);
+    let recover = policy(&net, dev, "Owners", ownership::Writers::Owner);
+    let mut cx = rigged(&net);
+    press(&mut cx, "files/place/shared");
+    press(&mut cx, "files/entry/finance");
+    press(&mut cx, "files/seal/begin");
+    press(&mut cx, &format!("files/seal/read/{read}"));
+    press(&mut cx, &format!("files/seal/recover/{recover}"));
+    press(&mut cx, &format!("files/seal/audit/{recover}"));
+    press(&mut cx, "files/seal/seal");
+    let state = sealed_state(&net, FOLDER);
+    let key = theirs.signature_key();
+    let added = (state.group.leaves.iter().flatten()).any(|leaf| leaf.mls_signature_key == key);
+    assert!(added && state.behind.is_none(), "{state:?}");
+}

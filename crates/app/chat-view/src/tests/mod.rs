@@ -229,6 +229,15 @@ fn quiet_methods(cx: &mut TestAppContext) {
             ..Default::default()
         })
     });
+    cx.host().handle::<view::methods::ChainFacts>(|_| {
+        Ok(view::methods::FactsPage {
+            blocks: vec![view::methods::Facts {
+                time: 1_800_000_000_000,
+                ..Default::default()
+            }],
+            listed_from: None,
+        })
+    });
     // an app that signs no device statement yet: nothing seals
     cx.host()
         .refuse::<KeySign>("unknown_request", "unknown request `key.sign`");
