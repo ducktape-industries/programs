@@ -190,7 +190,7 @@ fn event(
 /// review's card, or what happened to the change.
 fn forge_line(
     forge: &Forge,
-    row: &chat::MsgRow,
+    row: &conversations::MsgRow,
     what: ChangeEvent,
     cx: &mut Context<Forge>,
     theme: &Theme,

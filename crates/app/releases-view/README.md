@@ -28,5 +28,5 @@ It is a view-only roster entry (`ducktape-industries/releases`), drawn to eddy's
   day picks it. The day's releases are a table (time, what, kind, live at, tokens with its
   share of the day, state) filtered by kind; the picked release stays open beside it with how
   it went live, what it took and its details.
-- **Re-reads:** when programs writes, when the release room gets a post (chat's heads, then
-  the room's `head_seq`), when the range changes, and when the view comes back on screen.
+- **Re-reads:** when programs writes, when the release room gets a post (a block of conversations, then
+  the room's newest root), when the range changes, and when the view comes back on screen.

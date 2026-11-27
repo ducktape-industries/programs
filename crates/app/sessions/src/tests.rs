@@ -494,7 +494,6 @@ fn a_node_claims_commits_reads_and_releases_as_carrier_entries() {
     assert_eq!(row(&host).leader, None);
 }
 
-
 #[test]
 fn a_session_whose_program_no_longer_runs_reads_ended_and_no_one_claims_it() {
     use ::program::Program;
@@ -503,8 +502,11 @@ fn a_session_whose_program_no_longer_runs_reads_ended_and_no_one_claims_it() {
     declared(&host);
     claimed(&host, NODE, 5).expect("a member claims");
     town_runs(&host, false);
-    let queried = crate::Sessions::query(&host.query(at(6)), sessions_contract::Query::Session(session()))
-        .expect("the role answers its session");
+    let queried = crate::Sessions::query(
+        &host.query(at(6)),
+        sessions_contract::Query::Session(session()),
+    )
+    .expect("the role answers its session");
     let sessions_contract::Reply::Session(Some(queried)) = queried else {
         panic!("the session is kept");
     };

@@ -19,25 +19,41 @@ fn root() -> MsgRow {
 }
 
 fn serve(cx: &TestAppContext) {
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { channel_id, .. } if channel_id == "general" => {
-                    Reply::Roots(page(vec![reply(3, "Deploy is at 3pm, everyone"), root()]))
-                }
-                Query::InTimeline { seqs, .. } => {
-                    Reply::InTimeline(seqs.into_iter().filter(|seq| *seq == 3).collect())
-                }
-                Query::Thread { .. } => Reply::Thread {
-                    root: Some(root()),
-                    replies: page(vec![
-                        reply(2, "Checked it on my phone"),
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
+                    ..
+                }) if channel_id == "general" => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![
                         reply(3, "Deploy is at 3pm, everyone"),
-                    ]),
-                },
+                        root(),
+                    ])))
+                }
+                Asked::Talk(conversations::Query::InTimeline { seqs, .. }) => {
+                    Answer::Talk(conversations::Reply::InTimeline(
+                        seqs.into_iter().filter(|seq| *seq == 3).collect(),
+                    ))
+                }
+                Asked::Talk(conversations::Query::Thread { .. }) => {
+                    Answer::Talk(conversations::Reply::Thread {
+                        root: Some(root()),
+                        replies: page(vec![
+                            reply(2, "Checked it on my phone"),
+                            reply(3, "Deploy is at 3pm, everyone"),
+                        ]),
+                    })
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
 }
 
 fn desk() -> (TestAppContext, Entity<Chat>) {
@@ -56,10 +72,13 @@ fn shown(view: &Entity<Chat>) -> Vec<u64> {
 }
 
 fn placements(cx: &TestAppContext) -> Vec<Vec<u64>> {
-    let asked = cx.host().requests::<Ask<::chat::Chat>>().into_iter();
+    let asked = cx
+        .host()
+        .requests::<Ask<::conversations::Conversations>>()
+        .into_iter();
     asked
         .filter_map(|query| match query {
-            Query::InTimeline { seqs, .. } => Some(seqs),
+            conversations::Query::InTimeline { seqs, .. } => Some(seqs),
             _ => None,
         })
         .collect()
@@ -106,7 +125,7 @@ fn the_channel_tick_rides_a_reply_stays_with_a_refusal_and_clears_once_one_lands
     );
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host()
-        .refuse::<Submit<::chat::Chat>>("unauthorized", "not a member");
+        .refuse::<Submit<::conversations::Conversations>>("unauthorized", "not a member");
     cx.simulate_click(tick);
     cx.run_until_parked();
     assert_eq!(
@@ -124,14 +143,24 @@ fn the_channel_tick_rides_a_reply_stays_with_a_refusal_and_clears_once_one_lands
         assert_eq!(unsent, Some("look here"));
     });
     cx.host()
-        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Submit<::conversations::Conversations>>(|_| {
+            Ok(view::testing::applied(Vec::new()))
+        });
     cx.simulate_input(editor, "again");
     cx.simulate_field_key(editor, "enter");
     cx.run_until_parked();
-    let sent = cx.host().requests::<Submit<::chat::Chat>>();
+    let sent = cx
+        .host()
+        .requests::<Submit<::conversations::Conversations>>();
     let last = sent.last();
     assert!(
-        matches!(last, Some(Op::PostAlsoInChannel { thread: 1, .. })),
+        matches!(
+            last,
+            Some(conversations::Op::Post {
+                in_timeline: true,
+                ..
+            })
+        ),
         "{sent:?}"
     );
     view.read(|chat| {

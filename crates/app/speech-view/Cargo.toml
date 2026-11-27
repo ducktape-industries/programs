@@ -23,6 +23,7 @@ ducklink = { path = "../../sdk/ducklink" }
 # asks them by, no host import.
 speech = { path = "../../halo-extension-speech/chain" }
 chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 # the track a huddle seat publishes the call's transcript on
 huddle = { path = "../huddle" }
 # the agent's public work in the call's thread, live

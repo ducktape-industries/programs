@@ -9,7 +9,7 @@ const PICTURE: [u8; 32] = [1; 32];
 const HELD: [u8; 32] = [4; 32];
 
 fn party() -> crate::custom::Custom {
-    crate::custom::Custom::new(vec![chat::Emoji {
+    crate::custom::Custom::new(vec![conversations::Emoji {
         name: "partyduck".into(),
         image: chat::BlobId::Sha256(PICTURE),
         added_by: Principal::Account(7),
@@ -71,9 +71,9 @@ fn a_named_emoji_draws_as_its_picture_in_text_and_in_a_reaction() {
             let room = chat.room.as_mut().expect("a room is open");
             let rows = room.messages.ready_mut().expect("its rows are read");
             let first = rows.iter_mut().find(|row| row.seq == 1).expect("row 1");
-            first.blocks = chat::parse_message(text);
+            first.blocks = conversations::parse_message(text);
             first.reactions = match reacted {
-                true => vec![chat::Reaction {
+                true => vec![conversations::Reaction {
                     emoji: ":partyduck:".into(),
                     count: 1,
                     reacted_by_me: false,
@@ -112,14 +112,18 @@ fn the_custom_tab_lists_the_networks_emoji_and_a_pick_reacts_with_its_name() {
     assert_eq!(drawn(&cx, "chat-reaction-custom-:partyduck:"), 1);
     assert!(cx.find("chat-emoji-add").is_some());
     cx.host()
-        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Submit<::conversations::Conversations>>(|_| {
+            Ok(view::testing::applied(Vec::new()))
+        });
     cx.simulate_click("chat-reaction-custom-:partyduck:");
     cx.run_until_parked();
-    let reacted = cx.host().requests::<Submit<::chat::Chat>>();
+    let reacted = cx
+        .host()
+        .requests::<Submit<::conversations::Conversations>>();
     assert!(
         reacted.iter().any(|op| matches!(
             op,
-            Op::AddReaction { emoji, seq: 1, .. } if emoji == ":partyduck:"
+            conversations::Op::React { emoji, seq: 1, on: true, .. } if emoji == ":partyduck:"
         )),
         "{reacted:?}"
     );
@@ -173,17 +177,23 @@ fn add_emoji_puts_the_shrunk_picture_and_adds_it_under_its_name() {
         assert_eq!((saved.width(), saved.height()), (128, 64));
         Ok(Putting::Held(vec![HELD]))
     });
-    cx.host().handle::<Submit<::chat::Chat>>(|op| {
-        let added = Op::AddEmoji {
-            name: "party_duck".into(),
-            image: chat::BlobId::Sha256(HELD),
-        };
-        assert_eq!(op, added);
-        Ok(view::testing::applied(Vec::new()))
-    });
+    cx.host()
+        .handle::<Submit<::conversations::Conversations>>(|op| {
+            let added = conversations::Op::AddEmoji {
+                name: "party_duck".into(),
+                image: chat::BlobId::Sha256(HELD),
+            };
+            assert_eq!(op, added);
+            Ok(view::testing::applied(Vec::new()))
+        });
     cx.simulate_click("chat-emoji-save");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Submit<::chat::Chat>>().len(), 1);
+    assert_eq!(
+        cx.host()
+            .requests::<Submit<::conversations::Conversations>>()
+            .len(),
+        1
+    );
     view.read(|chat| assert!(chat.adding.is_none(), "added, the dialog closes"));
 }
 
@@ -252,7 +262,7 @@ fn chats_refusal_shows_under_the_name_and_keeps_the_dialog() {
     });
     cx.run_until_parked();
     cx.host().ends::<OpPut>(|_| Ok(Putting::Held(vec![HELD])));
-    cx.host().refuse::<Submit<::chat::Chat>>(
+    cx.host().refuse::<Submit<::conversations::Conversations>>(
         "invalid_input",
         "an emoji's name holds only a-z, 0-9, _ and -",
     );
@@ -309,14 +319,14 @@ fn in_state(state: &str) -> TestAppContext {
         let room = chat.room.as_mut().expect("a room is open");
         let rows = room.messages.ready_mut().expect("its rows are read");
         let first = rows.iter_mut().find(|row| row.seq == 1).expect("row 1");
-        first.blocks = chat::parse_message("shipped it :partyduck: thanks all");
+        first.blocks = conversations::parse_message("shipped it :partyduck: thanks all");
         first.reactions = vec![
-            chat::Reaction {
+            conversations::Reaction {
                 emoji: ":partyduck:".into(),
                 count: 3,
                 reacted_by_me: true,
             },
-            chat::Reaction {
+            conversations::Reaction {
                 emoji: "👍".into(),
                 count: 1,
                 reacted_by_me: false,

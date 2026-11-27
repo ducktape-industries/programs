@@ -81,36 +81,40 @@ fn a_press_the_host_opened_in_a_pane_shows_no_preview() {
 #[test]
 fn a_chat_message_previews_as_chat_draws_it_its_mentions_named_and_paragraphs_apart() {
     let (mut cx, view) = opened();
-    let mention = chat::Span {
+    let mention = conversations::Span {
         text: "<@8>".into(),
-        marks: vec![chat::Mark::Mention(Principal::Account(8))],
+        marks: vec![conversations::Mark::Mention(Principal::Account(8))],
     };
-    let greeting = chat::Span {
+    let greeting = conversations::Span {
         text: "hello ".into(),
         marks: Vec::new(),
     };
     let said = vec![
-        chat::Block::Paragraph(vec![greeting, mention]),
-        chat::Block::paragraph("second paragraph"),
+        conversations::Block::Paragraph(vec![greeting, mention]),
+        conversations::Block::paragraph("second paragraph"),
     ];
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Quotes { sources, .. } => Reply::Quoted(page(
-                    sources
-                        .into_iter()
-                        .map(|source| {
-                            let quoted = MsgRow {
-                                blocks: said.clone(),
-                                ..row(5, 7, "")
-                            };
-                            (source, Some(quoted))
-                        })
-                        .collect(),
-                )),
+                Asked::Talk(conversations::Query::Quotes { sources, .. }) => {
+                    Answer::Talk(conversations::Reply::Quoted(page(
+                        sources
+                            .into_iter()
+                            .map(|source| {
+                                let quoted = MsgRow {
+                                    blocks: said.clone(),
+                                    ..row(5, 7, "")
+                                };
+                                (source, Some(quoted))
+                            })
+                            .collect(),
+                    )))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.update(&view, |chat, _, cx| {
         let text = "see [the message](duck://testnet-0a1b2c3d/chat/general/5)";
         let mut linked = parsed_row(3, 7, text);
@@ -123,7 +127,7 @@ fn a_chat_message_previews_as_chat_draws_it_its_mentions_named_and_paragraphs_ap
     cx.simulate_rich_click("chat-message-linked-block-0", 0);
     cx.run_until_parked();
     let named = cx.update(&view, |chat, _, _| {
-        let unnamed = chat::view::Names::empty();
+        let unnamed = conversations::view::Names::empty();
         let names = chat.names.ready().unwrap_or(&unnamed);
         names.mention(&Principal::Account(8)).to_string()
     });

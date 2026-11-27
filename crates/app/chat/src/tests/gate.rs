@@ -1,9 +1,10 @@
-//! Chat on a `MockChain` beside the access program: a channel is its opener's to rename,
-//! archive and seat, a message its author's to edit, and a channel's owner deletes any message
-//! in it; a list the owner sets in the access program lets others do the same.
+//! Chat on a `MockChain` beside access and conversations: a channel is its opener's to rename,
+//! archive, seat and set the posting of until a list the opener sets in the access program lets
+//! others do the same.
 use ::program::{MockChain, Origin, Ownership, Party, code};
+use conversations::{Address, Resource};
 
-use crate::{Op, PostPolicy, message_key};
+use crate::{Op, PostPolicy};
 
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";
@@ -14,11 +15,16 @@ fn chain() -> MockChain {
     identity_contract::mock::answer_identity(&chain);
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
+    chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.register(crate::PROGRAM, 900);
     chain.register("access", 901);
+    chain.register(conversations::PROGRAM, 902);
     for (key, number) in [(ADA, 1), (BO, 2), (CY, 3)] {
         chain.hold(key.to_vec(), number);
     }
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &Op::Discuss)
+        .unwrap();
     let create = Op::CreateChannel {
         channel_id: "general".into(),
         name: "general".into(),
@@ -39,14 +45,20 @@ fn run(chain: &MockChain, key: &[u8], op: &Op) -> Result<(), String> {
         .map_err(|refusal| refusal.code)
 }
 
-fn post(chain: &MockChain, key: &[u8], id: &str) {
-    let op = Op::PostMessage {
-        channel_id: "general".into(),
+fn post(chain: &MockChain, key: &[u8], id: &str) -> Result<(), String> {
+    post_in(chain, key, "general", id)
+}
+
+fn post_in(chain: &MockChain, key: &[u8], room: &str, id: &str) -> Result<(), String> {
+    let op = conversations::Op::PostText {
+        at: Address::of(Resource::new(crate::PROGRAM, crate::discussed::ROOM, room)),
         message_id: id.into(),
-        blocks: crate::parse_message("hello"),
-        thread: None,
+        text: "hello".into(),
     };
-    run(chain, key, &op).unwrap();
+    chain
+        .submit(signed(key), conversations::PROGRAM, &op)
+        .map(drop)
+        .map_err(|refusal| refusal.code)
 }
 
 fn rename(name: &str) -> Op {
@@ -68,29 +80,6 @@ fn remove_meta() -> Op {
     Op::RemoveChannelMeta {
         channel_id: "general".into(),
         key: "category".into(),
-    }
-}
-
-fn edit(seq: u64) -> Op {
-    Op::EditMessage {
-        channel_id: "general".into(),
-        seq,
-        blocks: crate::parse_message("changed"),
-        base_rev: None,
-    }
-}
-
-fn clear() -> Op {
-    Op::Break {
-        channel_id: "general".into(),
-        thread: None,
-    }
-}
-
-fn delete(seq: u64) -> Op {
-    Op::DeleteMessage {
-        channel_id: "general".into(),
-        seq,
     }
 }
 
@@ -132,18 +121,18 @@ fn a_channel_is_its_openers_to_rename_archive_and_unseat_until_it_lists_others()
 }
 
 #[test]
-fn a_channels_meta_is_set_and_removed_and_its_places_cleared_by_whoever_may_rename_it() {
+fn a_channels_meta_is_set_and_removed_by_whoever_may_rename_it() {
     let chain = chain();
     let unauthorized = Err(code::UNAUTHORIZED.to_owned());
-    for op in [rename("mine"), set_meta("Jobs"), remove_meta(), clear()] {
+    for op in [rename("mine"), set_meta("Jobs"), remove_meta()] {
         assert_eq!(run(&chain, BO, &op), unauthorized, "{op:?}");
     }
-    for op in [rename("General"), set_meta("Jobs"), remove_meta(), clear()] {
+    for op in [rename("General"), set_meta("Jobs"), remove_meta()] {
         run(&chain, ADA, &op).unwrap();
     }
     let bo = Ownership::Listed(vec![Party::Account(2)]);
     list(&chain, ADA, "general".into(), bo).unwrap();
-    for op in [rename("Bo's"), set_meta("Teams"), remove_meta(), clear()] {
+    for op in [rename("Bo's"), set_meta("Teams"), remove_meta()] {
         run(&chain, BO, &op).unwrap();
         assert_eq!(run(&chain, CY, &op), unauthorized, "{op:?}");
     }
@@ -157,85 +146,76 @@ fn a_channels_meta_is_set_and_removed_and_its_places_cleared_by_whoever_may_rena
 }
 
 #[test]
-fn a_channels_posting_is_set_by_whoever_may_rename_it() {
+fn a_channels_posting_is_set_by_whoever_may_rename_it_and_conversations_keeps_to_it() {
     let chain = chain();
     let unauthorized = Err(code::UNAUTHORIZED.to_owned());
     let posting = |post_policy| Op::SetPostPolicy {
         channel_id: "general".into(),
         post_policy,
     };
-    let hello = |id: &str| Op::PostMessage {
-        channel_id: "general".into(),
-        message_id: id.into(),
-        blocks: crate::parse_message("hello"),
-        thread: None,
-    };
     assert_eq!(
         run(&chain, BO, &posting(PostPolicy::MembersOnly)),
         unauthorized
     );
     run(&chain, ADA, &posting(PostPolicy::MembersOnly)).unwrap();
-    assert_eq!(run(&chain, CY, &hello("m1")), unauthorized);
+    assert_eq!(post(&chain, CY, "m1"), unauthorized);
     let bo = Ownership::Listed(vec![Party::Account(2)]);
     list(&chain, ADA, "general".into(), bo).unwrap();
     run(&chain, BO, &posting(PostPolicy::Open)).unwrap();
-    run(&chain, CY, &hello("m2")).unwrap();
-}
-
-#[test]
-fn a_message_is_its_authors_and_the_channels_owner_deletes_it() {
-    let chain = chain();
-    post(&chain, BO, "m1");
-    post(&chain, BO, "m2");
-    let unauthorized = Err(code::UNAUTHORIZED.to_owned());
-    assert_eq!(run(&chain, CY, &edit(1)), unauthorized);
-    assert_eq!(
-        run(&chain, ADA, &edit(1)),
-        unauthorized,
-        "the owner edits no one's words"
-    );
-    assert_eq!(run(&chain, CY, &delete(1)), unauthorized);
-    run(&chain, BO, &edit(1)).unwrap();
-    run(&chain, ADA, &delete(1)).unwrap();
-    list(
-        &chain,
-        BO,
-        message_key("general", 2),
-        Ownership::Listed(vec![Party::Account(3)]),
-    )
-    .unwrap();
-    run(&chain, CY, &edit(2)).unwrap();
-}
-
-#[test]
-fn an_ask_is_its_askers_to_close_for_everyone_unless_its_list_names_others() {
-    let chain = chain();
-    let ask = |id: &str| Op::PostMessage {
+    post(&chain, CY, "m2").unwrap();
+    let archive = Op::SetChannelArchived {
         channel_id: "general".into(),
-        message_id: id.into(),
-        blocks: crate::parse_message("<@1> **Ship it?** #ask"),
-        thread: None,
+        archived: true,
     };
-    run(&chain, BO, &ask("a1")).unwrap();
-    run(&chain, BO, &ask("a2")).unwrap();
-    let close = |seq| Op::CloseAsk {
+    run(&chain, ADA, &archive).unwrap();
+    assert_eq!(post(&chain, CY, "m3"), Err(code::WRONG_STATE.to_owned()));
+}
+
+#[test]
+fn a_direct_room_takes_no_post_from_anyone_but_its_two_peers() {
+    let chain = chain();
+    let open = Op::CreateDmChannel {
+        counterpart: 2,
+        name: "dm".into(),
+    };
+    run(&chain, ADA, &open).unwrap();
+    let dm = crate::dm_channel_id(1, 2);
+    let unauthorized = Err(code::UNAUTHORIZED.to_owned());
+    assert_eq!(post_in(&chain, CY, &dm, "d1"), unauthorized);
+    assert_ne!(post_in(&chain, BO, &dm, "d2"), unauthorized);
+}
+
+fn seq_of(chain: &MockChain, id: &str) -> u64 {
+    let asked = conversations::Query::MessageById {
+        message_id: id.into(),
+    };
+    match chain.query(conversations::PROGRAM, &asked).unwrap() {
+        conversations::Reply::Message(Some(row)) => row.seq,
+        other => panic!("{id} reads back: {other:?}"),
+    }
+}
+
+#[test]
+fn a_rooms_owner_deletes_anothers_message_through_chat_and_no_one_else_does() {
+    let chain = chain();
+    post(&chain, BO, "bo-1").unwrap();
+    let seq = seq_of(&chain, "bo-1");
+    let delete = Op::DeleteMessage {
         channel_id: "general".into(),
         seq,
     };
-    let unauthorized = Err(code::UNAUTHORIZED.to_owned());
-    assert_eq!(run(&chain, CY, &close(1)), unauthorized);
     assert_eq!(
-        run(&chain, ADA, &close(1)),
-        unauthorized,
-        "the one asked dismisses it for itself alone"
+        run(&chain, CY, &delete),
+        Err(code::UNAUTHORIZED.to_string())
     );
-    run(&chain, BO, &close(1)).unwrap();
-    list(
-        &chain,
-        BO,
-        message_key("general", 2),
-        Ownership::Listed(vec![Party::Account(3)]),
-    )
-    .unwrap();
-    run(&chain, CY, &close(2)).unwrap();
+    assert_eq!(run(&chain, ADA, &delete), Ok(()));
+    let asked = conversations::Query::MessageById {
+        message_id: "bo-1".into(),
+    };
+    let conversations::Reply::Message(Some(row)) =
+        chain.query(conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!("bo-1 keeps its tombstone");
+    };
+    assert!(row.deleted);
 }

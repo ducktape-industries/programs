@@ -20,6 +20,7 @@ fn activity_in_shell(phone: bool, distinct_agents: bool) {
     let state = phase.clone();
     let standing = cx.host().stand::<harness::Harness>();
     let _ = cx.host().stand::<::chat::Chat>();
+    let _ = cx.host().stand::<::conversations::Conversations>();
     cx.host().handle::<Ask<harness::Harness>>(move |_| {
         let items = [41, 42]
             .into_iter()
@@ -318,6 +319,7 @@ fn post_continuation_updates_cached_message_and_clears_in_both_shells() {
         let state = phase.clone();
         let standing = cx.host().stand::<harness::Harness>();
         let _ = cx.host().stand::<::chat::Chat>();
+        let _ = cx.host().stand::<::conversations::Conversations>();
         cx.host().handle::<Ask<harness::Harness>>(move |_| {
             let items = match state.get() {
                 3 => vec![],
@@ -427,6 +429,7 @@ fn a_block_that_moves_no_work_draws_nothing() {
     let height = block.clone();
     let standing = cx.host().stand::<harness::Harness>();
     let _ = cx.host().stand::<::chat::Chat>();
+    let _ = cx.host().stand::<::conversations::Conversations>();
     cx.host().handle::<Ask<harness::Harness>>(move |query| {
         if let harness::Query::PostFacts { .. } = query {
             return Ok(harness::Reply::PostFacts(harness::PageResponse {
@@ -484,6 +487,7 @@ fn quiet_agents_share_one_row_that_names_them_in_both_shells() {
         let state = writing.clone();
         let standing = cx.host().stand::<harness::Harness>();
         let _ = cx.host().stand::<::chat::Chat>();
+        let _ = cx.host().stand::<::conversations::Conversations>();
         cx.host().handle::<Ask<harness::Harness>>(move |_| {
             let items = [41, 42, 43]
                 .into_iter()

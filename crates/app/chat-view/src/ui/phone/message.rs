@@ -7,12 +7,10 @@ use view::{FontWeight, HighlightStyle, UnderlineStyle};
 
 use super::parts::{HAIRLINE, face};
 use super::rich;
-use crate::asks::Shown;
 use crate::message::{ChatMessage, SystemLine};
-use crate::proposals::{Pressed, Read};
 use crate::words;
 use crate::{Chat, Control, Mode, Pane};
-use chat::Reaction;
+use conversations::Reaction;
 use view::design::Ladder;
 
 const FADED: f32 = 0.5;
@@ -198,7 +196,6 @@ fn content(
         .children(crate::activity::draw_under(
             chat, pane, message, theme, ladder,
         ))
-        .children(ask_controls(chat, message, pane, cx, theme, ladder))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
         .children(threaded.then(|| {
             let replies = design::plural(message.reply_count, "reply", "replies");
@@ -214,113 +211,6 @@ fn content(
                 }),
         )
         .children(mark)
-}
-
-fn ask_controls(
-    chat: &Chat,
-    message: &ChatMessage,
-    pane: Pane,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let id = format!("chat-message-{}-ask", message.id);
-    let ask = match chat.ask_shown(message)? {
-        Shown::Open(ask) => ask,
-        Shown::Answered(option) => {
-            let said = div()
-                .id(id)
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(words::answered(option.as_deref()));
-            return Some(said.into_any_element());
-        }
-    };
-    if let Some(card) = proposal_controls(chat, message, pane, cx, theme, ladder) {
-        return Some(card);
-    }
-    let (seq, rev) = (message.seq, message.rev);
-    let mut presses: Vec<AnyElement> = Vec::new();
-    for (at, choice) in ask.options.iter().enumerate() {
-        let default = Some(at) == ask.default;
-        let kind = match default {
-            true => design::Kind::Primary,
-            false => design::Kind::Outline,
-        };
-        let click = crate::ui::message::acts(pane, seq, rev, Control::Pick(at), cx);
-        let label = words::ask_option(&choice.label, default);
-        let pick = format!("{id}-{}", at + 1);
-        let button = design::button(pick, label, ladder, theme, click)
-            .kind(kind)
-            .small();
-        presses.push(button.into_any_element());
-    }
-    let click = crate::ui::message::acts(pane, seq, rev, Control::Other, cx);
-    let other = format!("{id}-other");
-    let other = design::button(other, words::OTHER_ANSWER, ladder, theme, click)
-        .kind(design::Kind::Quiet)
-        .small();
-    presses.push(other.into_any_element());
-    let row = div()
-        .id(id)
-        .flex()
-        .flex_wrap()
-        .gap(design::space::SM)
-        .mt(design::space::XXS)
-        .children(presses);
-    Some(row.into_any_element())
-}
-
-fn proposal_controls(
-    chat: &Chat,
-    message: &ChatMessage,
-    pane: Pane,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let proposal = chat.proposal(message)?;
-    let id = format!("chat-message-{}-proposal", message.id);
-    let (seq, rev) = (message.seq, message.rev);
-    let sending = proposal.1 == Some(Pressed::Sending);
-    let sent = matches!(proposal.1, Some(Pressed::Sent(_)));
-    let readable = matches!(proposal.0, Read::Op { .. });
-    let approvable = readable && !sent;
-    let declinable = !sending && !sent;
-    let mut presses: Vec<AnyElement> = Vec::new();
-    if approvable {
-        let click = crate::ui::message::acts(pane, seq, rev, Control::Approve, cx);
-        let approve = format!("{id}-approve");
-        let approve = design::button(approve, words::APPROVE, ladder, theme, click)
-            .kind(design::Kind::Primary)
-            .small()
-            .busy(sending);
-        presses.push(approve.into_any_element());
-    }
-    if sent {
-        let click = crate::ui::message::acts(pane, seq, rev, Control::PostOutcome, cx);
-        let post = format!("{id}-post");
-        let post = design::button(post, words::POST_OUTCOME, ladder, theme, click)
-            .kind(design::Kind::Primary)
-            .small();
-        presses.push(post.into_any_element());
-    }
-    if declinable {
-        let click = crate::ui::message::acts(pane, seq, rev, Control::Decline, cx);
-        let decline = format!("{id}-decline");
-        let decline = design::button(decline, words::DECLINE, ladder, theme, click)
-            .kind(design::Kind::Outline)
-            .small();
-        presses.push(decline.into_any_element());
-    }
-    let verbs = div()
-        .flex()
-        .flex_wrap()
-        .gap(design::space::SM)
-        .children(presses)
-        .into_any_element();
-    let card = crate::ui::proposal::card(chat, &id, message, &proposal, verbs, theme, ladder);
-    Some(card)
 }
 
 fn profile(

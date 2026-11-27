@@ -337,13 +337,15 @@ fn interleaved_summaries(second_instruction: Option<&str>) {
     let first_thread = world.mention("m1", "remember scout");
     chain.at(2, 0);
     super::accounts::model_read_on(chain, SERVICE, MODEL, model_wire::codex::PROVIDER);
-    let post = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let post = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: "s1".into(),
-        blocks: chat::parse_message(&format!("<@{second}> remember second")),
-        thread: None,
+        blocks: ::conversations::parse_message(&format!("<@{second}> remember second")),
+        in_timeline: false,
     };
-    chain.submit(signed(ADA), chat::PROGRAM, &post).unwrap();
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &post)
+        .unwrap();
     let Reply::Thread(Some(second_row)) = chain
         .query(
             PROGRAM,
@@ -364,13 +366,15 @@ fn interleaved_summaries(second_instruction: Option<&str>) {
     world.mention("m2", "summarize scout");
     let first = summary_for(chain, first_thread);
     let first_body = body(chain, &first);
-    let post = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let post = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: "s2".into(),
-        blocks: chat::parse_message(&format!("<@{second}> summarize second")),
-        thread: None,
+        blocks: ::conversations::parse_message(&format!("<@{second}> summarize second")),
+        in_timeline: false,
     };
-    chain.submit(signed(ADA), chat::PROGRAM, &post).unwrap();
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &post)
+        .unwrap();
     let second_request = summary_for(chain, second_thread);
     assert_eq!(body(chain, &first), first_body);
     assert_eq!(

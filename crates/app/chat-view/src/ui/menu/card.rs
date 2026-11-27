@@ -7,7 +7,7 @@ use view::prelude::*;
 use super::{Item, Press};
 use crate::ui::badge;
 use crate::{Chat, Menu, Pane};
-use chat::view::Names;
+use conversations::view::Names;
 use view::design::Ladder;
 
 const WORK_RECORD: &str = "chat-card-work-record";

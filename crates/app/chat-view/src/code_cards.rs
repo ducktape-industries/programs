@@ -2,7 +2,7 @@
 //! repository over those lines as forge reads them at that commit, three shut until Show all.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat::Block;
+use conversations::Block;
 use forge::{CodeLink, Content, FileLines, LineRead, PageRequest, Query, Reply};
 use view::FontWeight;
 use view::design::Ladder;

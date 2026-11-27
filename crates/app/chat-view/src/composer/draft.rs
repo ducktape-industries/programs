@@ -4,7 +4,7 @@
 //! edits.
 
 use super::{Attaching, Outcome, Target, Upload, preview};
-use chat::message::{Attachment, Markup};
+use conversations::message::{Attachment, Markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use view::{
@@ -1026,11 +1026,14 @@ mod tests {
         let seeded = Draft::from_body(&format!("see [#old]({link})"), &choices);
         assert_eq!(seeded.field.text(), "see #General");
         assert_eq!(seeded.body(), format!("see [#General]({link})"));
-        let blocks = chat::parse_message(&seeded.body());
-        let chat::message::Block::Paragraph(spans) = &blocks[0] else {
+        let blocks = conversations::parse_message(&seeded.body());
+        let conversations::message::Block::Paragraph(spans) = &blocks[0] else {
             panic!("one paragraph")
         };
-        assert_eq!(spans[1].marks, [chat::message::Mark::Link(link.into())]);
+        assert_eq!(
+            spans[1].marks,
+            [conversations::message::Mark::Link(link.into())]
+        );
     }
 
     // A choice offered only once typed waits for a letter after its sigil,

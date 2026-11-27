@@ -3645,6 +3645,11 @@
               67,
               "FillWaitsNotOver",
               "Op__FillWaitsNotOver"
+            ],
+            [
+              68,
+              "OpenWork",
+              "Op__OpenWork"
             ]
           ]
         }
@@ -4047,6 +4052,29 @@
               [
                 "place",
                 "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "handoff",
+                "String"
               ]
             ]
           }
@@ -6310,6 +6338,11 @@
               1,
               "Thread",
               "Place__Thread"
+            ],
+            [
+              2,
+              "Resource",
+              "Place__Resource"
             ]
           ]
         }
@@ -6324,6 +6357,25 @@
               [
                 "channel",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place__Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "root",
+                "Option<u64>"
               ]
             ]
           }
@@ -9427,6 +9479,29 @@
       }
     ],
     [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Retry",
       {
         "struct": {
@@ -9534,6 +9609,10 @@
               [
                 "Restore",
                 "Revised"
+              ],
+              [
+                "OpenWork",
+                "u64"
               ]
             ]
           }
@@ -10721,6 +10800,10 @@
               ],
               [
                 "heir/",
+                "u64"
+              ],
+              [
+                "work/",
                 "u64"
               ],
               [

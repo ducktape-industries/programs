@@ -25,6 +25,7 @@ view = { path = "../view" }
 # The test that holds `KINDS` to the kinds each program's owned tables claim.
 [dev-dependencies]
 chat = { path = "../../app/chat" }
+conversations = { path = "../../app/conversations" }
 forge = { path = "../../app/forge" }
 harness = { path = "../../app/harness" }
 egress = { path = "../../app/egress" }

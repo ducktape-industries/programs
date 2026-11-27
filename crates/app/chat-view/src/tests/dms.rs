@@ -14,26 +14,30 @@ fn dm_id(peer: u64) -> String {
 }
 
 fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>) {
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(rooms.clone())),
-                Query::MessagesAround {
-                    channel_id, seq, ..
-                } => {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.clone())),
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    seq,
+                    ..
+                }) => {
                     let time = newest
                         .iter()
                         .find(|(peer, _)| dm_id(*peer) == channel_id)
                         .map_or(0, |(_, time)| *time);
-                    Reply::Messages(vec![MsgRow {
-                        channel_id,
+                    Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
+                        root_key: ::chat::room(&channel_id).key(),
                         time,
                         ..row(seq, 8, "said")
-                    }])
+                    }]))
                 }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
 }
 
 fn desk(rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>) -> (TestAppContext, Entity<Chat>) {
@@ -61,9 +65,9 @@ fn three_dms() -> Vec<ChannelInfo> {
 
 fn asked_heads(cx: &TestAppContext) -> usize {
     cx.host()
-        .requests::<Ask<::chat::Chat>>()
+        .requests::<Ask<::conversations::Conversations>>()
         .iter()
-        .filter(|query| matches!(query, Query::MessagesAround { .. }))
+        .filter(|query| matches!(query, conversations::Query::MessagesAround { .. }))
         .count()
 }
 
@@ -111,16 +115,18 @@ fn direct_messages_go_newest_first() {
 #[test]
 fn a_new_message_moves_its_room_to_the_top() {
     let (mut cx, view) = desk(three_dms(), vec![(8, 300), (11, 900)]);
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     let read = asked_heads(&cx);
     assert_eq!(read, 2, "the two rooms with a message");
-    changes.send(block(5, posted("general")));
+    changes_talk.send(block(5, posted("general")));
     cx.run_until_parked();
     assert_eq!(asked_heads(&cx), read, "no direct room's head moved");
     let mut rooms = three_dms();
     rooms[1].head_seq = 3;
     answer(&cx, rooms, vec![(8, 1_000), (11, 900)]);
-    changes.send(block(6, posted(&dm_id(8))));
+    changes_talk.send(block(6, posted(&dm_id(8))));
     cx.run_until_parked();
     assert_eq!(asked_heads(&cx), read + 1, "the agent's room alone");
     assert_eq!(
@@ -240,12 +246,14 @@ fn a_phone_lists_the_direct_rooms_the_reader_holds_and_no_people() {
 fn a_phone_lists_direct_messages_newest_first_and_a_new_message_moves_its_room_up() {
     let (mut cx, view) = hand(three_dms(), vec![(8, 300), (11, 900)]);
     assert_eq!(drawn_dms(&cx), rows([11, 10, 8]));
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     let read = asked_heads(&cx);
     let mut rooms = three_dms();
     rooms[1].head_seq = 3;
     answer(&cx, rooms, vec![(8, 1_000), (11, 900)]);
-    changes.send(block(6, posted(&dm_id(8))));
+    changes_talk.send(block(6, posted(&dm_id(8))));
     cx.run_until_parked();
     assert_eq!(asked_heads(&cx), read + 1, "the agent's room alone");
     assert_eq!(drawn_dms(&cx), rows([8, 11, 10]));

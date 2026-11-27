@@ -16,8 +16,10 @@ pub(crate) use binding::{
 pub use draft::{Draft, HeldSend, MentionChoice, Place, Send, focus};
 pub(crate) use draft::{editor_id, matching_choices};
 
-use chat::message::{Attachment, Mark, Span};
-use chat::{Block, MsgRow, Op, Principal, parse_message};
+use chat::Principal;
+use conversations::Op;
+use conversations::message::{Attachment, Mark, Span};
+use conversations::{Block, MsgRow, parse_message};
 use serde::{Deserialize, Serialize};
 use view::host::Error;
 
@@ -78,27 +80,18 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
     }
     blocks.extend(files.iter().cloned().map(Block::Attachment));
     Ok(match target.clone() {
-        Target::Post {
-            channel,
-            thread: Some(root),
-        } if send.to_channel => Op::PostAlsoInChannel {
-            channel_id: channel,
+        Target::Post { channel, thread } => Op::Post {
+            at: conversations::Address::in_thread(chat::room(&channel), thread),
             message_id: id,
             blocks,
-            thread: root,
-        },
-        Target::Post { channel, thread } => Op::PostMessage {
-            channel_id: channel,
-            message_id: id,
-            blocks,
-            thread,
+            in_timeline: thread.is_some() && send.to_channel,
         },
         Target::Edit {
             channel,
             seq,
             base_rev,
-        } => Op::EditMessage {
-            channel_id: channel,
+        } => conversations::Op::Edit {
+            resource: chat::room(&channel),
             seq,
             blocks,
             base_rev: Some(base_rev),
@@ -135,25 +128,19 @@ pub fn waiting_row(waiting: &Waiting, author: Principal) -> Option<MsgRow> {
 }
 
 pub fn pending_row(op: &Op, author: Principal) -> Option<MsgRow> {
-    let (message_id, blocks, thread) = match op {
-        Op::PostMessage {
-            message_id,
-            blocks,
-            thread,
-            ..
-        } => (message_id, blocks, *thread),
-        Op::PostAlsoInChannel {
-            message_id,
-            blocks,
-            thread,
-            ..
-        } => (message_id, blocks, Some(*thread)),
-        _ => return None,
+    let Op::Post {
+        at,
+        message_id,
+        blocks,
+        ..
+    } = op
+    else {
+        return None;
     };
     Some(MsgRow {
         message_id: message_id.clone(),
         blocks: blocks.clone(),
-        thread,
+        thread: at.thread(),
         ..MsgRow::by(author)
     })
 }
@@ -177,29 +164,51 @@ mod tests {
         }
     }
 
+    fn at(thread: Option<u64>) -> conversations::Address {
+        conversations::Address::in_thread(chat::room("general"), thread)
+    }
+
     #[test]
-    fn a_ticked_reply_is_one_post_also_in_the_channel() {
+    fn a_ticked_reply_is_one_post_also_in_the_timeline() {
         let posted = op("m".into(), &send(true), &[], &reply()).unwrap();
-        assert!(matches!(posted, Op::PostAlsoInChannel { thread: 4, .. }));
+        let Op::Post {
+            at: to,
+            in_timeline,
+            ..
+        } = &posted
+        else {
+            panic!("a post: {posted:?}")
+        };
+        assert_eq!((to, *in_timeline), (&at(Some(4)), true));
         let held = pending_row(&posted, Principal::Account(7)).unwrap();
         assert_eq!(held.thread, Some(4));
     }
 
     #[test]
-    fn an_unticked_reply_and_a_room_post_are_plain_posts() {
+    fn an_unticked_reply_and_a_room_post_stay_out_of_the_timeline() {
         let posted = op("m".into(), &send(false), &[], &reply()).unwrap();
-        assert!(matches!(
-            posted,
-            Op::PostMessage {
-                thread: Some(4),
-                ..
-            }
-        ));
+        let Op::Post {
+            at: to,
+            in_timeline,
+            ..
+        } = &posted
+        else {
+            panic!("a post: {posted:?}")
+        };
+        assert_eq!((to, *in_timeline), (&at(Some(4)), false));
         let room = Target::Post {
             channel: "general".into(),
             thread: None,
         };
         let posted = op("m".into(), &send(true), &[], &room).unwrap();
-        assert!(matches!(posted, Op::PostMessage { thread: None, .. }));
+        let Op::Post {
+            at: to,
+            in_timeline,
+            ..
+        } = &posted
+        else {
+            panic!("a post: {posted:?}")
+        };
+        assert_eq!((to, *in_timeline), (&at(None), false));
     }
 }

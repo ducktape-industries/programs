@@ -890,8 +890,8 @@ fn clear_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
         (1, 0) => Vec::new(),
         _ => return Ok(()),
     };
-    let watch = chat::Op::WatchPlaces { deliver };
-    ctx.emit(chat::PROGRAM, &watch, Wanted::None);
+    let watch = conversations::Op::WatchPlaces { deliver };
+    ctx.emit(conversations::PROGRAM, &watch, Wanted::None);
     Ok(())
 }
 
@@ -899,17 +899,17 @@ fn clear(ctx: &QueryCtx, channel_id: &str, thread: Option<u64>) -> Result<bool, 
     let place = (channel_id.to_owned(), thread);
     let mut after = None;
     loop {
-        let asked = chat::Query::Holders {
-            channel_id: channel_id.to_owned(),
+        let asked = conversations::Query::Holders {
+            resource: chat::room(channel_id),
             thread,
             page: PageRequest {
                 after,
                 ..PageRequest::every()
             },
         };
-        let page = match ctx.query(chat::PROGRAM, &asked)? {
-            chat::Reply::Holders(page) => page,
-            other => return Err(unexpected_reply(chat::PROGRAM, "Holders", &other)),
+        let page = match ctx.query(conversations::PROGRAM, &asked)? {
+            conversations::Reply::Holders(page) => page,
+            other => return Err(unexpected_reply(conversations::PROGRAM, "Holders", &other)),
         };
         for holder in page.items {
             let Some(account) = holder.principal.account() else {
@@ -938,10 +938,16 @@ fn settle_place(ctx: &ExecCtx, channel_id: String, thread: Option<u64>) -> Resul
     fire(ctx, key, Fired::Cleared { channel_id, thread })
 }
 
-pub(crate) fn placed(ctx: &ExecCtx, event: chat::PlaceEvent) -> Result<(), Error> {
-    ctx.env().sent_by(chat::PROGRAM)?;
-    let chat::PlaceEvent::Cleared { channel_id, thread } = event;
-    settle_place(ctx, channel_id, thread)
+pub(crate) fn placed(ctx: &ExecCtx, event: conversations::PlaceEvent) -> Result<(), Error> {
+    ctx.env().sent_by(conversations::PROGRAM)?;
+    let conversations::PlaceEvent::Cleared { root_key, thread } = event;
+    let Some(room) = conversations::Resource::of_key(&root_key) else {
+        return Ok(());
+    };
+    if room.program != chat::PROGRAM || room.kind != chat::ROOM {
+        return Ok(());
+    }
+    settle_place(ctx, room.id, thread)
 }
 
 fn pods_left(ctx: &ExecCtx) -> Result<(), Error> {

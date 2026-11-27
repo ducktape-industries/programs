@@ -1,5 +1,7 @@
 //! State stored by the root view and its panes.
-use chat::{ChannelInfo, MemberRow, MsgRow, Principal};
+use crate::ChannelInfo;
+use chat::{MemberRow, Principal};
+use conversations::MsgRow;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,7 +11,7 @@ use view::prelude::*;
 use crate::composer::{Draft, Place};
 use crate::message::ChatMessage;
 use crate::stamped::Stamped;
-use chat::view::Names;
+use conversations::view::Names;
 use view::design::Pages;
 
 // Each account's picture by its card's blob (identity's), and the pictures
@@ -69,8 +71,6 @@ pub struct Chat {
     pub(crate) canvas_cards: crate::canvas_cards::CanvasCards,
     #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
-    #[serde(skip)]
-    pub(crate) proposals: crate::proposals::Proposals,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"
@@ -241,8 +241,10 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) shown_files: BTreeMap<(String, [u8; 32]), crate::attach::Shown>,
     #[serde(skip)]
-    pub(crate) unread_files:
-        BTreeMap<crate::attach::FileKey, (chat::message::Attachment, crate::attach::Unread)>,
+    pub(crate) unread_files: BTreeMap<
+        crate::attach::FileKey,
+        (conversations::message::Attachment, crate::attach::Unread),
+    >,
     #[serde(skip)]
     pub(crate) files_moved: Option<view::Task<()>>,
     #[serde(skip)]
@@ -541,8 +543,6 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) reading_reactors: Option<view::Task<()>>,
     #[serde(skip)]
-    pub(crate) answers: Answers,
-    #[serde(skip)]
     pub(crate) deliveries: Deliveries,
     #[serde(skip)]
     pub(crate) linked: Option<bool>,
@@ -558,9 +558,9 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) reading: usize,
     #[serde(skip)]
-    pub(crate) unsettled: chat::view::Written,
+    pub(crate) unsettled: conversations::view::Written,
     #[serde(skip)]
-    pub(crate) unread: chat::view::Written,
+    pub(crate) unread: conversations::view::Written,
     #[serde(skip)]
     pub(crate) row_read_at: BTreeMap<u64, u64>,
     #[serde(skip)]
@@ -569,7 +569,7 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) rereading_all: bool,
     #[serde(skip)]
-    pub(crate) busy: Live<Option<chat::Holder>>,
+    pub(crate) busy: Live<Option<conversations::Holder>>,
     #[serde(skip)]
     pub(crate) filter: Option<crate::filters::Filter>,
     #[serde(skip)]
@@ -578,8 +578,6 @@ pub struct Room {
     pub(crate) members_question: Option<crate::questions::Question>,
     #[serde(skip)]
     pub(crate) reactors_question: Option<crate::questions::Question>,
-    #[serde(skip)]
-    pub(crate) answers_question: Option<crate::questions::Question>,
 }
 
 #[derive(Default)]
@@ -599,12 +597,11 @@ pub struct Visited {
     pub(crate) members: Vec<MemberRow>,
     pub(crate) members_moved: bool,
     pub(crate) reactors: Reactors,
-    pub(crate) answers: Answers,
     pub(crate) in_channel: BTreeSet<u64>,
     pub(crate) thread: Option<KeptThread>,
     pub(crate) thread_open: bool,
     pub(crate) anchor: Option<Anchor>,
-    pub(crate) written: chat::view::Written,
+    pub(crate) written: conversations::view::Written,
 }
 
 impl Visited {
@@ -619,9 +616,6 @@ pub use view::scroll::Anchor;
 
 // Who chose each reaction, by message seq and emoji.
 pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, Vec<Principal>>>;
-
-/// Who answered each ask the room shows, by its seq: the first reply each account wrote under it.
-pub(crate) type Answers = BTreeMap<u64, Vec<MsgRow>>;
 
 pub(crate) type Deliveries = BTreeMap<String, chat::PeerDelivery>;
 
@@ -653,7 +647,7 @@ pub struct Thread {
     #[serde(skip)]
     pub(crate) rereading: Option<view::Task<()>>,
     #[serde(skip)]
-    pub(crate) busy: Live<Option<chat::Holder>>,
+    pub(crate) busy: Live<Option<conversations::Holder>>,
     #[serde(skip)]
     pub(crate) question: Option<crate::questions::Question>,
 }
@@ -967,16 +961,6 @@ pub enum Control {
     More,
     /// the bookmark: saves the message, or takes it out of Saved
     Save,
-    /// an ask's option, by its place among them: its label posted in the ask's thread
-    Pick(usize),
-    /// an ask's Other: its thread, the reply field taking the keys
-    Other,
-    /// an ask's proposed op: signed and sent as the reader, its outcome posted in the ask's thread
-    Approve,
-    /// an ask's proposed op declined: Declined posted in the ask's thread
-    Decline,
-    /// an ask's sent op: the outcome it holds posted in the ask's thread again
-    PostOutcome,
     /// a long message's Show more or Show less, by the message's id
     Fold(String),
 }

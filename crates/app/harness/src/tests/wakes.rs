@@ -79,12 +79,12 @@ fn a_pending_booking_wakes_the_bound_heir_but_not_an_unrelated_conversation() {
         abi::decode(&chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap();
     chain.at(5, 0);
     world.mention("m2", "book a run");
-    let post = json!({ "post_message": {
-        "channel_id": "general", "message_id": "booked-post",
+    let post = json!({ "post": {
+        "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "booked-post",
         "blocks": [{ "paragraph": [{ "text": "ready", "marks": [] }] }],
-        "thread": null
+        "in_timeline": false
     } });
-    let book = json!({ "height": 30, "program": "chat", "op": post });
+    let book = json!({ "height": 30, "program": ::conversations::PROGRAM, "op": post });
     turn(&world, 6, &[("b1", "schedule_run", book)]);
     let entry = answered(chain, predecessor, "b1")["entry"]
         .as_u64()

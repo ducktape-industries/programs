@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use ::chat::{Block, Mark, Span};
+use conversations::{Block, Mark, Span};
 
 /// `duck://<chain>/chat/<channel>[/<seq>]`: chat's own tail, the channel
 /// percent-encoded by `ducklink` like any segment (`forge:web:3` →
@@ -169,7 +169,7 @@ impl Rooms {
             marks,
         };
         let mut from = 0;
-        for (range, word) in ::chat::tag_ranges(&span.text) {
+        for (range, word) in conversations::tag_ranges(&span.text) {
             let link = self
                 .named(word)
                 .and_then(|room| channel_link(&self.chain, room, None));
@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(room_route("other#00", &general), None);
         let text =
             format!("[#old]({general}) and #General, #dup, #none `#general` [#x]({message})");
-        let blocks = rooms.blocks(::chat::parse_message(&text));
+        let blocks = rooms.blocks(conversations::parse_message(&text));
         let Block::Paragraph(spans) = &blocks[0] else {
             panic!("one paragraph")
         };

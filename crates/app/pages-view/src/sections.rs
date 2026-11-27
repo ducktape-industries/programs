@@ -140,7 +140,10 @@ pub(crate) fn sections(
             }
             with_children(next, &mut blocks);
         }
-        found.insert(row.id, section_of(blocks, authors, editors, me, read_through));
+        found.insert(
+            row.id,
+            section_of(blocks, authors, editors, me, read_through),
+        );
     }
     found
 }

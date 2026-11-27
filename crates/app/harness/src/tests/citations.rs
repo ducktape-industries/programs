@@ -1,10 +1,12 @@
 use super::*;
 
-fn posted(world: &World, thread: u64, call: &str) -> chat::MsgRow {
-    let query = chat::Query::MessageById {
+fn posted(world: &World, thread: u64, call: &str) -> ::conversations::MsgRow {
+    let query = ::conversations::Query::MessageById {
         message_id: format!("harness-{thread}-{call}"),
     };
-    let chat::Reply::Message(Some(row)) = world.chain.query(chat::PROGRAM, &query).unwrap() else {
+    let ::conversations::Reply::Message(Some(row)) =
+        world.chain.query(::conversations::PROGRAM, &query).unwrap()
+    else {
         panic!("{call} was not posted")
     };
     row
@@ -17,8 +19,8 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
     let thread = world.opened("request", "cite the request", Some(WINDOW));
     let long = format!("```rust\n{}```", "let x = 1;\n".repeat(11));
     let raw = |text: &str, id: &str| {
-        json!({"post_message": {"channel_id":"general", "message_id":id,
-            "blocks":chat::parse_message(text), "thread":null}})
+        json!({"post": {"at": {"resource": {"program": "chat", "kind": "room", "id": "general"}, "anchor": []}, "message_id": id,
+            "blocks": ::conversations::parse_message(text), "in_timeline": false}})
     };
     let calls = [
         (
@@ -34,12 +36,12 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
         (
             "raw",
             "network_call",
-            json!({"program":"chat", "op":raw("general224", "raw")}),
+            json!({"program": ::conversations::PROGRAM, "op": raw("general224", "raw")}),
         ),
         (
             "book",
             "schedule_run",
-            json!({"in":1, "program":"chat", "op":raw("j-635:12", "book")}),
+            json!({"in": 1, "program": ::conversations::PROGRAM, "op": raw("j-635:12", "book")}),
         ),
     ];
     schedule::turn(&world, 3, &calls);
@@ -50,12 +52,16 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
     assert!(bare.text.contains("msg 224"), "{}", bare.text);
     let code = posted(&world, thread, "code");
     assert_eq!(code.text.matches("let x = 1;").count(), 11, "{}", code.text);
-    let edit = json!({"edit_message": {"channel_id": bare.channel_id, "seq": bare.seq,
-        "blocks":chat::parse_message("now message 224"), "base_rev":null}});
+    let edit = json!({"edit": {"resource": {"program": "chat", "kind": "room", "id": crate::rooms::room(&bare)}, "seq": bare.seq,
+        "blocks": ::conversations::parse_message("now message 224"), "base_rev": null}});
     schedule::turn(
         &world,
         6,
-        &[("edit", "network_call", json!({"program":"chat", "op":edit}))],
+        &[(
+            "edit",
+            "network_call",
+            json!({"program": ::conversations::PROGRAM, "op": edit}),
+        )],
     );
     schedule::succeeded(&world.chain, thread, "edit");
     let edited = posted(&world, thread, "bare");
@@ -66,9 +72,9 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
 fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
     let world = schedule::schemed();
     let thread = world.opened("request", "post the recorded source", Some(WINDOW));
-    let citation = chat::Citation {
+    let citation = ::conversations::Citation {
         reference: "recorded".into(),
-        source: Some(chat::CitationSource {
+        source: Some(::conversations::CitationSource {
             title: "Recorded source".into(),
             url: "https://docs.example/source".into(),
         }),
@@ -88,7 +94,7 @@ fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
     schedule::succeeded(&world.chain, thread, "sourced");
     let row = posted(&world, thread, "sourced");
     assert_eq!(
-        chat::citations::sources(&row.blocks),
+        ::conversations::citations::sources(&row.blocks),
         vec![citation.clone()]
     );
     assert!(!row.text.contains("[^recorded]"));
@@ -98,9 +104,9 @@ fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
         (6, "keep-source", "Edited [^recorded].", vec![citation]),
         (9, "remove-source", "No reference now.", Vec::new()),
     ] {
-        let edit = json!({"edit_message": {
-            "channel_id": row.channel_id, "seq": row.seq,
-            "blocks": chat::parse_message(text), "base_rev": null
+        let edit = json!({"edit": {
+            "resource": {"program": "chat", "kind": "room", "id": crate::rooms::room(&row)}, "seq": row.seq,
+            "blocks": ::conversations::parse_message(text), "base_rev": null
         }});
         schedule::turn(
             &world,
@@ -108,11 +114,14 @@ fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
             &[(
                 call,
                 "network_call",
-                json!({"program": chat::PROGRAM, "op": edit}),
+                json!({"program": ::conversations::PROGRAM, "op": edit}),
             )],
         );
         schedule::succeeded(&world.chain, thread, call);
         let edited = posted(&world, thread, "sourced");
-        assert_eq!(chat::citations::sources(&edited.blocks), expected);
+        assert_eq!(
+            ::conversations::citations::sources(&edited.blocks),
+            expected
+        );
     }
 }

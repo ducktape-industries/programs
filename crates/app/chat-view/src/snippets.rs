@@ -1,6 +1,6 @@
 //! Which files a message carries draw as a snippet, and the text a snippet shows: the file's
 //! first chunk read as UTF-8, less a character the chunk's end cut short.
-use chat::message::Attachment;
+use conversations::message::Attachment;
 
 pub(crate) const PREVIEW_LINES: usize = 6;
 

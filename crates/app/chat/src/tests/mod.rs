@@ -1,51 +1,31 @@
-//! Every op, once as meant and once as an attack: each refusal leaves the
-//! store exactly as it was. The harness is the [`crate::Chat`] program over a
-//! [`MockHost`], and the principals that act on it, each the sender of the
-//! env it signs.
+//! Every op, once as meant and once as an attack: each refusal leaves the store exactly as it was.
+//! The harness is the [`crate::Chat`] program over a [`MockHost`] and what it sends conversations;
+//! `wired.rs`, `gate.rs`, `linked.rs` and `foreign.rs` run it beside conversations on a MockChain.
 use ::program::{Env, Origin, code};
 use ::program::{ExecCtx, MockHost, Program, QueryCtx};
 use identity_contract::mock::HostIdentity as _;
 
-use crate::{Op, PageRequest, PostPolicy, Principal, Query, ReactedBy, Reply, parse_message};
+use crate::{Op, PageRequest, PostPolicy, Principal, Query, Reply};
 
-mod answers;
-mod asks;
-mod attachments;
-mod attributed;
 mod channels;
-mod confined;
-mod details;
-mod emojis;
+mod discussed;
 mod foreign;
 mod gate;
-mod in_channel;
-mod involved;
+mod held;
 mod joined;
-mod leases;
 mod linked;
-mod live;
-mod mentions;
-mod messages;
-mod order;
 mod origin;
-mod owned;
-mod previews;
-mod properties;
-mod quotes;
-mod reactions;
 mod readers;
 mod room_names;
 mod rooms;
-mod saved;
-mod sealed;
-mod search;
-mod tags;
+mod wired;
 
 const ADA: Principal = Principal::Account(1);
 const BO: Principal = Principal::Account(2);
 const CY: Principal = Principal::Account(3);
 const FORGE: Principal = Principal::Account(900);
 const VOICE: Principal = Principal::Account(903);
+const CONVERSATIONS: Principal = Principal::Account(905);
 
 fn program_of(who: &Principal) -> Option<&'static str> {
     match who {
@@ -53,6 +33,7 @@ fn program_of(who: &Principal) -> Option<&'static str> {
         Principal::Account(901) => Some("for"),
         Principal::Account(902) => Some("bot"),
         Principal::Account(903) => Some("ducktape-industries/voice"),
+        Principal::Account(905) => Some(conversations::PROGRAM),
         _ => None,
     }
 }
@@ -83,7 +64,7 @@ fn roster() -> Vec<crate::Profile> {
         profile(number, kind)
     };
     let people = (1..=7).map(|number| profile(number, Kind::User));
-    let programs = [900, 901, 902, 903].map(|number| {
+    let programs = [900, 901, 902, 903, 905].map(|number| {
         let program = program_of(&Principal::Account(number)).unwrap();
         profile(number, Kind::System(program.into()))
     });
@@ -120,6 +101,7 @@ impl Chat {
     fn with_channel(post_policy: PostPolicy) -> Chat {
         let mut chat = Chat::default();
         chat.ok(&ADA, create("general", post_policy));
+        chat.sent();
         chat
     }
 
@@ -160,32 +142,69 @@ impl Chat {
         self.store.refused(|| crate::Chat::execute(&ctx, op)).code
     }
 
-    fn post(&mut self, who: &Principal, id: &str, text: &str, thread: Option<u64>) {
-        self.ok(who, post("general", id, text, thread));
-    }
-
     fn ask(&self, question: Query) -> Reply {
         crate::Chat::query(&self.reads(), question).unwrap()
-    }
-
-    fn message(&self, seq: u64) -> crate::MsgRow {
-        crate::state::message(&self.reads(), "general", seq).unwrap()
     }
 
     fn channel(&self) -> crate::ChannelRow {
         crate::state::channel(&self.reads(), "general").unwrap()
     }
 
-    fn search(&self, text: &str) -> Vec<u64> {
-        let Reply::TextHits(page) = self.ask(Query::TextSearch {
-            text: text.into(),
-            viewer: vec![],
-            channel_id: None,
-            page: PageRequest::every(),
-        }) else {
-            panic!("a text search answers a page of hits");
+    fn access(&self, room: &str) -> conversations::Access {
+        let asked = Query::Discussable {
+            kind: crate::discussed::ROOM.into(),
+            id: room.into(),
         };
-        page.items.iter().map(|row| row.seq).collect()
+        match self.ask(asked) {
+            Reply::Discussable(Some(access)) => access,
+            other => panic!("{room} is no room: {other:?}"),
+        }
+    }
+
+    fn may_post(&self, room: &str, sender: &Principal) -> bool {
+        let asked = Query::MayPost {
+            kind: crate::discussed::ROOM.into(),
+            id: room.into(),
+            sender: sender.clone(),
+        };
+        match self.ask(asked) {
+            Reply::MayPost(admitted) => admitted,
+            other => panic!("MayPost answered {other:?}"),
+        }
+    }
+
+    fn sent(&self) -> Vec<conversations::Op> {
+        let to = ::program::ProgramId::from(conversations::PROGRAM);
+        self.store
+            .take_emitted()
+            .into_iter()
+            .filter(|emitted| emitted.message.target == to)
+            .map(|emitted| abi::decode(&emitted.message.payload).unwrap())
+            .collect()
+    }
+
+    fn follows(&self) -> Vec<(String, u64, bool)> {
+        self.sent()
+            .into_iter()
+            .filter_map(|op| match op {
+                conversations::Op::Follow {
+                    resource,
+                    account,
+                    following,
+                } => Some((resource.id, account, following)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn retold(&self) -> Vec<String> {
+        self.sent()
+            .into_iter()
+            .filter_map(|op| match op {
+                conversations::Op::Retell { id, .. } => Some(id),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -194,38 +213,5 @@ fn create(id: &str, post_policy: PostPolicy) -> Op {
         channel_id: id.into(),
         name: id.into(),
         post_policy,
-    }
-}
-
-fn post(channel: &str, id: &str, text: &str, thread: Option<u64>) -> Op {
-    Op::PostMessage {
-        channel_id: channel.into(),
-        message_id: id.into(),
-        blocks: parse_message(text),
-        thread,
-    }
-}
-
-fn react(seq: u64, emoji: &str, on: bool) -> Op {
-    let (channel_id, emoji) = ("general".to_string(), emoji.to_string());
-    if on {
-        Op::AddReaction {
-            channel_id,
-            seq,
-            emoji,
-        }
-    } else {
-        Op::RemoveReaction {
-            channel_id,
-            seq,
-            emoji,
-        }
-    }
-}
-
-fn delete(seq: u64) -> Op {
-    Op::DeleteMessage {
-        channel_id: "general".into(),
-        seq,
     }
 }

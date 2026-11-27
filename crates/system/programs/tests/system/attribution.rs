@@ -11,6 +11,7 @@ const BO: u64 = 12;
 fn apps() -> Vec<Founding> {
     [
         (chat::PROGRAM, "chat"),
+        (conversations::PROGRAM, "conversations"),
         (attribution::PROGRAM, "attribution"),
     ]
     .into_iter()
@@ -20,24 +21,24 @@ fn apps() -> Vec<Founding> {
 
 fn message(id: &str) -> Source {
     Source {
-        program: chat::PROGRAM.into(),
+        program: conversations::PROGRAM.into(),
         object: Object {
-            kind: chat::attributed::MESSAGE.into(),
+            kind: conversations::attributed::MESSAGE.into(),
             id: id.into(),
         },
     }
 }
 
-fn post(channel: &str, id: &str, text: &str) -> chat::Op {
+fn post(channel: &str, id: &str, text: &str) -> conversations::Op {
     reply(channel, id, text, None)
 }
 
-fn reply(channel: &str, id: &str, text: &str, thread: Option<u64>) -> chat::Op {
-    chat::Op::PostMessage {
-        channel_id: channel.into(),
+fn reply(channel: &str, id: &str, text: &str, thread: Option<u64>) -> conversations::Op {
+    conversations::Op::Post {
+        at: conversations::Address::in_thread(chat::room(&channel), thread),
         message_id: id.into(),
-        blocks: chat::parse_message(text),
-        thread,
+        blocks: conversations::parse_message(text),
+        in_timeline: false,
     }
 }
 
@@ -61,28 +62,30 @@ fn chat_reports_mentions_direct_messages_and_thread_replies_to_attribution_as_th
             name: "general".into(),
             post_policy: chat::PostPolicy::Open,
         };
+        net.apply(&public(ADA), chat::PROGRAM, &chat::Op::Discuss)
+            .await;
         net.apply(&public(ADA), chat::PROGRAM, &create).await;
         net.apply(
             &public(ADA),
-            chat::PROGRAM,
+            conversations::PROGRAM,
             &post("general", "m1", &format!("ping <@{bo}>")),
         )
         .await;
         net.apply(
             &public(ADA),
-            chat::PROGRAM,
+            conversations::PROGRAM,
             &post("general", "m2", "nobody"),
         )
         .await;
         net.apply(
             &public(ADA),
-            chat::PROGRAM,
+            conversations::PROGRAM,
             &post("general", "m3", "thanks @bo."),
         )
         .await;
         net.apply(
             &public(BO),
-            chat::PROGRAM,
+            conversations::PROGRAM,
             &reply("general", "t1", "an answer", Some(2)),
         )
         .await;
@@ -93,7 +96,7 @@ fn chat_reports_mentions_direct_messages_and_thread_replies_to_attribution_as_th
         net.apply(&public(ADA), chat::PROGRAM, &dm).await;
         net.apply(
             &public(BO),
-            chat::PROGRAM,
+            conversations::PROGRAM,
             &post(&chat::dm_channel_id(ada, bo), "d1", "hi"),
         )
         .await;
@@ -118,9 +121,9 @@ fn chat_reports_mentions_direct_messages_and_thread_replies_to_attribution_as_th
         assert_eq!(held(message("m1")).await, Some(vec![(bo, Reason::Mention)]));
         assert_eq!(held(message("m2")).await, None);
         assert_eq!(held(message("m3")).await, Some(vec![(bo, Reason::Mention)]));
-        let in_thread = Reason::Defined(chat::attributed::THREAD.into());
+        let in_thread = Reason::Defined(conversations::attributed::THREAD.into());
         assert_eq!(held(message("t1")).await, Some(vec![(ada, in_thread)]));
-        let direct = Reason::Defined(chat::attributed::DIRECT.into());
+        let direct = Reason::Defined(conversations::attributed::DIRECT.into());
         assert_eq!(held(message("d1")).await, Some(vec![(ada, direct)]));
         let asked = Query::ChangesTo {
             recipient: bo,

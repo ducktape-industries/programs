@@ -19,22 +19,26 @@ struct Phone {
     member: Member,
 }
 
-fn chat_query(net: &Network, query: Query) -> Reply {
-    net.query(chat::PROGRAM, &query).unwrap()
+fn talk_query(net: &Network, query: conversations::Query) -> conversations::Reply {
+    net.query(conversations::PROGRAM, &query).unwrap()
 }
 
-fn group_of(net: &Network, room: &str) -> Option<chat::Group> {
-    let asked = Query::Group {
-        channel_id: room.into(),
+fn sealed_id(chain: &[u8], room: &str) -> Vec<u8> {
+    <crate::sealing::Rooms as mls_view::Program>::group_id(chain, room)
+}
+
+fn group_of(net: &Network, room: &str) -> Option<conversations::Group> {
+    let asked = conversations::Query::Group {
+        resource: ::chat::room(room),
     };
-    let Reply::Group(group) = chat_query(net, asked) else {
+    let conversations::Reply::Group(group) = talk_query(net, asked) else {
         panic!("Group answers Group");
     };
     group
 }
 
 fn phone(net: &Network, account: u64) -> Phone {
-    let member = Member::new(NET, account, chat::group_id).unwrap();
+    let member = Member::new(NET, account, sealed_id).unwrap();
     let agreement_key = [account as u8; 32];
     let mls_signature_key = member.signature_key();
     let key = net.key_of(account);
@@ -52,11 +56,13 @@ fn phone(net: &Network, account: u64) -> Phone {
         signature: net.view_sign(account, chat::PROGRAM, &signing),
     };
     net.submit(account, identity::PROGRAM, &entry).unwrap();
-    let packages = Op::PublishKeyPackages {
+    let packages = conversations::Op::PublishKeyPackages {
+        program: chat::PROGRAM.into(),
         key_packages: vec![member.key_package(false).unwrap()],
         last_resort: Some(member.key_package(true).unwrap()),
     };
-    net.submit(account, chat::PROGRAM, &packages).unwrap();
+    net.submit(account, conversations::PROGRAM, &packages)
+        .unwrap();
     Phone { account, member }
 }
 
@@ -67,11 +73,11 @@ impl Phone {
         let leaf = (group.leaves.iter().flatten())
             .find(|leaf| leaf.mls_signature_key == key)
             .expect("a commit added this phone");
-        let asked = Query::Welcome {
-            channel_id: room.into(),
+        let asked = conversations::Query::Welcome {
+            resource: ::chat::room(room),
             epoch: leaf.added,
         };
-        let Reply::Welcome(Some(welcome)) = chat_query(net, asked) else {
+        let conversations::Reply::Welcome(Some(welcome)) = talk_query(net, asked) else {
             panic!("the commit that added this phone carried a Welcome");
         };
         self.member.join(room, &welcome).unwrap();
@@ -80,12 +86,12 @@ impl Phone {
     fn catch_up(&mut self, net: &Network, room: &str) {
         let group = group_of(net, room).expect("the room has a group");
         let mine = self.member.epoch(room).expect("in the group");
-        let asked = Query::Commits {
-            channel_id: room.into(),
+        let asked = conversations::Query::Commits {
+            resource: ::chat::room(room),
             from: mine,
             limit: 10,
         };
-        let Reply::Commits(commits) = chat_query(net, asked) else {
+        let conversations::Reply::Commits(commits) = talk_query(net, asked) else {
             panic!("Commits answers Commits");
         };
         for (_, commit) in commits.into_iter().take((group.epoch - mine) as usize) {
@@ -94,12 +100,12 @@ impl Phone {
     }
 
     fn read(&mut self, net: &Network, room: &str) -> Vec<String> {
-        let asked = Query::MlsSealed {
-            channel_id: room.into(),
+        let asked = conversations::Query::MlsSealed {
+            resource: ::chat::room(room),
             after: self.member.cursor(room),
             limit: 50,
         };
-        let Reply::MlsSealed(rows) = chat_query(net, asked) else {
+        let conversations::Reply::MlsSealed(rows) = talk_query(net, asked) else {
             panic!("MlsSealed answers MlsSealed");
         };
         let mut said = Vec::new();
@@ -119,26 +125,29 @@ impl Phone {
     fn say(&mut self, net: &Network, room: &str, message_id: &str, text: &str) {
         let said = Said {
             message_id: message_id.into(),
-            blocks: vec![chat::Block::paragraph(text)],
+            blocks: vec![conversations::Block::paragraph(text)],
         };
         let message = self
             .member
             .say(room, &borsh::to_vec(&said).unwrap())
             .unwrap();
-        let post = Op::PostMls {
-            channel_id: room.into(),
+        let post = conversations::Op::PostMls {
+            at: conversations::Address::in_thread(::chat::room(&room), None),
             message_id: message_id.into(),
-            thread: None,
             message,
+            in_timeline: false,
         };
-        net.submit(self.account, chat::PROGRAM, &post).unwrap();
+        net.submit(self.account, conversations::PROGRAM, &post)
+            .unwrap();
     }
 }
 
 fn network() -> (Network, u64, u64) {
     let net = Network::new();
     net.seat::<::chat::Chat>(chat::PROGRAM);
+    net.seat::<::conversations::Conversations>(conversations::PROGRAM);
     let me = net.me();
+    net.submit(me, chat::PROGRAM, &chat::Op::Discuss).unwrap();
     let bo = net.person("bo");
     (net, me, bo)
 }
@@ -207,8 +216,9 @@ fn typed(cx: &mut TestAppContext, room: &str, text: &str) {
     cx.run_until_parked();
 }
 
-fn submitted(cx: &TestAppContext) -> Vec<Op> {
-    cx.host().requests::<Submit<::chat::Chat>>()
+fn submitted(cx: &TestAppContext) -> Vec<conversations::Op> {
+    cx.host()
+        .requests::<Submit<::conversations::Conversations>>()
 }
 
 fn dm(net: &Network, me: u64, peer: u64) -> String {
@@ -240,8 +250,16 @@ fn a_dm_between_two_people_seals_on_mls_at_a_press_and_each_device_opens_the_oth
     theirs.join(&net, &room);
     typed(&mut cx, &room, "a sealed hello");
     let posted = submitted(&cx);
-    assert!(!posted.iter().any(|op| matches!(op, Op::PostMessage { .. })));
-    assert!(posted.iter().any(|op| matches!(op, Op::PostMls { .. })));
+    assert!(
+        !posted
+            .iter()
+            .any(|op| matches!(op, conversations::Op::Post { .. }))
+    );
+    assert!(
+        posted
+            .iter()
+            .any(|op| matches!(op, conversations::Op::PostMls { .. }))
+    );
     assert!(theirs.read(&net, &room).concat().contains("a sealed hello"));
 
     theirs.say(&net, &room, "from-bo", "hello back under seal");
@@ -266,11 +284,14 @@ fn reopened(net: &Network, cx: &mut TestAppContext, view: &Entity<Chat>, room: &
 fn read_with_no_post(cx: &TestAppContext, before: usize) {
     let read = submitted(cx).split_off(before);
     assert!(
-        read.iter().any(|op| matches!(op, Op::Commit { .. })),
+        read.iter()
+            .any(|op| matches!(op, conversations::Op::Commit { .. })),
         "{read:?}"
     );
     assert!(
-        !read.iter().any(|op| matches!(op, Op::PostMls { .. })),
+        !read
+            .iter()
+            .any(|op| matches!(op, conversations::Op::PostMls { .. })),
         "{read:?}"
     );
 }
@@ -302,7 +323,7 @@ fn a_device_gone_from_identity_is_committed_out_when_a_device_in_the_room_reads_
 
 fn commits(cx: &TestAppContext, before: usize) -> usize {
     (submitted(cx).split_off(before).iter())
-        .filter(|op| matches!(op, Op::Commit { .. }))
+        .filter(|op| matches!(op, conversations::Op::Commit { .. }))
         .count()
 }
 
@@ -371,10 +392,11 @@ fn a_device_new_to_a_sealed_room_is_committed_in_when_a_device_in_the_room_reads
 }
 
 fn offered(net: &Network, account: u64) -> Vec<u8> {
-    let asked = Query::KeyPackages {
+    let asked = conversations::Query::KeyPackages {
+        program: chat::PROGRAM.into(),
         devices: vec![net.key_of(account)],
     };
-    let Reply::KeyPackages(mut offered) = chat_query(net, asked) else {
+    let conversations::Reply::KeyPackages(mut offered) = talk_query(net, asked) else {
         panic!("KeyPackages answers KeyPackages");
     };
     offered
@@ -390,27 +412,27 @@ fn a_device_whose_welcome_does_not_open_asks_to_rejoin_and_is_added_again_in_tha
     let (mut cx, view) = backed(&net, &room);
     assert!(group_of(&net, &room).is_none(), "bo has no device yet");
     let mut theirs = phone(&net, bo);
-    let seal = Op::SealGroup {
-        channel_id: room.clone(),
+    let seal = conversations::Op::SealGroup {
+        resource: ::chat::room(&room),
     };
-    net.submit(bo, chat::PROGRAM, &seal).unwrap();
+    net.submit(bo, conversations::PROGRAM, &seal).unwrap();
     theirs.member.found(&room).unwrap();
     let (commit, _) = theirs
         .member
         .propose(&room, &[offered(&net, me)], &[])
         .unwrap();
-    let broken = Op::Commit {
-        channel_id: room.clone(),
+    let broken = conversations::Op::Commit {
+        resource: ::chat::room(&room),
         commit,
         welcome: Some(vec![0; 8]),
     };
-    net.submit(bo, chat::PROGRAM, &broken).unwrap();
+    net.submit(bo, conversations::PROGRAM, &broken).unwrap();
     theirs.member.settle(&room, true).unwrap();
     heard(&mut cx, &view);
     assert!(
         submitted(&cx)
             .iter()
-            .any(|op| matches!(op, Op::Rejoin { .. }))
+            .any(|op| matches!(op, conversations::Op::Rejoin { .. }))
     );
     let marked = group_of(&net, &room).unwrap();
     assert!(marked.behind && marked.leaves[1].as_ref().unwrap().rejoining);
@@ -418,12 +440,12 @@ fn a_device_whose_welcome_does_not_open_asks_to_rejoin_and_is_added_again_in_tha
 
     let again = offered(&net, me);
     let (commit, welcome) = theirs.member.propose(&room, &[again], &[1]).unwrap();
-    let readd = Op::Commit {
-        channel_id: room.clone(),
+    let readd = conversations::Op::Commit {
+        resource: ::chat::room(&room),
         commit,
         welcome,
     };
-    net.submit(bo, chat::PROGRAM, &readd).unwrap();
+    net.submit(bo, conversations::PROGRAM, &readd).unwrap();
     theirs.member.settle(&room, true).unwrap();
     heard(&mut cx, &view);
     theirs.say(&net, &room, "from-bo", "after starting over");
@@ -446,18 +468,18 @@ fn a_dm_with_a_person_who_published_no_device_stays_open_and_says_so() {
     assert!(
         !submitted(&cx)
             .iter()
-            .any(|op| matches!(op, Op::SealGroup { .. }))
+            .any(|op| matches!(op, conversations::Op::SealGroup { .. }))
     );
     assert!(cx.has_text(words::SEAL_PENDING), "{:?}", cx.texts());
 }
 
-type Pool = Rc<RefCell<Vec<Op>>>;
+type Pool = Rc<RefCell<Vec<conversations::Op>>>;
 
 fn pooled(net: &Network) -> Pool {
     let pool = Pool::default();
     let held = pool.clone();
     let until = net.height() + 256;
-    net.handle::<Submit<::chat::Chat>>(move |op| {
+    net.handle::<Submit<::conversations::Conversations>>(move |op| {
         held.borrow_mut().push(op);
         Ok(Submitted::Applied {
             frame: [0; 32],
@@ -474,10 +496,10 @@ fn block(
     pool: &Pool,
     cx: &mut TestAppContext,
     view: &Entity<Chat>,
-) -> Vec<Op> {
-    let ops: Vec<Op> = pool.borrow_mut().drain(..).collect();
+) -> Vec<conversations::Op> {
+    let ops: Vec<conversations::Op> = pool.borrow_mut().drain(..).collect();
     for op in &ops {
-        let _ = net.submit(me, chat::PROGRAM, op);
+        let _ = net.submit(me, conversations::PROGRAM, op);
     }
     heard(cx, view);
     ops
@@ -489,8 +511,8 @@ fn blocks_until(
     pool: &Pool,
     cx: &mut TestAppContext,
     view: &Entity<Chat>,
-    held: impl Fn(&Op) -> bool,
-) -> Vec<Op> {
+    held: impl Fn(&conversations::Op) -> bool,
+) -> Vec<conversations::Op> {
     let mut landed = Vec::new();
     for _ in 0..4 {
         landed.extend(block(net, me, pool, cx, view));
@@ -509,20 +531,24 @@ fn a_seal_and_its_commit_are_read_once_a_block_holds_them_not_at_their_receipt()
     let pool = pooled(&net);
     let (mut cx, view) = backed(&net, &room);
     let sealing = blocks_until(&net, me, &pool, &mut cx, &view, |op| {
-        matches!(op, Op::SealGroup { .. })
+        matches!(op, conversations::Op::SealGroup { .. })
     });
     assert!(
-        !sealing.iter().any(|op| matches!(op, Op::Commit { .. })),
+        !sealing
+            .iter()
+            .any(|op| matches!(op, conversations::Op::Commit { .. })),
         "nothing commits before a block holds the seal: {sealing:?}"
     );
     let founded = group_of(&net, &room).expect("a block holds the seal");
     assert_eq!((founded.epoch, founded.behind), (0, true));
 
     let committing = blocks_until(&net, me, &pool, &mut cx, &view, |op| {
-        matches!(op, Op::Commit { .. })
+        matches!(op, conversations::Op::Commit { .. })
     });
     assert!(
-        committing.iter().any(|op| matches!(op, Op::Commit { .. })),
+        committing
+            .iter()
+            .any(|op| matches!(op, conversations::Op::Commit { .. })),
         "the seal is committed once a block holds it: {committing:?}"
     );
     let group = group_of(&net, &room).expect("the DM sealed");
@@ -533,7 +559,9 @@ fn a_seal_and_its_commit_are_read_once_a_block_holds_them_not_at_their_receipt()
     typed(&mut cx, &room, "sealed once it landed");
     let posted = block(&net, me, &pool, &mut cx, &view);
     assert!(
-        posted.iter().any(|op| matches!(op, Op::PostMls { .. })),
+        posted
+            .iter()
+            .any(|op| matches!(op, conversations::Op::PostMls { .. })),
         "{posted:?}"
     );
     assert!(

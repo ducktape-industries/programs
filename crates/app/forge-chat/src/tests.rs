@@ -2,7 +2,7 @@
 //! change from a branch a rule matches tells each event in its room and nothing else does, only
 //! forge tells it events, and the rules are their first writer's.
 use ::program::{Error, ExecCtx, MockChain, MockHost, Origin, Principal, Program, QueryCtx, code};
-use chat::message::Status;
+use conversations::message::Status;
 use forge::{Change, ChangeState, ReviewCounts, Revision, Verdict, Watched};
 use store::{Item, PageRequest, PageResponse};
 
@@ -141,14 +141,25 @@ fn world() -> MockChain {
     chain.seat::<ForgeChat>(PROGRAM);
     chain.seat::<Forge>(forge::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);
+    chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<access::Access>(access::PROGRAM);
     chain.hold(ADA, ADA_ACCOUNT);
     chain.hold(BO, BO_ACCOUNT);
     chain.register(PROGRAM, MIRROR_ACCOUNT);
     chain.register(forge::PROGRAM, 900);
+    chain.register(chat::PROGRAM, 910);
+    chain.register(conversations::PROGRAM, 911);
+    chain.register(access::PROGRAM, 912);
     identity_contract::mock::answer_identity(&chain);
     chain.init(PROGRAM, &()).unwrap();
+    chain
+        .submit(
+            Origin::Signed(ADA.to_vec()),
+            chat::PROGRAM,
+            &chat::Op::Discuss,
+        )
+        .unwrap();
     let rooms = [
         ("j-7", chat::PostPolicy::Open),
         ("j-8", chat::PostPolicy::MembersOnly),
@@ -235,13 +246,14 @@ fn reviewed(n: u64) -> Watched {
     }
 }
 
-fn notices(chain: &MockChain, room: &str) -> Vec<chat::Notice> {
-    let query = chat::Query::Roots {
-        channel_id: room.into(),
+fn notices(chain: &MockChain, room: &str) -> Vec<conversations::Notice> {
+    let query = conversations::Query::Roots {
+        at: conversations::Address::of(chat::room(room)),
         page: PageRequest::default(),
         viewer: Vec::new(),
     };
-    let chat::Reply::Roots(page) = chain.query(chat::PROGRAM, &query).unwrap() else {
+    let conversations::Reply::Roots(page) = chain.query(conversations::PROGRAM, &query).unwrap()
+    else {
         panic!("Roots answers rows");
     };
     page.items

@@ -8,7 +8,7 @@ use view::{FontWeight, HighlightStyle};
 use super::parts::face;
 use crate::words;
 use crate::{Chat, Hits};
-use chat::MsgRow;
+use conversations::MsgRow;
 use view::design::Ladder;
 
 const CHIP: Pixels = px(32.);
@@ -228,17 +228,17 @@ fn hit(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let empty = chat::view::Names::empty();
+    let empty = conversations::view::Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let message = crate::message::chat_message(row.clone(), names, &chat.rooms());
-    let (id, seq) = (row.channel_id.clone(), row.seq);
+    let (id, seq) = (crate::message::room_id(&row).clone(), row.seq);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
         chat.open_at(id.clone(), seq, cx)
     });
     let place = format!(
         " in {} · {}",
-        chat.room_name(&row.channel_id),
+        chat.room_name(&crate::message::room_id(&row)),
         design::day(row.time)
     );
     let title = div()
@@ -265,7 +265,7 @@ fn hit(
         .account()
         .and_then(|account| chat.faces.of(account, cx));
     design::row(
-        format!("chat-search-hit-{}-{seq}", row.channel_id),
+        format!("chat-search-hit-{}-{seq}", crate::message::room_id(&row)),
         ladder,
         theme,
     )

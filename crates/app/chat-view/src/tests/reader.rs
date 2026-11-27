@@ -50,13 +50,20 @@ fn a_reader_with_no_key_seated_is_offered_the_unlock_not_an_account() {
 }
 
 fn answer_by_account(cx: &TestAppContext) {
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Listening { account: 7, .. } => Reply::Listening(page(vec!["general".into()])),
-            Query::PostedIn { account: 7, .. } => Reply::PostedIn(page(vec!["general".into()])),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::Listening { account: 7, .. }) => Answer::Talk(
+                    conversations::Reply::Listening(page(vec![::chat::room("general")])),
+                ),
+                Asked::Talk(conversations::Query::PostedIn { account: 7, .. }) => Answer::Talk(
+                    conversations::Reply::PostedIn(page(vec![::chat::room("general")])),
+                ),
+                query => chat_reply(query),
+            })
+        }),
+    );
 }
 
 fn switch_to_ada(cx: &mut TestAppContext) {
@@ -90,9 +97,10 @@ fn a_key_switched_while_connected_reads_the_new_accounts_rooms_in_place_of_the_o
         assert!(chat.listening.is_empty(), "{:?}", chat.listening);
         assert!(chat.posted.is_empty(), "{:?}", chat.posted);
     });
-    let asked = cx.host().requests::<Ask<::chat::Chat>>();
+    let asked = cx.host().requests::<Ask<::conversations::Conversations>>();
     assert!(
-        (asked.iter()).any(|query| matches!(query, Query::Listening { account: 10, .. })),
+        (asked.iter())
+            .any(|query| matches!(query, conversations::Query::Listening { account: 10, .. })),
         "the new account's rooms are asked"
     );
 }
@@ -109,12 +117,23 @@ fn a_key_switched_while_connected_reads_the_open_room_for_the_new_viewer() {
     cx.run_until_parked();
     let ada = vec![Principal::Account(10)];
     let read_for_ada = |cx: &TestAppContext| {
-        (cx.host().requests::<Ask<::chat::Chat>>().iter()).any(|query| match query {
-            Query::Roots {
-                channel_id, viewer, ..
+        (cx.host()
+            .requests::<Ask<::conversations::Conversations>>()
+            .iter())
+        .any(|query| match query {
+            conversations::Query::Roots {
+                at:
+                    conversations::Address {
+                        resource: conversations::Resource { id: channel_id, .. },
+                        ..
+                    },
+                viewer,
+                ..
             }
-            | Query::MessagesAround {
-                channel_id, viewer, ..
+            | conversations::Query::MessagesAround {
+                resource: conversations::Resource { id: channel_id, .. },
+                viewer,
+                ..
             } => channel_id == "general" && *viewer == ada,
             _ => false,
         })
@@ -136,12 +155,15 @@ fn the_old_accounts_answers_landing_after_a_switch_are_dropped() {
     cx.run_until_parked();
     seat(&mut cx);
     let asked_for_eddy = |cx: &TestAppContext| {
-        (cx.host().requests::<Ask<::chat::Chat>>().iter())
-            .filter(|query| matches!(query, Query::Listening { account: 7, .. }))
-            .count()
+        (cx.host()
+            .requests::<Ask<::conversations::Conversations>>()
+            .iter())
+        .filter(|query| matches!(query, conversations::Query::Listening { account: 7, .. }))
+        .count()
     };
     let answered = asked_for_eddy(&cx);
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.host().stream::<Changes<::chat::Chat>>().send(None);
     cx.run_until_parked();
     assert!(
@@ -179,23 +201,36 @@ fn a_peers_name_gained_later_replaces_its_numeric_fallback() {
         identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         query => panic!("unexpected identity query: {query:?}"),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => {
-                    Reply::Channels(page(vec![channel("general", "General", 2)]))
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 2)]))
                 }
-                Query::Roots { .. } => {
-                    Reply::Roots(page(vec![row(1, 7, "hello"), row(2, 9, "hi from gary")]))
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![
+                        row(1, 7, "hello"),
+                        row(2, 9, "hi from gary"),
+                    ])))
                 }
-                Query::Members { .. } => Reply::Members(page(Vec::new())),
-                Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
-                Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
-                Query::Listening { .. } => Reply::Listening(page(Vec::new())),
-                Query::Peer { .. } => Reply::Peer(None),
-                query => panic!("unexpected chat query: {query:?}"),
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                Asked::Chat(Query::Seated { channel_ids, .. }) => {
+                    Answer::Chat(Reply::Seated(channel_ids))
+                }
+                Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+                }
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                query => ambient(query),
             })
-        }));
+        }),
+    );
     cx.host()
         .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
 
@@ -256,15 +291,22 @@ fn the_roster_is_read_past_its_first_page() {
         identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
         query => panic!("unexpected identity query: {query:?}"),
     });
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(Vec::new())),
-            Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
-            Query::Listening { .. } => Reply::Listening(page(Vec::new())),
-            Query::Peer { .. } => Reply::Peer(None),
-            query => panic!("unexpected chat query: {query:?}"),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(Vec::new())),
+                Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+                }
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                query => ambient(query),
+            })
+        }),
+    );
     let view = cx.open::<Chat>();
     seat(&mut cx);
     view.read(|chat| {
@@ -292,7 +334,9 @@ fn a_roster_that_would_not_read_says_so_where_names_show_and_reads_again_on_the_
             identity::Query::Devices { .. } => Ok(identity::Reply::Devices(page(Vec::new()))),
             query => panic!("unexpected identity query: {query:?}"),
         });
-        let changes = cx.host().stream::<Changes<::chat::Chat>>();
+        let changes_talk = cx
+            .host()
+            .stream::<Changes<::conversations::Conversations>>();
         cx.open::<Chat>();
         if touch {
             cx.simulate_touch(true);
@@ -311,7 +355,7 @@ fn a_roster_that_would_not_read_says_so_where_names_show_and_reads_again_on_the_
             "{design}: names fell back to account numbers and nothing said why"
         );
         refused.set(false);
-        changes.send(block(4, posted("general")));
+        changes_talk.send(block(4, posted("general")));
         cx.run_until_parked();
         assert!(
             cx.find("chat-names-unread").is_none(),

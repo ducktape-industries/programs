@@ -17,11 +17,9 @@
 mod actions;
 #[cfg(not(feature = "notifier"))]
 mod activity;
-mod answered;
 #[cfg(not(feature = "notifier"))]
 mod armored;
 #[cfg(not(feature = "notifier"))]
-mod asks;
 #[cfg(not(feature = "notifier"))]
 mod attach;
 #[cfg(not(feature = "notifier"))]
@@ -50,6 +48,7 @@ mod filters;
 mod find;
 #[cfg(not(feature = "notifier"))]
 mod folds;
+mod heard;
 #[cfg(not(feature = "notifier"))]
 mod huddles;
 #[cfg(not(feature = "notifier"))]
@@ -59,6 +58,7 @@ mod joining;
 #[cfg(not(feature = "notifier"))]
 mod kept;
 mod links;
+mod listed;
 #[cfg(not(feature = "notifier"))]
 mod listing;
 #[cfg(not(feature = "notifier"))]
@@ -81,7 +81,6 @@ mod previews;
 #[cfg(not(feature = "notifier"))]
 mod program_schema;
 #[cfg(not(feature = "notifier"))]
-mod proposals;
 #[cfg(not(feature = "notifier"))]
 mod queries;
 #[cfg(not(feature = "notifier"))]
@@ -126,6 +125,7 @@ mod watch;
 mod widget;
 mod words;
 
+pub use listed::ChannelInfo;
 pub use notifier::ChatNotices;
 #[cfg(feature = "notifier")]
 view::export_notifier!(ChatNotices);

@@ -122,17 +122,14 @@ impl View for Releases {
             Err(refusal) => cx.log_refused("programs' changes", &refusal),
         })
         .detach();
-        cx.follow::<Changes<chat::Chat>>((), |view, change, cx| match change {
+        cx.follow::<Changes<conversations::Conversations>>((), |view, change, cx| match change {
             Ok(Some(change)) => {
-                let heads = chat::ask::Channel {
-                    channel_id: RELEASE_ROOM.into(),
-                };
-                if change.touches::<chat::Chat, _>(&heads) {
+                if change.touches::<conversations::Conversations, _>(&newest()) {
                     view.posted(cx);
                 }
             }
             Ok(None) => view.reread(cx),
-            Err(refusal) => cx.log_refused("chat's changes", &refusal),
+            Err(refusal) => cx.log_refused("conversations' changes", &refusal),
         })
         .detach();
         self.reread(cx);
@@ -155,15 +152,11 @@ impl Releases {
         }
         let host = cx.host();
         self.heads = Some(cx.spawn(async move |this, cx| {
-            let asked = chat::ask::Channel {
-                channel_id: RELEASE_ROOM.into(),
-            };
             let head = host
-                .query(asked)
+                .query(newest())
                 .await
                 .ok()
-                .flatten()
-                .map(|info| info.head_seq);
+                .and_then(|roots| roots.items.first().map(|row| row.seq));
             let _ = this.update(cx, |view, cx| {
                 view.heads = None;
                 let known = view.board.ready().map(|board| board.head_seq);
@@ -274,6 +267,14 @@ impl Releases {
             }));
         }
         number
+    }
+}
+
+fn newest() -> conversations::ask::Roots {
+    conversations::ask::Roots {
+        at: conversations::Address::of(chat::room(RELEASE_ROOM)),
+        viewer: Vec::new(),
+        page: page(None, 1),
     }
 }
 
@@ -437,18 +438,23 @@ async fn posts(host: &Host, from: u64) -> Result<(Vec<Post>, u64), Error> {
     let asked = chat::ask::Channel {
         channel_id: RELEASE_ROOM.into(),
     };
-    let Some(room) = host.query(asked).await? else {
+    if host.query(asked).await?.is_none() {
         return Ok((Vec::new(), 0));
-    };
+    }
     let mut found = Vec::new();
     let mut after = None;
+    let mut head = 0;
     loop {
-        let asked = chat::ask::Roots {
-            channel_id: RELEASE_ROOM.into(),
+        let first = after.is_none();
+        let asked = conversations::ask::Roots {
+            at: conversations::Address::of(chat::room(RELEASE_ROOM)),
             viewer: Vec::new(),
             page: page(after, PAGE),
         };
         let roots = host.query(asked).await?;
+        if first {
+            head = roots.items.first().map_or(0, |row| row.seq);
+        }
         let mut older = false;
         for row in roots.items.iter().filter(|row| !row.deleted) {
             older = model::millis(row.time) + model::DAY_MS < from;
@@ -459,7 +465,7 @@ async fn posts(host: &Host, from: u64) -> Result<(Vec<Post>, u64), Error> {
         }
         match (older, roots.next) {
             (false, Some(next)) => after = Some(next),
-            _ => return Ok((found, room.head_seq)),
+            _ => return Ok((found, head)),
         }
     }
 }

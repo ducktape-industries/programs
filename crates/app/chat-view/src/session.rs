@@ -1,7 +1,7 @@
 //! Who reads: the session the host hands over (the seated key and the
 //! account it holds), and what that lets them do in the open room.
-use chat::view::Names;
 use chat::{Kind, Principal, Standing};
+use conversations::view::Names;
 use view::prelude::*;
 
 use crate::Chat;
@@ -50,7 +50,6 @@ impl Chat {
             let account = self.session.account;
             if let Some(room) = &mut self.room {
                 room.reader = account;
-                room.answers.clear();
             }
             self.listening.clear();
             self.posted.clear();
@@ -359,8 +358,8 @@ async fn managed_choices(
     if accounts.is_empty() {
         return Ok(Vec::new());
     }
-    let asked = chat::ask::ChosenBy {
-        channel_id: room,
+    let asked = conversations::ask::ChosenBy {
+        resource: chat::room(&room),
         accounts,
     };
     let chosen = host.query(asked).await?;

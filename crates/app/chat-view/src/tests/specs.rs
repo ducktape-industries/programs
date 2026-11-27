@@ -19,7 +19,7 @@ fn a_spec_block_draws_and_redraws_on_a_press_in_both_shells() {
             cx.simulate_resize(390., 844.);
         }
         let mut message = row(3, 7, SPEC);
-        message.blocks = chat::parse_message(SPEC);
+        message.blocks = conversations::parse_message(SPEC);
         cx.update(&view, |chat, _, cx| {
             chat.room
                 .as_mut()

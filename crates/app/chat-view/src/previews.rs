@@ -1,7 +1,7 @@
 //! Destination-owned labels remain local to the current reader and visible references, and what
 //! a bare link holds is read once (`link.read`) for as long as it is shown.
 use crate::{Chat, Pane};
-use chat::{Block, Mark};
+use conversations::{Block, Mark};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

@@ -3,7 +3,8 @@
 //! armored message opened on press with this device's key. Plaintext lives only in memory here.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat::{Block, Mark, Principal};
+use chat::Principal;
+use conversations::{Block, Mark};
 use delivery::{FILE_KEY, KEY, PAYLOAD_NONCE, age, armor};
 use view::TextField;
 use view::prelude::*;

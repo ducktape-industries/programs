@@ -247,22 +247,25 @@ pub(super) fn channel(world: &World, id: &str) {
 }
 
 fn watches(chain: &MockChain, agent: AccountNumber, channel: &str) -> bool {
-    let asked = chat::Query::Watching {
+    let asked = ::conversations::Query::Watching {
         account: agent,
         page: PageRequest::every(),
     };
-    let chat::Reply::Watching(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
-        panic!("chat answers what an account watches")
+    let ::conversations::Reply::Watching(page) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
+        panic!("conversations answers what an account watches")
     };
-    page.items.iter().any(|watched| watched == channel)
+    (page.items.iter()).any(|watched| chat::room_of(&watched.key()).as_deref() == Some(channel))
 }
 
-fn cut(chain: &MockChain, agent: AccountNumber, channel: &str) -> Option<chat::Notices> {
-    let asked = chat::Query::Chosen {
+fn cut(chain: &MockChain, agent: AccountNumber, channel: &str) -> Option<::conversations::Notices> {
+    let asked = ::conversations::Query::Chosen {
         account: agent,
-        channel_id: channel.into(),
+        resource: chat::room(&channel),
     };
-    let chat::Reply::Chosen { listening, notices } = chain.query(chat::PROGRAM, &asked).unwrap()
+    let ::conversations::Reply::Chosen { listening, notices } =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
     else {
         panic!("chat answers what an account chose")
     };
@@ -433,20 +436,25 @@ fn a_wait_in_a_room_turned_off_ends_with_its_message_and_nothing_else_arrives() 
     let world = schemed();
     let chain = &world.chain;
     channel(&world, "random");
-    let off = chat::Op::ChooseForMany {
+    let off = ::conversations::Op::ChooseForMany {
         accounts: vec![world.agent],
-        channel_id: "random".into(),
+        resource: chat::room(&"random"),
         listening: false,
-        notices: Some(chat::Notices::Off),
+        notices: Some(::conversations::Notices::Off),
     };
-    chain.submit(signed(ADA), chat::PROGRAM, &off).unwrap();
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &off)
+        .unwrap();
     let thread = world.opened("m1", "wake me when Bo writes in random", Some(WINDOW));
     let wanted = message("random", json!({ "from": world.bo }));
     turn(&world, 3, &[("w1", "wait_for", wanted)]);
     let wait = waited(chain, thread, "w1");
     settled(chain, 5);
     assert!(watches(chain, world.agent, "random"));
-    assert_eq!(cut(chain, world.agent, "random"), Some(chat::Notices::Off));
+    assert_eq!(
+        cut(chain, world.agent, "random"),
+        Some(::conversations::Notices::Off)
+    );
 
     chain.at(7, 0);
     let early = format!("<@{}> are you there?", world.agent);
@@ -458,7 +466,10 @@ fn a_wait_in_a_room_turned_off_ends_with_its_message_and_nothing_else_arrives() 
     assert!(wake.starts_with(&format!("Wait {wait} is over")), "{wake}");
     assert!(wake.ends_with("Bo is here"), "{wake}");
     assert!(!watches(chain, world.agent, "random"));
-    assert_eq!(cut(chain, world.agent, "random"), Some(chat::Notices::Off));
+    assert_eq!(
+        cut(chain, world.agent, "random"),
+        Some(::conversations::Notices::Off)
+    );
 
     ended_turn(chain, 8);
     chain.at(9, 0);
@@ -735,7 +746,7 @@ fn a_bound_conversation_posts_listens_and_waits_in_its_own_place_alone() {
     let ops = opened_at(&world, "ops");
     let ask = format!("<@{}> keep to ops", world.agent);
     world.post(ADA, "ops", "o1", &ask);
-    let listen = json!({ "program": "chat", "op": { "listen": { "channel_id": "general", "listening": true } } });
+    let listen = json!({ "program": ::conversations::PROGRAM, "op": { "listen": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "listening": true } } });
     turn(&world, 4, &[("n1", "network_call", listen)]);
     let words = refused(chain, ops, "n1");
     assert!(words.contains("bound to chat channel ops"), "{words}");
@@ -743,8 +754,8 @@ fn a_bound_conversation_posts_listens_and_waits_in_its_own_place_alone() {
     turn(&world, 6, &[("w1", "wait_for", elsewhere)]);
     let words = refused(chain, ops, "w1");
     assert!(words.contains("not in chat channel general"), "{words}");
-    let post = json!({ "post": { "channel_id": "general", "message_id": "b1", "text": "later", "thread": null } });
-    let booked = json!({ "program": "chat", "op": post, "in": 2 });
+    let post = json!({ "post_text": { "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "b1", "text": "later" } });
+    let booked = json!({ "program": ::conversations::PROGRAM, "op": post, "in": 2 });
     turn(&world, 8, &[("b1", "schedule_run", booked)]);
     let words = refused(chain, ops, "b1");
     assert!(words.contains("not in chat channel general"), "{words}");
@@ -774,16 +785,16 @@ fn a_bound_conversation_also_posts_in_the_channels_its_configuration_names_and_n
     let ops = opened_at(&world, "ops");
     let ask = format!("<@{}> post the entry", world.agent);
     world.post(ADA, "ops", "o1", &ask);
-    let entry = json!({ "post": { "channel_id": "release", "message_id": "r1", "text": "live", "thread": null } });
-    let call = json!({ "program": "chat", "op": entry });
+    let entry = json!({ "post_text": { "at": { "resource": { "program": "chat", "kind": "room", "id": "release" }, "anchor": [] }, "message_id": "r1", "text": "live" } });
+    let call = json!({ "program": ::conversations::PROGRAM, "op": entry });
     turn(&world, 4, &[("p1", "network_call", call)]);
     succeeded(chain, ops, "p1");
-    let listen = json!({ "program": "chat", "op": { "listen": { "channel_id": "release", "listening": true } } });
+    let listen = json!({ "program": ::conversations::PROGRAM, "op": { "listen": { "resource": { "program": "chat", "kind": "room", "id": "release" }, "listening": true } } });
     turn(&world, 6, &[("n1", "network_call", listen)]);
     let words = refused(chain, ops, "n1");
     assert!(words.contains("not in chat channel release"), "{words}");
-    let elsewhere = json!({ "post": { "channel_id": "general", "message_id": "g1", "text": "no", "thread": null } });
-    let call = json!({ "program": "chat", "op": elsewhere });
+    let elsewhere = json!({ "post_text": { "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "g1", "text": "no" } });
+    let call = json!({ "program": ::conversations::PROGRAM, "op": elsewhere });
     turn(&world, 8, &[("p2", "network_call", call)]);
     let words = refused(chain, ops, "p2");
     assert!(words.contains("not in chat channel general"), "{words}");
@@ -796,13 +807,15 @@ fn a_post_into_a_place_bound_to_another_conversation_is_refused_naming_it() {
     let canonical = world.opened("m1", "hello", Some(WINDOW));
     channel(&world, "ops");
     world.post(ADA, "ops", "o1", "a thread");
-    let reply = chat::Op::PostMessage {
-        channel_id: "ops".into(),
+    let reply = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"ops"), Some(1)),
         message_id: "o2".into(),
-        blocks: chat::parse_message("in it"),
-        thread: Some(1),
+        blocks: ::conversations::parse_message("in it"),
+        in_timeline: false,
     };
-    chain.submit(signed(ADA), chat::PROGRAM, &reply).unwrap();
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &reply)
+        .unwrap();
     let ops = opened_at(&world, "ops");
     let within = opened_in_thread(&world, "ops", 1);
     let calls = [
@@ -861,8 +874,13 @@ fn opened_in_thread(world: &World, channel: &str, root: u64) -> u64 {
 }
 
 fn post(id: &str, channel: &str, thread: Option<u64>) -> Value {
-    let op = json!({ "post": { "channel_id": channel, "message_id": id, "text": "hi", "thread": thread } });
-    json!({ "program": "chat", "op": op })
+    let anchor = match thread {
+        Some(root) => json!([{ "kind": "message", "id": root.to_string() }]),
+        None => json!([]),
+    };
+    let at = json!({ "resource": { "program": "chat", "kind": "room", "id": channel }, "anchor": anchor });
+    let op = json!({ "post_text": { "at": at, "message_id": id, "text": "hi" } });
+    json!({ "program": ::conversations::PROGRAM, "op": op })
 }
 
 #[test]

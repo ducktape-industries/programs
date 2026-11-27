@@ -224,10 +224,12 @@ fn revised_by_ada(world: &World, height: u64, new_body: &str) {
         "s1",
         "Keep notes in /shared/notes from now on.",
     );
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: "s1".into(),
     };
-    let chat::Reply::Message(Some(source)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(source)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("the source message reads");
     };
     let revise = Op::Revise {

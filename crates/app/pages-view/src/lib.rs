@@ -130,7 +130,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) names: Names,
     #[serde(skip)]
-    pub(crate) roster: chat::view::Names,
+    pub(crate) roster: conversations::view::Names,
     #[serde(skip)]
     pub(crate) editing: Loadable<Vec<pages::Editor>>,
     #[serde(skip)]
@@ -210,7 +210,7 @@ impl Default for Pages {
             me: None,
             my_name: None,
             names: Names::new(),
-            roster: chat::view::Names::empty(),
+            roster: conversations::view::Names::empty(),
             editing: Loadable::Idle,
             shared: Loadable::Idle,
             mine: Loadable::Idle,

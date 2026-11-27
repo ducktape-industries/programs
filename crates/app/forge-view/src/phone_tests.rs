@@ -947,7 +947,7 @@ fn the_refs_chips_switch_kinds_and_a_row_browses_its_ref() {
 #[test]
 fn a_reply_keeps_its_text_until_it_lands() {
     let (mut cx, view) = phone_view("default");
-    cx.host().never::<Submit<::chat::Chat>>();
+    cx.host().never::<Submit<::conversations::Conversations>>();
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-changes");
     press(&mut cx, "forge-change-project-1");
@@ -959,7 +959,12 @@ fn a_reply_keeps_its_text_until_it_lands() {
     let mut cx = change("default");
     cx.simulate_input("forge-reply", "Looks good");
     press(&mut cx, "forge-reply-send");
-    assert_eq!(cx.host().requests::<Submit<::chat::Chat>>().len(), 1);
+    assert_eq!(
+        cx.host()
+            .requests::<Submit<::conversations::Conversations>>()
+            .len(),
+        1
+    );
     assert!(!cx.has_text("Replying… · Submitting…"));
     assert!(
         disabled(&cx, "forge-reply-send"),
@@ -970,13 +975,14 @@ fn a_reply_keeps_its_text_until_it_lands() {
 #[test]
 fn a_refused_reply_says_why_and_keeps_its_text() {
     let (mut cx, view) = phone_view("default");
-    cx.host().handle::<Submit<::chat::Chat>>(|_| {
-        Ok(view::methods::Submitted::Refused {
-            frame: [0; 32],
-            until: 0,
-            refusal: refusal("refused-stale"),
-        })
-    });
+    cx.host()
+        .handle::<Submit<::conversations::Conversations>>(|_| {
+            Ok(view::methods::Submitted::Refused {
+                frame: [0; 32],
+                until: 0,
+                refusal: refusal("refused-stale"),
+            })
+        });
     press(&mut cx, "forge-repo-project");
     press(&mut cx, "forge-tab-changes");
     press(&mut cx, "forge-change-project-1");

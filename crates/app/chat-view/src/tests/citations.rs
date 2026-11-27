@@ -10,13 +10,13 @@ fn old_posts_project_unknown_provider_references_without_fabricating_links() {
     );
     let message = crate::message::chat_message(
         row,
-        &chat::view::Names::empty(),
+        &conversations::view::Names::empty(),
         &crate::links::Rooms::new("testnet-0a1b2c3d", []),
     );
     assert!(message.body.contains("Answer [1]."));
     assert!(!message.body.contains('\u{e200}'));
     assert!(message.edit_body.contains("[^turn1view1]"));
-    let chat::Block::Citations(citations) = message.blocks.last().unwrap() else {
+    let conversations::Block::Citations(citations) = message.blocks.last().unwrap() else {
         panic!()
     };
     assert_eq!(citations[0].source, None);
@@ -35,16 +35,18 @@ fn source_block_renders_and_opens_the_recorded_link_in_both_shells() {
         if touch {
             cx.simulate_resize(390., 844.);
         }
-        let citation = chat::Citation {
+        let citation = conversations::Citation {
             reference: "recorded".into(),
-            source: Some(chat::CitationSource {
+            source: Some(conversations::CitationSource {
                 title: "Recorded source".into(),
                 url: "https://docs.example/source".into(),
             }),
         };
         let mut message = row(3, 7, "Answer [^recorded].");
-        message.blocks =
-            chat::citations::normalize(&chat::parse_message(&message.text), &[citation]);
+        message.blocks = conversations::citations::normalize(
+            &conversations::parse_message(&message.text),
+            &[citation],
+        );
         cx.update(&view, |chat, _, cx| {
             chat.room
                 .as_mut()
@@ -84,15 +86,18 @@ fn show_cited_answer(cx: &mut TestAppContext, view: &Entity<Chat>, text: &str) {
         ("first", "Rust Versions — releases.rs"),
         ("second", "Announcing Rust 1.99.0"),
     ]
-    .map(|(reference, title)| chat::Citation {
+    .map(|(reference, title)| conversations::Citation {
         reference: reference.into(),
-        source: Some(chat::CitationSource {
+        source: Some(conversations::CitationSource {
             title: title.into(),
             url: format!("https://docs.example/{reference}"),
         }),
     });
     let mut message = row(3, 7, text);
-    message.blocks = chat::citations::normalize(&chat::parse_message(&message.text), &supplied);
+    message.blocks = conversations::citations::normalize(
+        &conversations::parse_message(&message.text),
+        &supplied,
+    );
     cx.update(view, |chat, _, cx| {
         chat.room
             .as_mut()

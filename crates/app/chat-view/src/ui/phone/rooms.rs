@@ -6,11 +6,11 @@ use view::wire::{Action, ActionData};
 use view::{Div, Rems, Stateful};
 
 use super::parts::{face, quiet};
+use crate::ChannelInfo;
 use crate::Chat;
 use crate::room_list::{DmEntry, FolderLine, Line, label};
 use crate::ui::sidebar::{lands, placed};
 use crate::words;
-use chat::ChannelInfo;
 
 use crate::room_list::Entry;
 use view::design::Ladder;
@@ -152,7 +152,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .on_aux_click(lift)
         .on_mouse_move(drag)
         .on_mouse_up(MouseButton::Left, land)
-        .child(inbox_row(chat, cx, theme, ladder))
+        .child(inbox_row(cx, theme, ladder))
         .child(
             design::section_head("chat-rooms-channels-head", words::CHANNELS, ladder, theme)
                 .children(count(list.channels.len()))
@@ -447,9 +447,8 @@ fn row(
         .on_click(open)
 }
 
-fn inbox_row(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn inbox_row(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_inbox(cx));
-    let waiting = chat.waiting_stacks();
     design::row("chat-rooms-inbox".to_owned(), ladder, theme)
         .role(Role::Button)
         .aria_label(words::INBOX)
@@ -459,15 +458,6 @@ fn inbox_row(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder
             design::icon("inbox", ladder.icon_row).text_color(theme.muted),
         ))
         .child(title(words::INBOX.to_owned(), theme, ladder))
-        .when(waiting > 0, |row| {
-            row.child(design::badge(
-                "chat-rooms-inbox-waiting".to_owned(),
-                waiting.to_string(),
-                ladder,
-                theme.foreground,
-                theme.accent_soft,
-            ))
-        })
         .into_any_element()
 }
 

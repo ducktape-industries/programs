@@ -35,9 +35,9 @@ fn delete_asks_before_it_deletes_the_readers_message() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
-            .any(|op| matches!(op, Op::DeleteMessage { seq: 1, .. }))
+            .any(|op| matches!(op, conversations::Op::Delete { seq: 1, .. }))
     );
 }
 

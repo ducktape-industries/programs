@@ -5,26 +5,33 @@ use super::*;
 
 // Three hits in two pages: the first answers a cursor, the page after it none.
 fn two_pages(cx: &TestAppContext) {
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::TextSearch {
-                text, page: asked, ..
-            } => {
-                assert_eq!(text, "hello");
-                match asked.after {
-                    None => Reply::TextHits(::chat::PageResponse {
-                        next: Some(b"two".to_vec()),
-                        ..page(vec![row(3, 7, "hello again"), row(2, 8, "hello there")])
-                    }),
-                    Some(cursor) => {
-                        assert_eq!(cursor, b"two", "the cursor the first page answered");
-                        Reply::TextHits(page(vec![row(1, 7, "hello")]))
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::TextSearch {
+                    text, page: asked, ..
+                }) => {
+                    assert_eq!(text, "hello");
+                    match asked.after {
+                        None => {
+                            Answer::Talk(conversations::Reply::TextHits(::chat::PageResponse {
+                                next: Some(b"two".to_vec()),
+                                ..page(vec![row(3, 7, "hello again"), row(2, 8, "hello there")])
+                            }))
+                        }
+                        Some(cursor) => {
+                            assert_eq!(cursor, b"two", "the cursor the first page answered");
+                            Answer::Talk(conversations::Reply::TextHits(page(vec![row(
+                                1, 7, "hello",
+                            )])))
+                        }
                     }
                 }
-            }
-            query => chat_reply(query),
-        })
-    }));
+                query => chat_reply(query),
+            })
+        }),
+    );
 }
 
 fn shown(cx: &TestAppContext) -> Vec<u64> {
@@ -59,17 +66,27 @@ fn more_results_out_when_a_new_search_is_made_land_in_none_of_its_hits() {
     cx.run_until_parked();
     assert_eq!(shown(&cx), [3, 2]);
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.simulate_click("chat-search-more");
     cx.run_until_parked();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::TextSearch { page: asked, .. } if asked.after.is_some() => {
-                Reply::TextHits(page(vec![row(1, 7, "hello")]))
-            }
-            Query::TextSearch { .. } => Reply::TextHits(page(vec![row(5, 7, "bye")])),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::TextSearch { page: asked, .. })
+                    if asked.after.is_some() =>
+                {
+                    Answer::Talk(conversations::Reply::TextHits(page(vec![row(
+                        1, 7, "hello",
+                    )])))
+                }
+                Asked::Talk(conversations::Query::TextSearch { .. }) => {
+                    Answer::Talk(conversations::Reply::TextHits(page(vec![row(5, 7, "bye")])))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     home(&mut cx, &view);
     cx.simulate_input("chat-sidebar-search", "bye");
     cx.simulate_submit("chat-sidebar-search");
@@ -112,9 +129,9 @@ fn a_restored_search_keeps_its_hits_and_asks_no_search_again() {
     let (restored, view) = restored(&cx);
     let searched = restored
         .host()
-        .requests::<Ask<::chat::Chat>>()
+        .requests::<Ask<::conversations::Conversations>>()
         .into_iter()
-        .filter(|query| matches!(query, Query::TextSearch { .. }))
+        .filter(|query| matches!(query, conversations::Query::TextSearch { .. }))
         .count();
     assert_eq!(searched, 0, "the hits came back with the snapshot");
     let hits = view.read(|chat| chat.search.hits.ready().map(|hits| hits.rows.len()));

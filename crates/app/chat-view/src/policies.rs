@@ -46,7 +46,7 @@ impl Chat {
         let row = self.shown(pane).find(|row| row.seq == seq)?;
         Some(Item {
             program: chat::PROGRAM.to_owned(),
-            key: chat::tables::MESSAGE_IDS.key(&row.message_id),
+            key: conversations::tables::MESSAGE_IDS.key(&row.message_id),
             label: "this message".to_owned(),
         })
     }

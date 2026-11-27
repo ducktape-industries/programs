@@ -40,6 +40,7 @@ awaits = { path = "../awaits" }
 halo = { path = "../halo" }
 scheduler = { path = "../scheduler" }
 chat = { path = "../../app/chat" }
+conversations = { path = "../../app/conversations" }
 files = { path = "../../app/files" }
 attribution = { path = "../../app/attribution" }
 harness = { path = "../../app/harness" }

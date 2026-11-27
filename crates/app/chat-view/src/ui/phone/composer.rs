@@ -240,7 +240,7 @@ fn mentions(
     Some(mention_popup(key, opening, rows, theme))
 }
 
-fn agent(names: Option<&chat::view::Names>, choice: &MentionChoice) -> bool {
+fn agent(names: Option<&conversations::view::Names>, choice: &MentionChoice) -> bool {
     let account = crate::names::mentioned(&choice.token);
     names.zip(account).is_some_and(|(names, account)| {
         crate::message::agent(names, &chat::Principal::Account(account))

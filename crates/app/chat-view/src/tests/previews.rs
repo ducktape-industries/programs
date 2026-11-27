@@ -43,17 +43,22 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
                 next: None,
             }))
         });
-        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-            Ok(match query {
-                Query::LinkPreviews { paths, .. } => Reply::LinkPreviews(page(
-                    paths
-                        .into_iter()
-                        .map(|path| (path, Some("chat supplied this label".into())))
-                        .collect(),
-                )),
-                other => chat_reply(other),
-            })
-        }));
+        answer_both(
+            &cx.host(),
+            rooms_alone(|query| {
+                Ok(match query {
+                    Asked::Chat(Query::LinkPreviews { paths, .. }) => {
+                        Answer::Chat(Reply::LinkPreviews(page(
+                            paths
+                                .into_iter()
+                                .map(|path| (path, Some("chat supplied this label".into())))
+                                .collect(),
+                        )))
+                    }
+                    other => chat_reply(other),
+                })
+            }),
+        );
         let generation = std::rc::Rc::new(std::cell::Cell::new(0));
         let current = generation.clone();
         let malformed = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -108,7 +113,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         cx.update(&view, |chat, _, cx| {
             let mut message = row(1, 7, &body);
             message.author = Principal::Account(chat::FOREIGN | 18);
-            message.blocks = chat::parse_message(&body);
+            message.blocks = conversations::parse_message(&body);
             chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
             cx.notify();
         });
@@ -157,7 +162,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
                 .unwrap()
                 .clone();
             let mut message = row(2, 7, added);
-            message.blocks = chat::parse_message(added);
+            message.blocks = conversations::parse_message(added);
             rows.push(message);
             chat.room.as_mut().unwrap().messages = Loadable::Ready(rows);
             cx.notify();
@@ -223,10 +228,13 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
             let original = &chat.room.as_ref().unwrap().messages.ready().unwrap()[0];
             assert_eq!(original.text, body);
             let shown = chat.rooms().blocks(original.blocks.clone());
-            let chat::Block::Paragraph(spans) = &shown[0] else {
+            let conversations::Block::Paragraph(spans) = &shown[0] else {
                 panic!("paragraph")
             };
-            assert_eq!(spans[0].marks, vec![chat::Mark::Link(links[0].clone())]);
+            assert_eq!(
+                spans[0].marks,
+                vec![conversations::Mark::Link(links[0].clone())]
+            );
         });
         for mode in [1, 2] {
             malformed.set(mode);

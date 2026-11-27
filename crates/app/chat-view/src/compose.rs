@@ -2,16 +2,16 @@
 //! sends it makes, and which drafts are kept.
 use crate::composer::{Draft, Event, HeldSend, MentionChoice, Outcome, Send, Target, pending_row};
 use crate::names::mention_token;
-use crate::{Chat, Mode, Pane, words};
-use chat::MsgRow;
-use chat::message::Attachment;
+use crate::{Chat, Mode, words};
+use conversations::MsgRow;
+use conversations::message::Attachment;
 use std::cmp::Reverse;
 use view::prelude::*;
 
 const JOB_FOLDERS: [&str; 2] = ["jobs", "draft"];
 
 fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
-    chat::RoomMention::EVERY
+    conversations::RoomMention::EVERY
         .into_iter()
         .map(|mention| MentionChoice {
             token: format!("@{}", mention.word()),
@@ -25,11 +25,13 @@ fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
         })
 }
 
-fn whom_it_calls(mention: chat::RoomMention) -> &'static str {
+fn whom_it_calls(mention: conversations::RoomMention) -> &'static str {
     match mention {
-        chat::RoomMention::Channel | chat::RoomMention::All => "everyone in the room",
-        chat::RoomMention::Here => "everyone in the room who is in the app",
-        chat::RoomMention::Agents => "every agent in the room",
+        conversations::RoomMention::Channel | conversations::RoomMention::All => {
+            "everyone in the room"
+        }
+        conversations::RoomMention::Here => "everyone in the room who is in the app",
+        conversations::RoomMention::Agents => "every agent in the room",
     }
 }
 
@@ -225,39 +227,6 @@ impl Chat {
         })
     }
 
-    pub(crate) fn pick(&mut self, pane: Pane, seq: u64, at: usize, cx: &mut Context<Self>) {
-        let Some(label) = self.option_of(pane, seq, at) else {
-            return;
-        };
-        let channel = self.room_id();
-        self.post_in_thread(channel, seq, label, cx);
-    }
-
-    pub(crate) fn post_in_thread(
-        &mut self,
-        channel: String,
-        root: u64,
-        body: String,
-        cx: &mut Context<Self>,
-    ) {
-        let target = Target::Post {
-            channel,
-            thread: Some(root),
-        };
-        let key = target.key();
-        let draft = self.drafts.entry(key.clone()).or_default();
-        if !draft.in_flight.is_empty() {
-            return;
-        }
-        let send = Send {
-            body,
-            quote: None,
-            to_channel: false,
-        };
-        draft.in_flight.push(send.clone());
-        self.send(key, send, Vec::new(), None, target, cx);
-    }
-
     pub(crate) fn post_draft(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
         if let Some(pending) = self.invite_ask.take() {
             self.post_now(pending.target, pending.send, cx);
@@ -376,7 +345,8 @@ impl Chat {
                         true if unsigned => return Sent::Refused(words::CANT_SEAL_YET.to_owned()),
                         true => crate::sealing::sealed_for_post(&host, &slot, channel, *me).await,
                         false => {
-                            let posted = host.ask::<Submit<::chat::Chat>>(op).await;
+                            let posted =
+                                host.ask::<Submit<::conversations::Conversations>>(op).await;
                             return Sent::of(design::failure(&posted));
                         }
                     };
@@ -386,7 +356,9 @@ impl Chat {
                         Err(crate::sealing::Unsealed::Said(said)) => Sent::Refused(said),
                     };
                 }
-                Sent::of(design::failure(&host.ask::<Submit<::chat::Chat>>(op).await))
+                Sent::of(design::failure(
+                    &host.ask::<Submit<::conversations::Conversations>>(op).await,
+                ))
             }
             .await;
             let _ = this.update(cx, |chat, cx| {

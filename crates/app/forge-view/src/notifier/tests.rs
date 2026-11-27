@@ -181,7 +181,9 @@ fn the_notifier_follows_forge_and_never_chat() {
     let notifier = world.start();
     let host = notifier.host();
     assert!(host.stream::<Changes<forge::Forge>>().subscribed());
-    let chat = host.stream::<Changes<chat::Chat>>().subscribed();
+    let chat = host
+        .stream::<Changes<::conversations::Conversations>>()
+        .subscribed();
     assert!(!chat, "replies are chat's to tell");
 }
 

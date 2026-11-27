@@ -8,18 +8,19 @@ use super::*;
 // rooms (one filed under jobs/), a change's review and Random, all others'; his direct room. He
 // listens to `listening`.
 fn busy_network(cx: &TestAppContext, listening: &'static [&'static str]) {
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             let theirs = |id: &str, name: &str| {
                 let mut info = channel(id, name, 1);
                 info.channel.owner = Principal::Account(9);
                 info
             };
             Ok(match query {
-                Query::Channels { .. } => {
+                Asked::Chat(Query::Channels { .. }) => {
                     let mut design = theirs("design", "Design");
                     design.meta.insert("category".into(), "Teams".into());
-                    Reply::Channels(page(vec![
+                    Answer::Rooms(page(vec![
                         channel("general", "General", 3),
                         design,
                         theirs("j-075", "j-075"),
@@ -29,13 +30,14 @@ fn busy_network(cx: &TestAppContext, listening: &'static [&'static str]) {
                         channel("dm-7-8", "dm", 1),
                     ]))
                 }
-                Query::Listening { .. } => {
-                    let rooms = listening.iter().map(|room| room.to_string()).collect();
-                    Reply::Listening(page(rooms))
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    let rooms = listening.iter().map(|room| ::chat::room(room)).collect();
+                    Answer::Talk(conversations::Reply::Listening(page(rooms)))
                 }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
 }
 
 #[test]
@@ -85,28 +87,33 @@ fn both_lists_hold_every_room_the_rules_list_for_the_reader() {
 // A network whose rooms' names hold "review": a change's room, a job's, an archived one and a
 // direct room; a search answers one message.
 fn review_rooms(cx: &TestAppContext) {
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => {
-                let mut old = channel("old", "Old review", 1);
-                old.channel.archived = true;
-                let job = |id: &str, name: &str| {
-                    let mut info = channel(id, name, 1);
-                    info.channel.owner = Principal::Account(9);
-                    info
-                };
-                Reply::Channels(page(vec![
-                    channel("general", "General", 3),
-                    review_room(),
-                    job("j-101", "jobs/j-101 · review folders"),
-                    old,
-                    channel("dm-7-8", "review", 1),
-                ]))
-            }
-            Query::TextSearch { .. } => Reply::TextHits(page(vec![row(1, 7, "a review")])),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    let mut old = channel("old", "Old review", 1);
+                    old.channel.archived = true;
+                    let job = |id: &str, name: &str| {
+                        let mut info = channel(id, name, 1);
+                        info.channel.owner = Principal::Account(9);
+                        info
+                    };
+                    Answer::Rooms(page(vec![
+                        channel("general", "General", 3),
+                        review_room(),
+                        job("j-101", "jobs/j-101 · review folders"),
+                        old,
+                        channel("dm-7-8", "review", 1),
+                    ]))
+                }
+                Asked::Talk(conversations::Query::TextSearch { .. }) => Answer::Talk(
+                    conversations::Reply::TextHits(page(vec![row(1, 7, "a review")])),
+                ),
+                query => chat_reply(query),
+            })
+        }),
+    );
 }
 
 // The rooms search lists, by id.
@@ -232,31 +239,34 @@ fn a_view_moved_into_new_code_keeps_what_the_reader_set() {
 #[test]
 fn a_room_is_listed_only_once_the_reader_joined_it() {
     let (mut cx, view) = phone();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        let members_only = |id: &str, owner: u64| {
-            let mut info = channel(id, id, 1);
-            info.channel.owner = Principal::Account(owner);
-            info.channel.post_policy = PostPolicy::MembersOnly;
-            info
-        };
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(vec![
-                channel("general", "General", 1),
-                members_only("team", 9),
-                members_only("secret", 9),
-                members_only("mine", 7),
-            ])),
-            Query::Seated {
-                principal,
-                channel_ids,
-            } => {
-                assert_eq!(principal, Principal::Account(7));
-                let seats = channel_ids.into_iter().filter(|id| id == "team");
-                Reply::Seated(seats.collect())
-            }
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            let members_only = |id: &str, owner: u64| {
+                let mut info = channel(id, id, 1);
+                info.channel.owner = Principal::Account(owner);
+                info.channel.post_policy = PostPolicy::MembersOnly;
+                info
+            };
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
+                    channel("general", "General", 1),
+                    members_only("team", 9),
+                    members_only("secret", 9),
+                    members_only("mine", 7),
+                ])),
+                Asked::Chat(Query::Seated {
+                    principal,
+                    channel_ids,
+                }) => {
+                    assert_eq!(principal, Principal::Account(7));
+                    let seats = channel_ids.into_iter().filter(|id| id == "team");
+                    Answer::Chat(Reply::Seated(seats.collect()))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.update(&view, |chat, _, cx| chat.load_channels(cx));
     cx.run_until_parked();
     let listed = |cx: &TestAppContext, tree: &str| -> Vec<&'static str> {
@@ -278,25 +288,28 @@ fn a_room_is_listed_only_once_the_reader_joined_it() {
 #[test]
 fn a_refused_seated_read_hides_no_members_only_room() {
     let (mut cx, view) = phone();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        let members_only = |id: &str| {
-            let mut info = channel(id, id, 1);
-            info.channel.owner = Principal::Account(9);
-            info.channel.post_policy = PostPolicy::MembersOnly;
-            info
-        };
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(vec![
-                channel("general", "General", 1),
-                members_only("team"),
-                members_only("secret"),
-            ])),
-            Query::Seated { .. } => {
-                return Err(view::host::Error::new("refused", "chat has no Seated yet"));
-            }
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            let members_only = |id: &str| {
+                let mut info = channel(id, id, 1);
+                info.channel.owner = Principal::Account(9);
+                info.channel.post_policy = PostPolicy::MembersOnly;
+                info
+            };
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
+                    channel("general", "General", 1),
+                    members_only("team"),
+                    members_only("secret"),
+                ])),
+                Asked::Chat(Query::Seated { .. }) => {
+                    return Err(view::host::Error::new("refused", "chat has no Seated yet"));
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.update(&view, |chat, _, cx| chat.load_channels(cx));
     cx.run_until_parked();
     view.read(|chat| {
@@ -317,32 +330,35 @@ fn a_refused_seated_read_hides_no_members_only_room() {
 #[test]
 fn a_room_listed_for_the_involved_shows_once_the_reader_sits_in_it() {
     let (mut cx, view) = phone();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        let involved = |id: &str, owner: u64| {
-            let mut info = channel(id, id, 1);
-            info.channel.owner = Principal::Account(owner);
-            let listed = (::chat::LISTED.to_owned(), ::chat::INVOLVED.to_owned());
-            info.meta.extend([listed]);
-            info
-        };
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(vec![
-                channel("general", "General", 1),
-                involved("j-001", 9),
-                involved("j-002", 9),
-                involved("j-003", 7),
-            ])),
-            Query::Seated {
-                principal,
-                channel_ids,
-            } => {
-                assert_eq!(principal, Principal::Account(7));
-                let seats = channel_ids.into_iter().filter(|id| id == "j-001");
-                Reply::Seated(seats.collect())
-            }
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            let involved = |id: &str, owner: u64| {
+                let mut info = channel(id, id, 1);
+                info.channel.owner = Principal::Account(owner);
+                let listed = (::chat::LISTED.to_owned(), ::chat::INVOLVED.to_owned());
+                info.meta.extend([listed]);
+                info
+            };
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
+                    channel("general", "General", 1),
+                    involved("j-001", 9),
+                    involved("j-002", 9),
+                    involved("j-003", 7),
+                ])),
+                Asked::Chat(Query::Seated {
+                    principal,
+                    channel_ids,
+                }) => {
+                    assert_eq!(principal, Principal::Account(7));
+                    let seats = channel_ids.into_iter().filter(|id| id == "j-001");
+                    Answer::Chat(Reply::Seated(seats.collect()))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.update(&view, |chat, _, cx| chat.load_channels(cx));
     cx.run_until_parked();
     let listed = |cx: &TestAppContext, tree: &str| -> Vec<&'static str> {
@@ -358,25 +374,30 @@ fn a_room_listed_for_the_involved_shows_once_the_reader_sits_in_it() {
 }
 
 fn foldered_network(cx: &TestAppContext) {
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        let theirs = |id: &str, name: &str| {
-            let mut info = channel(id, name, 1);
-            info.channel.owner = Principal::Account(9);
-            info
-        };
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(vec![
-                channel("j-140", "jobs/j-140 · phone no loading", 1),
-                theirs("j-097", "jobs/j-097 · new nodes join fast"),
-                theirs("j-111", "jobs/j-111 · chat round"),
-                theirs("forge:programs:340", "pr/programs#340 forge notices"),
-                theirs("forge:programs:341", "pr/programs#341 folders"),
-                theirs("random", "Random"),
-            ])),
-            Query::Listening { .. } => Reply::Listening(page(Vec::new())),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            let theirs = |id: &str, name: &str| {
+                let mut info = channel(id, name, 1);
+                info.channel.owner = Principal::Account(9);
+                info
+            };
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
+                    channel("j-140", "jobs/j-140 · phone no loading", 1),
+                    theirs("j-097", "jobs/j-097 · new nodes join fast"),
+                    theirs("j-111", "jobs/j-111 · chat round"),
+                    theirs("forge:programs:340", "pr/programs#340 forge notices"),
+                    theirs("forge:programs:341", "pr/programs#341 folders"),
+                    theirs("random", "Random"),
+                ])),
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
 }
 
 #[test]
@@ -447,32 +468,36 @@ fn an_unjoined_room_is_listed_once_a_count_says_it_holds_a_message_meant_for_the
             ]))
         }))
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(vec![
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
                     channel("mentioned", "Mentioned", 3),
                     channel("busy", "Busy", 3),
                     channel("team", "Team", 1),
                 ])),
-                Query::ReadCounts { rooms, .. } => Reply::ReadCounts(
-                    (rooms.into_iter())
-                        .map(|(channel_id, _)| chat::ReadCount {
-                            meant: u64::from(
-                                channel_id == "mentioned" && counted.load(Ordering::SeqCst),
-                            ),
-                            unread: 2,
-                            to: 3,
-                            channel_id,
-                        })
-                        .collect(),
-                ),
-                Query::Seated { channel_ids, .. } => {
-                    Reply::Seated(channel_ids.into_iter().filter(|id| id == "team").collect())
+                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
+                    Answer::Talk(conversations::Reply::ReadCounts(
+                        (rooms.into_iter())
+                            .map(|(resource, _)| conversations::ReadCount {
+                                meant: u64::from(
+                                    resource.id == "mentioned" && counted.load(Ordering::SeqCst),
+                                ),
+                                unread: 2,
+                                to: 3,
+                                root_key: resource.key(),
+                            })
+                            .collect(),
+                    ))
                 }
+                Asked::Chat(Query::Seated { channel_ids, .. }) => Answer::Chat(Reply::Seated(
+                    channel_ids.into_iter().filter(|id| id == "team").collect(),
+                )),
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     let view = cx.open::<Chat>();
     seat(&mut cx);
     let listed = |cx: &TestAppContext| -> Vec<&'static str> {

@@ -3,7 +3,7 @@
 //! or for a person's untagged message the agent it answers; its other tags wait for a handoff.
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use chat::{Block, Mark, MsgRow};
+use conversations::{Block, Mark, MsgRow};
 use identity_contract::{AccountNumber, Kind};
 use store::Map;
 
@@ -102,7 +102,7 @@ fn is_chat_talk(heard: Heard) -> bool {
 
 pub(crate) fn tagged(blocks: &[Block]) -> Vec<AccountNumber> {
     let mut tagged = Vec::new();
-    let spans = chat::every_block(blocks).flat_map(Block::spans);
+    let spans = conversations::every_block(blocks).flat_map(Block::spans);
     for mark in spans.flat_map(|span| &span.marks) {
         let Mark::Mention(Principal::Account(account)) = mark else {
             continue;
@@ -116,7 +116,7 @@ pub(crate) fn tagged(blocks: &[Block]) -> Vec<AccountNumber> {
 
 fn is_call(blocks: &[Block]) -> bool {
     let mut mentions_someone = false;
-    for block in chat::every_block(blocks) {
+    for block in conversations::every_block(blocks) {
         let speaks_in_spans = matches!(
             block,
             Block::Paragraph(_) | Block::Quote(_) | Block::Details { .. }
@@ -173,7 +173,7 @@ pub(crate) fn said_to_by(
     row: &MsgRow,
     unknown_before: Option<AccountNumber>,
 ) -> Result<Vec<AccountNumber>, Error> {
-    let key = (row.channel_id.clone(), root(row));
+    let key = (crate::rooms::room(&row).clone(), root(row));
     let before = FLOORS.get(ctx, &key)?;
     let (said, moved) = floor_after(before.as_ref(), row, unknown_before);
     if let Some(floor) = moved {
@@ -251,7 +251,7 @@ pub(crate) fn hear(
     let tagged = tagged(&row.blocks);
     let agents = tagged_agents(&row.author, &tagged, takes_tag)?;
     let first_agent = agents.first().copied();
-    let calls_agents = chat::attributed::calls_agents(row);
+    let calls_agents = conversations::attributed::calls_agents(row);
     let asks_who_wrote = first_agent.is_none() || calls_agents;
     let written_by_person = match asks_who_wrote {
         true => person(ctx, &row.author)?,
@@ -351,7 +351,7 @@ pub(crate) fn hold(
     row: &MsgRow,
     text: String,
 ) -> Result<(), Error> {
-    let key = (agent, row.channel_id.clone(), root(row));
+    let key = (agent, crate::rooms::room(&row).clone(), root(row));
     let mut held = HELD_TAGS.get(ctx, &key)?.unwrap_or_default();
     let already = held.iter().any(|tag| tag.seq == row.seq);
     if !already {
@@ -371,7 +371,7 @@ pub(crate) fn take_held(
     agent: AccountNumber,
     row: &MsgRow,
 ) -> Result<Vec<HeldTag>, Error> {
-    let key = (agent, row.channel_id.clone(), root(row));
+    let key = (agent, crate::rooms::room(&row).clone(), root(row));
     let held = HELD_TAGS.get(ctx, &key)?.unwrap_or_default();
     if !held.is_empty() {
         HELD_TAGS.remove(ctx, &key);

@@ -937,7 +937,7 @@ async fn tell(ctx: &Ctx, row: &ThreadRow, line: String, why: &str) -> Result<(),
         let line = Line {
             message: "harness-resume",
             group: "resumed",
-            status: chat::message::Status::Note,
+            status: conversations::message::Status::Note,
             detail: format!("turn resumed after block {height} ({why})"),
         };
         notice(ctx, row, &place, line).await;
@@ -948,24 +948,20 @@ async fn tell(ctx: &Ctx, row: &ThreadRow, line: String, why: &str) -> Result<(),
 pub(crate) struct Line {
     pub message: &'static str,
     pub group: &'static str,
-    pub status: chat::message::Status,
+    pub status: conversations::message::Status,
     pub detail: String,
 }
 
 pub(crate) async fn notice(ctx: &Ctx, row: &ThreadRow, place: &Place, line: Line) {
     let height = ctx.env().height;
-    let thread = match place {
-        Place::Channel { .. } => None,
-        Place::Thread { root, .. } => Some(*root),
-    };
+    let thread = place.root();
     let agent = row.agent.to_string();
     let mut tail = vec![agent.as_str()];
     tail.extend(row.place.split('/').filter(|part| !part.is_empty()));
-    let op = chat::Op::Notify {
-        channel_id: place.channel().to_owned(),
+    let op = conversations::Op::Notify {
+        at: ::conversations::Address::in_thread(place.resource(), thread),
         message_id: format!("{}-{}-{height}", line.message, row.id),
-        thread,
-        notice: chat::Notice {
+        notice: conversations::Notice {
             kind: "turn".into(),
             group: format!("{} {}", line.group, row.id),
             subject: format!("conversation {}", row.id),
@@ -974,8 +970,10 @@ pub(crate) async fn notice(ctx: &Ctx, row: &ThreadRow, place: &Place, line: Line
             detail: line.detail,
             concerns: Vec::new(),
         },
+        by: None,
+        text: None,
     };
-    let _ = ctx.call_raw(chat::PROGRAM, abi::encode(&op)).await;
+    let _ = ctx.call_raw(conversations::PROGRAM, abi::encode(&op)).await;
 }
 
 pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
@@ -1146,28 +1144,42 @@ async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Resu
     let asked = chat::Query::Channel {
         channel_id: channel_id.clone(),
     };
-    let chat::Reply::Channel(Some(channel)) = ctx.query(chat::PROGRAM, &asked)? else {
+    let chat::Reply::Channel(Some(_)) = ctx.query(chat::PROGRAM, &asked)? else {
         return Err(wrong_state("the manager's direct room did not open"));
     };
-    let notice = chat::Op::Notify {
-        channel_id,
-        message_id: format!(
-            "harness-report-{manager}-{}-{}",
-            ctx.env().height,
-            channel.head_seq
-        ),
-        thread: None,
-        notice: chat::Notice {
+    let at = conversations::Address::of(chat::room(&channel_id));
+    let newest = conversations::Query::Roots {
+        at: at.clone(),
+        viewer: Vec::new(),
+        page: conversations::PageRequest::first(1),
+    };
+    let head = match ctx.query(conversations::PROGRAM, &newest)? {
+        conversations::Reply::Roots(page) => page.items.first().map_or(0, |row| row.seq),
+        other => {
+            return Err(::program::unexpected_reply(
+                conversations::PROGRAM,
+                "Roots",
+                &other,
+            ));
+        }
+    };
+    let notice = conversations::Op::Notify {
+        at,
+        message_id: format!("harness-report-{manager}-{}-{head}", ctx.env().height),
+        notice: conversations::Notice {
             kind: "turn".into(),
             group: format!("manager {manager}"),
             subject: "Conversation report".into(),
             link: ducklink::path(&ctx.env().program, &[manager.to_string().as_str()]),
-            status: chat::message::Status::Note,
+            status: conversations::message::Status::Note,
             detail: text,
             concerns: vec![manager],
         },
+        by: None,
+        text: None,
     };
-    ctx.call_raw(chat::PROGRAM, abi::encode(&notice)).await?;
+    ctx.call_raw(conversations::PROGRAM, abi::encode(&notice))
+        .await?;
     Ok(())
 }
 

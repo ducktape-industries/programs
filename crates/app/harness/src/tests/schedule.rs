@@ -22,6 +22,10 @@ fn seated_with(id: &str, files_code: Vec<u8>) -> World {
     world.chain.seat::<Programs>(programs::PROGRAM);
     let codes = [
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (
+            ::conversations::PROGRAM,
+            code_with(&interface::<::conversations::Conversations>()),
+        ),
         (files::PROGRAM, files_code),
         (id, code_with(&interface::<Harness>())),
         (
@@ -93,13 +97,13 @@ pub(super) fn refused(chain: &MockChain, thread: u64, call: &str) -> String {
 }
 
 fn book(height: u64, channel: &str, id: &str) -> Value {
-    let post = json!({ "post_message": {
-        "channel_id": channel,
+    let post = json!({ "post": {
+        "at": { "resource": { "program": "chat", "kind": "room", "id": channel }, "anchor": [] },
         "message_id": id,
         "blocks": [{ "paragraph": [{ "text": "wake up", "marks": [] }] }],
-        "thread": null,
+        "in_timeline": false,
     } });
-    json!({ "height": height, "program": "chat", "op": post })
+    json!({ "height": height, "program": ::conversations::PROGRAM, "op": post })
 }
 
 fn entry_of(chain: &MockChain, thread: u64, call: &str) -> u64 {
@@ -107,10 +111,12 @@ fn entry_of(chain: &MockChain, thread: u64, call: &str) -> u64 {
 }
 
 fn author(chain: &MockChain, id: &str) -> Option<Principal> {
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: id.into(),
     };
-    let chat::Reply::Message(found) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(found) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("chat answers a message")
     };
     found.map(|row| row.author)
@@ -296,7 +302,7 @@ fn the_agent_lists_its_runs_and_cancels_one_before_it_runs() {
         .collect();
     assert_eq!(entries, [one.max(two), one.min(two)], "newest first");
     let first = &rows[0];
-    assert_eq!(first["op"]["post_message"]["channel_id"], "general");
+    assert_eq!(first["op"]["post"]["at"]["resource"]["id"], "general");
     assert_eq!(
         (&first["height"], &first["ran"]),
         (&json!(20), &Value::Null)

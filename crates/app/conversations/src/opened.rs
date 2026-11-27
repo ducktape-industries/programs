@@ -1,0 +1,287 @@
+//! Which resources have conversations: the hooks each program registered, the access its program
+//! told for a resource as its conversation was made or retold, who follows each, and the posts
+//! told back to a program that hears them.
+use ::program::{
+    Error, ExecCtx, Origin, Principal, ProgramId, QueryCtx, Reply as Answer, already_exists,
+    invalid, not_found, unauthorized,
+};
+
+use crate::state::{ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS};
+use crate::{Access, AccountNumber, Hooks, Posting, Resource, Tags, Told};
+
+fn program_of(ctx: &ExecCtx) -> Option<ProgramId> {
+    match &ctx.env().origin {
+        Origin::Program(program) => Some(program.clone()),
+        Origin::Root | Origin::Signed(_) => None,
+    }
+}
+
+pub(crate) fn register(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
+    let Some(program) = program_of(ctx) else {
+        return Err(unauthorized("Register comes from a program, as itself"));
+    };
+    match hooks.hand {
+        Some(_) => HANDING.insert(ctx, &program.to_string()),
+        None => HANDING.remove(ctx, &program.to_string()),
+    }
+    HOOKS.put(ctx, &program.to_string(), &hooks);
+    Ok(())
+}
+
+pub(crate) fn unclaimed(ctx: &QueryCtx, message_id: &str) -> Result<(), Error> {
+    if MESSAGE_IDS.has(ctx, &message_id.to_owned()) {
+        return Err(already_exists(format!(
+            "message {message_id} exists: choose a new message id"
+        )));
+    }
+    for program in HANDING.all(ctx)? {
+        let Some(hand) = hooks(ctx, &program)?.hand else {
+            continue;
+        };
+        let fields = abi::encode(&message_id.to_owned());
+        if ask::<bool>(ctx, &program, &hand.holds, fields, "holds")? {
+            return Err(already_exists(format!(
+                "message {message_id} is still {program}'s, which is handing its history over: choose a new message id"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn from_its_program(ctx: &ExecCtx, resource: &Resource) -> Result<(), Error> {
+    match program_of(ctx) {
+        Some(program) if program.as_str() == resource.program => Ok(()),
+        _ => Err(unauthorized(format!(
+            "only {} writes this, for its own resources",
+            resource.program
+        ))),
+    }
+}
+
+fn hooks(ctx: &QueryCtx, program: &str) -> Result<Hooks, Error> {
+    HOOKS.get(ctx, &program.to_owned())?.ok_or_else(|| {
+        not_found(format!(
+            "{program} has registered no discussable resources: a post there is refused"
+        ))
+    })
+}
+
+pub(crate) fn ask<T: borsh::BorshDeserialize>(
+    ctx: &QueryCtx,
+    program: &str,
+    tags: &Tags,
+    fields: Vec<u8>,
+    name: &str,
+) -> Result<T, Error> {
+    let mut request = vec![tags.query];
+    request.extend(fields);
+    let answer = ctx.query_raw(program.to_owned(), request)?;
+    match answer.split_first() {
+        Some((tag, rest)) if *tag == tags.reply => abi::decode::<T>(rest)
+            .map_err(|_| invalid(format!("{program} answered {name} in another shape"))),
+        _ => Err(invalid(format!(
+            "{program} answered {name} with another reply"
+        ))),
+    }
+}
+
+fn discussable(ctx: &QueryCtx, resource: &Resource) -> Result<Option<Access>, Error> {
+    let hooks = hooks(ctx, &resource.program)?;
+    let fields = abi::encode(&(resource.kind.clone(), resource.id.clone()));
+    ask(
+        ctx,
+        &resource.program,
+        &hooks.discussable,
+        fields,
+        "discussable",
+    )
+}
+
+pub(crate) fn opened(ctx: &ExecCtx, root_key: &str) -> Result<Access, Error> {
+    if let Some(access) = ACCESS.get(ctx, &root_key.to_owned())? {
+        return Ok(access);
+    }
+    let resource = Resource::of_key(root_key)
+        .ok_or_else(|| invalid(format!("{root_key} names no resource")))?;
+    let Some(access) = discussable(ctx, &resource)? else {
+        return Err(not_found(format!(
+            "{} has no {} {}",
+            resource.program, resource.kind, resource.id
+        )));
+    };
+    ACCESS.put(ctx, &root_key.to_owned(), &access);
+    Ok(access)
+}
+
+pub(crate) fn linked(
+    ctx: &QueryCtx,
+    program: &str,
+    tail: &[String],
+) -> Result<Option<(Resource, u64)>, Error> {
+    let Some(hooks) = HOOKS.get(ctx, &program.to_owned())? else {
+        return Ok(None);
+    };
+    let Some(tags) = hooks.link else {
+        return Ok(None);
+    };
+    let named: Option<(String, String, u64)> =
+        ask(ctx, program, &tags, abi::encode(&tail.to_vec()), "link")?;
+    Ok(named.map(|(kind, id, seq)| (Resource::new(program, &kind, &id), seq)))
+}
+
+pub(crate) fn told(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, Error> {
+    ACCESS.get(ctx, &root_key.to_owned())
+}
+
+pub(crate) fn retell(ctx: &ExecCtx, kind: String, id: String) -> Result<(), Error> {
+    let Some(program) = program_of(ctx) else {
+        return Err(unauthorized(
+            "Retell comes from a resource's program, as itself",
+        ));
+    };
+    let resource = Resource {
+        program: program.to_string(),
+        kind,
+        id,
+    };
+    resource.check()?;
+    let root_key = resource.key();
+    match discussable(ctx, &resource)? {
+        Some(access) => {
+            let closed = access.posting == Posting::Closed;
+            ACCESS.put(ctx, &root_key, &access);
+            if closed {
+                crate::leases::vacate(ctx, &root_key, None)?;
+            }
+        }
+        None => ACCESS.remove(ctx, &root_key),
+    }
+    crate::live::refresh(ctx, &root_key)
+}
+
+pub(crate) fn may_post(ctx: &ExecCtx, root_key: &str, sender: &Principal) -> Result<(), Error> {
+    opened(ctx, root_key)?;
+    admits(ctx, root_key, sender)
+}
+
+pub(crate) fn admits(ctx: &QueryCtx, root_key: &str, sender: &Principal) -> Result<(), Error> {
+    let Some(access) = ACCESS.get(ctx, &root_key.to_owned())? else {
+        return Err(not_found(format!("{root_key} has no conversation yet")));
+    };
+    if access.moving {
+        return Err(::program::wrong_state(format!(
+            "{root_key} is still moving its history over: it takes posts once that lands"
+        )));
+    }
+    let resource = Resource::of_key(root_key)
+        .ok_or_else(|| invalid(format!("{root_key} names no resource")))?;
+    match access.posting {
+        Posting::Anyone => Ok(()),
+        Posting::Closed => Err(::program::wrong_state(format!(
+            "{} {} {} takes no posts now",
+            resource.program, resource.kind, resource.id
+        ))),
+        Posting::Asked => {
+            let hooks = hooks(ctx, &resource.program)?;
+            let Some(tags) = hooks.may_post else {
+                return Err(invalid(format!(
+                    "{} asks who posts but registered no may_post",
+                    resource.program
+                )));
+            };
+            let fields = abi::encode(&(resource.kind.clone(), resource.id.clone(), sender.clone()));
+            match ask::<bool>(ctx, &resource.program, &tags, fields, "may_post")? {
+                true => Ok(()),
+                false => Err(unauthorized(format!(
+                    "{} says you may not post in {} {}",
+                    resource.program, resource.kind, resource.id
+                ))),
+            }
+        }
+    }
+}
+
+pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, told: Told) -> Result<(), Error> {
+    let Some(access) = ACCESS.get(ctx, &root_key.to_owned())? else {
+        return Ok(());
+    };
+    if !access.hears_posts {
+        return Ok(());
+    }
+    let Some(resource) = Resource::of_key(root_key) else {
+        return Ok(());
+    };
+    let Some(tag) = hooks(ctx, &resource.program)?.told else {
+        return Ok(());
+    };
+    let mut payload = vec![tag];
+    payload.extend(abi::encode(&told));
+    ctx.emit_raw(resource.program, payload, Answer::None);
+    Ok(())
+}
+
+pub(crate) fn follow(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    resource: &Resource,
+    account: AccountNumber,
+    following: bool,
+) -> Result<(), Error> {
+    resource.check()?;
+    let root_key = resource.key();
+    let access = opened(ctx, &root_key)?;
+    let by_program = from_its_program(ctx, resource).is_ok();
+    let by_self = matches!(sender, Principal::Account(number) if *number == account);
+    let kept_to_members = access.posting == Posting::Asked;
+    if !by_program && !(by_self && !kept_to_members) {
+        return Err(unauthorized(
+            "you follow for yourself where anyone posts; a resource's program follows for anyone in it",
+        ));
+    }
+    match following {
+        true => {
+            followed_by(ctx, &root_key, account);
+            if by_program {
+                crate::sealed::seated(ctx, &root_key, &Principal::Account(account))?;
+            }
+        }
+        false => {
+            FOLLOWING.remove(ctx, &(root_key.clone(), account));
+            FOLLOWED.remove(ctx, &(account, root_key.clone()));
+            crate::sealed::unseated(ctx, &root_key, account)?;
+            if kept_to_members {
+                crate::leases::vacate(ctx, &root_key, Some(&Principal::Account(account)))?;
+            }
+        }
+    }
+    crate::live::followed(ctx, &root_key, account, following)
+}
+
+pub(crate) fn followed_by(ctx: &ExecCtx, root_key: &str, account: AccountNumber) {
+    FOLLOWING.insert(ctx, &(root_key.to_owned(), account));
+    FOLLOWED.insert(ctx, &(account, root_key.to_owned()));
+}
+
+pub(crate) fn peers(ctx: &QueryCtx, root_key: &str) -> Result<Option<Vec<AccountNumber>>, Error> {
+    Ok(ACCESS
+        .get(ctx, &root_key.to_owned())?
+        .and_then(|access| match access.readers {
+            crate::Readers::Peers(peers) => Some(peers),
+            crate::Readers::Anyone => None,
+        }))
+}
+
+pub(crate) fn follows(ctx: &QueryCtx, root_key: &str, account: AccountNumber) -> bool {
+    FOLLOWING.has(ctx, &(root_key.to_owned(), account))
+}
+
+pub(crate) fn label(ctx: &QueryCtx, resource: &Resource) -> Result<Option<crate::Label>, Error> {
+    let Some(tags) = HOOKS
+        .get(ctx, &resource.program)?
+        .and_then(|hooks| hooks.label)
+    else {
+        return Ok(None);
+    };
+    let fields = abi::encode(&(resource.kind.clone(), resource.id.clone()));
+    ask(ctx, &resource.program, &tags, fields, "label")
+}

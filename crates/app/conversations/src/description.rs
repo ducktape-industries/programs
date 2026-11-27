@@ -1,0 +1,255 @@
+//! [`describe`]: an op as a person reads it, a title and its fields. The source of the
+//! `ducktape.describe` module this program ships (`make wasm-describes`); the explorer shows it.
+use describe::{Description, Field, Value, field};
+
+use crate::{Address, Notices, Op, Principal, Resource, notice_text, plain_text};
+
+fn resource_field(resource: &Resource) -> Field {
+    field(
+        "on",
+        Value::text(format!(
+            "{} {} {}",
+            resource.program, resource.kind, resource.id
+        )),
+    )
+}
+
+fn at_fields(at: &Address) -> Vec<Field> {
+    let mut fields = vec![resource_field(&at.resource)];
+    if !at.anchor.is_empty() {
+        let parts = at
+            .anchor
+            .iter()
+            .map(|part| format!("{} {}", part.kind, part.id));
+        fields.push(field(
+            "at",
+            Value::text(parts.collect::<Vec<_>>().join(" / ")),
+        ));
+    }
+    fields
+}
+
+fn seq(seq: u64) -> Field {
+    field("seq", Value::text(seq.to_string()))
+}
+
+fn principal(principal: &Principal) -> Value {
+    match principal {
+        Principal::Account(number) => Value::Account(*number),
+        Principal::Root => Value::text("system"),
+    }
+}
+
+fn notices(notices: &Option<Notices>) -> Value {
+    Value::text(match notices {
+        None => "default",
+        Some(Notices::Mentions) => "mentions",
+        Some(Notices::Off) => "off",
+    })
+}
+
+fn said(title: &str, mut fields: Vec<Field>, text: String) -> Description {
+    fields.push(field("text", Value::Text(text)));
+    Description {
+        title: title.into(),
+        fields,
+    }
+}
+
+pub fn describe(op: &Op) -> Description {
+    let (title, fields): (&str, Vec<Field>) = match op {
+        Op::Post { at, blocks, .. } => return said("Post", at_fields(at), plain_text(blocks)),
+        Op::PostText { at, text, .. } => {
+            return said(
+                "Post",
+                at_fields(at),
+                plain_text(&crate::parse_message(text)),
+            );
+        }
+        Op::Notify {
+            at, notice, text, ..
+        } => {
+            let mut fields = at_fields(at);
+            let concerns = notice
+                .concerns
+                .iter()
+                .map(|account| Value::Account(*account));
+            fields.push(field("for", Value::List(concerns.collect())));
+            let body = text
+                .as_deref()
+                .map(|text| plain_text(&crate::parse_message(text)));
+            let said_text = match body.filter(|body| !body.is_empty()) {
+                Some(body) => format!("{} {body}", notice_text(notice)),
+                None => notice_text(notice),
+            };
+            return self::said("Notice", fields, said_text);
+        }
+        Op::Edit {
+            resource,
+            seq: at,
+            blocks,
+            ..
+        } => {
+            return said(
+                "Edit message",
+                vec![resource_field(resource), seq(*at)],
+                plain_text(blocks),
+            );
+        }
+        Op::Delete { resource, seq: at } => {
+            ("Delete message", vec![resource_field(resource), seq(*at)])
+        }
+        Op::React {
+            resource,
+            seq: at,
+            emoji,
+            on,
+        } => (
+            if *on { "React" } else { "Take back a reaction" },
+            vec![
+                resource_field(resource),
+                seq(*at),
+                field("emoji", Value::text(emoji)),
+            ],
+        ),
+        Op::AddEmoji { name, .. } => ("Add custom emoji", vec![field("name", Value::text(name))]),
+        Op::RemoveEmoji { name } => (
+            "Remove custom emoji",
+            vec![field("name", Value::text(name))],
+        ),
+        Op::Save {
+            resource,
+            seq: at,
+            saved,
+        } => (
+            if *saved {
+                "Save message"
+            } else {
+                "Unsave message"
+            },
+            vec![resource_field(resource), seq(*at)],
+        ),
+        Op::Listen {
+            resource,
+            listening,
+        } => (
+            if *listening {
+                "Listen"
+            } else {
+                "Stop listening"
+            },
+            vec![resource_field(resource)],
+        ),
+        Op::SetNotices {
+            resource,
+            notices: chosen,
+        } => (
+            "Set notices",
+            vec![resource_field(resource), field("notices", notices(chosen))],
+        ),
+        Op::Watch { resource, watching } => (
+            if *watching { "Watch" } else { "Stop watching" },
+            vec![resource_field(resource)],
+        ),
+        Op::ChooseForMany {
+            accounts,
+            resource,
+            listening,
+            notices: chosen,
+        } => (
+            "Choose what many hear",
+            vec![
+                resource_field(resource),
+                field(
+                    "accounts",
+                    Value::List(
+                        accounts
+                            .iter()
+                            .map(|account| Value::Account(*account))
+                            .collect(),
+                    ),
+                ),
+                field("listening", Value::text(listening.to_string())),
+                field("notices", notices(chosen)),
+            ],
+        ),
+        Op::Follow {
+            resource,
+            account,
+            following,
+        } => (
+            if *following { "Follow" } else { "Unfollow" },
+            vec![
+                resource_field(resource),
+                field("account", Value::Account(*account)),
+            ],
+        ),
+        Op::Take { resource, thread } => ("Hold a place", place(resource, thread)),
+        Op::Release { resource, thread } => ("Let go of a place", place(resource, thread)),
+        Op::Break { resource, thread } => ("End the holds on a place", place(resource, thread)),
+        Op::WatchPlaces { .. } => ("Be told when holds end", vec![]),
+        Op::PublishKeyPackages { key_packages, .. } => (
+            "Publish key packages",
+            vec![field(
+                "packages",
+                Value::text(key_packages.len().to_string()),
+            )],
+        ),
+        Op::SealGroup { resource } => ("Seal a conversation", vec![resource_field(resource)]),
+        Op::Commit { resource, .. } => ("Commit to a sealed group", vec![resource_field(resource)]),
+        Op::PostMls { at, .. } => ("Sealed post", at_fields(at)),
+        Op::Rejoin { resource } => ("Rejoin a sealed group", vec![resource_field(resource)]),
+        Op::Sweep { limit } => (
+            "Sweep sealed bodies",
+            vec![field("limit", Value::text(limit.to_string()))],
+        ),
+        Op::PrepareLive { resource } => ("Open typing", vec![resource_field(resource)]),
+        Op::Register { .. } => ("Make resources discussable", vec![]),
+        Op::Retell { kind, id } => (
+            "Retell a resource's access",
+            vec![
+                field("kind", Value::text(kind)),
+                field("id", Value::text(id)),
+            ],
+        ),
+        Op::Move { program, limit } => (
+            "Take over a program's history",
+            vec![
+                field("program", Value::text(program)),
+                field("limit", Value::text(limit.to_string())),
+            ],
+        ),
+        Op::Relay {
+            resource,
+            author,
+            write,
+        } => {
+            let mut fields = at_fields(&crate::Address::of(resource.clone()));
+            fields.push(field("author", principal(author)));
+            let (title, text) = match write {
+                crate::Carried::Post { blocks, .. } => ("Relayed post", plain_text(blocks)),
+                crate::Carried::Notify { notice, .. } => ("Relayed notice", notice.subject.clone()),
+                crate::Carried::Edit { blocks, .. } => ("Relayed edit", plain_text(blocks)),
+                crate::Carried::Delete { message_id } => ("Relayed delete", message_id.clone()),
+                crate::Carried::React { emoji, .. } => ("Relayed reaction", emoji.clone()),
+            };
+            return said(title, fields, text);
+        }
+        Op::Migrate { height, .. } => (
+            "Follow program renames",
+            vec![field("height", Value::text(height.to_string()))],
+        ),
+    };
+    Description {
+        title: title.into(),
+        fields,
+    }
+}
+
+fn place(resource: &Resource, thread: &Option<u64>) -> Vec<Field> {
+    let mut fields = vec![resource_field(resource)];
+    if let Some(root) = thread {
+        fields.push(field("thread", Value::text(root.to_string())));
+    }
+    fields
+}

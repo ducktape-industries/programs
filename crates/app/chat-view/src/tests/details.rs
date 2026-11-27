@@ -22,7 +22,7 @@ fn a_details_block_shows_its_summary_until_the_reader_opens_it() {
         let (mut cx, view) = shell(touch);
         cx.update(&view, |chat, _, cx| {
             let mut report = row(1, 7, "");
-            report.blocks = chat::parse_message(REPORT);
+            report.blocks = conversations::parse_message(REPORT);
             chat.room.as_mut().unwrap().messages = super::ready(vec![report]);
             cx.notify();
         });
@@ -46,7 +46,7 @@ fn a_details_block_shows_its_summary_until_the_reader_opens_it() {
 fn a_text_file_draws_as_a_snippet_until_show_all() {
     for touch in [false, true] {
         let (mut cx, view) = shell(touch);
-        let file = chat::message::Attachment {
+        let file = conversations::message::Attachment {
             path: "/chat/general/shared/run.log".into(),
             snapshot: [5; 32],
             name: "run.log".into(),
@@ -64,7 +64,7 @@ fn a_text_file_draws_as_a_snippet_until_show_all() {
             chat.shown_files
                 .insert((file.path.clone(), file.snapshot), shown);
             let mut posted = row(1, 7, "");
-            posted.blocks = vec![chat::Block::Attachment(file.clone())];
+            posted.blocks = vec![conversations::Block::Attachment(file.clone())];
             chat.room.as_mut().unwrap().messages = super::ready(vec![posted]);
             cx.notify();
         });

@@ -3,6 +3,11 @@
 //! someone the room has not seated.
 use super::*;
 
+fn talk_sent(cx: &TestAppContext) -> Vec<conversations::Op> {
+    cx.host()
+        .requests::<Submit<::conversations::Conversations>>()
+}
+
 fn submitted(cx: &TestAppContext) -> Vec<Op> {
     cx.host().requests::<Submit<::chat::Chat>>()
 }
@@ -14,12 +19,15 @@ fn a_room_the_reader_has_not_joined_offers_join_and_join_takes_a_seat() {
         cx.find("chat-room-join").is_none(),
         "seated: nothing to join"
     );
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Seated { .. } => Reply::Seated(Vec::new()),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Seated { .. }) => Answer::Chat(Reply::Seated(Vec::new())),
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.update(&view, |chat, _, cx| chat.load_seated(true, cx));
     cx.run_until_parked();
     assert!(cx.find("chat-room-reading").is_some(), "{:?}", cx.texts());
@@ -49,14 +57,17 @@ fn details_offer_leave_where_the_reader_sits() {
 #[test]
 fn browse_lists_open_rooms_with_their_counts_and_joined_leaves() {
     let (mut cx, view) = opened();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::MemberCounts { channel_ids } => {
-                Reply::MemberCounts(channel_ids.iter().map(|_| 4).collect())
-            }
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::MemberCounts { channel_ids }) => {
+                    Answer::Chat(Reply::MemberCounts(channel_ids.iter().map(|_| 4).collect()))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.update(&view, |chat, _, cx| {
         cx.notify();
         chat.begin_browse(cx)
@@ -97,8 +108,9 @@ fn a_mention_of_a_non_member_asks_and_invite_seats_them_then_sends() {
     cx.update(&view, |chat, _, cx| chat.post_draft(target, send, cx));
     cx.run_until_parked();
     assert!(cx.find("chat-invite-ask").is_some(), "{:?}", cx.texts());
-    let posted =
-        |cx: &TestAppContext| (submitted(cx).iter()).any(|op| matches!(op, Op::PostMessage { .. }));
+    let posted = |cx: &TestAppContext| {
+        (talk_sent(cx).iter()).any(|op| matches!(op, conversations::Op::Post { .. }))
+    };
     assert!(!posted(&cx), "held until answered");
     cx.simulate_click("chat-invite-and-send");
     cx.run_until_parked();

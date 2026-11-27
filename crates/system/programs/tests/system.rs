@@ -487,8 +487,6 @@ fn refusal_of(receipt: &Receipt) -> &str {
 mod activity_tests;
 #[path = "system/attribution.rs"]
 mod attribution_tests;
-#[path = "system/chat.rs"]
-mod chat_tests;
 #[path = "system/crosspond.rs"]
 mod crosspond_tests;
 #[path = "system/discussion.rs"]
@@ -501,6 +499,8 @@ mod founding_tests;
 mod harness_tests;
 #[path = "system/identity.rs"]
 mod identity_tests;
+#[path = "system/messages.rs"]
+mod messages_tests;
 #[path = "system/ownership.rs"]
 mod ownership_tests;
 #[path = "system/programs.rs"]

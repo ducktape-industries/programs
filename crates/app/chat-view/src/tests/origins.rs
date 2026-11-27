@@ -23,18 +23,23 @@ fn each_agent_post_names_the_conversation_that_wrote_it_on_both_shells() {
     for phone in [false, true] {
         let mut cx = TestAppContext::new();
         configure(&mut cx);
-        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-            Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![
-                    row(1, 7, "human"),
-                    row(2, 8, "from the inbox"),
-                    row(3, 8, "from the job room"),
-                    row(4, 8, "from a thread"),
-                    row(5, 8, "from a script"),
-                ])),
-                other => chat_reply(other),
-            })
-        }));
+        answer_both(
+            &cx.host(),
+            rooms_alone(|query| {
+                Ok(match query {
+                    Asked::Talk(conversations::Query::Roots { .. }) => {
+                        Answer::Talk(conversations::Reply::Roots(page(vec![
+                            row(1, 7, "human"),
+                            row(2, 8, "from the inbox"),
+                            row(3, 8, "from the job room"),
+                            row(4, 8, "from a thread"),
+                            row(5, 8, "from a script"),
+                        ])))
+                    }
+                    other => chat_reply(other),
+                })
+            }),
+        );
         let asked = Rc::new(RefCell::new(Vec::new()));
         let seen = asked.clone();
         cx.host().handle::<Ask<harness::Harness>>(move |query| {

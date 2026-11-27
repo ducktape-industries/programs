@@ -49,9 +49,11 @@ fn the_room_shows_its_rows_intro_and_actions() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
-            .any(|op| matches!(op, Op::AddReaction { emoji, .. } if emoji == "🔥"))
+            .any(
+                |op| matches!(op, conversations::Op::React { emoji, on: true, .. } if emoji == "🔥")
+            )
     );
     view.read(|chat| assert!(chat.menu.is_none()));
     cx.simulate_click("chat-message-m1-more");
@@ -188,22 +190,34 @@ fn a_full_room_renders_inside_the_frame_budget() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let rows: Vec<MsgRow> = (1..=ROOM_ROWS as u64).map(marked_row).collect();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => {
-                    Reply::Channels(page(vec![channel("general", "General", ROOM_ROWS as u64)]))
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", ROOM_ROWS as u64)]))
                 }
-                Query::Roots { .. } => Reply::Roots(page(rows.clone())),
-                Query::Members { .. } => Reply::Members(page(Vec::new())),
-                Query::Reactors { seqs, .. } => reactors(seqs),
-                Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
-                Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
-                Query::Listening { .. } => Reply::Listening(page(Vec::new())),
-                Query::Peer { .. } => Reply::Peer(None),
-                query => panic!("unexpected chat query: {query:?}"),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(rows.clone())))
+                }
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                Asked::Talk(conversations::Query::Reactors { seqs, .. }) => reactors(seqs),
+                Asked::Chat(Query::Seated { channel_ids, .. }) => {
+                    Answer::Chat(Reply::Seated(channel_ids))
+                }
+                Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+                }
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                query => ambient(query),
             })
-        }));
+        }),
+    );
     cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -354,16 +368,16 @@ fn a_link_to_a_forge_room_lands_in_it() {
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "forge:web:3"));
     cx.update(&view, |chat, _, cx| {
-        let line = chat::MsgRow {
-            channel_id: "forge:web:3".into(),
+        let line = conversations::MsgRow {
+            root_key: ::chat::room(&"forge:web:3").key(),
             seq: 1,
             message_id: "forge-line".into(),
             height: 2,
-            blocks: vec![chat::Block::Code {
+            blocks: vec![conversations::Block::Code {
                 lang: Some("forge".into()),
                 text: "review 7".into(),
             }],
-            ..chat::MsgRow::by(Principal::Account(9))
+            ..conversations::MsgRow::by(Principal::Account(9))
         };
         let room = chat.room.as_mut().unwrap();
         room.messages = super::ready(vec![line]);
@@ -401,17 +415,16 @@ fn a_forge_line_in_a_job_room_names_its_change_and_opens_it_in_forge() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
-        let line = chat::MsgRow {
-            channel_id: room.id.clone(),
+        let line = conversations::MsgRow {
+            root_key: ::chat::room(&room.id).key(),
             seq: 1,
             message_id: "forge-line".into(),
             height: 2,
-            blocks: vec![chat::Block::Code {
+            blocks: vec![conversations::Block::Code {
                 lang: Some("forge".into()),
                 text: "opened programs 213".into(),
-            }],
-            // forge's own account (9)
-            ..chat::MsgRow::by(Principal::Account(9))
+            }], // forge's own account (9)
+            ..conversations::MsgRow::by(Principal::Account(9))
         };
         room.messages = super::ready(vec![line]);
         cx.notify();
@@ -432,16 +445,16 @@ fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
-        let line = chat::MsgRow {
-            channel_id: room.id.clone(),
+        let line = conversations::MsgRow {
+            root_key: ::chat::room(&room.id).key(),
             seq: 1,
             message_id: "snippet".into(),
             height: 2,
-            blocks: vec![chat::Block::Code {
+            blocks: vec![conversations::Block::Code {
                 lang: Some("rust".into()),
                 text: "fn main() {}\nlet x = 1;".into(),
             }],
-            ..chat::MsgRow::by(Principal::Account(7))
+            ..conversations::MsgRow::by(Principal::Account(7))
         };
         room.messages = super::ready(vec![line]);
         cx.notify();
@@ -528,31 +541,37 @@ fn a_room_lists_every_member_past_the_first_page() {
         height: 1,
         time: 1,
     };
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => {
-                    Reply::Channels(page(vec![channel("general", "General", 0)]))
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 0)]))
                 }
-                Query::Roots { .. } => Reply::Roots(page(Vec::new())),
-                Query::Members { page: asked, .. } => {
-                    Reply::Members(match asked.after.as_deref() {
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
+                }
+                Asked::Chat(Query::Members { page: asked, .. }) => {
+                    Answer::Chat(Reply::Members(match asked.after.as_deref() {
                         None => ::chat::PageResponse {
                             next: Some(vec![1]),
                             ..page((1..=256).map(member).collect())
                         },
                         Some([1]) => page((257..=300).map(member).collect()),
                         Some(after) => panic!("a cursor no page named: {after:?}"),
-                    })
+                    }))
                 }
-                query @ (Query::Listening { .. }
-                | Query::Notices { .. }
-                | Query::PostedIn { .. }) => chat_reply(query),
-                Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
-                Query::Peer { .. } => Reply::Peer(None),
-                query => panic!("unexpected chat query: {query:?}"),
+                query @ (Asked::Talk(conversations::Query::Listening { .. })
+                | Asked::Talk(conversations::Query::Notices { .. })
+                | Asked::Talk(conversations::Query::PostedIn { .. })) => chat_reply(query),
+                Asked::Chat(Query::Seated { channel_ids, .. }) => {
+                    Answer::Chat(Reply::Seated(channel_ids))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                query => ambient(query),
             })
-        }));
+        }),
+    );
     cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -570,27 +589,43 @@ fn a_room_lists_every_member_past_the_first_page() {
 #[test]
 fn a_landed_room_rereads_its_window() {
     let (mut cx, view) = opened();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::MessagesAround {
-                channel_id,
-                seq,
-                page,
-                ..
-            } => {
-                assert_eq!((channel_id.as_str(), seq), ("general", 1), "its middle");
-                assert_eq!(page.limit, Some(2), "as wide as the window it holds");
-                Reply::Messages(vec![row(1, 7, "hello"), row(2, 8, "edited since")])
-            }
-            Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 3)])),
-            Query::Members { .. } => Reply::Members(page(Vec::new())),
-            Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
-            Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
-            Query::Listening { .. } => Reply::Listening(page(Vec::new())),
-            Query::Peer { .. } => Reply::Peer(None),
-            query => panic!("unexpected chat query: {query:?}"),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    seq,
+                    page,
+                    ..
+                }) => {
+                    assert_eq!((channel_id.as_str(), seq), ("general", 1), "its middle");
+                    assert_eq!(page.limit, Some(2), "as wide as the window it holds");
+                    Answer::Talk(conversations::Reply::Messages(vec![
+                        row(1, 7, "hello"),
+                        row(2, 8, "edited since"),
+                    ]))
+                }
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 3)]))
+                }
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                Asked::Chat(Query::Seated { channel_ids, .. }) => {
+                    Answer::Chat(Reply::Seated(channel_ids))
+                }
+                Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+                }
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                query => ambient(query),
+            })
+        }),
+    );
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().unwrap().landed = true;
         cx.notify();
@@ -800,6 +835,7 @@ fn a_jump_to_a_hit_in_the_open_room_shows_the_room_loading() {
     cx.simulate_submit("chat-sidebar-search");
     cx.run_until_parked();
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.simulate_click("chat-search-hit-general-1");
     view.read(|chat| {
         let room = chat.room.as_ref().expect("the room stays open");
@@ -825,6 +861,7 @@ fn a_reconnect_shows_the_rooms_loading() {
     });
     cx.run_until_parked();
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     props.send(session);
     cx.run_until_parked();
     view.read(|chat| assert!(chat.channels.is_loading(), "{:?}", chat.channels));
@@ -885,7 +922,7 @@ fn a_loaded_timeline_compacts_only_a_contiguous_read_prefix() {
     let mut reply = row(2, 8, "reply");
     reply.thread = Some(1);
     let last = row(3, 8, "next root");
-    let mut position = chat::ReadPosition::at(0);
+    let mut position = conversations::ReadPosition::at(0);
     position.advance(None, 3);
     position.advance_through([&first, &last].into_iter());
     assert_eq!(position.since, 1);
@@ -902,6 +939,7 @@ fn a_loaded_timeline_compacts_only_a_contiguous_read_prefix() {
 fn pending_counts_do_not_clear_an_unopened_threads_unread() {
     let (mut cx, view) = opened();
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.update(&view, |chat, _, cx| {
         let mut root = row(1, 7, "a topic");
         root.reply_count = 1;
@@ -910,7 +948,7 @@ fn pending_counts_do_not_clear_an_unopened_threads_unread() {
         chat.reads
             .places
             .positions
-            .insert("general".into(), chat::ReadPosition::at(1));
+            .insert("general".into(), conversations::ReadPosition::at(1));
         chat.room = Some(Room {
             id: "general".into(),
             messages: super::ready(vec![root, row(4, 8, "new topic")]),
@@ -965,20 +1003,27 @@ fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum(
 #[test]
 fn the_readers_post_in_a_linked_room_says_whether_it_reached_the_other_network() {
     let (mut cx, view) = opened();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Peer { channel_id } => Reply::Peer(Some(::chat::Peer {
-                link: 1,
-                channel_id,
-            })),
-            Query::Deliveries { message_ids, .. } => Reply::Deliveries(
-                (message_ids.into_iter())
-                    .map(|id| (id, ::chat::PeerDelivery::Delivered))
-                    .collect(),
-            ),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Peer { channel_id }) => {
+                    Answer::Chat(Reply::Peer(Some(::chat::Peer {
+                        link: 1,
+                        channel_id,
+                    })))
+                }
+                Asked::Chat(Query::Deliveries { message_ids, .. }) => {
+                    Answer::Chat(Reply::Deliveries(
+                        (message_ids.into_iter())
+                            .map(|id| (id, ::chat::PeerDelivery::Delivered))
+                            .collect(),
+                    ))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.update(&view, |chat, _, cx| chat.refresh(cx));
     cx.run_until_parked();
     assert!(cx.has_text("delivered"), "{:?}", cx.texts());

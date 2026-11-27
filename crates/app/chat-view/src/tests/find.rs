@@ -24,10 +24,10 @@ fn on(cx: &TestAppContext, seq: u64) -> bool {
 
 fn searched(cx: &TestAppContext) -> Vec<::chat::PageRequest> {
     cx.host()
-        .requests::<Ask<::chat::Chat>>()
+        .requests::<Ask<::conversations::Conversations>>()
         .into_iter()
         .filter_map(|query| match query {
-            Query::TextSearch { page, .. } => Some(page),
+            conversations::Query::TextSearch { page, .. } => Some(page),
             _ => None,
         })
         .collect()
@@ -35,10 +35,10 @@ fn searched(cx: &TestAppContext) -> Vec<::chat::PageRequest> {
 
 fn around(cx: &TestAppContext) -> Vec<u64> {
     cx.host()
-        .requests::<Ask<::chat::Chat>>()
+        .requests::<Ask<::conversations::Conversations>>()
         .into_iter()
         .filter_map(|query| match query {
-            Query::MessagesAround { seq, .. } => Some(seq),
+            conversations::Query::MessagesAround { seq, .. } => Some(seq),
             _ => None,
         })
         .collect()
@@ -82,43 +82,68 @@ fn ctrl_f_in_the_composer_opens_it_too() {
 }
 
 fn far_room(cx: &TestAppContext) {
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => {
-                Reply::Channels(page(vec![channel("general", "General", 51), review_room()]))
-            }
-            Query::Roots { channel_id, .. } if channel_id == "general" => {
-                Reply::Roots(page(vec![row(50, 8, "bye"), row(51, 7, "hello now")]))
-            }
-            Query::TextSearch {
-                text,
-                channel_id,
-                page: asked,
-                ..
-            } => {
-                assert_eq!(text, "hello");
-                assert_eq!(channel_id.as_deref(), Some("general"), "this room alone");
-                assert!(asked.limit.is_some(), "a bounded page");
-                match asked.after.as_deref() {
-                    None => Reply::TextHits(::chat::PageResponse {
-                        next: Some(b"older".to_vec()),
-                        ..page(vec![row(51, 7, "hello now"), row(20, 7, "hello then")])
-                    }),
-                    Some(cursor) => {
-                        assert_eq!(cursor, b"older", "the cursor the first page answered");
-                        Reply::TextHits(page(vec![row(5, 7, "hello at first")]))
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 51), review_room()]))
+                }
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
+                    ..
+                }) if channel_id == "general" => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![
+                        row(50, 8, "bye"),
+                        row(51, 7, "hello now"),
+                    ])))
+                }
+                Asked::Talk(conversations::Query::TextSearch {
+                    text,
+                    resource: channel_id,
+                    page: asked,
+                    ..
+                }) => {
+                    assert_eq!(text, "hello");
+                    assert_eq!(
+                        channel_id.as_ref().map(|room| room.id.as_str()),
+                        Some("general"),
+                        "this room alone"
+                    );
+                    assert!(asked.limit.is_some(), "a bounded page");
+                    match asked.after.as_deref() {
+                        None => {
+                            Answer::Talk(conversations::Reply::TextHits(::chat::PageResponse {
+                                next: Some(b"older".to_vec()),
+                                ..page(vec![row(51, 7, "hello now"), row(20, 7, "hello then")])
+                            }))
+                        }
+                        Some(cursor) => {
+                            assert_eq!(cursor, b"older", "the cursor the first page answered");
+                            Answer::Talk(conversations::Reply::TextHits(page(vec![row(
+                                5,
+                                7,
+                                "hello at first",
+                            )])))
+                        }
                     }
                 }
-            }
-            Query::MessagesAround {
-                channel_id, seq, ..
-            } => Reply::Messages(vec![MsgRow {
-                channel_id,
-                ..row(seq, 7, &format!("hello {seq}"))
-            }]),
-            query => chat_reply(query),
-        })
-    }));
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    seq,
+                    ..
+                }) => Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
+                    root_key: ::chat::room(&channel_id).key(),
+                    ..row(seq, 7, &format!("hello {seq}"))
+                }])),
+                query => chat_reply(query),
+            })
+        }),
+    );
 }
 
 #[test]

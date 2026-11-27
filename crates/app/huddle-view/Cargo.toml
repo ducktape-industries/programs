@@ -24,6 +24,7 @@ serde.workspace = true
 huddle = { path = "../huddle" }
 # a huddle's place: its start post, and the direct room a call to one person is held in
 chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 # the speech program a huddle lends its room to, by its id, and the words its voices carry
 speech = { path = "../../halo-extension-speech/chain" }
 # `Reads`: which tables a query reads, asked of each block's change

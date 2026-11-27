@@ -355,12 +355,14 @@ fn direct_and_nested_posts_use_normal_unique_call_identities() {
     let result = results(chain, thread);
     assert_eq!(result["results"][0]["failed"], false);
     assert_eq!(result["results"][1]["failed"], false);
-    let asked = chat::Query::Roots {
-        channel_id: "general".into(),
+    let asked = ::conversations::Query::Roots {
+        at: ::conversations::Address::of(chat::room(&"general")),
         viewer: Vec::new(),
         page: PageRequest::every(),
     };
-    let chat::Reply::Roots(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Roots(page) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!()
     };
     assert_eq!(

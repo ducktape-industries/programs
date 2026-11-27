@@ -50,6 +50,17 @@ pub(crate) fn open_thread() -> Op {
     }
 }
 
+pub(crate) fn open_work() -> Op {
+    Op::OpenWork {
+        thread: 144,
+        place: Place::Channel {
+            channel: "j-111".into(),
+        },
+        handoff: "Build what j-111's brief asks; the brief is at /shared/jobs/J-111/brief.md."
+            .into(),
+    }
+}
+
 pub(crate) fn book() -> Op {
     Op::Book {
         height: 170000,

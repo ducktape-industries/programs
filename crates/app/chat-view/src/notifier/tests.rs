@@ -1,13 +1,15 @@
 //! Chat's notifier against a fake host and a fake device store that outlives
 //! its runs, as the app keeps it between launches.
 use super::*;
+use crate::tests::{Answer, Asked, answer_both};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use chat::{Block, ChannelRow, Mark, PageResponse, PostPolicy, Query, Reply, Span};
+use chat::{ChannelRow, PageResponse, PostPolicy, Query, Reply};
+use conversations::{Block, Mark, Span};
 use view::methods::{
-    self, Change, Changes, HostBadge, HostScreen, HostSession, NotifyPostAbout, NotifySeen,
-    Query as Ask, Session, StoreChanges, StoreGet, StoreSet,
+    self, Change, Changes, HostScreen, HostSession, NotifyPostAbout, NotifySeen, Query as Ask,
+    Session, StoreChanges, StoreGet, StoreSet,
 };
 use view::testing::{FakeHost, TestNotifier};
 
@@ -36,7 +38,7 @@ fn room(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
 
 fn row(channel: &str, seq: u64, author: u64, blocks: Vec<Block>) -> MsgRow {
     MsgRow {
-        channel_id: channel.into(),
+        root_key: ::chat::room(channel).key(),
         seq,
         message_id: format!("m{seq}"),
         blocks,
@@ -90,7 +92,6 @@ struct World {
     unreadable: Rc<RefCell<Vec<String>>>,
     choices: Rc<RefCell<BTreeMap<String, Choice>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
-    asks: Rc<RefCell<Vec<chat::AskPlace>>>,
     seats: Rc<RefCell<Vec<String>>>,
 }
 
@@ -142,90 +143,108 @@ impl World {
             query => panic!("unexpected identity query: {query:?}"),
         });
         let world = self.clone();
-        host.handle::<Ask<chat::Chat>>(move |query| {
+        answer_both(&host, move |query| {
             Ok(match query {
-                Query::Asks { .. } => Reply::Asks(page(world.asks.borrow().clone())),
-                Query::Channels { .. } => Reply::Channels(page(world.rooms.borrow().clone())),
-                Query::Channel { channel_id } => {
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(world.rooms.borrow().clone()))
+                }
+                Asked::Chat(Query::Channel { channel_id }) => {
                     let rooms = world.rooms.borrow();
                     let room = rooms.iter().find(|room| room.channel.id == channel_id);
-                    Reply::Channel(room.cloned())
+                    Answer::Room(room.cloned())
                 }
-                Query::MessagesAround { .. } if world.refuse_messages.get() => {
+                Asked::Talk(conversations::Query::MessagesAround { .. })
+                    if world.refuse_messages.get() =>
+                {
                     return Err(view::host::Error::new("refused", "the node is busy"));
                 }
-                Query::MessagesAround {
-                    channel_id,
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
                     seq,
                     page: asked,
                     ..
-                } => {
+                }) => {
                     let half = asked.limit.unwrap_or(0) / 2;
-                    Reply::Messages(
+                    Answer::Talk(conversations::Reply::Messages(
                         world
                             .rows
                             .borrow()
                             .iter()
-                            .filter(|row| row.channel_id == channel_id)
+                            .filter(|row| crate::message::room_id(&row) == channel_id)
                             .filter(|row| row.seq + half >= seq && row.seq <= seq + half)
                             .cloned()
                             .collect(),
-                    )
+                    ))
                 }
-                Query::Followed {
-                    channel_id, roots, ..
-                } => {
+                Asked::Talk(conversations::Query::Followed {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    roots,
+                    ..
+                }) => {
                     if world.refuse_followed.get() {
                         return Err(view::host::Error::new("refused", "the node is busy"));
                     }
                     world.asked_roots.borrow_mut().push(roots.clone());
                     let followed = world.followed.borrow();
                     let mut followed = followed.get(&channel_id).cloned().unwrap_or_default();
+                    followed.direct |= ::chat::dm_peers(&channel_id).is_some();
                     followed.threads.retain(|(root, _)| roots.contains(root));
-                    Reply::Followed(followed)
+                    Answer::Talk(conversations::Reply::Followed(followed))
                 }
-                Query::Listening { .. } => Reply::Listening(page(
-                    (world.choices.borrow().iter())
-                        .filter(|(_, choice)| **choice == Choice::All)
-                        .map(|(room, _)| room.clone())
-                        .collect(),
-                )),
-                Query::Notices { .. } => Reply::Notices(page(
-                    (world.choices.borrow().iter())
-                        .filter_map(|(room, choice)| match choice {
-                            Choice::Off => Some((room.clone(), Notices::Off)),
-                            Choice::All | Choice::Mentions => None,
-                        })
-                        .collect(),
-                )),
-                Query::ReadCounts { .. } | Query::Unread { .. } if world.refuse_unread.get() => {
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(
+                        (world.choices.borrow().iter())
+                            .filter(|(_, choice)| **choice == Choice::All)
+                            .map(|(room, _)| ::chat::room(room))
+                            .collect(),
+                    )))
+                }
+                Asked::Talk(conversations::Query::Notices { .. }) => {
+                    Answer::Talk(conversations::Reply::Notices(page(
+                        (world.choices.borrow().iter())
+                            .filter_map(|(room, choice)| match choice {
+                                Choice::Off => Some((::chat::room(room), Notices::Off)),
+                                Choice::All | Choice::Mentions => None,
+                            })
+                            .collect(),
+                    )))
+                }
+                Asked::Talk(conversations::Query::ReadCounts { .. })
+                | Asked::Talk(conversations::Query::Unread { .. })
+                    if world.refuse_unread.get() =>
+                {
                     return Err(view::host::Error::new("refused", "the node is busy"));
                 }
-                Query::ReadCounts { account, rooms } => Reply::ReadCounts(
+                Asked::Talk(conversations::Query::ReadCounts {
+                    account,
+                    places: rooms,
+                }) => Answer::Talk(conversations::Reply::ReadCounts(
                     rooms
                         .into_iter()
-                        .filter(|(channel_id, _)| !world.unreadable.borrow().contains(channel_id))
-                        .map(|(channel_id, position)| {
+                        .filter(|(resource, _)| !world.unreadable.borrow().contains(&resource.id))
+                        .map(|(resource, position)| {
+                            let channel_id = resource.id;
                             let held = world.rooms.borrow();
                             let head = held
                                 .iter()
                                 .find(|info| info.channel.id == channel_id)
                                 .map_or(position.since, |info| info.head_seq);
-                            let followed = world.followed.borrow();
-                            let followed = followed.get(&channel_id).cloned().unwrap_or_default();
+                            let mut followed = (world.followed.borrow().get(&channel_id).cloned())
+                                .unwrap_or_default();
+                            followed.direct |= ::chat::dm_peers(&channel_id).is_some();
                             let choices = world.choices.borrow();
                             let choice = choices.get(&channel_id).copied().unwrap_or_default();
                             let rows = world.rows.borrow();
                             let unread: Vec<_> = rows
                                 .iter()
                                 .filter(|row| {
-                                    row.channel_id == channel_id
+                                    crate::message::room_id(&row) == channel_id
                                         && !position.has_read(row)
                                         && row.author != Principal::Account(account)
                                 })
                                 .collect();
-                            chat::ReadCount {
-                                channel_id,
+                            conversations::ReadCount {
+                                root_key: ::chat::room(&channel_id).key(),
                                 to: head,
                                 unread: unread.len() as u64,
                                 meant: unread
@@ -238,42 +257,47 @@ impl World {
                             }
                         })
                         .collect(),
-                ),
-                Query::Unread { account, rooms } => Reply::Unread(
+                )),
+                Asked::Talk(conversations::Query::Unread {
+                    account,
+                    places: rooms,
+                }) => Answer::Talk(conversations::Reply::Unread(
                     rooms
                         .into_iter()
-                        .map(|(channel_id, since)| {
+                        .map(|(resource, since)| {
+                            let channel_id = resource.id;
                             let held = world.rooms.borrow();
                             let head = (held.iter())
                                 .find(|info| info.channel.id == channel_id)
                                 .map_or(0, |info| info.head_seq)
                                 .max(since);
-                            let followed = world.followed.borrow();
-                            let followed = followed.get(&channel_id).cloned().unwrap_or_default();
+                            let mut followed = (world.followed.borrow().get(&channel_id).cloned())
+                                .unwrap_or_default();
+                            followed.direct |= ::chat::dm_peers(&channel_id).is_some();
                             let choices = world.choices.borrow();
                             let choice = choices.get(&channel_id).copied().unwrap_or_default();
                             let meant = (world.rows.borrow().iter())
-                                .filter(|row| row.channel_id == channel_id)
+                                .filter(|row| crate::message::room_id(&row) == channel_id)
                                 .filter(|row| row.seq > since && row.seq <= head)
                                 .filter(|row| {
                                     notification_reason(row, account, &followed, choice, true)
                                         .is_some()
                                 })
                                 .count();
-                            chat::UnreadCount {
-                                channel_id,
+                            conversations::UnreadCount {
+                                root_key: ::chat::room(&channel_id).key(),
                                 to: head,
                                 meant: meant as u64,
                             }
                         })
                         .collect(),
-                ),
-                Query::Seated { channel_ids, .. } => Reply::Seated(
+                )),
+                Asked::Chat(Query::Seated { channel_ids, .. }) => Answer::Chat(Reply::Seated(
                     (channel_ids.into_iter())
                         .filter(|room| world.seats.borrow().contains(room))
                         .collect(),
-                ),
-                Query::Peer { .. } => Reply::Peer(None),
+                )),
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         });
@@ -296,15 +320,15 @@ impl World {
     fn post(&self, notifier: &mut TestNotifier<ChatNotices>, rows: Vec<MsgRow>) {
         for row in rows {
             for info in self.rooms.borrow_mut().iter_mut() {
-                if info.channel.id == row.channel_id {
+                if info.channel.id == crate::message::room_id(&row) {
                     info.head_seq = info.head_seq.max(row.seq);
                 }
             }
-            let key = chat::tables::HEADS.key(&row.channel_id);
+            let key = conversations::tables::HEADS.key(&row.root_key);
             self.rows.borrow_mut().push(row);
             notifier
                 .host()
-                .stream::<Changes<chat::Chat>>()
+                .stream::<Changes<::conversations::Conversations>>()
                 .send(Some(Change {
                     height: 2,
                     keys: vec![key],
@@ -332,10 +356,10 @@ impl World {
 
     fn choose(&self, notifier: &mut TestNotifier<ChatNotices>, room: &str, choice: Choice) {
         self.choices.borrow_mut().insert(room.into(), choice);
-        let key = chat::tables::NOTICES.key(&(7_u64, room.to_owned()));
+        let key = conversations::tables::NOTICES.key(&(7_u64, room.to_owned()));
         notifier
             .host()
-            .stream::<Changes<chat::Chat>>()
+            .stream::<Changes<::conversations::Conversations>>()
             .send(Some(Change {
                 height: 3,
                 keys: vec![key],
@@ -358,10 +382,6 @@ fn items(notifier: &TestNotifier<ChatNotices>) -> Vec<(String, String)> {
     (notifier.host().requests::<NotifyPostAbout>().into_iter())
         .map(|about| (about.item, about.title))
         .collect()
-}
-
-fn badge(notifier: &TestNotifier<ChatNotices>) -> Option<i64> {
-    notifier.host().requests::<HostBadge>().last().copied()
 }
 
 #[test]
@@ -394,7 +414,11 @@ fn what_is_meant_for_me_and_why() {
     assert_eq!(why(&plain(9), &nowhere), None);
 
     let direct = row("dm-3-5", 7, 5, said("hi", vec![]));
-    assert_eq!(why(&direct, &nowhere), Some(Why::Direct));
+    let between = Followed {
+        direct: true,
+        ..Followed::default()
+    };
+    assert_eq!(why(&direct, &between), Some(Why::Direct));
     let direct = notice(&direct, Why::Direct, 3, "", chain, &names);
     assert_eq!(
         (direct.title.as_str(), direct.body.as_str()),
@@ -406,6 +430,7 @@ fn what_is_meant_for_me_and_why() {
     );
 
     let there = Followed {
+        direct: false,
         room: Some(8),
         threads: vec![(10, 11)],
     };
@@ -431,6 +456,7 @@ fn what_is_meant_for_me_and_why() {
 fn a_choice_goes_over_where_i_am() {
     let me = Mark::Mention(Principal::Account(3));
     let there = Followed {
+        direct: false,
         room: Some(0),
         threads: vec![(10, 10)],
     };
@@ -453,7 +479,11 @@ fn a_choice_goes_over_where_i_am() {
     assert_eq!(why(&plain, &there, mentions), None);
     assert_eq!(why(&mine, &there, mentions), Some(Why::Thread));
     assert_eq!(why(&mention, &there, mentions), Some(Why::Mention));
-    assert_eq!(why(&direct, &there, mentions), Some(Why::Direct));
+    let between = Followed {
+        direct: true,
+        ..there.clone()
+    };
+    assert_eq!(why(&direct, &between, mentions), Some(Why::Direct));
 
     let off = Choice::Off;
     for row in [&plain, &mine, &mention, &direct] {
@@ -486,7 +516,7 @@ fn a_mention_with_no_pane_open_is_one_notice_and_the_badge_until_read() {
         "read-places/0102".into(),
         methods::encode(&BTreeMap::from([(
             "general".to_owned(),
-            chat::ReadPosition::at(2),
+            conversations::ReadPosition::at(2),
         )])),
     );
     notifier
@@ -601,6 +631,7 @@ fn a_room_i_am_in_tells_me_of_its_timeline() {
     world.followed.borrow_mut().insert(
         "general".into(),
         Followed {
+            direct: false,
             room: Some(0),
             threads: Vec::new(),
         },
@@ -640,6 +671,7 @@ fn a_thread_i_am_in_tells_me_of_every_reply() {
     world.followed.borrow_mut().insert(
         "general".into(),
         Followed {
+            direct: false,
             room: None,
             threads: vec![(1, 2), (3, 3)],
         },
@@ -724,6 +756,7 @@ fn a_read_whose_where_i_am_fails_leaves_a_followed_reply_to_the_next_head() {
     world.followed.borrow_mut().insert(
         "general".into(),
         Followed {
+            direct: false,
             room: None,
             threads: vec![(1, 1)],
         },
@@ -804,7 +837,14 @@ fn a_message_reads_its_room_alone_and_not_the_channel_list() {
     };
     assert_eq!(asked(&notifier), (1, Vec::new()));
     world.post(&mut notifier, vec![mention("general", 2)]);
-    assert_eq!(asked(&notifier), (1, vec!["general".to_owned()]));
+    assert_eq!(asked(&notifier), (1, Vec::new()));
+    let heads = notifier
+        .host()
+        .requests::<Ask<::conversations::Conversations>>();
+    let general = conversations::Query::Heads {
+        resources: vec![::chat::room("general")],
+    };
+    assert!(heads.contains(&general), "{heads:?}");
     assert_eq!(posts(&notifier).len(), 1, "the new mention is announced");
     notifier.host().stream::<Changes<chat::Chat>>().send(None);
     notifier.run_until_parked();
@@ -830,14 +870,16 @@ fn a_relaunch_counts_every_room_in_one_read_and_reads_no_message() {
     );
     let mut notifier = world.notifier();
     world.start(&mut notifier);
-    let asked = notifier.host().requests::<Ask<chat::Chat>>();
+    let asked = notifier
+        .host()
+        .requests::<Ask<::conversations::Conversations>>();
     let read = asked
         .iter()
-        .filter(|query| matches!(query, Query::MessagesAround { .. }))
+        .filter(|query| matches!(query, conversations::Query::MessagesAround { .. }))
         .count();
     let counts: Vec<usize> = (asked.iter())
         .filter_map(|query| match query {
-            Query::ReadCounts { rooms, .. } => Some(rooms.len()),
+            conversations::Query::ReadCounts { places: rooms, .. } => Some(rooms.len()),
             _ => None,
         })
         .collect();
@@ -860,9 +902,13 @@ fn a_room_the_count_leaves_out_is_asked_once_and_never_told() {
     let mut notifier = world.notifier();
     world.start(&mut notifier);
     let asked_for = |notifier: &TestNotifier<ChatNotices>| {
-        let asked = notifier.host().requests::<Ask<chat::Chat>>();
+        let asked = notifier
+            .host()
+            .requests::<Ask<::conversations::Conversations>>();
         let counted = asked.iter().filter(|query| match query {
-            Query::ReadCounts { rooms, .. } => rooms.iter().any(|(room, _)| room == "dm-1-2"),
+            conversations::Query::ReadCounts { places: rooms, .. } => {
+                rooms.iter().any(|(room, _)| room.id == "dm-1-2")
+            }
             _ => false,
         });
         counted.count()
@@ -882,13 +928,18 @@ fn a_message_meant_for_no_one_here_reads_no_message() {
     let mut notifier = world.notifier();
     world.start(&mut notifier);
     let reads = |notifier: &TestNotifier<ChatNotices>| {
-        let asked = notifier.host().requests::<Ask<chat::Chat>>();
-        let read = asked
-            .iter()
-            .filter(|query| matches!(query, Query::MessagesAround { .. } | Query::Followed { .. }));
+        let asked = notifier
+            .host()
+            .requests::<Ask<::conversations::Conversations>>();
+        let read = asked.iter().filter(|query| {
+            matches!(
+                query,
+                conversations::Query::MessagesAround { .. } | conversations::Query::Followed { .. }
+            )
+        });
         let counted = asked
             .iter()
-            .filter(|query| matches!(query, Query::ReadCounts { .. }));
+            .filter(|query| matches!(query, conversations::Query::ReadCounts { .. }));
         (read.count(), counted.count())
     };
     let (read, counted) = reads(&notifier);
@@ -941,14 +992,19 @@ fn a_reconnect_starts_from_the_present_and_leaves_the_cut_read_unread() {
     let host = notifier.host();
     world.start(&mut notifier);
     host.never::<Ask<chat::Chat>>();
+    host.never::<Ask<::conversations::Conversations>>();
+    host.never::<Ask<::conversations::Conversations>>();
     world.post(&mut notifier, vec![mention("general", 1)]);
     let reading = |host: &FakeHost| {
-        (host.requests::<Ask<chat::Chat>>().iter())
-            .any(|query| matches!(query, Query::MessagesAround { .. }))
+        (host
+            .requests::<Ask<::conversations::Conversations>>()
+            .iter())
+        .any(|query| matches!(query, conversations::Query::MessagesAround { .. }))
     };
     let mut asked = 0;
     while !reading(&host) {
-        let now = host.requests::<Ask<chat::Chat>>().len();
+        let now = host.requests::<Ask<chat::Chat>>().len()
+            + (host.requests::<Ask<::conversations::Conversations>>()).len();
         assert!(
             now > asked,
             "the notifier stopped before reading the mention"
@@ -956,7 +1012,10 @@ fn a_reconnect_starts_from_the_present_and_leaves_the_cut_read_unread() {
         asked = now;
         world.answer(&host);
         host.answer_held::<Ask<chat::Chat>>();
+        host.answer_held::<Ask<::conversations::Conversations>>();
         host.never::<Ask<chat::Chat>>();
+        host.never::<Ask<::conversations::Conversations>>();
+        host.never::<Ask<::conversations::Conversations>>();
         notifier.run_until_parked();
     }
     assert!(posts(&notifier).is_empty(), "the read is still out");
@@ -1059,6 +1118,7 @@ fn a_reply_in_an_unopened_thread_of_the_visible_room_notifies() {
     world.followed.borrow_mut().insert(
         "general".into(),
         Followed {
+            direct: false,
             room: None,
             threads: vec![(1, 1)],
         },
@@ -1091,6 +1151,7 @@ fn a_thread_route_suppresses_only_that_threads_replies() {
     world.followed.borrow_mut().insert(
         "general".into(),
         Followed {
+            direct: false,
             room: None,
             threads: vec![(1, 1), (2, 1)],
         },
@@ -1123,13 +1184,14 @@ fn a_thread_reply_from_before_the_start_stays_counted_and_is_not_announced() {
     world.followed.borrow_mut().insert(
         "general".into(),
         Followed {
+            direct: false,
             room: None,
             threads: vec![(1, 1)],
         },
     );
     world.keep("reads/0102", &BTreeMap::from([("general".into(), 3)]));
     world.keep("notified/0102", &BTreeMap::from([("general".into(), 1)]));
-    let mut position = chat::ReadPosition::at(1);
+    let mut position = conversations::ReadPosition::at(1);
     position.advance(None, 3);
     world.kept.borrow_mut().insert(
         "read-places/0102".into(),
@@ -1139,209 +1201,6 @@ fn a_thread_reply_from_before_the_start_stays_counted_and_is_not_announced() {
     world.start(&mut notifier);
     assert!(posts(&notifier).is_empty(), "{:?}", titles(&notifier));
     assert_eq!(meant(&mut notifier), 1);
-}
-
-fn ask_row(seq: u64) -> MsgRow {
-    let ask = chat::asking::Ask {
-        to: vec![7],
-        question: "Ship it?".into(),
-        options: Vec::new(),
-        default: None,
-    };
-    row("general", seq, 8, chat::asking::blocks(&ask))
-}
-
-#[test]
-fn an_open_ask_is_one_notice_until_it_closes_and_the_badge_counts_it() {
-    let world = World::default();
-    world.rooms.borrow_mut().push(room("general", "general", 0));
-    let mut notifier = world.notifier();
-    world.start(&mut notifier);
-    assert_eq!(badge(&notifier), Some(0));
-    let ask = ask_row(1);
-    world.asks.borrow_mut().push(chat::AskPlace {
-        channel_id: "general".into(),
-        thread: 1,
-        root: Some(ask.clone()),
-        asks: vec![ask.clone()],
-        since: 0,
-        rows: Vec::new(),
-    });
-    world.post(&mut notifier, vec![ask]);
-    let told: Vec<_> = (posts(&notifier).into_iter())
-        .map(|post| (post.title, post.body, post.tag))
-        .collect();
-    assert_eq!(
-        told,
-        [(
-            "reviewer asks you in #general".to_string(),
-            "Ship it?".to_string(),
-            "ask/general/1".to_string()
-        )],
-        "one notice for the ask, not a mention as well"
-    );
-    let told = posts(&notifier);
-    let keys: Vec<&str> = (told[0].answers.iter())
-        .map(|answer| answer.key.as_str())
-        .collect();
-    assert!(told[0].attention, "an ask needs the reader");
-    assert_eq!(keys, ["words/1", "back/1/<@8>"]);
-    assert_eq!(badge(&notifier), Some(1));
-    world.asks.borrow_mut().clear();
-    world.post(
-        &mut notifier,
-        vec![reply("general", 2, 7, 1, said("yes", Vec::new()))],
-    );
-    assert_eq!(notifier.host().requests::<NotifySeen>(), ["ask/general/1"]);
-    assert_eq!(badge(&notifier), Some(0));
-    assert_eq!(posts(&notifier).len(), 1);
-}
-
-#[test]
-fn a_recipients_withdrawn_ask_comes_down() {
-    let world = World::default();
-    world.rooms.borrow_mut().push(room("general", "general", 1));
-    let ask = ask_row(1);
-    world.asks.borrow_mut().push(chat::AskPlace {
-        channel_id: "general".into(),
-        thread: 1,
-        root: Some(ask.clone()),
-        asks: vec![ask.clone()],
-        since: 0,
-        rows: Vec::new(),
-    });
-    world.rows.borrow_mut().push(ask);
-    let mut notifier = world.notifier();
-    world.start(&mut notifier);
-    notifier
-        .host()
-        .stream::<RecipientList>()
-        .send(vec![session()]);
-    notifier.run_until_parked();
-    assert!(notifier.host().requests::<NotifySeen>().is_empty());
-    world.asks.borrow_mut().clear();
-    let someone_else = chat::tables::OPEN_ASKS.key(&(8_u64, "general".to_owned(), 1_u64, 1_u64));
-    notifier
-        .host()
-        .stream::<Changes<chat::Chat>>()
-        .send(Some(Change {
-            height: 5,
-            keys: vec![someone_else],
-        }));
-    notifier.run_until_parked();
-    assert!(
-        notifier.host().requests::<NotifySeen>().is_empty(),
-        "another account's asks read nothing"
-    );
-    let withdrawn = chat::tables::OPEN_ASKS.key(&(7_u64, "general".to_owned(), 1_u64, 1_u64));
-    notifier
-        .host()
-        .stream::<Changes<chat::Chat>>()
-        .send(Some(Change {
-            height: 6,
-            keys: vec![withdrawn],
-        }));
-    notifier.run_until_parked();
-    assert_eq!(notifier.host().requests::<NotifySeen>(), ["ask/general/1"]);
-}
-
-#[test]
-fn an_asks_notice_says_its_question_then_what_follows_it() {
-    let world = World::default();
-    world.rooms.borrow_mut().push(room("general", "general", 0));
-    let mut notifier = world.notifier();
-    world.start(&mut notifier);
-    let ask = chat::asking::Ask {
-        to: vec![7],
-        question: "Ship it?".into(),
-        options: Vec::new(),
-        default: None,
-    };
-    let mut blocks = chat::asking::blocks(&ask);
-    blocks.push(chat::Block::Paragraph(vec![
-        chat::Span {
-            text: "<@8>".into(),
-            marks: vec![chat::Mark::Mention(chat::Principal::Account(8))],
-        },
-        chat::Span::plain(" will merge it."),
-    ]));
-    blocks.push(chat::Block::Paragraph(vec![chat::Span::plain(
-        "The batch goes Friday.",
-    )]));
-    let ask = row("general", 1, 8, blocks);
-    world.asks.borrow_mut().push(chat::AskPlace {
-        channel_id: "general".into(),
-        thread: 1,
-        root: Some(ask.clone()),
-        asks: vec![ask.clone()],
-        since: 0,
-        rows: Vec::new(),
-    });
-    world.post(&mut notifier, vec![ask]);
-    let bodies: Vec<_> = (posts(&notifier).into_iter())
-        .map(|post| post.body)
-        .collect();
-    assert_eq!(
-        bodies,
-        ["Ship it?\n\n@reviewer will merge it.\nThe batch goes Friday."]
-    );
-}
-
-#[test]
-fn an_ask_back_leaves_the_ask_told_and_out_of_the_badge() {
-    let world = World::default();
-    world.rooms.borrow_mut().push(room("general", "general", 0));
-    let mut notifier = world.notifier();
-    world.start(&mut notifier);
-    let ask = ask_row(1);
-    let back = reply("general", 2, 7, 1, said("which build?", Vec::new()));
-    world.asks.borrow_mut().push(chat::AskPlace {
-        channel_id: "general".into(),
-        thread: 1,
-        root: Some(ask.clone()),
-        asks: vec![ask.clone()],
-        since: 0,
-        rows: vec![back.clone()],
-    });
-    world.post(&mut notifier, vec![ask, back]);
-    assert_eq!(posts(&notifier).len(), 1);
-    assert_eq!(badge(&notifier), Some(0), "it waits on its asker");
-    assert!(notifier.host().requests::<NotifySeen>().is_empty());
-}
-
-#[test]
-fn an_ask_in_a_room_cut_to_off_or_on_screen_is_counted_and_not_told() {
-    let world = World::default();
-    world.rooms.borrow_mut().push(room("general", "general", 0));
-    world.rooms.borrow_mut().push(room("ops", "ops", 0));
-    let mut notifier = world.notifier();
-    world.start(&mut notifier);
-    world.choose(&mut notifier, "general", Choice::Off);
-    notifier
-        .host()
-        .stream::<HostScreen>()
-        .send(vec!["ops".into()]);
-    notifier.run_until_parked();
-    let place = |ask: &MsgRow| chat::AskPlace {
-        channel_id: ask.channel_id.clone(),
-        thread: ask.seq,
-        root: Some(ask.clone()),
-        asks: vec![ask.clone()],
-        since: 0,
-        rows: Vec::new(),
-    };
-    let muted = ask_row(1);
-    let shown = MsgRow {
-        channel_id: "ops".into(),
-        ..ask_row(1)
-    };
-    world
-        .asks
-        .borrow_mut()
-        .extend([place(&muted), place(&shown)]);
-    world.post(&mut notifier, vec![muted, shown]);
-    assert!(posts(&notifier).is_empty(), "{:?}", posts(&notifier));
-    assert_eq!(badge(&notifier), Some(2));
 }
 
 #[test]
@@ -1388,7 +1247,7 @@ fn a_message_landing_with_its_rooms_archive_raises_nothing() {
     }
     world.rows.borrow_mut().push(mention("general", 3));
     let keys = vec![
-        chat::tables::HEADS.key(&"general".to_owned()),
+        conversations::tables::HEADS.key(&::chat::room("general").key()),
         chat::tables::CHANNELS.key(&"general".to_owned()),
     ];
     notifier
@@ -1407,11 +1266,12 @@ fn a_message_landing_with_its_rooms_archive_raises_nothing() {
 fn a_room_mention_calls_whoever_is_in_the_room_and_here_only_from_the_app() {
     let names = Names::default();
     let there = Followed {
+        direct: false,
         room: Some(0),
         threads: Vec::new(),
     };
     let nowhere = Followed::default();
-    let called = |mention: chat::RoomMention| {
+    let called = |mention: conversations::RoomMention| {
         let word = format!("@{}", mention.word());
         row(
             "design",
@@ -1425,8 +1285,8 @@ fn a_room_mention_calls_whoever_is_in_the_room_and_here_only_from_the_app() {
     };
     let mentions = Choice::Mentions;
     let off = Choice::Off;
-    let at_channel = Why::RoomMention(chat::RoomMention::Channel);
-    let channel = called(chat::RoomMention::Channel);
+    let at_channel = Why::RoomMention(conversations::RoomMention::Channel);
+    let channel = called(conversations::RoomMention::Channel);
     assert_eq!(why(&channel, &there, mentions, false), Some(at_channel));
     assert_eq!(why(&channel, &nowhere, mentions, false), None);
     assert_eq!(why(&channel, &there, off, true), None);
@@ -1440,23 +1300,24 @@ fn a_room_mention_calls_whoever_is_in_the_room_and_here_only_from_the_app() {
     );
     assert_eq!(post.title, "account 5 mentioned @channel");
 
-    let at_here = Why::RoomMention(chat::RoomMention::Here);
-    let here = called(chat::RoomMention::Here);
+    let at_here = Why::RoomMention(conversations::RoomMention::Here);
+    let here = called(conversations::RoomMention::Here);
     assert_eq!(why(&here, &there, mentions, true), Some(at_here));
     assert_eq!(why(&here, &there, mentions, false), None);
     assert_eq!(why(&here, &there, Choice::All, false), Some(Why::Room));
-    let agents = called(chat::RoomMention::Agents);
+    let agents = called(conversations::RoomMention::Agents);
     assert_eq!(why(&agents, &there, mentions, true), None);
 }
 
 #[test]
 fn here_reaches_the_reader_at_the_screen_only_for_what_arrives_while_it_runs() {
     let there = Followed {
+        direct: false,
         room: Some(0),
         threads: Vec::new(),
     };
     let here = |seq| {
-        let marks = vec![Mark::RoomMention(chat::RoomMention::Here)];
+        let marks = vec![Mark::RoomMention(conversations::RoomMention::Here)];
         row("design", seq, 5, said("@here", marks))
     };
     let rows = [here(11), here(12)];
@@ -1471,7 +1332,7 @@ fn here_reaches_the_reader_at_the_screen_only_for_what_arrives_while_it_runs() {
         in_app_since: Some(BTreeMap::from([("design".to_owned(), 11)])),
         ..Reader::default()
     };
-    let at_here = Why::RoomMention(chat::RoomMention::Here);
+    let at_here = Why::RoomMention(conversations::RoomMention::Here);
     assert_eq!(told(&at_screen), [(12, at_here)]);
     let recipient = Reader::default();
     assert_eq!(told(&recipient), []);

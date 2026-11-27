@@ -1,44 +1,13 @@
 //! Seats JoinEveryone took in the blocks the vote or chat's name holder names, taken back a page
-//! of rooms a block: in rooms listed only for the involved, of anyone seat_involved would not have
-//! seated since; in every open room, of user accounts that hold no key.
+//! of rooms a block: in every open room, of user accounts that hold no key.
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 use ::program::{Error, ExecCtx, invalid};
 use store::Item;
 
-use crate::attributed::mentioned;
-use crate::state::{
-    CHANNELS, HEADS, LISTENERS, MEMBERS, MENTIONED, PARTICIPANTS, POSTED, Stored, UNJOINED,
-    UNJOINED_REVOKED, Unjoin, channel, stored, stored_between,
-};
-use crate::{AccountNumber, ChannelRow, Op, Principal, is_direct};
-
-pub(crate) fn unjoin_uninvolved(
-    ctx: &ExecCtx,
-    since: u64,
-    until: u64,
-    limit: u64,
-) -> Result<(), Error> {
-    let again = |since, until, limit| Op::UnjoinUninvolved {
-        since,
-        until,
-        limit,
-    };
-    walk(
-        ctx,
-        &UNJOINED,
-        (since, until, limit),
-        again,
-        |ctx, id, room, blocks| {
-            let open = !room.archived && !room.members_only();
-            match open && crate::ops::lists_for_involved(ctx, id)? {
-                true => take_back(ctx, id, blocks),
-                false => Ok(()),
-            }
-        },
-    )
-}
+use crate::state::{CHANNELS, MEMBERS, UNJOINED_REVOKED, Unjoin};
+use crate::{AccountNumber, ChannelRow, Op, is_direct};
 
 pub(crate) fn unjoin_revoked(
     ctx: &ExecCtx,
@@ -118,52 +87,4 @@ fn walk(
         return Ok(());
     }
     ownership::again_next_block(ctx, &again(next.since, next.until, limit))
-}
-
-fn take_back(ctx: &ExecCtx, id: &str, blocks: RangeInclusive<u64>) -> Result<(), Error> {
-    let id = id.to_owned();
-    let room = channel(ctx, &id)?;
-    let mut involved = vec![room.owner.clone()];
-    let posted = POSTED.scan(ctx, POSTED.prefix_of(&id))?;
-    involved.extend(posted.into_iter().map(|((_, who), _)| who));
-    let replied = PARTICIPANTS.scan(ctx, PARTICIPANTS.prefix_of(&id))?;
-    involved.extend(replied.into_iter().map(|((_, _, who), _)| who));
-    let in_threads = MENTIONED.scan(ctx, MENTIONED.prefix_of(&id))?;
-    involved.extend(in_threads.into_iter().map(|((_, _, who), _)| who));
-    involved.extend(mentioned_since(ctx, &id, *blocks.start())?);
-    let listening = LISTENERS.scan(ctx, LISTENERS.prefix_of(&id))?;
-    involved.extend(
-        listening
-            .into_iter()
-            .map(|((_, account), _)| Principal::Account(account)),
-    );
-    for ((_, principal), seat) in MEMBERS.scan(ctx, MEMBERS.prefix_of(&id))? {
-        let taken_in_the_blocks = blocks.contains(&seat.height);
-        let takes_back = taken_in_the_blocks && !involved.contains(&principal);
-        if takes_back {
-            crate::ops::unseat(ctx, &room, principal)?;
-        }
-    }
-    Ok(())
-}
-
-fn mentioned_since(ctx: &ExecCtx, id: &str, since: u64) -> Result<Vec<Principal>, Error> {
-    let head = HEADS.get(ctx, &id.to_owned())?.unwrap_or(0);
-    let (mut lo, mut hi) = (0, head + 1);
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        let row = stored(ctx, &(id.to_owned(), mid))?.map(Stored::row);
-        match row.is_some_and(|row| row.height < since) {
-            true => lo = mid + 1,
-            false => hi = mid,
-        }
-    }
-    let mut accounts = Vec::new();
-    for row in stored_between(ctx, id, lo, head + 1)?
-        .into_iter()
-        .map(Stored::row)
-    {
-        accounts.extend(mentioned(&row.blocks).map(Principal::Account));
-    }
-    Ok(accounts)
 }

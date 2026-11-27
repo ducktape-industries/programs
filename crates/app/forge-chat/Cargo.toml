@@ -14,6 +14,7 @@ describe = []
 scheduler-contract = { path = "../../system/scheduler/contract" }
 borsh = { workspace = true }
 chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 describe = { path = "../../sdk/describe" }
 ducklink = { path = "../../sdk/ducklink" }
 forge = { path = "../forge" }

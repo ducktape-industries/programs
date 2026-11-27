@@ -1,9 +1,9 @@
 //! Message references retain no source text; previews are reader-scoped query results.
 use std::collections::BTreeMap;
 
-use chat::{Block, Mark, MsgRow, Span, ask};
+use crate::heard::Heard;
+use conversations::{Block, Mark, MsgRow, Span};
 use view::FontWeight;
-use view::methods::Change;
 use view::prelude::*;
 
 use crate::{Chat, Pane, composer::Target, links};
@@ -160,12 +160,12 @@ impl Chat {
         cx.notify();
     }
 
-    pub(crate) fn quotes_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        let ask = ask::Quotes {
-            sources: self.quotes.wanted.clone(),
+    pub(crate) fn quotes_changed(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
+        let ask = conversations::ask::Quotes {
+            sources: quoted(&self.quotes.wanted),
             page: chat::PageRequest::first(1),
         };
-        if change.is_none_or(|change| change.touches::<chat::Chat, _>(&ask)) {
+        if heard.touches(&ask) {
             self.quotes.refresh = true;
             if !self.quotes.wanted.is_empty() {
                 self.read_quotes(cx);
@@ -270,8 +270,8 @@ impl Chat {
         let limit = self.screenful() as u64;
         cx.land(
             async move {
-                host.query_all(move |after| ask::Quotes {
-                    sources: wanted.clone(),
+                host.query_all(move |after| conversations::ask::Quotes {
+                    sources: quoted(&wanted),
                     page: chat::PageRequest::resume(after, limit),
                 })
                 .await
@@ -282,7 +282,11 @@ impl Chat {
                 }
                 chat.quotes.pending = false;
                 let rows: BTreeMap<_, _> = match read {
-                    Ok(rows) => rows.into_iter().collect(),
+                    Ok(rows) => (rows.into_iter())
+                        .filter_map(|((room, seq), row)| {
+                            Some(((chat::room_of(&room.key())?, seq), row))
+                        })
+                        .collect(),
                     Err(_) => (chat.quotes.wanted.iter().cloned())
                         .map(|source| (source, None))
                         .collect(),
@@ -300,4 +304,10 @@ impl Chat {
         )
         .detach();
     }
+}
+
+fn quoted(wanted: &[(String, u64)]) -> Vec<(conversations::Resource, u64)> {
+    (wanted.iter())
+        .map(|(room, seq)| (chat::room(room), *seq))
+        .collect()
 }

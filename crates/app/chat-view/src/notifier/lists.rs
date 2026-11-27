@@ -4,12 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chat::{ChannelInfo, Principal};
+use chat::Principal;
 use view::methods::{AnswerList, ListAsks, ListRow, WatchListAsks, refusal};
 use view::prelude::*;
 use view::store;
 
 use super::{ChatNotices, MeantRooms, log_refused, tag};
+use crate::ChannelInfo;
 use crate::rooms::{DmHeads, Entry, held, in_order, newest};
 
 // The open asks, and what the session account's list is read from beside the names and rooms.

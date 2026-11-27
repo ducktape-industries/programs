@@ -7,7 +7,10 @@ use ownership::{Party, Policy, Scope, ScopeDefault, Writers};
 fn the_kinds_are_the_ones_the_programs_claim() {
     let claimed = [
         ("chat", chat::tables::CHANNELS.kind()),
-        ("chat", chat::tables::MESSAGE_IDS.kind()),
+        (
+            conversations::PROGRAM,
+            conversations::tables::MESSAGE_IDS.kind(),
+        ),
         ("forge", forge::tables::REVIEWS.kind()),
         ("forge", forge::tables::AUTHORSHIP.kind()),
         ("forge", forge::tables::CUSTODY.kind()),
@@ -68,6 +71,10 @@ fn a_scope_with_no_default_inherits_the_next_wider_one() {
         defaults: vec![
             ScopeDefault {
                 scope: Scope::Program("chat".into()),
+                policy: 2,
+            },
+            ScopeDefault {
+                scope: Scope::Program(conversations::PROGRAM.into()),
                 policy: 2,
             },
             ScopeDefault {

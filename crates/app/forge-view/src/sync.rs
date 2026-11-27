@@ -102,7 +102,10 @@ impl Forge {
 
     pub(crate) fn chat_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
         self.reread(
-            |query| change.is_none_or(|change| change.touches::<chat::Chat, _>(query)),
+            |query| {
+                change
+                    .is_none_or(|change| change.touches::<::conversations::Conversations, _>(query))
+            },
             cx,
         );
         self.reread_conversations(change, cx);
@@ -163,8 +166,8 @@ impl Forge {
         let (host, viewer) = (cx.host(), self.viewer());
         let touched = |room: &str| {
             change.is_none_or(|change| {
-                change.touches::<chat::Chat, _>(&chat::ask::Roots {
-                    channel_id: room.to_owned(),
+                change.touches::<::conversations::Conversations, _>(&conversations::ask::Roots {
+                    at: conversations::Address::of(chat::room(&room)),
                     viewer: viewer.clone(),
                     page: PageRequest::every(),
                 })

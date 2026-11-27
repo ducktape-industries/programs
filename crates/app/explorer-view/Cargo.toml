@@ -44,6 +44,7 @@ view = { path = "../../sdk/view", features = ["rig"] }
 blobs = { path = "../../system/blobs" }
 borsh.workspace = true
 forge = { path = "../forge" }
+conversations = { path = "../conversations" }
 program = { path = "../../sdk/program" }
 # the screen export's frames
 serde_json.workspace = true

@@ -8,7 +8,7 @@ const OLDER: &str = "This app is older than this view. Update the app to see eve
 fn held() -> Vec<Block> {
     let mut blocks = chain(12);
     blocks.last_mut().unwrap().txs = (0..3)
-        .map(|_| tx(0, ADA, "chat", post("design", "on an older host")))
+        .map(|_| tx(0, ADA, "chat", renamed("design", "on an older host")))
         .collect();
     blocks
 }
@@ -19,7 +19,7 @@ fn sparse() -> Vec<Block> {
         block.txs.clear();
     }
     blocks[3].txs = (0..2)
-        .map(|seed| tx(seed, ADA, "chat", post("design", "far below")))
+        .map(|seed| tx(seed, ADA, "chat", renamed("design", "far below")))
         .collect();
     blocks
 }

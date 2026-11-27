@@ -1,0 +1,226 @@
+//! What chat answers conversations about its rooms (who reads and posts in each, the room and seq
+//! a chat link names) and what it does as a write lands in one: seat its author and whom it
+//! mentions, and send the write over the room's link.
+use ::program::{Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized};
+use borsh::BorshSerialize;
+use conversations::{Access, Event, Hand, Held, Hooks, Posting, Readers, Tags, Told};
+
+use crate::state::{CHANNELS, MEMBERS};
+use crate::{ChannelRow, Op, Query, Reply, is_direct, rules};
+
+pub const ROOM: &str = "room";
+const CONVERSATIONS: &str = conversations::PROGRAM;
+
+fn tag(value: &impl BorshSerialize) -> u8 {
+    abi::encode(value)[0]
+}
+
+fn tags(query: &Query, reply: &Reply) -> Tags {
+    Tags {
+        query: tag(query),
+        reply: tag(reply),
+    }
+}
+
+pub(crate) fn hooks() -> Hooks {
+    let (kind, id) = (String::new(), String::new());
+    Hooks {
+        discussable: tags(
+            &Query::Discussable {
+                kind: kind.clone(),
+                id: id.clone(),
+            },
+            &Reply::Discussable(None),
+        ),
+        may_post: Some(tags(
+            &Query::MayPost {
+                kind,
+                id,
+                sender: Principal::Account(0),
+            },
+            &Reply::MayPost(false),
+        )),
+        told: Some(told_tag()),
+        link: Some(tags(&Query::Link { tail: vec![] }, &Reply::Link(None))),
+        hand: Some(Hand {
+            held: tags(
+                &Query::Held { limit: 0 },
+                &Reply::Held(Held {
+                    rows: vec![],
+                    through: vec![],
+                }),
+            ),
+            handed: tag(&Op::Handed { through: vec![] }),
+            holds: tags(
+                &Query::Holds {
+                    message_id: String::new(),
+                },
+                &Reply::Holds(false),
+            ),
+        }),
+        label: Some(tags(
+            &Query::Label {
+                kind: String::new(),
+                id: String::new(),
+            },
+            &Reply::Label(None),
+        )),
+    }
+}
+
+fn told_tag() -> u8 {
+    tag(&Op::Told(Told {
+        kind: String::new(),
+        id: String::new(),
+        seq: 0,
+        message_id: String::new(),
+        author: Principal::Account(0),
+        event: Event::Deleted,
+    }))
+}
+
+pub(crate) fn send(ctx: &ExecCtx, op: &conversations::Op) {
+    ctx.emit(CONVERSATIONS, op, ::program::Reply::None);
+}
+
+pub fn resource(room: &str) -> conversations::Resource {
+    conversations::Resource::new(crate::PROGRAM, ROOM, room)
+}
+
+pub fn room_of(key: &str) -> Option<String> {
+    let resource = conversations::Resource::of_key(key)?;
+    (resource.program == crate::PROGRAM && resource.kind == ROOM).then_some(resource.id)
+}
+
+pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
+    send(ctx, &conversations::Op::Register { hooks: hooks() });
+    Ok(())
+}
+
+pub(crate) fn retell(ctx: &ExecCtx, room: &str) {
+    send(
+        ctx,
+        &conversations::Op::Retell {
+            kind: ROOM.to_owned(),
+            id: room.to_owned(),
+        },
+    );
+}
+
+pub(crate) fn follow(ctx: &ExecCtx, room: &str, principal: &Principal, following: bool) {
+    let Principal::Account(account) = principal else {
+        return;
+    };
+    send(
+        ctx,
+        &conversations::Op::Follow {
+            resource: resource(room),
+            account: *account,
+            following,
+        },
+    );
+}
+
+fn seated(ctx: &QueryCtx, room: &ChannelRow) -> Result<Vec<::program::AccountNumber>, Error> {
+    let seats = MEMBERS.scan(ctx, MEMBERS.prefix_of(&room.id))?;
+    let mut peers: Vec<_> = std::iter::once(&room.owner)
+        .chain(seats.iter().map(|((_, principal), _)| principal))
+        .filter_map(|principal| match principal {
+            Principal::Account(account) => Some(*account),
+            _ => None,
+        })
+        .collect();
+    peers.sort();
+    peers.dedup();
+    Ok(peers)
+}
+
+pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+    if kind != ROOM || !CHANNELS.has(ctx, &id.to_owned()) {
+        return Ok(None);
+    }
+    let room = crate::state::channel(ctx, id)?;
+    let direct = is_direct(&room.id);
+    let readers = match direct {
+        true => Readers::Peers(seated(ctx, &room)?),
+        false => Readers::Anyone,
+    };
+    let sealable = direct || room.members_only();
+    let posting = match (room.archived, room.members_only()) {
+        (true, _) => Posting::Closed,
+        (false, true) => Posting::Asked,
+        (false, false) => Posting::Anyone,
+    };
+    Ok(Some(Access {
+        readers,
+        group: sealable.then(|| crate::group_id(&ctx.env().chain_id, &room.id)),
+        posting,
+        hears_posts: true,
+        moving: crate::held::moving(ctx, &room.id),
+    }))
+}
+
+pub(crate) fn may_post(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+    sender: &Principal,
+) -> Result<bool, Error> {
+    if kind != ROOM || !CHANNELS.has(ctx, &id.to_owned()) {
+        return Ok(false);
+    }
+    let room = crate::state::channel(ctx, id)?;
+    let seated = MEMBERS.has(ctx, &(room.id.clone(), sender.clone()));
+    Ok(room.admits(sender, seated))
+}
+
+pub(crate) fn link(tail: &[String]) -> Option<(String, String, u64)> {
+    match tail {
+        [room, seq] => Some((ROOM.to_owned(), room.clone(), seq.parse().ok()?)),
+        _ => None,
+    }
+}
+
+pub(crate) fn told(ctx: &ExecCtx, told: Told) -> Result<(), Error> {
+    let from_conversations =
+        matches!(&ctx.env().origin, Origin::Program(program) if program.as_str() == CONVERSATIONS);
+    if !from_conversations {
+        return Err(unauthorized(
+            "only conversations tells chat what was written in a room",
+        ));
+    }
+    if told.kind != ROOM || !CHANNELS.has(ctx, &told.id) {
+        return Ok(());
+    }
+    let room = crate::state::channel(ctx, &told.id)?;
+    if let Event::Posted {
+        notice, mentions, ..
+    } = &told.event
+    {
+        if rules::seats_by_anyone(&room, true) && !notice {
+            crate::ops::seat(ctx, &room.id, told.author.clone())?;
+        }
+        if crate::ops::lists_for_involved(ctx, &room.id)? && !room.members_only() {
+            for account in mentions {
+                crate::ops::seat(ctx, &room.id, Principal::Account(*account))?;
+            }
+            crate::ops::seat(ctx, &room.id, told.author.clone())?;
+        }
+    }
+    crate::linked::told(ctx, &room, &told)
+}
+
+pub(crate) fn label(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+) -> Result<Option<conversations::Label>, Error> {
+    if kind != ROOM || !CHANNELS.has(ctx, &id.to_owned()) {
+        return Ok(None);
+    }
+    let room = crate::state::channel(ctx, id)?;
+    Ok(Some(conversations::Label {
+        title: room.name,
+        path: vec![room.id],
+    }))
+}

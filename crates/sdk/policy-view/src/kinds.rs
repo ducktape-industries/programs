@@ -17,9 +17,11 @@ const fn of(name: &'static str, program: &'static str, label: &'static str) -> K
     }
 }
 
+const CONVERSATIONS: &str = "ducktape-industries/conversations";
+
 pub static KINDS: [Kind; 11] = [
     of("chat.channel", "chat", "Chat channels"),
-    of("chat.message", "chat", "Chat messages"),
+    of("chat.message", CONVERSATIONS, "Chat messages"),
     of("forge.repo", "forge", "Forge repositories"),
     of("forge.settings", "forge", "Forge repository settings"),
     of("forge.change", "forge", "Forge changes"),
@@ -36,7 +38,7 @@ pub static KINDS: [Kind; 11] = [
 ];
 
 // The programs that keep owned items, each once, in the order `KINDS` names them.
-pub static PROGRAMS: [&str; 5] = ["chat", "forge", "harness", "egress", "files"];
+pub static PROGRAMS: [&str; 6] = ["chat", CONVERSATIONS, "forge", "harness", "egress", "files"];
 
 pub fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)

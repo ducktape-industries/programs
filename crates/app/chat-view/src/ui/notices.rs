@@ -1,7 +1,7 @@
 //! What a room's details offer for its notices, alike on the desktop's pane and the phone's page:
 //! the reader's own radio group, then a row for each agent they manage (and one for all of them)
 //! whose button names its choice and opens the four, a menu at it or, under a finger, a sheet.
-use chat::view::Names;
+use conversations::view::Names;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};

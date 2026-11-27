@@ -29,6 +29,7 @@ store = { path = "../../sdk/store" }
 attribution = { path = "../attribution" }
 # what a forge, files, program or place wake reads and hears
 chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 forge = { path = "../forge" }
 files = { path = "../files" }
 programs = { path = "../../system/programs" }

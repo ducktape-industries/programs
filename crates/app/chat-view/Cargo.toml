@@ -27,7 +27,8 @@ serde_json.workspace = true
 ducklink = { path = "../../sdk/ducklink" }
 # a forge link to lines of a file at a commit: its parse and forge's Lines read
 forge = { path = "../forge" }
-chat = { path = "../chat", features = ["document"] }
+chat = { path = "../chat" }
+conversations = { path = "../conversations", features = ["document"] }
 # the huddle live in a room and the rooms holding one: huddle's places, `program` off
 huddle = { path = "../huddle" }
 files = { path = "../files" }
@@ -74,7 +75,8 @@ criterion = "=0.8.2"
 # `examples/live.rs` and the chain-backed tests: the fake node
 view = { path = "../../sdk/view", features = ["rig"] }
 # the sealed-room tests seat the real chat program on the rig
-chat = { path = "../chat", features = ["document", "program"] }
+chat = { path = "../chat", features = ["program"] }
+conversations = { path = "../conversations", features = ["document", "program"] }
 
 [[bench]]
 name = "timeline"

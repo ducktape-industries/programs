@@ -22,6 +22,10 @@ fn written_back(program: &str, schema: BorshSchemaContainer) -> usize {
 fn every_op_and_query_of_every_program_has_an_example_the_codec_writes_and_reads_back() {
     let interfaces = [
         ("chat", interface::<chat::Chat>()),
+        (
+            "conversations",
+            interface::<::conversations::Conversations>(),
+        ),
         ("access", interface::<access::Access>()),
         ("files", interface::<files::Files>()),
         ("forge", interface::<forge::Forge>()),

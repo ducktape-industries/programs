@@ -284,13 +284,15 @@ fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_one_post()
         assert!(post.contains(&format!("- thread {id} (")), "{post}");
     }
     let message_id = format!("harness-resume-{bound}-3");
-    let asked = chat::Query::MessageById { message_id };
-    let chat::Reply::Message(Some(line)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let asked = ::conversations::Query::MessageById { message_id };
+    let ::conversations::Reply::Message(Some(line)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("the bound room has the line")
     };
     let notice = line.notice().expect("the resume line is a notice");
     assert_eq!(notice.kind, "turn");
-    assert_eq!(notice.status, chat::message::Status::Note);
+    assert_eq!(notice.status, ::conversations::message::Status::Note);
     assert_eq!(notice.group, format!("resumed {bound}"));
     assert_eq!(notice.subject, format!("conversation {bound}"));
     assert_eq!(notice.detail, "turn resumed after block 3 (egress failed)");
@@ -335,8 +337,10 @@ fn a_manager_who_is_no_running_agent_is_not_concerned_by_the_rooms_notice() {
     fail(chain, &cut);
     chain.at(5, 0);
     let message_id = format!("harness-resume-{bound}-3");
-    let asked = chat::Query::MessageById { message_id };
-    let chat::Reply::Message(Some(line)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let asked = ::conversations::Query::MessageById { message_id };
+    let ::conversations::Reply::Message(Some(line)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("the bound room has the line")
     };
     let notice = line.notice().expect("the resume line is a notice");

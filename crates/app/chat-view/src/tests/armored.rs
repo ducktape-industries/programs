@@ -67,11 +67,13 @@ fn served(
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let rest = rooms_alone(move |query| {
         Ok(match query {
-            Query::Roots { .. } => Reply::Roots(page(rows.clone())),
+            Asked::Talk(conversations::Query::Roots { .. }) => {
+                Answer::Talk(conversations::Reply::Roots(page(rows.clone())))
+            }
             query => chat_reply(query),
         })
     });
-    cx.host().handle::<Ask<::chat::Chat>>(rest);
+    answer_both(&cx.host(), rest);
     cx.host().handle::<Ask<Identity>>(move |query| {
         Ok(match query {
             identity::Query::Devices { account, .. } => identity::Reply::Devices(page(
@@ -85,7 +87,7 @@ fn served(
         })
     });
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
@@ -97,10 +99,12 @@ fn served(
     (cx, view)
 }
 
-fn posted_blocks(cx: &TestAppContext) -> Option<Vec<chat::Block>> {
-    let sent = cx.host().requests::<Submit<::chat::Chat>>();
+fn posted_blocks(cx: &TestAppContext) -> Option<Vec<conversations::Block>> {
+    let sent = cx
+        .host()
+        .requests::<Submit<::conversations::Conversations>>();
     sent.into_iter().rev().find_map(|op| match op {
-        Op::PostMessage { blocks, .. } => Some(blocks),
+        conversations::Op::Post { blocks, .. } => Some(blocks),
         _ => None,
     })
 }

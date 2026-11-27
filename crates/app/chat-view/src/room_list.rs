@@ -3,7 +3,8 @@
 //! first.
 use std::collections::BTreeMap;
 
-use chat::{ChannelInfo, Principal};
+use crate::ChannelInfo;
+use chat::Principal;
 use view::Point;
 use view::prelude::*;
 use view::wire;

@@ -13,19 +13,23 @@ fn tagged_general() -> Vec<ChannelInfo> {
 
 fn serve(cx: &TestAppContext) {
     let rooms = tagged_general();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(rooms.clone())),
-                Query::TagSearch {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.clone())),
+                Asked::Talk(conversations::Query::TagSearch {
                     tag,
-                    channel_id,
+                    resource: channel_id,
                     page: asked,
                     ..
-                } => {
-                    assert_eq!(channel_id.as_deref(), Some("general"));
+                }) => {
+                    assert_eq!(
+                        channel_id.as_ref().map(|room| room.id.as_str()),
+                        Some("general")
+                    );
                     let first = asked.after.is_none();
-                    Reply::TagHits(match (tag.as_str(), first) {
+                    Answer::Talk(conversations::Reply::TagHits(match (tag.as_str(), first) {
                         ("node", true) => ::chat::PageResponse {
                             next: Some(b"two".to_vec()),
                             ..page(vec![row(9, 7, "nine"), row(7, 8, "seven")])
@@ -35,11 +39,12 @@ fn serve(cx: &TestAppContext) {
                             page(vec![row(4, 7, "four")])
                         }
                         _ => page(Vec::new()),
-                    })
+                    }))
                 }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
 }
 
 fn desk() -> (TestAppContext, Entity<Chat>) {
@@ -54,10 +59,13 @@ fn desk() -> (TestAppContext, Entity<Chat>) {
 }
 
 fn asks(cx: &TestAppContext) -> Vec<(String, bool)> {
-    let asked = cx.host().requests::<Ask<::chat::Chat>>().into_iter();
+    let asked = cx
+        .host()
+        .requests::<Ask<::conversations::Conversations>>()
+        .into_iter();
     asked
         .filter_map(|query| match query {
-            Query::TagSearch { tag, page, .. } => Some((tag, page.after.is_some())),
+            conversations::Query::TagSearch { tag, page, .. } => Some((tag, page.after.is_some())),
             _ => None,
         })
         .collect()
@@ -133,13 +141,15 @@ fn all_shows_the_rooms_own_timeline_again_with_no_read() {
 #[test]
 fn a_block_reads_the_filter_again_only_when_it_wrote_the_room() {
     let (mut cx, _view) = desk();
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     pick(&mut cx, "chat-filter-node");
     let asked = asks(&cx).len();
-    changes.send(block(4, posted("dm-7-8")));
+    changes_talk.send(block(4, posted("dm-7-8")));
     cx.run_until_parked();
     assert_eq!(asks(&cx).len(), asked, "another room's post");
-    changes.send(block(5, posted("general")));
+    changes_talk.send(block(5, posted("general")));
     cx.run_until_parked();
     assert_eq!(asks(&cx).len(), asked + 1, "the pages held, read again");
 }

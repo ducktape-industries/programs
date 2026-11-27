@@ -3,9 +3,7 @@
 //! attribution.
 use std::collections::BTreeSet;
 
-use ::program::{
-    AccountNumber, Error, ExecCtx, QueryCtx, Reply, corrupt, not_found, wrong_state,
-};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Reply, corrupt, not_found, wrong_state};
 use attribution::{Actor, Object, Placed, Reason, Relation, Update};
 use store::{PageRequest, PageResponse};
 

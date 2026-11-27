@@ -2,8 +2,6 @@
 //! leaving is always one's own and takes off the notify level, and JoinEveryone joins every
 //! user to each open, unarchived room once, walking from where chat's own walk stopped.
 use super::*;
-use crate::Notices;
-use crate::state::{LISTENING, NOTICES};
 
 fn join(channel_id: &str, joined: bool) -> Op {
     Op::Join {
@@ -124,86 +122,6 @@ fn anyone_invites_another_into_an_open_room() {
 }
 
 #[test]
-fn posting_in_an_open_room_joins_its_author() {
-    let mut chat = Chat::with_channel(PostPolicy::Open);
-    chat.post(&BO, "m1", "hi", None);
-    chat.post(&CY, "m2", "a reply", Some(1));
-    assert_eq!(seats(&chat, "general"), [ADA, BO, CY]);
-}
-
-fn joined_lines(chat: &Chat, channel_id: &str) -> Vec<(Principal, Option<Principal>)> {
-    let asked = Query::Roots {
-        channel_id: channel_id.into(),
-        viewer: vec![],
-        page: PageRequest::every(),
-    };
-    let Reply::Roots(page) = chat.ask(asked) else {
-        panic!("Roots answers Roots");
-    };
-    let lines = page.items.into_iter().rev().filter_map(|row| {
-        let by = crate::joined_by(&row.message_id, &row.blocks)?.cloned();
-        Some((row.author, by))
-    });
-    lines.collect()
-}
-
-#[test]
-fn joining_or_being_added_writes_a_joined_line_and_posting_or_a_held_seat_writes_none() {
-    let mut chat = Chat::with_channel(PostPolicy::Open);
-    assert_eq!(joined_lines(&chat, "general"), [], "opening seats silently");
-    chat.ok(&BO, join("general", true));
-    chat.ok(&BO, join("general", true));
-    let invite = Op::SetMembership {
-        channel_id: "general".into(),
-        principal: CY,
-        member: true,
-    };
-    chat.ok(&BO, invite.clone());
-    chat.ok(&ADA, invite);
-    chat.ok(&BO, join("general", false));
-    chat.post(&BO, "m1", "back by posting", None);
-    assert_eq!(seats(&chat, "general"), [ADA, BO, CY]);
-    assert_eq!(
-        joined_lines(&chat, "general"),
-        [(BO, None), (CY, Some(BO))],
-        "one line a seat taken: never for a seat held, nor for one a post took"
-    );
-    let archive = Op::SetChannelArchived {
-        channel_id: "general".into(),
-        archived: true,
-    };
-    chat.ok(&ADA, archive);
-    chat.ok(&CY, join("general", false));
-    chat.ok(&CY, join("general", true));
-    assert_eq!(
-        joined_lines(&chat, "general").len(),
-        2,
-        "an archived room takes none"
-    );
-}
-
-#[test]
-fn listening_joins_an_open_room_and_leaving_takes_off_the_notify_level() {
-    let mut chat = Chat::with_channel(PostPolicy::Open);
-    let listen = Op::Listen {
-        channel_id: "general".into(),
-        listening: true,
-    };
-    chat.ok(&BO, listen);
-    assert_eq!(seats(&chat, "general"), [ADA, BO], "All joins it");
-    chat.ok(&BO, join("general", false));
-    assert!(!LISTENING.has(&chat.reads(), &(2, "general".to_owned())));
-    let off = Op::SetNotices {
-        channel_id: "general".into(),
-        notices: Some(Notices::Off),
-    };
-    chat.ok(&CY, off);
-    chat.ok(&CY, join("general", false));
-    let cut = NOTICES.get(&chat.reads(), &(3, "general".to_owned()));
-    assert_eq!(cut.unwrap(), None);
-}
-
-#[test]
 fn a_room_opened_inviting_seats_its_opener_and_each_invited() {
     let mut chat = Chat::default();
     let open = Op::CreateChannelInviting {
@@ -273,47 +191,6 @@ fn held_by(chat: &Chat, holder: &Principal) {
             let holder = Some(programs::Holder::Accounts(vec![holder]));
             Ok(abi::encode(&programs::Reply::Owner { height: 0, holder }))
         }),
-    );
-}
-
-#[test]
-fn rooms_listed_for_the_involved_stay_theirs_and_unjoin_takes_back_who_never_took_part() {
-    let mut chat = Chat::with_channel(PostPolicy::Open);
-    let listed = Op::SetChannelMeta {
-        channel_id: "general".into(),
-        key: crate::LISTED.into(),
-        value: crate::INVOLVED.into(),
-    };
-    chat.ok(&ADA, listed);
-    keyless(&chat, &[]);
-    chat.ok(&ADA, Op::JoinEveryone { limit: 10 });
-    assert_eq!(
-        seats(&chat, "general"),
-        [ADA],
-        "a room listed for the involved is left as it is"
-    );
-    chat.ok(&BO, join("general", true));
-    chat.post(&CY, "m1", "here", None);
-    chat.post(&ADA, "m2", "<@4> look", Some(1));
-    chat.post(&ADA, "m3", "<@5> asked here", None);
-    held_by(&chat, &ADA);
-    let unjoin = Op::UnjoinUninvolved {
-        since: 0,
-        until: u64::MAX,
-        limit: 10,
-    };
-    assert_eq!(chat.refused(&BO, unjoin.clone()), code::UNAUTHORIZED);
-    chat.ok(&ADA, unjoin.clone());
-    let left = seats(&chat, "general");
-    assert!(!left.contains(&BO), "joined and never took part: {left:?}");
-    for kept in [ADA, CY, Principal::Account(4), Principal::Account(5)] {
-        assert!(left.contains(&kept), "{kept:?} took part: {left:?}");
-    }
-    chat.ok(&BO, join("general", true));
-    chat.ok(&ADA, unjoin);
-    assert!(
-        seats(&chat, "general").contains(&BO),
-        "a run after the last does nothing"
     );
 }
 

@@ -298,6 +298,11 @@ impl Awaiting for Harness {
             Op::NewThread { agent } => new_thread(&ctx, agent),
             Op::ForkThread { agent } => fork_thread(&ctx, agent),
             Op::OpenThread { agent, place } => open_thread(&ctx, agent, place),
+            Op::OpenWork {
+                thread,
+                place,
+                handoff,
+            } => crate::conversations::open_work(&ctx, thread, place, handoff),
             Op::Book {
                 height,
                 target,

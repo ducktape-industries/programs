@@ -3,8 +3,8 @@
 //! object chat holds for each, else by its path and snapshot: each one's chunks to save, its picture.
 pub(crate) mod gallery;
 
-use chat::Block;
-use chat::message::Attachment;
+use conversations::Block;
+use conversations::message::Attachment;
 use files::{BlobId, Change, Content};
 use futures::StreamExt;
 use view::prelude::*;
@@ -161,7 +161,7 @@ impl Chat {
         }
         release_all(&pasted.files, cx);
         let key = target.key();
-        let blocks = chat::parse_message(pasted.text.trim());
+        let blocks = conversations::parse_message(pasted.text.trim());
         let pasted_quote = matches!(target, Target::Post { .. }) && blocks.len() == 1;
         let quoted = pasted_quote
             .then(|| crate::links::quoted_reference(&self.session.chain_id, &blocks[0]))
@@ -505,7 +505,7 @@ impl Chat {
         let Some(message) = messages.iter().find(|message| message.seq == seq) else {
             return Vec::new();
         };
-        chat::every_block(&message.blocks)
+        conversations::every_block(&message.blocks)
             .filter_map(|block| match block {
                 Block::Attachment(file) => Some(file.clone()),
                 _ => None,
@@ -532,7 +532,7 @@ impl Chat {
         let mut unread: Vec<Attachment> = Vec::new();
         for block in rows
             .filter(|row| !row.deleted)
-            .flat_map(|row| chat::every_block(&row.blocks))
+            .flat_map(|row| conversations::every_block(&row.blocks))
         {
             let Block::Attachment(file) = block else {
                 continue;
@@ -574,7 +574,6 @@ impl Chat {
         };
         let now = match found {
             Ok(Found::Shown(shown)) => {
-                self.read_proposal(&file, shown.text.as_deref(), cx);
                 self.shown_files.insert(key.clone(), shown);
                 None
             }
@@ -988,7 +987,7 @@ async fn read_attachment(
     file: &Attachment,
     mut metadata: impl FnMut(Vec<[u8; 32]>),
 ) -> Result<Found, Error> {
-    let asked = chat::ask::Attached {
+    let asked = conversations::ask::Attached {
         path: file.path.clone(),
         snapshot: file.snapshot,
     };

@@ -1,7 +1,8 @@
 //! One message as the frame draws it: a row the program served, folded
 //! with the name directory into author lines, bodies and styled runs, and
 //! grouped into runs the way Slack groups them.
-use chat::{Block, Mark, MsgRow, Notice, Principal, Reaction, Span};
+use chat::Principal;
+use conversations::{Block, Mark, MsgRow, Notice, Reaction, Span};
 use view::HighlightStyle;
 use view::prelude::*;
 
@@ -9,7 +10,7 @@ use view::prelude::*;
 use crate::Chat;
 use crate::names::mention_token;
 use crate::words;
-use chat::view::Names;
+use conversations::view::Names;
 
 /// One message as the frame draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,7 +50,7 @@ pub struct ChatMessage {
     /// block time in milliseconds; 0 for a pending row
     pub time: u64,
     pub reactions: Vec<Reaction>,
-    // a program's own post ([`chat::program_post`]): shown as that program's event, not as a
+    // a program's own post ([`conversations::program_post`]): shown as that program's event, not as a
     // code block
     pub system: Option<SystemLine>,
     pub origin: Option<Origin>,
@@ -131,8 +132,8 @@ pub enum SpanStyle {
 }
 
 pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> ChatMessage {
-    let system = chat::program_post(&row, names.program(&row.author))
-        .map(|(program, code)| system_line(program, code, &row.channel_id));
+    let system = conversations::program_post(&row, names.program(&row.author))
+        .map(|(program, code)| system_line(program, code, &crate::message::room_id(&row)));
     let joined = chat::joined_by(&row.message_id, &row.blocks)
         .filter(|_| !row.deleted)
         .map(|by| words::joined(by.map(|by| names.author(by)).as_deref()));
@@ -144,7 +145,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
             vec![Block::paragraph(words::MESSAGE_DELETED)],
         )
     } else {
-        let blocks = chat::citations::normalize(&row.blocks, &[]);
+        let blocks = conversations::citations::normalize(&row.blocks, &[]);
         (
             message_body(&blocks, names),
             editable_markdown_with_mention_ids(&blocks),
@@ -217,8 +218,11 @@ pub(crate) fn notice_spans(notice: &Notice, chain: &str) -> Vec<Span> {
     spans
 }
 
-pub(crate) fn notice_tone(status: chat::message::Status, theme: &view::Theme) -> view::Hsla {
-    use chat::message::Status;
+pub(crate) fn notice_tone(
+    status: conversations::message::Status,
+    theme: &view::Theme,
+) -> view::Hsla {
+    use conversations::message::Status;
     match status {
         Status::Note => theme.muted,
         Status::Running => theme.accent,
@@ -302,7 +306,7 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
 /// The message as one run of plain text — the copy range's lines and the
 /// search hit's preview. A mention reads as the NAME it addresses.
 pub fn message_body(blocks: &[Block], names: &Names) -> String {
-    body_text(&chat::citations::normalize(blocks, &[]), names)
+    body_text(&conversations::citations::normalize(blocks, &[]), names)
 }
 
 fn body_text(blocks: &[Block], names: &Names) -> String {
@@ -324,8 +328,8 @@ fn body_text(blocks: &[Block], names: &Names) -> String {
             },
             Block::Divider => "────────".to_owned(),
             Block::Attachment(file) => file.name.clone(),
-            Block::Notice(notice) => chat::notice_text(notice),
-            Block::Citations(citations) => chat::citations::text(citations),
+            Block::Notice(notice) => conversations::notice_text(notice),
+            Block::Citations(citations) => conversations::citations::text(citations),
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -704,7 +708,7 @@ fn code_mark(range: std::ops::Range<usize>) -> view::wire::TextMark {
     }
 }
 
-pub(crate) fn citation_spans(citation: &chat::Citation, index: usize) -> Vec<Span> {
+pub(crate) fn citation_spans(citation: &conversations::Citation, index: usize) -> Vec<Span> {
     let mut spans = vec![Span::plain(format!("[{}] ", index + 1))];
     spans.push(match &citation.source {
         Some(source) => Span {
@@ -742,7 +746,7 @@ mod tests {
                 group: "general".into(),
                 subject: chat::JOINED.into(),
                 link: None,
-                status: chat::message::Status::Note,
+                status: conversations::message::Status::Note,
                 detail: String::new(),
                 concerns: Vec::new(),
             };
@@ -838,12 +842,16 @@ mod tests {
     #[test]
     fn a_draft_writes_marks_back_as_the_markdown_that_parses_to_them() {
         let source = "say **hi** and `code` to <@7> at [x](https://x.example)";
-        let blocks = chat::message::parse_message(source);
+        let blocks = conversations::message::parse_message(source);
         assert_ne!(blocks[0], Block::paragraph(source));
         assert_eq!(editable_markdown_with_mention_ids(&blocks), source);
         assert_eq!(
-            chat::message::parse_message(&editable_markdown_with_mention_ids(&blocks)),
+            conversations::message::parse_message(&editable_markdown_with_mention_ids(&blocks)),
             blocks
         );
     }
+}
+
+pub(crate) fn room_id(row: &MsgRow) -> String {
+    chat::room_of(&row.root_key).unwrap_or_default()
 }

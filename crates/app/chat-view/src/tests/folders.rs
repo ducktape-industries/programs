@@ -32,12 +32,15 @@ fn desk(closed: &[&str]) -> (TestAppContext, Entity<Chat>) {
             _ => None,
         })
     });
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(rooms())),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms())),
+                query => chat_reply(query),
+            })
+        }),
+    );
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();
@@ -251,13 +254,15 @@ fn a_category_files_nothing_and_new_channels_carry_none() {
     let mut moved = rooms();
     moved[0].channel.name = "teams/general".into();
     moved[0].meta.insert("category".into(), "Ops".into());
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(moved.clone())),
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(moved.clone())),
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     let meta = chat::tables::CHANNEL_META.key(&"general".to_owned());
     cx.host()
         .stream::<Changes<::chat::Chat>>()

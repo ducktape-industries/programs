@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use ::program::{Error, ExecCtx, Principal, unexpected_reply};
 use identity_contract::AccountNumber;
 
-use crate::agents::{chat_places, running, sender_words, thread};
+use crate::agents::{places_of, running, sender_words, thread};
 use crate::conversations::route;
 use crate::resume;
 use crate::state::{
@@ -20,12 +20,12 @@ pub(crate) fn kept(
     ctx: &ExecCtx,
     agent: AccountNumber,
     seq: u64,
-    row: &chat::MsgRow,
+    row: &conversations::MsgRow,
     text: &str,
     at: u64,
 ) {
     let queued = Unanswered {
-        channel: row.channel_id.clone(),
+        channel: crate::rooms::room(&row).clone(),
         thread: row.thread,
         text: text.to_owned(),
         held_by: Some(at),
@@ -77,8 +77,8 @@ pub(crate) fn reacted(
     channel: &str,
     seq: u64,
 ) -> Result<(), Error> {
-    let asked = chat::Query::MessagesAround {
-        channel_id: channel.to_owned(),
+    let asked = conversations::Query::MessagesAround {
+        resource: crate::rooms::resource_of(channel),
         seq,
         viewer: Vec::new(),
         page: store::PageRequest {
@@ -86,9 +86,15 @@ pub(crate) fn reacted(
             limit: Some(0),
         },
     };
-    let rows = match crate::reading::chat_for(ctx, agent, &asked)? {
-        chat::Reply::Messages(rows) => rows,
-        other => return Err(unexpected_reply(chat::PROGRAM, "MessagesAround", &other)),
+    let rows = match crate::reading::said_for(ctx, agent, &asked)? {
+        conversations::Reply::Messages(rows) => rows,
+        other => {
+            return Err(unexpected_reply(
+                conversations::PROGRAM,
+                "MessagesAround",
+                &other,
+            ));
+        }
     };
     let Some(row) = rows.into_iter().find(|row| row.seq == seq) else {
         return Ok(());
@@ -135,7 +141,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
             UNANSWERED_CLOSED.remove(ctx, &(agent, seq));
             continue;
         };
-        let places = chat_places(&queued.channel, queued.thread);
+        let places = places_of(&queued.channel, queued.thread);
         let place = format!("{}/{}", chat::PROGRAM, queued.channel);
         let (row, at) = route(ctx, &runs, &places, place)?;
         THREADS.put(ctx, &row.id, &row);

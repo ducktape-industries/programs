@@ -86,7 +86,7 @@ fn thread_paging_follows_only_an_explicit_latest() {
         cx.update(&view, |chat, _, cx| {
             let thread = chat.room.as_mut().unwrap().thread.as_mut().unwrap();
             thread.has_more = true;
-            thread.next = Some(chat::replies_after("general", 1, 40));
+            thread.next = Some(conversations::replies_after("general", 1, 40));
             cx.notify();
         });
         if latest {

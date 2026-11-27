@@ -36,27 +36,11 @@ pub(crate) fn bound_title(id: u64, place: &Place) -> String {
 }
 
 pub(crate) fn bound(ctx: &ExecCtx, place: &Place, conversation: u64) {
-    BY_CHANNEL.insert(ctx, &(place.channel().to_owned(), conversation));
-}
-
-fn place_of(key: &str) -> Option<Place> {
-    let rest = key.strip_prefix(chat::PROGRAM)?.strip_prefix('/')?;
-    let in_a_thread = rest
-        .rsplit_once('/')
-        .and_then(|(channel, root)| Some((channel, root.parse::<u64>().ok()?)));
-    Some(match in_a_thread {
-        Some((channel, root)) => Place::Thread {
-            channel: channel.into(),
-            root,
-        },
-        None => Place::Channel {
-            channel: rest.into(),
-        },
-    })
+    BY_CHANNEL.insert(ctx, &(place.room(), conversation));
 }
 
 pub(crate) fn opened_bound(row: &ThreadRow) -> Option<Place> {
-    place_of(&row.place).filter(|place| {
+    Place::of_key(&row.place).filter(|place| {
         row.title
             .ends_with(&format!(", bound to {}", place.words()))
     })
@@ -151,7 +135,7 @@ pub(crate) fn places(
             items.push(ThreadPlace {
                 conversation,
                 agent: row.agent,
-                channel: opened_bound(&row).map(|place| place.channel().to_owned()),
+                channel: opened_bound(&row).map(|place| place.room()),
             });
         }
     }

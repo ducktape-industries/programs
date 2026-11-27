@@ -1,0 +1,85 @@
+//! Who a conversation's messages after a seq may be meant for: every account `notice::why` could name for
+//! one of them, so a notifier that runs for many accounts asks only theirs again.
+use std::collections::BTreeSet;
+
+use ::program::{Error, QueryCtx};
+use store::{PageRequest, PageResponse};
+
+use crate::attributed::{mentioned, room_mentions};
+use crate::state::{
+    FOLLOWING, HEADS, LISTENERS, MENTIONED, PARTICIPANTS, Stored, stored, stored_between,
+};
+use crate::{AccountNumber, MsgRow, Principal};
+
+pub(crate) fn concerned(
+    ctx: &QueryCtx,
+    root_key: String,
+    after: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<AccountNumber>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&(&root_key, after)))?;
+    let accounts = accounts(ctx, &root_key, after)?;
+    Ok(listing.reply(
+        accounts
+            .into_iter()
+            .map(|account| (account.to_be_bytes().to_vec(), account)),
+    ))
+}
+
+fn accounts(ctx: &QueryCtx, root_key: &str, after: u64) -> Result<BTreeSet<AccountNumber>, Error> {
+    let mut accounts = BTreeSet::new();
+    if let Some(peers) = crate::opened::peers(ctx, root_key)? {
+        accounts.extend(peers);
+        return Ok(accounts);
+    }
+    let id = root_key.to_owned();
+    let head = HEADS.get(ctx, &id)?.unwrap_or(0);
+    if head <= after {
+        return Ok(accounts);
+    }
+    let rows: Vec<MsgRow> = stored_between(ctx, root_key, after + 1, head + 1)?
+        .into_iter()
+        .map(Stored::row)
+        .collect();
+    let mut roots = BTreeSet::new();
+    let mut calls_the_room = false;
+    for row in &rows {
+        if let Some(notice) = row.notice() {
+            accounts.extend(notice.concerns.iter().copied());
+        }
+        accounts.extend(mentioned(&row.blocks));
+        calls_the_room |= room_mentions(&row.blocks).any(|mention| mention.reaches_people(true));
+        if let Some(root) = row.thread {
+            roots.insert(root);
+        }
+    }
+    for root in roots {
+        if let Some(row) = stored(ctx, &(id.clone(), root))?.map(Stored::row) {
+            accounts.extend(account_of(&row.author));
+            accounts.extend(mentioned(&row.blocks));
+        }
+        let thread = (id.clone(), root);
+        for ((_, _, who), _) in PARTICIPANTS.scan(ctx, PARTICIPANTS.prefix_of(&thread))? {
+            accounts.extend(account_of(&who));
+        }
+        for ((_, _, who), _) in MENTIONED.scan(ctx, MENTIONED.prefix_of(&thread))? {
+            accounts.extend(account_of(&who));
+        }
+    }
+    for ((_, account), _) in LISTENERS.scan(ctx, LISTENERS.prefix_of(&id))? {
+        accounts.insert(account);
+    }
+    if calls_the_room {
+        for (_, who) in FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&id))? {
+            accounts.insert(who);
+        }
+    }
+    Ok(accounts)
+}
+
+fn account_of(principal: &Principal) -> Option<AccountNumber> {
+    match principal {
+        Principal::Account(number) => Some(*number),
+        _ => None,
+    }
+}

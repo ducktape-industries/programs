@@ -31,8 +31,8 @@ pub(crate) fn asks_to_find(keystroke: &Keystroke) -> bool {
     keystroke.key == "f" && held.platform != held.control && !held.shift && !held.alt
 }
 
-pub(crate) fn holds(blocks: &[chat::Block], terms: &[String]) -> bool {
-    let folded = chat::search_terms(&chat::plain_text(blocks)).join(" ");
+pub(crate) fn holds(blocks: &[conversations::Block], terms: &[String]) -> bool {
+    let folded = conversations::search_terms(&conversations::plain_text(blocks)).join(" ");
     !terms.is_empty() && terms.iter().all(|term| folded.contains(term.as_str()))
 }
 
@@ -163,7 +163,7 @@ impl Chat {
         let Some(find) = self.find.as_mut() else {
             return;
         };
-        let terms = chat::search_terms(&find.draft.text());
+        let terms = conversations::search_terms(&find.draft.text());
         if terms == find.terms {
             return;
         }

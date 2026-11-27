@@ -263,10 +263,10 @@ fn message_menu_offers_only_what_the_reader_may_do_and_executes_it() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
             .any(|op| {
-                matches!(op, Op::DeleteMessage { channel_id, seq: 1 } if channel_id == "general")
+                matches!(op, conversations::Op::Delete { resource: conversations::Resource { id: channel_id, .. }, seq: 1, .. } if channel_id == "general")
             })
     );
 }
@@ -343,9 +343,11 @@ fn reaction_picker_keeps_labels_and_its_stable_action_id() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
-            .any(|op| { matches!(op, Op::AddReaction { emoji, .. } if emoji == "🔥") })
+            .any(|op| {
+                matches!(op, conversations::Op::React { emoji, on: true, .. } if emoji == "🔥")
+            })
     );
 }
 
@@ -391,7 +393,7 @@ fn an_archived_room_draws_the_strip_and_the_chips_with_no_live_reaction() {
         let room = chat.room.as_mut().expect("a room is open");
         let rows = room.messages.ready_mut().expect("its rows are read");
         let first = rows.iter_mut().find(|row| row.seq == 1).expect("row 1");
-        first.reactions = vec![::chat::Reaction {
+        first.reactions = vec![conversations::Reaction {
             emoji: "👍".into(),
             count: 1,
             reacted_by_me: false,

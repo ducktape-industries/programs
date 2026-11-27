@@ -69,6 +69,7 @@ impl Program for Files {
                 last_resort,
             } => crate::sealed::publish_key_packages(
                 ctx,
+                &ctx.env().program,
                 key_packages,
                 last_resort,
                 crate::sealed::ANY_FOLDER,
@@ -79,7 +80,9 @@ impl Program for Files {
                 welcome,
                 chain,
             } => crate::sealed::commit_folder(ctx, path, commit, welcome, chain),
-            Op::Sweep { limit } => crate::sealed::sweep(ctx, limit),
+            Op::Sweep { limit } => {
+                crate::sealed::sweep(ctx, limit, |_| Some(ctx.env().program.clone()))
+            }
             Op::Rejoin { path } => crate::sealed::rejoin(ctx, path),
             Op::SealedCommit {
                 folder,
@@ -208,6 +211,7 @@ impl Program for Files {
             }
             Query::KeyPackages { devices } => Ok(Reply::KeyPackages(crate::sealed::key_packages(
                 ctx,
+                &ctx.env().program,
                 &devices,
                 crate::sealed::ANY_FOLDER,
             )?)),

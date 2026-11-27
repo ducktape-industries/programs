@@ -1,13 +1,14 @@
 //! Tools over the thread itself: every frame of its transcript stays whole in harness, so the
 //! model searches it and reads a frame in parts, an input left out of its context window included;
-//! and the thread's topic, the one line the agent says it is about, which people read beside it.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found};
+//! and the thread's topic, the one line the agent says it is about, which people read beside it;
+//! and a work conversation the agent opens from this one, bound to a place.
+use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unexpected_reply};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ReadTool, Run, Seat, Tool, object};
-use crate::Frame;
+use super::{ReadTool, Run, Seat, Tool, object, write};
 use crate::state::{FRAMES, TOPICS};
+use crate::{Frame, Op, PROGRAM, Place};
 
 fn frame(ctx: &QueryCtx, thread: u64, seq: u64) -> Result<Frame, Error> {
     FRAMES
@@ -207,5 +208,78 @@ impl Tool for Topic {
         }
         TOPICS.put(ctx, &seat.thread, &topic.to_owned());
         Ok(Run::Done(json!({ "topic": topic })))
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct WorkResource {
+    program: String,
+    kind: String,
+    id: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct WorkArgs {
+    channel: Option<String>,
+    resource: Option<WorkResource>,
+    root: Option<u64>,
+    handoff: String,
+}
+
+pub(crate) struct Work;
+
+impl Tool for Work {
+    const NAME: &'static str = "open_work";
+    const DESCRIPTION: &'static str = "Open a work conversation of your own, bound to a place: a chat `channel`, or a `resource`'s conversation (its program, kind and id), with `root` for one thread there. What is heard there goes to it, and its first input is `handoff`, which you write: what it is to do and what it needs to know, since it reads nothing of this conversation. When it closes, this conversation is told, with the topic it set. Answers the work conversation's number.";
+    const WRITES: bool = true;
+    type Args = WorkArgs;
+
+    fn schema() -> Value {
+        let resource = object(
+            json!({
+                "program": { "type": "string", "description": "the resource's program, like ducktape-industries/pages" },
+                "kind": { "type": "string", "description": "its kind, as its program names it" },
+                "id": { "type": "string", "description": "its id" },
+            }),
+            &["program", "kind", "id"],
+        );
+        object(
+            json!({
+                "channel": { "type": "string", "description": "a chat channel's id; give this or resource" },
+                "resource": resource,
+                "root": { "type": "integer", "description": "the seq of a thread's first message, to bind that thread alone" },
+                "handoff": { "type": "string", "description": "the work conversation's first input: what to do, where its state is, what is decided" },
+            }),
+            &["handoff"],
+        )
+    }
+
+    fn run(ctx: &ExecCtx, seat: &Seat, args: WorkArgs) -> Result<Run, Error> {
+        let resource = match (args.channel, args.resource) {
+            (Some(channel), None) => chat::room(&channel),
+            (None, Some(named)) => {
+                ::conversations::Resource::new(&named.program, &named.kind, &named.id)
+            }
+            _ => {
+                return Err(invalid(
+                    "name its place as a channel or a resource, one of them",
+                ));
+            }
+        };
+        let work = Op::OpenWork {
+            thread: seat.thread,
+            place: Place::of(resource, args.root),
+            handoff: args.handoff,
+        };
+        Ok(write(ctx.env().program.clone(), abi::encode(&work)))
+    }
+
+    fn render(output: &[u8]) -> Result<Value, Error> {
+        let conversation: u64 = abi::decode(output)
+            .map_err(|fault| unexpected_reply(PROGRAM, "OpenWork", &fault.sentence))?;
+        Ok(json!({
+            "conversation": conversation,
+            "wakes": "this conversation is told when it closes",
+        }))
     }
 }

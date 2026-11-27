@@ -1,7 +1,8 @@
 use std::hint::black_box;
 
-use chat::{Block, MsgRow, Principal, Reaction};
+use chat::Principal;
 use chat_view::{Chat, Room};
+use conversations::{Block, MsgRow, Reaction};
 use criterion::{
     BatchSize, BenchmarkId, Criterion, SamplingMode, Throughput, criterion_group, criterion_main,
 };
@@ -18,7 +19,7 @@ fn snapshot(count: u64) -> serde_json::Value {
                 format!("Message {seq}: thanks, I will check the latest changes.")
             };
             MsgRow {
-                channel_id: "general".into(),
+                root_key: chat::room("general").key(),
                 seq,
                 message_id: format!("m{seq}"),
                 height: seq,

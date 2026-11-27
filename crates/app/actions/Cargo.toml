@@ -27,6 +27,7 @@ store = { path = "../../sdk/store" }
 forge = { path = "../forge" }
 # where a push's red check is told
 chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 # the room a push's branch is told in
 forge-chat = { path = "../forge-chat" }
 # a check's log as a path on the reader's chain

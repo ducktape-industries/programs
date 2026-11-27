@@ -23,8 +23,6 @@ pub(crate) fn delivery(delivery: &chat::PeerDelivery) -> String {
 }
 pub(crate) const NAME: &str = "Name";
 pub(crate) const RENAME: &str = "Rename";
-pub(crate) const ANSWER_ON_NOTICE: &str = "Answer…";
-pub(crate) const ASK_BACK_ON_NOTICE: &str = "Ask back…";
 pub(crate) const PEOPLE: &str = "People";
 pub(crate) const NEW_CHANNEL: &str = "New channel";
 pub(crate) const JOIN: &str = "Join";
@@ -71,75 +69,6 @@ pub(crate) const LOADING_CHANNELS: &str = "Loading channels…";
 pub(crate) const SEARCH_MESSAGES: &str = "Search messages";
 pub(crate) const MORE_RESULTS: &str = "More results";
 pub(crate) const AGENT: &str = "Agent";
-pub(crate) const OTHER_ANSWER: &str = "Other…";
-
-pub(crate) fn ask_option(label: &str, default: bool) -> String {
-    match default {
-        true => format!("{label} (default)"),
-        false => label.to_owned(),
-    }
-}
-
-pub(crate) fn answered(option: Option<&str>) -> String {
-    match option {
-        Some(label) => format!("Answered: {label}"),
-        None => "Answered in the thread".to_owned(),
-    }
-}
-
-pub(crate) const APPROVE: &str = "Approve";
-pub(crate) const DECLINE: &str = "Decline";
-pub(crate) const DECLINED: &str = "Declined";
-pub(crate) const POST_OUTCOME: &str = "Post the outcome";
-pub(crate) const ARGUMENTS: &str = "Arguments";
-pub(crate) const PROGRAM: &str = "Program";
-pub(crate) const READING_PROPOSAL: &str = "Reading the proposed op…";
-pub(crate) const PROPOSAL_ABSENT: &str = "The proposal's file is not in files.";
-pub(crate) const PROPOSAL_NOT_TEXT: &str = "The proposal's file does not read as text.";
-
-pub(crate) fn proposal_not_json(why: &str) -> String {
-    format!("The proposal is not {{program, op, why}} JSON: {why}")
-}
-
-pub(crate) fn proposed_op(program: &str, op: &str) -> String {
-    format!("{op} on {program}")
-}
-
-pub(crate) fn fact_label(label: &str) -> String {
-    format!("{label}:")
-}
-
-pub(crate) fn named_account(name: &str, number: u64) -> String {
-    format!("{name} (#{number})")
-}
-
-pub(crate) fn bytes_of(len: u64, preview: &str) -> String {
-    format!("{len} bytes: {preview}")
-}
-
-pub(crate) fn signed_as(name: &str, account: u64) -> String {
-    format!("Signed as you ({name}, #{account})")
-}
-
-pub(crate) fn proposed_by(name: &str) -> String {
-    format!("Proposed by {name}")
-}
-
-pub(crate) fn outcome_unposted(said: &str) -> String {
-    format!("Sent. Its outcome is not in the thread yet: {said}")
-}
-
-pub(crate) fn approved_applied(frame: &str) -> String {
-    format!("Approved: applied (frame {frame})")
-}
-
-pub(crate) fn approved_refused(why: &str) -> String {
-    format!("Approved: refused: {why}")
-}
-
-pub(crate) fn approved_in_doubt(frame: &str) -> String {
-    format!("Approved: sent, no answer yet (frame {frame})")
-}
 
 // someone answering in a room before they post: who, and what they say they are doing
 pub(crate) const ANSWERING: &str = "is answering…";

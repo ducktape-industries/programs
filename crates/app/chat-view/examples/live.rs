@@ -1,6 +1,7 @@
 //! `cargo run -p chat-view --example live`: Chat in the real app over a
 //! fake node seeded with a channel, a dm and a few messages.
-use chat::{Block, Op, PostPolicy};
+use chat::{Op, PostPolicy};
+use conversations::Block;
 use view::rig::{self, Network, now_ms};
 
 fn main() {
@@ -50,10 +51,11 @@ fn main() {
             net.submit(
                 who,
                 chat::PROGRAM,
-                &Op::AddReaction {
-                    channel_id: "general".into(),
+                &conversations::Op::React {
+                    resource: chat::room(&"general"),
                     seq: 1,
                     emoji: "👍".into(),
+                    on: true,
                 },
             )?;
         }
@@ -80,11 +82,11 @@ fn post(net: &Network, who: u64, channel: &str, id: &str, text: &str) -> Result<
     net.submit(
         who,
         chat::PROGRAM,
-        &Op::PostMessage {
-            channel_id: channel.into(),
+        &conversations::Op::Post {
+            at: conversations::Address::in_thread(chat::room(&channel), None),
             message_id: id.into(),
             blocks: vec![Block::paragraph(text)],
-            thread: None,
+            in_timeline: false,
         },
     )
     .map(drop)

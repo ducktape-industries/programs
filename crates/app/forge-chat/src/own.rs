@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{AccountNumber, Error, ExecCtx, MessageId, Outcome, Principal, QueryCtx};
 use ::program::{Reply as Wanted, unexpected_reply};
-use chat::message::Status;
-use chat::{Notice, Op as Chat, PostPolicy};
+use chat::{Op as Chat, PostPolicy};
+use conversations::Notice;
+use conversations::message::Status;
 use forge::{Change, ReviewDraft, Side, Verdict, Watched};
 
 use crate::state::{ARCHIVING, CHANGE_OF_ROOM, OWN_ROOMS, next_notice};
@@ -258,10 +259,9 @@ fn post(
         concerns: told(event.concerns(ctx, repo, change)?, actor),
     };
     let by = actor.filter(|actor| matches!(actor, Principal::Account(_)));
-    let line = Chat::NotifyWith {
-        channel_id: room.clone(),
+    let line = conversations::Op::Notify {
+        at: conversations::Address::of(chat::room(&room)),
         message_id: next_notice(ctx)?,
-        thread: None,
         notice,
         by: by.cloned(),
         text: event.text(),
@@ -270,7 +270,7 @@ fn post(
     if renames_its_room {
         named(ctx, &room, repo, change)?;
     }
-    ctx.emit(chat::PROGRAM, &line, Wanted::Wanted);
+    ctx.emit(conversations::PROGRAM, &line, Wanted::Wanted);
     Ok(())
 }
 

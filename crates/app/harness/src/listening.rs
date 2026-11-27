@@ -87,19 +87,19 @@ fn all_chat_channels(ctx: &QueryCtx) -> Result<Vec<chat::ChannelInfo>, Error> {
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, agent: AccountNumber, channel: &str, listening: bool) {
-    let op = chat::Op::Listen {
-        channel_id: channel.to_owned(),
+    let op = conversations::Op::Listen {
+        resource: crate::rooms::resource_of(channel),
         listening,
     };
-    ctx.emit_as(agent, chat::PROGRAM, &op, ::program::Reply::None);
+    ctx.emit_as(agent, conversations::PROGRAM, &op, ::program::Reply::None);
 }
 
 pub(crate) fn watch(ctx: &ExecCtx, agent: AccountNumber, channel: &str, watching: bool) {
-    let op = chat::Op::Watch {
-        channel_id: channel.to_owned(),
+    let op = conversations::Op::Watch {
+        resource: crate::rooms::resource_of(channel),
         watching,
     };
-    ctx.emit_as(agent, chat::PROGRAM, &op, ::program::Reply::None);
+    ctx.emit_as(agent, conversations::PROGRAM, &op, ::program::Reply::None);
 }
 
 pub(crate) fn exists(ctx: &QueryCtx, channel: &str) -> Result<bool, Error> {
@@ -116,13 +116,13 @@ pub(crate) fn chosen(
     ctx: &QueryCtx,
     agent: AccountNumber,
     channel: &str,
-) -> Result<(bool, Option<chat::Notices>), Error> {
-    let asked = chat::Query::Chosen {
+) -> Result<(bool, Option<conversations::Notices>), Error> {
+    let asked = conversations::Query::Chosen {
         account: agent,
-        channel_id: channel.to_owned(),
+        resource: crate::rooms::resource_of(channel),
     };
-    match ctx.query(chat::PROGRAM, &asked)? {
-        chat::Reply::Chosen { listening, notices } => Ok((listening, notices)),
-        other => Err(unexpected_reply(chat::PROGRAM, "Chosen", &other)),
+    match ctx.query(conversations::PROGRAM, &asked)? {
+        conversations::Reply::Chosen { listening, notices } => Ok((listening, notices)),
+        other => Err(unexpected_reply(conversations::PROGRAM, "Chosen", &other)),
     }
 }

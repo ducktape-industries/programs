@@ -240,7 +240,7 @@ pub(crate) fn seal_folder(
         revision: 0,
     };
     let group_id = crate::group_id(&ctx.env().chain_id, &folder);
-    mls_groups::found(ctx, &folder, group_id, || {
+    mls_groups::found(ctx, &folder, &ctx.env().program, group_id, || {
         let readers = readers(ctx, &sealed)?;
         if admits(&sealed.layout) == Admits::People {
             for account in &readers {
@@ -272,6 +272,7 @@ pub(crate) fn commit_folder(
     mls_groups::commit(
         ctx,
         &folder,
+        &ctx.env().program,
         || readers(ctx, &sealed),
         admitted,
         commit,

@@ -29,6 +29,7 @@ fn before_the_host_hands_a_session_the_panes_draw_their_placeholders() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.open::<Chat>();
     cx.run_until_parked();
     assert!(!cx.has_text("Not connected"), "{:?}", cx.texts());
@@ -67,6 +68,7 @@ fn the_rooms_draw_placeholders_until_they_land() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.open::<Chat>();
     seat(&mut cx);
     busy(&cx, "chat-sidebar-loading", "Loading rooms…");
@@ -79,6 +81,7 @@ fn a_rooms_messages_draw_placeholders_until_they_land() {
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     busy(&cx, "chat-messages-loading", "Loading messages…");

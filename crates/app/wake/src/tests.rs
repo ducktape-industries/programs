@@ -238,6 +238,7 @@ fn world() -> World {
     chain.seat::<attribution::Attribution>(attribution::PROGRAM);
     chain.seat::<files::Files>(files::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);
+    chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<ForgeStand>(forge::PROGRAM);
     chain.seat::<ProgramsStand>(programs::PROGRAM);
     chain.seat_awaiting::<Wake>(PROGRAM);
@@ -263,7 +264,7 @@ fn world() -> World {
     };
     let ada = person(ADA, "Ada");
     let bo = person(BO, "Bo");
-    for program in [PROGRAM, chat::PROGRAM] {
+    for program in [PROGRAM, chat::PROGRAM, conversations::PROGRAM, "access"] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         };
@@ -286,6 +287,9 @@ fn world() -> World {
     };
     chain
         .submit(signed(&NODE), egress::PROGRAM, &serve)
+        .unwrap();
+    chain
+        .submit(signed(ADA), chat::PROGRAM, &chat::Op::Discuss)
         .unwrap();
     let general = chat::Op::CreateChannel {
         channel_id: "general".into(),
@@ -1079,25 +1083,27 @@ fn clear_in(thread: Option<u64>) -> WaitFor {
 }
 
 impl World {
-    fn chat(&self, key: &[u8], op: chat::Op) {
-        self.chain.submit(signed(key), chat::PROGRAM, &op).unwrap();
+    fn conversations(&self, key: &[u8], op: conversations::Op) {
+        self.chain
+            .submit(signed(key), conversations::PROGRAM, &op)
+            .unwrap();
     }
 
     fn take_foot(&self, key: &[u8]) {
-        self.chat(
+        self.conversations(
             key,
-            chat::Op::Take {
-                channel_id: "general".into(),
+            conversations::Op::Take {
+                resource: chat::room("general"),
                 thread: None,
             },
         );
     }
 
     fn release_foot(&self, key: &[u8]) {
-        self.chat(
+        self.conversations(
             key,
-            chat::Op::Release {
-                channel_id: "general".into(),
+            conversations::Op::Release {
+                resource: chat::room("general"),
                 thread: None,
             },
         );
@@ -1165,10 +1171,10 @@ fn waiting_peers_discount_their_own_holds_but_not_a_thirds_hold() {
 }
 
 #[test]
-fn only_chat_tells_a_place_cleared() {
+fn only_conversations_tells_a_place_cleared() {
     let world = world();
-    let cleared = chat::PlaceEvent::Cleared {
-        channel_id: "general".into(),
+    let cleared = conversations::PlaceEvent::Cleared {
+        root_key: chat::room("general").key(),
         thread: None,
     };
     let refused = world.act(ADA, &Op::Placed(cleared)).unwrap_err();

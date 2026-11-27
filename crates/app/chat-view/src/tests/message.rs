@@ -77,7 +77,7 @@ fn fire(cx: &mut TestAppContext, view: &Entity<Chat>, mine: bool) {
     cx.update(view, |chat, _, cx| {
         chat.room.as_mut().unwrap().messages.ready_mut().unwrap()[0]
             .reactions
-            .push(chat::Reaction {
+            .push(conversations::Reaction {
                 emoji: "🔥".into(),
                 count: 2,
                 reacted_by_me: mine,
@@ -156,7 +156,7 @@ fn a_reaction_chip_is_named_by_its_emoji_whether_toggled_or_not() {
     cx.update(&view, |chat, _, cx| {
         let rows = chat.room.as_mut().unwrap().messages.ready_mut().unwrap();
         for (row, mine) in rows.iter_mut().zip([true, false]) {
-            row.reactions.push(chat::Reaction {
+            row.reactions.push(conversations::Reaction {
                 emoji: "👍".into(),
                 count: 1,
                 reacted_by_me: mine,
@@ -198,7 +198,7 @@ fn a_reaction_chip_names_who_chose_it() {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap()[0]
             .reactions
-            .push(chat::Reaction {
+            .push(conversations::Reaction {
                 emoji: "👍".into(),
                 count: 2,
                 reacted_by_me: true,
@@ -224,39 +224,53 @@ fn landed_rows_read_who_reacted_and_a_block_reads_them_again() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let by = who.clone();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { channel_id, .. } if channel_id == "general" => {
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
+                    ..
+                }) if channel_id == "general" => {
                     let mut row = row(1, 7, "hello");
-                    row.reactions = vec![chat::Reaction {
+                    row.reactions = vec![conversations::Reaction {
                         emoji: "👍".into(),
                         count: 1,
                         reacted_by_me: false,
                     }];
-                    Reply::Roots(page(vec![row]))
+                    Answer::Talk(conversations::Reply::Roots(page(vec![row])))
                 }
-                Query::MessagesAround { channel_id, .. } if channel_id == "general" => {
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    ..
+                }) if channel_id == "general" => {
                     let mut row = row(1, 7, "hello");
-                    row.reactions = vec![chat::Reaction {
+                    row.reactions = vec![conversations::Reaction {
                         emoji: "👍".into(),
                         count: 1,
                         reacted_by_me: false,
                     }];
-                    Reply::Messages(vec![row])
+                    Answer::Talk(conversations::Reply::Messages(vec![row]))
                 }
-                Query::Reactors { seqs, .. } => Reply::Reactors(
-                    seqs.into_iter()
-                        .map(|seq| chat::ReactedBy {
-                            seq,
-                            emoji: "👍".into(),
-                            by: by.borrow().clone(),
-                        })
-                        .collect(),
-                ),
+                Asked::Talk(conversations::Query::Reactors { seqs, .. }) => {
+                    Answer::Talk(conversations::Reply::Reactors(
+                        seqs.into_iter()
+                            .map(|seq| conversations::ReactedBy {
+                                seq,
+                                emoji: "👍".into(),
+                                by: by.borrow().clone(),
+                            })
+                            .collect(),
+                    ))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -270,14 +284,21 @@ fn landed_rows_read_who_reacted_and_a_block_reads_them_again() {
     };
     assert_eq!(names(&cx).as_deref(), Some("1: eddy"));
     *who.borrow_mut() = vec![Principal::Account(10)];
-    let general = "general".to_owned();
-    cx.host().stream::<Changes<::chat::Chat>>().send(block(
-        4,
-        vec![
-            chat::tables::MESSAGES.key(&(general.clone(), 1u64)),
-            chat::tables::REACTIONS.key(&(general, 1u64, "👍".to_owned(), Principal::Account(10))),
-        ],
-    ));
+    let general = ::chat::room("general").key();
+    cx.host()
+        .stream::<Changes<::conversations::Conversations>>()
+        .send(block(
+            4,
+            vec![
+                conversations::tables::MESSAGES.key(&(general.clone(), 1u64)),
+                conversations::tables::REACTIONS.key(&(
+                    general,
+                    1u64,
+                    "👍".to_owned(),
+                    Principal::Account(10),
+                )),
+            ],
+        ));
     cx.run_until_parked();
     assert_eq!(names(&cx).as_deref(), Some("1: ada"));
 }
@@ -462,9 +483,11 @@ fn the_picker_searches_and_enter_picks_the_first_match() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
-            .any(|op| matches!(op, Op::AddReaction { emoji, .. } if emoji == "🦆"))
+            .any(
+                |op| matches!(op, conversations::Op::React { emoji, on: true, .. } if emoji == "🦆")
+            )
     );
     view.read(|chat| {
         assert!(chat.menu.is_none());
@@ -533,9 +556,9 @@ fn the_timeline_is_a_grid_whose_arrows_walk_messages_and_their_controls() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
-            .any(|op| matches!(op, Op::AddReaction { emoji, seq: 1, .. } if emoji == "🔥"))
+            .any(|op| matches!(op, conversations::Op::React { emoji, seq: 1, on: true, .. } if emoji == "🔥"))
     );
     cx.simulate_key_down("chat-message-list", "home");
     assert!(cx.interactivity("chat-message-m1").aria.active_descendant);
@@ -581,7 +604,7 @@ fn the_timeline_is_a_grid_whose_arrows_walk_messages_and_their_controls() {
 #[test]
 fn a_reaction_chip_is_its_own_cell_of_the_row() {
     let (mut cx, view) = opened();
-    let fire = || chat::Reaction {
+    let fire = || conversations::Reaction {
         emoji: "🔥".into(),
         count: 2,
         reacted_by_me: false,
@@ -750,9 +773,9 @@ fn enter_presses_no_control_of_a_row_not_drawn_since_the_cursor_moved() {
     cx.run_until_parked();
     let reacted = |cx: &TestAppContext| {
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
-            .any(|op| matches!(op, Op::AddReaction { emoji, seq: 1, .. } if emoji == "🔥"))
+            .any(|op| matches!(op, conversations::Op::React { emoji, seq: 1, on: true, .. } if emoji == "🔥"))
     };
     assert!(!reacted(&cx), "a stale row's control is not pressed");
     cx.update(&view, |_, _, cx| cx.notify());
@@ -809,9 +832,9 @@ fn arrows_walk_the_emoji_lines_past_the_heads_and_enter_adds_one() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
-            .any(|op| matches!(op, Op::AddReaction { emoji, seq: 1, .. } if *emoji == third))
+            .any(|op| matches!(op, conversations::Op::React { emoji, seq: 1, on: true, .. } if *emoji == third))
     );
     view.read(|chat| assert!(chat.menu.is_none(), "a reaction closes the picker"));
 }
@@ -819,7 +842,7 @@ fn arrows_walk_the_emoji_lines_past_the_heads_and_enter_adds_one() {
 #[test]
 fn enter_acts_on_the_cell_the_redrawn_card_highlights() {
     let (mut cx, view) = opened();
-    let reaction = |emoji: &str| chat::Reaction {
+    let reaction = |emoji: &str| conversations::Reaction {
         emoji: emoji.into(),
         count: 1,
         reacted_by_me: false,
@@ -852,9 +875,11 @@ fn enter_acts_on_the_cell_the_redrawn_card_highlights() {
     cx.run_until_parked();
     assert!(
         !cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
-            .any(|op| matches!(op, Op::AddReaction { emoji, .. } if emoji == "🔥")),
+            .any(
+                |op| matches!(op, conversations::Op::React { emoji, on: true, .. } if emoji == "🔥")
+            ),
         "Enter takes the cell the card highlights now, not the old list's"
     );
 }

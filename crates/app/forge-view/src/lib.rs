@@ -118,10 +118,13 @@ impl View for Forge {
             Err(refusal) => cx.log_refused("forge's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<::chat::Chat>>((), |forge, change, cx| match change {
-            Ok(change) => forge.chat_changed(change.as_ref(), cx),
-            Err(refusal) => cx.log_refused("chat's live heads", &refusal),
-        })
+        cx.follow::<Changes<::conversations::Conversations>>(
+            (),
+            |forge, change, cx| match change {
+                Ok(change) => forge.chat_changed(change.as_ref(), cx),
+                Err(refusal) => cx.log_refused("chat's live heads", &refusal),
+            },
+        )
         .detach();
         cx.follow::<Changes<Identity>>((), |forge, change, cx| match change {
             Ok(_) => forge.reread_names(cx),

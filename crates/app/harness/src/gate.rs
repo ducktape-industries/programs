@@ -93,6 +93,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::FillUsageHours { .. }
         | Op::FillUsageStats { .. }
         | Op::FillWaitsNotOver { .. }
+        | Op::OpenWork { .. }
         | Op::IndexChannels { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed

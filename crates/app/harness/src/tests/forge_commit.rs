@@ -57,6 +57,10 @@ pub(super) fn tool_files(world: &mut World) {
         (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
         (
+            ::conversations::PROGRAM,
+            code_with(&interface::<::conversations::Conversations>()),
+        ),
+        (
             forge_chat::PROGRAM,
             code_with(&interface::<forge_chat::ForgeChat>()),
         ),

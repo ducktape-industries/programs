@@ -84,7 +84,7 @@ fn reply_links_focus_the_reply_even_when_its_root_is_outside_the_window() {
         );
         focused(&cx, touch, 150);
         cx.host()
-            .stream::<Changes<::chat::Chat>>()
+            .stream::<Changes<::conversations::Conversations>>()
             .send(block(4, posted("general")));
         cx.run_until_parked();
         focused(&cx, touch, 150);
@@ -98,12 +98,17 @@ fn a_same_room_link_leaves_the_tag_filter_and_old_actions() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);
         route(&mut cx, 250);
-        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-            Ok(match query {
-                Query::TagSearch { .. } => Reply::TagHits(page(vec![row(300, 7, "filtered")])),
-                query => chat_reply(query),
-            })
-        }));
+        answer_both(
+            &cx.host(),
+            rooms_alone(|query| {
+                Ok(match query {
+                    Asked::Talk(conversations::Query::TagSearch { .. }) => Answer::Talk(
+                        conversations::Reply::TagHits(page(vec![row(300, 7, "filtered")])),
+                    ),
+                    query => chat_reply(query),
+                })
+            }),
+        );
         cx.update(&view, |chat, _, cx| {
             chat.pick_filter(Some("tag".into()), cx);
             chat.show_menu(Pane::Timeline, 300, 0, Mode::More);
@@ -123,15 +128,21 @@ fn a_same_room_link_leaves_the_tag_filter_and_old_actions() {
 fn a_missing_target_never_selects_a_neighbour_and_a_refusal_stays_a_refusal() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);
-        cx.host()
-            .handle::<Ask<::chat::Chat>>(rooms_alone(|query| match query {
-                Query::MessagesAround { seq: 250, .. } => Ok(Reply::Messages(vec![
-                    row(249, 7, "before"),
-                    row(251, 7, "after"),
-                ])),
-                Query::MessagesAround { .. } => Err(wire::Error::new("refused", "private room")),
+        answer_both(
+            &cx.host(),
+            rooms_alone(|query| match query {
+                Asked::Talk(conversations::Query::MessagesAround { seq: 250, .. }) => {
+                    Ok(Answer::Talk(conversations::Reply::Messages(vec![
+                        row(249, 7, "before"),
+                        row(251, 7, "after"),
+                    ])))
+                }
+                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                    Err(wire::Error::new("refused", "private room"))
+                }
                 query => Ok(chat_reply(query)),
-            }));
+            }),
+        );
         route(&mut cx, 250);
         view.read(|chat| assert!(chat.room.as_ref().unwrap().messages.failed().is_some()));
         assert!(background(&cx, touch, 251).is_none());
@@ -145,27 +156,33 @@ fn an_unavailable_or_refused_reply_can_retry_the_same_target() {
     for touch in [false, true] {
         for refused in [false, true] {
             let (mut cx, view) = boot(touch);
-            cx.host()
-                .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| match query {
-                    Query::MessagesAround { seq: 150, .. } => Ok(Reply::Messages(vec![MsgRow {
-                        thread: Some(10),
-                        ..row(150, 7, "linked reply")
-                    }])),
-                    Query::MessagesAround { seq: 10, .. } => {
-                        Ok(Reply::Messages(vec![row(10, 7, "root")]))
+            answer_both(
+                &cx.host(),
+                rooms_alone(move |query| match query {
+                    Asked::Talk(conversations::Query::MessagesAround { seq: 150, .. }) => {
+                        Ok(Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
+                            thread: Some(10),
+                            ..row(150, 7, "linked reply")
+                        }])))
                     }
-                    Query::Thread { .. } if refused => {
+                    Asked::Talk(conversations::Query::MessagesAround { seq: 10, .. }) => Ok(
+                        Answer::Talk(conversations::Reply::Messages(vec![row(10, 7, "root")])),
+                    ),
+                    Asked::Talk(conversations::Query::Thread { .. }) if refused => {
                         Err(wire::Error::new("refused", "private thread"))
                     }
-                    Query::Thread { .. } => Ok(Reply::Thread {
-                        root: Some(row(10, 7, "root")),
-                        replies: page(vec![MsgRow {
-                            thread: Some(10),
-                            ..row(151, 7, "neighbour")
-                        }]),
-                    }),
+                    Asked::Talk(conversations::Query::Thread { .. }) => {
+                        Ok(Answer::Talk(conversations::Reply::Thread {
+                            root: Some(row(10, 7, "root")),
+                            replies: page(vec![MsgRow {
+                                thread: Some(10),
+                                ..row(151, 7, "neighbour")
+                            }]),
+                        }))
+                    }
                     query => Ok(chat_reply(query)),
-                }));
+                }),
+            );
             route(&mut cx, 150);
             view.read(|chat| {
                 let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
@@ -178,7 +195,7 @@ fn an_unavailable_or_refused_reply_can_retry_the_same_target() {
                 cx.simulate_click("chat-messages-retry");
             } else {
                 cx.host()
-                    .stream::<Changes<::chat::Chat>>()
+                    .stream::<Changes<::conversations::Conversations>>()
                     .send(block(4, posted("general")));
             }
             cx.run_until_parked();
@@ -192,27 +209,35 @@ fn retrying_an_unreadable_root_window_keeps_the_original_linked_reply() {
     for touch in [false, true] {
         for refused in [false, true] {
             let (mut cx, view) = boot(touch);
-            cx.host()
-                .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| match query {
-                    Query::MessagesAround { seq: 150, .. } => Ok(Reply::Messages(vec![MsgRow {
-                        thread: Some(10),
-                        ..row(150, 7, "linked reply")
-                    }])),
-                    Query::MessagesAround { seq: 10, .. } if refused => {
-                        Err(wire::Error::new("refused", "private root"))
-                    }
-                    Query::MessagesAround { seq: 10, .. } => {
-                        Ok(Reply::Messages(vec![row(9, 7, "neighbour")]))
-                    }
-                    Query::Thread { .. } => Ok(Reply::Thread {
-                        root: Some(row(10, 7, "root")),
-                        replies: page(vec![MsgRow {
+            answer_both(
+                &cx.host(),
+                rooms_alone(move |query| match query {
+                    Asked::Talk(conversations::Query::MessagesAround { seq: 150, .. }) => {
+                        Ok(Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
                             thread: Some(10),
                             ..row(150, 7, "linked reply")
-                        }]),
-                    }),
+                        }])))
+                    }
+                    Asked::Talk(conversations::Query::MessagesAround { seq: 10, .. })
+                        if refused =>
+                    {
+                        Err(wire::Error::new("refused", "private root"))
+                    }
+                    Asked::Talk(conversations::Query::MessagesAround { seq: 10, .. }) => Ok(
+                        Answer::Talk(conversations::Reply::Messages(vec![row(9, 7, "neighbour")])),
+                    ),
+                    Asked::Talk(conversations::Query::Thread { .. }) => {
+                        Ok(Answer::Talk(conversations::Reply::Thread {
+                            root: Some(row(10, 7, "root")),
+                            replies: page(vec![MsgRow {
+                                thread: Some(10),
+                                ..row(150, 7, "linked reply")
+                            }]),
+                        }))
+                    }
                     query => Ok(chat_reply(query)),
-                }));
+                }),
+            );
             route(&mut cx, 150);
             view.read(|chat| {
                 let room = chat.room.as_ref().unwrap();
@@ -221,7 +246,7 @@ fn retrying_an_unreadable_root_window_keeps_the_original_linked_reply() {
             });
             threaded(&cx, 300, |seq| (11..=200).contains(&seq).then_some(10));
             cx.host()
-                .stream::<Changes<::chat::Chat>>()
+                .stream::<Changes<::conversations::Conversations>>()
                 .send(block(4, posted("general")));
             cx.run_until_parked();
             view.read(|chat| {
@@ -245,25 +270,36 @@ fn export_deeplink_screens() {
         for theme in [view::Theme::light(), view::Theme::dark()] {
             let (mut cx, _) = boot(touch);
             cx.set_global(theme);
-            cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-                Ok(match query {
-                    Query::MessagesAround { seq: 150, .. } => Reply::Messages(vec![MsgRow {
-                        thread: Some(10),
-                        ..row(150, 7, "This is the linked message.")
-                    }]),
-                    Query::MessagesAround { seq: 10, .. } => {
-                        Reply::Messages(vec![row(10, 7, "The thread root.")])
-                    }
-                    Query::Thread { .. } => Reply::Thread {
-                        root: Some(row(10, 7, "The thread root.")),
-                        replies: page(vec![MsgRow {
-                            thread: Some(10),
-                            ..row(150, 7, "This is the linked message.")
-                        }]),
-                    },
-                    query => chat_reply(query),
-                })
-            }));
+            answer_both(
+                &cx.host(),
+                rooms_alone(|query| {
+                    Ok(match query {
+                        Asked::Talk(conversations::Query::MessagesAround { seq: 150, .. }) => {
+                            Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
+                                thread: Some(10),
+                                ..row(150, 7, "This is the linked message.")
+                            }]))
+                        }
+                        Asked::Talk(conversations::Query::MessagesAround { seq: 10, .. }) => {
+                            Answer::Talk(conversations::Reply::Messages(vec![row(
+                                10,
+                                7,
+                                "The thread root.",
+                            )]))
+                        }
+                        Asked::Talk(conversations::Query::Thread { .. }) => {
+                            Answer::Talk(conversations::Reply::Thread {
+                                root: Some(row(10, 7, "The thread root.")),
+                                replies: page(vec![MsgRow {
+                                    thread: Some(10),
+                                    ..row(150, 7, "This is the linked message.")
+                                }]),
+                            })
+                        }
+                        query => chat_reply(query),
+                    })
+                }),
+            );
             route(&mut cx, 150);
             assert_eq!(background(&cx, touch, 150), Some(theme.accent_soft));
             let shell = if touch { "phone" } else { "desktop" };

@@ -1,0 +1,73 @@
+//! What each conversations op needs of the access program, and who owns each key: a message
+//! (`<root key>/<seq>`) by its author, a user of another network too; only the author writes it
+//! unless the author lists others.
+use ::program::{Error, Need, Ownership, Party, Principal, QueryCtx, Resource};
+
+use crate::Op;
+use crate::state::stored;
+
+pub fn message_key(root_key: &str, seq: u64) -> String {
+    format!("{root_key}/{seq}")
+}
+
+fn from_its_program(ctx: &QueryCtx, resource: &crate::Resource) -> bool {
+    matches!(&ctx.env().origin, ::program::Origin::Program(program) if program.as_str() == resource.program)
+}
+
+pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
+    Ok(match op {
+        Op::Edit { resource, seq, .. } => {
+            vec![Need::write(message_key(&resource.key(), *seq))]
+        }
+        Op::Delete { resource, seq } if !from_its_program(ctx, resource) => {
+            vec![Need::delete(message_key(&resource.key(), *seq))]
+        }
+        Op::Post { .. }
+        | Op::PostText { .. }
+        | Op::Notify { .. }
+        | Op::Delete { .. }
+        | Op::React { .. }
+        | Op::AddEmoji { .. }
+        | Op::RemoveEmoji { .. }
+        | Op::Save { .. }
+        | Op::Listen { .. }
+        | Op::SetNotices { .. }
+        | Op::Watch { .. }
+        | Op::ChooseForMany { .. }
+        | Op::Follow { .. }
+        | Op::Take { .. }
+        | Op::Release { .. }
+        | Op::Break { .. }
+        | Op::WatchPlaces { .. }
+        | Op::PublishKeyPackages { .. }
+        | Op::SealGroup { .. }
+        | Op::Commit { .. }
+        | Op::PostMls { .. }
+        | Op::Rejoin { .. }
+        | Op::Sweep { .. }
+        | Op::PrepareLive { .. }
+        | Op::Register { .. }
+        | Op::Retell { .. }
+        | Op::Relay { .. }
+        | Op::Migrate { .. }
+        | Op::Move { .. } => Vec::new(),
+    })
+}
+
+pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
+    let owner = match key.rsplit_once('/') {
+        Some((root_key, seq)) => match seq.parse::<u64>() {
+            Ok(seq) => stored(ctx, &(root_key.to_owned(), seq))?.map(|row| row.author),
+            Err(_) => None,
+        },
+        None => None,
+    };
+    let owner = owner.and_then(|owner| match owner {
+        Principal::Account(number) => Some(Party::Account(number)),
+        Principal::Root => None,
+    });
+    Ok(Resource {
+        owner,
+        default: Some(Ownership::Owner),
+    })
+}

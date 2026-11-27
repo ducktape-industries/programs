@@ -6,7 +6,6 @@ mod adapted;
 mod blob_put;
 mod budget;
 mod cached;
-mod chat_ask;
 mod chat_channels;
 mod chat_messages;
 mod chat_search;
@@ -354,7 +353,9 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
-            programs::Query::Program(program) if program == chat::PROGRAM => {
+            programs::Query::Program(program)
+                if program == chat::PROGRAM || program == ::conversations::PROGRAM =>
+            {
                 Ok(programs::Reply::Program {
                     height: ctx.env().height,
                     entry: Some(programs::Entry {
@@ -398,6 +399,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
     chain.seat_awaiting::<wake::Wake>(wake::PROGRAM);
     chain.seat::<files::Files>(files::PROGRAM);
     chain.seat::<chat::Chat>(chat::PROGRAM);
+    chain.seat::<::conversations::Conversations>(::conversations::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Roster>(programs::PROGRAM);
     for program in [
@@ -409,6 +411,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
         id,
         files::PROGRAM,
         chat::PROGRAM,
+        ::conversations::PROGRAM,
         wake::PROGRAM,
     ] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
@@ -481,6 +484,9 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
     commit(&chain, ADA, CONFIG, &md(&scout()));
     list(&chain, ADA, CONFIG, ::program::Ownership::Owner);
     scripted(&chain, agent, CONFIG);
+    chain
+        .submit(signed(ADA), chat::PROGRAM, &chat::Op::Discuss)
+        .unwrap();
     let general = chat::Op::CreateChannel {
         channel_id: "general".into(),
         name: "general".into(),
@@ -497,13 +503,15 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
 
 impl World {
     fn post(&self, key: &[u8], channel: &str, id: &str, text: &str) {
-        let op = chat::Op::PostMessage {
-            channel_id: channel.into(),
+        let op = ::conversations::Op::Post {
+            at: ::conversations::Address::in_thread(chat::room(&channel), None),
             message_id: id.into(),
-            blocks: chat::parse_message(text),
-            thread: None,
+            blocks: ::conversations::parse_message(text),
+            in_timeline: false,
         };
-        self.chain.submit(signed(key), chat::PROGRAM, &op).unwrap();
+        self.chain
+            .submit(signed(key), ::conversations::PROGRAM, &op)
+            .unwrap();
     }
 
     fn mention(&self, id: &str, text: &str) -> u64 {
@@ -1007,17 +1015,17 @@ fn tool_use(id: &str, name: &str, input: Value) -> Value {
 fn a_heard_post_names_the_client_its_poster_signed_from() {
     let world = world();
     let chain = &world.chain;
-    let op = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let op = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: "m1".into(),
-        blocks: chat::parse_message(&format!("<@{}> from the app", world.agent)),
-        thread: None,
+        blocks: ::conversations::parse_message(&format!("<@{}> from the app", world.agent)),
+        in_timeline: false,
     };
     chain
         .submit_from(
             "ducktape-app/1 (linux; cef)",
             signed(ADA),
-            chat::PROGRAM,
+            ::conversations::PROGRAM,
             &op,
         )
         .unwrap();
@@ -1040,30 +1048,32 @@ fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
     let world = world();
     let chain = &world.chain;
     let host = chain.host(PROGRAM);
-    let chat_id = ::program::ProgramId::from(chat::PROGRAM);
-    let current = host.borrow_mut().siblings.remove(&chat_id).unwrap();
+    let said_id = ::program::ProgramId::from(::conversations::PROGRAM);
+    let current = host.borrow_mut().siblings.remove(&said_id).unwrap();
     let older: ::program::Sibling = Box::new(move |env, request| {
-        let inner = match abi::decode::<chat::Query>(request) {
-            Ok(chat::Query::As { query, .. }) => abi::decode::<chat::Query>(&query),
+        let inner = match abi::decode::<::conversations::Query>(request) {
+            Ok(::conversations::Query::As { query, .. }) => {
+                abi::decode::<::conversations::Query>(&query)
+            }
             asked => asked,
         };
         match inner {
-            Ok(chat::Query::Clients { .. }) => current(env, &[u8::MAX]),
+            Ok(::conversations::Query::Clients { .. }) => current(env, &[u8::MAX]),
             _ => current(env, request),
         }
     });
-    host.borrow_mut().siblings.insert(chat_id, older);
-    let op = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    host.borrow_mut().siblings.insert(said_id, older);
+    let op = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: "m1".into(),
-        blocks: chat::parse_message(&format!("<@{}> from the app", world.agent)),
-        thread: None,
+        blocks: ::conversations::parse_message(&format!("<@{}> from the app", world.agent)),
+        in_timeline: false,
     };
     chain
         .submit_from(
             "ducktape-app/1 (linux; cef)",
             signed(ADA),
-            chat::PROGRAM,
+            ::conversations::PROGRAM,
             &op,
         )
         .unwrap();
@@ -1244,11 +1254,11 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
         "end_turn",
     );
     chain.at(7, 0);
-    let in_adas_thread = |id: &str, text: String| chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let in_adas_thread = |id: &str, text: String| ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
         message_id: id.into(),
-        blocks: chat::parse_message(&text),
-        thread: Some(1),
+        blocks: ::conversations::parse_message(&text),
+        in_timeline: false,
     };
     let posts = || -> Vec<String> {
         frames(chain, thread)
@@ -1262,7 +1272,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     };
     let unmentioned = in_adas_thread("a3", "anyone else?".into());
     chain
-        .submit(signed(ADA), chat::PROGRAM, &unmentioned)
+        .submit(signed(ADA), ::conversations::PROGRAM, &unmentioned)
         .unwrap();
     assert_eq!(
         world.threads().len(),
@@ -1290,10 +1300,12 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     );
     chain.at(9, 0);
     let_call_run(chain, "toolu_b");
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: format!("harness-{thread}-toolu_b"),
     };
-    let chat::Reply::Message(Some(answered)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(answered)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!()
     };
     assert_eq!(
@@ -1307,15 +1319,15 @@ fn an_agent_that_answers_a_program_hears_what_that_program_posts_as_itself() {
     let world = world();
     let chain = &world.chain;
     manager_only(&world);
-    let post = |id: &str| chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let post = |id: &str| ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: id.into(),
-        blocks: chat::parse_message(&format!("<@{}> from egress", world.agent)),
-        thread: None,
+        blocks: ::conversations::parse_message(&format!("<@{}> from egress", world.agent)),
+        in_timeline: false,
     };
     let by_egress = Origin::Program(egress::PROGRAM.into());
     chain
-        .submit(by_egress.clone(), chat::PROGRAM, &post("e1"))
+        .submit(by_egress.clone(), ::conversations::PROGRAM, &post("e1"))
         .unwrap();
     let [row]: [ThreadRow; 1] = world.threads().try_into().unwrap();
     let told = notices(chain, row.id);
@@ -1327,7 +1339,9 @@ fn an_agent_that_answers_a_program_hears_what_that_program_posts_as_itself() {
     world.post(BO, "general", "b1", &format!("<@{}> me too?", world.agent));
     let told = notices(chain, row.id);
     assert_eq!(told.len(), 2, "a listed program is not Bo");
-    chain.submit(by_egress, chat::PROGRAM, &post("e2")).unwrap();
+    chain
+        .submit(by_egress, ::conversations::PROGRAM, &post("e2"))
+        .unwrap();
     assert_eq!(world.threads().len(), 1);
     let heard = frames(chain, row.id)
         .into_iter()
@@ -1709,10 +1723,12 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
         failed && manager.starts_with(code::UNAUTHORIZED),
         "{manager}"
     );
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: format!("harness-{thread}-toolu_p"),
     };
-    let chat::Reply::Message(Some(posted)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(posted)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!()
     };
     assert_eq!(posted.author, Principal::Account(world.agent));

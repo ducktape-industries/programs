@@ -1,7 +1,6 @@
 //! Human typing lives only in the current view's offchain publications and announcements.
 use crate::Chat;
 use crate::composer::{Draft, Target};
-use chat::Op;
 use std::collections::BTreeMap;
 use view::live::Track;
 use view::prelude::*;
@@ -91,7 +90,7 @@ impl Chat {
         let name = format!("typing/{account}/{identity}/{under}");
         let request = LivePublish {
             track: LiveTrack {
-                room: chat::typing_room(&channel),
+                room: conversations::typing_room(&channel),
                 name,
             },
             mode: LiveMode::Datagram,
@@ -136,9 +135,11 @@ impl Chat {
     }
 
     fn prepare_typing(&mut self, channel: &str, cx: &mut Context<Self>) {
-        let asked = cx.host().ask::<Submit<::chat::Chat>>(Op::PrepareLive {
-            channel_id: channel.into(),
-        });
+        let asked = cx.host().ask::<Submit<::conversations::Conversations>>(
+            conversations::Op::PrepareLive {
+                resource: chat::room(&channel),
+            },
+        );
         cx.land(asked, |_, result, cx| {
             if let Some(said) = design::failure(&result) {
                 cx.host().log(format!("typing permissions: {said}"));
@@ -159,38 +160,39 @@ impl Chat {
         self.typing.incoming.clear();
         let Some(room) = room else { return };
         let watched = room.clone();
-        let task = cx.follow::<LiveTracks>(chat::typing_room(&room), move |chat, item, cx| {
-            if chat.room.as_ref().map(|room| &room.id) != Some(&watched) {
-                return;
-            }
-            match item {
-                Ok(Watching::Waiting) => {
-                    chat.typing.incoming.clear();
-                    chat.prepare_typing(&watched, cx);
+        let task =
+            cx.follow::<LiveTracks>(conversations::typing_room(&room), move |chat, item, cx| {
+                if chat.room.as_ref().map(|room| &room.id) != Some(&watched) {
+                    return;
                 }
-                Ok(Watching::Announce(item)) => {
-                    let Some(thread) = announced_place(&item) else {
-                        return;
-                    };
-                    let key = (item.by, item.name);
-                    if item.up {
-                        chat.typing.incoming.insert(key, thread);
-                    } else {
-                        chat.typing.incoming.remove(&key);
+                match item {
+                    Ok(Watching::Waiting) => {
+                        chat.typing.incoming.clear();
+                        chat.prepare_typing(&watched, cx);
+                    }
+                    Ok(Watching::Announce(item)) => {
+                        let Some(thread) = announced_place(&item) else {
+                            return;
+                        };
+                        let key = (item.by, item.name);
+                        if item.up {
+                            chat.typing.incoming.insert(key, thread);
+                        } else {
+                            chat.typing.incoming.remove(&key);
+                        }
+                    }
+                    Err(refusal) => {
+                        chat.typing.incoming.clear();
+                        let revoked = refusal.code == "not_granted";
+                        cx.log_refused("room typing", &refusal);
+                        if revoked {
+                            chat.typing.watch = None;
+                            chat.stand_typing(cx);
+                        }
                     }
                 }
-                Err(refusal) => {
-                    chat.typing.incoming.clear();
-                    let revoked = refusal.code == "not_granted";
-                    cx.log_refused("room typing", &refusal);
-                    if revoked {
-                        chat.typing.watch = None;
-                        chat.stand_typing(cx);
-                    }
-                }
-            }
-            cx.notify();
-        });
+                cx.notify();
+            });
         self.typing.watch = Some((room, task));
     }
 

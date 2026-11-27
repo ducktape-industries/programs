@@ -10,13 +10,17 @@ fn details(touch: bool, owner: u64) -> (TestAppContext, Entity<Chat>, Rc<RefCell
     info.channel.owner = Principal::Account(owner);
     let held = Rc::new(RefCell::new(info));
     let read = held.clone();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(vec![read.borrow().clone()])),
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![read.borrow().clone()]))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     let write = held.clone();
     cx.host().handle::<Submit<::chat::Chat>>(move |op| {
         match op {

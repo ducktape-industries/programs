@@ -105,9 +105,9 @@ fn retirement_cancels_indexed_callbacks_but_preserves_bookings_and_event_waits()
     let world = schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "ordinary wake", Some(WINDOW));
-    let post = json!({ "post_message": {
-        "channel_id": "general", "message_id": "ordinary-scheduled",
-        "blocks": [{ "paragraph": [{ "text": "ordinary wake", "marks": [] }] }], "thread": null
+    let post = json!({ "post": {
+        "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] }, "message_id": "ordinary-scheduled",
+        "blocks": [{ "paragraph": [{ "text": "ordinary wake", "marks": [] }] }], "in_timeline": false
     }});
     turn(
         &world,
@@ -116,7 +116,7 @@ fn retirement_cancels_indexed_callbacks_but_preserves_bookings_and_event_waits()
             (
                 "book",
                 "schedule_run",
-                json!({ "height": 40, "program": "chat", "op": post }),
+                json!({ "height": 40, "program": ::conversations::PROGRAM, "op": post }),
             ),
             ("wait", "wait_for", json!({ "event": { "height": 50 } })),
         ],

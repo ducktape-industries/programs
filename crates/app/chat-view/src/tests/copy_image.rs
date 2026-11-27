@@ -137,7 +137,7 @@ fn one_picture_in_two_messages(touch: bool) -> (TestAppContext, Entity<Chat>) {
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
     }
-    let file = chat::message::Attachment {
+    let file = conversations::message::Attachment {
         path: "/chat/general/shared/0.png".into(),
         snapshot: [5; 32],
         name: "0.png".into(),
@@ -161,24 +161,28 @@ fn one_picture_in_two_messages(touch: bool) -> (TestAppContext, Entity<Chat>) {
             .insert((file.path.clone(), file.snapshot), shown);
         cx.notify();
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![
-                    MsgRow {
-                        blocks: vec![chat::Block::Attachment(file.clone())],
-                        ..row(4, 8, "")
-                    },
-                    MsgRow {
-                        blocks: vec![chat::Block::Attachment(file.clone())],
-                        ..row(3, 8, "")
-                    },
-                ])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![
+                        MsgRow {
+                            blocks: vec![conversations::Block::Attachment(file.clone())],
+                            ..row(4, 8, "")
+                        },
+                        MsgRow {
+                            blocks: vec![conversations::Block::Attachment(file.clone())],
+                            ..row(3, 8, "")
+                        },
+                    ])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     (cx, view)

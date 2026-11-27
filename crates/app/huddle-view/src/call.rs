@@ -474,13 +474,24 @@ impl Huddle {
         else {
             return;
         };
-        let op = chat::Op::PostMessage {
-            channel_id: place.channel,
-            message_id: start_post(id),
-            blocks: chat::message::parse_message(&link),
-            thread: place.thread,
+        let room = chat::room(&place.channel);
+        let at = match place.thread {
+            Some(root) => conversations::Address::at(
+                room,
+                vec![conversations::Part::new(
+                    conversations::address::MESSAGE,
+                    &root.to_string(),
+                )],
+            ),
+            None => conversations::Address::of(room),
         };
-        let posted = cx.host().ask::<Submit<chat::Chat>>(op);
+        let op = conversations::Op::Post {
+            at,
+            message_id: start_post(id),
+            blocks: conversations::parse_message(&link),
+            in_timeline: false,
+        };
+        let posted = cx.host().ask::<Submit<conversations::Conversations>>(op);
         cx.land(posted, |view, posted, cx| {
             if let Some(why) = refused(posted) {
                 view.call_failed(&why, cx);
@@ -518,11 +529,10 @@ impl Huddle {
                 return Ok::<_, Error>(place.thread);
             }
             let row = host
-                .query(chat::ask::MessageById { message_id: asked })
+                .query(conversations::ask::MessageById { message_id: asked })
                 .await?;
-            Ok(row
-                .filter(|row| row.channel_id == place.channel)
-                .map(|row| row.seq))
+            let room = chat::room(&place.channel).key();
+            Ok(row.filter(|row| row.root_key == room).map(|row| row.seq))
         };
         cx.land(thread, move |view, thread, cx| match thread {
             Ok(thread) => view.lend_room(id, channel, thread, cx),

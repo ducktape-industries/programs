@@ -4,25 +4,25 @@ use super::*;
 fn rich_message_keeps_styles_and_dispatches_each_link_by_value() {
     let (mut cx, view) = opened();
     let spans = vec![
-        chat::Span {
+        conversations::Span {
             text: "bold ".into(),
-            marks: vec![chat::Mark::Bold],
+            marks: vec![conversations::Mark::Bold],
         },
-        chat::Span {
+        conversations::Span {
             text: "italic ".into(),
-            marks: vec![chat::Mark::Italic],
+            marks: vec![conversations::Mark::Italic],
         },
-        chat::Span {
+        conversations::Span {
             text: "first ".into(),
-            marks: vec![chat::Mark::Link("https://one.example".into())],
+            marks: vec![conversations::Mark::Link("https://one.example".into())],
         },
-        chat::Span {
+        conversations::Span {
             text: "reviewer".into(),
-            marks: vec![chat::Mark::Mention(chat::Principal::Account(8))],
+            marks: vec![conversations::Mark::Mention(chat::Principal::Account(8))],
         },
-        chat::Span {
+        conversations::Span {
             text: " code".into(),
-            marks: vec![chat::Mark::Code],
+            marks: vec![conversations::Mark::Code],
         },
     ];
     cx.update(&view, |chat, _, cx| {
@@ -33,19 +33,19 @@ fn rich_message_keeps_styles_and_dispatches_each_link_by_value() {
             .ready_mut()
             .unwrap()
             .push(MsgRow {
-                channel_id: "general".into(),
+                root_key: ::chat::room(&"general").key(),
                 seq: 3,
                 message_id: "rich".into(),
                 height: 2,
                 blocks: vec![
-                    chat::Block::Paragraph(spans),
-                    chat::Block::Code {
+                    conversations::Block::Paragraph(spans),
+                    conversations::Block::Code {
                         lang: Some("rust".into()),
                         text: "fn main() {}".into(),
                     },
-                    chat::Block::Quote(vec![chat::Span {
+                    conversations::Block::Quote(vec![conversations::Span {
                         text: "quoted".into(),
-                        marks: vec![chat::Mark::Italic],
+                        marks: vec![conversations::Mark::Italic],
                     }]),
                 ],
                 text: "rich".into(),
@@ -523,23 +523,23 @@ fn export_markdown_screens() {
 #[test]
 fn a_notice_draws_as_one_line_naming_whom_it_is_for() {
     let (mut cx, view) = opened();
-    let notice = chat::Notice {
+    let notice = conversations::Notice {
         kind: "pod".into(),
         group: "builds-1".into(),
         subject: "pod builds-1".into(),
         link: Some("https://pods.example/builds-1".into()),
-        status: chat::message::Status::Failed,
+        status: conversations::message::Status::Failed,
         detail: "exit code 1".into(),
         concerns: vec![8],
     };
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(MsgRow {
-            channel_id: "general".into(),
+            root_key: ::chat::room(&"general").key(),
             seq: 3,
             message_id: "notice".into(),
             height: 2,
-            blocks: vec![chat::Block::Notice(notice)],
+            blocks: vec![conversations::Block::Notice(notice)],
             ..MsgRow::by(Principal::Account(7))
         });
         cx.notify();
@@ -574,23 +574,23 @@ fn a_notice_draws_as_one_line_naming_whom_it_is_for() {
 #[test]
 fn a_notices_path_link_opens_on_the_sessions_own_chain() {
     let (mut cx, view) = opened();
-    let notice = chat::Notice {
+    let notice = conversations::Notice {
         kind: "change".into(),
         group: "merged programs 213".into(),
         subject: "programs #213: Fix".into(),
         link: Some("forge/programs/213".into()),
-        status: chat::message::Status::Passed,
+        status: conversations::message::Status::Passed,
         detail: "merged into dev".into(),
         concerns: vec![8],
     };
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(MsgRow {
-            channel_id: "general".into(),
+            root_key: ::chat::room(&"general").key(),
             seq: 3,
             message_id: "notice".into(),
             height: 2,
-            blocks: vec![chat::Block::Notice(notice)],
+            blocks: vec![conversations::Block::Notice(notice)],
             ..MsgRow::by(Principal::Account(9))
         });
         cx.notify();

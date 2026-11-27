@@ -1,11 +1,11 @@
 //! Pane-side read receipts withdraw notices only for the displayed timeline or thread.
 //! Showing routes identify that place; the notifier owns delivery and badges.
-use chat::ChannelInfo;
+use crate::ChannelInfo;
 use view::prelude::*;
 
 use crate::Chat;
 use crate::notifier::tag;
-use chat::view::Names;
+use conversations::view::Names;
 
 impl Chat {
     pub(crate) fn channels_landed(&mut self, channels: Vec<ChannelInfo>, cx: &mut Context<Self>) {

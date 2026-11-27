@@ -213,7 +213,7 @@ pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Err
     Ok(profile.map(|profile| profile.name))
 }
 
-pub(crate) async fn names(host: Host) -> Result<(Names, chat::view::Names), Error> {
+pub(crate) async fn names(host: Host) -> Result<(Names, conversations::view::Names), Error> {
     let accounts = host
         .query_all(|after| identity::ask::List {
             page: identity::PageRequest {
@@ -226,5 +226,5 @@ pub(crate) async fn names(host: Host) -> Result<(Names, chat::view::Names), Erro
         .iter()
         .map(|account| (account.number, account.card.name.clone()))
         .collect();
-    Ok((shown, chat::view::Names::from_accounts(accounts)))
+    Ok((shown, conversations::view::Names::from_accounts(accounts)))
 }

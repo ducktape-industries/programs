@@ -6,8 +6,8 @@ fn failing_rows() -> Vec<MsgRow> {
     failed.time = 1;
     let mut passed = notice_row(2, 9);
     passed.time = 2;
-    if let chat::Block::Notice(notice) = &mut passed.blocks[0] {
-        notice.status = chat::message::Status::Passed;
+    if let conversations::Block::Notice(notice) = &mut passed.blocks[0] {
+        notice.status = conversations::message::Status::Passed;
         notice.detail = "all checks passed".into();
     }
     vec![failed, passed, row(3, 7, "human interruption")]
@@ -15,8 +15,8 @@ fn failing_rows() -> Vec<MsgRow> {
 
 fn program_rows() -> Vec<MsgRow> {
     let mut rows = failing_rows();
-    if let chat::Block::Notice(notice) = &mut rows[0].blocks[0] {
-        notice.status = chat::message::Status::Running;
+    if let conversations::Block::Notice(notice) = &mut rows[0].blocks[0] {
+        notice.status = conversations::message::Status::Running;
         notice.detail = "build started".into();
     }
     rows
@@ -24,7 +24,7 @@ fn program_rows() -> Vec<MsgRow> {
 
 fn install(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
     cx.update(view, |chat, _, cx| {
-        chat.names = Loadable::Ready(chat::view::Names::from_roster([
+        chat.names = Loadable::Ready(conversations::view::Names::from_roster([
             person(7, "eddy"),
             chat::Profile {
                 number: 9,
@@ -267,13 +267,17 @@ fn the_original_message_link_reveals_the_exact_middle_target() {
     let (mut cx, view) = opened();
     let rows = program_rows();
     install(&mut cx, &view, rows.clone());
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::MessagesAround { .. } => Reply::Messages(rows.clone()),
+                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                    Answer::Talk(conversations::Reply::Messages(rows.clone()))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
         .stream::<view::methods::HostRoute>()
         .send("general/2".into());
@@ -294,10 +298,10 @@ fn notices_with_body_count_failures_before_a_later_result() {
     let mut rows = failing_rows();
     rows[0]
         .blocks
-        .push(chat::Block::paragraph("failure context"));
+        .push(conversations::Block::paragraph("failure context"));
     rows[1]
         .blocks
-        .push(chat::Block::paragraph("result context"));
+        .push(conversations::Block::paragraph("result context"));
     install(&mut cx, &view, rows);
     assert!(cx.find("chat-burst-m1-toggle").is_some());
     assert!(cx.has_text("Hide messages"));
@@ -320,18 +324,18 @@ fn long_program_messages_collapse_without_copied_bodies_on_phone() {
     let merged = "Merged programs#735: chat-view: collapse consecutive program messages into expandable originals (j-626/program-bursts into dev). Original rows, links and actions remain available.";
     let mut rows = vec![notice_row(1, 9), notice_row(2, 9)];
     for (row, subject) in rows.iter_mut().zip([review, merged]) {
-        if let chat::Block::Notice(notice) = &mut row.blocks[0] {
+        if let conversations::Block::Notice(notice) = &mut row.blocks[0] {
             notice.kind = "review".into();
             notice.group = "programs735".into();
             notice.subject = subject.into();
-            notice.status = chat::message::Status::Note;
+            notice.status = conversations::message::Status::Note;
             notice.link = Some("duck://duckpond-725bcad1/forge/programs/change/735".into());
             notice.detail.clear();
         }
     }
     install(&mut cx, &view, rows);
     cx.update(&view, |chat, _, cx| {
-        chat.names = Loadable::Ready(chat::view::Names::from_roster([
+        chat.names = Loadable::Ready(conversations::view::Names::from_roster([
             person(7, "eddy"),
             chat::Profile {
                 number: 9,

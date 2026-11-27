@@ -1,6 +1,8 @@
 //! Joining: the reader's seat in the open room, Browse channels' rooms and their member
 //! counts, and the ask before a send that mentions an account the room has not seated.
-use chat::{ChannelInfo, Mark, Op, Principal};
+use crate::ChannelInfo;
+use chat::{Op, Principal};
+use conversations::Mark;
 use view::prelude::*;
 
 use crate::Chat;
@@ -108,8 +110,8 @@ impl Chat {
             return Vec::new();
         }
         let me = self.me();
-        let blocks = chat::parse_message(body);
-        let mentioned = (chat::every_block(&blocks).flat_map(chat::Block::spans))
+        let blocks = conversations::parse_message(body);
+        let mentioned = (conversations::every_block(&blocks).flat_map(conversations::Block::spans))
             .flat_map(|span| &span.marks)
             .filter_map(|mark| match mark {
                 Mark::Mention(principal @ Principal::Account(_)) => Some(principal),

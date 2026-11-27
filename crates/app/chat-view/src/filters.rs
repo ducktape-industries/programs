@@ -1,7 +1,8 @@
 //! A room's tag filters, its `filters` meta: a chip per tag over the timeline, each showing only
 //! the room's posts carrying that tag, read through chat's `TagSearch` a screenful a page.
-use chat::MsgRow;
-use chat::view::Written;
+use crate::heard::Heard;
+use conversations::MsgRow;
+use conversations::view::Written;
 use view::Paged;
 use view::prelude::*;
 
@@ -115,12 +116,12 @@ impl Chat {
         cx.notify();
     }
 
-    pub(crate) fn reread_filter(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
+    pub(crate) fn reread_filter(&mut self, heard: Heard<'_>, cx: &mut Context<Self>) {
         let Some(room) = &self.room else { return };
         let Some(filter) = &room.filter else { return };
-        let wrote = change.is_none_or(|change| {
-            chat::view::messages_written(&change.keys, &room.id) != Written::default()
-        });
+        let wrote = heard.whole()
+            || conversations::view::messages_written(heard.talk_keys(), &chat::room(&room.id))
+                != Written::default();
         if wrote {
             filter.pages.update(cx, |pages, cx| pages.reread(cx));
         }

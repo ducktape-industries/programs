@@ -425,22 +425,21 @@ fn a_notice_outside_forges_namespace_does_not_create_a_reviewer_conversation() {
         .chain
         .submit(
             signed(ADA),
-            chat::PROGRAM,
-            &chat::Op::NotifyWith {
-                channel_id: own_room(1),
+            ::conversations::PROGRAM,
+            &::conversations::Op::Notify {
+                at: ::conversations::Address::in_thread(chat::room(&own_room(1)), None),
                 message_id: "not-a-forge-request".into(),
-                thread: None,
-                by: None,
-                text: None,
-                notice: chat::Notice {
+                notice: ::conversations::Notice {
                     kind: forge_chat::NOTICE.into(),
                     group: format!("requested {REPO} 1"),
                     subject: "An ordinary notice".into(),
                     link: None,
-                    status: chat::message::Status::Running,
+                    status: ::conversations::message::Status::Running,
                     detail: "review requested".into(),
                     concerns: vec![world.agent],
                 },
+                by: None,
+                text: None,
             },
         )
         .unwrap();

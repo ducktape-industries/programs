@@ -54,7 +54,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   after it makes it text again, and the whole text is the channel's name.
 - Find (`find.rs`, `ui/find.rs`): Cmd+F (Ctrl+F off macOS) in an open room
   opens a bar over its timeline. The loaded rows of the room and its open
-  thread holding every word, folded as chat's `text_search` folds them, are
+  thread holding every word, folded as conversations' `text_search` folds them, are
   marked where the words stand (paragraphs, quotes, list items and notices;
   the current match's card is raised and its marks underlined). It opens on
   the newest match; Enter steps to the next older, Shift+Enter to the next
@@ -62,7 +62,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   `text_search` for this room a screenful at a time, following its cursor,
   and lands on the hit as a link does (`open_at`). Another room opens
   without it.
-- Custom emoji (`custom.rs`, `ui/emoji_add.rs`): chat's `Emojis`, read on
+- Custom emoji (`custom.rs`, `ui/emoji_add.rs`): conversations' `Emojis`, read on
   attach and again for any block that writes them. A `:name:` with a picture
   draws as it at the height of the text around it: in a reaction, in the
   picker, in the mention menu, and in a message's paragraphs, quotes, list
@@ -73,7 +73,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   spells a name: the picked picture is decoded, turned upright and shrunk to
   fit a 128 px square as a PNG (`image`), named after the search or else its
   file, and Add puts it (`op.put`, kind
-  `emoji`) and sends chat's `AddEmoji`, whose refusal shows under the name.
+  `emoji`) and sends conversations' `AddEmoji`, whose refusal shows under the name.
   The picker's search finds custom names first, and `:` at a word's start in
   the composer offers them in the mention menu, a pick writing `:name:`.
 - Room mentions (`compose.rs`): after `@` the mention menu offers `@channel`,
@@ -157,45 +157,14 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   independently of typing. Input from empty to words starts one publication;
   emptying, sending or leaving drops it. Cached words never start publication,
   and no onchain draft or cleanup debt is kept.
-- Asks (`asks.rs`): a top-level message `chat::asking::read` reads as an ask
-  put to the reader, in a room they may write in, draws a button per option
-  (the default's says so) and **Other…** under its blocks, on the desktop and
-  the phone. A button posts its option's label as a reply in the ask's thread
-  (`Chat::pick`, through the reply composer's send, with no files), and Other
-  opens the thread with its reply field taking the keys. Whether an addressee
-  has answered is chat's `Repliers`, read for the asks put to the reader among
-  the rows before they land when the room opens, jumps or pages
-  (`queries::with_answers`), kept with the rows while another room is open (less
-  those of a thread replied in meanwhile), and
-  read again as rows change (`Room::read_marks`); an ask whose answers are not
-  read yet draws no buttons. A reply of the reader's own still in flight counts
-  too: the buttons then give way to
-  "Answered: <option>", or "Answered in the thread" for words of their own.
-  Anyone else reads the ask as its text.
-- Proposed ops (`proposals.rs`, `ui/proposal.rs`): an ask that carries a file of
-  content type `application/vnd.ducktape.op+json`, `{program, op, why}` with `op`
-  in the program's JSON op shape, draws a card in place of its options: the op
-  encoded by the program's live schema (`program_schema::read`) and told in its
-  own words (`program.describe`), or, where the program describes nothing, as its
-  arguments read back by that schema; each account by name,
-  who signs it (the reader) and who proposed it, the reason set apart. Approve
-  sends the encoded op as the reader (`NamedSubmit`; the host's own confirm still
-  asks for the ops it guards) and posts `Approved: applied (frame <hex>)`,
-  `Approved: refused: <reason>` or `Approved: sent, no answer yet (frame <hex>)`
-  in the ask's thread; Decline posts `Declined`. Either reply answers the ask, and
-  the card gives way to "Answered: <its first line>". A sent op's outcome stays
-  held until its reply is in the thread: if that post fails, the card shows the
-  outcome with **Post the outcome** and never offers Approve again. A send the host refuses (its
-  confirm cancelled) posts nothing and says why on the card. A file that is no
-  such op says why and offers no Approve. Nothing expires.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping
   query pages retain one row per reply in sequence order.
 - Also in the channel: a thread's reply box offers **Also send to channel**
   (`design::checkbox`, desktop and phone), off by default and the draft's own
   (`Draft::to_channel`). A send carries it (`Send::to_channel`), so the reply posts as
-  chat's `PostAlsoInChannel` (`PostMlsAlsoInChannel` in a sealed room): one message
+  conversations' `Post` with `in_timeline` (`PostMls` in a sealed room): one message
   in the thread and the timeline. A send that lands clears it; a refused one keeps it,
-  and Restore brings it back with the text. The timeline shows a reply once chat's
+  and Restore brings it back with the text. The timeline shows a reply once conversations'
   `InTimeline` says it is there (`Room::in_channel`, asked once for each reply the rows
   hold, `Room::read_placement`), with **Replied in a thread** opening its thread.
 - Beside the room (desktop) or as a page (phone): the thread, the channel's
@@ -209,7 +178,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   and a chip per tag over its timeline (the SDK's `segmented`), `#tag` under a
   pointer and the bare tag on a phone, whose chips share the row. A chip shows
   only the room's posts carrying its tag, newest at the foot, read through
-  chat's `TagSearch` a screenful a page (the SDK's `Paged`); the first row in
+  conversations' `TagSearch` a screenful a page (the SDK's `Paged`); the first row in
   view reads the page after, and a block that writes the room's messages or
   reactions reads it again. All is the room's live timeline. A room without
   the meta draws no chips. The pick is the session's: another room, or a swap,
@@ -268,7 +237,7 @@ never fold.
 
 ## Folded detail and snippets
 
-A `Details` block (chat's README, Folded detail) draws its summary, or Details when it has none,
+A `Details` block (conversations' README, Folded detail) draws its summary, or Details when it has none,
 as a button with a chevron (`ui/folded.rs`); pressing it shows the blocks it folds under it, inset,
 and pressing it again shuts them. Shut is how every one starts, and which ones a reader opened is
 kept per element for the session (`folds.rs`). A Details block, like a file, counts no line of a
@@ -346,13 +315,13 @@ or unmeasured context leave the percentage out. Turning Debug off hides the line
 reads the same `PostFacts` answer the conversation labels do; no further question is asked.
 
 ## Sealed rooms (J-389, J-900, J-997)
-A direct room between two people, or a members-only channel of people, can be sealed: chat keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time the room is read, sealed or committed. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
+A direct room between two people, or a members-only channel of people, can be sealed: conversations keeps only MLS (RFC 9420) messages, and plaintext exists only on its readers' devices (`sealing.rs`, on the device side in `crates/sdk/mls-view` and its member in `crates/lib/mls-member` over the vendored openmls). A room's readers are a DM's two people, or a channel's owner and seated accounts (`Channel`, `Members`), read fresh each time the room is read, sealed or committed. The protocol: [docs/sealed-rooms.md](../../../docs/sealed-rooms.md).
 - **This device.** One MLS member per device (`mls::Member`): its signature key, its groups and its KeyPackages, kept in the view store at `mls/state`, sealed (XChaCha20-Poly1305) under a secret only this view holds (`mls/key`). Its randomness is a ChaCha20 pool seeded from `host.random`, and openmls reads the chain's time (`ChainStatus`) as its clock, so the wasm build needs no OS. The X25519 secret of rooms sealed before MLS stays under `seal/device` and is the agreement key of this device's chat entry, so their history still opens.
-- **Device entry.** As the session opens the view only reads whether this device's chat entry is in identity (`Device`). It publishes the entry (identity `PublishDeviceEntry`, signed with `key.sign` over `identity::device_entry_message` for the network's name, the label of the session's `<label>#<salt>`, which is the chain id every frame carries) when the person opens a room or sends to a DM, since `key.sign` signs only at a click or a key (a mouse down grants none) and those presses ask the host for nothing else that needs one. Then it publishes 8 one-time KeyPackages and a last-resort one (`PublishKeyPackages`), and 8 more whenever chat offers it only its last resort. The signature is the first thing asked, one at a time, and while the entry isn't there the next such press asks again. An app that does not host `key.sign` is refused there, and nothing seals.
-- **Seal, by default (J-842).** A direct room between two people seals itself: opening it once both people have chat entries sends `SealGroup` from this device, then a `Commit` adding every other device of both people that has a KeyPackage, with its Welcome. Until it is sealed the header says so. A DM with a program account is never sealed: its harness holds no device, and chat refuses `SealGroup` there.
+- **Device entry.** As the session opens the view only reads whether this device's chat entry is in identity (`Device`). It publishes the entry (identity `PublishDeviceEntry`, signed with `key.sign` over `identity::device_entry_message` for the network's name, the label of the session's `<label>#<salt>`, which is the chain id every frame carries) when the person opens a room or sends to a DM, since `key.sign` signs only at a click or a key (a mouse down grants none) and those presses ask the host for nothing else that needs one. Then it publishes 8 one-time KeyPackages and a last-resort one (`PublishKeyPackages`), and 8 more whenever conversations offers it only its last resort. The signature is the first thing asked, one at a time, and while the entry isn't there the next such press asks again. An app that does not host `key.sign` is refused there, and nothing seals.
+- **Seal, by default (J-842).** A direct room between two people seals itself: opening it once both people have chat entries sends `SealGroup` from this device, then a `Commit` adding every other device of both people that has a KeyPackage, with its Welcome. Until it is sealed the header says so. A DM with a program account is never sealed: its harness holds no device, and conversations refuses `SealGroup` there.
 - **Sealing a channel (J-900).** A members-only channel seals only by hand: its details (desktop pane and phone page) offer Seal this channel while every reader is a person, this account reads it and this device's entry is live; the others need no device yet. A sealed channel's details say its messages are sealed and its name, description and rules stay public. A reader seated later is added by whichever reader's device posts there next.
-- **Opening.** Opening a sealed room reads its `Group`. A device that is a leaf but holds no group yet joins by the Welcome of the commit that added it (`Welcome` at the leaf's `added` epoch), then reads on: `MlsSealed` past where it stopped, applying each `Commits` entry before the posts of the next epoch. What it opens is kept, sealed like the state, at `mls/post/<room>/<seq>`, since MLS uses each message key once; what it sent is kept at `mls/sent/<room>/<message id>`. A device that is no leaf yet says it waits for a key from another of your devices. Posts from before a device joined don't open on it. Rows of a room sealed before MLS open from `Sealed` with this device's `Wraps`. Rows that show `chat::SEALED` are opened into a serde-skipped cache and shown from it (`opened_row`). Rows in state, and so a snapshot, hold only the placeholder, and a placeholder is never editable.
-- **Posting.** A post in a sealed room first sweeps identity's removal log while chat's `Swept` says it is behind (`Sweep`, until it says it is done), then commits when the room is Behind, owes its first commit, or was sealed before MLS (removing every leaf that is no reader's live device, adding every reader device that is no leaf), else reads on to the current epoch. Then it goes as `PostMls`: an application message whose plaintext is `Said { message_id, blocks }`, so the text is bound to its id. If another device committed first, the next try reads that commit.
+- **Opening.** Opening a sealed room reads its `Group`. A device that is a leaf but holds no group yet joins by the Welcome of the commit that added it (`Welcome` at the leaf's `added` epoch), then reads on: `MlsSealed` past where it stopped, applying each `Commits` entry before the posts of the next epoch. What it opens is kept, sealed like the state, at `mls/post/<room>/<seq>`, since MLS uses each message key once; what it sent is kept at `mls/sent/<room>/<message id>`. A device that is no leaf yet says it waits for a key from another of your devices. Posts from before a device joined don't open on it. Rows of a room sealed before MLS open from `Sealed` with this device's `Wraps`. Rows that show `conversations::SEALED` are opened into a serde-skipped cache and shown from it (`opened_row`). Rows in state, and so a snapshot, hold only the placeholder, and a placeholder is never editable.
+- **Posting.** A post in a sealed room first sweeps identity's removal log while conversations' `Swept` says it is behind (`Sweep`, until it says it is done), then commits when the room is Behind, owes its first commit, or was sealed before MLS (removing every leaf that is no reader's live device, adding every reader device that is no leaf), else reads on to the current epoch. Then it goes as `PostMls`: an application message whose plaintext is `Said { message_id, blocks }`, so the text is bound to its id. If another device committed first, the next try reads that commit.
 - **Nothing plain leaves a sealed room.** Its messages offer no edit, and an edit sent anyway is held, not submitted. Files can't be attached there yet, and a post still carrying one from before the room was sealed is held. Link previews and quotes don't read a sealed room's links, from its rows or its drafts. A post to a DM with a person is never sent plain: an unsealed room is sealed first and the post goes sealed. When it can't be sealed yet (the other person has no chat entry, or this device's isn't there yet), the post is held in its draft and says why. On an app that can't sign, the post stays in its draft saying to update the app, and isn't held. A post held for a device goes, sealed, by itself once the room seals: the draft keeps `waits_for_seal`, which persists with it, and a seal read sealed sends every draft marked for its room. As the session opens, the view reads the seal of every room a draft waits on. Whether the other member is a person is read from the roster at send when the names aren't loaded yet, so nothing is sent plain or held for a device on a guess. Opening a room while its member's kind is unknown reads its seal without sealing it; a draft's wait already says the member is a person. A seal another device won says nothing: the room is read sealed instead.
 - **Rejoining.** A Welcome that doesn't open on this device sends `Rejoin` for that room, once per leaf: chat marks the leaf rejoining and the room Behind, and the next commit (any reader's device plans a rejoining leaf as one to remove and its device as one to add) removes it and adds this device again. Until then the header says it waits for a key from another device. This device keeps its key and every other room.
 - **Refusals.** Every sealed op reads `op.submit`'s `Refused` and `InDoubt` as not applied. A refused post keeps its draft and says why.
@@ -462,8 +431,7 @@ what its `#[reads]` say it wrote.
 While a room is open it stands its questions on the node (`program.watch`,
 `questions.rs`): its rows (the newest roots, as many as it holds and at least a
 screenful, or the span a landing holds), the open thread, who is answering, its
-members, who holds it busy, who reacted, who answered the asks put to the
-reader, and the rooms the reader listens to
+members, who holds it busy, who reacted, and the rooms the reader listens to
 and wrote in. Each answer lands where its read would, so the
 answers a block moves land in one frame: a draft that becomes its post hands its
 node to the post's row. A block then reads again only what no answered question
@@ -603,7 +571,7 @@ caption, then nothing, prose, numbered lines, or the link itself drawn as a page
 in place, a third of the pane tall). `lines` is how many rows a third of the pane holds. A link
 to a message of this chain's chat (outside a sealed room) takes only its title and caption from
 that answer: the view reads the message's blocks with chat's reader-scoped `quotes` and draws
-them through `chat::document`, as the Inbox does, so mentions read as names and paragraphs, marks and
+them through `conversations::document`, as the Inbox does, so mentions read as names and paragraphs, marks and
 code keep their shape. The whole card is at most a third of the pane tall; a longer body is
 clipped, and Open shows it whole. A program without that query, or a web link, shows its label
 and address. Open (or a press on

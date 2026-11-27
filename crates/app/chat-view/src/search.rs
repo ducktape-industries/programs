@@ -1,6 +1,6 @@
 //! Search: the rooms whose names hold it, from the rooms the view holds; and messages, a screenful
 //! a page, by `#tag` or by every word, More results reading the page after.
-use chat::ChannelInfo;
+use crate::ChannelInfo;
 use view::prelude::*;
 
 use crate::queries::search_hits;
@@ -60,11 +60,10 @@ impl Chat {
             };
             if let Some(hits) = chat.search.hits.ready_mut() {
                 for row in rows {
-                    if !hits
-                        .rows
-                        .iter()
-                        .any(|h| h.channel_id == row.channel_id && h.seq == row.seq)
-                    {
+                    if !hits.rows.iter().any(|h| {
+                        crate::message::room_id(&h) == crate::message::room_id(&row)
+                            && h.seq == row.seq
+                    }) {
                         hits.rows.push(row);
                     }
                 }

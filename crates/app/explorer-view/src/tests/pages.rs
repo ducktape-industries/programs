@@ -303,7 +303,7 @@ fn a_transaction_shows_its_block_anchor_signer_and_operation() {
     );
     assert!(cx.has_text("code abababab…abab"), "{texts:?}");
     assert!(cx.has_text("channel") && cx.has_text("#design"));
-    assert!(cx.has_text("text") && cx.has_text("hello there"));
+    assert!(cx.has_text("name") && cx.has_text("hello there"));
     assert!(cx.has_text("Accepted"), "{texts:?}");
     assert!(cx.has_text("Messages") && cx.has_text("notify") && cx.has_text("mail"));
     assert!(

@@ -173,8 +173,6 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
                 json!({ "ends": true, "channel": "j-066", "text": PROSE }),
                 json!({ "channel": "j-066", "reply_to": 18446744073709551615u64, "text": "**md** `code` <@17> @chief\n\n```json\n{\"op\": [1, 2]}\n```" }),
                 json!({ "ends": true, "channel": "j-066", "reply_to": null, "text": "" }),
-                json!({ "channel": "j-066", "text": "Both measured on dev.", "ask": { "to": [18], "question": "Which cache do we keep?", "options": [{ "label": "redis", "detail": "what runs now" }, { "label": "none" }], "default": 0 } }),
-                json!({ "channel": "j-066", "reply_to": 2, "ask": { "to": [18, 15], "question": "Anything else before it ships?", "options": null, "default": null } }),
             ],
         ),
         (
@@ -260,6 +258,13 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         (
             "thread_topic",
             vec![json!({ "topic": "J-066: it's \"streamed\" – 🦆" })],
+        ),
+        (
+            "open_work",
+            vec![
+                json!({ "channel": "j-111", "handoff": PROSE }),
+                json!({ "resource": { "program": "ducktape-industries/pages", "kind": "page", "id": "17" }, "root": 4, "handoff": PROSE }),
+            ],
         ),
         (
             "schedule_run",

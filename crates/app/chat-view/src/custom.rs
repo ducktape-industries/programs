@@ -36,7 +36,7 @@ pub(crate) enum Piece {
 }
 
 impl Custom {
-    pub(crate) fn new(emojis: Vec<chat::Emoji>) -> Self {
+    pub(crate) fn new(emojis: Vec<conversations::Emoji>) -> Self {
         let pictures = emojis
             .into_iter()
             .map(|emoji| (emoji.name, view::pictures::blob_get_id(&emoji.image)))
@@ -409,11 +409,11 @@ impl Chat {
                     "the host held no blob for the picture".into(),
                 ));
             };
-            let op = chat::Op::AddEmoji {
+            let op = conversations::Op::AddEmoji {
                 name,
                 image: chat::BlobId::Sha256(digest),
             };
-            host.ask::<Submit<::chat::Chat>>(op).await
+            host.ask::<Submit<::conversations::Conversations>>(op).await
         };
         cx.land(add, |chat, result, cx| {
             match design::failure(&result) {
@@ -447,7 +447,7 @@ mod tests {
     use image::GenericImageView;
 
     fn party() -> Custom {
-        Custom::new(vec![chat::Emoji {
+        Custom::new(vec![conversations::Emoji {
             name: "partyduck".into(),
             image: chat::BlobId::Sha256([1; 32]),
             added_by: chat::Principal::Account(1),
@@ -512,7 +512,7 @@ mod tests {
         Custom::new(
             names
                 .iter()
-                .map(|name| chat::Emoji {
+                .map(|name| conversations::Emoji {
                     name: (*name).into(),
                     image: chat::BlobId::Sha256([1; 32]),
                     added_by: chat::Principal::Account(1),

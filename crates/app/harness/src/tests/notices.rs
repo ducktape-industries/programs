@@ -17,9 +17,9 @@ enum Choice {
 
 fn choose(world: &World, channel: &str, choice: Choice) {
     let account = world.agent;
-    let choose = |listening, notices| chat::Op::ChooseForMany {
+    let choose = |listening, notices| ::conversations::Op::ChooseForMany {
         accounts: vec![account],
-        channel_id: channel.into(),
+        resource: chat::room(&channel),
         listening,
         notices,
     };
@@ -27,10 +27,13 @@ fn choose(world: &World, channel: &str, choice: Choice) {
     let op = match choice {
         Choice::Every => choose(true, None),
         Choice::Default => cut(None),
-        Choice::Mentions => cut(Some(chat::Notices::Mentions)),
-        Choice::Off => cut(Some(chat::Notices::Off)),
+        Choice::Mentions => cut(Some(::conversations::Notices::Mentions)),
+        Choice::Off => cut(Some(::conversations::Notices::Off)),
     };
-    world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+    world
+        .chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &op)
+        .unwrap();
 }
 
 fn bodies(world: &World) -> Vec<Body> {
@@ -81,15 +84,15 @@ fn talk(world: &World, choice: Choice) {
     world.post(ADA, "general", "p1", PLAIN);
     let mention = format!("<@{}> {MENTIONED}", world.agent);
     world.post(ADA, "general", "m1", &mention);
-    let reply = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let reply = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
         message_id: "t1".into(),
-        blocks: chat::parse_message(THREADED),
-        thread: Some(1),
+        blocks: ::conversations::parse_message(THREADED),
+        in_timeline: false,
     };
     world
         .chain
-        .submit(signed(BO), chat::PROGRAM, &reply)
+        .submit(signed(BO), ::conversations::PROGRAM, &reply)
         .unwrap();
 }
 
@@ -154,19 +157,23 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
     let done = json!([{ "type": "text", "text": "Posted." }]);
     model_says(chain, done, "end_turn");
     choose(&world, "general", Choice::Default);
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: format!("harness-{thread}-toolu_a"),
     };
-    let chat::Reply::Message(Some(root)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(root)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!()
     };
-    let reply = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let reply = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(root.seq)),
         message_id: "t1".into(),
-        blocks: chat::parse_message(THREADED),
-        thread: Some(root.seq),
+        blocks: ::conversations::parse_message(THREADED),
+        in_timeline: false,
     };
-    chain.submit(signed(BO), chat::PROGRAM, &reply).unwrap();
+    chain
+        .submit(signed(BO), ::conversations::PROGRAM, &reply)
+        .unwrap();
     let as_a_post = bodies(&world)
         .into_iter()
         .any(|body| matches!(body, Body::Post { text, .. } if text.ends_with(THREADED)));
@@ -239,28 +246,33 @@ fn a_notice_reaches_the_agent_it_concerns_at_once_and_never_one_that_only_listen
     let world = world();
     let chain = &world.chain;
     choose(&world, "general", Choice::Every);
-    let notify = |id: &str, concerns: Vec<u64>| chat::Op::Notify {
-        channel_id: "general".into(),
+    let notify = |id: &str, concerns: Vec<u64>| ::conversations::Op::Notify {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: id.into(),
-        thread: None,
-        notice: chat::Notice {
+        notice: ::conversations::Notice {
             kind: "pod".into(),
             group: id.into(),
             subject: format!("pod {id}"),
             link: None,
-            status: chat::message::Status::Failed,
+            status: ::conversations::message::Status::Failed,
             detail: "exit code 1".into(),
             concerns,
         },
+        by: None,
+        text: None,
     };
     let theirs = notify("theirs", vec![world.ada]);
-    chain.submit(signed(BO), chat::PROGRAM, &theirs).unwrap();
+    chain
+        .submit(signed(BO), ::conversations::PROGRAM, &theirs)
+        .unwrap();
     assert!(
         posts(&world).is_empty(),
         "a listener is told nothing of a notice for another"
     );
     let mine = notify("mine", vec![world.agent]);
-    chain.submit(signed(BO), chat::PROGRAM, &mine).unwrap();
+    chain
+        .submit(signed(BO), ::conversations::PROGRAM, &mine)
+        .unwrap();
     let heard = posts(&world);
     let [notice] = &heard[..] else {
         panic!("{heard:?}")
@@ -291,11 +303,11 @@ fn a_mention_it_does_not_answer_is_told_to_its_author_in_the_thread() {
     );
     assert!(called(chain).is_empty(), "a dropped mention asks no model");
     let by_id = |message_id: &str| {
-        let asked = chat::Query::MessageById {
+        let asked = ::conversations::Query::MessageById {
             message_id: message_id.into(),
         };
-        match chain.query(chat::PROGRAM, &asked).unwrap() {
-            chat::Reply::Message(Some(row)) => row,
+        match chain.query(::conversations::PROGRAM, &asked).unwrap() {
+            ::conversations::Reply::Message(Some(row)) => row,
             other => panic!("{other:?}"),
         }
     };
@@ -337,12 +349,12 @@ fn a_drop_whose_author_notice_chat_refuses_keeps_its_notice_and_says_the_author_
         posts(&world).is_empty(),
         "the mention reaches no conversation"
     );
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: format!("undelivered-{}-c1", world.agent),
     };
-    let unposted = chain.query(chat::PROGRAM, &asked).unwrap();
+    let unposted = chain.query(::conversations::PROGRAM, &asked).unwrap();
     assert!(
-        matches!(unposted, chat::Reply::Message(None)),
+        matches!(unposted, ::conversations::Reply::Message(None)),
         "{unposted:?}"
     );
     let noticed: Vec<String> = bodies(&world)

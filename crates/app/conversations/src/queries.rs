@@ -1,0 +1,380 @@
+//! One function per [`Query`](crate::Query), each named by the program's match and each a read of
+//! the tables in `state.rs`. Listings only grow, so a page cursor from any height resumes where it
+//! left off.
+use ::program::{Error, QueryCtx, invalid};
+use std::collections::BTreeSet;
+use store::{KeyCodec, PageRequest, PageResponse};
+
+use crate::index::{Lists, Place, Wanted};
+use crate::reader::Reader;
+use crate::state::{
+    ANSWERED, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, Stored, message, messages, newest_first,
+    stored, stored_between,
+};
+use crate::text::{fold, search_terms, tag_label};
+use crate::{MsgRow, Principal, ReactedBy, Reply, plain_text, tags};
+
+pub(crate) fn seen_by(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    mut reply: Reply,
+    viewer: Vec<Principal>,
+) -> Result<Reply, Error> {
+    let mut quoting = crate::quoted::Quoting::new(ctx, reader);
+    for row in rows_in(&mut reply) {
+        mark_reacted(ctx, &viewer, row);
+        quoting.fill(row)?;
+    }
+    Ok(reply)
+}
+
+pub fn roots_below(root_key: &str, seq: u64) -> Vec<u8> {
+    let root_key = root_key.to_owned();
+    abi::encode(&store::Cursor {
+        height: 0,
+        scope: ROOTS.key(&root_key),
+        after: ROOTS.key(&(root_key.clone(), newest_first(seq))),
+    })
+}
+
+pub fn replies_after(root_key: &str, root: u64, seq: u64) -> Vec<u8> {
+    let root_key = root_key.to_owned();
+    abi::encode(&store::Cursor {
+        height: 0,
+        scope: REPLIES.key(&(root_key.clone(), root)),
+        after: REPLIES.key(&(root_key, root, seq)),
+    })
+}
+
+pub fn text_search_after(text: &str, root_key: Option<&str>, hit: &MsgRow) -> Vec<u8> {
+    let terms = search_terms(text);
+    let root_key = root_key.map(str::to_owned);
+    let at: Place = (
+        newest_first(hit.time),
+        newest_first(hit.seq),
+        hit.root_key.clone(),
+    );
+    abi::encode(&store::Cursor {
+        height: 0,
+        scope: PageRequest::scope_of(&(&terms, &root_key)),
+        after: at.key_bytes(),
+    })
+}
+
+pub(crate) fn by_id(ctx: &QueryCtx, message_id: &String) -> Result<Option<MsgRow>, Error> {
+    MESSAGE_IDS
+        .get(ctx, message_id)?
+        .map(|(root_key, seq)| message(ctx, &root_key, seq))
+        .transpose()
+}
+
+pub(crate) fn attention(
+    ctx: &QueryCtx,
+    root_key: &str,
+    author: Principal,
+) -> Result<Option<MsgRow>, Error> {
+    let root_key = root_key.to_owned();
+    let mut newest = ANSWERED.prefix_of(&(root_key.clone(), author)).limit(1);
+    while let Some((key, root)) = ANSWERED.scan(ctx, newest.clone())?.into_iter().next() {
+        let row = message(ctx, &root_key, root)?;
+        if !row.deleted {
+            return Ok(Some(row));
+        }
+        newest = newest.after(ANSWERED.key(&key));
+    }
+    Ok(None)
+}
+
+pub(crate) fn roots(
+    ctx: &QueryCtx,
+    root_key: String,
+    page: &PageRequest,
+) -> Result<PageResponse<MsgRow>, Error> {
+    let keys = ROOTS.range_of(ctx, &root_key, page)?;
+    rows_at(
+        ctx,
+        keys.map(|(root_key, newest)| (root_key, newest_first(newest))),
+    )
+}
+
+pub(crate) fn thread(
+    ctx: &QueryCtx,
+    root_key: String,
+    root: u64,
+    page: &PageRequest,
+) -> Result<Reply, Error> {
+    let keys = REPLIES.range_of(ctx, &(root_key.clone(), root), page)?;
+    Ok(Reply::Thread {
+        root: stored(ctx, &(root_key, root))?.map(Stored::row),
+        replies: rows_at(ctx, keys.map(|(root_key, _, reply)| (root_key, reply)))?,
+    })
+}
+
+pub(crate) fn around(
+    ctx: &QueryCtx,
+    root_key: String,
+    seq: u64,
+    page: &PageRequest,
+) -> Result<Vec<MsgRow>, Error> {
+    let half = page.limit() / 2;
+    let (lo, hi) = (seq.saturating_sub(half), seq.saturating_add(half + 1));
+    let rows = stored_between(ctx, &root_key, lo, hi)?;
+    Ok(rows.into_iter().map(Stored::row).collect())
+}
+
+pub(crate) fn text_search(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    text: &str,
+    root_key: Option<String>,
+    page: &PageRequest,
+) -> Result<PageResponse<MsgRow>, Error> {
+    let terms = terms(text)?;
+    let wanted = crate::index::wanted(&terms)?;
+    let scope = PageRequest::scope_of(&(&terms, &root_key));
+    let lists = wanted.lists();
+    paged(ctx, reader, scope, root_key, page, lists, |row| {
+        holds_every(&terms, &wanted, row)
+    })
+}
+
+pub(crate) fn tagged(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    tag: &str,
+    root_key: Option<String>,
+    page: &PageRequest,
+) -> Result<PageResponse<MsgRow>, Error> {
+    let label = tag_label(tag);
+    let scope = PageRequest::scope_of(&(&label, &root_key));
+    let lists = Lists::Words(vec![format!("#{label}")]);
+    paged(ctx, reader, scope, root_key, page, lists, |row| {
+        tags(&row.blocks).contains(&label)
+    })
+}
+
+fn terms(text: &str) -> Result<Vec<String>, Error> {
+    let terms = search_terms(text);
+    match terms.is_empty() {
+        true => Err(invalid("nothing to search for")),
+        false => Ok(terms),
+    }
+}
+
+fn holds_every(terms: &[String], wanted: &Wanted, row: &Stored) -> bool {
+    let flat = fold(&plain_text(&row.blocks));
+    let as_typed = terms.iter().all(|term| flat.contains(term.as_str()));
+    as_typed && wanted.held_by(&flat)
+}
+
+fn paged(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    scope: Vec<u8>,
+    root_key: Option<String>,
+    page: &PageRequest,
+    lists: Lists,
+    keep: impl Fn(&Stored) -> bool,
+) -> Result<PageResponse<MsgRow>, Error> {
+    let listing = page.listing(ctx, scope.clone())?;
+    let after =
+        match page.open(&scope)? {
+            None => None,
+            Some(cursor) => Some(Place::decode_key(&mut cursor.after.as_slice()).ok_or_else(
+                || invalid("a search page cursor does not decode: search again without a cursor"),
+            )?),
+        };
+    let want = usize::try_from(listing.limit())
+        .unwrap_or(usize::MAX)
+        .saturating_add(1);
+    let channel = root_key.as_deref();
+    let rows = crate::index::joined(ctx, reader, lists, channel, after.as_ref(), want, keep)?;
+    Ok(listing.reply((rows.into_iter()).map(|row| (place(&row).key_bytes(), row.row()))))
+}
+
+fn place(row: &Stored) -> Place {
+    crate::index::place(row.time, row.seq, &row.root_key)
+}
+
+fn rows_at(
+    ctx: &QueryCtx,
+    keys: PageResponse<(String, u64)>,
+) -> Result<PageResponse<MsgRow>, Error> {
+    Ok(PageResponse {
+        height: keys.height,
+        items: messages(ctx, keys.items)?,
+        next: keys.next,
+    })
+}
+
+pub(crate) fn reactors(
+    ctx: &QueryCtx,
+    root_key: String,
+    seqs: &[u64],
+) -> Result<Vec<ReactedBy>, Error> {
+    let mut reactors: Vec<ReactedBy> = Vec::new();
+    for seq in seqs.iter().copied().collect::<BTreeSet<_>>() {
+        let chosen = REACTIONS.scan(ctx, REACTIONS.prefix_of(&(root_key.clone(), seq)))?;
+        for (_, _, emoji, principal) in chosen {
+            match reactors.last_mut() {
+                Some(last) if last.seq == seq && last.emoji == emoji => last.by.push(principal),
+                _ => reactors.push(ReactedBy {
+                    seq,
+                    emoji,
+                    by: vec![principal],
+                }),
+            }
+        }
+    }
+    Ok(reactors)
+}
+
+pub(crate) fn clients(
+    ctx: &QueryCtx,
+    root_key: &str,
+    seqs: &[u64],
+) -> Result<Vec<(u64, Option<String>)>, Error> {
+    seqs.iter()
+        .map(|&seq| {
+            let client = crate::state::CLIENTS.get(ctx, &(root_key.to_owned(), seq))?;
+            Ok((seq, client))
+        })
+        .collect()
+}
+
+pub(crate) fn in_timeline(ctx: &QueryCtx, root_key: &str, seqs: &[u64]) -> Vec<u64> {
+    let root_key = root_key.to_owned();
+    let shown = |seq: &u64| ROOTS.has(ctx, &(root_key.clone(), newest_first(*seq)));
+    seqs.iter().copied().filter(shown).collect()
+}
+
+fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
+    match reply {
+        Reply::Roots(page) | Reply::TagHits(page) | Reply::TextHits(page) => {
+            page.items.iter_mut().collect()
+        }
+        Reply::Messages(rows) => rows.iter_mut().collect(),
+        Reply::Thread { root, replies } => root.iter_mut().chain(&mut replies.items).collect(),
+        Reply::Message(row) | Reply::Attention(row) => row.iter_mut().collect(),
+        Reply::Unreads(page) | Reply::ForMe(page) => (page.items.iter_mut())
+            .flat_map(|place| place.root.iter_mut().chain(&mut place.rows))
+            .collect(),
+        Reply::Saved(page) => (page.items.iter_mut())
+            .map(|saved| &mut saved.message)
+            .collect(),
+        Reply::Access(_)
+        | Reply::Reactors(_)
+        | Reply::Clients(_)
+        | Reply::Listening(_)
+        | Reply::Notices(_)
+        | Reply::Followed(_)
+        | Reply::Watching(_)
+        | Reply::Chosen { .. }
+        | Reply::PostedIn(_)
+        | Reply::ChosenBy(_)
+        | Reply::ReadCounts(_)
+        | Reply::Unread(_)
+        | Reply::Busy(_)
+        | Reply::Holders(_)
+        | Reply::Repliers(_)
+        | Reply::Sealing(_)
+        | Reply::Heads(_)
+        | Reply::Label(_)
+        | Reply::Wraps(_)
+        | Reply::Sealed(_)
+        | Reply::Group(_)
+        | Reply::Commits(_)
+        | Reply::Welcome(_)
+        | Reply::KeyPackages(_)
+        | Reply::MlsSealed(_)
+        | Reply::Swept { .. }
+        | Reply::Quoted(_)
+        | Reply::LinkPreviews(_)
+        | Reply::LinkPreview(_)
+        | Reply::InTimeline(_)
+        | Reply::Emojis(_)
+        | Reply::Concerned(_)
+        | Reply::Attached(_)
+        | Reply::SavedIn(_) => vec![],
+    }
+}
+
+fn mark_reacted(ctx: &QueryCtx, viewer: &[Principal], row: &mut MsgRow) {
+    for reaction in &mut row.reactions {
+        reaction.reacted_by_me = viewer.iter().any(|principal| {
+            let key = (
+                row.root_key.clone(),
+                row.seq,
+                reaction.emoji.clone(),
+                principal.clone(),
+            );
+            REACTIONS.has(ctx, &key)
+        });
+    }
+}
+
+pub(crate) fn repliers(
+    ctx: &QueryCtx,
+    root_key: &str,
+    roots: Vec<u64>,
+) -> Result<Vec<(u64, Vec<MsgRow>)>, Error> {
+    let every = PageRequest::every();
+    roots
+        .into_iter()
+        .map(|root| {
+            let thread = REPLIES.range_of(ctx, &(root_key.to_owned(), root), &every)?;
+            let at = thread
+                .items
+                .into_iter()
+                .map(|(channel, _, seq)| (channel, seq));
+            let mut answered: Vec<MsgRow> = Vec::new();
+            for row in messages(ctx, at)? {
+                let first = answered.iter().all(|kept| kept.author != row.author);
+                let answers = first && row.notice().is_none();
+                if answers {
+                    answered.push(row);
+                }
+            }
+            Ok((root, answered))
+        })
+        .collect()
+}
+
+pub(crate) fn quotes(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    mut sources: Vec<(String, u64)>,
+    page: &PageRequest,
+) -> Result<PageResponse<crate::QuoteRow>, Error> {
+    sources.sort();
+    sources.dedup();
+    let page = PageRequest {
+        after: page.after.clone(),
+        limit: Some(page.limit.unwrap_or(1)),
+    };
+    let scope = abi::encode(&("quotes", &sources));
+    let listing = page.listing(ctx, scope.clone())?;
+    let after = page.open(&scope)?.map(|cursor| cursor.after);
+    let want = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
+    let keys = sources.into_iter().filter_map(|source| {
+        let key = abi::encode(&source);
+        after
+            .as_ref()
+            .is_none_or(|after| key > *after)
+            .then_some((key, source))
+    });
+    let mut keys: Vec<_> = keys.collect();
+    keys.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut rows = Vec::new();
+    for (key, source) in keys.into_iter().take(want.saturating_add(1)) {
+        let row = if reader.may_read(ctx, &source.0)? {
+            stored(ctx, &source)?
+                .map(|row| row.row())
+                .filter(|row| !row.deleted)
+        } else {
+            None
+        };
+        rows.push((key, (source, row)));
+    }
+    Ok(listing.reply(rows))
+}

@@ -566,7 +566,7 @@ fn replies(
 
 fn reply_line(
     forge: &Forge,
-    row: &chat::MsgRow,
+    row: &conversations::MsgRow,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
     theme: &Theme,

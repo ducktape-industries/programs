@@ -765,21 +765,23 @@ fn tell_red(ctx: &ExecCtx, run: &RunRow, red: Red, room: Option<String>) {
         Some(Principal::Account(account)) => vec![*account],
         _ => Vec::new(),
     };
-    let post = chat::Op::Notify {
-        channel_id: room.unwrap_or_else(|| channel.to_owned()),
+    let room = room.unwrap_or_else(|| channel.to_owned());
+    let post = conversations::Op::Notify {
+        at: conversations::Address::of(chat::room(&room)),
         message_id: red.message_id,
-        thread: None,
-        notice: chat::Notice {
+        notice: conversations::Notice {
             kind: "check".into(),
             group: red.group,
             subject: format!("{workflow} on {} {place}", run.repo),
             link: red.log.and_then(log_link),
-            status: chat::message::Status::Failed,
+            status: conversations::message::Status::Failed,
             detail,
             concerns,
         },
+        by: None,
+        text: None,
     };
-    ctx.emit(chat::PROGRAM, &post, Reply::Wanted);
+    ctx.emit(conversations::PROGRAM, &post, Reply::Wanted);
 }
 
 fn branch_room(ctx: &ExecCtx, run: &RunRow) -> Option<String> {

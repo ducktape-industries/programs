@@ -95,7 +95,7 @@ fn a_transaction_in_the_window_opens_from_the_window_and_reads_only_its_payload(
     cx.run_until_parked();
     cx.simulate_click("explorer-tx-11-1");
     cx.run_until_parked();
-    assert!(cx.has_text("Direct message"), "{:?}", cx.texts());
+    assert!(cx.has_text("Rename channel · DM"), "{:?}", cx.texts());
     assert_eq!(
         cx.host().requests::<ChainTx>(),
         [TxAsk {

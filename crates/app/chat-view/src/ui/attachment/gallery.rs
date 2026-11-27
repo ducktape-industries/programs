@@ -2,7 +2,7 @@
 use crate::attach::gallery::{Gallery, Step};
 use crate::copy_picture::Holder;
 use crate::{Chat, words};
-use chat::message::Attachment;
+use conversations::message::Attachment;
 use view::design::Ladder;
 use view::prelude::*;
 

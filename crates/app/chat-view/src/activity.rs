@@ -278,7 +278,7 @@ pub(crate) fn draw(
                 false => crate::ui::message::drawn(
                     chat,
                     &key,
-                    &chat::parse_message(&activity.text),
+                    &conversations::parse_message(&activity.text),
                     Some(&author),
                     cx,
                     theme,

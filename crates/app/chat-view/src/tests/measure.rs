@@ -28,10 +28,11 @@ fn a_session_of_rooms_measured() {
     let counted = served.clone();
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(
                     (0..=ROOMS)
                         .map(|n| {
                             let head = if n == ROOMS { 0 } else { HEAD };
@@ -39,11 +40,15 @@ fn a_session_of_rooms_measured() {
                         })
                         .collect(),
                 )),
-                Query::Roots {
-                    channel_id,
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     page: asked,
                     ..
-                } => {
+                }) => {
                     let empty = channel_id == format!("room-{ROOMS}");
                     let top = match asked.after.as_deref() {
                         Some(after) => u64::MAX - past(after) - 1,
@@ -55,21 +60,22 @@ fn a_session_of_rooms_measured() {
                     let oldest = top + 1 - limit;
                     let room = channel_id.clone();
                     let items = (oldest..=top).rev().map(|seq| MsgRow {
-                        channel_id: room.clone(),
+                        root_key: ::chat::room(&room).key(),
                         ..marked_row(seq)
                     });
-                    Reply::Roots(::chat::PageResponse {
+                    Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
                         height: 1,
                         items: items.collect(),
-                        next: (limit < top).then(|| chat::roots_below(&channel_id, oldest)),
-                    })
+                        next: (limit < top)
+                            .then(|| conversations::roots_below(&channel_id, oldest)),
+                    }))
                 }
-                Query::Thread {
-                    channel_id,
+                Asked::Talk(conversations::Query::Thread {
+                    resource: conversations::Resource { id: channel_id, .. },
                     root_seq,
                     page: asked,
                     ..
-                } => {
+                }) => {
                     let from = asked.after.as_deref().map_or(0, past);
                     let mut since = (1..=REPLIES)
                         .map(|reply| 100_000 + reply)
@@ -78,7 +84,7 @@ fn a_session_of_rooms_measured() {
                         .by_ref()
                         .take(asked.limit() as usize)
                         .map(|seq| MsgRow {
-                            channel_id: channel_id.clone(),
+                            root_key: ::chat::room(&channel_id).key(),
                             thread: Some(root_seq),
                             ..row(seq, 8, "a reply that says a sentence or two, as replies do")
                         })
@@ -86,19 +92,22 @@ fn a_session_of_rooms_measured() {
                     counted.set(counted.get() + items.len());
                     let more = since.next().is_some();
                     let last = items.last().map_or(from, |reply| reply.seq);
-                    Reply::Thread {
+                    Answer::Talk(conversations::Reply::Thread {
                         root: Some(marked_row(root_seq)),
                         replies: ::chat::PageResponse {
                             height: 1,
                             items,
                             next: more.then(|| last.to_le_bytes().to_vec()),
                         },
-                    }
+                    })
                 }
-                Query::MessagesAround { .. } => Reply::Messages(Vec::new()),
+                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                    Answer::Talk(conversations::Reply::Messages(Vec::new()))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     let view = cx.open::<Chat>();
     cx.run_until_parked();
     cx.simulate_touch(true);

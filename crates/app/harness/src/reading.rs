@@ -89,6 +89,18 @@ pub(crate) fn chat_for(
     crate::readers::query(ctx, agent, chat::PROGRAM, &asked)
 }
 
+pub(crate) fn said_for(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    query: &conversations::Query,
+) -> Result<conversations::Reply, Error> {
+    let asked = conversations::Query::As {
+        reader: conversations::Principal::Account(agent),
+        query: abi::encode(query),
+    };
+    crate::readers::query(ctx, agent, conversations::PROGRAM, &asked)
+}
+
 pub(crate) fn raw_for(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -105,6 +117,13 @@ pub(crate) fn raw_for(
 }
 
 pub(crate) fn asked_as(agent: AccountNumber, program: &str, payload: Vec<u8>) -> Vec<u8> {
+    if program == conversations::PROGRAM {
+        let reader = conversations::Principal::Account(agent);
+        return abi::encode(&conversations::Query::As {
+            reader,
+            query: payload,
+        });
+    }
     let asks_chat = program == chat::PROGRAM;
     match asks_chat {
         true => abi::encode(&as_agent(agent, payload)),

@@ -5,39 +5,11 @@ use std::collections::BTreeMap;
 
 use describe::{Description, Field, Value, field};
 
-use crate::{
-    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, is_direct, notice_text,
-    plain_text,
-};
+use conversations::{notice_text, plain_text};
 
-fn noticed(
-    channel_id: &str,
-    message_id: &str,
-    thread: &Option<u64>,
-    notice: &crate::Notice,
-    text: Option<&str>,
-) -> Description {
-    let body = text
-        .map(|text| plain_text(&crate::parse_message(text)))
-        .filter(|body| !body.is_empty());
-    let said = match body {
-        Some(body) => format!("{} {body}", notice_text(notice)),
-        None => notice_text(notice),
-    };
-    let mut described = posted(channel_id, message_id, said, thread);
-    described.title = format!("Notice in {}", room_title(channel_id));
-    let concerns = notice
-        .concerns
-        .iter()
-        .map(|account| Value::Account(*account));
-    described
-        .fields
-        .push(field("for", Value::List(concerns.collect())));
-    described
-}
+use crate::{Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, is_direct};
 
 pub fn describe(op: &Op) -> Description {
-    let seq = |seq: &u64| field("seq", Value::text(seq.to_string()));
     let (title, channel, fields) = match op {
         Op::CreateChannel {
             channel_id,
@@ -79,86 +51,6 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             vec![],
         ),
-        Op::PostMessage {
-            channel_id,
-            message_id,
-            blocks,
-            thread,
-        } => return posted(channel_id, message_id, plain_text(blocks), thread),
-        Op::Post {
-            channel_id,
-            message_id,
-            text,
-            thread,
-        } => {
-            let text = plain_text(&crate::parse_message(text));
-            return posted(channel_id, message_id, text, thread);
-        }
-        Op::PostAlsoInChannel {
-            channel_id,
-            message_id,
-            blocks,
-            thread,
-        } => {
-            let text = plain_text(blocks);
-            let mut said = posted(channel_id, message_id, text, &Some(*thread));
-            said.fields
-                .push(field("also in the channel", Value::Text("yes".into())));
-            return said;
-        }
-        Op::EditMessage {
-            channel_id,
-            seq: at,
-            blocks,
-            ..
-        } => (
-            "Edit message",
-            channel_id,
-            vec![seq(at), field("text", Value::Text(plain_text(blocks)))],
-        ),
-        Op::DeleteMessage {
-            channel_id,
-            seq: at,
-        } => ("Delete message", channel_id, vec![seq(at)]),
-        Op::AddReaction {
-            channel_id,
-            seq: at,
-            emoji,
-        } => (
-            "React",
-            channel_id,
-            vec![seq(at), field("emoji", Value::text(emoji))],
-        ),
-        Op::RemoveReaction {
-            channel_id,
-            seq: at,
-            emoji,
-        } => (
-            "Remove reaction",
-            channel_id,
-            vec![seq(at), field("emoji", Value::text(emoji))],
-        ),
-        Op::SaveMessage {
-            channel_id,
-            seq: at,
-            saved,
-        } => (
-            if *saved {
-                "Save message"
-            } else {
-                "Remove from saved"
-            },
-            channel_id,
-            vec![seq(at)],
-        ),
-        Op::DismissAsk {
-            channel_id,
-            seq: at,
-        } => ("Dismiss ask", channel_id, vec![seq(at)]),
-        Op::CloseAsk {
-            channel_id,
-            seq: at,
-        } => ("Close ask", channel_id, vec![seq(at)]),
         Op::SetMembership {
             channel_id,
             principal: who,
@@ -222,95 +114,15 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             vec![field("key", Value::text(key))],
         ),
-        Op::Listen {
-            channel_id,
-            listening,
-        } => (
-            if *listening {
-                "Listen to channel"
-            } else {
-                "Stop listening to channel"
-            },
-            channel_id,
-            vec![],
-        ),
-        Op::SetNotices {
-            channel_id,
-            notices,
-        } => (
-            match notices {
-                None => "Default notices for channel",
-                Some(Notices::Mentions) => "Notices of mentions only for channel",
-                Some(Notices::Off) => "Turn off notices for channel",
-            },
-            channel_id,
-            vec![],
-        ),
         Op::AdoptOwners { kind, .. } => {
             return Description {
                 title: format!("Record the owners of {kind} items"),
                 fields: vec![field("kind", Value::text(kind))],
             };
         }
-        Op::PrepareLive { channel_id } => {
-            return Description {
-                title: "Refresh offchain typing permissions".into(),
-                fields: vec![field("channel", Value::text(channel_id))],
-            };
-        }
-        Op::AddEmoji { name, .. } => {
-            return Description {
-                title: format!("Add the custom emoji :{name}:"),
-                fields: vec![field("name", Value::text(name))],
-            };
-        }
-        Op::RemoveEmoji { name } => {
-            return Description {
-                title: format!("Remove the custom emoji :{name}:"),
-                fields: vec![field("name", Value::text(name))],
-            };
-        }
-        Op::Migrate { height, .. } => {
-            return Description {
-                title: "Move place watchers to their renamed program ids".to_owned(),
-                fields: vec![field("height", Value::count(*height))],
-            };
-        }
-        Op::IndexText { .. } => {
-            return Description {
-                title: "Index messages for search".to_owned(),
-                fields: vec![],
-            };
-        }
-        Op::CountReplies { .. } => {
-            return Description {
-                title: "Count each thread's live replies onto its root".to_owned(),
-                fields: vec![],
-            };
-        }
-        Op::FillAnswered { .. } => {
-            return Description {
-                title: "Note the asks answered before chat kept them".to_owned(),
-                fields: vec![],
-            };
-        }
-        Op::FoldReactions { .. } => {
-            return Description {
-                title: "Fold reactions kept under a custom emoji's bare name into :name:"
-                    .to_owned(),
-                fields: vec![],
-            };
-        }
         Op::JoinEveryone { .. } => {
             return Description {
                 title: "Join every account to the rooms open to every poster".to_owned(),
-                fields: vec![],
-            };
-        }
-        Op::UnjoinUninvolved { .. } => {
-            return Description {
-                title: "Take back the seats JoinEveryone took in rooms listed for the involved"
-                    .to_owned(),
                 fields: vec![],
             };
         }
@@ -320,81 +132,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![],
             };
         }
-        Op::FillPostedIn { .. } => {
-            return Description {
-                title: "List the rooms accounts wrote in before chat kept that list".to_owned(),
-                fields: vec![],
-            };
-        }
         Op::SetRoomNames { patterns } => {
             return Description {
                 title: "Set the names this network's rooms take".to_owned(),
                 fields: vec![field("patterns", Value::text(patterns.join(", ")))],
             };
         }
-        Op::Watch {
-            channel_id,
-            watching,
-        } => (
-            if *watching {
-                "Watch channel for a wait"
-            } else {
-                "Stop watching channel"
-            },
-            channel_id,
-            vec![],
-        ),
-
-        Op::ChooseForMany {
-            accounts,
-            channel_id,
-            listening,
-            notices,
-        } => (
-            match (*listening, notices) {
-                (true, _) => "Listen to channel for accounts",
-                (false, None) => "Default notices for accounts in channel",
-                (false, Some(Notices::Mentions)) => {
-                    "Notices of mentions only for accounts in channel"
-                }
-                (false, Some(Notices::Off)) => "Turn off notices for accounts in channel",
-            },
-            channel_id,
-            vec![field(
-                "accounts",
-                Value::List(
-                    accounts
-                        .iter()
-                        .map(|account| Value::Account(*account))
-                        .collect(),
-                ),
-            )],
-        ),
-        Op::Notify {
-            channel_id,
-            message_id,
-            thread,
-            notice,
-        } => return noticed(channel_id, message_id, thread, notice, None),
-        Op::NotifyWith {
-            channel_id,
-            message_id,
-            thread,
-            notice,
-            by,
-            text,
-        } => {
-            let mut described = noticed(channel_id, message_id, thread, notice, text.as_deref());
-            if let Some(by) = by {
-                described
-                    .fields
-                    .push(field("by", principal_description(by)));
-            }
-            return described;
-        }
-        Op::Take { channel_id, thread } => ("Hold place", channel_id, vec![under(*thread)]),
-        Op::Release { channel_id, thread } => ("Let go of place", channel_id, vec![under(*thread)]),
-        Op::Break { channel_id, thread } => ("Clear place", channel_id, vec![under(*thread)]),
         Op::SetPostPolicy {
             channel_id,
             post_policy,
@@ -403,16 +146,6 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             vec![field("posting", Value::text(posting(post_policy)))],
         ),
-        Op::WatchPlaces { deliver } => {
-            let title = match deliver.is_empty() {
-                true => "Stop hearing when places clear",
-                false => "Hear when places clear",
-            };
-            return Description {
-                title: title.into(),
-                fields: Vec::new(),
-            };
-        }
         Op::Link { channel_id, peer } => match peer {
             Some(peer) => (
                 "Link channel",
@@ -424,64 +157,6 @@ pub fn describe(op: &Op) -> Description {
             ),
             None => ("Unlink channel", channel_id, vec![]),
         },
-        Op::PublishKeyPackages {
-            key_packages,
-            last_resort,
-        } => {
-            return Description {
-                title: "Publish device key packages".into(),
-                fields: vec![
-                    field("one-time", Value::text(key_packages.len().to_string())),
-                    field(
-                        "last resort",
-                        Value::text(if last_resort.is_some() { "yes" } else { "no" }),
-                    ),
-                ],
-            };
-        }
-        Op::Sweep { limit } => {
-            return Description {
-                title: "Sweep removed devices".into(),
-                fields: vec![field("limit", Value::text(limit.to_string()))],
-            };
-        }
-        Op::SealGroup { channel_id } => ("Seal conversation", channel_id, vec![]),
-        Op::Rejoin { channel_id } => ("Ask to rejoin the conversation's keys", channel_id, vec![]),
-        Op::Commit {
-            channel_id,
-            welcome,
-            ..
-        } => (
-            "Change who holds the conversation's keys",
-            channel_id,
-            vec![field(
-                "welcomes devices",
-                Value::text(if welcome.is_some() { "yes" } else { "no" }),
-            )],
-        ),
-        Op::PostMls {
-            channel_id,
-            message_id,
-            thread,
-            ..
-        } => (
-            "Sealed message",
-            channel_id,
-            vec![field("message", Value::text(message_id)), under(*thread)],
-        ),
-        Op::PostMlsAlsoInChannel {
-            channel_id,
-            message_id,
-            thread,
-            ..
-        } => (
-            "Sealed message also in the channel",
-            channel_id,
-            vec![
-                field("message", Value::text(message_id)),
-                under(Some(*thread)),
-            ],
-        ),
         Op::FromPeer { channel_id, write } => {
             let (title, fields) = from_peer(write);
             (title, channel_id, fields)
@@ -507,6 +182,28 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("link", Value::text(link.to_string()))],
             };
         }
+        Op::Told(told) => (
+            "Hear a write in a room",
+            &told.id,
+            vec![field("message", Value::text(&told.message_id))],
+        ),
+        Op::DeleteMessage { channel_id, .. } => (
+            "Delete a message as the room's moderator",
+            channel_id,
+            vec![],
+        ),
+        Op::Discuss => {
+            return Description {
+                title: "Tell conversations how to ask chat about its rooms".into(),
+                fields: vec![],
+            };
+        }
+        Op::Handed { .. } => {
+            return Description {
+                title: "Let go of history conversations took over".into(),
+                fields: vec![],
+            };
+        }
     };
     let mut all = channel_description_fields(channel);
     all.extend(fields);
@@ -523,25 +220,6 @@ pub fn describe(op: &Op) -> Description {
 }
 
 describe::export!(Op, describe);
-
-fn posted(channel_id: &str, message_id: &str, text: String, thread: &Option<u64>) -> Description {
-    let mut fields = channel_description_fields(channel_id);
-    fields.extend([
-        field("text", Value::Text(text)),
-        field("message", Value::text(message_id)),
-        field(
-            "thread",
-            Value::Text(thread.map_or_else(|| "—".into(), |t| t.to_string())),
-        ),
-    ]);
-    Description {
-        title: match is_direct(channel_id) {
-            true => "Direct message".into(),
-            false => format!("Post in #{channel_id}"),
-        },
-        fields,
-    }
-}
 
 fn posting(post_policy: &PostPolicy) -> &'static str {
     match post_policy {
@@ -636,9 +314,4 @@ fn from_peer(write: &PeerWrite) -> (&'static str, Vec<Field>) {
             vec![named(message), field("emoji", Value::text(emoji))],
         ),
     }
-}
-
-fn under(thread: Option<u64>) -> Field {
-    let root = thread.map_or_else(|| "—".into(), |root| root.to_string());
-    field("thread", Value::Text(root))
 }

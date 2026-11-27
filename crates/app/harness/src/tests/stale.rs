@@ -115,15 +115,15 @@ impl Rig {
             (false, spot) => (BO, spot, format!("chatter {}", self.sent)),
         };
         let before = held(&self.world.chain, self.thread).len();
-        let op = chat::Op::PostMessage {
-            channel_id: self.channel(spot),
+        let op = ::conversations::Op::Post {
+            at: ::conversations::Address::in_thread(chat::room(&self.channel(spot)), root(spot)),
             message_id: format!("a{}", self.sent),
-            blocks: chat::parse_message(&text),
-            thread: root(spot),
+            blocks: ::conversations::parse_message(&text),
+            in_timeline: false,
         };
         self.world
             .chain
-            .submit(signed(key), chat::PROGRAM, &op)
+            .submit(signed(key), ::conversations::PROGRAM, &op)
             .unwrap();
         let held_now = held(&self.world.chain, self.thread).len() > before;
         let after_read = arrival.phase != Phase::Learning;
@@ -139,12 +139,17 @@ impl Rig {
         }
     }
 
-    fn landed(&self, call: &str) -> Option<chat::MsgRow> {
-        let asked = chat::Query::MessageById {
+    fn landed(&self, call: &str) -> Option<::conversations::MsgRow> {
+        let asked = ::conversations::Query::MessageById {
             message_id: format!("harness-{}-{call}", self.thread),
         };
-        match self.world.chain.query(chat::PROGRAM, &asked).unwrap() {
-            chat::Reply::Message(row) => row,
+        match self
+            .world
+            .chain
+            .query(::conversations::PROGRAM, &asked)
+            .unwrap()
+        {
+            ::conversations::Reply::Message(row) => row,
             other => panic!("{other:?}"),
         }
     }
@@ -210,14 +215,15 @@ fn a_post_with_nothing_heard_from_its_place_after_its_read_lands_as_it_does_toda
             .map(|(_, text)| text);
         prop_assert_eq!(Some(&text), expected);
         prop_assert!(!failed);
-        let landed = rig
-            .landed("toolu_p")
-            .map(|row| (row.author, row.channel_id, row.thread, row.blocks));
+        let landed = rig.landed("toolu_p").map(|row| {
+            let room = crate::rooms::room(&row);
+            (row.author, room, row.thread, row.blocks)
+        });
         let wanted = (
             Principal::Account(rig.world.agent),
             rig.channel(case.post),
             root(case.post),
-            chat::parse_message("first"),
+            ::conversations::parse_message("first"),
         );
         prop_assert_eq!(landed, Some(wanted));
         Ok(())
@@ -268,21 +274,25 @@ fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
 }
 
 fn notified(world: &World, id: &str) {
-    let op = chat::Op::Notify {
-        channel_id: "general".into(),
+    let op = ::conversations::Op::Notify {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: id.into(),
-        thread: None,
-        notice: chat::Notice {
+        notice: ::conversations::Notice {
             kind: "pod".into(),
             group: id.into(),
             subject: format!("pod {id}"),
             link: None,
-            status: chat::message::Status::Failed,
+            status: ::conversations::message::Status::Failed,
             detail: "exit code 1".into(),
             concerns: vec![world.agent],
         },
+        by: None,
+        text: None,
     };
-    world.chain.submit(signed(BO), chat::PROGRAM, &op).unwrap();
+    world
+        .chain
+        .submit(signed(BO), ::conversations::PROGRAM, &op)
+        .unwrap();
 }
 
 fn lands(world: &World, thread: u64, at: u64) {
@@ -291,13 +301,15 @@ fn lands(world: &World, thread: u64, at: u64) {
     let_call_run(chain, "toolu_p");
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(!failed, "{text}");
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: format!("harness-{thread}-toolu_p"),
     };
-    let chat::Reply::Message(Some(row)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(row)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("the post landed")
     };
-    assert_eq!(row.blocks, chat::parse_message("first"));
+    assert_eq!(row.blocks, ::conversations::parse_message("first"));
 }
 
 #[test]

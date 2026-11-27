@@ -212,6 +212,7 @@ fn world_with(before: impl FnOnce(&mut MockChain)) -> World {
     let mut chain = MockChain::default();
     chain.seat::<forge::Forge>(forge::PROGRAM);
     chain.seat::<chat::Chat>("chat");
+    chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Actions>(PROGRAM);
     chain.seat::<Runner>(RUNNER);
@@ -222,6 +223,7 @@ fn world_with(before: impl FnOnce(&mut MockChain)) -> World {
         (forge::PROGRAM, 900),
         ("chat", 901),
         ("access", 902),
+        (conversations::PROGRAM, 920),
         (PROGRAM, 903),
         (RUNNER, RUNNER_ACCOUNT),
     ];
@@ -231,6 +233,9 @@ fn world_with(before: impl FnOnce(&mut MockChain)) -> World {
     identity_contract::mock::answer_identity(&chain);
     chain.init(forge::PROGRAM, &bounds()).unwrap();
     chain.init(PROGRAM, &()).unwrap();
+    chain
+        .submit(Origin::Signed(OWNER.to_vec()), "chat", &chat::Op::Discuss)
+        .unwrap();
     before(&mut chain);
     let create = forge::Op::Create {
         repo: REPO.into(),
@@ -683,17 +688,19 @@ fn a_push_whose_check_ends_red_says_so_in_the_workflow_channel() {
     };
     world.act(&Op::Claim { check: 1 }).unwrap();
     world.act(&report(1, State::Failed)).unwrap();
-    let told = chat::Query::MessageById {
+    let told = conversations::Query::MessageById {
         message_id: "actions-check-1".into(),
     };
-    let chat::Reply::Message(Some(row)) = world.chain.query(chat::PROGRAM, &told).unwrap() else {
+    let conversations::Reply::Message(Some(row)) =
+        world.chain.query(conversations::PROGRAM, &told).unwrap()
+    else {
         panic!("the red check is told in engineering");
     };
     let notice = row.notice().expect("the red check is a notice");
     assert_eq!(notice.kind, "check");
     assert_eq!(notice.group, "check 1");
     assert_eq!(notice.subject, "loud.toml on project main");
-    assert_eq!(notice.status, chat::message::Status::Failed);
+    assert_eq!(notice.status, conversations::message::Status::Failed);
     assert_eq!(notice.concerns, [OWNER_ACCOUNT], "the pusher alone");
     assert_eq!(notice.link.as_deref(), Some("files/shared/actions/log"));
     let short = &root.to_hex()[..12];
@@ -704,13 +711,13 @@ fn a_push_whose_check_ends_red_says_so_in_the_workflow_channel() {
     world.act(&Op::Rerun { check: 1 }).unwrap();
     world.act(&Op::Claim { check: 2 }).unwrap();
     world.act(&report(2, State::Passed)).unwrap();
-    let quiet = chat::Query::MessageById {
+    let quiet = conversations::Query::MessageById {
         message_id: "actions-check-2".into(),
     };
-    let reply: chat::Reply = world.chain.query(chat::PROGRAM, &quiet).unwrap();
+    let reply: conversations::Reply = world.chain.query(conversations::PROGRAM, &quiet).unwrap();
     assert_eq!(
         reply,
-        chat::Reply::Message(None),
+        conversations::Reply::Message(None),
         "a green check says nothing"
     );
 }
@@ -764,23 +771,27 @@ fn fail(world: &World, check: u64) {
     world.act(&failed).unwrap();
 }
 
-fn told_by_actions(world: &World, check: u64) -> Option<chat::MsgRow> {
-    let asked = chat::Query::MessageById {
+fn told_by_actions(world: &World, check: u64) -> Option<conversations::MsgRow> {
+    let asked = conversations::Query::MessageById {
         message_id: format!("actions-check-{check}"),
     };
-    let chat::Reply::Message(row) = world.chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let conversations::Reply::Message(row) =
+        world.chain.query(conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("MessageById answers a message");
     };
     row
 }
 
-fn check_notices(world: &World, room: &str) -> Vec<chat::Notice> {
-    let roots = chat::Query::Roots {
-        channel_id: room.into(),
+fn check_notices(world: &World, room: &str) -> Vec<conversations::Notice> {
+    let roots = conversations::Query::Roots {
+        at: conversations::Address::of(chat::room(room)),
         page: store::PageRequest::default(),
         viewer: Vec::new(),
     };
-    let chat::Reply::Roots(page) = world.chain.query(chat::PROGRAM, &roots).unwrap() else {
+    let conversations::Reply::Roots(page) =
+        world.chain.query(conversations::PROGRAM, &roots).unwrap()
+    else {
         panic!("Roots answers rows");
     };
     page.items
@@ -800,13 +811,18 @@ fn a_red_push_to_a_branch_the_rules_give_a_room_is_told_there_by_actions() {
     fail(&world, 1);
     fail(&world, 2);
     let in_room = told_by_actions(&world, 1).expect("j-7/teach's red check is told");
-    assert_eq!(in_room.channel_id, "j-7", "j-7/teach maps to j-7");
+    assert_eq!(
+        in_room.root_key,
+        chat::room("j-7").key(),
+        "j-7/teach maps to j-7"
+    );
     let notice = in_room.notice().expect("the red check is a notice");
     assert_eq!(notice.subject, "jobs.toml on project j-7/teach");
     assert_eq!(notice.concerns, [OWNER_ACCOUNT], "the pusher alone");
     let elsewhere = told_by_actions(&world, 2).expect("j-6/teach's red check is told");
     assert_eq!(
-        elsewhere.channel_id, "engineering",
+        elsewhere.root_key,
+        chat::room("engineering").key(),
         "chat holds no j-6, so the workflow's channel"
     );
 }
@@ -836,7 +852,7 @@ fn a_red_push_on_a_mirrored_changes_head_is_told_once_by_forge_chat() {
     let [notice] = checks.as_slice() else {
         panic!("j-7 holds one notice of the red check, got {checks:?}");
     };
-    assert_eq!(notice.status, chat::message::Status::Failed);
+    assert_eq!(notice.status, conversations::message::Status::Failed);
     assert_eq!(notice.concerns, [OWNER_ACCOUNT], "the change's author");
 }
 
@@ -1004,11 +1020,15 @@ fn a_newer_push_to_the_branch_supersedes_its_open_checks_and_says_nothing_in_the
     assert_eq!((check.state, check.summary), (State::Superseded, why));
     let told = ("loud.toml#gates".to_owned(), forge::CheckState::Errored);
     assert_eq!(world.statuses(root), [told]);
-    let quiet = chat::Query::MessageById {
+    let quiet = conversations::Query::MessageById {
         message_id: "actions-check-1".into(),
     };
-    let reply: chat::Reply = world.chain.query(chat::PROGRAM, &quiet).unwrap();
-    assert_eq!(reply, chat::Reply::Message(None), "superseded is not red");
+    let reply: conversations::Reply = world.chain.query(conversations::PROGRAM, &quiet).unwrap();
+    assert_eq!(
+        reply,
+        conversations::Reply::Message(None),
+        "superseded is not red"
+    );
     let by_hand = Op::Report {
         check: 2,
         state: State::Superseded,
@@ -1866,9 +1886,11 @@ fn loud_nightly() -> (World, Oid) {
     (world, root)
 }
 
-fn told_notice(world: &World, message_id: String) -> chat::Notice {
-    let told = chat::Query::MessageById { message_id };
-    let chat::Reply::Message(Some(row)) = world.chain.query(chat::PROGRAM, &told).unwrap() else {
+fn told_notice(world: &World, message_id: String) -> conversations::Notice {
+    let told = conversations::Query::MessageById { message_id };
+    let conversations::Reply::Message(Some(row)) =
+        world.chain.query(conversations::PROGRAM, &told).unwrap()
+    else {
         panic!("the red dispatched run is told in engineering");
     };
     row.notice()
@@ -1892,7 +1914,7 @@ fn a_dispatched_run_whose_check_ends_red_says_so_in_the_workflow_channel() {
     let notice = told_notice(&world, format!("actions-check-{build}"));
     assert_eq!(notice.subject, "nightly.toml on project dispatch nightly");
     assert_eq!(notice.group, format!("check {build}"));
-    assert_eq!(notice.status, chat::message::Status::Failed);
+    assert_eq!(notice.status, conversations::message::Status::Failed);
     assert_eq!(notice.concerns, [OWNER_ACCOUNT], "the dispatcher alone");
     let short = &root.to_hex()[..12];
     assert_eq!(
@@ -1915,7 +1937,7 @@ fn a_dispatched_run_that_errs_before_it_queues_says_so_in_the_workflow_channel()
     let notice = told_notice(&world, format!("actions-run-{}", errored.id));
     assert_eq!(notice.subject, "nightly.toml on project dispatch nightly");
     assert_eq!(notice.group, format!("run {}", errored.id));
-    assert_eq!(notice.status, chat::message::Status::Failed);
+    assert_eq!(notice.status, conversations::message::Status::Failed);
     assert_eq!(notice.concerns, [OWNER_ACCOUNT], "the dispatcher alone");
     assert_eq!(notice.link, None);
     let short = &root.to_hex()[..12];

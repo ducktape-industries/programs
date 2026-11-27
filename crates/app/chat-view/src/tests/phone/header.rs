@@ -61,9 +61,9 @@ fn a_thread_header_opens_its_sender_profile() {
 fn mentioning_someone_in_text_keeps_the_existing_profile_route() {
     let (mut cx, view) = in_general();
     let mut message = row(1, 7, "@reviewer");
-    message.blocks = vec![chat::Block::Paragraph(vec![chat::Span {
+    message.blocks = vec![conversations::Block::Paragraph(vec![conversations::Span {
         text: "@reviewer".into(),
-        marks: vec![chat::Mark::Mention(Principal::Account(8))],
+        marks: vec![conversations::Mark::Mention(Principal::Account(8))],
     }])];
     rows_are(&mut cx, &view, vec![message]);
     cx.simulate_rich_click("chat-message-m1-block-0", 0);

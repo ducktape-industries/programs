@@ -2,8 +2,8 @@
 #[cfg(not(feature = "notifier"))]
 use crate::{Chat, state::Page};
 #[cfg(not(feature = "notifier"))]
-use chat::ReadCount;
-use chat::ReadPosition;
+use conversations::ReadCount;
+use conversations::ReadPosition;
 #[cfg(not(feature = "notifier"))]
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -336,7 +336,10 @@ impl Chat {
         }
         let pending = std::rc::Rc::new(());
         self.reads.places.pending = Some(pending.clone());
-        let asked = cx.host().query(chat::ask::ReadCounts { account, rooms });
+        let asked = cx.host().query(conversations::ask::ReadCounts {
+            account,
+            places: resource_places(&rooms),
+        });
         cx.land(asked, move |chat, counts, cx| {
             let current = chat
                 .reads
@@ -357,7 +360,9 @@ impl Chat {
                     };
                     let mut moved = false;
                     for count in counts {
-                        let room = count.channel_id.clone();
+                        let Some(room) = chat::room_of(&count.root_key) else {
+                            continue;
+                        };
                         let before = drawn(chat, &room);
                         let Some((_, (_, dot, _))) = tried.iter().find(|(id, _)| *id == room)
                         else {
@@ -377,7 +382,7 @@ impl Chat {
         .detach();
     }
 
-    pub(crate) fn counted_unread(&self, room: &chat::ChannelInfo) -> Option<bool> {
+    pub(crate) fn counted_unread(&self, room: &crate::ChannelInfo) -> Option<bool> {
         let places = &self.reads.places;
         let id = &room.channel.id;
         let dot = dot_position(places.positions.get(id)?, places.seen.get(id).copied());
@@ -390,7 +395,7 @@ impl Chat {
         )
     }
 
-    pub(crate) fn meant_unread(&self, room: &chat::ChannelInfo) -> bool {
+    pub(crate) fn meant_unread(&self, room: &crate::ChannelInfo) -> bool {
         let places = &self.reads.places;
         let id = &room.channel.id;
         let Some(position) = places.positions.get(id) else {
@@ -400,7 +405,7 @@ impl Chat {
         (places.dots.get(id)).is_some_and(|(was, count)| *was == dot && count.meant > 0)
     }
 
-    pub(crate) fn unread_count(&self, room: &chat::ChannelInfo) -> Option<String> {
+    pub(crate) fn unread_count(&self, room: &crate::ChannelInfo) -> Option<String> {
         let places = &self.reads.places;
         let id = &room.channel.id;
         let dot = dot_position(places.positions.get(id)?, places.seen.get(id).copied());
@@ -408,4 +413,12 @@ impl Chat {
             .filter(|(was, count)| *was == dot && count.to == room.head_seq)?;
         (count.unread > 0).then(|| count.unread.to_string())
     }
+}
+
+pub(crate) fn resource_places(
+    rooms: &[(String, ReadPosition)],
+) -> Vec<(conversations::Resource, ReadPosition)> {
+    (rooms.iter())
+        .map(|(room, at)| (chat::room(room), at.clone()))
+        .collect()
 }

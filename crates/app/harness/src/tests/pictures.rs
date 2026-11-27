@@ -62,11 +62,11 @@ fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
     abi::decode(&chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap()).unwrap()
 }
 
-fn attached(path: &str, at: BlobId, content_type: &str, size: usize) -> chat::Block {
+fn attached(path: &str, at: BlobId, content_type: &str, size: usize) -> ::conversations::Block {
     let BlobId::Sha256(snapshot) = at else {
         panic!("files names a snapshot by sha256");
     };
-    chat::Block::Attachment(chat::message::Attachment {
+    ::conversations::Block::Attachment(::conversations::message::Attachment {
         path: path.into(),
         snapshot,
         name: path.rsplit('/').next().unwrap().into(),
@@ -87,16 +87,19 @@ fn let_go_of_its_root(chain: &MockChain, snapshot: BlobId) {
     chain.drop_blob(&root);
 }
 
-fn mentioned(world: &World, files: Vec<chat::Block>) -> u64 {
-    let mut blocks = chat::parse_message(&format!("<@{}> look at this", world.agent));
+fn mentioned(world: &World, files: Vec<::conversations::Block>) -> u64 {
+    let mut blocks = ::conversations::parse_message(&format!("<@{}> look at this", world.agent));
     blocks.extend(files);
-    let op = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let op = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: "m1".into(),
         blocks,
-        thread: None,
+        in_timeline: false,
     };
-    world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+    world
+        .chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &op)
+        .unwrap();
     let thread = world.threads()[0].id;
     world.chain.at(2, 0);
     learn(&world.chain, Some(WINDOW));
@@ -416,14 +419,17 @@ fn a_picture_is_read_and_scaled_off_the_block_path_before_the_request_that_first
 }
 
 fn said_again(world: &World, message: &str, at: u64) {
-    let blocks = chat::parse_message(&format!("<@{}> and this", world.agent));
-    let op = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let blocks = ::conversations::parse_message(&format!("<@{}> and this", world.agent));
+    let op = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: message.into(),
         blocks,
-        thread: None,
+        in_timeline: false,
     };
-    world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+    world
+        .chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &op)
+        .unwrap();
     world.chain.at(at, 0);
 }
 

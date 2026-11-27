@@ -85,15 +85,18 @@ fn only_the_fixed_sealed_paragraph_reads_as_a_sealed_row() {
         ..MsgRow::by(Principal::Account(1))
     };
     assert!(sealed_row(&row(
-        vec![Block::paragraph(chat::SEALED)],
+        vec![Block::paragraph(conversations::SEALED)],
         false
     )));
     assert!(!sealed_row(&row(
-        vec![Block::paragraph(chat::SEALED)],
+        vec![Block::paragraph(conversations::SEALED)],
         true
     )));
     assert!(!sealed_row(&row(vec![Block::paragraph("hello")], false)));
-    let two = vec![Block::paragraph(chat::SEALED), Block::paragraph("x")];
+    let two = vec![
+        Block::paragraph(conversations::SEALED),
+        Block::paragraph("x"),
+    ];
     assert!(!sealed_row(&row(two, false)));
 }
 

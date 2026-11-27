@@ -192,13 +192,15 @@ fn what_the_agent_only_listens_to_is_never_carried() {
     let_call_run(chain, "toolu_h");
     chain.at(5, 0);
     ends(chain, "Said hi.");
-    let listen = chat::Op::ChooseForMany {
+    let listen = ::conversations::Op::ChooseForMany {
         accounts: vec![world.agent],
-        channel_id: "general".into(),
+        resource: chat::room(&"general"),
         listening: true,
         notices: None,
     };
-    chain.submit(signed(ADA), chat::PROGRAM, &listen).unwrap();
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &listen)
+        .unwrap();
     world.post(ADA, "general", "p1", "plain words");
     chain.at(6, 0);
     ends(chain, "Heard.");

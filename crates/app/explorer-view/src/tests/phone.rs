@@ -559,7 +559,7 @@ fn an_accounts_activity_says_reading_then_why_it_was_refused() {
 #[test]
 fn an_accounts_activity_rows_say_what_each_transaction_did() {
     let cx = opened("account/3");
-    let op: chat::Op = borsh::from_slice(&post("design", "hello there")).unwrap();
+    let op: chat::Op = borsh::from_slice(&renamed("design", "hello there")).unwrap();
     shows(&cx, &crate::decode::clip(&chat::describe(&op).title));
     shows(&cx, " · block 11");
     assert!(cx.find("explorer-tx-11-0").is_some() && cx.find("explorer-tx-11-1").is_some());

@@ -3,7 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use chat::{Block, MsgRow, PageResponse, Principal, Span};
+use chat::{PageResponse, Principal};
+use conversations::{Block, MsgRow, Span};
 use speech::{Listed, Ring, RingAnswer, Session as Row, Standing};
 use view::methods::{
     AudioDevices, ChainHeads, Head, LiveSendObject, NotifyPost, NotifySeen, Session, Submitted,
@@ -34,7 +35,7 @@ fn applied() -> Submitted {
 
 fn row(seq: u64, author: u64, paragraphs: &[&str]) -> MsgRow {
     MsgRow {
-        channel_id: ROOM.into(),
+        root_key: chat::room(ROOM).key(),
         seq,
         message_id: format!("m{seq}"),
         text: paragraphs.join(" "),
@@ -99,10 +100,12 @@ fn open_row_billed(query: speech::Query, this_call_billed: u64) -> speech::Reply
     }))
 }
 
-fn chat_reply(query: chat::Query) -> chat::Reply {
+fn chat_reply(query: conversations::Query) -> conversations::Reply {
     match query {
-        chat::Query::MessageById { .. } => chat::Reply::Message(Some(row(5, ME, &["call"]))),
-        chat::Query::Thread { .. } => chat::Reply::Thread {
+        conversations::Query::MessageById { .. } => {
+            conversations::Reply::Message(Some(row(5, ME, &["call"])))
+        }
+        conversations::Query::Thread { .. } => conversations::Reply::Thread {
             root: Some(row(5, ME, &["call"])),
             replies: PageResponse {
                 height: 9,
@@ -117,7 +120,7 @@ fn chat_reply(query: chat::Query) -> chat::Reply {
                 next: None,
             },
         },
-        _ => chat::Reply::PostedIn(PageResponse {
+        _ => conversations::Reply::PostedIn(PageResponse {
             height: 1,
             items: Vec::new(),
             next: None,
@@ -264,7 +267,8 @@ fn rigged_view() -> (TestAppContext, Entity<Voice>) {
         }
         Ok(applied())
     });
-    cx.host().handle::<Submit<chat::Chat>>(|_| Ok(applied()));
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(|_| Ok(applied()));
     cx.host().handle::<VoiceSealOffer>(|_| {
         Ok(VoiceSealed {
             offer: SEALED_OFFER.to_vec(),
@@ -283,7 +287,7 @@ fn rigged_view() -> (TestAppContext, Entity<Voice>) {
         Ok(open_row_billed(query, this_call_billed.get()))
     });
     cx.host()
-        .handle::<Asked<chat::Chat>>(|query| Ok(chat_reply(query)));
+        .handle::<Asked<conversations::Conversations>>(|query| Ok(chat_reply(query)));
     cx.host()
         .handle::<Asked<identity::Identity>>(|query| Ok(named(query)));
     cx.host()
@@ -352,10 +356,10 @@ fn sent(cx: &TestAppContext) -> Vec<serde_json::Value> {
 
 fn posts(cx: &TestAppContext) -> Vec<(String, Option<u64>)> {
     cx.host()
-        .requests::<Submit<chat::Chat>>()
+        .requests::<Submit<conversations::Conversations>>()
         .into_iter()
         .filter_map(|op| match op {
-            chat::Op::Post { text, thread, .. } => Some((text, thread)),
+            conversations::Op::PostText { at, text, .. } => Some((text, at.thread())),
             _ => None,
         })
         .collect()
@@ -377,24 +381,31 @@ fn a_route_names_the_room_and_the_ring_it_answers() {
 #[test]
 fn with_no_route_the_view_offers_the_agents_the_person_writes_to_on_every_page() {
     let mut cx = TestAppContext::new();
-    cx.host().handle::<Asked<chat::Chat>>(|query| {
-        let chat::Query::PostedIn { page, .. } = query else {
-            panic!("the rooms are read with PostedIn: {query:?}");
-        };
-        let read = match page.after {
-            None => PageResponse {
-                height: 5,
-                items: (0..ROOMS_PAGE).map(|n| format!("room-{n}")).collect(),
-                next: Some(vec![1]),
-            },
-            Some(_) => PageResponse {
-                height: 5,
-                items: vec![ROOM.into(), "general".into(), "dm-18-21".into()],
-                next: None,
-            },
-        };
-        Ok(chat::Reply::PostedIn(read))
-    });
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|query| {
+            let conversations::Query::PostedIn { page, .. } = query else {
+                panic!("the rooms are read with PostedIn: {query:?}");
+            };
+            let read = match page.after {
+                None => PageResponse {
+                    height: 5,
+                    items: (0..ROOMS_PAGE)
+                        .map(|n| chat::room(&format!("room-{n}")))
+                        .collect(),
+                    next: Some(vec![1]),
+                },
+                Some(_) => PageResponse {
+                    height: 5,
+                    items: vec![
+                        chat::room(ROOM),
+                        chat::room("general"),
+                        chat::room("dm-18-21"),
+                    ],
+                    next: None,
+                },
+            };
+            Ok(conversations::Reply::PostedIn(read))
+        });
     cx.host()
         .handle::<Asked<SpeechProgram>>(|query| Ok(open_row(query)));
     cx.host()
@@ -402,7 +413,12 @@ fn with_no_route_the_view_offers_the_agents_the_person_writes_to_on_every_page()
     cx.open::<Voice>();
     cx.host().stream::<HostSession>().send(session());
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Asked<chat::Chat>>().len(), 2);
+    assert_eq!(
+        cx.host()
+            .requests::<Asked<conversations::Conversations>>()
+            .len(),
+        2
+    );
     assert!(cx.has_text("chief"), "{:?}", cx.texts());
     assert!(!cx.has_text("tech"), "{:?}", cx.texts());
     assert!(!cx.has_text("general"), "{:?}", cx.texts());
@@ -472,13 +488,17 @@ fn a_call_relays_its_offer_posts_the_ask_to_the_agent_and_speaks_its_first_parag
             Some(5)
         )
     );
-    cx.host().stream::<Changes<chat::Chat>>().send(None);
+    cx.host()
+        .stream::<Changes<conversations::Conversations>>()
+        .send(None);
     cx.run_until_parked();
     let [said] = spoken(&cx).try_into().expect("one spoken reply");
     assert_eq!(said["delegation_id"], serde_json::Value::Null);
     let content = said["content"].as_str().unwrap();
     assert!(content.ends_with(": It shipped this morning."), "{content}");
-    cx.host().stream::<Changes<chat::Chat>>().send(None);
+    cx.host()
+        .stream::<Changes<conversations::Conversations>>()
+        .send(None);
     cx.run_until_parked();
     assert_eq!(spoken(&cx).len(), 1);
 }
@@ -510,8 +530,10 @@ fn a_session_opened_after_its_call_was_hung_up_is_closed_not_answered() {
 fn a_reply_read_for_a_call_that_ended_is_not_spoken_into_the_next() {
     let mut cx = rigged();
     live(&mut cx);
-    cx.host().never::<Asked<chat::Chat>>();
-    cx.host().stream::<Changes<chat::Chat>>().send(None);
+    cx.host().never::<Asked<conversations::Conversations>>();
+    cx.host()
+        .stream::<Changes<conversations::Conversations>>()
+        .send(None);
     cx.run_until_parked();
     cx.simulate_click("hang-up");
     cx.run_until_parked();
@@ -526,8 +548,9 @@ fn a_reply_read_for_a_call_that_ended_is_not_spoken_into_the_next() {
         .send(VoiceItem::Event(delegated("c-new", "Anything new?")));
     cx.run_until_parked();
     cx.host()
-        .handle::<Asked<chat::Chat>>(|query| Ok(chat_reply(query)));
-    cx.host().answer_held::<Asked<chat::Chat>>();
+        .handle::<Asked<conversations::Conversations>>(|query| Ok(chat_reply(query)));
+    cx.host()
+        .answer_held::<Asked<conversations::Conversations>>();
     cx.run_until_parked();
     assert!(spoken(&cx).is_empty());
 }
@@ -984,7 +1007,7 @@ fn a_top_up_is_read_in_dollars_and_nothing_clears_it() {
 #[test]
 fn a_call_that_ends_before_its_thread_exists_posts_its_asks_and_its_end_once_it_does() {
     let mut cx = rigged();
-    cx.host().never::<Submit<chat::Chat>>();
+    cx.host().never::<Submit<conversations::Conversations>>();
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
     call.send(VoiceItem::Event(said(100, "Check the release.")));
@@ -995,8 +1018,10 @@ fn a_call_that_ends_before_its_thread_exists_posts_its_asks_and_its_end_once_it_
     });
     cx.run_until_parked();
     assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
-    cx.host().handle::<Submit<chat::Chat>>(|_| Ok(applied()));
-    cx.host().answer_held::<Submit<chat::Chat>>();
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(|_| Ok(applied()));
+    cx.host()
+        .answer_held::<Submit<conversations::Conversations>>();
     cx.run_until_parked();
     let texts = posts(&cx);
     let ask = texts.iter().any(|(text, thread)| {
@@ -1015,7 +1040,7 @@ fn a_call_that_ends_before_its_thread_exists_posts_its_asks_and_its_end_once_it_
 #[test]
 fn a_call_ended_before_its_thread_landed_still_posts_there_after_the_next_call_starts() {
     let mut cx = rigged();
-    cx.host().never::<Submit<chat::Chat>>();
+    cx.host().never::<Submit<conversations::Conversations>>();
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
     call.send(VoiceItem::Event(said(100, "Check the release.")));
@@ -1026,8 +1051,10 @@ fn a_call_ended_before_its_thread_landed_still_posts_there_after_the_next_call_s
     cx.run_until_parked();
     cx.simulate_click("talk");
     cx.run_until_parked();
-    cx.host().handle::<Submit<chat::Chat>>(|_| Ok(applied()));
-    cx.host().answer_held::<Submit<chat::Chat>>();
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(|_| Ok(applied()));
+    cx.host()
+        .answer_held::<Submit<conversations::Conversations>>();
     cx.run_until_parked();
     let texts = posts(&cx);
     let ask = texts.iter().any(|(text, thread)| {
@@ -1062,7 +1089,7 @@ fn a_call_hung_up_before_it_connects_owes_its_thread_nothing() {
 #[test]
 fn a_thread_root_that_never_lands_retires_what_its_call_still_owed() {
     let (mut cx, voice) = rigged_view();
-    cx.host().never::<Submit<chat::Chat>>();
+    cx.host().never::<Submit<conversations::Conversations>>();
     live(&mut cx);
     let call = cx.host().stream::<VoiceConnect>();
     call.send(VoiceItem::Event(delegated("c1", "Check the release.")));
@@ -1074,12 +1101,15 @@ fn a_thread_root_that_never_lands_retires_what_its_call_still_owed() {
     cx.run_until_parked();
     let owed = cx.update(&voice, |voice, _, _| voice.left.len());
     assert_eq!(owed, 1);
-    cx.host().handle::<Asked<chat::Chat>>(|query| match query {
-        chat::Query::MessageById { .. } => Ok(chat::Reply::Message(None)),
-        query => Ok(chat_reply(query)),
-    });
-    cx.host().handle::<Submit<chat::Chat>>(|_| Ok(applied()));
-    cx.host().answer_held::<Submit<chat::Chat>>();
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|query| match query {
+            conversations::Query::MessageById { .. } => Ok(conversations::Reply::Message(None)),
+            query => Ok(chat_reply(query)),
+        });
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(|_| Ok(applied()));
+    cx.host()
+        .answer_held::<Submit<conversations::Conversations>>();
     cx.run_until_parked();
     let left = cx.update(&voice, |voice, _, _| voice.left.len());
     assert_eq!(left, 0);
@@ -1128,13 +1158,14 @@ fn every_timeline_row_takes_the_timeline_width_so_an_end_reason_wraps() {
 #[test]
 fn a_refused_profile_read_says_so_and_reads_again() {
     let mut cx = TestAppContext::new();
-    cx.host().handle::<Asked<chat::Chat>>(|_| {
-        Ok(chat::Reply::PostedIn(PageResponse {
-            height: 5,
-            items: vec![ROOM.into(), "dm-18-21".into()],
-            next: None,
-        }))
-    });
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|_| {
+            Ok(conversations::Reply::PostedIn(PageResponse {
+                height: 5,
+                items: vec![chat::room(ROOM), chat::room("dm-18-21")],
+                next: None,
+            }))
+        });
     cx.host()
         .handle::<Asked<SpeechProgram>>(|query| Ok(open_row(query)));
     cx.host()
@@ -1176,7 +1207,7 @@ fn talk_asks_once_for_the_calls_chat_posts_and_a_no_ends_it_before_any_call_open
 #[test]
 fn a_call_whose_thread_chat_refuses_says_so_on_the_call_screen() {
     let mut cx = rigged();
-    cx.host().refuse::<Submit<chat::Chat>>(
+    cx.host().refuse::<Submit<conversations::Conversations>>(
         "needs_gesture",
         "this op asks the person and needs a press or key",
     );
@@ -1283,7 +1314,9 @@ fn a_refusal_the_speech_feed_outlives_leaves_the_connecting_call_and_its_one_fee
 fn a_live_call_whose_chat_feed_closes_without_a_word_says_the_agents_replies_wont_arrive() {
     let mut cx = rigged();
     live(&mut cx);
-    cx.host().stream::<Changes<chat::Chat>>().close();
+    cx.host()
+        .stream::<Changes<conversations::Conversations>>()
+        .close();
     cx.run_until_parked();
     assert!(
         shows(&cx, "the app stopped hearing chat"),
@@ -1297,7 +1330,7 @@ fn a_live_call_whose_chat_feed_ends_says_the_agents_replies_wont_arrive() {
     let mut cx = rigged();
     live(&mut cx);
     cx.host()
-        .stream::<Changes<chat::Chat>>()
+        .stream::<Changes<conversations::Conversations>>()
         .end_refused("anchor", "the frame's anchor aged out");
     cx.run_until_parked();
     assert!(
@@ -1315,11 +1348,19 @@ fn a_live_call_that_loses_its_network_says_reconnecting_and_comes_back_live() {
     call.send(VoiceItem::Reconnecting);
     cx.run_until_parked();
     assert!(cx.has_text("Reconnecting…"), "{:?}", cx.texts());
-    let posted = cx.host().requests::<Submit<chat::Chat>>().len();
+    let posted = cx
+        .host()
+        .requests::<Submit<conversations::Conversations>>()
+        .len();
     call.send(VoiceItem::Connected);
     cx.run_until_parked();
     assert!(!cx.has_text("Reconnecting…"), "{:?}", cx.texts());
-    assert_eq!(cx.host().requests::<Submit<chat::Chat>>().len(), posted);
+    assert_eq!(
+        cx.host()
+            .requests::<Submit<conversations::Conversations>>()
+            .len(),
+        posted
+    );
 }
 
 #[test]
@@ -1380,13 +1421,18 @@ fn huddle_room(query: chat::Query) -> chat::Reply {
                 owner: Principal::Account(15),
                 archived: false,
             },
-            head_seq: 41,
             meta: Default::default(),
         })),
         chat::Query::Seated { channel_ids, .. } => chat::Reply::Seated(channel_ids),
-        chat::Query::PostedIn { .. } => chat::Reply::PostedIn(PageResponse {
+        other => panic!("the huddle's room is read with Channel and Seated: {other:?}"),
+    }
+}
+
+fn huddle_talk(query: conversations::Query) -> conversations::Reply {
+    match query {
+        conversations::Query::PostedIn { .. } => conversations::Reply::PostedIn(PageResponse {
             height: 1,
-            items: vec![ROOM.into(), "team".into()],
+            items: vec![chat::room(ROOM), chat::room("team")],
             next: None,
         }),
         other => chat_reply(other),
@@ -1408,6 +1454,8 @@ fn a_huddle_call_joins_the_lent_room_tells_who_speaks_and_asks_in_the_huddles_th
     let (mut cx, voice) = rigged_view();
     cx.host()
         .handle::<Asked<chat::Chat>>(|query| Ok(huddle_room(query)));
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|query| Ok(huddle_talk(query)));
     cx.host()
         .stream::<HostRoute>()
         .send("huddle/call-1/team/40".into());
@@ -1553,6 +1601,8 @@ fn a_huddle_in_a_room_that_hasnt_seated_the_agent_offers_no_talk() {
             other => huddle_room(other),
         })
     });
+    cx.host()
+        .handle::<Asked<conversations::Conversations>>(|query| Ok(huddle_talk(query)));
     cx.host()
         .stream::<HostRoute>()
         .send("huddle/call-1/team".into());

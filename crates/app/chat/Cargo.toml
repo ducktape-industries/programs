@@ -14,9 +14,6 @@ program = []
 # `describe` makes this crate's wasm build the `ducktape.describe` module:
 # the `describe` export alone, no program, no imports.
 describe = []
-# `document`: the blocks read into the SDK's markdown document, for a view's build; it links
-# the view runtime, so a program's build never turns it on.
-document = ["dep:markdown"]
 
 [dependencies]
 programs-contract = { path = "../../system/programs/contract" }
@@ -30,6 +27,7 @@ design = { path = "../../sdk/design" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { path = "../../sdk/ducklink" }
 attribution = { path = "../attribution" }
+conversations = { path = "../conversations" }
 # `files::Query::Stat` and `files::FileObj`: the objects an attachment names, held as it posts
 files = { path = "../files" }
 describe = { path = "../../sdk/describe" }
@@ -38,7 +36,6 @@ mls-check = { path = "../../lib/mls-check" }
 mls-groups = { path = "../../lib/mls-groups" }
 # `crosspond::ask::Link`: the name of the link a user of another network comes over
 crosspond = { path = "../../system/crosspond" }
-markdown = { path = "../../sdk/markdown", optional = true }
 borsh = { workspace = true }
 program = { path = "../../sdk/program", features = ["serde"] }
 # `#[derive(program::Ask)]` on `Query`

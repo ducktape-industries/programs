@@ -5,7 +5,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use chat::{Block, Group, MlsRow, MsgRow, Op, Principal, SealedRow, WrapRow, ask};
+use chat::Principal;
+use conversations::{Block, MsgRow};
+use conversations::{Group, Op};
+use conversations::{MlsRow, SealedRow, WrapRow};
 use mls_member::{Heard, Refused};
 use mls_view::{Agreement, is_live, mine_live, plan, publish, ready, targets_of};
 use view::prelude::*;
@@ -47,8 +50,8 @@ impl mls_view::Program for Rooms {
     }
 
     async fn welcome(host: &Host, place: &str, epoch: u64) -> Result<Option<Vec<u8>>, Error> {
-        let asked = ask::Welcome {
-            channel_id: place.to_owned(),
+        let asked = conversations::ask::Welcome {
+            resource: chat::room(&place),
             epoch,
         };
         host.query(asked).await
@@ -60,8 +63,8 @@ impl mls_view::Program for Rooms {
         from: u64,
         limit: u32,
     ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
-        let asked = ask::Commits {
-            channel_id: place.to_owned(),
+        let asked = conversations::ask::Commits {
+            resource: chat::room(&place),
             from,
             limit,
         };
@@ -69,7 +72,12 @@ impl mls_view::Program for Rooms {
     }
 
     async fn key_packages(host: &Host, devices: Vec<Vec<u8>>) -> Result<Vec<mls_view::Add>, Error> {
-        let offered = host.query(ask::KeyPackages { devices }).await?;
+        let offered = host
+            .query(conversations::ask::KeyPackages {
+                program: chat::PROGRAM.into(),
+                devices,
+            })
+            .await?;
         Ok(offered
             .into_iter()
             .filter_map(|(device, package)| {
@@ -83,8 +91,8 @@ impl mls_view::Program for Rooms {
     }
 
     async fn rejoin(host: &Host, place: &str) -> Result<(), Error> {
-        let op = Op::Rejoin {
-            channel_id: place.to_owned(),
+        let op = conversations::Op::Rejoin {
+            resource: chat::room(&place),
         };
         submit(host, op).await.map(|_| ())
     }
@@ -94,7 +102,8 @@ impl mls_view::Program for Rooms {
         key_packages: Vec<Vec<u8>>,
         last_resort: Vec<u8>,
     ) -> Result<(), Error> {
-        let op = Op::PublishKeyPackages {
+        let op = conversations::Op::PublishKeyPackages {
+            program: chat::PROGRAM.into(),
             key_packages,
             last_resort: Some(last_resort),
         };
@@ -161,26 +170,33 @@ fn trimmed(key: Vec<u8>, tail: usize) -> Vec<u8> {
     key[..key.len() - tail].to_vec()
 }
 
-pub(crate) fn seal_moved(change: &Change, channel: &str) -> bool {
-    let id = channel.to_owned();
-    let epoch = chat::tables::ROOM_EPOCHS.key(&id);
-    let group = chat::tables::GROUPS.key(&id);
-    let wraps = trimmed(chat::tables::WRAPS.key(&(id.clone(), [0u8; 32], 0u64)), 40);
-    let commits = trimmed(chat::tables::COMMITS.key(&(id, 0u64)), 8);
-    devices_moved(change)
-        || change.keys.iter().any(|key| {
+pub(crate) fn seal_moved(heard: crate::heard::Heard<'_>, channel: &str) -> bool {
+    let id = chat::room(channel).key();
+    let epoch = conversations::tables::ROOM_EPOCHS.key(&id);
+    let group = conversations::tables::GROUPS.key(&id);
+    let wraps = trimmed(
+        conversations::tables::WRAPS.key(&(id.clone(), [0u8; 32], 0u64)),
+        40,
+    );
+    let commits = trimmed(conversations::tables::COMMITS.key(&(id, 0u64)), 8);
+    devices_moved(heard)
+        || heard.talk_keys().iter().any(|key| {
             *key == epoch || *key == group || key.starts_with(&wraps) || key.starts_with(&commits)
         })
 }
 
-pub(crate) fn devices_moved(change: &Change) -> bool {
-    let packages = trimmed(chat::tables::KEY_PACKAGES.key(&[0u8; 32]), 32);
-    change.keys.iter().any(|key| key.starts_with(&packages))
+pub(crate) fn devices_moved(heard: crate::heard::Heard<'_>) -> bool {
+    let packages = trimmed(conversations::tables::KEY_PACKAGES.key(&[0u8; 32]), 32);
+    heard.whole()
+        || heard
+            .talk_keys()
+            .iter()
+            .any(|key| key.starts_with(&packages))
 }
 
 pub(crate) fn sealed_row(row: &MsgRow) -> bool {
     !row.deleted
-        && matches!(row.blocks.as_slice(), [block] if *block == Block::paragraph(chat::SEALED))
+        && matches!(row.blocks.as_slice(), [block] if *block == Block::paragraph(conversations::SEALED))
 }
 
 pub(crate) fn keys_of(
@@ -256,7 +272,10 @@ pub(crate) async fn random(host: &Host, n: usize) -> Result<Vec<u8>, Error> {
 }
 
 async fn submit(host: &Host, op: Op) -> Result<Vec<u8>, Error> {
-    match host.ask::<Submit<::chat::Chat>>(op).await? {
+    match host
+        .ask::<Submit<::conversations::Conversations>>(op)
+        .await?
+    {
         Submitted::Applied { output, .. } => Ok(output),
         Submitted::Refused { refusal, .. } => Err(refusal),
         Submitted::InDoubt { .. } => Err(Error::new("in_doubt", "no answer came back")),
@@ -316,7 +335,7 @@ async fn read_by(host: &Host, channel: &str) -> Result<(Option<Vec<u64>>, bool),
     if let Some((a, b)) = chat::dm_peers(channel) {
         return Ok((Some(vec![a, b]), false));
     }
-    let asked = ask::Channel {
+    let asked = chat::ask::Channel {
         channel_id: channel.to_owned(),
     };
     let Some(info) = host.query(asked).await? else {
@@ -367,16 +386,16 @@ async fn read_room(
     let accounts = read.clone().unwrap_or_default();
     let targets = targets_of::<Rooms>(host, &accounts, PEOPLE).await?;
     let group = host
-        .query(ask::Group {
-            channel_id: channel.to_owned(),
+        .query(conversations::ask::Group {
+            resource: chat::room(&channel),
         })
         .await?;
     let sealing = host
-        .query(ask::Sealing {
-            channel_ids: vec![channel.to_owned()],
+        .query(conversations::ask::Sealing {
+            resources: vec![chat::room(channel)],
         })
         .await?;
-    let before_mls = sealing.into_iter().find(|(id, _)| id == channel);
+    let before_mls = (sealing.into_iter()).find(|(room, _)| *room == chat::room(channel));
     if group.is_none() && before_mls.is_none() {
         let peer_live = (accounts.iter())
             .filter(|account| **account != me)
@@ -398,8 +417,8 @@ async fn read_room(
     let keys = match before_mls {
         Some(_) => {
             let wraps = host
-                .query(ask::Wraps {
-                    channel_id: channel.to_owned(),
+                .query(conversations::ask::Wraps {
+                    resource: chat::room(&channel),
                     devices: vec![held.agreement.public],
                 })
                 .await?;
@@ -440,8 +459,8 @@ async fn read_on(host: &Host, held: &Held, channel: &str, group: &Group) -> Resu
     }
     loop {
         let after = held.member.borrow().cursor(channel);
-        let asked = ask::MlsSealed {
-            channel_id: channel.to_owned(),
+        let asked = conversations::ask::MlsSealed {
+            resource: chat::room(&channel),
             after,
             limit: PAGE,
         };
@@ -512,12 +531,12 @@ async fn hear_post(host: &Host, held: &Held, channel: &str, row: &MlsRow) -> Res
 }
 
 async fn sweep(host: &Host) -> Result<(), Error> {
-    let (swept, head) = host.query(ask::Swept).await?;
+    let (swept, head) = host.query(conversations::ask::Swept).await?;
     if swept >= head {
         return Ok(());
     }
     loop {
-        let more = submit(host, Op::Sweep { limit: PAGE }).await?;
+        let more = submit(host, conversations::Op::Sweep { limit: PAGE }).await?;
         if !borsh::from_slice::<bool>(&more).unwrap_or(false) {
             return Ok(());
         }
@@ -529,8 +548,8 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool
     let _committing = committing.lock().await;
     let accounts = readers(host, channel).await?.unwrap_or_default();
     let targets = targets_of::<Rooms>(host, &accounts, PEOPLE).await?;
-    let asked = ask::Group {
-        channel_id: channel.to_owned(),
+    let asked = conversations::ask::Group {
+        resource: chat::room(&channel),
     };
     let group = host
         .query(asked)
@@ -558,8 +577,8 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool
         made
     };
     let epoch = group.epoch;
-    let op = Op::Commit {
-        channel_id: channel.to_owned(),
+    let op = conversations::Op::Commit {
+        resource: chat::room(&channel),
         commit,
         welcome,
     };
@@ -574,9 +593,9 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool
     }
 }
 
-fn asked_group(channel: &str) -> ask::Group {
-    ask::Group {
-        channel_id: channel.to_owned(),
+fn asked_group(channel: &str) -> conversations::ask::Group {
+    conversations::ask::Group {
+        resource: chat::room(channel),
     }
 }
 
@@ -587,7 +606,10 @@ async fn landed(
     done: impl Fn(&Group) -> bool,
 ) -> Result<Group, Error> {
     let shown = async || Ok::<_, Error>(host.query(asked_group(channel)).await?.filter(&done));
-    match host.landed::<::chat::Chat, _>(op, shown).await? {
+    match host
+        .landed::<::conversations::Conversations, _>(op, shown)
+        .await?
+    {
         Some(group) => Ok(group),
         None => Err(Error::new("wrong_state", words::SEAL_NOT_LANDED)),
     }
@@ -595,8 +617,8 @@ async fn landed(
 
 async fn seal_room(host: &Host, slot: &Slot, channel: &str, me: u64) -> Result<(), Error> {
     let held = ready(host, slot, me).await?;
-    let seal = Op::SealGroup {
-        channel_id: channel.to_owned(),
+    let seal = conversations::Op::SealGroup {
+        resource: chat::room(&channel),
     };
     let land = landed(host, seal, channel, |_| true);
     match mls_view::seal(host, &held, channel, land).await? {
@@ -621,11 +643,11 @@ async fn is_sealed(host: &Host, channel: &str) -> Result<bool, Error> {
         return Ok(true);
     }
     let sealing = host
-        .query(ask::Sealing {
-            channel_ids: vec![channel.to_owned()],
+        .query(conversations::ask::Sealing {
+            resources: vec![chat::room(channel)],
         })
         .await?;
-    Ok(sealing.iter().any(|(id, _)| id == channel))
+    Ok(sealing.iter().any(|(room, _)| *room == chat::room(channel)))
 }
 
 pub(crate) async fn sealed_for_post(
@@ -703,38 +725,29 @@ async fn post_mls(
         keep_blocks(host, &held, &sent_key(&channel, &message_id), &said.blocks)?;
         message
     };
-    let op = match (in_channel, thread) {
-        (true, Some(root)) => Op::PostMlsAlsoInChannel {
-            channel_id: channel,
-            message_id,
-            thread: root,
-            message,
-        },
-        _ => Op::PostMls {
-            channel_id: channel,
-            message_id,
-            thread,
-            message,
-        },
+    let op = Op::PostMls {
+        at: conversations::Address::in_thread(chat::room(&channel), thread),
+        message_id,
+        message,
+        in_timeline: in_channel,
     };
-    host.ask::<Submit<::chat::Chat>>(op).await
+    host.ask::<Submit<::conversations::Conversations>>(op).await
 }
 
 pub(crate) async fn post(host: &Host, seal: Shared, me: u64, op: Op) -> Option<String> {
     let (channel_id, message_id, blocks, thread, in_channel) = match op {
-        Op::PostMessage {
-            channel_id,
+        Op::Post {
+            at,
             message_id,
             blocks,
-            thread,
-        } => (channel_id, message_id, blocks, thread, false),
-        Op::PostAlsoInChannel {
-            channel_id,
-            message_id,
-            blocks,
-            thread,
-        } => (channel_id, message_id, blocks, Some(thread), true),
-        op => return design::failure(&host.ask::<Submit<::chat::Chat>>(op).await),
+            in_timeline,
+        } => {
+            let thread = at.thread();
+            (at.resource.id, message_id, blocks, thread, in_timeline)
+        }
+        op => {
+            return design::failure(&host.ask::<Submit<::conversations::Conversations>>(op).await);
+        }
     };
     if blocks
         .iter()
@@ -791,7 +804,7 @@ impl Chat {
         let opened = self
             .seals
             .rooms
-            .get(&row.channel_id)
+            .get(&crate::message::room_id(&row))
             .filter(|_| sealed_row(row))
             .and_then(|seal| seal.borrow().opened.get(&row.seq).cloned());
         match opened {
@@ -1038,8 +1051,8 @@ async fn shown(host: &Host, seal: &Shared, seqs: &[u64]) -> Result<(Vec<Shown>, 
         return Ok((shown, false));
     }
     let old = host
-        .query(ask::Sealed {
-            channel_id: channel.clone(),
+        .query(conversations::ask::Sealed {
+            resource: chat::room(&channel),
             seqs: unkept.clone(),
         })
         .await?;

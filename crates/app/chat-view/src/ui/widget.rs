@@ -58,9 +58,9 @@ fn first_line(text: &Text) -> String {
         Ok(markdown) => markdown,
         Err(why) => return why.clone(),
     };
-    let blocks = ::chat::parse_message(markdown);
+    let blocks = conversations::parse_message(markdown);
     let said = blocks.iter().find_map(|block| match block {
-        ::chat::Block::Paragraph(spans) | ::chat::Block::Quote(spans) => Some(
+        conversations::Block::Paragraph(spans) | conversations::Block::Quote(spans) => Some(
             spans
                 .iter()
                 .map(|span| span.text.as_str())
@@ -329,7 +329,7 @@ fn markdown_view(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let parsed = ::chat::parse_message(markdown);
+    let parsed = conversations::parse_message(markdown);
     let id = key(slot, "text");
     let blocks = match ladder.touch {
         true => crate::ui::phone::rich::drawn(chat, &id, &parsed, None, cx, theme, ladder),

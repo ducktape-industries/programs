@@ -5,13 +5,12 @@ use view::accesskit::Action;
 use view::prelude::*;
 use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle};
 
-use crate::asks::Shown;
 use crate::message::{ChatMessage, SpanStyle, SystemLine};
-use crate::proposals::{Pressed, Read};
 use crate::ui::badge;
 use crate::{Chat, Control, Mode, Pane};
-use chat::view::Names;
-use chat::{Block, Principal, Span};
+use chat::Principal;
+use conversations::view::Names;
+use conversations::{Block, Span};
 mod controls;
 pub(crate) mod rich;
 use crate::copy_picture::Holder;
@@ -46,15 +45,13 @@ pub(crate) struct Seen {
     reactors: Option<std::collections::BTreeMap<String, Vec<Principal>>>,
     files: Vec<FileSeen>,
     answering: Vec<String>,
-    ask: Option<Shown>,
-    proposal: Option<(Read, Option<Pressed>)>,
     armored: Option<crate::armored::Card>,
     working: Option<String>,
     current_find: bool,
     diagnostics: Option<String>,
     focused: bool,
     specs: u64,
-    quotes: Vec<Option<chat::MsgRow>>,
+    quotes: Vec<Option<conversations::MsgRow>>,
     links: Vec<Option<u64>>,
     code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
     canvases: Vec<Option<crate::canvas_cards::Read>>,
@@ -87,7 +84,7 @@ impl Seen {
                 .as_ref()
                 .and_then(|room| room.reactors.get(&seq))
                 .cloned(),
-            files: chat::every_block(&message.blocks)
+            files: conversations::every_block(&message.blocks)
                 .filter_map(|block| match block {
                     Block::Attachment(file) => Some(file),
                     _ => None,
@@ -131,8 +128,6 @@ impl Seen {
                 })
                 .collect(),
             answering: answering_under(chat, pane, seq),
-            ask: chat.ask_shown(message),
-            proposal: chat.proposal(message),
             armored: chat.armor_card(message),
             working: crate::activity::under(chat, pane, message),
             diagnostics: chat.post_debug_line(message),
@@ -642,7 +637,6 @@ fn content(
     };
     let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
-    let ask = ask_controls(chat, &message, pane, cells, cx, theme, ladder);
     let working = crate::activity::draw_under(chat, pane, &message, theme, ladder);
     let reactions = match message.reactions.is_empty() {
         true => None,
@@ -664,119 +658,10 @@ fn content(
         .children(fold)
         .children(edited_mark(&message, theme))
         .children(delivery_mark(chat, &message, theme))
-        .children(ask)
         .children(working)
         .children(reactions)
         .children(replies)
         .into_any_element()
-}
-
-fn ask_controls(
-    chat: &Chat,
-    message: &ChatMessage,
-    pane: Pane,
-    cells: &mut Cells,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let id = format!("chat-message-{}-ask", message.id);
-    let ask = match chat.ask_shown(message)? {
-        Shown::Open(ask) => ask,
-        Shown::Answered(option) => {
-            let said = div()
-                .id(id)
-                .text_size(design::text::CAPTION)
-                .text_color(theme.muted)
-                .child(words::answered(option.as_deref()));
-            return Some(said.into_any_element());
-        }
-    };
-    if let Some(card) = proposal_controls(chat, message, pane, cells, cx, theme, ladder) {
-        return Some(card);
-    }
-    let (seq, rev) = (message.seq, message.rev);
-    let mut row = div().id(id.clone()).flex().flex_wrap().gap_1().pt_1();
-    for (at, choice) in ask.options.iter().enumerate() {
-        let default = Some(at) == ask.default;
-        let control = Control::Pick(at);
-        let active = cells.push(control.clone());
-        let pick = format!("{id}-{}", at + 1);
-        let kind = match default {
-            true => design::Kind::Primary,
-            false => design::Kind::Outline,
-        };
-        let label = words::ask_option(&choice.label, default);
-        let click = acts(pane, seq, rev, control, cx);
-        let button = design::button(pick.clone(), label, ladder, theme, click)
-            .kind(kind)
-            .small()
-            .item(active);
-        row = row.child(cell(&pick, true, button));
-    }
-    let active = cells.push(Control::Other);
-    let other = format!("{id}-other");
-    let click = acts(pane, seq, rev, Control::Other, cx);
-    let button = design::button(other.clone(), words::OTHER_ANSWER, ladder, theme, click)
-        .kind(design::Kind::Quiet)
-        .small()
-        .item(active);
-    row = row.child(cell(&other, true, button));
-    Some(row.into_any_element())
-}
-
-fn proposal_controls(
-    chat: &Chat,
-    message: &ChatMessage,
-    pane: Pane,
-    cells: &mut Cells,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Option<AnyElement> {
-    let proposal = chat.proposal(message)?;
-    let id = format!("chat-message-{}-proposal", message.id);
-    let (seq, rev) = (message.seq, message.rev);
-    let sending = proposal.1 == Some(Pressed::Sending);
-    let sent = matches!(proposal.1, Some(Pressed::Sent(_)));
-    let readable = matches!(proposal.0, Read::Op { .. });
-    let approvable = readable && !sent;
-    let declinable = !sending && !sent;
-    let mut verbs = div().flex().flex_wrap().gap_1();
-    if approvable {
-        let active = cells.push(Control::Approve);
-        let approve = format!("{id}-approve");
-        let click = acts(pane, seq, rev, Control::Approve, cx);
-        let button = design::button(approve.clone(), words::APPROVE, ladder, theme, click)
-            .kind(design::Kind::Primary)
-            .small()
-            .busy(sending)
-            .item(active);
-        verbs = verbs.child(cell(&approve, !sending, button));
-    }
-    if sent {
-        let active = cells.push(Control::PostOutcome);
-        let post = format!("{id}-post");
-        let click = acts(pane, seq, rev, Control::PostOutcome, cx);
-        let button = design::button(post.clone(), words::POST_OUTCOME, ladder, theme, click)
-            .kind(design::Kind::Primary)
-            .small()
-            .item(active);
-        verbs = verbs.child(cell(&post, true, button));
-    }
-    if declinable {
-        let active = cells.push(Control::Decline);
-        let decline = format!("{id}-decline");
-        let click = acts(pane, seq, rev, Control::Decline, cx);
-        let button = design::button(decline.clone(), words::DECLINE, ladder, theme, click)
-            .kind(design::Kind::Outline)
-            .small()
-            .item(active);
-        verbs = verbs.child(cell(&decline, true, button));
-    }
-    let verbs = verbs.into_any_element();
-    let card = crate::ui::proposal::card(chat, &id, message, &proposal, verbs, theme, ladder);
-    Some(card)
 }
 
 fn fold_control(
@@ -880,8 +765,8 @@ fn found_drawn(
 ) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
-    let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
-    let depths = chat::list_depths(blocks);
+    let sites = |file: &conversations::message::Attachment| chat.holds_a_site(file);
+    let depths = conversations::list_depths(blocks);
     pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
         .map(|(index, piece)| {
@@ -1338,7 +1223,7 @@ fn block_view(
                 .min_w(px(0.)),
             )
             .into_any_element(),
-        Block::Paragraph(spans) => match chat::list_item(spans) {
+        Block::Paragraph(spans) => match conversations::list_item(spans) {
             Some((marker, item)) => div()
                 .id(format!("{key}-item"))
                 .cursor_text()
@@ -1349,8 +1234,8 @@ fn block_view(
                         .min_w(LIST_MARKER)
                         .text_color(theme.muted)
                         .child(match marker {
-                            chat::ListMarker::Bullet => "•".to_owned(),
-                            chat::ListMarker::Ordered(number) => format!("{number}."),
+                            conversations::ListMarker::Bullet => "•".to_owned(),
+                            conversations::ListMarker::Ordered(number) => format!("{number}."),
                         }),
                 )
                 .child(

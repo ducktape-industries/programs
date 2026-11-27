@@ -21,11 +21,12 @@ fn apps() -> Vec<Founding> {
         ("harness", "harness"),
         ("files", "files"),
         ("chat", "chat"),
+        (conversations::PROGRAM, "conversations"),
     ]
     .into_iter()
     .map(|(id, name)| {
         let mut app = founding(id, &program(name));
-        if id == chat::PROGRAM {
+        if id == chat::PROGRAM || id == conversations::PROGRAM {
             app.params = abi::encode(&vec![harness::PROGRAM.to_owned()]);
         }
         app
@@ -104,6 +105,10 @@ fn schemed_apps() -> Vec<Founding> {
     for app in &mut apps {
         if app.program == chat::PROGRAM {
             let schema = program::schema::interface::<chat::Chat>();
+            app.code = with_schema(app.code.clone(), &schema);
+        }
+        if app.program == conversations::PROGRAM {
+            let schema = program::schema::interface::<conversations::Conversations>();
             app.code = with_schema(app.code.clone(), &schema);
         }
     }
@@ -491,6 +496,8 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         name: "general".into(),
         post_policy: chat::PostPolicy::Open,
     };
+    net.apply(&public(ADA), chat::PROGRAM, &chat::Op::Discuss)
+        .await;
     net.apply(&public(ADA), chat::PROGRAM, &general).await;
     if matches!(input, ScoutInput::Bound) {
         let open = Op::OpenThread {
@@ -511,13 +518,14 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     } else {
         "general".into()
     };
-    let mention = chat::Op::PostMessage {
-        channel_id,
+    let mention = conversations::Op::Post {
+        at: conversations::Address::in_thread(chat::room(&channel_id), None),
         message_id: "m1".into(),
-        blocks: chat::parse_message(&format!("<@{agent}> note that the network is up")),
-        thread: None,
+        blocks: conversations::parse_message(&format!("<@{agent}> note that the network is up")),
+        in_timeline: false,
     };
-    net.apply(&public(ADA), chat::PROGRAM, &mention).await;
+    net.apply(&public(ADA), conversations::PROGRAM, &mention)
+        .await;
 
     let [thread] = net.threads(agent).await.try_into().unwrap();
     let [models] = net.called().await.try_into().unwrap();
@@ -847,16 +855,16 @@ fn an_agent_queries_and_calls_a_program_through_the_schema_its_code_carries() {
             asked,
             ..
         } = mentioned(&mut net).await;
-        let post = json!({ "post_message": {
-            "channel_id": "general",
+        let post = json!({ "post": {
+            "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] },
             "message_id": "net-1",
             "blocks": [{ "paragraph": [{ "text": "hello", "marks": [] }] }],
-            "thread": null,
+            "in_timeline": false,
         } });
         let calls = json!([
-            { "type": "tool_use", "id": "toolu_s", "name": "network_schema", "input": { "program": "chat", "whole": true } },
+            { "type": "tool_use", "id": "toolu_s", "name": "network_schema", "input": { "program": conversations::PROGRAM, "whole": true } },
             { "type": "tool_use", "id": "toolu_q", "name": "network_query", "input": { "program": "chat", "query": { "channel": { "channel_id": "general" } } } },
-            { "type": "tool_use", "id": "toolu_c", "name": "network_call", "input": { "program": "chat", "op": post } },
+            { "type": "tool_use", "id": "toolu_c", "name": "network_call", "input": { "program": conversations::PROGRAM, "op": post } },
             { "type": "tool_use", "id": "toolu_f", "name": "network_schema", "input": { "program": "files" } },
         ]);
         net.answer(asked.id, model_reply(calls, "tool_use")).await;
@@ -875,17 +883,17 @@ fn an_agent_queries_and_calls_a_program_through_the_schema_its_code_carries() {
         let (shape, failed) = result("toolu_s");
         assert!(!failed, "{shape}");
         let shape: Value = serde_json::from_str(&shape).unwrap();
-        assert_eq!(shape["types"]["Op"]["enum"]["post_message"]["struct"]["thread"], json!({ "option": "u64" }));
+        assert_eq!(shape["types"]["Op"]["enum"]["post"]["struct"]["in_timeline"], json!("bool"));
         let (channel, failed) = result("toolu_q");
         assert!(!failed, "{channel}");
         let channel: Value = serde_json::from_str(&channel).unwrap();
         assert_eq!(channel["reply"]["channel"]["channel"]["name"], "general");
         let (posted, failed) = result("toolu_c");
         assert!(!failed, "{posted}");
-        let asked = chat::Query::MessageById {
+        let asked = conversations::Query::MessageById {
             message_id: "net-1".into(),
         };
-        let chat::Reply::Message(Some(row)) = net.ask(chat::PROGRAM, &asked).await else {
+        let conversations::Reply::Message(Some(row)) = net.ask(conversations::PROGRAM, &asked).await else {
             panic!("the agent's post landed")
         };
         assert_eq!(row.author, program::Principal::Account(agent));
@@ -1003,11 +1011,11 @@ async fn activity(net: &Net, channel: &str) -> Vec<harness::Activity> {
     page.items
 }
 
-async fn message(net: &Net, message_id: &str) -> Option<chat::MsgRow> {
-    let asked = chat::Query::MessageById {
+async fn message(net: &Net, message_id: &str) -> Option<conversations::MsgRow> {
+    let asked = conversations::Query::MessageById {
         message_id: message_id.into(),
     };
-    let chat::Reply::Message(row) = net.ask(chat::PROGRAM, &asked).await else {
+    let conversations::Reply::Message(row) = net.ask(conversations::PROGRAM, &asked).await else {
         panic!()
     };
     row
@@ -1109,7 +1117,7 @@ fn streamed_post(input: ScoutInput) {
         assert_eq!(whole.author, program::Principal::Account(agent));
         assert_eq!(
             whole.blocks,
-            chat::parse_message(&format!("<@{echo}> please check"))
+            conversations::parse_message(&format!("<@{echo}> please check"))
         );
         let frames = net.frames(thread.id).await;
         let [.., Body::Turn { .. }, Body::Result { call, .. }] = &frames[..] else {

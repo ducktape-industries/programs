@@ -4,7 +4,8 @@
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use chat::{ChannelInfo, Principal};
+use crate::ChannelInfo;
+use chat::Principal;
 
 use crate::room_list::{FolderLine, Line, Spot, label};
 use crate::words;
@@ -699,7 +700,6 @@ fn indent(depth: usize) -> Rems {
 
 fn inbox_row(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let selected = chat.inbox_open;
-    let waiting = chat.waiting_stacks();
     let click = cx.listener(|chat, _: &ClickEvent, _, cx| chat.open_inbox(cx));
     div()
         .id("chat-sidebar-inbox")
@@ -732,15 +732,6 @@ fn inbox_row(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder
                 .when(selected, |name| name.font_weight(theme.strong))
                 .child(words::INBOX),
         )
-        .when(waiting > 0, |row| {
-            row.child(
-                div()
-                    .id("chat-sidebar-inbox-waiting")
-                    .text_size(design::text::CAPTION)
-                    .text_color(theme.sidebar_muted)
-                    .child(waiting.to_string()),
-            )
-        })
         .into_any_element()
 }
 

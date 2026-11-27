@@ -104,11 +104,11 @@ fn puts(cx: &TestAppContext) -> Vec<(String, String)> {
         .collect()
 }
 
-fn carried(blocks: &[chat::Block]) -> Vec<&str> {
+fn carried(blocks: &[conversations::Block]) -> Vec<&str> {
     blocks
         .iter()
         .filter_map(|block| match block {
-            chat::Block::Attachment(file) => Some(file.path.as_str()),
+            conversations::Block::Attachment(file) => Some(file.path.as_str()),
             _ => None,
         })
         .collect()
@@ -152,7 +152,7 @@ fn picked_files_go_up_at_once_under_the_drafts_message_and_the_post_carries_them
     cx.simulate_field_key("draft-general/editor", "enter");
     cx.run_until_parked();
     let posted = posts_of(&cx);
-    let Some(Op::PostMessage {
+    let Some(conversations::Op::Post {
         message_id, blocks, ..
     }) = posted.last()
     else {
@@ -186,7 +186,7 @@ fn a_send_waits_for_a_file_still_going_up_and_its_chip_says_how_far() {
     putting.send(Putting::Held(vec![CHUNK; 3]));
     cx.run_until_parked();
     let posted = posts_of(&cx);
-    let [Op::PostMessage { blocks, .. }] = posted.as_slice() else {
+    let [conversations::Op::Post { blocks, .. }] = posted.as_slice() else {
         panic!("one post: {posted:?}")
     };
     assert_eq!(carried(blocks), ["/chat/general/message-1/big.bin"]);
@@ -214,10 +214,10 @@ fn a_send_after_one_waiting_for_its_file_goes_out_at_once_and_the_waiting_one_sh
     cx.simulate_field_key("draft-general/editor", "enter");
     cx.run_until_parked();
     let posted = posts_of(&cx);
-    let [Op::PostMessage { blocks, .. }] = posted.as_slice() else {
+    let [conversations::Op::Post { blocks, .. }] = posted.as_slice() else {
         panic!("the later send goes out while the file is still going up: {posted:?}")
     };
-    assert_eq!(*blocks, chat::parse_message("and this one now"));
+    assert_eq!(*blocks, conversations::parse_message("and this one now"));
     let waiting = "Waiting for big.bin to upload";
     assert!(cx.has_text(waiting), "{:?}", cx.texts());
     view.read(|chat| {
@@ -231,11 +231,11 @@ fn a_send_after_one_waiting_for_its_file_goes_out_at_once_and_the_waiting_one_sh
     putting.send(Putting::Held(vec![CHUNK]));
     cx.run_until_parked();
     let posted = posts_of(&cx);
-    let [_, Op::PostMessage { blocks, .. }] = posted.as_slice() else {
+    let [_, conversations::Op::Post { blocks, .. }] = posted.as_slice() else {
         panic!("the waiting send goes out once its file is up: {posted:?}")
     };
     assert_eq!(carried(blocks), ["/chat/general/message-1/big.bin"]);
-    assert_eq!(blocks[0], chat::parse_message("with the file")[0]);
+    assert_eq!(blocks[0], conversations::parse_message("with the file")[0]);
     assert!(!cx.has_text(waiting), "{:?}", cx.texts());
 }
 
@@ -269,7 +269,7 @@ fn a_waiting_send_still_shows_after_its_room_is_left_and_entered_again() {
     putting.send(Putting::Held(vec![CHUNK]));
     cx.run_until_parked();
     let posted = posts_of(&cx);
-    let [Op::PostMessage { blocks, .. }] = posted.as_slice() else {
+    let [conversations::Op::Post { blocks, .. }] = posted.as_slice() else {
         panic!("the waiting send goes out once its file is up: {posted:?}")
     };
     assert_eq!(carried(blocks), ["/chat/general/message-1/big.bin"]);
@@ -376,7 +376,7 @@ fn a_message_draws_its_picture_and_saves_its_other_files_through_the_host() {
     files_host(&mut cx);
     cx.host().handle::<FileSave>(|_| Ok(true));
     let file = |name: &str, content_type: &str| {
-        chat::Block::Attachment(chat::message::Attachment {
+        conversations::Block::Attachment(conversations::message::Attachment {
             path: format!("/chat/general/m3/{name}"),
             snapshot: SNAPSHOT,
             name: name.into(),
@@ -388,21 +388,25 @@ fn a_message_draws_its_picture_and_saves_its_other_files_through_the_host() {
         file("tape.png", "image/png"),
         file("plan.pdf", "application/pdf"),
     ];
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![
-                    row(1, 7, "hello"),
-                    MsgRow {
-                        blocks: blocks.clone(),
-                        ..row(3, 8, "")
-                    },
-                ])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![
+                        row(1, 7, "hello"),
+                        MsgRow {
+                            blocks: blocks.clone(),
+                            ..row(3, 8, "")
+                        },
+                    ])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     view.read(|chat| {
@@ -429,25 +433,29 @@ fn a_sound_plays_in_its_message_until_it_ends_or_is_stopped() {
     let (mut cx, view) = opened();
     files_host(&mut cx);
     cx.host().never::<SoundPlay>();
-    let quack = chat::Block::Attachment(chat::message::Attachment {
+    let quack = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/quack.wav".into(),
         snapshot: SNAPSHOT,
         name: "quack.wav".into(),
         size: 3,
         content_type: "audio/wav".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![quack.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![quack.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     cx.simulate_click(SOUND);
@@ -486,23 +494,27 @@ fn sound_room(touch: bool) -> (TestAppContext, Entity<Chat>) {
     seat(&mut cx);
     files_host(&mut cx);
     cx.host().never::<SoundPlay>();
-    let quack = chat::Block::Attachment(chat::message::Attachment {
+    let quack = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/quack.wav".into(),
         snapshot: SNAPSHOT,
         name: "quack.wav".into(),
         size: 19_448,
         content_type: "audio/wav".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![quack.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![quack.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     match touch {
         true => cx.simulate_click("chat-rooms-channel-general"),
         false => cx.simulate_click("chat-sidebar-channel-general"),
@@ -544,23 +556,27 @@ fn a_tap_on_a_picture_on_a_phone_hands_it_to_the_host_to_open() {
     seat(&mut cx);
     files_host(&mut cx);
     cx.host().handle::<FileSave>(|_| Ok(true));
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/tape.png".into(),
         snapshot: SNAPSHOT,
         name: "tape.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.simulate_click("chat-rooms-channel-general");
     cx.run_until_parked();
     cx.simulate_click("chat-message-m3-block-0");
@@ -583,24 +599,30 @@ fn a_file_chat_holds_is_read_by_its_object_without_asking_files_where_it_was() {
     seat(&mut cx);
     files_host(&mut cx);
     cx.host().handle::<FileSave>(|_| Ok(true));
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/tape.png".into(),
         snapshot: SNAPSHOT,
         name: "tape.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
-                Query::Attached { .. } => Reply::Attached(Some(BlobId::Sha256(OBJECT))),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
+                Asked::Talk(conversations::Query::Attached { .. }) => {
+                    Answer::Talk(conversations::Reply::Attached(Some(BlobId::Sha256(OBJECT))))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.simulate_click("chat-rooms-channel-general");
     cx.run_until_parked();
     cx.simulate_click("chat-message-m3-block-0");
@@ -629,23 +651,27 @@ fn tapped_on_a_phone() -> (TestAppContext, Entity<Chat>) {
     seat(&mut cx);
     files_host(&mut cx);
     cx.host().never::<FileSave>();
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/tape.png".into(),
         snapshot: SNAPSHOT,
         name: "tape.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.simulate_click("chat-rooms-channel-general");
     cx.run_until_parked();
     assert!(
@@ -733,25 +759,29 @@ fn a_picture_is_read_where_it_stands_whatever_snapshot_its_message_names() {
         },
         query => Ok(files_reply(query)),
     });
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/image.png".into(),
         snapshot: SNAPSHOT,
         name: "image.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     view.read(|chat| {
@@ -773,25 +803,29 @@ fn a_picture_is_read_at_the_snapshot_its_message_names() {
         }),
         _ => Ok(files_reply(query)),
     });
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/image.png".into(),
         snapshot: SNAPSHOT,
         name: "image.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     let key = ("/chat/general/m3/image.png".to_owned(), SNAPSHOT);
@@ -834,25 +868,29 @@ fn a_picture_is_read_by_its_chunk_blobs_with_no_snapshot_a_commit_can_prune() {
         },
         query => Ok(files_reply(query)),
     });
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/image.png".into(),
         snapshot: SNAPSHOT,
         name: "image.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     let key = ("/chat/general/m3/image.png".to_owned(), SNAPSHOT);
@@ -963,25 +1001,31 @@ fn many_pictures_are_read_by_their_first_chunk_alone_and_no_bytes_cross_in_a_fra
     let rows: Vec<MsgRow> = pictures
         .clone()
         .map(|seq| MsgRow {
-            blocks: vec![chat::Block::Attachment(chat::message::Attachment {
-                path: format!("/chat/general/m{seq}/tape.png"),
-                snapshot: SNAPSHOT,
-                name: "tape.png".into(),
-                size: 3 << 20,
-                content_type: "image/png".into(),
-            })],
+            blocks: vec![conversations::Block::Attachment(
+                conversations::message::Attachment {
+                    path: format!("/chat/general/m{seq}/tape.png"),
+                    snapshot: SNAPSHOT,
+                    name: "tape.png".into(),
+                    size: 3 << 20,
+                    content_type: "image/png".into(),
+                },
+            )],
             ..row(seq, 8, "")
         })
         .collect();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(rows.clone())),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(rows.clone())))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     let asked = cx.host().requests::<BlobGet>();
@@ -1042,25 +1086,29 @@ fn read_once_restarted(
             )),
             query => Ok(files_reply(query)),
         });
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/image.png".into(),
         snapshot: SNAPSHOT,
         name: "image.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     let key = ("/chat/general/m3/image.png".to_owned(), SNAPSHOT);
@@ -1107,25 +1155,29 @@ fn a_click_on_a_picture_opens_it_whole_with_save_and_open_in_files() {
     let (mut cx, view) = opened();
     files_host(&mut cx);
     cx.host().handle::<FileSave>(|_| Ok(true));
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/tape.png".into(),
         snapshot: SNAPSHOT,
         name: "tape.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     assert!(cx.find("chat-picture").is_none(), "closed until clicked");
@@ -1174,25 +1226,29 @@ fn picture_room(cx: &mut TestAppContext, size: (u32, u32)) {
     files_host(cx);
     cx.host()
         .handle::<BlobGet>(move |id| Ok(stored(&id, png(size.0, size.1))));
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/tape.png".into(),
         snapshot: SNAPSHOT,
         name: "tape.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
 }
@@ -1277,7 +1333,7 @@ fn sends_the_picture(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let posted = posts_of(cx);
     let [
-        Op::PostMessage {
+        conversations::Op::Post {
             message_id, blocks, ..
         },
     ] = posted.as_slice()
@@ -1518,13 +1574,13 @@ fn a_file_lands_on_the_snapshot_its_block_minted_and_the_post_waits_for_that_blo
     moved.send(block(5, Vec::new()));
     cx.run_until_parked();
     let posted = posts(&cx);
-    let [Op::PostMessage { blocks, .. }] = posted.as_slice() else {
+    let [conversations::Op::Post { blocks, .. }] = posted.as_slice() else {
         panic!("one post: {posted:?}")
     };
     let named: Vec<[u8; 32]> = blocks
         .iter()
         .filter_map(|block| match block {
-            chat::Block::Attachment(file) => Some(file.snapshot),
+            conversations::Block::Attachment(file) => Some(file.snapshot),
             _ => None,
         })
         .collect();
@@ -1535,25 +1591,29 @@ fn a_file_lands_on_the_snapshot_its_block_minted_and_the_post_waits_for_that_blo
 const M3: &str = "/chat/general/m3/tape.png";
 
 fn lands_a_picture(cx: &TestAppContext) {
-    let picture = chat::Block::Attachment(chat::message::Attachment {
+    let picture = conversations::Block::Attachment(conversations::message::Attachment {
         path: M3.into(),
         snapshot: SNAPSHOT,
         name: "tape.png".into(),
         size: 3,
         content_type: "image/png".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![picture.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![picture.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
 }
 
@@ -1652,11 +1712,13 @@ fn a_block_that_lands_a_file_while_it_is_read_again_is_heard() {
     assert!(drawn(&view), "the landing block was heard");
 }
 
-fn posts_of(cx: &TestAppContext) -> Vec<Op> {
-    let ops = cx.host().requests::<Submit<::chat::Chat>>();
+fn posts_of(cx: &TestAppContext) -> Vec<conversations::Op> {
+    let ops = cx
+        .host()
+        .requests::<Submit<::conversations::Conversations>>();
     let posts = ops
         .into_iter()
-        .filter(|op| matches!(op, Op::PostMessage { .. }));
+        .filter(|op| matches!(op, conversations::Op::Post { .. }));
     posts.collect()
 }
 
@@ -1816,25 +1878,29 @@ fn a_files_card_says_files_holds_nothing_at_its_path() {
 fn a_files_card_read_whole_says_its_size() {
     let (mut cx, _view) = opened();
     files_host(&mut cx);
-    let pdf = chat::Block::Attachment(chat::message::Attachment {
+    let pdf = conversations::Block::Attachment(conversations::message::Attachment {
         path: "/chat/general/m3/plan.pdf".into(),
         snapshot: SNAPSHOT,
         name: "plan.pdf".into(),
         size: 3,
         content_type: "application/pdf".into(),
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: vec![pdf.clone()],
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: vec![pdf.clone()],
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     let card = "chat-message-m3-block-0";
@@ -1846,7 +1912,7 @@ fn a_page_a_message_carries_draws_as_the_page_and_any_other_file_as_its_card() {
     let (mut cx, _view) = opened();
     files_host(&mut cx);
     let file = |name: &str, content_type: &str| {
-        chat::Block::Attachment(chat::message::Attachment {
+        conversations::Block::Attachment(conversations::message::Attachment {
             path: format!("/chat/general/m3/{name}"),
             snapshot: SNAPSHOT,
             name: name.into(),
@@ -1859,18 +1925,22 @@ fn a_page_a_message_carries_draws_as_the_page_and_any_other_file_as_its_card() {
         file("Old-Notes.HTM", "text/html"),
         file("plan.pdf", "application/pdf"),
     ];
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: blocks.clone(),
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: blocks.clone(),
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     let drawn: Vec<Option<String>> = (0..3)
@@ -1901,7 +1971,7 @@ fn a_page_another_network_sends_draws_as_its_card_and_ours_as_the_page() {
     let (mut cx, _view) = opened();
     files_host(&mut cx);
     let html = |seq: u64| {
-        chat::Block::Attachment(chat::message::Attachment {
+        conversations::Block::Attachment(conversations::message::Attachment {
             path: format!("/chat/general/m{seq}/plan.html"),
             snapshot: SNAPSHOT,
             name: "plan.html".into(),
@@ -1918,15 +1988,22 @@ fn a_page_another_network_sends_draws_as_its_card_and_ours_as_the_page() {
         author: Principal::Account(chat::FOREIGN | 8),
         ..row(4, 8, "")
     };
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![ours.clone(), theirs.clone()])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![
+                        ours.clone(),
+                        theirs.clone(),
+                    ])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(5, posted("general")));
     cx.run_until_parked();
     let drawn = |id: &str| match cx.find(id) {
@@ -2006,8 +2083,8 @@ fn zips_host(cx: &mut TestAppContext, site: Vec<u8>, archive: Vec<u8>) {
     });
 }
 
-fn zip_file(seq: u64, name: &str, size: u64) -> chat::Block {
-    chat::Block::Attachment(chat::message::Attachment {
+fn zip_file(seq: u64, name: &str, size: u64) -> conversations::Block {
+    conversations::Block::Attachment(conversations::message::Attachment {
         path: format!("/chat/general/m{seq}/{name}"),
         snapshot: SNAPSHOT,
         name: name.into(),
@@ -2034,18 +2111,22 @@ fn a_zip_keeps_its_card_and_draws_its_page_under_it_only_when_it_holds_an_index_
         zip_file(3, "site.zip", site_size),
         zip_file(3, "photos.zip", archive_size),
     ];
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: blocks.clone(),
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: blocks.clone(),
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     assert_eq!(
@@ -2087,15 +2168,22 @@ fn a_site_zip_another_network_sends_keeps_its_card_and_draws_no_page() {
         author: Principal::Account(chat::FOREIGN | 8),
         ..row(4, 8, "")
     };
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![ours.clone(), theirs.clone()])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![
+                        ours.clone(),
+                        theirs.clone(),
+                    ])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(5, posted("general")));
     cx.run_until_parked();
     assert_eq!(
@@ -2138,18 +2226,22 @@ fn a_zip_whose_directory_read_is_refused_keeps_its_card_and_draws_no_page() {
             query => Ok(files_reply(query)),
         });
     let blocks = vec![zip_file(3, "site.zip", size)];
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: blocks.clone(),
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: blocks.clone(),
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     let reads = cx
@@ -2182,27 +2274,34 @@ fn a_mobile_gallery_preserves_original_chunks_after_thumbnail_failure() {
         }
         Ok(stored(&id, Vec::new()))
     });
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                blocks: (0..2)
-                    .map(|index| {
-                        chat::Block::Attachment(chat::message::Attachment {
-                            path: format!("/chat/general/m3/{index}.png"),
-                            snapshot: SNAPSHOT,
-                            name: format!("{index}.png"),
-                            size: 3,
-                            content_type: "image/png".into(),
-                        })
-                    })
-                    .collect(),
-                ..row(3, 8, "")
-            }])),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: (0..2)
+                            .map(|index| {
+                                conversations::Block::Attachment(
+                                    conversations::message::Attachment {
+                                        path: format!("/chat/general/m3/{index}.png"),
+                                        snapshot: SNAPSHOT,
+                                        name: format!("{index}.png"),
+                                        size: 3,
+                                        content_type: "image/png".into(),
+                                    },
+                                )
+                            })
+                            .collect(),
+                        ..row(3, 8, "")
+                    }])))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     view.read(|chat| {
@@ -2224,7 +2323,7 @@ fn videos_posted(names: &[&str]) -> (TestAppContext, Entity<Chat>) {
     files_host(&mut cx);
     let clips: Vec<_> = (names.iter())
         .map(|name| {
-            chat::Block::Attachment(chat::message::Attachment {
+            conversations::Block::Attachment(conversations::message::Attachment {
                 path: format!("/chat/general/m3/{name}"),
                 snapshot: SNAPSHOT,
                 name: (*name).into(),
@@ -2233,18 +2332,22 @@ fn videos_posted(names: &[&str]) -> (TestAppContext, Entity<Chat>) {
             })
         })
         .collect();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: clips.clone(),
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: clips.clone(),
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     (cx, view)

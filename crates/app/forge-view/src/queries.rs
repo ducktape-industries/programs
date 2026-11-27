@@ -166,14 +166,15 @@ pub(crate) async fn conversation(
     let room = host.query(asked).await?;
     let roots = move |ask| host.query(ask);
     let (rows, _) =
-        chat::view::roots(roots, room.clone(), viewer, None, usize::MAX, u64::MAX).await?;
+        conversations::view::roots(roots, chat::room(&room), viewer, None, usize::MAX, u64::MAX)
+            .await?;
     Ok(Conversation { room, rows })
 }
 
-/// Every account's profile, folded into [`Names`](chat::view::Names).
-pub(crate) async fn roster(host: Host) -> Result<chat::view::Names, Error> {
+/// Every account's profile, folded into [`Names`](conversations::view::Names).
+pub(crate) async fn roster(host: Host) -> Result<conversations::view::Names, Error> {
     let links = host.clone();
-    chat::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
+    conversations::view::roster(move |ask| host.query(ask), move |ask| links.query(ask)).await
 }
 
 #[cfg(test)]

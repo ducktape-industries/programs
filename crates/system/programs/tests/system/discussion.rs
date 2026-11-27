@@ -31,6 +31,7 @@ pub(super) fn bounds() -> forge::Bounds {
 fn apps() -> Vec<Founding> {
     vec![
         founding(chat::PROGRAM, &program("chat")),
+        founding(conversations::PROGRAM, &program("conversations")),
         Founding {
             program: forge::PROGRAM.to_owned(),
             code: program("forge"),
@@ -168,6 +169,7 @@ fn a_change_and_its_channel_land_in_one_block() {
             scheme: Scheme::Ed25519,
         };
         net.apply(&author, identity::PROGRAM, &create).await;
+        net.apply(&author, chat::PROGRAM, &chat::Op::Discuss).await;
         net.apply(
             &author,
             forge::PROGRAM,

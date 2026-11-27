@@ -9,13 +9,15 @@ fn archived(mut info: ChannelInfo) -> ChannelInfo {
 }
 
 fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>) {
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(rooms.clone())),
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.clone())),
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
 }
 
 fn desk(rooms: Vec<ChannelInfo>) -> (TestAppContext, Entity<Chat>) {

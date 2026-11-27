@@ -2,8 +2,8 @@
 use super::*;
 use crate::attach::{Enlarged, Picture, Shown};
 
-fn file(index: usize, image: bool) -> chat::message::Attachment {
-    chat::message::Attachment {
+fn file(index: usize, image: bool) -> conversations::message::Attachment {
+    conversations::message::Attachment {
         path: format!("/chat/general/m3/{index}.png"),
         snapshot: [5; 32],
         name: format!("{index}.png"),
@@ -30,18 +30,26 @@ pub(super) fn gallery_room(touch: bool, count: usize) -> (TestAppContext, Entity
         }
         cx.notify();
     });
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
-                    blocks: files.iter().cloned().map(chat::Block::Attachment).collect(),
-                    ..row(3, 8, "")
-                }])),
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(vec![MsgRow {
+                        blocks: files
+                            .iter()
+                            .cloned()
+                            .map(conversations::Block::Attachment)
+                            .collect(),
+                        ..row(3, 8, "")
+                    }])))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
     cx.run_until_parked();
     (cx, view)
@@ -91,14 +99,14 @@ fn gallery_grouping_keeps_non_images_and_text_and_single_image() {
     let b = file(1, true);
     let document = file(2, false);
     let blocks = vec![
-        chat::Block::Attachment(a.clone()),
-        chat::Block::Paragraph(vec![]),
-        chat::Block::Attachment(document.clone()),
-        chat::Block::Attachment(b.clone()),
+        conversations::Block::Attachment(a.clone()),
+        conversations::Block::Paragraph(vec![]),
+        conversations::Block::Attachment(document.clone()),
+        conversations::Block::Attachment(b.clone()),
     ];
     let pieces = crate::markup::pieces(
         &blocks,
-        &chat::view::Names::empty(),
+        &conversations::view::Names::empty(),
         "testnet-0a1b2c3d",
         None,
         &|_| false,
@@ -109,11 +117,11 @@ fn gallery_grouping_keeps_non_images_and_text_and_single_image() {
     assert_eq!(*images, vec![&a, &b]);
     assert!(matches!(
         pieces[1].1,
-        crate::markup::Piece::Chat(chat::Block::Paragraph(_))
+        crate::markup::Piece::Chat(conversations::Block::Paragraph(_))
     ));
     assert!(matches!(
         pieces[2].1,
-        crate::markup::Piece::Chat(chat::Block::Attachment(_))
+        crate::markup::Piece::Chat(conversations::Block::Attachment(_))
     ));
     let (cx, _) = gallery_room(false, 1);
     assert!(cx.find("chat-message-m3-block-0").is_some());

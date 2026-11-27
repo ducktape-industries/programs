@@ -68,27 +68,31 @@ fn ran(chain: &MockChain, call: &str) {
     let_call_run(chain, call);
 }
 
-fn message(chain: &MockChain, message_id: &str) -> Option<chat::MsgRow> {
-    let asked = chat::Query::MessageById {
+fn message(chain: &MockChain, message_id: &str) -> Option<::conversations::MsgRow> {
+    let asked = ::conversations::Query::MessageById {
         message_id: message_id.into(),
     };
-    let chat::Reply::Message(row) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(row) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!()
     };
     row
 }
 
-fn text_of(row: &chat::MsgRow) -> String {
-    chat::plain_text(&row.blocks)
+fn text_of(row: &::conversations::MsgRow) -> String {
+    ::conversations::plain_text(&row.blocks)
 }
 
-fn posts_by(chain: &MockChain, author: AccountNumber) -> Vec<chat::MsgRow> {
-    let asked = chat::Query::Roots {
-        channel_id: "general".into(),
+fn posts_by(chain: &MockChain, author: AccountNumber) -> Vec<::conversations::MsgRow> {
+    let asked = ::conversations::Query::Roots {
+        at: ::conversations::Address::of(chat::room(&"general")),
         viewer: Vec::new(),
         page: PageRequest::every(),
     };
-    let chat::Reply::Roots(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Roots(page) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!()
     };
     page.items
@@ -234,9 +238,9 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let citation = chat::Citation {
+    let citation = ::conversations::Citation {
         reference: "recorded".into(),
-        source: Some(chat::CitationSource {
+        source: Some(::conversations::CitationSource {
             title: "Recorded source".into(),
             url: "https://docs.example/source".into(),
         }),
@@ -274,7 +278,10 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     let [posted] = posts_by(chain, world.agent).try_into().unwrap();
     assert_eq!(posted.message_id, id);
     assert_eq!(posted.author, Principal::Account(world.agent));
-    assert_eq!(chat::citations::sources(&posted.blocks), vec![citation]);
+    assert_eq!(
+        ::conversations::citations::sources(&posted.blocks),
+        vec![citation]
+    );
     assert!(posted.text.contains("https://docs.example/source"));
     assert_eq!(
         (posted.rev, posted.edited),

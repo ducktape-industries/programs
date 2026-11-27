@@ -25,15 +25,16 @@ fn opened_with_gone() -> (TestAppContext, Entity<Chat>) {
     );
     let direct = chat::dm_channel_id(7, GONE);
     let left = chat::dm_channel_id(7, LEFT);
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(vec![
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
                     channel("general", "General", 3),
                     channel(&direct, "dm", 1),
                     channel(&left, "dm", 1),
                 ])),
-                Query::Members { .. } => Reply::Members(page(
+                Asked::Chat(Query::Members { .. }) => Answer::Chat(Reply::Members(page(
                     [7, 8, GONE, LEFT]
                         .map(|number| chat::MemberRow {
                             principal: chat::Principal::Account(number),
@@ -41,10 +42,11 @@ fn opened_with_gone() -> (TestAppContext, Entity<Chat>) {
                             time: 0,
                         })
                         .to_vec(),
-                )),
+                ))),
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();

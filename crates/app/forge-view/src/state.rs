@@ -20,7 +20,7 @@ pub(crate) struct Talk {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Conversation {
     pub(crate) room: String,
-    pub(crate) rows: Vec<chat::MsgRow>,
+    pub(crate) rows: Vec<conversations::MsgRow>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -53,7 +53,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) logs: BTreeMap<Query, (Entity<Paged<CommitInfo>>, Subscription)>,
     #[serde(skip)]
-    pub(crate) names: Loadable<chat::view::Names>,
+    pub(crate) names: Loadable<conversations::view::Names>,
     // each account's picture by its card's blob (identity's), re-read on
     // identity's heads, and the pictures read so far
     #[serde(skip)]

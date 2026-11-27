@@ -2,31 +2,9 @@
   "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<chat>>",
   "definitions": [
     [
-      "((String, u64), Option<MsgRow>)",
-      {
-        "tuple": {
-          "elements": [
-            "(String, u64)",
-            "Option<MsgRow>"
-          ]
-        }
-      }
-    ],
-    [
       "()",
       {
         "primitive": 0
-      }
-    ],
-    [
-      "(String, Notices)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "Notices"
-          ]
-        }
       }
     ],
     [
@@ -41,23 +19,24 @@
       }
     ],
     [
-      "(String, ReadPosition)",
-      {
-        "tuple": {
-          "elements": [
-            "String",
-            "ReadPosition"
-          ]
-        }
-      }
-    ],
-    [
       "(String, String)",
       {
         "tuple": {
           "elements": [
             "String",
             "String"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, String, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String",
+            "u64"
           ]
         }
       }
@@ -85,162 +64,30 @@
       }
     ],
     [
-      "(Vec<u8>, Option<Vec<u8>>)",
-      {
-        "tuple": {
-          "elements": [
-            "Vec<u8>",
-            "Option<Vec<u8>>"
-          ]
-        }
-      }
-    ],
-    [
-      "(u64, Option<String>)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "Option<String>"
-          ]
-        }
-      }
-    ],
-    [
-      "(u64, Vec<MsgRow>)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "Vec<MsgRow>"
-          ]
-        }
-      }
-    ],
-    [
-      "(u64, Vec<u8>)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "Vec<u8>"
-          ]
-        }
-      }
-    ],
-    [
-      "(u64, u64)",
-      {
-        "tuple": {
-          "elements": [
-            "u64",
-            "u64"
-          ]
-        }
-      }
-    ],
-    [
-      "AccountChoice",
+      "Access",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "account",
-                "u64"
+                "readers",
+                "Readers"
               ],
               [
-                "listening",
+                "group",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "posting",
+                "Posting"
+              ],
+              [
+                "hears_posts",
                 "bool"
               ],
               [
-                "notices",
-                "Option<Notices>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Answer",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "root",
-                "Option<MsgRow>"
-              ],
-              [
-                "asks",
-                "Vec<MsgRow>"
-              ],
-              [
-                "answer",
-                "MsgRow"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Answered",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "asks",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "AskPlace",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "root",
-                "Option<MsgRow>"
-              ],
-              [
-                "asks",
-                "Vec<MsgRow>"
-              ],
-              [
-                "since",
-                "u64"
-              ],
-              [
-                "rows",
-                "Vec<MsgRow>"
+                "moving",
+                "bool"
               ]
             ]
           }
@@ -283,19 +130,6 @@
       {
         "sequence": {
           "elements": "(String, String)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "BTreeMap<u64, u64>",
-      {
-        "sequence": {
-          "elements": "(u64, u64)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -561,10 +395,6 @@
                 "ChannelRow"
               ],
               [
-                "head_seq",
-                "u64"
-              ],
-              [
                 "meta",
                 "BTreeMap<String, String>"
               ]
@@ -697,18 +527,102 @@
       }
     ],
     [
-      "Followed",
+      "Event",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Posted",
+              "Event__Posted"
+            ],
+            [
+              1,
+              "Edited",
+              "Event__Edited"
+            ],
+            [
+              2,
+              "Deleted",
+              "Event__Deleted"
+            ],
+            [
+              3,
+              "Reacted",
+              "Event__Reacted"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Event__Deleted",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Event__Edited",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "room",
-                "Option<u64>"
+                "blocks",
+                "Vec<Block>"
               ],
               [
-                "threads",
-                "Vec<(u64, u64)>"
+                "base_rev",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Event__Posted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "Option<String>"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ],
+              [
+                "notice",
+                "bool"
+              ],
+              [
+                "mentions",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Event__Reacted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "emoji",
+                "String"
+              ],
+              [
+                "on",
+                "bool"
               ]
             ]
           }
@@ -747,61 +661,21 @@
       }
     ],
     [
-      "Holder",
+      "Held",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "principal",
-                "Principal"
+                "rows",
+                "Vec<Moved>"
               ],
               [
-                "kind",
-                "Holding"
-              ],
-              [
-                "height",
-                "u64"
+                "through",
+                "Vec<u8>"
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Holding",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Lease",
-              "Holding__Lease"
-            ],
-            [
-              1,
-              "Draft",
-              "Holding__Draft"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Holding__Draft",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Holding__Lease",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -842,29 +716,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "KeyPackageRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "device",
-                "Vec<u8>"
-              ],
-              [
-                "bytes",
-                "Vec<u8>"
-              ],
-              [
-                "last_resort",
-                "bool"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -965,6 +816,25 @@
       }
     ],
     [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Leaf",
       {
         "struct": {
@@ -989,25 +859,6 @@
               [
                 "rejoining",
                 "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Lease",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "holder",
-                "Principal"
-              ],
-              [
-                "height",
-                "u64"
               ]
             ]
           }
@@ -1155,30 +1006,465 @@
       }
     ],
     [
-      "MlsRow",
+      "Moved",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Message",
+              "Moved__Message"
+            ],
+            [
+              1,
+              "Reaction",
+              "Moved__Reaction"
+            ],
+            [
+              2,
+              "Listener",
+              "Moved__Listener"
+            ],
+            [
+              3,
+              "Watcher",
+              "Moved__Watcher"
+            ],
+            [
+              4,
+              "Notices",
+              "Moved__Notices"
+            ],
+            [
+              5,
+              "Saved",
+              "Moved__Saved"
+            ],
+            [
+              6,
+              "Epoch",
+              "Moved__Epoch"
+            ],
+            [
+              7,
+              "Wrap",
+              "Moved__Wrap"
+            ],
+            [
+              8,
+              "SealedBody",
+              "Moved__SealedBody"
+            ],
+            [
+              9,
+              "SealedReader",
+              "Moved__SealedReader"
+            ],
+            [
+              10,
+              "MlsBody",
+              "Moved__MlsBody"
+            ],
+            [
+              11,
+              "Group",
+              "Moved__Group"
+            ],
+            [
+              12,
+              "DeviceGroup",
+              "Moved__DeviceGroup"
+            ],
+            [
+              13,
+              "KeyPackage",
+              "Moved__KeyPackage"
+            ],
+            [
+              14,
+              "Commit",
+              "Moved__Commit"
+            ],
+            [
+              15,
+              "Welcome",
+              "Moved__Welcome"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Moved__Commit",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "seq",
-                "u64"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "author",
-                "Principal"
+                "resource",
+                "Resource"
               ],
               [
                 "epoch",
                 "u64"
               ],
               [
+                "commit",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__DeviceGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "resource",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Epoch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "epoch",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "group",
+                "Group"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__KeyPackage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "last_resort",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Listener",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Message",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "MsgRow"
+              ],
+              [
+                "in_timeline",
+                "bool"
+              ],
+              [
+                "client",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__MlsBody",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
                 "message",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Notices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "notices",
+                "Notices"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Reaction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "emoji",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Saved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__SealedBody",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "nonce",
+                "[u8; 24]"
+              ],
+              [
+                "ct",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__SealedReader",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Watcher",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Welcome",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "welcome",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Wrap",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "device",
+                "[u8; 32]"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "wrapped",
+                "Vec<u8>"
+              ],
+              [
+                "unopenable",
+                "bool"
               ]
             ]
           }
@@ -1192,7 +1478,7 @@
           "fields": {
             "named_fields": [
               [
-                "channel_id",
+                "root_key",
                 "String"
               ],
               [
@@ -1370,31 +1656,6 @@
               "Op__SetChannelArchived"
             ],
             [
-              4,
-              "PostMessage",
-              "Op__PostMessage"
-            ],
-            [
-              5,
-              "EditMessage",
-              "Op__EditMessage"
-            ],
-            [
-              6,
-              "DeleteMessage",
-              "Op__DeleteMessage"
-            ],
-            [
-              7,
-              "AddReaction",
-              "Op__AddReaction"
-            ],
-            [
-              8,
-              "RemoveReaction",
-              "Op__RemoveReaction"
-            ],
-            [
               9,
               "SetMembership",
               "Op__SetMembership"
@@ -1415,59 +1676,9 @@
               "Op__RemoveChannelMeta"
             ],
             [
-              14,
-              "Listen",
-              "Op__Listen"
-            ],
-            [
-              16,
-              "SetNotices",
-              "Op__SetNotices"
-            ],
-            [
               17,
               "AdoptOwners",
               "Op__AdoptOwners"
-            ],
-            [
-              20,
-              "Watch",
-              "Op__Watch"
-            ],
-            [
-              24,
-              "Post",
-              "Op__Post"
-            ],
-            [
-              25,
-              "ChooseForMany",
-              "Op__ChooseForMany"
-            ],
-            [
-              26,
-              "Notify",
-              "Op__Notify"
-            ],
-            [
-              27,
-              "Take",
-              "Op__Take"
-            ],
-            [
-              28,
-              "Release",
-              "Op__Release"
-            ],
-            [
-              29,
-              "WatchPlaces",
-              "Op__WatchPlaces"
-            ],
-            [
-              30,
-              "Break",
-              "Op__Break"
             ],
             [
               31,
@@ -1485,74 +1696,14 @@
               "Op__FromPeer"
             ],
             [
-              35,
-              "NotifyWith",
-              "Op__NotifyWith"
-            ],
-            [
-              43,
-              "IndexText",
-              "Op__IndexText"
-            ],
-            [
-              44,
-              "PrepareLive",
-              "Op__PrepareLive"
-            ],
-            [
-              45,
-              "PostAlsoInChannel",
-              "Op__PostAlsoInChannel"
-            ],
-            [
               47,
               "CreateForeignDm",
               "Op__CreateForeignDm"
             ],
             [
-              48,
-              "AddEmoji",
-              "Op__AddEmoji"
-            ],
-            [
-              49,
-              "RemoveEmoji",
-              "Op__RemoveEmoji"
-            ],
-            [
-              50,
-              "Migrate",
-              "Op__Migrate"
-            ],
-            [
-              51,
-              "FillPostedIn",
-              "Op__FillPostedIn"
-            ],
-            [
               52,
               "SetRoomNames",
               "Op__SetRoomNames"
-            ],
-            [
-              53,
-              "SaveMessage",
-              "Op__SaveMessage"
-            ],
-            [
-              54,
-              "FoldReactions",
-              "Op__FoldReactions"
-            ],
-            [
-              55,
-              "CountReplies",
-              "Op__CountReplies"
-            ],
-            [
-              56,
-              "FillAnswered",
-              "Op__FillAnswered"
             ],
             [
               57,
@@ -1570,19 +1721,9 @@
               "Op__JoinEveryone"
             ],
             [
-              60,
-              "UnjoinUninvolved",
-              "Op__UnjoinUninvolved"
-            ],
-            [
               61,
               "UnjoinRevoked",
               "Op__UnjoinRevoked"
-            ],
-            [
-              62,
-              "DismissAsk",
-              "Op__DismissAsk"
             ],
             [
               63,
@@ -1595,88 +1736,26 @@
               "Op__Pond"
             ],
             [
-              65,
-              "CloseAsk",
-              "Op__CloseAsk"
+              73,
+              "Told",
+              "Op__Told"
             ],
             [
-              66,
-              "PublishKeyPackages",
-              "Op__PublishKeyPackages"
+              74,
+              "Discuss",
+              "Op__Discuss"
             ],
             [
-              67,
-              "SealGroup",
-              "Op__SealGroup"
+              75,
+              "Handed",
+              "Op__Handed"
             ],
             [
-              68,
-              "Commit",
-              "Op__Commit"
-            ],
-            [
-              69,
-              "Sweep",
-              "Op__Sweep"
-            ],
-            [
-              70,
-              "PostMls",
-              "Op__PostMls"
-            ],
-            [
-              71,
-              "PostMlsAlsoInChannel",
-              "Op__PostMlsAlsoInChannel"
-            ],
-            [
-              72,
-              "Rejoin",
-              "Op__Rejoin"
+              76,
+              "DeleteMessage",
+              "Op__DeleteMessage"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__AddEmoji",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ],
-              [
-                "image",
-                "BlobId"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__AddReaction",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "emoji",
-                "String"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -1690,113 +1769,6 @@
                 "kind",
                 "String"
               ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Break",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__ChooseForMany",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "accounts",
-                "Vec<u64>"
-              ],
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "listening",
-                "bool"
-              ],
-              [
-                "notices",
-                "Option<Notices>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__CloseAsk",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seq",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Commit",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "commit",
-                "Vec<u8>"
-              ],
-              [
-                "welcome",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__CountReplies",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
               [
                 "after",
                 "Option<Vec<u8>>"
@@ -1972,105 +1944,10 @@
       }
     ],
     [
-      "Op__DismissAsk",
+      "Op__Discuss",
       {
         "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seq",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__EditMessage",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "blocks",
-                "Vec<Block>"
-              ],
-              [
-                "base_rev",
-                "Option<u32>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FillAnswered",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FillPostedIn",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__FoldReactions",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
+          "fields": "empty"
         }
       }
     ],
@@ -2094,18 +1971,14 @@
       }
     ],
     [
-      "Op__IndexText",
+      "Op__Handed",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
-                "u64"
+                "through",
+                "Vec<u8>"
               ]
             ]
           }
@@ -2166,110 +2039,6 @@
       }
     ],
     [
-      "Op__Listen",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "listening",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Migrate",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "first",
-                "Option<String>"
-              ],
-              [
-                "last",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Notify",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "notice",
-                "Notice"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__NotifyWith",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "notice",
-                "Notice"
-              ],
-              [
-                "by",
-                "Option<Principal>"
-              ],
-              [
-                "text",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Pond",
       {
         "struct": {
@@ -2282,209 +2051,6 @@
               [
                 "link",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Post",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "text",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__PostAlsoInChannel",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "blocks",
-                "Vec<Block>"
-              ],
-              [
-                "thread",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__PostMessage",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "blocks",
-                "Vec<Block>"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__PostMls",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "message",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__PostMlsAlsoInChannel",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "message",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__PrepareLive",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__PublishKeyPackages",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "key_packages",
-                "Vec<Vec<u8>>"
-              ],
-              [
-                "last_resort",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Rejoin",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Release",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
               ]
             ]
           }
@@ -2511,44 +2077,6 @@
       }
     ],
     [
-      "Op__RemoveEmoji",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RemoveReaction",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "emoji",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__RenameChannel",
       {
         "struct": {
@@ -2560,44 +2088,6 @@
               ],
               [
                 "name",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__SaveMessage",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "saved",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__SealGroup",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
                 "String"
               ]
             ]
@@ -2671,25 +2161,6 @@
       }
     ],
     [
-      "Op__SetNotices",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "notices",
-                "Option<Notices>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__SetPostPolicy",
       {
         "struct": {
@@ -2724,34 +2195,12 @@
       }
     ],
     [
-      "Op__Sweep",
+      "Op__Told",
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Take",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ]
+            "unnamed_fields": [
+              "Told"
             ]
           }
         }
@@ -2781,64 +2230,7 @@
       }
     ],
     [
-      "Op__UnjoinUninvolved",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "since",
-                "u64"
-              ],
-              [
-                "until",
-                "u64"
-              ],
-              [
-                "limit",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Watch",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "watching",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__WatchPlaces",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "deliver",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Option<BlobId>",
+      "Option<(String, String, u64)>",
       {
         "enum": {
           "tag_width": 1,
@@ -2851,7 +2243,27 @@
             [
               1,
               "Some",
-              "BlobId"
+              "(String, String, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Access>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Access"
             ]
           ]
         }
@@ -2898,7 +2310,7 @@
       }
     ],
     [
-      "Option<Group>",
+      "Option<Label>",
       {
         "enum": {
           "tag_width": 1,
@@ -2911,27 +2323,7 @@
             [
               1,
               "Some",
-              "Group"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Holder>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Holder"
+              "Label"
             ]
           ]
         }
@@ -2952,46 +2344,6 @@
               1,
               "Some",
               "Leaf"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<MsgRow>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "MsgRow"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Notices>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Notices"
             ]
           ]
         }
@@ -3052,26 +2404,6 @@
               1,
               "Some",
               "Preview"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Principal>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Principal"
             ]
           ]
         }
@@ -3197,52 +2529,6 @@
       }
     ],
     [
-      "PageResponse<((String, u64), Option<MsgRow>)>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<((String, u64), Option<MsgRow>)>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<(String, Notices)>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<(String, Notices)>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<(Vec<String>, Option<String>)>",
       {
         "struct": {
@@ -3255,52 +2541,6 @@
               [
                 "items",
                 "Vec<(Vec<String>, Option<String>)>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<Answer>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Answer>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<AskPlace>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<AskPlace>"
               ],
               [
                 "next",
@@ -3335,52 +2575,6 @@
       }
     ],
     [
-      "PageResponse<Emoji>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Emoji>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<Holder>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Holder>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<MemberRow>",
       {
         "struct": {
@@ -3404,29 +2598,6 @@
       }
     ],
     [
-      "PageResponse<MsgRow>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<MsgRow>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<Profile>",
       {
         "struct": {
@@ -3439,98 +2610,6 @@
               [
                 "items",
                 "Vec<Profile>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<SavedMessage>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<SavedMessage>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<String>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<String>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<UnreadPlace>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<UnreadPlace>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<u64>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<u64>"
               ],
               [
                 "next",
@@ -3836,6 +2915,55 @@
       }
     ],
     [
+      "Posting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Posting__Anyone"
+            ],
+            [
+              1,
+              "Asked",
+              "Posting__Asked"
+            ],
+            [
+              2,
+              "Closed",
+              "Posting__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Posting__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Preview",
       {
         "struct": {
@@ -4015,39 +3143,9 @@
               "Query__Channel"
             ],
             [
-              2,
-              "MessageById",
-              "Query__MessageById"
-            ],
-            [
-              3,
-              "ThreadAttention",
-              "Query__ThreadAttention"
-            ],
-            [
-              4,
-              "Roots",
-              "Query__Roots"
-            ],
-            [
-              5,
-              "MessagesAround",
-              "Query__MessagesAround"
-            ],
-            [
-              6,
-              "Thread",
-              "Query__Thread"
-            ],
-            [
               7,
               "Members",
               "Query__Members"
-            ],
-            [
-              9,
-              "TagSearch",
-              "Query__TagSearch"
             ],
             [
               10,
@@ -4055,84 +3153,14 @@
               "Query__Accounts"
             ],
             [
-              11,
-              "Reactors",
-              "Query__Reactors"
-            ],
-            [
-              13,
-              "Listening",
-              "Query__Listening"
-            ],
-            [
-              14,
-              "Followed",
-              "Query__Followed"
-            ],
-            [
-              15,
-              "Notices",
-              "Query__Notices"
-            ],
-            [
-              16,
-              "Watching",
-              "Query__Watching"
-            ],
-            [
-              17,
-              "Chosen",
-              "Query__Chosen"
-            ],
-            [
               19,
               "Names",
               "Query__Names"
             ],
             [
-              21,
-              "PostedIn",
-              "Query__PostedIn"
-            ],
-            [
-              22,
-              "ChosenBy",
-              "Query__ChosenBy"
-            ],
-            [
-              23,
-              "Unread",
-              "Query__Unread"
-            ],
-            [
-              24,
-              "TextSearch",
-              "Query__TextSearch"
-            ],
-            [
-              25,
-              "Busy",
-              "Query__Busy"
-            ],
-            [
-              26,
-              "Holders",
-              "Query__Holders"
-            ],
-            [
-              27,
-              "Clients",
-              "Query__Clients"
-            ],
-            [
               28,
               "Seated",
               "Query__Seated"
-            ],
-            [
-              29,
-              "Repliers",
-              "Query__Repliers"
             ],
             [
               30,
@@ -4145,84 +3173,9 @@
               "Query__As"
             ],
             [
-              34,
-              "Sealing",
-              "Query__Sealing"
-            ],
-            [
-              35,
-              "Wraps",
-              "Query__Wraps"
-            ],
-            [
-              36,
-              "Sealed",
-              "Query__Sealed"
-            ],
-            [
-              37,
-              "Quotes",
-              "Query__Quotes"
-            ],
-            [
               38,
               "LinkPreviews",
               "Query__LinkPreviews"
-            ],
-            [
-              39,
-              "ReadCounts",
-              "Query__ReadCounts"
-            ],
-            [
-              40,
-              "InTimeline",
-              "Query__InTimeline"
-            ],
-            [
-              41,
-              "Emojis",
-              "Query__Emojis"
-            ],
-            [
-              42,
-              "Unreads",
-              "Query__Unreads"
-            ],
-            [
-              43,
-              "Attached",
-              "Query__Attached"
-            ],
-            [
-              44,
-              "Asks",
-              "Query__Asks"
-            ],
-            [
-              45,
-              "ForMe",
-              "Query__ForMe"
-            ],
-            [
-              46,
-              "Concerned",
-              "Query__Concerned"
-            ],
-            [
-              47,
-              "Saved",
-              "Query__Saved"
-            ],
-            [
-              48,
-              "SavedIn",
-              "Query__SavedIn"
-            ],
-            [
-              49,
-              "Answered",
-              "Query__Answered"
             ],
             [
               50,
@@ -4240,34 +3193,34 @@
               "Query__Deliveries"
             ],
             [
-              53,
-              "Group",
-              "Query__Group"
+              59,
+              "Discussable",
+              "Query__Discussable"
             ],
             [
-              54,
-              "Commits",
-              "Query__Commits"
+              60,
+              "MayPost",
+              "Query__MayPost"
             ],
             [
-              55,
-              "Welcome",
-              "Query__Welcome"
+              61,
+              "Link",
+              "Query__Link"
             ],
             [
-              56,
-              "KeyPackages",
-              "Query__KeyPackages"
+              62,
+              "Held",
+              "Query__Held"
             ],
             [
-              57,
-              "MlsSealed",
-              "Query__MlsSealed"
+              63,
+              "Label",
+              "Query__Label"
             ],
             [
-              58,
-              "Swept",
-              "Query__Swept"
+              64,
+              "Holds",
+              "Query__Holds"
             ]
           ]
         }
@@ -4279,25 +3232,6 @@
         "struct": {
           "fields": {
             "named_fields": [
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Answered",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
               [
                 "page",
                 "PageRequest"
@@ -4320,71 +3254,6 @@
               [
                 "query",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Asks",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "rows",
-                "u32"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Attached",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "path",
-                "String"
-              ],
-              [
-                "snapshot",
-                "[u8; 32]"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Busy",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "for_account",
-                "u64"
               ]
             ]
           }
@@ -4422,109 +3291,6 @@
       }
     ],
     [
-      "Query__Chosen",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "channel_id",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ChosenBy",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "accounts",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Clients",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seqs",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Commits",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "from",
-                "u64"
-              ],
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Concerned",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "after",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Deliveries",
       {
         "struct": {
@@ -4544,37 +3310,18 @@
       }
     ],
     [
-      "Query__Emojis",
+      "Query__Discussable",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Followed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
+                "kind",
                 "String"
               ],
               [
-                "account",
-                "u64"
-              ],
-              [
-                "roots",
-                "Vec<u64>"
+                "id",
+                "String"
               ]
             ]
           }
@@ -4582,26 +3329,14 @@
       }
     ],
     [
-      "Query__ForMe",
+      "Query__Held",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "account",
-                "u64"
-              ],
-              [
-                "rooms",
-                "Vec<(String, ReadPosition)>"
-              ],
-              [
-                "rows",
+                "limit",
                 "u32"
-              ],
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -4609,13 +3344,13 @@
       }
     ],
     [
-      "Query__Group",
+      "Query__Holds",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "channel_id",
+                "message_id",
                 "String"
               ]
             ]
@@ -4624,22 +3359,18 @@
       }
     ],
     [
-      "Query__Holders",
+      "Query__Label",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "channel_id",
+                "kind",
                 "String"
               ],
               [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "page",
-                "PageRequest"
+                "id",
+                "String"
               ]
             ]
           }
@@ -4647,33 +3378,14 @@
       }
     ],
     [
-      "Query__InTimeline",
+      "Query__Link",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seqs",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__KeyPackages",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "devices",
-                "Vec<Vec<u8>>"
+                "tail",
+                "Vec<String>"
               ]
             ]
           }
@@ -4719,18 +3431,22 @@
       }
     ],
     [
-      "Query__Listening",
+      "Query__MayPost",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "account",
-                "u64"
+                "kind",
+                "String"
               ],
               [
-                "page",
-                "PageRequest"
+                "id",
+                "String"
+              ],
+              [
+                "sender",
+                "Principal"
               ]
             ]
           }
@@ -4772,71 +3488,6 @@
       }
     ],
     [
-      "Query__MessageById",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "message_id",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__MessagesAround",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "viewer",
-                "Vec<Principal>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__MlsSealed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "after",
-                "u64"
-              ],
-              [
-                "limit",
-                "u32"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Names",
       {
         "struct": {
@@ -4845,25 +3496,6 @@
               [
                 "ids",
                 "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Notices",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -4886,200 +3518,6 @@
       }
     ],
     [
-      "Query__PostedIn",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Quotes",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "sources",
-                "Vec<(String, u64)>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Reactors",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seqs",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ReadCounts",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "rooms",
-                "Vec<(String, ReadPosition)>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Repliers",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "roots",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Roots",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "viewer",
-                "Vec<Principal>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Saved",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__SavedIn",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Sealed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "seqs",
-                "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Sealing",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_ids",
-                "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Seated",
       {
         "struct": {
@@ -5092,240 +3530,6 @@
               [
                 "channel_ids",
                 "Vec<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Swept",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Query__TagSearch",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "tag",
-                "String"
-              ],
-              [
-                "viewer",
-                "Vec<Principal>"
-              ],
-              [
-                "channel_id",
-                "Option<String>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__TextSearch",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "text",
-                "String"
-              ],
-              [
-                "viewer",
-                "Vec<Principal>"
-              ],
-              [
-                "channel_id",
-                "Option<String>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Thread",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "root_seq",
-                "u64"
-              ],
-              [
-                "viewer",
-                "Vec<Principal>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ThreadAttention",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "author",
-                "Principal"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Unread",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "rooms",
-                "Vec<(String, u64)>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Unreads",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "rooms",
-                "Vec<(String, ReadPosition)>"
-              ],
-              [
-                "rows",
-                "u32"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Watching",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "account",
-                "u64"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Welcome",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "epoch",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Wraps",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "devices",
-                "Vec<[u8; 32]>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ReactedBy",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "emoji",
-                "String"
-              ],
-              [
-                "by",
-                "Vec<Principal>"
               ]
             ]
           }
@@ -5356,50 +3560,40 @@
       }
     ],
     [
-      "ReadCount",
+      "Readers",
       {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "to",
-                "u64"
-              ],
-              [
-                "unread",
-                "u64"
-              ],
-              [
-                "meant",
-                "u64"
-              ]
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Readers__Anyone"
+            ],
+            [
+              1,
+              "Peers",
+              "Readers__Peers"
             ]
-          }
+          ]
         }
       }
     ],
     [
-      "ReadPosition",
+      "Readers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Readers__Peers",
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "since",
-                "u64"
-              ],
-              [
-                "timeline",
-                "u64"
-              ],
-              [
-                "threads",
-                "BTreeMap<u64, u64>"
-              ]
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -5441,39 +3635,9 @@
               "Reply__Channel"
             ],
             [
-              2,
-              "Message",
-              "Reply__Message"
-            ],
-            [
-              3,
-              "Attention",
-              "Reply__Attention"
-            ],
-            [
-              4,
-              "Roots",
-              "Reply__Roots"
-            ],
-            [
-              5,
-              "Messages",
-              "Reply__Messages"
-            ],
-            [
-              6,
-              "Thread",
-              "Reply__Thread"
-            ],
-            [
               7,
               "Members",
               "Reply__Members"
-            ],
-            [
-              9,
-              "TagHits",
-              "Reply__TagHits"
             ],
             [
               10,
@@ -5481,74 +3645,9 @@
               "Reply__Accounts"
             ],
             [
-              11,
-              "Reactors",
-              "Reply__Reactors"
-            ],
-            [
-              13,
-              "Listening",
-              "Reply__Listening"
-            ],
-            [
-              14,
-              "Notices",
-              "Reply__Notices"
-            ],
-            [
-              15,
-              "Followed",
-              "Reply__Followed"
-            ],
-            [
-              16,
-              "Watching",
-              "Reply__Watching"
-            ],
-            [
-              17,
-              "Chosen",
-              "Reply__Chosen"
-            ],
-            [
               19,
               "Names",
               "Reply__Names"
-            ],
-            [
-              21,
-              "PostedIn",
-              "Reply__PostedIn"
-            ],
-            [
-              22,
-              "ChosenBy",
-              "Reply__ChosenBy"
-            ],
-            [
-              23,
-              "Unread",
-              "Reply__Unread"
-            ],
-            [
-              24,
-              "TextHits",
-              "Reply__TextHits"
-            ],
-            [
-              25,
-              "Busy",
-              "Reply__Busy"
-            ],
-            [
-              26,
-              "Holders",
-              "Reply__Holders"
-            ],
-            [
-              27,
-              "Clients",
-              "Reply__Clients"
             ],
             [
               28,
@@ -5556,94 +3655,14 @@
               "Reply__Seated"
             ],
             [
-              29,
-              "Repliers",
-              "Reply__Repliers"
-            ],
-            [
               30,
               "Peer",
               "Reply__Peer"
             ],
             [
-              33,
-              "Sealing",
-              "Reply__Sealing"
-            ],
-            [
-              34,
-              "Wraps",
-              "Reply__Wraps"
-            ],
-            [
-              35,
-              "Sealed",
-              "Reply__Sealed"
-            ],
-            [
-              36,
-              "Quoted",
-              "Reply__Quoted"
-            ],
-            [
               37,
               "LinkPreviews",
               "Reply__LinkPreviews"
-            ],
-            [
-              38,
-              "ReadCounts",
-              "Reply__ReadCounts"
-            ],
-            [
-              39,
-              "InTimeline",
-              "Reply__InTimeline"
-            ],
-            [
-              40,
-              "Emojis",
-              "Reply__Emojis"
-            ],
-            [
-              41,
-              "Unreads",
-              "Reply__Unreads"
-            ],
-            [
-              42,
-              "Attached",
-              "Reply__Attached"
-            ],
-            [
-              43,
-              "Asks",
-              "Reply__Asks"
-            ],
-            [
-              44,
-              "ForMe",
-              "Reply__ForMe"
-            ],
-            [
-              45,
-              "Concerned",
-              "Reply__Concerned"
-            ],
-            [
-              46,
-              "Saved",
-              "Reply__Saved"
-            ],
-            [
-              47,
-              "SavedIn",
-              "Reply__SavedIn"
-            ],
-            [
-              48,
-              "Answered",
-              "Reply__Answered"
             ],
             [
               49,
@@ -5661,34 +3680,34 @@
               "Reply__Deliveries"
             ],
             [
-              52,
-              "Group",
-              "Reply__Group"
+              58,
+              "Discussable",
+              "Reply__Discussable"
             ],
             [
-              53,
-              "Commits",
-              "Reply__Commits"
+              59,
+              "MayPost",
+              "Reply__MayPost"
             ],
             [
-              54,
-              "Welcome",
-              "Reply__Welcome"
+              60,
+              "Link",
+              "Reply__Link"
             ],
             [
-              55,
-              "KeyPackages",
-              "Reply__KeyPackages"
+              61,
+              "Held",
+              "Reply__Held"
             ],
             [
-              56,
-              "MlsSealed",
-              "Reply__MlsSealed"
+              62,
+              "Label",
+              "Reply__Label"
             ],
             [
-              57,
-              "Swept",
-              "Reply__Swept"
+              63,
+              "Holds",
+              "Reply__Holds"
             ]
           ]
         }
@@ -5701,66 +3720,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Profile>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Answered",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<Answer>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Asks",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<AskPlace>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Attached",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<BlobId>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Attention",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<MsgRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Busy",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Holder>"
             ]
           }
         }
@@ -5791,73 +3750,6 @@
       }
     ],
     [
-      "Reply__Chosen",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "listening",
-                "bool"
-              ],
-              [
-                "notices",
-                "Option<Notices>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__ChosenBy",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<AccountChoice>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Clients",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<(u64, Option<String>)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Commits",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<(u64, Vec<u8>)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Concerned",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<u64>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Deliveries",
       {
         "struct": {
@@ -5870,84 +3762,60 @@
       }
     ],
     [
-      "Reply__Emojis",
+      "Reply__Discussable",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Emoji>"
+              "Option<Access>"
             ]
           }
         }
       }
     ],
     [
-      "Reply__Followed",
+      "Reply__Held",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Followed"
+              "Held"
             ]
           }
         }
       }
     ],
     [
-      "Reply__ForMe",
+      "Reply__Holds",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<UnreadPlace>"
+              "bool"
             ]
           }
         }
       }
     ],
     [
-      "Reply__Group",
+      "Reply__Label",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<Group>"
+              "Option<Label>"
             ]
           }
         }
       }
     ],
     [
-      "Reply__Holders",
+      "Reply__Link",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Holder>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__InTimeline",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<u64>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__KeyPackages",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<(Vec<u8>, Option<Vec<u8>>)>"
+              "Option<(String, String, u64)>"
             ]
           }
         }
@@ -5978,12 +3846,12 @@
       }
     ],
     [
-      "Reply__Listening",
+      "Reply__MayPost",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<String>"
+              "bool"
             ]
           }
         }
@@ -6014,60 +3882,12 @@
       }
     ],
     [
-      "Reply__Message",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<MsgRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Messages",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<MsgRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__MlsSealed",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<MlsRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Names",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "Vec<(String, String)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Notices",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<(String, Notices)>"
             ]
           }
         }
@@ -6086,126 +3906,6 @@
       }
     ],
     [
-      "Reply__PostedIn",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<String>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Quoted",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<((String, u64), Option<MsgRow>)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Reactors",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<ReactedBy>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__ReadCounts",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<ReadCount>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Repliers",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<(u64, Vec<MsgRow>)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Roots",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<MsgRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Saved",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<SavedMessage>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__SavedIn",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<u64>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Sealed",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<SealedRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Sealing",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<(String, u64)>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Seated",
       {
         "struct": {
@@ -6218,122 +3918,23 @@
       }
     ],
     [
-      "Reply__Swept",
+      "Resource",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "swept",
-                "u64"
+                "program",
+                "String"
               ],
               [
-                "head",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__TagHits",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<MsgRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__TextHits",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<MsgRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Thread",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "root",
-                "Option<MsgRow>"
+                "kind",
+                "String"
               ],
               [
-                "replies",
-                "PageResponse<MsgRow>"
+                "id",
+                "String"
               ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Unread",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<UnreadCount>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Unreads",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<UnreadPlace>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Watching",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<String>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Welcome",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Vec<u8>>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Wraps",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<WrapRow>"
             ]
           }
         }
@@ -6370,39 +3971,11 @@
                 "Option<Vec<u8>>"
               ],
               [
-                "IndexText",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "FillPostedIn",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "FoldReactions",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "CountReplies",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "FillAnswered",
-                "Option<Vec<u8>>"
-              ],
-              [
                 "JoinEveryone",
                 "bool"
               ],
               [
-                "UnjoinUninvolved",
-                "bool"
-              ],
-              [
                 "UnjoinRevoked",
-                "bool"
-              ],
-              [
-                "Sweep",
                 "bool"
               ]
             ]
@@ -6473,25 +4046,6 @@
       }
     ],
     [
-      "SavedMessage",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "saved_at",
-                "u64"
-              ],
-              [
-                "message",
-                "MsgRow"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Script",
       {
         "struct": {
@@ -6504,41 +4058,6 @@
               [
                 "config",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "SealedRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "message_id",
-                "String"
-              ],
-              [
-                "author",
-                "Principal"
-              ],
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "nonce",
-                "[u8; 24]"
-              ],
-              [
-                "ct",
-                "Vec<u8>"
               ]
             ]
           }
@@ -6795,25 +4314,6 @@
       }
     ],
     [
-      "Swept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "after_room",
-                "Option<String>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Tables<chat>",
       {
         "struct": {
@@ -6828,48 +4328,12 @@
                 "BTreeMap<String, String>"
               ],
               [
-                "head/",
-                "u64"
-              ],
-              [
-                "stored/",
-                "Stored"
-              ],
-              [
-                "message-id/",
-                "(String, u64)"
-              ],
-              [
                 "member/",
                 "MemberRow"
               ],
               [
                 "seat-count/",
                 "u64"
-              ],
-              [
-                "client/",
-                "String"
-              ],
-              [
-                "answered/",
-                "u64"
-              ],
-              [
-                "participant/",
-                "u64"
-              ],
-              [
-                "listener/",
-                "u64"
-              ],
-              [
-                "posted/",
-                "u64"
-              ],
-              [
-                "posted-in-filled",
-                "()"
               ],
               [
                 "joined-everyone",
@@ -6884,15 +4348,35 @@
                 "Unjoin"
               ],
               [
-                "mentioned/",
+                "linked/",
+                "Peer"
+              ],
+              [
+                "delivery/",
+                "PeerDelivery"
+              ],
+              [
+                "room-names",
+                "Vec<String>"
+              ],
+              [
+                "head/",
                 "u64"
               ],
               [
-                "open-ask/",
-                "u64"
+                "stored/",
+                "Stored"
               ],
               [
-                "ask-thread/",
+                "message-id/",
+                "(String, u64)"
+              ],
+              [
+                "client/",
+                "String"
+              ],
+              [
+                "listener/",
                 "u64"
               ],
               [
@@ -6902,26 +4386,6 @@
               [
                 "watcher/",
                 "u64"
-              ],
-              [
-                "lease/",
-                "Lease"
-              ],
-              [
-                "place-watcher/",
-                "Vec<u8>"
-              ],
-              [
-                "linked/",
-                "Peer"
-              ],
-              [
-                "delivery/",
-                "PeerDelivery"
-              ],
-              [
-                "index-built",
-                "()"
               ],
               [
                 "room-epoch/",
@@ -6936,48 +4400,51 @@
                 "Body"
               ],
               [
-                "mls-group/",
-                "Group"
-              ],
-              [
-                "mls-key-package/",
-                "KeyPackageRow"
-              ],
-              [
-                "mls-commit/",
-                "Vec<u8>"
-              ],
-              [
-                "mls-welcome/",
-                "Vec<u8>"
-              ],
-              [
                 "mls-body/",
                 "Vec<u8>"
-              ],
-              [
-                "mls-swept",
-                "Swept"
               ],
               [
                 "emoji/",
                 "Emoji"
               ],
               [
-                "attached/",
-                "BlobId"
-              ],
-              [
-                "room-names",
-                "Vec<String>"
-              ],
-              [
                 "saved-at/",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "seq",
                 "u64"
               ],
               [
-                "answers/",
-                "Answered"
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "event",
+                "Event"
               ]
             ]
           }
@@ -7012,115 +4479,10 @@
       }
     ],
     [
-      "UnreadCount",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "to",
-                "u64"
-              ],
-              [
-                "meant",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "UnreadPlace",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "root",
-                "Option<MsgRow>"
-              ],
-              [
-                "unread",
-                "u64"
-              ],
-              [
-                "meant",
-                "u64"
-              ],
-              [
-                "first",
-                "u64"
-              ],
-              [
-                "newest",
-                "u64"
-              ],
-              [
-                "rows",
-                "Vec<MsgRow>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Vec<((String, u64), Option<MsgRow>)>",
-      {
-        "sequence": {
-          "elements": "((String, u64), Option<MsgRow>)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(String, Notices)>",
-      {
-        "sequence": {
-          "elements": "(String, Notices)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<(String, PeerDelivery)>",
       {
         "sequence": {
           "elements": "(String, PeerDelivery)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(String, ReadPosition)>",
-      {
-        "sequence": {
-          "elements": "(String, ReadPosition)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7169,110 +4531,6 @@
       }
     ],
     [
-      "Vec<(Vec<u8>, Option<Vec<u8>>)>",
-      {
-        "sequence": {
-          "elements": "(Vec<u8>, Option<Vec<u8>>)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(u64, Option<String>)>",
-      {
-        "sequence": {
-          "elements": "(u64, Option<String>)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(u64, Vec<MsgRow>)>",
-      {
-        "sequence": {
-          "elements": "(u64, Vec<MsgRow>)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(u64, Vec<u8>)>",
-      {
-        "sequence": {
-          "elements": "(u64, Vec<u8>)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<(u64, u64)>",
-      {
-        "sequence": {
-          "elements": "(u64, u64)",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<AccountChoice>",
-      {
-        "sequence": {
-          "elements": "AccountChoice",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Answer>",
-      {
-        "sequence": {
-          "elements": "Answer",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<AskPlace>",
-      {
-        "sequence": {
-          "elements": "AskPlace",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Block>",
       {
         "sequence": {
@@ -7312,32 +4570,6 @@
       }
     ],
     [
-      "Vec<Emoji>",
-      {
-        "sequence": {
-          "elements": "Emoji",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Holder>",
-      {
-        "sequence": {
-          "elements": "Holder",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Mark>",
       {
         "sequence": {
@@ -7364,23 +4596,10 @@
       }
     ],
     [
-      "Vec<MlsRow>",
+      "Vec<Moved>",
       {
         "sequence": {
-          "elements": "MlsRow",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<MsgRow>",
-      {
-        "sequence": {
-          "elements": "MsgRow",
+          "elements": "Moved",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7429,62 +4648,10 @@
       }
     ],
     [
-      "Vec<ReactedBy>",
-      {
-        "sequence": {
-          "elements": "ReactedBy",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Reaction>",
       {
         "sequence": {
           "elements": "Reaction",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<ReadCount>",
-      {
-        "sequence": {
-          "elements": "ReadCount",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<SavedMessage>",
-      {
-        "sequence": {
-          "elements": "SavedMessage",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<SealedRow>",
-      {
-        "sequence": {
-          "elements": "SealedRow",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7520,75 +4687,10 @@
       }
     ],
     [
-      "Vec<UnreadCount>",
-      {
-        "sequence": {
-          "elements": "UnreadCount",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<UnreadPlace>",
-      {
-        "sequence": {
-          "elements": "UnreadPlace",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Vec<String>>",
       {
         "sequence": {
           "elements": "Vec<String>",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Vec<u8>>",
-      {
-        "sequence": {
-          "elements": "Vec<u8>",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<WrapRow>",
-      {
-        "sequence": {
-          "elements": "WrapRow",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<[u8; 32]>",
-      {
-        "sequence": {
-          "elements": "[u8; 32]",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7620,33 +4722,6 @@
             "start": 0
           },
           "length_width": 4
-        }
-      }
-    ],
-    [
-      "WrapRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "device",
-                "[u8; 32]"
-              ],
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "wrapped",
-                "Vec<u8>"
-              ],
-              [
-                "unopenable",
-                "bool"
-              ]
-            ]
-          }
         }
       }
     ],

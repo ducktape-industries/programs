@@ -55,6 +55,7 @@ dependencies = [
  "access",
  "borsh",
  "chat",
+ "conversations",
  "describe",
  "ducklink",
  "forge",
@@ -750,6 +751,7 @@ dependencies = [
  "attribution",
  "awaits",
  "borsh",
+ "conversations",
  "crosspond",
  "crosspond-contract",
  "describe",
@@ -758,7 +760,6 @@ dependencies = [
  "files",
  "identity",
  "identity-contract",
- "markdown",
  "mls-check",
  "mls-groups",
  "ownership",
@@ -784,6 +785,7 @@ dependencies = [
  "borsh-json",
  "canvas-files",
  "chat",
+ "conversations",
  "criterion",
  "delivery",
  "ducklink",
@@ -1440,6 +1442,38 @@ name = "constant_time_eq"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
+
+[[package]]
+name = "conversations"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "access",
+ "attribution",
+ "awaits",
+ "borsh",
+ "crosspond",
+ "crosspond-contract",
+ "describe",
+ "design",
+ "ducklink",
+ "files",
+ "identity",
+ "identity-contract",
+ "markdown",
+ "mls-check",
+ "mls-groups",
+ "ownership",
+ "program",
+ "programs",
+ "programs-contract",
+ "proptest",
+ "scheduler",
+ "serde",
+ "sha2 0.10.9",
+ "store",
+ "unicode-normalization",
+]
 
 [[package]]
 name = "convert_case"
@@ -2374,6 +2408,7 @@ dependencies = [
  "borsh",
  "borsh-json",
  "chat",
+ "conversations",
  "ducklink",
  "forge",
  "identity",
@@ -2591,6 +2626,7 @@ dependencies = [
  "access",
  "borsh",
  "chat",
+ "conversations",
  "describe",
  "ducklink",
  "forge",
@@ -2611,6 +2647,7 @@ dependencies = [
  "access-contract",
  "borsh",
  "chat",
+ "conversations",
  "ducklink",
  "forge",
  "forge-chat",
@@ -2655,6 +2692,7 @@ dependencies = [
  "borsh-json",
  "chat",
  "compute",
+ "conversations",
  "crosspond",
  "egress",
  "files",
@@ -3336,6 +3374,7 @@ dependencies = [
  "borsh-json",
  "chat",
  "compute",
+ "conversations",
  "criterion",
  "crosspond-contract",
  "describe",
@@ -3384,6 +3423,7 @@ dependencies = [
  "access-contract",
  "chat",
  "chrono",
+ "conversations",
  "ducklink",
  "files",
  "futures",
@@ -3668,6 +3708,7 @@ version = "0.1.0"
 dependencies = [
  "borsh",
  "chat",
+ "conversations",
  "ducklink",
  "huddle",
  "identity",
@@ -4501,7 +4542,7 @@ dependencies = [
 name = "mention-view"
 version = "0.1.0"
 dependencies = [
- "chat",
+ "conversations",
  "serde",
  "view",
 ]
@@ -5234,6 +5275,7 @@ name = "pages-view"
 version = "0.1.0"
 dependencies = [
  "chat",
+ "conversations",
  "ducklink",
  "files",
  "identity",
@@ -5432,6 +5474,7 @@ dependencies = [
  "access",
  "access-contract",
  "chat",
+ "conversations",
  "ducklink",
  "egress",
  "files",
@@ -5640,6 +5683,7 @@ dependencies = [
  "chat",
  "commonware-cryptography",
  "commonware-runtime",
+ "conversations",
  "crosspond",
  "describe",
  "design",
@@ -6067,6 +6111,7 @@ dependencies = [
  "abi",
  "actions",
  "chat",
+ "conversations",
  "ducklink",
  "forge",
  "forge-chat",
@@ -6757,6 +6802,7 @@ version = "0.1.0"
 dependencies = [
  "borsh",
  "chat",
+ "conversations",
  "ducklink",
  "harness",
  "huddle",
@@ -7672,6 +7718,7 @@ dependencies = [
  "awaits",
  "borsh",
  "chat",
+ "conversations",
  "describe",
  "egress",
  "egress-contract",

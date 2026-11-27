@@ -1,19 +1,17 @@
-//! A user of another network in chat's linked rooms, on a `MockChain` beside identity, access and
-//! a crosspond that answers from a fixed table: where they post, whose posts they edit, how
-//! `@name@network` resolves and how a view names them.
+//! A user of another network in chat's linked rooms, on a `MockChain` beside identity, access,
+//! conversations and a crosspond that answers from a fixed table: where they post, whose posts
+//! they edit, how `@name@network` resolves and how a view names them.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
     AccountNumber, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Roles, Scheme,
     code,
 };
+use conversations::{Address, Block, Mark, MsgRow, Resource};
 use crosspond_contract::{self as role, LinkId};
 use identity_contract::{FOREIGN, Kind, Profile};
 
-use crate::{
-    Block, Mark, MsgRow, Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy, Principal,
-    Query, Reply, copy_id,
-};
+use crate::{Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy, Principal, Query, Reply};
 
 const ADA: &[u8] = &[0xad; 32];
 const BO: &[u8] = &[0xb0; 32];
@@ -119,6 +117,7 @@ fn chain() -> Afar {
     let mut chain = MockChain::founded(roles());
     chain.seat::<::identity::Identity>(::identity::PROGRAM);
     chain.seat::<crate::Chat>(crate::PROGRAM);
+    chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Heard>("crosspond");
     for (key, name, at) in [(ADA, "Ada", 1), (BO, "Bo", 2)] {
@@ -132,7 +131,7 @@ fn chain() -> Afar {
         let asked = ::identity::Query::OfKey { key: key.to_vec() };
         assert_eq!(number(&chain, &asked), at);
     }
-    for program in [crate::PROGRAM, "crosspond"] {
+    for program in [crate::PROGRAM, conversations::PROGRAM, "crosspond"] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),
         };
@@ -140,6 +139,9 @@ fn chain() -> Afar {
             .kernel(::identity::PROGRAM, abi::kernel::Ask::Identity(register))
             .unwrap();
     }
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &Op::Discuss)
+        .unwrap();
     let chief = issue(&chain, 18, "chief");
     let dev = issue(&chain, 19, "dev");
     issue(&chain, 20, "twin");
@@ -181,13 +183,23 @@ fn code_of(result: Result<Vec<u8>, Error>) -> String {
     result.expect_err("the op was refused").code
 }
 
-fn post(channel: &str, id: &str, text: &str) -> Op {
-    Op::PostMessage {
-        channel_id: channel.into(),
+fn room(id: &str) -> Resource {
+    Resource::new(crate::PROGRAM, crate::discussed::ROOM, id)
+}
+
+fn post(
+    chain: &MockChain,
+    key: &[u8],
+    channel: &str,
+    id: &str,
+    text: &str,
+) -> Result<Vec<u8>, Error> {
+    let op = conversations::Op::PostText {
+        at: Address::of(room(channel)),
         message_id: id.into(),
-        blocks: crate::parse_message(text),
-        thread: None,
-    }
+        text: text.into(),
+    };
+    chain.submit(signed(key), conversations::PROGRAM, &op)
 }
 
 fn from_there(channel: &str, write: PeerWrite) -> Op {
@@ -200,7 +212,7 @@ fn from_there(channel: &str, write: PeerWrite) -> Op {
 fn peer_post(channel: &str, id: &str, text: &str) -> Op {
     let write = PeerWrite::Post {
         message_id: id.into(),
-        blocks: crate::parse_message(text),
+        blocks: conversations::parse_message(text),
         thread: None,
     };
     from_there(channel, write)
@@ -209,33 +221,24 @@ fn peer_post(channel: &str, id: &str, text: &str) -> Op {
 fn peer_edit(message: PeerMessage, text: &str) -> Op {
     let write = PeerWrite::Edit {
         message,
-        blocks: crate::parse_message(text),
+        blocks: conversations::parse_message(text),
         base_rev: None,
     };
     from_there("general", write)
 }
 
 fn there(id: &str) -> String {
-    copy_id(LINK, id)
-}
-
-fn edit(channel: &str, seq: u64, text: &str) -> Op {
-    Op::EditMessage {
-        channel_id: channel.into(),
-        seq,
-        blocks: crate::parse_message(text),
-        base_rev: None,
-    }
+    crate::copy_id(LINK, id)
 }
 
 fn by_id(chain: &MockChain, id: &str) -> MsgRow {
-    let asked = Query::MessageById {
+    let asked = conversations::Query::MessageById {
         message_id: id.into(),
     };
-    let Reply::Message(Some(row)) = chain.query(crate::PROGRAM, &asked).unwrap() else {
-        panic!("chat holds no message {id}");
-    };
-    row
+    match chain.query(conversations::PROGRAM, &asked).unwrap() {
+        conversations::Reply::Message(Some(row)) => row,
+        other => panic!("conversations holds no message {id}: {other:?}"),
+    }
 }
 
 fn mentions(row: &MsgRow) -> Vec<(Principal, String)> {
@@ -292,14 +295,12 @@ fn a_foreign_user_posts_in_an_open_room_and_in_a_members_only_room_once_its_owne
 }
 
 #[test]
-fn a_foreign_author_edits_their_own_post_and_no_one_elses_and_the_rooms_owner_deletes_it() {
+fn a_foreign_author_edits_their_own_post_and_no_one_elses() {
     let afar = chain();
     let chain = &afar.chain;
     afar.from(afar.chief, &peer_post("general", "c1", "hello"))
         .unwrap();
-    chain
-        .submit(signed(BO), crate::PROGRAM, &post("general", "b1", "hi"))
-        .unwrap();
+    post(chain, BO, "general", "b1", "hi").unwrap();
     let theirs = || PeerMessage::There("c1".into());
     afar.from(afar.chief, &peer_edit(theirs(), "hello, edited"))
         .unwrap();
@@ -309,16 +310,16 @@ fn a_foreign_author_edits_their_own_post_and_no_one_elses_and_the_rooms_owner_de
     assert_eq!(code_of(others), code::UNAUTHORIZED);
     let namesake = afar.from(afar.dev, &peer_edit(theirs(), "mine now"));
     assert_eq!(code_of(namesake), code::UNAUTHORIZED);
-    let by_bo = chain.submit(signed(BO), crate::PROGRAM, &edit("general", 1, "mine now"));
+    let by_bo = conversations::Op::Edit {
+        resource: room("general"),
+        seq: by_id(chain, &there("c1")).seq,
+        blocks: conversations::parse_message("mine now"),
+        base_rev: None,
+    };
+    let by_bo = chain.submit(signed(BO), conversations::PROGRAM, &by_bo);
     assert_eq!(code_of(by_bo), code::UNAUTHORIZED);
     assert_eq!(by_id(chain, &there("c1")).text, "hello, edited");
     assert_eq!(by_id(chain, "b1").text, "hi");
-    let delete = Op::DeleteMessage {
-        channel_id: "general".into(),
-        seq: 1,
-    };
-    chain.submit(signed(ADA), crate::PROGRAM, &delete).unwrap();
-    assert!(by_id(chain, &there("c1")).deleted);
 }
 
 #[test]
@@ -326,9 +327,7 @@ fn a_number_at_a_linked_network_resolves_and_a_name_there_only_when_one_account_
     let afar = chain();
     let chain = &afar.chain;
     let text = "@18@there @chief@there @twin@there @nobody@there @18@pair @18@nowhere";
-    chain
-        .submit(signed(ADA), crate::PROGRAM, &post("general", "m1", text))
-        .unwrap();
+    post(chain, ADA, "general", "m1", text).unwrap();
     let row = by_id(chain, "m1");
     let chief = (Principal::Account(afar.chief), format!("<@{}>", afar.chief));
     assert_eq!(mentions(&row), [chief.clone(), chief.clone()]);
@@ -340,9 +339,7 @@ fn a_number_at_a_linked_network_resolves_and_a_name_there_only_when_one_account_
         )
     );
     let here = "@bo@net and @1@net, not @bo@there";
-    chain
-        .submit(signed(ADA), crate::PROGRAM, &post("general", "m2", here))
-        .unwrap();
+    post(chain, ADA, "general", "m2", here).unwrap();
     let local = mentions(&by_id(chain, "m2"));
     assert_eq!(
         local,
@@ -364,16 +361,10 @@ fn a_typed_name_at_a_linked_network_is_refused_in_an_unlinked_room_and_lands_in_
     };
     chain.submit(signed(ADA), crate::PROGRAM, &create).unwrap();
     for text in ["ask @chief@there", "ask @18@there"] {
-        let refused = chain.submit(signed(ADA), crate::PROGRAM, &post("quiet", "q1", text));
+        let refused = post(chain, ADA, "quiet", "q1", text);
         assert_eq!(code_of(refused), code::UNAUTHORIZED, "{text}");
     }
-    chain
-        .submit(
-            signed(ADA),
-            crate::PROGRAM,
-            &post("general", "g1", "ask @chief@there"),
-        )
-        .unwrap();
+    post(chain, ADA, "general", "g1", "ask @chief@there").unwrap();
     assert_eq!(
         mentions(&by_id(chain, "g1")),
         [(Principal::Account(afar.chief), format!("<@{}>", afar.chief))]
@@ -388,7 +379,7 @@ fn a_view_names_a_foreign_account_by_its_name_at_its_link_and_tells_two_links_of
         kind,
     };
     let afar = |link, account| Kind::Foreign { link, account };
-    let names = crate::view::Names::from_roster([
+    let names = conversations::view::Names::from_roster([
         profile(1, "Ada", Kind::User),
         profile(FOREIGN | 1, "chief", afar(1, 18)),
         profile(FOREIGN | 2, "chief", afar(2, 18)),

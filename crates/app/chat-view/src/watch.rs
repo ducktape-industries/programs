@@ -1,10 +1,10 @@
 //! What chat follows while it is open: the session, routes opened into it, whether it is on
-//! screen, the read positions another pane keeps, and the live heads of chat, harness, identity
-//! and ownership.
+//! screen, the read positions another pane keeps, and the live heads of chat, conversations,
+//! harness, identity and ownership.
 //! Every follower says what a refusal means to it; none ends on one.
 use view::prelude::*;
 
-use crate::{Chat, links};
+use crate::{Chat, heard::Heard, links};
 use identity::Identity;
 
 impl Chat {
@@ -26,8 +26,13 @@ impl Chat {
         })
         .detach();
         cx.follow::<Changes<::chat::Chat>>((), |chat, change, cx| match change {
-            Ok(change) => chat.changed(change.as_ref(), cx),
+            Ok(change) => chat.changed(Heard::chat(change.as_ref()), cx),
             Err(refusal) => cx.log_refused("chat's live heads", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<::conversations::Conversations>>((), |chat, change, cx| match change {
+            Ok(change) => chat.changed(Heard::talk(change.as_ref()), cx),
+            Err(refusal) => cx.log_refused("conversations' live heads", &refusal),
         })
         .detach();
         cx.follow::<view::methods::StoreChanges>((), |chat, key, cx| match key {
@@ -74,16 +79,11 @@ impl Chat {
             let Some(hosted) = hosted.await else {
                 return;
             };
-            let answers_hosted =
-                hosted.has(<view::methods::NotifyAnswered as view::methods::Method>::KIND);
             let opens_panes = hosted.has(<view::methods::LinkPane as view::methods::Method>::KIND);
             let names_items =
                 hosted.has(<view::methods::WatchItemAsks as view::methods::Method>::KIND);
             let _ = this.update(cx, |chat, cx| {
                 chat.opens_panes = opens_panes;
-                if answers_hosted {
-                    chat.follow_answers(cx);
-                }
                 if names_items {
                     chat.follow_item_asks(cx);
                 }
@@ -120,19 +120,6 @@ impl Chat {
         cx.follow::<Changes<ownership::Ownership>>((), |chat, head, cx| match head {
             Ok(change) => chat.ownership_moved(change, cx),
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
-        })
-        .detach();
-    }
-
-    fn follow_answers(&mut self, cx: &mut Context<Self>) {
-        cx.follow::<view::methods::NotifyAnswered>((), |chat, answered, cx| match answered {
-            Ok(answered) => {
-                if let Some(reply) = crate::answered::reply(&answered) {
-                    chat.post_in_thread(reply.room, reply.root, reply.body, cx);
-                    cx.notify();
-                }
-            }
-            Err(refusal) => cx.log_refused("answers on notices", &refusal),
         })
         .detach();
     }

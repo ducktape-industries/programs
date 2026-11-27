@@ -565,7 +565,6 @@ impl Pages {
         .detach();
         cx.notify();
     }
-
 }
 
 fn held(notes: &[Note], me: u64, pending: &Pending) -> usize {

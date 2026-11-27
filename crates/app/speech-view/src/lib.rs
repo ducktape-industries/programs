@@ -3,7 +3,8 @@
 //! hands over goes to the agent in the call's chat thread, shown live with what it costs.
 use std::collections::{BTreeMap, BTreeSet};
 
-use chat::{MsgRow, PageRequest, Principal};
+use chat::{PageRequest, Principal};
+use conversations::MsgRow;
 use serde::{Deserialize, Serialize};
 use speech::words::Fragment;
 use speech::{Speech as SpeechProgram, Standing};
@@ -435,7 +436,7 @@ impl Voice {
             let mut rooms = Vec::new();
             let mut after = None;
             loop {
-                let asked = chat::ask::PostedIn {
+                let asked = conversations::ask::PostedIn {
                     account: me,
                     page: PageRequest {
                         after,
@@ -443,7 +444,11 @@ impl Voice {
                     },
                 };
                 let read = host.query(asked).await?;
-                rooms.extend(read.items);
+                rooms.extend(
+                    read.items
+                        .iter()
+                        .filter_map(|resource| chat::room_of(&resource.key())),
+                );
                 let Some(next) = read.next else {
                     return Ok(rooms);
                 };
@@ -632,12 +637,14 @@ impl Voice {
     }
 
     fn hear_chat(&mut self, cx: &mut Context<Self>) {
-        let feed = cx.follow_then::<Changes<chat::Chat>>(
+        let feed = cx.follow_then::<Changes<conversations::Conversations>>(
             (),
             |view, change, cx| match change {
                 Ok(change) => {
                     let touched = view.thread_ask().is_some_and(|ask| {
-                        change.is_none_or(|change| change.touches::<chat::Chat, _>(&ask))
+                        change.is_none_or(|change| {
+                            change.touches::<conversations::Conversations, _>(&ask)
+                        })
                     });
                     if touched {
                         view.read_replies(cx);
@@ -1153,16 +1160,17 @@ impl Voice {
         self.rooting = true;
         let message_id = format!("voice-{session}");
         let thread = self.huddle.as_ref().and_then(|huddle| huddle.thread);
-        let post = chat::Op::Post {
-            channel_id: room,
+        let post = conversations::Op::PostText {
+            at: conversations::Address::in_thread(chat::room(&room), thread),
             message_id: message_id.clone(),
             text: talk::root_post(&session),
-            thread,
         };
         let host = cx.host();
         let posting = async move {
-            applied(host.ask::<Submit<chat::Chat>>(post).await)?;
-            let row = host.query(chat::ask::MessageById { message_id }).await?;
+            applied(host.ask::<Submit<conversations::Conversations>>(post).await)?;
+            let row = host
+                .query(conversations::ask::MessageById { message_id })
+                .await?;
             Ok(row.map(|row| (thread.unwrap_or(row.seq), row.seq)))
         };
         let call = self.call;
@@ -1217,13 +1225,12 @@ impl Voice {
             return;
         };
         for delegation in std::mem::take(&mut self.unposted) {
-            let post = chat::Op::Post {
-                channel_id: room.clone(),
+            let post = conversations::Op::PostText {
+                at: conversations::Address::in_thread(chat::room(&room), Some(root)),
                 message_id: format!("voice-{session}-{}", delegation.id),
                 text: talk::post(&delegation, &session),
-                thread: Some(root),
             };
-            let posting = cx.host().ask::<Submit<chat::Chat>>(post);
+            let posting = cx.host().ask::<Submit<conversations::Conversations>>(post);
             let call = self.call;
             cx.land(posting, move |view, posted, cx| {
                 if let Err(refusal) = applied(posted) {
@@ -1370,15 +1377,15 @@ impl Voice {
         })
     }
 
-    fn thread_ask(&self) -> Option<chat::ask::Thread> {
+    fn thread_ask(&self) -> Option<conversations::ask::Thread> {
         let live = matches!(self.stage, Stage::Live | Stage::Ending);
         let (Some(room), Some(root), Some(me), true) =
             (self.room.clone(), self.root, self.account, live)
         else {
             return None;
         };
-        Some(chat::ask::Thread {
-            channel_id: room,
+        Some(conversations::ask::Thread {
+            resource: chat::room(&room),
             root_seq: root,
             viewer: vec![Principal::Account(me)],
             page: PageRequest {
@@ -1397,8 +1404,8 @@ impl Voice {
             let mut replies = Vec::new();
             let mut page = first.page.clone();
             loop {
-                let ask = chat::ask::Thread {
-                    channel_id: first.channel_id.clone(),
+                let ask = conversations::ask::Thread {
+                    resource: first.resource.clone(),
                     root_seq: first.root_seq,
                     viewer: first.viewer.clone(),
                     page: page.clone(),
@@ -1597,13 +1604,12 @@ impl Voice {
             .collect();
         posts.extend(left.end.map(|end| ("end".to_owned(), end)));
         for (suffix, text) in posts {
-            let post = chat::Op::Post {
-                channel_id: left.room.clone(),
+            let post = conversations::Op::PostText {
+                at: conversations::Address::in_thread(chat::room(&left.room), Some(root)),
                 message_id: format!("voice-{}-{suffix}", left.session),
                 text,
-                thread: Some(root),
             };
-            let posting = cx.host().ask::<Submit<chat::Chat>>(post);
+            let posting = cx.host().ask::<Submit<conversations::Conversations>>(post);
             let current = self.call;
             cx.land(posting, move |view, posted, cx| {
                 if let Err(refusal) = applied(posted) {
@@ -1625,13 +1631,12 @@ impl Voice {
         else {
             return;
         };
-        let post = chat::Op::Post {
-            channel_id: room,
+        let post = conversations::Op::PostText {
+            at: conversations::Address::in_thread(chat::room(&room), Some(root)),
             message_id: format!("voice-{session}-{suffix}"),
             text,
-            thread: Some(root),
         };
-        let posting = cx.host().ask::<Submit<chat::Chat>>(post);
+        let posting = cx.host().ask::<Submit<conversations::Conversations>>(post);
         let call = self.call;
         cx.land(posting, move |view, posted, cx| {
             if let Err(refusal) = applied(posted) {
@@ -1796,7 +1801,7 @@ fn paragraphs(row: &MsgRow) -> (String, String) {
         .blocks
         .iter()
         .filter_map(|block| match block {
-            chat::Block::Paragraph(spans) => {
+            conversations::Block::Paragraph(spans) => {
                 let text: String = spans.iter().map(|span| span.text.as_str()).collect();
                 let said = !text.trim().is_empty();
                 said.then(|| text.trim().to_owned())

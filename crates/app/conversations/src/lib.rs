@@ -1,0 +1,1052 @@
+//! The conversations program: every conversation on the network, kept at the address of the
+//! resource it is about, with its messages, threads, reactions, read state and sealing.
+//! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
+pub mod access;
+pub use access::{Access, Carried, Event, Hand, Hooks, Label, Posting, Readers, Tags, Told};
+pub mod address;
+pub use address::{Address, Part, Resource};
+mod attached;
+pub mod attributed;
+pub mod citations;
+mod concerned;
+mod custom_emoji;
+mod description;
+#[cfg(feature = "document")]
+pub mod document;
+mod emoji;
+pub mod foreign;
+pub use foreign::{foreign_handle, foreign_of, is_foreign};
+mod examples;
+mod gate;
+mod index;
+mod leases;
+mod listen;
+mod live;
+mod mentions;
+pub use mentions::names_an_account;
+mod moved;
+pub use moved::{Held, Moved};
+pub mod message;
+pub mod notice;
+pub mod read;
+pub use read::{ReadCount, ReadPosition, UnreadPlace};
+mod opened;
+mod ops;
+mod order;
+mod origin;
+mod previews;
+mod program;
+mod queries;
+mod quoted;
+mod reader;
+mod rules;
+mod saved;
+pub use saved::SavedMessage;
+mod sealed;
+mod state;
+#[cfg(test)]
+mod tests;
+mod text;
+mod unspaced;
+pub mod view;
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use serde::{Deserialize, Serialize};
+
+pub use ::program::{AccountNumber, BlobId, NetworkId, Principal};
+pub use abi::hex;
+pub use crosspond_contract::LinkId;
+pub use description::describe;
+pub use gate::message_key;
+pub use identity_contract::{Category, FOREIGN, Kind, Profile, Standing};
+pub use live::typing_room;
+pub use message::{
+    Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
+    every_block, list_depths, list_item, parse_message,
+};
+pub use program::Conversations;
+pub use queries::{replies_after, roots_below, text_search_after};
+pub use store::{Cursor, PageRequest, PageResponse};
+pub use text::{
+    around_matches, notice_text, plain_text, search_terms, sentences_holding, tag_ranges, tags,
+};
+
+pub mod tables {
+    pub use crate::state::{
+        ACCESS, ANSWERED, COMMITS, EMOJIS, FOLLOWED, FOLLOWING, GROUPS, HEADS, HOOKS, KEY_PACKAGES,
+        LEASES, LISTENERS, LISTENING, MENTIONED, MESSAGE_IDS, MESSAGES, MLS_BODIES, NOTICES,
+        PARTICIPANTS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS, REPLIES, ROOM_EPOCHS,
+        ROOM_WORDS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES, SWEPT, WELCOMES, WORDS, WRAPS,
+    };
+}
+
+pub const PROGRAM: &str = "ducktape-industries/conversations";
+
+pub const SEALED: &str = "🔒 Sealed message";
+
+pub use ::program::view_sign::VIEW_SIGN;
+
+pub fn group_id(chain_id: &[u8], root_key: &str) -> Vec<u8> {
+    abi::encode(&(chain_id.to_vec(), root_key.to_owned()))
+}
+
+pub use mls_groups::credential;
+
+#[derive(
+    BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq, ::program::Described,
+)]
+#[tool_about(
+    "Every conversation on the network, at the address of what it is about: a resource (program, kind, id) as its program names it, and a part inside it, such as a message's thread. Messages, threads, reactions, emoji, attachments, mentions, read state, who hears a conversation, search and sealing."
+)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Op {
+    #[tool_op(description = "Post in the conversation at an address: a resource's own (anchor []) or a thread, anchor [{kind: message, id: <root seq>}], which lands under the root. message_id is yours to choose, unique across conversations, no '/'. blocks are markdown as Paragraph spans with marks (Bold, Italic, Code, Link, Mention), Quote, Code, Divider. in_timeline also shows a thread reply in the resource's timeline. Who may post is the resource's program's to say (its discussable answer): anyone who reads it unless it asks or is closed.", example = examples::post)]
+    Post {
+        at: Address,
+        message_id: String,
+        blocks: Vec<Block>,
+        in_timeline: bool,
+    } = 0,
+    #[tool_op(description = "Post text, read as markdown, at an address as Post does.", example = examples::post_text)]
+    PostText {
+        at: Address,
+        message_id: String,
+        text: String,
+    } = 1,
+    #[tool_op(description = "Post a notice at an address: who it concerns, an optional line of text under it and an optional account by that acted, who then follows the thread.", example = examples::notify)]
+    Notify {
+        at: Address,
+        message_id: String,
+        notice: Notice,
+        by: Option<Principal>,
+        text: Option<String>,
+    } = 2,
+    #[tool_op(description = "Replace a message's blocks. Its author, or whom the author lists. base_rev is the rev you edited from, recorded and never judged.", example = examples::edit)]
+    Edit {
+        resource: Resource,
+        seq: u64,
+        blocks: Vec<Block>,
+        base_rev: Option<u32>,
+    } = 3,
+    #[tool_op(description = "Delete a message, leaving a tombstone. Its author, or the resource's program, which carries its moderators' deletes (chat's DeleteMessage).", example = examples::delete)]
+    Delete { resource: Resource, seq: u64 } = 4,
+    #[tool_op(description = "React to a message as yourself with one emoji, or take your reaction back (on false): a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:. A sealed conversation takes only Unicode's.", example = examples::react)]
+    React {
+        resource: Resource,
+        seq: u64,
+        emoji: String,
+        on: bool,
+    } = 5,
+    #[tool_op(description = "Add a custom emoji :name: whose picture is a blob the network holds. The row is yours, so only you remove it.", example = examples::add_emoji)]
+    AddEmoji { name: String, image: BlobId } = 6,
+    #[tool_op(description = "Remove a custom emoji you added.", example = examples::remove_emoji)]
+    RemoveEmoji { name: String } = 7,
+    #[tool_op(description = "Save a message for yourself, or take it back out.", example = examples::save)]
+    Save {
+        resource: Resource,
+        seq: u64,
+        saved: bool,
+    } = 8,
+    #[tool_op(description = "Hear every top-level message of a resource's conversation (listening), or stop.", example = examples::listen)]
+    Listen { resource: Resource, listening: bool } = 9,
+    #[tool_op(description = "Set your notify level in a resource's conversation: All, Mentions or Off; none puts back the default.", example = examples::set_notices)]
+    SetNotices {
+        resource: Resource,
+        notices: Option<Notices>,
+    } = 10,
+    #[tool_op(description = "Be told every message of a resource's conversation without its counting as for you (watching), or stop.", example = examples::watch)]
+    Watch { resource: Resource, watching: bool } = 11,
+    #[tool_op(description = "Set listening and the notify level in a resource for many accounts at once, each yours or one you manage.", example = examples::choose_for_many)]
+    ChooseForMany {
+        accounts: Vec<AccountNumber>,
+        resource: Resource,
+        listening: bool,
+        notices: Option<Notices>,
+    } = 12,
+    #[tool_op(description = "Follow a resource's conversation or stop: it lists in your conversations and its unread count, and never wakes you. You for yourself; a resource's own program for anyone in its resource.", example = examples::follow)]
+    Follow {
+        resource: Resource,
+        account: AccountNumber,
+        following: bool,
+    } = 13,
+    #[tool_op(description = "Hold a resource's timeline foot, or a thread (thread its root seq), while no one else holds it. Your post there, Release, Break or losing the right to post ends it.", example = examples::take)]
+    Take {
+        resource: Resource,
+        thread: Option<u64>,
+    } = 14,
+    #[tool_op(description = "Let go of your hold on a place.", example = examples::release)]
+    Release {
+        resource: Resource,
+        thread: Option<u64>,
+    } = 15,
+    #[tool_op(description = "End everyone's hold on a place you may post in.", example = examples::break_hold)]
+    Break {
+        resource: Resource,
+        thread: Option<u64>,
+    } = 16,
+    #[tool_op(description = "From a program: be told each hold that ends, delivered as the op deliver names.", example = examples::watch_places)]
+    WatchPlaces { deliver: Vec<u8> } = 17,
+    #[tool_op(description = "Publish your device's MLS key packages, and a last-resort one, signed under its identity entry for program, for the sealed conversations of that program's resources to add it.", example = examples::publish_key_packages)]
+    PublishKeyPackages {
+        program: String,
+        key_packages: Vec<Vec<u8>>,
+        last_resort: Option<Vec<u8>>,
+    } = 18,
+    #[tool_op(description = "Seal a resource's conversation to the group its program names (its discussable answer's seal): its posts from then on are MLS application messages to that group.", example = examples::seal_group)]
+    SealGroup { resource: Resource } = 19,
+    #[tool_op(description = "Commit an MLS change to a sealed conversation's group, with its welcome for added devices.", example = examples::commit)]
+    Commit {
+        resource: Resource,
+        commit: Vec<u8>,
+        welcome: Option<Vec<u8>>,
+    } = 20,
+    #[tool_op(description = "Post an MLS application message at an address of a sealed conversation; in_timeline as Post.", example = examples::post_mls)]
+    PostMls {
+        at: Address,
+        message_id: String,
+        message: Vec<u8>,
+        in_timeline: bool,
+    } = 21,
+    #[tool_op(description = "Ask to be added again to a sealed conversation's group, from a device that fell out of it.", example = examples::rejoin)]
+    Rejoin { resource: Resource } = 22,
+    #[tool_op(description = "Let go of up to limit sealed bodies every reader has fetched. Anyone may.", example = examples::sweep)]
+    Sweep { limit: u32 } = 23,
+    #[tool_op(description = "Open the live session a conversation's typing rides on.", example = examples::prepare_live)]
+    PrepareLive { resource: Resource } = 24,
+    #[tool_op(description = "From a program, as itself: make its resources discussable, naming the variant tags conversations asks it by (discussable, and may_post, posted and link if it answers them; link reads a message link of the program's own as the resource and seq it names).", example = examples::register)]
+    Register { hooks: Hooks } = 25,
+    #[tool_op(description = "From a resource's own program: its access changed (sealed, archived, its posting rule), so conversations asks discussable again.", example = examples::retell)]
+    Retell { kind: String, id: String } = 26,
+    #[tool_op(description = "From a resource's own program, as an author it carries writes for (a user of another network over a link, or someone a line of its own is about): post, a notice placed without telling anyone, an edit, a delete or a reaction, each message named by its id.", example = examples::relay)]
+    Relay {
+        resource: Resource,
+        author: Principal,
+        write: Carried,
+    } = 27,
+    #[tool_op(description = "Rewrite the program ids conversations keeps by the renames landed at height, first..last in id order. Anyone may.", example = examples::migrate)]
+    Migrate {
+        height: u64,
+        first: Option<::program::ProgramId>,
+        last: Option<::program::ProgramId>,
+    } = 28,
+    #[tool_op(description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, and have it let them go; send it again until it holds none. Its resources take posts and reads once it says they moved. Anyone may.", example = examples::move_history)]
+    Move { program: String, limit: u32 } = 29,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Conversations)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Query {
+    #[ask(Reply::Message(Option<MsgRow>))]
+    #[reads(state::MESSAGE_IDS, state::MESSAGES, state::REACTIONS)]
+    #[tool_query(description = "The message a message_id names, if you may read its conversation.", example = examples::by_id)]
+    MessageById { message_id: String } = 0,
+    #[ask(Reply::Attention(Option<MsgRow>))]
+    #[reads(state::ANSWERED, state::MESSAGES, state::REACTIONS)]
+    #[tool_query(description = "The newest of author's threads in a resource that someone else answered last.", example = examples::attention)]
+    ThreadAttention {
+        resource: Resource,
+        author: Principal,
+    } = 1,
+    #[ask(Reply::Roots(PageResponse<MsgRow>))]
+    #[reads(state::ROOTS, state::MESSAGES, state::REACTIONS)]
+    #[tool_query(description = "A page of the timeline at an address, newest first: a resource's own (anchor []) or a part's; viewer names who reads, for read marks.", example = examples::roots)]
+    Roots {
+        at: Address,
+        viewer: Vec<Principal>,
+        page: PageRequest,
+    } = 2,
+    #[ask(Reply::Messages(Vec<MsgRow>))]
+    #[reads(state::MESSAGES, state::REACTIONS)]
+    #[tool_query(description = "The messages of a resource's timeline around seq, a page each way.", example = examples::around)]
+    MessagesAround {
+        resource: Resource,
+        seq: u64,
+        viewer: Vec<Principal>,
+        page: PageRequest,
+    } = 3,
+    #[ask(Reply::Thread { root: Option<MsgRow>, replies: PageResponse<MsgRow> })]
+    #[reads(state::REPLIES, state::MESSAGES, state::REACTIONS)]
+    #[tool_query(description = "A thread: its root and a page of its replies in post order.", example = examples::thread_page)]
+    Thread {
+        resource: Resource,
+        root_seq: u64,
+        viewer: Vec<Principal>,
+        page: PageRequest,
+    } = 4,
+    #[ask(Reply::TagHits(PageResponse<MsgRow>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::REACTIONS,
+        state::WORDS,
+        state::ROOM_WORDS
+    )]
+    #[tool_query(description = "Messages holding #tag, newest first, in one resource's conversation or every one you read.", example = examples::tag_search)]
+    TagSearch {
+        tag: String,
+        viewer: Vec<Principal>,
+        resource: Option<Resource>,
+        page: PageRequest,
+    } = 5,
+    #[ask(Reply::TextHits(PageResponse<MsgRow>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::REACTIONS,
+        state::WORDS,
+        state::ROOM_WORDS
+    )]
+    #[tool_query(description = "Messages holding every word of text, newest first, in one resource's conversation or every one you read.", example = examples::text_search)]
+    TextSearch {
+        text: String,
+        viewer: Vec<Principal>,
+        resource: Option<Resource>,
+        page: PageRequest,
+    } = 6,
+    #[ask(Reply::Reactors(Vec<ReactedBy>))]
+    #[reads(state::REACTIONS)]
+    #[tool_query(description = "Who chose each emoji on each of seqs in a resource.", example = examples::reactors)]
+    Reactors { resource: Resource, seqs: Vec<u64> } = 7,
+    #[ask(Reply::Listening(PageResponse<Resource>))]
+    #[reads(state::LISTENING)]
+    #[tool_query(description = "The resources an account listens to.", example = examples::listening)]
+    Listening {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 8,
+    #[ask(Reply::Followed(Followed))]
+    #[reads(
+        state::ACCESS,
+        state::FOLLOWING,
+        state::MESSAGES,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED
+    )]
+    #[tool_query(description = "Where account is in a resource's conversation: following it, and which of roots' threads it follows.", example = examples::followed)]
+    Followed {
+        resource: Resource,
+        account: AccountNumber,
+        roots: Vec<u64>,
+    } = 9,
+    #[ask(Reply::Notices(PageResponse<(Resource, Notices)>))]
+    #[reads(state::NOTICES)]
+    #[tool_query(description = "The resources where account set a notify level, with each level.", example = examples::notices)]
+    Notices {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 10,
+    #[ask(Reply::Watching(PageResponse<Resource>))]
+    #[reads(state::WATCHING)]
+    #[tool_query(description = "The resources an account watches.", example = examples::watching)]
+    Watching {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 11,
+    #[ask(Reply::Chosen { listening: bool, notices: Option<Notices> })]
+    #[reads(state::LISTENING, state::NOTICES)]
+    #[tool_query(description = "What account chose in a resource: listening and its notify level.", example = examples::chosen)]
+    Chosen {
+        account: AccountNumber,
+        resource: Resource,
+    } = 12,
+    #[ask(Reply::ChosenBy(Vec<AccountChoice>))]
+    #[reads(state::LISTENING, state::NOTICES)]
+    #[tool_query(description = "What each of accounts chose in a resource.", example = examples::chosen_by)]
+    ChosenBy {
+        resource: Resource,
+        accounts: Vec<AccountNumber>,
+    } = 13,
+    #[ask(Reply::PostedIn(PageResponse<Resource>))]
+    #[reads(state::POSTED_IN)]
+    #[tool_query(description = "The resources whose timeline an account wrote in.", example = examples::posted_in)]
+    PostedIn {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 14,
+    #[ask(Reply::Unread(Vec<UnreadCount>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::ACCESS,
+        state::FOLLOWING,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "For each (resource, seq read up to) of places: the messages after it, and those meant for account.", example = examples::unread)]
+    Unread {
+        account: AccountNumber,
+        places: Vec<(Resource, u64)>,
+    } = 15,
+    #[ask(Reply::ReadCounts(Vec<ReadCount>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::ROOTS,
+        state::REPLIES,
+        state::ANSWERED,
+        state::ACCESS,
+        state::FOLLOWING,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Unread counts for each (resource, read position) of places, timeline and threads apart.", example = examples::read_counts)]
+    ReadCounts {
+        account: AccountNumber,
+        places: Vec<(Resource, ReadPosition)>,
+    } = 16,
+    #[ask(Reply::Unreads(PageResponse<UnreadPlace>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::ROOTS,
+        state::REPLIES,
+        state::ANSWERED,
+        state::ACCESS,
+        state::FOLLOWING,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "A page of the places of places holding messages account has not read, rows of each.", example = examples::unreads)]
+    Unreads {
+        account: AccountNumber,
+        places: Vec<(Resource, ReadPosition)>,
+        rows: u32,
+        page: PageRequest,
+    } = 17,
+    #[ask(Reply::ForMe(PageResponse<UnreadPlace>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::ACCESS,
+        state::FOLLOWING,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "A page of the places of places holding unread messages meant for account (mentions, its threads, direct), rows of each.", example = examples::for_me)]
+    ForMe {
+        account: AccountNumber,
+        places: Vec<(Resource, ReadPosition)>,
+        rows: u32,
+        page: PageRequest,
+    } = 18,
+    #[ask(Reply::Concerned(PageResponse<AccountNumber>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::ACCESS,
+        state::FOLLOWING,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENERS
+    )]
+    #[tool_query(description = "Who a resource's messages after a seq may be meant for.", example = examples::concerned)]
+    Concerned {
+        resource: Resource,
+        after: u64,
+        page: PageRequest,
+    } = 19,
+    #[ask(Reply::Busy(Option<Holder>))]
+    #[reads(state::LEASES)]
+    #[tool_query(description = "Who other than for_account holds a place, if anyone.", example = examples::busy)]
+    Busy {
+        resource: Resource,
+        thread: Option<u64>,
+        for_account: AccountNumber,
+    } = 20,
+    #[ask(Reply::Holders(PageResponse<Holder>))]
+    #[reads(state::LEASES)]
+    #[tool_query(description = "Everyone holding a place.", example = examples::holders)]
+    Holders {
+        resource: Resource,
+        thread: Option<u64>,
+        page: PageRequest,
+    } = 21,
+    #[ask(Reply::Clients(Vec<(u64, Option<String>)>))]
+    #[reads(state::CLIENTS)]
+    #[tool_query(description = "The client each of seqs in a resource was posted from.", example = examples::clients)]
+    Clients { resource: Resource, seqs: Vec<u64> } = 22,
+    #[ask(Reply::Repliers(Vec<(u64, Vec<MsgRow>)>))]
+    #[reads(state::REPLIES, state::MESSAGES)]
+    #[tool_query(description = "For each of roots in a resource, the first replies of each who replied.", example = examples::repliers)]
+    Repliers { resource: Resource, roots: Vec<u64> } = 23,
+    #[ask(Reply::InTimeline(Vec<u64>))]
+    #[reads(state::ROOTS)]
+    #[tool_query(description = "Which of seqs in a resource show in its timeline.", example = examples::in_timeline)]
+    InTimeline { resource: Resource, seqs: Vec<u64> } = 24,
+    #[ask(Reply::Quoted(PageResponse<((Resource, u64), Option<MsgRow>)>))]
+    #[reads(state::MESSAGES, state::ACCESS, state::FOLLOWING)]
+    #[tool_query(description = "The messages each (resource, seq) of sources names, as a quote reads them.", example = examples::quotes)]
+    Quotes {
+        sources: Vec<(Resource, u64)>,
+        page: PageRequest,
+    } = 25,
+    #[ask(Reply::Saved(PageResponse<SavedMessage>))]
+    #[reads(state::SAVED, state::MESSAGES, state::ACCESS, state::FOLLOWING)]
+    #[tool_query(description = "The messages account saved, newest saved first.", example = examples::saved)]
+    Saved {
+        account: AccountNumber,
+        page: PageRequest,
+    } = 26,
+    #[ask(Reply::SavedIn(PageResponse<u64>))]
+    #[reads(state::SAVED_AT, state::ACCESS, state::FOLLOWING)]
+    #[tool_query(description = "The seqs account saved in one resource.", example = examples::saved_in)]
+    SavedIn {
+        account: AccountNumber,
+        resource: Resource,
+        page: PageRequest,
+    } = 27,
+    #[ask(Reply::Attached(Option<BlobId>))]
+    #[reads(state::ATTACHED)]
+    #[tool_query(description = "The blob a message holds for the file at path and snapshot it attaches.", example = examples::attached)]
+    Attached { path: String, snapshot: [u8; 32] } = 28,
+    #[ask(Reply::Emojis(PageResponse<Emoji>))]
+    #[reads(state::EMOJIS)]
+    #[tool_query(description = "The network's custom emoji by name.", example = examples::emojis)]
+    Emojis { page: PageRequest } = 29,
+    #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
+    #[tool_query(description = "A label for each message link path you may read.", example = examples::link_previews)]
+    LinkPreviews {
+        paths: Vec<Vec<String>>,
+        page: store::PageRequest,
+    } = 30,
+    #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
+    #[reads(state::MESSAGES, state::ACCESS, state::FOLLOWING)]
+    #[tool_query(description = "A message link's preview, lines of its text.", example = examples::link_preview)]
+    LinkPreview { path: Vec<String>, lines: u64 } = 31,
+    #[ask(Reply::Access(Option<Access>))]
+    #[reads(state::ACCESS)]
+    #[tool_query(description = "What a resource's program said of it when its conversation was made, or last retold.", example = examples::access)]
+    Access { resource: Resource } = 32,
+    #[tool_query(description = "One conversations query, given as its borsh bytes, asked for reader. From a program conversations' params list as a proxy, a peers-only conversation reads as if reader asked; from any other program it reads as that program's own account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
+    As { reader: Principal, query: Vec<u8> } = 33,
+    #[ask(Reply::Sealing(Vec<(Resource, u64)>))]
+    #[reads(state::ROOM_EPOCHS)]
+    #[tool_query(description = "For each resource, the epoch of its sealed group, for the sealed ones.", example = examples::sealing)]
+    Sealing { resources: Vec<Resource> } = 34,
+    #[ask(Reply::Wraps(Vec<WrapRow>))]
+    #[reads(state::WRAPS)]
+    #[tool_query(description = "A sealed conversation's wraps for each of devices.", example = examples::wraps)]
+    Wraps {
+        resource: Resource,
+        devices: Vec<[u8; 32]>,
+    } = 35,
+    #[ask(Reply::Sealed(Vec<SealedRow>))]
+    #[reads(state::SEALED_BODIES, state::MESSAGES)]
+    #[tool_query(description = "The sealed bodies of seqs in a resource.", example = examples::sealed)]
+    Sealed { resource: Resource, seqs: Vec<u64> } = 36,
+    #[ask(Reply::Group(Option<Group>))]
+    #[reads(state::GROUPS)]
+    #[tool_query(description = "A sealed conversation's MLS group.", example = examples::group)]
+    Group { resource: Resource } = 37,
+    #[ask(Reply::Commits(Vec<(u64, Vec<u8>)>))]
+    #[reads(state::COMMITS)]
+    #[tool_query(description = "A sealed group's commits from epoch from, at most limit.", example = examples::commits)]
+    Commits {
+        resource: Resource,
+        from: u64,
+        limit: u32,
+    } = 38,
+    #[ask(Reply::Welcome(Option<Vec<u8>>))]
+    #[reads(state::WELCOMES)]
+    #[tool_query(description = "A sealed group's welcome at epoch.", example = examples::welcome)]
+    Welcome { resource: Resource, epoch: u64 } = 39,
+    #[ask(Reply::KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>))]
+    #[reads(state::KEY_PACKAGES)]
+    #[tool_query(description = "The key packages each of devices published under its entry for program.", example = examples::key_packages)]
+    KeyPackages {
+        program: String,
+        devices: Vec<Vec<u8>>,
+    } = 40,
+    #[ask(Reply::MlsSealed(Vec<MlsRow>))]
+    #[reads(state::MLS_BODIES, state::MESSAGES)]
+    #[tool_query(description = "A sealed conversation's MLS messages after seq after, at most limit.", example = examples::mls_sealed)]
+    MlsSealed {
+        resource: Resource,
+        after: u64,
+        limit: u32,
+    } = 41,
+    #[ask(Reply::Swept { swept: u64, head: u64 })]
+    #[tool_query(description = "How many sealed bodies Sweep let go, and its head.", example = examples::swept)]
+    Swept = 42,
+    #[ask(Reply::Heads(Vec<(Resource, u64)>))]
+    #[reads(state::HEADS)]
+    #[tool_query(description = "The newest seq of each of resources' conversations, replies counted; one with no message yet is left out.", example = examples::heads)]
+    Heads { resources: Vec<Resource> } = 43,
+    #[ask(Reply::Label(Option<Label>))]
+    #[reads(state::HOOKS)]
+    #[tool_query(description = "What a resource is called and the path of its link, as its program names it (its label hook); null where it names none.", example = examples::label)]
+    Label { resource: Resource } = 44,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Reply {
+    Message(Option<MsgRow>) = 0,
+    Attention(Option<MsgRow>) = 1,
+    Roots(PageResponse<MsgRow>) = 2,
+    Messages(Vec<MsgRow>) = 3,
+    Thread {
+        root: Option<MsgRow>,
+        replies: PageResponse<MsgRow>,
+    } = 4,
+    TagHits(PageResponse<MsgRow>) = 5,
+    TextHits(PageResponse<MsgRow>) = 6,
+    Reactors(Vec<ReactedBy>) = 7,
+    Listening(PageResponse<Resource>) = 8,
+    Followed(Followed) = 9,
+    Notices(PageResponse<(Resource, Notices)>) = 10,
+    Watching(PageResponse<Resource>) = 11,
+    Chosen {
+        listening: bool,
+        notices: Option<Notices>,
+    } = 12,
+    ChosenBy(Vec<AccountChoice>) = 13,
+    PostedIn(PageResponse<Resource>) = 14,
+    Unread(Vec<UnreadCount>) = 15,
+    ReadCounts(Vec<ReadCount>) = 16,
+    Unreads(PageResponse<UnreadPlace>) = 17,
+    ForMe(PageResponse<UnreadPlace>) = 18,
+    Concerned(PageResponse<AccountNumber>) = 19,
+    Busy(Option<Holder>) = 20,
+    Holders(PageResponse<Holder>) = 21,
+    Clients(Vec<(u64, Option<String>)>) = 22,
+    Repliers(Vec<(u64, Vec<MsgRow>)>) = 23,
+    InTimeline(Vec<u64>) = 24,
+    Quoted(PageResponse<((Resource, u64), Option<MsgRow>)>) = 25,
+    Saved(PageResponse<SavedMessage>) = 26,
+    SavedIn(PageResponse<u64>) = 27,
+    Attached(Option<BlobId>) = 28,
+    Emojis(PageResponse<Emoji>) = 29,
+    LinkPreviews(PageResponse<(Vec<String>, Option<String>)>) = 30,
+    LinkPreview(Option<::program::preview::Preview>) = 31,
+    Access(Option<Access>) = 32,
+    Sealing(Vec<(Resource, u64)>) = 33,
+    Wraps(Vec<WrapRow>) = 34,
+    Sealed(Vec<SealedRow>) = 35,
+    Group(Option<Group>) = 36,
+    Commits(Vec<(u64, Vec<u8>)>) = 37,
+    Welcome(Option<Vec<u8>>) = 38,
+    KeyPackages(Vec<(Vec<u8>, Option<Vec<u8>>)>) = 39,
+    MlsSealed(Vec<MlsRow>) = 40,
+    Swept {
+        swept: u64,
+        head: u64,
+    } = 41,
+    Heads(Vec<(Resource, u64)>) = 42,
+    Label(Option<Label>) = 43,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct UnreadCount {
+    pub root_key: String,
+    pub to: u64,
+    pub meant: u64,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct AccountChoice {
+    pub account: AccountNumber,
+    pub listening: bool,
+    pub notices: Option<Notices>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    Default,
+    PartialEq,
+    Eq,
+)]
+pub struct Followed {
+    pub room: Option<u64>,
+    pub direct: bool,
+    pub threads: Vec<(u64, u64)>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+)]
+pub enum Notices {
+    Mentions,
+    Off,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct MsgRow {
+    pub root_key: String,
+    pub seq: u64,
+    pub message_id: String,
+    pub author: Principal,
+    pub height: u64,
+    pub time: u64,
+    pub blocks: Vec<Block>,
+    pub text: String,
+    pub deleted: bool,
+    pub edited: bool,
+    pub rev: u32,
+    pub edited_at: Option<u64>,
+    pub base_rev: Option<u32>,
+    pub thread: Option<u64>,
+    pub reply_count: u64,
+    pub last_reply_seq: Option<u64>,
+    pub reactions: Vec<Reaction>,
+    pub tags: Vec<String>,
+}
+
+impl MsgRow {
+    pub fn by(author: Principal) -> MsgRow {
+        MsgRow {
+            root_key: String::new(),
+            seq: 0,
+            message_id: String::new(),
+            author,
+            height: 0,
+            time: 0,
+            blocks: Vec::new(),
+            text: String::new(),
+            deleted: false,
+            edited: false,
+            rev: 0,
+            edited_at: None,
+            base_rev: None,
+            thread: None,
+            reply_count: 0,
+            last_reply_seq: None,
+            reactions: Vec::new(),
+            tags: Vec::new(),
+        }
+    }
+
+    pub fn notice(&self) -> Option<&Notice> {
+        match self.blocks.as_slice() {
+            [Block::Notice(notice), ..] => Some(notice),
+            _ => None,
+        }
+    }
+
+    pub fn stands(&self) -> bool {
+        !self.deleted || self.reply_count > 0
+    }
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Reaction {
+    pub emoji: String,
+    pub count: u64,
+    pub reacted_by_me: bool,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub struct Emoji {
+    pub name: String,
+    pub image: BlobId,
+    pub added_by: Principal,
+    pub added_at: u64,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct ReactedBy {
+    pub seq: u64,
+    pub emoji: String,
+    pub by: Vec<Principal>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Holder {
+    pub principal: Principal,
+    pub kind: Holding,
+    pub height: u64,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+)]
+#[borsh(use_discriminant = true)]
+pub enum Holding {
+    Lease = 0,
+    Draft = 1,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub enum PlaceEvent {
+    Cleared {
+        root_key: String,
+        thread: Option<u64>,
+    },
+}
+
+pub use mls_groups::{Group, Leaf};
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct MlsRow {
+    pub seq: u64,
+    pub message_id: String,
+    pub author: Principal,
+    pub epoch: u64,
+    pub message: Vec<u8>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct WrapRow {
+    pub device: [u8; 32],
+    pub epoch: u64,
+    pub wrapped: Vec<u8>,
+    pub unopenable: bool,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct SealedRow {
+    pub seq: u64,
+    pub message_id: String,
+    pub author: Principal,
+    pub epoch: u64,
+    pub nonce: [u8; 24],
+    pub ct: Vec<u8>,
+}
+
+pub mod namespace {
+    pub fn id(program: &str, name: &str) -> String {
+        format!("{}:{name}", ::program::slug(program))
+    }
+
+    pub fn program(id: &str) -> Option<&str> {
+        id.split_once(':').map(|(program, _)| program)
+    }
+
+    pub fn is_of(id: &str, program_id: &str) -> bool {
+        program(id) == Some(::program::slug(program_id).as_str())
+    }
+}
+
+pub fn program_post<'a>(
+    row: &'a MsgRow,
+    author_program: Option<&str>,
+) -> Option<(&'a str, &'a str)> {
+    match row.blocks.as_slice() {
+        [
+            Block::Code {
+                lang: Some(lang),
+                text,
+            },
+        ] if author_program == Some(lang.as_str()) => Some((lang, text)),
+        _ => None,
+    }
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Post",
+            "PostText",
+            "Notify",
+            "Edit",
+            "Delete",
+            "React",
+            "AddEmoji",
+            "RemoveEmoji",
+            "Save",
+            "Listen",
+            "SetNotices",
+            "Watch",
+            "ChooseForMany",
+            "Follow",
+            "Take",
+            "Release",
+            "Break",
+            "WatchPlaces",
+            "PublishKeyPackages",
+            "SealGroup",
+            "Commit",
+            "PostMls",
+            "Rejoin",
+            "Sweep",
+            "PrepareLive",
+            "Register",
+            "Retell",
+            "Relay",
+            "Migrate",
+            "Move",
+        ]
+    );
+}
+
+#[test]
+fn a_programs_own_code_block_is_its_post_in_any_room() {
+    let code = |lang: &str| Block::Code {
+        lang: Some(lang.into()),
+        text: "review 7".into(),
+    };
+    let row = |channel: &str, author: Principal, blocks| MsgRow {
+        root_key: channel.into(),
+        blocks,
+        ..MsgRow::by(author)
+    };
+    let forge = || Principal::Account(9);
+    let program_of = |row: &MsgRow| (row.author == forge()).then_some("forge");
+    let post = row("forge:web:3", forge(), vec![code("forge")]);
+    assert_eq!(
+        program_post(&post, program_of(&post)),
+        Some(("forge", "review 7"))
+    );
+    for elsewhere in [
+        row("j-101", forge(), vec![code("forge")]),
+        row("chess:1", forge(), vec![code("forge")]),
+    ] {
+        assert_eq!(
+            program_post(&elsewhere, program_of(&elsewhere)),
+            Some(("forge", "review 7"))
+        );
+    }
+    for other in [
+        row("forge:web:3", Principal::Account(1), vec![code("forge")]),
+        row("forge:web:3", forge(), vec![code("rust")]),
+        row("forge:web:3", forge(), vec![code("forge"), Block::Divider]),
+    ] {
+        assert_eq!(program_post(&other, program_of(&other)), None, "{other:?}");
+    }
+}
+
+pub type QuoteRow = ((String, u64), Option<MsgRow>);

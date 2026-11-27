@@ -43,16 +43,8 @@ pub struct PostedWork {
     pub posting: Option<String>,
 }
 
-pub(crate) fn posted(ctx: &ExecCtx, conversation: u64, row: &chat::MsgRow) {
-    let place = match row.thread {
-        Some(root) => Place::Thread {
-            channel: row.channel_id.clone(),
-            root,
-        },
-        None => Place::Channel {
-            channel: row.channel_id.clone(),
-        },
-    };
+pub(crate) fn posted(ctx: &ExecCtx, conversation: u64, row: &conversations::MsgRow) {
+    let place = Place::at(&crate::rooms::room(row), row.thread);
     crate::state::ACTIVITY_POSTS.put(ctx, &(conversation, place.key()), &row.message_id);
     posting(ctx, conversation, &place);
 }
@@ -73,21 +65,7 @@ fn page(page: &PageRequest) -> PageRequest {
 }
 
 fn input_place(source: Option<&str>) -> Option<Place> {
-    let path = source?.strip_prefix("chat/")?;
-    Some(match path.rsplit_once('/') {
-        Some((channel, root)) => match root.parse() {
-            Ok(root) => Place::Thread {
-                channel: channel.into(),
-                root,
-            },
-            Err(_) => Place::Channel {
-                channel: path.into(),
-            },
-        },
-        None => Place::Channel {
-            channel: path.into(),
-        },
-    })
+    source.and_then(Place::of_key)
 }
 
 pub(crate) fn input(
@@ -102,7 +80,7 @@ pub(crate) fn input(
     };
     let public = place
         .as_ref()
-        .filter(|place| !chat::is_direct(place.channel()));
+        .filter(|place| !chat::is_direct(&place.room()));
     let origin = crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?;
     let changed = origin.as_ref().is_some_and(|origin| Some(origin) != public);
     if changed {
@@ -115,8 +93,8 @@ pub(crate) fn input(
         None => crate::state::ACTIVITY_INPUTS.remove(ctx, &row.id),
     }
     if let Some(place) = place {
-        ACTIVITY_CHANNELS.insert(ctx, &(row.id, place.channel().into()));
-        ACTIVITY_PLACES.put(ctx, &(place.channel().into(), row.id), &place);
+        ACTIVITY_CHANNELS.insert(ctx, &(row.id, place.room()));
+        ACTIVITY_PLACES.put(ctx, &(place.room(), row.id), &place);
     }
     Ok(())
 }
@@ -140,12 +118,12 @@ fn answering_place(ctx: &QueryCtx, row: &ThreadRow, at: Place) -> Result<Option<
     let here = bound
         .iter()
         .chain(&also)
-        .find(|place| place.channel() == at.channel())
+        .find(|place| place.room() == at.room())
         .cloned();
     if let Some(here) = here {
-        return Ok(Some(match here {
-            Place::Channel { .. } => at,
-            Place::Thread { .. } => here,
+        return Ok(Some(match here.root() {
+            None => at,
+            Some(_) => here,
         }));
     }
     if bound.is_some() {
@@ -153,7 +131,7 @@ fn answering_place(ctx: &QueryCtx, row: &ThreadRow, at: Place) -> Result<Option<
     }
     Ok(crate::state::ACTIVITY_ORIGINS
         .get(ctx, &row.id)?
-        .filter(|origin| origin.channel() == at.channel()))
+        .filter(|origin| origin.room() == at.room()))
 }
 
 pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
@@ -175,8 +153,8 @@ pub(crate) fn wrote(ctx: &ExecCtx, conversation: u64, partial: &Partial) {
 }
 
 pub(crate) fn posting(ctx: &ExecCtx, conversation: u64, place: &Place) {
-    ACTIVITY_CHANNELS.insert(ctx, &(conversation, place.channel().into()));
-    ACTIVITY_PLACES.put(ctx, &(place.channel().into(), conversation), place);
+    ACTIVITY_CHANNELS.insert(ctx, &(conversation, place.room()));
+    ACTIVITY_PLACES.put(ctx, &(place.room(), conversation), place);
 }
 
 pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
@@ -276,15 +254,7 @@ fn current(
             ..cursor
         })
     });
-    let place = match thread {
-        Some(root) => Place::Thread {
-            channel: channel.clone(),
-            root,
-        },
-        None => Place::Channel {
-            channel: channel.clone(),
-        },
-    };
+    let place = Place::at(&channel, thread);
     loop {
         let slice = ACTIVITY_PLACES.range_of(
             ctx,

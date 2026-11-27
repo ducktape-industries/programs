@@ -332,6 +332,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if !crate::gate::sent_by_agent(ctx, thread.agent) {
         crate::gate::stewarded(ctx, thread.agent)?;
     }
+    let told = crate::conversations::work_closed(ctx, &thread)?;
     crate::conversations::vacate(ctx, &thread)?;
     thread.closed = true;
     crate::sessions::closed(ctx, &thread);
@@ -344,6 +345,9 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     }
     THREADS.put(ctx, &id, &thread);
     converse(ctx, id).await;
+    if let Some(told) = told {
+        converse(ctx, told).await;
+    }
     Ok(())
 }
 
@@ -412,6 +416,7 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
         Place::Thread { channel, root } => {
             format!("chat_post to channel {channel}, with reply_to {root}")
         }
+        Place::Resource { resource, root } => post_text_at(resource, *root),
     };
     let several = !others.is_empty();
     if several {
@@ -434,6 +439,21 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
     )
 }
 
+fn post_text_at(resource: &conversations::Resource, root: Option<u64>) -> String {
+    let at = format!(
+        "{{\"resource\": {{\"program\": \"{}\", \"kind\": \"{}\", \"id\": \"{}\"}}",
+        resource.program, resource.kind, resource.id
+    );
+    match root {
+        Some(root) => format!(
+            "network_call conversations post_text, at {at}, \"anchor\": [{{\"kind\": \"message\", \"id\": \"{root}\"}}]}}"
+        ),
+        None => format!(
+            "network_call conversations post_text, at {at}, \"anchor\": []}}, or anchor [{{\"kind\": \"message\", \"id\": \"<root seq>\"}}] for a message's thread"
+        ),
+    }
+}
+
 pub(crate) fn listed(places: &[&Place]) -> String {
     let words: Vec<String> = places.iter().map(|place| place.words()).collect();
     match words.split_last() {
@@ -452,6 +472,9 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          {conversation}\n\
          - Topic: thread_topic sets one line on what this conversation is about and where it \
          stands, which people read beside its name; set it again when that changes.\n\
+         - Work: open_work opens a work conversation of yours bound to a place (a chat \
+         channel or thread, or a resource's conversation), starting from a handoff you \
+         write; this conversation is told when it closes.\n\
          - Writes: everything written here is written as account {number}, sent by harness, \
          and the network allows only what it allows that account or harness.\n\
          - Tools: each tool call runs in a later block, and its result arrives before the next \
@@ -500,7 +523,7 @@ struct Designation {
 }
 
 pub(crate) fn account_words(ctx: &QueryCtx, number: AccountNumber) -> String {
-    match chat::foreign_handle(ctx, number) {
+    match conversations::foreign_handle(ctx, number) {
         Ok(Some(handle)) => format!("{handle} (account {number})"),
         Ok(None) | Err(_) => format!("account {number}"),
     }
@@ -515,7 +538,9 @@ pub(crate) fn sender_words(ctx: &ExecCtx) -> String {
 
 fn name_of(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
-        Principal::Account(number) if chat::is_foreign(*number) => account_words(ctx, *number),
+        Principal::Account(number) if conversations::is_foreign(*number) => {
+            account_words(ctx, *number)
+        }
         Principal::Account(number) => match profile(ctx, *number) {
             Ok(Some(profile)) => format!("{} (account {number})", profile.name),
             _ => format!("account {number}"),
@@ -532,7 +557,7 @@ fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
 }
 
 pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
-    let from_chat = program == chat::PROGRAM;
+    let from_chat = program == conversations::PROGRAM;
     let from_pages = program == pages::PROGRAM;
     match reason {
         Reason::Mention => Some(Heard::Mention),
@@ -543,13 +568,13 @@ pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
         },
         Reason::Defined(_) if !from_chat => None,
         Reason::Defined(name) => match name.as_str() {
-            chat::attributed::DIRECT => Some(Heard::Direct),
-            chat::attributed::THREAD => Some(Heard::Thread),
-            chat::attributed::LISTEN => Some(Heard::Listen),
-            chat::attributed::AGENTS => Some(Heard::Agents),
-            chat::attributed::WATCH => Some(Heard::Watch),
-            chat::attributed::NOTICE => Some(Heard::Notice),
-            chat::attributed::REACTION => Some(Heard::Reaction),
+            conversations::attributed::DIRECT => Some(Heard::Direct),
+            conversations::attributed::THREAD => Some(Heard::Thread),
+            conversations::attributed::LISTEN => Some(Heard::Listen),
+            conversations::attributed::AGENTS => Some(Heard::Agents),
+            conversations::attributed::WATCH => Some(Heard::Watch),
+            conversations::attributed::NOTICE => Some(Heard::Notice),
+            conversations::attributed::REACTION => Some(Heard::Reaction),
             _ => None,
         },
         Reason::Authorship
@@ -561,18 +586,12 @@ pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
     }
 }
 
-pub(crate) fn chat_places(channel: &str, thread: Option<u64>) -> Vec<String> {
-    let whole = Place::Channel {
-        channel: channel.to_owned(),
-    };
+pub(crate) fn places_of(room: &str, thread: Option<u64>) -> Vec<String> {
+    let whole = Place::at(room, None);
     let Some(root) = thread else {
         return vec![whole.key()];
     };
-    let within = Place::Thread {
-        channel: channel.to_owned(),
-        root,
-    };
-    vec![within.key(), whole.key()]
+    vec![Place::at(room, Some(root)).key(), whole.key()]
 }
 
 fn designation(
@@ -584,16 +603,22 @@ fn designation(
     if let Some((row, emoji)) = reacted_on(ctx, change)? {
         return Ok(reacted(ctx, row, actor, &emoji));
     }
-    let from_chat = change.source.program == chat::PROGRAM
-        && change.source.object.kind == chat::attributed::MESSAGE;
+    let from_chat = change.source.program == conversations::PROGRAM
+        && change.source.object.kind == conversations::attributed::MESSAGE;
     let message = match from_chat {
         true => {
-            let asked = chat::Query::MessageById {
+            let asked = conversations::Query::MessageById {
                 message_id: change.source.object.id.clone(),
             };
-            match crate::reading::chat_for(ctx, change.recipient, &asked)? {
-                chat::Reply::Message(row) => row,
-                other => return Err(unexpected_reply(chat::PROGRAM, "MessageById", &other)),
+            match crate::reading::said_for(ctx, change.recipient, &asked)? {
+                conversations::Reply::Message(row) => row,
+                other => {
+                    return Err(unexpected_reply(
+                        conversations::PROGRAM,
+                        "MessageById",
+                        &other,
+                    ));
+                }
             }
         }
         false => None,
@@ -632,16 +657,16 @@ fn designation(
 fn tagged_agent_is_told(
     ctx: &QueryCtx,
     account: AccountNumber,
-    row: &chat::MsgRow,
+    row: &conversations::MsgRow,
     actor: &Principal,
 ) -> Result<bool, Error> {
     let Some(agent) = running(ctx, account)? else {
         return Ok(false);
     };
-    let direct = chat::is_direct(&row.channel_id);
+    let direct = chat::is_direct(&crate::rooms::room(&row));
     let turned_off = matches!(
-        chosen(ctx, account, &row.channel_id)?,
-        (false, Some(chat::Notices::Off))
+        chosen(ctx, account, &crate::rooms::room(&row))?,
+        (false, Some(conversations::Notices::Off))
     );
     let silenced = turned_off && !direct;
     if silenced {
@@ -677,23 +702,36 @@ pub(crate) fn also_tagged_note(names: &[String], held_for_them: bool) -> String 
     )
 }
 
-fn reacted_on(ctx: &QueryCtx, change: &Change) -> Result<Option<(chat::MsgRow, String)>, Error> {
-    let reaction = change.source.program == chat::PROGRAM
-        && change.source.object.kind == chat::attributed::REACTION;
+fn reacted_on(
+    ctx: &QueryCtx,
+    change: &Change,
+) -> Result<Option<(conversations::MsgRow, String)>, Error> {
+    let reaction = change.source.program == conversations::PROGRAM
+        && change.source.object.kind == conversations::attributed::REACTION;
     if !reaction {
         return Ok(None);
     }
-    let Ok(chat::attributed::Reacted { message_id, emoji }) = abi::decode(&change.detail) else {
+    let Ok(conversations::attributed::Reacted { message_id, emoji }) = abi::decode(&change.detail)
+    else {
         return Ok(None);
     };
-    let asked = chat::Query::MessageById { message_id };
-    match crate::reading::chat_for(ctx, change.recipient, &asked)? {
-        chat::Reply::Message(row) => Ok(row.map(|row| (row, emoji))),
-        other => Err(unexpected_reply(chat::PROGRAM, "MessageById", &other)),
+    let asked = conversations::Query::MessageById { message_id };
+    match crate::reading::said_for(ctx, change.recipient, &asked)? {
+        conversations::Reply::Message(row) => Ok(row.map(|row| (row, emoji))),
+        other => Err(unexpected_reply(
+            conversations::PROGRAM,
+            "MessageById",
+            &other,
+        )),
     }
 }
 
-fn reacted(ctx: &QueryCtx, row: chat::MsgRow, actor: &Principal, emoji: &str) -> Designation {
+fn reacted(
+    ctx: &QueryCtx,
+    row: conversations::MsgRow,
+    actor: &Principal,
+    emoji: &str,
+) -> Designation {
     let who = name_of(ctx, actor);
     let in_thread = match row.thread {
         Some(root) => format!(", in the thread of message {root} (reply_to {root})"),
@@ -701,35 +739,60 @@ fn reacted(ctx: &QueryCtx, row: chat::MsgRow, actor: &Principal, emoji: &str) ->
     };
     let quoted = row.text.lines().next().unwrap_or_default();
     let text = format!(
-        "{who} reacted {emoji} to your message {seq} in chat channel {channel}{in_thread}:\n{quoted}",
+        "{who} reacted {emoji} to your message {seq} in {place}{in_thread}:\n{quoted}",
         seq = row.seq,
-        channel = row.channel_id,
+        place = said_where(ctx, &row),
     );
-    let places = chat_places(&row.channel_id, row.thread);
+    let places = places_of(&crate::rooms::room(&row), row.thread);
     Designation {
-        place: format!("{}/{}", chat::PROGRAM, row.channel_id),
+        place: Place::at(&crate::rooms::room(&row), None).key(),
         places,
         text,
         pictures: Vec::new(),
-        room: Some(row.channel_id),
+        room: Some(crate::rooms::room(&row)),
+    }
+}
+
+fn said_where(ctx: &QueryCtx, row: &conversations::MsgRow) -> String {
+    let resource = crate::rooms::resource(row);
+    if let Some(channel) = chat::room_of(&resource.key()) {
+        return format!("chat channel {channel}");
+    }
+    let named = format!("{}'s {} {}", resource.program, resource.kind, resource.id);
+    let asked = conversations::Query::Label {
+        resource: resource.clone(),
+    };
+    let label = match ctx.query(conversations::PROGRAM, &asked) {
+        Ok(conversations::Reply::Label(label)) => label,
+        _ => None,
+    };
+    let Some(label) = label else {
+        return format!("the conversation of {named}");
+    };
+    let tail: Vec<&str> = label.path.iter().map(String::as_str).collect();
+    match ducklink::path(&resource.program, &tail) {
+        Some(link) => format!("the conversation of {} ({named}, link {link})", label.title),
+        None => format!("the conversation of {} ({named})", label.title),
     }
 }
 
 fn said_in(
     ctx: &QueryCtx,
-    row: chat::MsgRow,
+    row: conversations::MsgRow,
     reader: AccountNumber,
     actor: &Principal,
     heard: Heard,
 ) -> Result<Designation, Error> {
     let who = name_of(ctx, actor);
-    let asked = chat::Query::Clients {
-        channel_id: row.channel_id.clone(),
+    let asked = conversations::Query::Clients {
+        resource: crate::rooms::resource(&row),
         seqs: vec![row.seq],
     };
-    let client = match crate::reading::chat_for(ctx, reader, &asked) {
-        Ok(chat::Reply::Clients(clients)) => clients.into_iter().find_map(|(_, client)| client),
-        Ok(other) => return Err(unexpected_reply(chat::PROGRAM, "Clients", &other)),
+    let client = match crate::reading::said_for(ctx, reader, &asked) {
+        Ok(conversations::Reply::Clients(clients)) => {
+            clients.into_iter().find_map(|(_, client)| client)
+        }
+        Ok(other) => return Err(unexpected_reply(conversations::PROGRAM, "Clients", &other)),
         Err(_) => None,
     };
     let from = client
@@ -760,18 +823,18 @@ fn said_in(
         None => format!(" (reply_to {} to answer in its thread)", row.seq),
     };
     let text = format!(
-        "{who}{from} {verb} in chat channel {channel}{listened}, message {seq}{in_thread}:\n{body}",
-        channel = row.channel_id,
+        "{who}{from} {verb} in {place}{listened}, message {seq}{in_thread}:\n{body}",
+        place = said_where(ctx, &row),
         seq = row.seq,
         body = row.text,
     );
-    let places = chat_places(&row.channel_id, row.thread);
+    let places = places_of(&crate::rooms::room(&row), row.thread);
     Ok(Designation {
-        place: format!("{}/{}", chat::PROGRAM, row.channel_id),
+        place: Place::at(&crate::rooms::room(&row), None).key(),
         places,
         text,
         pictures: pictures::of_message(&row.blocks),
-        room: Some(row.channel_id),
+        room: Some(crate::rooms::room(&row)),
     })
 }
 
@@ -807,17 +870,19 @@ pub(crate) fn hear_again(ctx: &ExecCtx, changes: Vec<Change>) {
 }
 
 pub(crate) fn posts_in(writes: &[crate::tools::Write]) -> Vec<String> {
-    let to_chat = writes.iter().filter(|write| write.target == chat::PROGRAM);
-    to_chat
-        .filter_map(|write| match abi::decode::<chat::Op>(&write.payload) {
+    let said = writes
+        .iter()
+        .filter(|write| write.target == conversations::PROGRAM);
+    said.filter_map(
+        |write| match abi::decode::<conversations::Op>(&write.payload) {
             Ok(
-                chat::Op::PostMessage { message_id, .. }
-                | chat::Op::Post { message_id, .. }
-                | chat::Op::PostAlsoInChannel { message_id, .. },
+                conversations::Op::Post { message_id, .. }
+                | conversations::Op::PostText { message_id, .. },
             ) => Some(message_id),
             _ => None,
-        })
-        .collect()
+        },
+    )
+    .collect()
 }
 
 pub(crate) fn own_posts(
@@ -828,17 +893,18 @@ pub(crate) fn own_posts(
     posts: &[String],
 ) {
     for message_id in posts {
-        let asked = chat::Query::MessageById {
+        let asked = conversations::Query::MessageById {
             message_id: message_id.clone(),
         };
-        let Ok(chat::Reply::Message(Some(row))) = crate::reading::chat_for(ctx, agent, &asked)
+        let Ok(conversations::Reply::Message(Some(row))) =
+            crate::reading::said_for(ctx, agent, &asked)
         else {
             continue;
         };
         crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
         crate::public_activity::posted(ctx, writer, &row);
         let _ = crate::hearing::said_to_by(ctx, &row, Some(agent));
-        let _ = crate::unanswered::answered(ctx, agent, &row.channel_id, row.thread);
+        let _ = crate::unanswered::answered(ctx, agent, &crate::rooms::room(&row), row.thread);
     }
 }
 
@@ -1016,11 +1082,11 @@ struct Undelivered {
     agent: AccountNumber,
     conversation: u64,
     message_id: String,
-    notify: chat::Op,
+    notify: conversations::Op,
 }
 
 fn placed_of(change: &Change) -> Option<attribution::Placed> {
-    let from_chat = change.source.program == chat::PROGRAM;
+    let from_chat = change.source.program == conversations::PROGRAM;
     if from_chat {
         return None;
     }
@@ -1038,26 +1104,30 @@ fn placed_agent_is_told(
     answers(ctx, &agent, actor)
 }
 
-fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<chat::MsgRow>, Error> {
+fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<conversations::MsgRow>, Error> {
     if let Some((row, _)) = reacted_on(ctx, change)? {
         return Ok(Some(row));
     }
-    let from_chat = change.source.program == chat::PROGRAM
-        && change.source.object.kind == chat::attributed::MESSAGE;
+    let from_chat = change.source.program == conversations::PROGRAM
+        && change.source.object.kind == conversations::attributed::MESSAGE;
     if !from_chat {
         return Ok(None);
     }
-    let asked = chat::Query::MessageById {
+    let asked = conversations::Query::MessageById {
         message_id: change.source.object.id.clone(),
     };
-    match crate::reading::chat_for(ctx, change.recipient, &asked)? {
-        chat::Reply::Message(row) => Ok(row),
-        other => Err(unexpected_reply(chat::PROGRAM, "MessageById", &other)),
+    match crate::reading::said_for(ctx, change.recipient, &asked)? {
+        conversations::Reply::Message(row) => Ok(row),
+        other => Err(unexpected_reply(
+            conversations::PROGRAM,
+            "MessageById",
+            &other,
+        )),
     }
 }
 
 fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Error> {
-    Ok(posted(ctx, change)?.map(|row| row.channel_id))
+    Ok(posted(ctx, change)?.map(|row| crate::rooms::room(&row)))
 }
 
 // whether a chat message reaches the agent, by what it chose for the message's room in chat:
@@ -1077,31 +1147,33 @@ fn chooses(
     let Some(row) = posted(ctx, change)? else {
         return Ok(Some(why));
     };
-    if chat::is_direct(&row.channel_id) {
+    if chat::is_direct(&crate::rooms::room(&row)) {
         return Ok(Some(why));
     }
-    Ok(match chosen(ctx, agent.number, &row.channel_id)? {
-        (true, _) => match why {
-            Heard::Listen if row.thread.is_some() => None,
-            other => Some(other),
+    Ok(
+        match chosen(ctx, agent.number, &crate::rooms::room(&row))? {
+            (true, _) => match why {
+                Heard::Listen if row.thread.is_some() => None,
+                other => Some(other),
+            },
+            (false, None) => matches!(
+                why,
+                Heard::Mention
+                    | Heard::Direct
+                    | Heard::Thread
+                    | Heard::Notice
+                    | Heard::Reaction
+                    | Heard::Agents
+            )
+            .then_some(why),
+            (false, Some(conversations::Notices::Mentions)) => matches!(
+                why,
+                Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction | Heard::Agents
+            )
+            .then_some(why),
+            (false, Some(conversations::Notices::Off)) => None,
         },
-        (false, None) => matches!(
-            why,
-            Heard::Mention
-                | Heard::Direct
-                | Heard::Thread
-                | Heard::Notice
-                | Heard::Reaction
-                | Heard::Agents
-        )
-        .then_some(why),
-        (false, Some(chat::Notices::Mentions)) => matches!(
-            why,
-            Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction | Heard::Agents
-        )
-        .then_some(why),
-        (false, Some(chat::Notices::Off)) => None,
-    })
+    )
 }
 
 // the first of the agent's message waits a chat message matches (its channel, its author if the
@@ -1205,7 +1277,11 @@ fn dropped(
     if let Some(row) = direct {
         let line = format!(
             "agent {} (account {}) dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Answers):\n{}",
-            agent.name, agent.number, row.channel_id, row.seq, row.text
+            agent.name,
+            agent.number,
+            crate::rooms::room(&row),
+            row.seq,
+            row.text
         );
         resume::dropped(ctx, agent.manager, agent.number, change.seq, line);
         let manager = agent.manager;
@@ -1234,7 +1310,7 @@ async fn tell_author(ctx: &Ctx, undelivered: Undelivered) -> Result<(), Error> {
         message_id,
         notify,
     } = undelivered;
-    let carried = ctx.carry_raw_as(agent, chat::PROGRAM, abi::encode(&notify));
+    let carried = ctx.carry_raw_as(agent, conversations::PROGRAM, abi::encode(&notify));
     let refusal = match carried.await {
         Ok(_) => return Ok(()),
         Err(refusal) => refusal,
@@ -1254,25 +1330,29 @@ async fn tell_author(ctx: &Ctx, undelivered: Undelivered) -> Result<(), Error> {
 fn not_delivered(
     agent: &Agent,
     author: AccountNumber,
-    row: &chat::MsgRow,
+    row: &conversations::MsgRow,
     message_id: &str,
-) -> chat::Op {
-    let notice = chat::Notice {
+) -> conversations::Op {
+    let notice = conversations::Notice {
         kind: "delivery".into(),
         group: format!("undelivered {} {message_id}", agent.number),
         subject: format!("message {} to {}", row.seq, agent.name),
-        link: Some(format!("chat/{}/{}", row.channel_id, row.seq)),
-        status: chat::message::Status::Failed,
+        link: Some(format!("chat/{}/{}", crate::rooms::room(&row), row.seq)),
+        status: conversations::message::Status::Failed,
         detail: format!(
             "{} (account {}) doesn't take messages from you (identity: Answers), so it never read this one",
             agent.name, agent.number
         ),
         concerns: vec![author],
     };
-    chat::Op::Notify {
-        channel_id: row.channel_id.clone(),
+    conversations::Op::Notify {
+        at: ::conversations::Address::in_thread(
+            crate::rooms::resource(row),
+            Some(crate::hearing::root(row)),
+        ),
         message_id: format!("undelivered-{}-{message_id}", agent.number),
-        thread: Some(crate::hearing::root(row)),
         notice,
+        by: None,
+        text: None,
     }
 }

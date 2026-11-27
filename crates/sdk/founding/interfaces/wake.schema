@@ -915,7 +915,7 @@
           "fields": {
             "named_fields": [
               [
-                "channel_id",
+                "root_key",
                 "String"
               ],
               [

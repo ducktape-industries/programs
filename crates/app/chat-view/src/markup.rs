@@ -1,12 +1,13 @@
 //! What a message's blocks draw as: chat's own, a gallery, a page, or the table or heading
-//! `chat::document` reads out of the paragraphs that spell one (a mention in it pressing through
+//! `conversations::document` reads out of the paragraphs that spell one (a mention in it pressing through
 //! to its account).
 use std::rc::Rc;
 
-use chat::document::{self, Mentions};
-use chat::message::Attachment;
-use chat::view::Names;
-use chat::{Block, Mark, Principal};
+use chat::Principal;
+use conversations::document::{self, Mentions};
+use conversations::message::Attachment;
+use conversations::view::Names;
+use conversations::{Block, Mark};
 use markdown::OnLink;
 use view::prelude::*;
 
@@ -211,7 +212,7 @@ pub(crate) fn canvas_path(url: &str) -> Option<String> {
     Some(format!("/{}", link.tail.join("/")))
 }
 
-fn lone_link(spans: &[chat::Span]) -> Option<&String> {
+fn lone_link(spans: &[conversations::Span]) -> Option<&String> {
     let mut url = None;
     for span in spans {
         let link = span.marks.iter().find_map(|mark| match mark {
@@ -324,7 +325,7 @@ fn names_a_page(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chat::Span;
+    use conversations::Span;
     use markdown::{Marks, Text};
 
     fn plain(text: &str) -> Block {

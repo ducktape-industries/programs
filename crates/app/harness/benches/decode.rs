@@ -46,17 +46,17 @@ fn decode(c: &mut Criterion) {
                 } else {
                     format!("Message {seq}: the latest changes look good.")
                 };
-                chat::MsgRow {
-                    channel_id: "general".into(),
+                conversations::MsgRow {
+                    root_key: chat::room("general").key(),
                     seq,
                     message_id: format!("m{seq}"),
                     height: seq,
                     time: 1_700_000_000_000 + seq * 60_000,
-                    blocks: vec![chat::Block::paragraph(&text)],
+                    blocks: vec![conversations::Block::paragraph(&text)],
                     text,
                     reply_count: if seq % 11 == 0 { 2 } else { 0 },
                     reactions: if seq % 7 == 0 {
-                        vec![chat::Reaction {
+                        vec![conversations::Reaction {
                             emoji: "👍".into(),
                             count: 3,
                             reacted_by_me: false,
@@ -64,7 +64,7 @@ fn decode(c: &mut Criterion) {
                     } else {
                         Vec::new()
                     },
-                    ..chat::MsgRow::by(chat::Principal::Account(7 + seq % 8))
+                    ..conversations::MsgRow::by(chat::Principal::Account(7 + seq % 8))
                 }
             })
             .collect(),

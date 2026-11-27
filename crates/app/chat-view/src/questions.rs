@@ -5,8 +5,9 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use chat::view::Written;
-use chat::{MsgRow, PageRequest, PageResponse, ask};
+use chat::{PageRequest, PageResponse, ask};
+use conversations::MsgRow;
+use conversations::view::Written;
 use view::prelude::*;
 
 use crate::room::{marked, room_of};
@@ -74,7 +75,6 @@ impl Chat {
         self.stand_rows(cx);
         self.stand_thread(cx);
         self.stand_reactors(cx);
-        self.stand_answers(cx);
         self.stand_lists(cx);
     }
 
@@ -140,8 +140,8 @@ impl Chat {
         let landing = id.clone();
         let question = match asked {
             RowsAsked::Tail { limit, .. } => {
-                let roots = || ask::Roots {
-                    channel_id: id.clone(),
+                let roots = || conversations::ask::Roots {
+                    at: conversations::Address::of(chat::room(&id)),
                     viewer: viewer.clone(),
                     page: PageRequest {
                         after: None,
@@ -162,8 +162,8 @@ impl Chat {
                 )
             }
             RowsAsked::Span(first, last) => {
-                let around = || ask::MessagesAround {
-                    channel_id: id.clone(),
+                let around = || conversations::ask::MessagesAround {
+                    resource: chat::room(&id),
                     seq: first.midpoint(last),
                     viewer: viewer.clone(),
                     page: PageRequest {
@@ -249,8 +249,8 @@ impl Chat {
             return;
         }
         let (id, root) = (room.id.clone(), thread.root);
-        let replies_of = || ask::Thread {
-            channel_id: id.clone(),
+        let replies_of = || conversations::ask::Thread {
+            resource: chat::room(&id),
             root_seq: root,
             viewer: viewer.clone(),
             page: every(),
@@ -312,8 +312,8 @@ impl Chat {
             return;
         }
         let id = room.id.clone();
-        let chosen = || ask::Reactors {
-            channel_id: id.clone(),
+        let chosen = || conversations::ask::Reactors {
+            resource: chat::room(&id),
             seqs: seqs.clone(),
         };
         let held = room.reactors_question.as_ref();
@@ -336,7 +336,7 @@ impl Chat {
     fn reactors_answered(
         &mut self,
         id: &str,
-        chosen: Vec<chat::ReactedBy>,
+        chosen: Vec<conversations::ReactedBy>,
         cx: &mut Context<Self>,
     ) {
         let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
@@ -350,61 +350,13 @@ impl Chat {
         }
     }
 
-    fn stand_answers(&mut self, cx: &mut Context<Self>) {
-        let relied = self.questions_answered;
-        let Some(room) = &mut self.room else { return };
-        let asked = crate::asks::asked(room.messages.ready().into_iter().flatten());
-        let roots = crate::asks::put_to(asked, room.reader);
-        if roots.is_empty() {
-            room.answers_question = None;
-            return;
-        }
-        let id = room.id.clone();
-        let repliers = || ask::Repliers {
-            channel_id: id.clone(),
-            roots: roots.clone(),
-        };
-        let held = room.answers_question.as_ref();
-        let standing = held.is_some_and(|held| held.asks(repliers()));
-        if standing {
-            return;
-        }
-        let landing = id.clone();
-        let question = stand(
-            cx,
-            repliers(),
-            relied,
-            "who answered",
-            move |chat, threads, cx| chat.answers_answered(&landing, threads, cx),
-            |chat, cx| room_of(chat).read_answers(cx),
-        );
-        room_of(self).answers_question = Some(question);
-    }
-
-    fn answers_answered(
-        &mut self,
-        id: &str,
-        threads: Vec<(u64, Vec<MsgRow>)>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
-            return;
-        };
-        let mut answers = room.answers.clone();
-        answers.extend(threads);
-        if answers != room.answers {
-            room.answers = answers;
-            cx.notify();
-        }
-    }
-
     fn stand_lists(&mut self, cx: &mut Context<Self>) {
         let Some(me) = self.my_account() else { return };
         if !self.listening_asked {
             return;
         }
         let relied = self.questions_answered;
-        let listening = || ask::Listening {
+        let listening = || conversations::ask::Listening {
             account: me,
             page: every(),
         };
@@ -420,7 +372,7 @@ impl Chat {
             );
             self.listening_question = Some(question);
         }
-        let posted = || ask::PostedIn {
+        let posted = || conversations::ask::PostedIn {
             account: me,
             page: every(),
         };
@@ -438,7 +390,12 @@ impl Chat {
         }
     }
 
-    fn listening_answered(&mut self, me: u64, rooms: PageResponse<String>, cx: &mut Context<Self>) {
+    fn listening_answered(
+        &mut self,
+        me: u64,
+        rooms: PageResponse<conversations::Resource>,
+        cx: &mut Context<Self>,
+    ) {
         let theirs = self.my_account() == Some(me);
         if !theirs {
             return;
@@ -446,14 +403,21 @@ impl Chat {
         if rooms.next.is_some() {
             return self.read_listening(cx);
         }
-        let rooms: BTreeSet<String> = rooms.items.into_iter().collect();
+        let rooms: BTreeSet<String> = (rooms.items.iter())
+            .filter_map(|room| chat::room_of(&room.key()))
+            .collect();
         if rooms != self.listening {
             self.listening = rooms;
             cx.notify();
         }
     }
 
-    fn posted_answered(&mut self, me: u64, rooms: PageResponse<String>, cx: &mut Context<Self>) {
+    fn posted_answered(
+        &mut self,
+        me: u64,
+        rooms: PageResponse<conversations::Resource>,
+        cx: &mut Context<Self>,
+    ) {
         let theirs = self.my_account() == Some(me);
         if !theirs {
             return;
@@ -461,7 +425,9 @@ impl Chat {
         if rooms.next.is_some() {
             return self.read_posted(cx);
         }
-        let rooms: BTreeSet<String> = rooms.items.into_iter().collect();
+        let rooms: BTreeSet<String> = (rooms.items.iter())
+            .filter_map(|room| chat::room_of(&room.key()))
+            .collect();
         if rooms != self.posted {
             self.posted = rooms;
             cx.notify();

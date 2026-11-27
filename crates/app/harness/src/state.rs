@@ -48,6 +48,8 @@ pub const PLACES: Map<(AccountNumber, String), u64> = Map::new("place/");
 pub const BOUND: Map<(AccountNumber, String), Binding> = Map::new("bound/");
 pub const CURRENT: Map<AccountNumber, u64> = Map::new("current/");
 pub const HEIRS: Map<u64, u64> = Map::new("heir/");
+// each work conversation (`OpenWork`) and the conversation it tells when it closes
+pub const WORK: Map<u64, u64> = Map::new("work/");
 pub const VACATED: Map<(AccountNumber, String), u64> = Map::new("vacated/");
 pub const ALSO: Map<(u64, String), Place> = Map::new("also/");
 pub const FRAMES: crate::payloads::Payloads<Frame> =
@@ -531,6 +533,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     BOUND.table(),
     CURRENT.table(),
     HEIRS.table(),
+    WORK.table(),
     VACATED.table(),
     ALSO.table(),
     FRAMES.blob_ids_table(),

@@ -82,13 +82,16 @@ fn say_in(world: &World, channel: &str, id: &str, text: &str) {
 }
 
 fn reply_in(world: &World, channel: &str, id: &str, root: u64, text: &str) {
-    let op = chat::Op::PostMessage {
-        channel_id: channel.into(),
+    let op = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&channel), Some(root)),
         message_id: id.into(),
-        blocks: chat::parse_message(&format!("<@{}> {text}", world.agent)),
-        thread: Some(root),
+        blocks: ::conversations::parse_message(&format!("<@{}> {text}", world.agent)),
+        in_timeline: false,
     };
-    world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+    world
+        .chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &op)
+        .unwrap();
 }
 
 fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
@@ -1390,4 +1393,133 @@ fn a_branch_counts_only_what_it_spent_and_the_index_splits_one_made_before() {
     assert!(blocks > 1, "one frame a block");
     assert_eq!(inherited(), Some(copied));
     assert_eq!(spent(), Some(crate::Tally::default()));
+}
+
+#[test]
+fn a_place_is_a_chat_room_or_a_resource_and_reads_back_from_its_key() {
+    let pages = ::conversations::Resource::new("ducktape-industries/pages", "page", "17");
+    let places = [
+        Place::of(chat::room("j-a"), None),
+        Place::of(chat::room("j-a"), Some(4)),
+        Place::of(pages.clone(), None),
+        Place::of(pages.clone(), Some(4)),
+        Place::of(chat::room("a b c"), None),
+    ];
+    assert_eq!(places[0], in_room("j-a"));
+    assert_eq!(
+        places[1],
+        Place::Thread {
+            channel: "j-a".into(),
+            root: 4
+        }
+    );
+    for place in &places {
+        assert_eq!(Place::of_key(&place.key()).as_ref(), Some(place));
+        assert_eq!(&Place::at(&place.room(), place.root()), place);
+    }
+    assert_eq!(places[3].resource(), pages);
+    assert_eq!(
+        places[3].words(),
+        "the thread of message 4 in the conversation of ducktape-industries/pages's page 17"
+    );
+    assert_eq!(places[4].resource(), chat::room("a b c"));
+}
+
+#[test]
+fn an_agent_opens_its_own_work_from_a_handoff_and_hears_when_it_closes() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "take j-w on", Some(WINDOW));
+    room(&world, "j-w");
+    chain.at(3, 0);
+    let handoff = "Build what j-w asks; its brief is at /shared/jobs/J-1/brief.md.";
+    let unheard = json!({ "program": "elsewhere", "kind": "room", "id": "j-w" });
+    let uses = json!([
+        tool_use(
+            "toolu_w",
+            "open_work",
+            json!({ "channel": "j-w", "handoff": handoff })
+        ),
+        tool_use(
+            "toolu_again",
+            "open_work",
+            json!({ "resource": { "program": chat::PROGRAM, "kind": "room", "id": "j-w" }, "handoff": handoff })
+        ),
+        tool_use(
+            "toolu_unheard",
+            "open_work",
+            json!({ "resource": unheard, "handoff": handoff })
+        ),
+        tool_use("toolu_nowhere", "open_work", json!({ "handoff": handoff })),
+        tool_use(
+            "toolu_blank",
+            "open_work",
+            json!({ "channel": "j-w", "handoff": "  " })
+        ),
+    ]);
+    model_says(chain, uses, "tool_use");
+    chain.at(4, 0);
+    for call in [
+        "toolu_w",
+        "toolu_again",
+        "toolu_unheard",
+        "toolu_nowhere",
+        "toolu_blank",
+    ] {
+        let_call_run(chain, call);
+    }
+    let result_of = |chain: &MockChain, thread: u64, call: &str| {
+        let found = frames(chain, thread)
+            .into_iter()
+            .chain(held(chain, thread))
+            .any(|body| matches!(&body, Body::Result { call: done, .. } | Body::Arrived { call: done, .. } if done == call));
+        assert!(
+            found,
+            "{call} has no result; calls {:?}",
+            calls(chain, thread)
+        );
+        result_of(chain, thread, call)
+    };
+    let (opened, failed) = result_of(chain, thread, "toolu_w");
+    assert!(!failed, "{opened}");
+    let work = thread_at(chain, world.agent, &in_room("j-w").key()).expect("bound to j-w");
+    assert!(opened.contains(&work.to_string()), "{opened}");
+    assert_eq!(
+        thread_row(chain, work).title,
+        format!("conversation {work}, bound to chat channel j-w")
+    );
+    assert_eq!(posts(chain, work), [handoff]);
+    let (again, failed) = result_of(chain, thread, "toolu_again");
+    assert!(
+        failed && again.contains(&format!("conversation {work}")),
+        "a chat room named as a resource is the same place: {again}"
+    );
+    let (unheard, failed) = result_of(chain, thread, "toolu_unheard");
+    assert!(
+        failed && unheard.contains("has no conversation"),
+        "{unheard}"
+    );
+    let (nowhere, failed) = result_of(chain, thread, "toolu_nowhere");
+    assert!(
+        failed && nowhere.contains("a channel or a resource"),
+        "{nowhere}"
+    );
+    let (blank, failed) = result_of(chain, thread, "toolu_blank");
+    assert!(failed && blank.contains("handoff"), "{blank}");
+
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    crate::state::TOPICS.put(&ctx, &work, &"Building j-w".to_owned());
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: work })
+        .unwrap();
+    let told = posts(chain, thread);
+    let closed = format!("Work conversation {work}, bound to chat channel j-w, closed at block");
+    assert!(
+        told.iter()
+            .any(|text| text.starts_with(&closed) && text.ends_with("Its topic: Building j-w")),
+        "{told:?}"
+    );
+    let ctx = host.exec(chain.env(PROGRAM));
+    assert!(crate::state::WORK.get(&ctx, &work).unwrap().is_none());
 }

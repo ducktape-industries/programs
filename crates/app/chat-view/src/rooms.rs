@@ -5,11 +5,12 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use chat::view::Names;
-use chat::{ChannelInfo, PageRequest, Principal, ask};
+use chat::{PageRequest, Principal};
+use conversations::view::Names;
 use view::Task;
 use view::prelude::{Error, Host};
 
+use crate::ChannelInfo;
 use crate::names::{direct_of_mine, direct_peer_of};
 
 #[derive(BorshSerialize, BorshDeserialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -267,8 +268,8 @@ pub(crate) async fn newest(
     viewer: Vec<Principal>,
 ) -> Result<Option<u64>, Error> {
     let rows = host
-        .query(ask::MessagesAround {
-            channel_id,
+        .query(conversations::ask::MessagesAround {
+            resource: chat::room(&channel_id),
             seq,
             viewer,
             page: PageRequest {

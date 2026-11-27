@@ -64,9 +64,9 @@ fn waiting_resets_presence_and_prepares_only_the_open_rooms_permissions() {
     view.read(|chat| assert!(chat.typists().is_empty()));
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
-            .contains(&Op::PrepareLive {
-                channel_id: "general".into(),
+            .requests::<Submit<::conversations::Conversations>>()
+            .contains(&conversations::Op::PrepareLive {
+                resource: ::chat::room("general")
             })
     );
     announce(&cx, 8, "desk", None, true);
@@ -91,31 +91,4 @@ fn an_announcement_cannot_claim_another_accounts_typing() {
         }));
     cx.run_until_parked();
     view.read(|chat| assert!(chat.typists().is_empty()));
-}
-
-#[test]
-fn an_answer_picked_on_the_asks_notice_posts_in_its_thread() {
-    let (mut cx, _view) = opened();
-    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
-    cx.host()
-        .stream::<view::methods::NotifyAnswered>()
-        .send(view::methods::Answered {
-            tag: "ask/general/3".into(),
-            key: "pick/3/128 MB".into(),
-            text: String::new(),
-        });
-    cx.run_until_parked();
-    let posted = cx.host().requests::<Submit<::chat::Chat>>();
-    let answers: Vec<String> = (posted.iter())
-        .filter_map(|op| match op {
-            Op::PostMessage {
-                channel_id,
-                thread: Some(3),
-                blocks,
-                ..
-            } if channel_id == "general" => Some(chat::plain_text(blocks)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(answers, ["128 MB"]);
 }

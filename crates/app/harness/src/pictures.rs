@@ -191,24 +191,24 @@ fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-pub(crate) fn of_message(blocks: &[chat::Block]) -> Vec<Picture> {
-    chat::every_block(blocks)
+pub(crate) fn of_message(blocks: &[conversations::Block]) -> Vec<Picture> {
+    conversations::every_block(blocks)
         .filter_map(|block| match block {
-            chat::Block::Attachment(file) if file.content_type.starts_with("image/") => {
+            conversations::Block::Attachment(file) if file.content_type.starts_with("image/") => {
                 Some(Picture {
                     name: file.name.clone(),
                     path: file.path.clone(),
                     snapshot: BlobId::Sha256(file.snapshot),
                 })
             }
-            chat::Block::Attachment(_)
-            | chat::Block::Paragraph(_)
-            | chat::Block::Code { .. }
-            | chat::Block::Quote(_)
-            | chat::Block::Divider
-            | chat::Block::Notice(_)
-            | chat::Block::Citations(_)
-            | chat::Block::Details { .. } => None,
+            conversations::Block::Attachment(_)
+            | conversations::Block::Paragraph(_)
+            | conversations::Block::Code { .. }
+            | conversations::Block::Quote(_)
+            | conversations::Block::Divider
+            | conversations::Block::Notice(_)
+            | conversations::Block::Citations(_)
+            | conversations::Block::Details { .. } => None,
         })
         .collect()
 }

@@ -28,14 +28,6 @@ fn blob(byte: u8) -> BlobId {
 #[test]
 fn chat_round_trips() {
     let chat = roots(interface::<chat::Chat>());
-    let posted = chat.op(&chat::Op::PostMessage {
-        channel_id: "general".into(),
-        message_id: "m1".into(),
-        blocks: chat::parse_message("hi **all** <@3>\n\n- one\n- two"),
-        thread: Some(4),
-    });
-    assert_eq!(posted["post_message"]["channel_id"], "general");
-    assert_eq!(posted["post_message"]["thread"], 4);
     chat.op(&chat::Op::CreateChannel {
         channel_id: "c".into(),
         name: "c".into(),
@@ -46,21 +38,6 @@ fn chat_round_trips() {
         principal: Principal::Account(3),
         member: true,
     });
-    let asked = chat.query(&chat::Query::TextSearch {
-        text: "hi".into(),
-        viewer: vec![Principal::Account(3), Principal::Root],
-        channel_id: None,
-        page: first(),
-    });
-    assert_eq!(
-        asked,
-        json!({ "text_search": {
-            "text": "hi",
-            "viewer": [{ "account": 3 }, "root"],
-            "channel_id": null,
-            "page": { "after": null, "limit": 20 },
-        } })
-    );
     chat.query(&chat::Query::Channels { page: first() });
     chat.reply(&chat::Reply::Channel(None));
     chat.reply(&chat::Reply::Accounts(page(vec![Profile {
@@ -77,6 +54,35 @@ fn chat_round_trips() {
         },
     }])));
     chat.shapes();
+}
+
+#[test]
+fn conversations_round_trips() {
+    let conversations = roots(interface::<::conversations::Conversations>());
+    let posted = conversations.op(&::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(4)),
+        message_id: "m1".into(),
+        blocks: ::conversations::parse_message("hi **all** <@3>\n\n- one\n- two"),
+        in_timeline: false,
+    });
+    assert_eq!(posted["post"]["at"]["resource"]["id"], "general");
+    assert_eq!(posted["post"]["at"]["anchor"][0]["id"], "4");
+    let asked = conversations.query(&::conversations::Query::TextSearch {
+        text: "hi".into(),
+        viewer: vec![Principal::Account(3), Principal::Root],
+        resource: None,
+        page: first(),
+    });
+    assert_eq!(
+        asked,
+        json!({ "text_search": {
+            "text": "hi",
+            "viewer": [{ "account": 3 }, "root"],
+            "resource": null,
+            "page": { "after": null, "limit": 20 },
+        } })
+    );
+    conversations.shapes();
 }
 
 #[test]

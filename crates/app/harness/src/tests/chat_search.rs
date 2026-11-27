@@ -72,16 +72,18 @@ fn a_chat_search_asks_chat_one_text_search_whatever_its_limit() {
         world.post(BO, "general", &format!("other{n}"), "unrelated words");
     }
     let host = chain.host(PROGRAM);
-    let chat_id = ::program::ProgramId::from(chat::PROGRAM);
+    let chat_id = ::program::ProgramId::from(::conversations::PROGRAM);
     let current = host.borrow_mut().siblings.remove(&chat_id).unwrap();
     let searches = std::rc::Rc::new(std::cell::Cell::new(0));
     let counted = searches.clone();
     let counting: ::program::Sibling = Box::new(move |env, request| {
-        let inner = match abi::decode::<chat::Query>(request) {
-            Ok(chat::Query::As { query, .. }) => abi::decode::<chat::Query>(&query),
+        let inner = match abi::decode::<::conversations::Query>(request) {
+            Ok(::conversations::Query::As { query, .. }) => {
+                abi::decode::<::conversations::Query>(&query)
+            }
             asked => asked,
         };
-        if let Ok(chat::Query::TextSearch { .. }) = inner {
+        if let Ok(::conversations::Query::TextSearch { .. }) = inner {
             counted.set(counted.get() + 1);
         }
         current(env, request)

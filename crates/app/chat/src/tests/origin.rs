@@ -103,40 +103,23 @@ fn every_op() -> Vec<Op> {
             channel_id: general(),
             archived: true,
         },
-        Op::PostMessage {
+        Op::SetPostPolicy {
             channel_id: general(),
-            message_id: "m2".into(),
-            blocks: parse_message("hi"),
-            thread: None,
+            post_policy: PostPolicy::MembersOnly,
         },
-        Op::EditMessage {
+        Op::SetChannelMeta {
             channel_id: general(),
-            seq: 1,
-            blocks: parse_message("edited"),
-            base_rev: None,
+            key: "rules".into(),
+            value: "be brief".into(),
         },
-        Op::DeleteMessage {
+        Op::Join {
             channel_id: general(),
-            seq: 1,
-        },
-        Op::AddReaction {
-            channel_id: general(),
-            seq: 1,
-            emoji: "👍".into(),
-        },
-        Op::RemoveReaction {
-            channel_id: general(),
-            seq: 1,
-            emoji: "👍".into(),
+            joined: true,
         },
         Op::SetMembership {
             channel_id: general(),
             principal: Principal::Account(3),
             member: true,
-        },
-        Op::SetNotices {
-            channel_id: general(),
-            notices: Some(crate::Notices::Off),
         },
     ]
 }
@@ -145,7 +128,6 @@ fn every_op() -> Vec<Op> {
 fn a_key_writes_only_once_it_holds_an_account() {
     let store = store();
     crate::Chat::execute(&store.exec(ada()), create("general", PostPolicy::Open)).unwrap();
-    crate::Chat::execute(&store.exec(ada()), post("general", "m1", "hello", None)).unwrap();
     for op in every_op() {
         let why = format!("{op:?}");
         assert_eq!(
@@ -157,9 +139,13 @@ fn a_key_writes_only_once_it_holds_an_account() {
     let bo = || key(&LONE_KEY, Some(2));
     crate::Chat::execute(&store.exec(bo()), create("bo", PostPolicy::Open)).unwrap();
     assert_eq!(owner(&store, "bo"), Principal::Account(2));
-    crate::Chat::execute(&store.exec(bo()), post("general", "m2", "now I can", None)).unwrap();
-    let row = crate::state::message(&reads(&store), "general", 2).unwrap();
-    assert_eq!(row.author, Principal::Account(2));
+    let join = Op::Join {
+        channel_id: "general".into(),
+        joined: true,
+    };
+    crate::Chat::execute(&store.exec(bo()), join).unwrap();
+    let seat = ("general".to_owned(), Principal::Account(2));
+    assert!(crate::state::MEMBERS.has(&reads(&store), &seat));
 }
 
 #[test]

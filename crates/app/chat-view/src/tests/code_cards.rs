@@ -49,9 +49,9 @@ fn a_code_link_draws_its_lines_three_until_show_all() {
         let other = format!("duck://testnet-0a1b2c3d/forge/programs/blob/{COMMIT}/src/main.rs/L1");
         cx.update(&view, |chat, _, cx| {
             let mut message = row(1, 7, &link);
-            message.blocks = chat::parse_message(&link);
+            message.blocks = conversations::parse_message(&link);
             let mut second = row(2, 7, &other);
-            second.blocks = chat::parse_message(&other);
+            second.blocks = conversations::parse_message(&other);
             chat.room.as_mut().unwrap().messages = super::ready(vec![message, second]);
             cx.notify();
         });

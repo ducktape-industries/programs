@@ -173,11 +173,11 @@ fn refused_manager_delivery_is_rebooked_after_chat_recovers() {
     let chain = &world.chain;
     chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
     chain.at(80, 0);
-    let chat::Reply::Roots(page) = chain
+    let ::conversations::Reply::Roots(page) = chain
         .query(
-            chat::PROGRAM,
-            &chat::Query::Roots {
-                channel_id: harness_dm(&world),
+            ::conversations::PROGRAM,
+            &::conversations::Query::Roots {
+                at: ::conversations::Address::of(chat::room(&harness_dm(&world))),
                 viewer: vec![],
                 page: PageRequest::default(),
             },

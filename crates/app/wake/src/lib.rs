@@ -171,9 +171,9 @@ pub enum Op {
     )]
     Fan { firing: Firing },
     #[tool_op(
-        description = "From chat only: a hold or a draft ended in a place, for the wakes waiting for it to clear."
+        description = "From conversations only: a hold or a draft ended in a place, for the wakes waiting for a chat room's place to clear."
     )]
-    Placed(chat::PlaceEvent),
+    Placed(conversations::PlaceEvent),
 }
 
 #[derive(
@@ -285,8 +285,8 @@ fn the_tags_are_the_ops_own() {
         by: ::program::Principal::Root,
     };
     assert_eq!(abi::encode(&Op::Forged(closed))[..1], forged_as());
-    let cleared = chat::PlaceEvent::Cleared {
-        channel_id: "general".into(),
+    let cleared = conversations::PlaceEvent::Cleared {
+        root_key: chat::room("general").key(),
         thread: None,
     };
     assert_eq!(abi::encode(&Op::Placed(cleared))[..1], placed_as());

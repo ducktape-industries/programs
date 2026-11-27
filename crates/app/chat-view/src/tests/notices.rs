@@ -11,26 +11,42 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
         cx.host().requests::<HostShowing>().last().unwrap(),
         "general"
     );
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::ReadCounts { rooms, .. } => {
-                timeline_counts(rooms, |id| if id == "dm-7-8" { 2 } else { 3 })
-            }
-            Query::Roots { channel_id, .. } => Reply::Roots(page(
-                (1..=2)
-                    .map(|seq| MsgRow {
-                        channel_id: channel_id.clone(),
-                        ..row(seq, 8, "a message")
-                    })
-                    .collect(),
-            )),
-            Query::Members { .. } => Reply::Members(page(Vec::new())),
-            query @ Query::MessagesAround { .. } => chat_reply(query),
-            Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
-            Query::Peer { .. } => Reply::Peer(None),
-            query => panic!("unexpected chat query: {query:?}"),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
+                    timeline_counts(rooms, |id| if id == "dm-7-8" { 2 } else { 3 })
+                }
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
+                    ..
+                }) => Answer::Talk(conversations::Reply::Roots(page(
+                    (1..=2)
+                        .map(|seq| MsgRow {
+                            root_key: ::chat::room(&channel_id).key(),
+                            ..row(seq, 8, "a message")
+                        })
+                        .collect(),
+                ))),
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                query @ Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                    chat_reply(query)
+                }
+                Asked::Chat(Query::Seated { channel_ids, .. }) => {
+                    Answer::Chat(Reply::Seated(channel_ids))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                query => ambient(query),
+            })
+        }),
+    );
     cx.update(&view, |chat, _, cx| {
         cx.notify();
         chat.channels_landed(
@@ -71,25 +87,40 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
             ]))
         }))
     });
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(vec![
-                channel("general", "General", 3),
-                channel("dm-7-8", "dm", 1),
-            ])),
-            Query::ReadCounts { rooms, .. } => {
-                timeline_counts(rooms, |id| if id == "general" { 3 } else { 1 })
-            }
-            Query::Roots { .. } => Reply::Roots(page(vec![row(3, 8, "a message")])),
-            Query::Members { .. } => Reply::Members(page(Vec::new())),
-            query @ Query::MessagesAround { .. } => chat_reply(query),
-            Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
-            Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
-            Query::Listening { .. } => Reply::Listening(page(Vec::new())),
-            Query::Peer { .. } => Reply::Peer(None),
-            query => panic!("unexpected chat query: {query:?}"),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
+                    channel("general", "General", 3),
+                    channel("dm-7-8", "dm", 1),
+                ])),
+                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
+                    timeline_counts(rooms, |id| if id == "general" { 3 } else { 1 })
+                }
+                Asked::Talk(conversations::Query::Roots { .. }) => Answer::Talk(
+                    conversations::Reply::Roots(page(vec![row(3, 8, "a message")])),
+                ),
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                query @ Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                    chat_reply(query)
+                }
+                Asked::Chat(Query::Seated { channel_ids, .. }) => {
+                    Answer::Chat(Reply::Seated(channel_ids))
+                }
+                Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+                }
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                query => ambient(query),
+            })
+        }),
+    );
     cx.open::<Chat>();
     seat(&mut cx);
     assert!(cx.find("chat-sidebar-channel-general-unread").is_some());
@@ -103,7 +134,8 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
         .into_iter()
         .rfind(|(key, _)| key.as_str() == "read-places/0102")
         .expect("the read is kept");
-    let kept: BTreeMap<String, chat::ReadPosition> = methods::decode(&kept.unwrap()).unwrap();
+    let kept: BTreeMap<String, conversations::ReadPosition> =
+        methods::decode(&kept.unwrap()).unwrap();
     assert_eq!(kept["general"].since, 1);
     let kept: BTreeMap<_, _> = kept
         .into_iter()
@@ -128,7 +160,7 @@ fn saved_thread_positions_do_not_read_the_legacy_cursor_store() {
     use view::methods::{self, StoreGet};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    let mut position = chat::ReadPosition::at(1);
+    let mut position = conversations::ReadPosition::at(1);
     position.timeline = 3;
     position.threads.insert(1, 2);
     let saved = BTreeMap::from([("general".to_owned(), position.clone())]);
@@ -148,7 +180,7 @@ fn a_read_in_another_pane_joins_this_panes_positions_and_survives_its_save() {
     use view::methods::{self, StoreChanges, StoreGet, StoreSet};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    let mut here = chat::ReadPosition::at(1);
+    let mut here = conversations::ReadPosition::at(1);
     here.threads.insert(1, 2);
     let kept = BTreeMap::from([("general".to_owned(), here)]);
     let kept = Arc::new(Mutex::new(kept));
@@ -159,7 +191,7 @@ fn a_read_in_another_pane_joins_this_panes_positions_and_survives_its_save() {
     });
     let view = cx.open::<Chat>();
     seat(&mut cx);
-    let mut there = chat::ReadPosition::at(1);
+    let mut there = conversations::ReadPosition::at(1);
     there.timeline = 3;
     there.threads.insert(2, 4);
     kept.lock().unwrap().insert("general".to_owned(), there);
@@ -167,7 +199,7 @@ fn a_read_in_another_pane_joins_this_panes_positions_and_survives_its_save() {
         .stream::<StoreChanges>()
         .send("read-places/0102".into());
     cx.run_until_parked();
-    let mut joined = chat::ReadPosition::at(1);
+    let mut joined = conversations::ReadPosition::at(1);
     joined.timeline = 3;
     joined.threads.insert(1, 2);
     joined.threads.insert(2, 4);
@@ -175,7 +207,8 @@ fn a_read_in_another_pane_joins_this_panes_positions_and_survives_its_save() {
     let (_, saved) = (cx.host().requests::<StoreSet>().into_iter())
         .rfind(|(key, _)| key == "read-places/0102")
         .expect("the joined positions are kept");
-    let saved: BTreeMap<String, chat::ReadPosition> = methods::decode(&saved.unwrap()).unwrap();
+    let saved: BTreeMap<String, conversations::ReadPosition> =
+        methods::decode(&saved.unwrap()).unwrap();
     assert_eq!(saved["general"], joined);
 }
 
@@ -189,18 +222,33 @@ fn a_refused_store_read_does_not_overwrite_kept_positions() {
         "reads/0102" => Err(malformed("the store is unavailable".into())),
         _ => Ok(None),
     });
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 3)])),
-            Query::Roots { .. } => Reply::Roots(page(Vec::new())),
-            Query::Members { .. } => Reply::Members(page(Vec::new())),
-            Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
-            Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
-            Query::Listening { .. } => Reply::Listening(page(Vec::new())),
-            Query::Peer { .. } => Reply::Peer(None),
-            query => panic!("unexpected chat query: {query:?}"),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 3)]))
+                }
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(Vec::new())))
+                }
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                Asked::Chat(Query::Seated { channel_ids, .. }) => {
+                    Answer::Chat(Reply::Seated(channel_ids))
+                }
+                Asked::Talk(conversations::Query::PostedIn { .. }) => {
+                    Answer::Talk(conversations::Reply::PostedIn(page(Vec::new())))
+                }
+                Asked::Talk(conversations::Query::Listening { .. }) => {
+                    Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
+                }
+                Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
+                query => ambient(query),
+            })
+        }),
+    );
     cx.open::<Chat>();
     seat(&mut cx);
     let asked = cx.host().requests::<StoreGet>();
@@ -223,14 +271,20 @@ fn a_refused_store_read_does_not_overwrite_kept_positions() {
 fn the_details_choose_a_rooms_notices() {
     use view::methods::Submit;
     let (mut cx, _view) = opened();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Notices { .. } => {
-                Reply::Notices(page(vec![("general".into(), chat::Notices::Mentions)]))
-            }
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::Notices { .. }) => {
+                    Answer::Talk(conversations::Reply::Notices(page(vec![(
+                        ::chat::room("general"),
+                        conversations::Notices::Mentions,
+                    )])))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
     let group = cx.interactivity("chat-details-notices").role;
@@ -243,7 +297,10 @@ fn the_details_choose_a_rooms_notices() {
     assert_eq!(checked(&cx, "all"), Some(view::Toggled::False));
     assert!(cx.has_text("Every new message, in every thread too"));
 
-    let sent = |cx: &TestAppContext| cx.host().requests::<Submit<::chat::Chat>>();
+    let sent = |cx: &TestAppContext| {
+        cx.host()
+            .requests::<Submit<::conversations::Conversations>>()
+    };
     let before = sent(&cx).len();
     cx.simulate_focus("chat-details-notices");
     cx.simulate_key_down("chat-details-notices", "down");
@@ -256,9 +313,9 @@ fn the_details_choose_a_rooms_notices() {
     cx.run_until_parked();
     assert_eq!(
         sent(&cx).last(),
-        Some(&chat::Op::SetNotices {
-            channel_id: "general".into(),
-            notices: Some(chat::Notices::Off),
+        Some(&conversations::Op::SetNotices {
+            resource: chat::room(&"general"),
+            notices: Some(conversations::Notices::Off),
         })
     );
 
@@ -269,13 +326,13 @@ fn the_details_choose_a_rooms_notices() {
     assert_eq!(
         sent[sent.len() - 2..],
         [
-            chat::Op::Listen {
-                channel_id: "general".into(),
+            conversations::Op::Listen {
+                resource: chat::room(&"general"),
                 listening: true,
             },
-            chat::Op::SetNotices {
-                channel_id: "general".into(),
-                notices: Some(chat::Notices::Off),
+            conversations::Op::SetNotices {
+                resource: chat::room(&"general"),
+                notices: Some(conversations::Notices::Off),
             },
         ]
     );
@@ -298,29 +355,31 @@ fn eddys_agents(cx: &TestAppContext) {
         agent(12, "retired", chat::Standing::Revoked),
     ];
     knowing(cx, roster.into_iter().map(account));
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::ChosenBy {
-                    channel_id,
+                Asked::Talk(conversations::Query::ChosenBy {
+                    resource: conversations::Resource { id: channel_id, .. },
                     accounts,
-                } => {
+                }) => {
                     assert_eq!(channel_id, "general");
                     assert_eq!(accounts, [8, 11], "the agents that act, in one read");
-                    Reply::ChosenBy(
+                    Answer::Talk(conversations::Reply::ChosenBy(
                         accounts
                             .into_iter()
-                            .map(|account| chat::AccountChoice {
+                            .map(|account| conversations::AccountChoice {
                                 account,
                                 listening: false,
-                                notices: (account == 8).then_some(chat::Notices::Off),
+                                notices: (account == 8).then_some(conversations::Notices::Off),
                             })
                             .collect(),
-                    )
+                    ))
                 }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host().handle::<Ask<access::Access>>(|query| {
         Ok(match query {
             access::Query::List { .. } => access::Reply::List(None),
@@ -360,7 +419,10 @@ fn the_details_choose_what_the_readers_agents_hear() {
         Some("What your agents hear: Mixed")
     );
 
-    let sent = |cx: &TestAppContext| cx.host().requests::<Submit<::chat::Chat>>();
+    let sent = |cx: &TestAppContext| {
+        cx.host()
+            .requests::<Submit<::conversations::Conversations>>()
+    };
     let before = sent(&cx).len();
     cx.simulate_click(&pick("agents-all"));
     cx.run_until_parked();
@@ -384,15 +446,15 @@ fn the_details_choose_what_the_readers_agents_hear() {
     assert_eq!(
         sent(&cx)[before..],
         [
-            chat::Op::ChooseForMany {
+            conversations::Op::ChooseForMany {
                 accounts: vec![8, 11],
-                channel_id: general(),
+                resource: chat::room(&general()),
                 listening: false,
                 notices: None,
             },
-            chat::Op::ChooseForMany {
+            conversations::Op::ChooseForMany {
                 accounts: vec![11],
-                channel_id: general(),
+                resource: chat::room(&general()),
                 listening: true,
                 notices: None,
             },
@@ -470,32 +532,40 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().never::<StoreGet>();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 4)])),
-            Query::Roots { .. } => {
-                let mut root = row(3, 7, "a topic");
-                root.reply_count = 1;
-                root.last_reply_seq = Some(4);
-                Reply::Roots(page(vec![root]))
-            }
-            Query::ReadCounts { rooms, .. } => Reply::ReadCounts(
-                rooms
-                    .into_iter()
-                    .map(|(channel_id, position)| {
-                        let unread = u64::from(position.cursor(Some(3)) < 4);
-                        chat::ReadCount {
-                            channel_id,
-                            to: 4,
-                            unread,
-                            meant: unread,
-                        }
-                    })
-                    .collect(),
-            ),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 4)]))
+                }
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    let mut root = row(3, 7, "a topic");
+                    root.reply_count = 1;
+                    root.last_reply_seq = Some(4);
+                    Answer::Talk(conversations::Reply::Roots(page(vec![root])))
+                }
+                Asked::Talk(conversations::Query::ReadCounts { places: rooms, .. }) => {
+                    Answer::Talk(conversations::Reply::ReadCounts(
+                        rooms
+                            .into_iter()
+                            .map(|(resource, position)| {
+                                let channel_id = resource.id;
+                                let unread = u64::from(position.cursor(Some(3)) < 4);
+                                conversations::ReadCount {
+                                    root_key: ::chat::room(&channel_id).key(),
+                                    to: 4,
+                                    unread,
+                                    meant: unread,
+                                }
+                            })
+                            .collect(),
+                    ))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -535,11 +605,15 @@ fn a_refused_count_retries_on_a_changed_head_not_a_render() {
     use view::host::malformed;
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(|query| match query {
-            Query::ReadCounts { .. } => Err(malformed("count unavailable".into())),
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| match query {
+            Asked::Talk(conversations::Query::ReadCounts { .. }) => {
+                Err(malformed("count unavailable".into()))
+            }
             query => Ok(chat_reply(query)),
-        }));
+        }),
+    );
     let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.update(&view, |chat, _, cx| {
@@ -548,9 +622,9 @@ fn a_refused_count_retries_on_a_changed_head_not_a_render() {
     cx.run_until_parked();
     let count = |cx: &TestAppContext| {
         cx.host()
-            .requests::<Ask<::chat::Chat>>()
+            .requests::<Ask<::conversations::Conversations>>()
             .iter()
-            .filter(|query| matches!(query, Query::ReadCounts { .. }))
+            .filter(|query| matches!(query, conversations::Query::ReadCounts { .. }))
             .count()
     };
     let before = count(&cx);

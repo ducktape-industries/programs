@@ -5,14 +5,14 @@ fn an_op_reads_as_its_program_describes_it_through_the_host() {
     let (mut cx, _) = ready();
     cx.simulate_click("explorer-tx-11-0");
     cx.run_until_parked();
-    assert!(cx.has_text("Post in #design"), "{:?}", cx.texts());
+    assert!(cx.has_text("Rename channel · #design"), "{:?}", cx.texts());
 
     cx.simulate_click("explorer-tab-transactions");
     cx.run_until_parked();
     cx.simulate_click("explorer-tx-11-1");
     cx.run_until_parked();
     let texts = cx.texts();
-    assert!(cx.has_text("Direct message"), "{texts:?}");
+    assert!(cx.has_text("Rename channel · DM"), "{texts:?}");
     assert!(!texts.iter().any(|t| t.contains("↔")), "{texts:?}");
     assert!(cx.has_text("between") && cx.has_text("Ada") && cx.has_text("account 7"));
     cx.simulate_click("explorer-value-1-0");

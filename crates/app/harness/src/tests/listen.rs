@@ -95,21 +95,25 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
     world.post(ADA, "random", "r1", "nobody listens here");
     assert_eq!(posts(chain, thread).len(), 2, "an unlisted channel");
 
-    let back = chat::Op::ChooseForMany {
+    let back = ::conversations::Op::ChooseForMany {
         accounts: vec![world.agent],
-        channel_id: "general".into(),
+        resource: chat::room(&"general"),
         listening: false,
         notices: None,
     };
-    chain.submit(signed(ADA), chat::PROGRAM, &back).unwrap();
+    chain
+        .submit(signed(ADA), ::conversations::PROGRAM, &back)
+        .unwrap();
     world.mention("m3", "stop listening");
     block(chain, 9);
     model_says(chain, says("Stopped."), "end_turn");
-    let asked = chat::Query::Listening {
+    let asked = ::conversations::Query::Listening {
         account: world.agent,
         page: PageRequest::every(),
     };
-    let chat::Reply::Listening(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Listening(page) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!()
     };
     assert!(page.items.is_empty(), "{:?}", page.items);
@@ -119,14 +123,18 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
 }
 
 fn listened_to(chain: &MockChain, agent: AccountNumber) -> Vec<String> {
-    let asked = chat::Query::Listening {
+    let asked = ::conversations::Query::Listening {
         account: agent,
         page: PageRequest::every(),
     };
-    let chat::Reply::Listening(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Listening(page) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!()
     };
-    page.items
+    (page.items.iter())
+        .filter_map(|resource| chat::room_of(&resource.key()))
+        .collect()
 }
 
 #[test]
@@ -238,7 +246,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         channel_id: "general".into(),
         write: chat::PeerWrite::Post {
             message_id: "b0".into(),
-            blocks: chat::parse_message("is this on?"),
+            blocks: ::conversations::parse_message("is this on?"),
             thread: None,
         },
     };
@@ -254,7 +262,7 @@ fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_
         channel_id: "general".into(),
         write: chat::PeerWrite::Post {
             message_id: "b1".into(),
-            blocks: chat::parse_message(&format!("<@{}> anyone here?", world.agent)),
+            blocks: ::conversations::parse_message(&format!("<@{}> anyone here?", world.agent)),
             thread: None,
         },
     };
@@ -286,20 +294,24 @@ fn a_thread_reply_reaches_only_an_agent_in_the_thread_and_a_follow_up_wakes_whom
     world.post(ADA, "general", "g1", "a new topic");
     block(chain, 5);
     model_says(chain, says("Noted."), "end_turn");
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: "g1".into(),
     };
-    let chat::Reply::Message(Some(root)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(root)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("chat answers the root")
     };
     let reply = |id: &str, text: &str| {
-        let op = chat::Op::PostMessage {
-            channel_id: "general".into(),
+        let op = ::conversations::Op::Post {
+            at: ::conversations::Address::in_thread(chat::room(&"general"), Some(root.seq)),
             message_id: id.into(),
-            blocks: chat::parse_message(text),
-            thread: Some(root.seq),
+            blocks: ::conversations::parse_message(text),
+            in_timeline: false,
         };
-        chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+        chain
+            .submit(signed(ADA), ::conversations::PROGRAM, &op)
+            .unwrap();
     };
     let told = |text: &str| {
         frames(chain, thread)

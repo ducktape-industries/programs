@@ -622,10 +622,7 @@ fn a_comment_threads_on_its_block_and_tells_attribution_whom_its_notes_mention()
             (1, 11, 2, "@bo look".to_owned())
         ]
     );
-    assert_eq!(
-        threads(Some(11)),
-        vec![(1, 11, 2, "@bo look".to_owned())]
-    );
+    assert_eq!(threads(Some(11)), vec![(1, 11, 2, "@bo look".to_owned())]);
     let Reply::Notes(notes) = ask(
         &host,
         Query::Notes {

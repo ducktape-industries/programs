@@ -24,27 +24,34 @@ fn light(chain: &MockChain, thread: u64) -> Vec<String> {
 fn react(world: &World, key: &[u8], seq: u64, on: bool) {
     let (channel_id, emoji) = ("general".to_owned(), "👍".to_owned());
     let op = match on {
-        true => chat::Op::AddReaction {
-            channel_id,
+        true => ::conversations::Op::React {
+            resource: chat::room(&channel_id),
             seq,
             emoji,
+            on: true,
         },
-        false => chat::Op::RemoveReaction {
-            channel_id,
+        false => ::conversations::Op::React {
+            resource: chat::room(&channel_id),
             seq,
             emoji,
+            on: false,
         },
     };
-    world.chain.submit(signed(key), chat::PROGRAM, &op).unwrap();
+    world
+        .chain
+        .submit(signed(key), ::conversations::PROGRAM, &op)
+        .unwrap();
 }
 
 fn own_post(world: &World) -> u64 {
-    let asked = chat::Query::Roots {
-        channel_id: "general".into(),
+    let asked = ::conversations::Query::Roots {
+        at: ::conversations::Address::of(chat::room(&"general")),
         viewer: Vec::new(),
         page: PageRequest::every(),
     };
-    let chat::Reply::Roots(page) = world.chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Roots(page) =
+        world.chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("chat answers roots")
     };
     let mine = page

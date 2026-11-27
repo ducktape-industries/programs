@@ -28,7 +28,7 @@ fn a_files_block_that_leaves_a_canvas_as_it_was_draws_nothing() {
     let link = card("board");
     cx.update(&view, |chat, _, cx| {
         let mut message = row(1, 7, &link);
-        message.blocks = chat::parse_message(&link);
+        message.blocks = conversations::parse_message(&link);
         chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
         cx.notify();
     });
@@ -54,7 +54,7 @@ fn a_card_shown_while_another_is_read_is_read_once_that_read_lands() {
     cx.host().handle::<Ask<files::Files>>(no_canvas_kept);
     cx.update(&view, |chat, _, cx| {
         let mut first = row(1, 7, &card("p"));
-        first.blocks = chat::parse_message(&card("p"));
+        first.blocks = conversations::parse_message(&card("p"));
         chat.room.as_mut().unwrap().messages = super::ready(vec![first]);
         cx.notify();
     });
@@ -66,7 +66,7 @@ fn a_card_shown_while_another_is_read_is_read_once_that_read_lands() {
         let room = chat.room.as_mut().unwrap();
         let mut rows = room.messages.ready().unwrap().clone();
         let mut second = row(2, 7, &card("q"));
-        second.blocks = chat::parse_message(&card("q"));
+        second.blocks = conversations::parse_message(&card("q"));
         rows.push(second);
         room.messages = Loadable::Ready(rows);
         cx.notify();

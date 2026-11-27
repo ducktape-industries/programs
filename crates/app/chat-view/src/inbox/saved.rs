@@ -1,42 +1,12 @@
-//! Inbox's Saved tab: the messages the reader saved, newest saved first, each opening in its room,
+//! Inbox's saved list: the messages the reader saved, newest saved first, each opening in its room,
 //! and one taken back out shows Undo in its place while the tab stays open.
-use chat::SavedMessage;
+use conversations::SavedMessage;
 use view::prelude::*;
 
 use crate::inbox::Inbox;
 
 pub(crate) const SAVED_MENU: &str = "desk-saved-menu";
 pub(crate) const SAVED_LIST: &str = "desk-saved-list";
-
-/// The desk's three tabs.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub(crate) enum Tab {
-    /// The asks waiting on the reader.
-    #[default]
-    Waiting,
-    /// The asks the reader answered.
-    Answered,
-    /// The messages the reader saved.
-    Saved,
-}
-
-impl Tab {
-    pub(crate) fn at(index: usize) -> Tab {
-        match index {
-            0 => Tab::Waiting,
-            1 => Tab::Answered,
-            _ => Tab::Saved,
-        }
-    }
-
-    pub(crate) fn index(self) -> usize {
-        match self {
-            Tab::Waiting => 0,
-            Tab::Answered => 1,
-            Tab::Saved => 2,
-        }
-    }
-}
 
 /// A saved row's menu, open where the pointer pressed.
 #[derive(Clone, Debug)]
@@ -65,14 +35,18 @@ impl Shown<'_> {
 
 fn is(saved: &SavedMessage, room: &str, seq: u64) -> bool {
     let message = &saved.message;
-    message.seq == seq && message.channel_id == room
+    message.seq == seq && crate::message::room_id(message) == room
 }
 
-pub(crate) fn without_files(blocks: &[chat::Block]) -> Vec<chat::Block> {
+fn in_a_room(saved: &SavedMessage) -> bool {
+    chat::room_of(&saved.message.root_key).is_some()
+}
+
+pub(crate) fn without_files(blocks: &[conversations::Block]) -> Vec<conversations::Block> {
     (blocks.iter())
-        .filter(|block| !matches!(block, chat::Block::Attachment(_)))
+        .filter(|block| !matches!(block, conversations::Block::Attachment(_)))
         .map(|block| match block {
-            chat::Block::Details { summary, blocks } => chat::Block::Details {
+            conversations::Block::Details { summary, blocks } => conversations::Block::Details {
                 summary: summary.clone(),
                 blocks: without_files(blocks),
             },
@@ -81,37 +55,21 @@ pub(crate) fn without_files(blocks: &[chat::Block]) -> Vec<chat::Block> {
         .collect()
 }
 
-pub(crate) fn attached(blocks: &[chat::Block]) -> Option<String> {
-    chat::every_block(blocks).find_map(|block| match block {
-        chat::Block::Attachment(file) => Some(file.name.clone()),
+pub(crate) fn attached(blocks: &[conversations::Block]) -> Option<String> {
+    conversations::every_block(blocks).find_map(|block| match block {
+        conversations::Block::Attachment(file) => Some(file.name.clone()),
         _ => None,
     })
 }
 
 impl Inbox {
-    pub(crate) fn pick_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        if self.tab == tab {
-            return;
-        }
-        self.tab = tab;
-        self.removed.clear();
-        self.saved_menu = None;
-        self.saved_refused = None;
-        if tab == Tab::Saved {
-            self.read_saved(cx);
-        }
-        if tab == Tab::Answered {
-            self.reread_answered(cx);
-        }
-    }
-
     pub(crate) fn read_saved(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.me else {
             return;
         };
         let host = cx.host();
         let read = async move {
-            let page = |after| chat::ask::Saved {
+            let page = |after| conversations::ask::Saved {
                 account,
                 page: chat::PageRequest {
                     after,
@@ -121,13 +79,18 @@ impl Inbox {
             host.query_all(page).await
         };
         let task = cx.land(read, |desk, saved, cx| {
-            desk.saved = match saved {
-                Ok(saved) => Loadable::Ready(saved),
+            let landed = match saved {
+                Ok(saved) => Loadable::Ready(saved.into_iter().filter(in_a_room).collect()),
                 Err(refusal) => {
                     cx.log_refused("the messages the reader saved", &refusal);
                     Loadable::Failed(refusal)
                 }
             };
+            let same = landed.ready().is_some() && desk.saved.ready() == landed.ready();
+            desk.saved = landed;
+            if same {
+                return;
+            }
             let last = desk.saved_shown().len().saturating_sub(1);
             desk.saved_cursor = desk.saved_cursor.min(last);
             cx.notify();
@@ -143,7 +106,8 @@ impl Inbox {
     pub(crate) fn saved_shown(&self) -> Vec<Shown<'_>> {
         let removed = |saved: &SavedMessage| {
             let message = &saved.message;
-            (self.removed.iter()).any(|gone| is(gone, &message.channel_id, message.seq))
+            (self.removed.iter())
+                .any(|gone| is(gone, &crate::message::room_id(message), message.seq))
         };
         let kept = (self.saved.ready().into_iter().flatten())
             .filter(|saved| !removed(saved))
@@ -158,7 +122,9 @@ impl Inbox {
     pub(crate) fn open_saved_at(&mut self, at: usize, cx: &mut Context<Self>) {
         self.saved_cursor = at;
         let opened = match self.saved_shown().get(at) {
-            Some(Shown::Kept(saved)) => Some((saved.message.channel_id.clone(), saved.message.seq)),
+            Some(Shown::Kept(saved)) => {
+                Some((crate::message::room_id(&saved.message), saved.message.seq))
+            }
             _ => None,
         };
         if let Some((room, seq)) = opened {
@@ -184,12 +150,15 @@ impl Inbox {
 
     fn save(&mut self, room: &str, seq: u64, saved: bool, cx: &mut Context<Self>) {
         self.saved_refused = None;
-        let op = chat::Op::SaveMessage {
-            channel_id: room.to_owned(),
+        let op = conversations::Op::Save {
+            resource: chat::room(room),
             seq,
             saved,
         };
-        let (room, submit) = (room.to_owned(), cx.host().ask::<Submit<chat::Chat>>(op));
+        let (room, submit) = (
+            room.to_owned(),
+            cx.host().ask::<Submit<::conversations::Conversations>>(op),
+        );
         cx.land(submit, move |desk, result, cx| {
             if let Some(said) = design::failure(&result) {
                 desk.removed.retain(|gone| !is(gone, &room, seq));

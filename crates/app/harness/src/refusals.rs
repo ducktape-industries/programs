@@ -90,8 +90,8 @@ pub(crate) async fn tell(ctx: &Ctx, id: u64, refused: Option<Refused>) {
         return;
     };
     let status = match handed_off {
-        true => chat::message::Status::Failed,
-        false => chat::message::Status::Note,
+        true => conversations::message::Status::Failed,
+        false => conversations::message::Status::Note,
     };
     let line = Line {
         message: "harness-refused",

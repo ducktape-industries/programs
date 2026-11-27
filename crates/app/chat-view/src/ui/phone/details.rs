@@ -5,10 +5,11 @@ use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::parts::{self, face, quiet};
+use crate::ChannelInfo;
 use crate::words;
 use crate::{Chat, Details, DetailsSheet, Room};
-use chat::view::Names;
-use chat::{ChannelInfo, Principal};
+use chat::Principal;
+use conversations::view::Names;
 use view::FontWeight;
 use view::design::Ladder;
 

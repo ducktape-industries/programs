@@ -3,7 +3,7 @@
 //! and committed to files with the meta that says where it came from.
 use std::collections::BTreeMap;
 
-use chat::message::Attachment;
+use conversations::message::Attachment;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use view::methods::{BlobBody, NewBlob, Picked};

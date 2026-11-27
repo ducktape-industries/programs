@@ -51,6 +51,7 @@ mod relined;
 mod replies;
 mod resume;
 mod room_rules;
+mod rooms;
 mod routes;
 mod schema;
 mod sessions;
@@ -323,6 +324,12 @@ mod op {
             description = "Add each wait not over from before harness kept them by agent to the set WaitsNotOver reads, walking at most limit of the agents' waits a block, continuing in later blocks until done. Anyone may. A wait is added once, and an ended one never."
         )]
         FillWaitsNotOver { limit: u64 },
+        #[tool_op(description = "As an agent harness runs, from a conversation of yours (thread): open a work conversation of yours bound to a place (a chat channel or thread, or a resource's conversation or a thread in it), whose first input is handoff, the brief thread writes for it. What is heard there goes to it. When it closes, thread (or the conversation that took its place) is told, with the topic it set. Refused while you have a conversation open there, and for an agent whose configuration says single_conversation. Returns the work conversation's id.", returns = u64, example = examples::open_work)]
+        OpenWork {
+            thread: u64,
+            place: Place,
+            handoff: String,
+        },
     }
 }
 pub use op::Op;
@@ -330,21 +337,96 @@ pub use turns::TURN_WAIT;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Place {
-    Channel { channel: String },
-    Thread { channel: String, root: u64 },
+    Channel {
+        channel: String,
+    },
+    Thread {
+        channel: String,
+        root: u64,
+    },
+    Resource {
+        resource: ::conversations::Resource,
+        root: Option<u64>,
+    },
 }
 
+const THREAD_ROOT: char = '\u{1f}';
+
 impl Place {
+    pub fn of(resource: ::conversations::Resource, root: Option<u64>) -> Place {
+        match (chat::room_of(&resource.key()), root) {
+            (Some(channel), Some(root)) => Place::Thread { channel, root },
+            (Some(channel), None) => Place::Channel { channel },
+            (None, root) => Place::Resource { resource, root },
+        }
+    }
+
+    pub fn at(room: &str, root: Option<u64>) -> Place {
+        Place::of(crate::rooms::resource_of(room), root)
+    }
+
+    pub fn of_key(key: &str) -> Option<Place> {
+        let in_chat = key
+            .strip_prefix(chat::PROGRAM)
+            .and_then(|rest| rest.strip_prefix('/'));
+        if let Some(rest) = in_chat {
+            let in_a_thread = rest
+                .rsplit_once('/')
+                .and_then(|(channel, root)| Some((channel, root.parse::<u64>().ok()?)));
+            return Some(match in_a_thread {
+                Some((channel, root)) => Place::Thread {
+                    channel: channel.into(),
+                    root,
+                },
+                None => Place::Channel {
+                    channel: rest.into(),
+                },
+            });
+        }
+        let (resource, root) = match key.rsplit_once(THREAD_ROOT) {
+            Some((resource, root)) => (resource, Some(root.parse().ok()?)),
+            None => (key, None),
+        };
+        Some(Place::of(
+            ::conversations::Resource::of_key(resource)?,
+            root,
+        ))
+    }
+
     pub fn key(&self) -> String {
         match self {
             Place::Channel { channel } => format!("{}/{channel}", chat::PROGRAM),
             Place::Thread { channel, root } => format!("{}/{channel}/{root}", chat::PROGRAM),
+            Place::Resource {
+                resource,
+                root: None,
+            } => resource.key(),
+            Place::Resource {
+                resource,
+                root: Some(root),
+            } => format!("{}{THREAD_ROOT}{root}", resource.key()),
         }
     }
 
-    pub fn channel(&self) -> &str {
+    pub fn room(&self) -> String {
         match self {
-            Place::Channel { channel } | Place::Thread { channel, .. } => channel,
+            Place::Channel { channel } | Place::Thread { channel, .. } => channel.clone(),
+            Place::Resource { resource, .. } => crate::rooms::of(resource),
+        }
+    }
+
+    pub fn root(&self) -> Option<u64> {
+        match self {
+            Place::Channel { .. } => None,
+            Place::Thread { root, .. } => Some(*root),
+            Place::Resource { root, .. } => *root,
+        }
+    }
+
+    pub fn resource(&self) -> ::conversations::Resource {
+        match self {
+            Place::Channel { channel } | Place::Thread { channel, .. } => chat::room(channel),
+            Place::Resource { resource, .. } => resource.clone(),
         }
     }
 
@@ -353,6 +435,16 @@ impl Place {
             Place::Channel { channel } => format!("chat channel {channel}"),
             Place::Thread { channel, root } => {
                 format!("the thread of message {root} in chat channel {channel}")
+            }
+            Place::Resource { resource, root } => {
+                let whole = format!(
+                    "the conversation of {}'s {} {}",
+                    resource.program, resource.kind, resource.id
+                );
+                match root {
+                    Some(root) => format!("the thread of message {root} in {whole}"),
+                    None => whole,
+                }
             }
         }
     }
@@ -2089,6 +2181,16 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Restore {path}"),
             vec![field("path", Value::text(path))],
         ),
+        Op::OpenWork { thread, place, .. } => (
+            format!(
+                "Open a work conversation from conversation {thread}, bound to {}",
+                place.words()
+            ),
+            vec![
+                field("thread", Value::count(*thread)),
+                field("place", Value::text(place.key())),
+            ],
+        ),
         Op::FillWaitsNotOver { limit } => (
             "Fill the waits not over".to_owned(),
             vec![field("limit", Value::count(*limit))],
@@ -2223,6 +2325,7 @@ fn op_variants_only_append() {
             "AdoptContext",
             "Restore",
             "FillWaitsNotOver",
+            "OpenWork",
         ]
     );
 }

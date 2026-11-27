@@ -1,0 +1,625 @@
+//! The program: the signer resolved to its principal, then every op and every query, each
+//! handed to its function; an address is turned into its resource's root key here and nowhere else.
+use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, invalid};
+
+use crate::listen::{
+    choose_for_many, chosen, chosen_by, followed, listen, listened, notices_cut, set_notices,
+    watch, watched,
+};
+use crate::ops::{delete, edit, post, react};
+use crate::queries::{
+    around, attention, by_id, quotes, reactors, roots, seen_by, tagged, text_search, thread,
+};
+use crate::reader::Reader;
+use crate::{Address, Op, Query, Reply, Resource};
+
+pub struct Conversations;
+
+fn key(resource: &Resource) -> Result<String, Error> {
+    resource.check()?;
+    Ok(resource.key())
+}
+
+fn place(at: &Address) -> Result<(String, Option<u64>), Error> {
+    at.check()?;
+    let thread = match at.anchor.as_slice() {
+        [] => None,
+        [part] if part.kind == crate::address::MESSAGE => Some(
+            part.id
+                .parse::<u64>()
+                .map_err(|_| invalid(format!("a message part's id is a seq, not {}", part.id)))?,
+        ),
+        _ => {
+            return Err(invalid(
+                "an address sits at its resource or at one message's thread",
+            ));
+        }
+    };
+    Ok((at.resource.key(), thread))
+}
+
+impl Program for Conversations {
+    const NAME: &'static str = crate::PROGRAM;
+    type Op = Op;
+    type Query = Query;
+    type Reply = Reply;
+    const RETURNS: &'static [::program::schema::Return] =
+        <Op as ::program::tools::Described>::RETURNS;
+    const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const FLUSHES: &'static [&'static str] = &[
+        "Post",
+        "PostText",
+        "Notify",
+        "Edit",
+        "Delete",
+        "React",
+        "Listen",
+        "SetNotices",
+        "Relay",
+    ];
+
+    fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
+        let sender = ctx.sender()?;
+        if let ::program::Principal::Account(number) = &sender
+            && crate::is_foreign(*number)
+        {
+            return Err(::program::unauthorized(
+                "a user of another network writes here only in the Relay its resource's program sends",
+            ));
+        }
+        crate::sealed::admitted(ctx, &op)?;
+        match op {
+            Op::Post {
+                at,
+                message_id,
+                blocks,
+                in_timeline,
+            } => {
+                let (root_key, thread) = place(&at)?;
+                crate::ops::post_placed(
+                    ctx,
+                    &sender,
+                    root_key,
+                    message_id,
+                    blocks,
+                    thread,
+                    in_timeline,
+                )
+            }
+            Op::PostText {
+                at,
+                message_id,
+                text,
+            } => {
+                let (root_key, thread) = place(&at)?;
+                post(
+                    ctx,
+                    &sender,
+                    root_key,
+                    message_id,
+                    crate::parse_message(&text),
+                    thread,
+                )
+            }
+            Op::Notify {
+                at,
+                message_id,
+                notice,
+                by,
+                text,
+            } => {
+                let (root_key, thread) = place(&at)?;
+                let blocks = crate::ops::noticed(ctx, notice, text)?;
+                crate::ops::notify_with(ctx, &sender, root_key, message_id, thread, blocks, by)
+            }
+            Op::Edit {
+                resource,
+                seq,
+                blocks,
+                base_rev,
+            } => edit(ctx, &sender, &key(&resource)?, seq, blocks, base_rev),
+            Op::Delete { resource, seq } => delete(ctx, &sender, &key(&resource)?, seq),
+            Op::React {
+                resource,
+                seq,
+                emoji,
+                on,
+            } => {
+                let root_key = key(&resource)?;
+                let emoji = match on {
+                    true => crate::custom_emoji::reaction(ctx, &emoji)?,
+                    false => crate::custom_emoji::taken(ctx, &sender, &root_key, seq, emoji)?,
+                };
+                react(ctx, &sender, &root_key, seq, &emoji, on)
+            }
+            Op::AddEmoji { name, image } => crate::custom_emoji::add(ctx, &sender, name, image),
+            Op::RemoveEmoji { name } => crate::custom_emoji::remove(ctx, name),
+            Op::Save {
+                resource,
+                seq,
+                saved,
+            } => crate::saved::save(ctx, ctx.sender_account()?, key(&resource)?, seq, saved),
+            Op::Listen {
+                resource,
+                listening,
+            } => listen(ctx, ctx.sender_account()?, &key(&resource)?, listening),
+            Op::SetNotices { resource, notices } => {
+                set_notices(ctx, ctx.sender_account()?, &key(&resource)?, notices)
+            }
+            Op::Watch { resource, watching } => watch(ctx, &key(&resource)?, watching),
+            Op::ChooseForMany {
+                accounts,
+                resource,
+                listening,
+                notices,
+            } => choose_for_many(ctx, &accounts, &key(&resource)?, listening, notices),
+            Op::Follow {
+                resource,
+                account,
+                following,
+            } => crate::opened::follow(ctx, &sender, &resource, account, following),
+            Op::Take { resource, thread } => {
+                crate::leases::take(ctx, &sender, &key(&resource)?, thread)
+            }
+            Op::Release { resource, thread } => {
+                crate::leases::release(ctx, &sender, &key(&resource)?, thread)
+            }
+            Op::Break { resource, thread } => {
+                crate::leases::break_place(ctx, &sender, &key(&resource)?, thread)
+            }
+            Op::WatchPlaces { deliver } => crate::leases::watch_places(ctx, deliver),
+            Op::PublishKeyPackages {
+                program,
+                key_packages,
+                last_resort,
+            } => crate::sealed::publish_key_packages(
+                ctx,
+                &program,
+                key_packages,
+                last_resort,
+                crate::sealed::PEOPLE,
+            ),
+            Op::SealGroup { resource } => crate::sealed::seal_group(ctx, &sender, &key(&resource)?),
+            Op::Commit {
+                resource,
+                commit,
+                welcome,
+            } => crate::sealed::commit(ctx, &sender, &key(&resource)?, commit, welcome),
+            Op::PostMls {
+                at,
+                message_id,
+                message,
+                in_timeline,
+            } => {
+                let (root_key, thread) = place(&at)?;
+                crate::sealed::post_mls(
+                    ctx,
+                    &sender,
+                    root_key,
+                    message_id,
+                    thread,
+                    message,
+                    in_timeline,
+                )
+            }
+            Op::Rejoin { resource } => crate::sealed::rejoin(ctx, &key(&resource)?),
+            Op::Sweep { limit } => crate::sealed::sweep(ctx, limit, crate::sealed::program_of),
+            Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
+            Op::Register { hooks } => crate::opened::register(ctx, hooks),
+            Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
+            Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
+            Op::Relay {
+                resource,
+                author,
+                write,
+            } => {
+                crate::opened::from_its_program(ctx, &resource)?;
+                crate::ops::relay(ctx, &author, key(&resource)?, write)
+            }
+            Op::Migrate {
+                height,
+                first,
+                last,
+            } => crate::leases::migrate(ctx, height, first, last),
+        }
+    }
+
+    fn tools() -> ::program::tools::Tools {
+        ::program::tools::Tools::of::<Op, Query>()
+    }
+
+    fn reply(_ctx: &ExecCtx, _id: &MessageId, _outcome: &Outcome) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn access(ctx: &QueryCtx, op: &Op) -> Result<Vec<::program::Need>, Error> {
+        crate::gate::needs(ctx, op)
+    }
+
+    fn resource(ctx: &QueryCtx, key: &str) -> Result<::program::Resource, Error> {
+        crate::gate::resource(ctx, key)
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::leases::renamed(ctx, from, to)
+    }
+
+    fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
+        match query {
+            Query::As { reader, query } => {
+                let asked = abi::decode::<Query>(&query).map_err(|_| {
+                    invalid("As carries the borsh bytes of one conversations query")
+                })?;
+                answer(ctx, &Reader::naming(ctx, reader), asked)
+            }
+            query => answer(ctx, &Reader::of(ctx), query),
+        }
+    }
+}
+
+fn readable(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    places: Vec<(Resource, crate::ReadPosition)>,
+) -> Result<Vec<(String, crate::ReadPosition)>, Error> {
+    let mut readable = Vec::new();
+    for (resource, position) in places {
+        let root_key = key(&resource)?;
+        if reader.may_read(ctx, &root_key)? {
+            readable.push((root_key, position));
+        }
+    }
+    Ok(readable)
+}
+
+fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
+    let (reply, viewer) = match query {
+        Query::MessageById { message_id } => {
+            let row = by_id(ctx, &message_id)?;
+            if let Some(row) = &row {
+                reader.room(ctx, &row.root_key)?;
+            }
+            (Reply::Message(row), vec![])
+        }
+        Query::ThreadAttention { resource, author } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (Reply::Attention(attention(ctx, &root_key, author)?), vec![])
+        }
+        Query::Roots { at, viewer, page } => {
+            let (root_key, anchor) = place(&at)?;
+            reader.room(ctx, &root_key)?;
+            match anchor {
+                None => (Reply::Roots(roots(ctx, root_key, &page)?), viewer),
+                Some(root_seq) => (thread(ctx, root_key, root_seq, &page)?, viewer),
+            }
+        }
+        Query::MessagesAround {
+            resource,
+            seq,
+            viewer,
+            page,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (Reply::Messages(around(ctx, root_key, seq, &page)?), viewer)
+        }
+        Query::Thread {
+            resource,
+            root_seq,
+            viewer,
+            page,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (thread(ctx, root_key, root_seq, &page)?, viewer)
+        }
+        Query::TagSearch {
+            tag,
+            viewer,
+            resource,
+            page,
+        } => {
+            let root_key = resource.as_ref().map(key).transpose()?;
+            if let Some(root_key) = &root_key {
+                reader.room(ctx, root_key)?;
+            }
+            (
+                Reply::TagHits(tagged(ctx, reader, &tag, root_key, &page)?),
+                viewer,
+            )
+        }
+        Query::TextSearch {
+            text,
+            viewer,
+            resource,
+            page,
+        } => {
+            let root_key = resource.as_ref().map(key).transpose()?;
+            if let Some(root_key) = &root_key {
+                reader.room(ctx, root_key)?;
+            }
+            let hits = text_search(ctx, reader, &text, root_key, &page)?;
+            (Reply::TextHits(hits), viewer)
+        }
+        Query::Reactors { resource, seqs } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (Reply::Reactors(reactors(ctx, root_key, &seqs)?), vec![])
+        }
+        Query::Listening { account, page } => {
+            (Reply::Listening(listened(ctx, account, &page)?), vec![])
+        }
+        Query::Followed {
+            resource,
+            account,
+            roots,
+        } => (
+            Reply::Followed(followed(ctx, key(&resource)?, account, &roots)?),
+            vec![],
+        ),
+        Query::Notices { account, page } => {
+            (Reply::Notices(notices_cut(ctx, account, &page)?), vec![])
+        }
+        Query::Watching { account, page } => {
+            (Reply::Watching(watched(ctx, account, &page)?), vec![])
+        }
+        Query::Chosen { account, resource } => (chosen(ctx, account, &key(&resource)?)?, vec![]),
+        Query::ChosenBy { resource, accounts } => {
+            (chosen_by(ctx, &key(&resource)?, &accounts)?, vec![])
+        }
+        Query::PostedIn { account, page } => (
+            Reply::PostedIn(crate::order::posted_in(ctx, account, &page)?),
+            vec![],
+        ),
+        Query::Unread { account, places } => {
+            let mut readable = Vec::new();
+            for (resource, seq) in places {
+                let root_key = key(&resource)?;
+                if reader.may_read(ctx, &root_key)? {
+                    readable.push((root_key, seq));
+                }
+            }
+            (
+                Reply::Unread(crate::notice::unread(ctx, account, &readable)?),
+                vec![],
+            )
+        }
+        Query::ReadCounts { account, places } => {
+            let readable = readable(ctx, reader, places)?;
+            (
+                Reply::ReadCounts(crate::read::counts(ctx, account, &readable)?),
+                vec![],
+            )
+        }
+        Query::Unreads {
+            account,
+            places,
+            rows,
+            page,
+        } => {
+            let readable = readable(ctx, reader, places)?;
+            let places = crate::read::places(ctx, account, &readable, rows, &page, false)?;
+            (Reply::Unreads(places), vec![])
+        }
+        Query::ForMe {
+            account,
+            places,
+            rows,
+            page,
+        } => {
+            let readable = readable(ctx, reader, places)?;
+            let places = crate::read::places(ctx, account, &readable, rows, &page, true)?;
+            (Reply::ForMe(places), vec![])
+        }
+        Query::Concerned {
+            resource,
+            after,
+            page,
+        } => (
+            Reply::Concerned(crate::concerned::concerned(
+                ctx,
+                key(&resource)?,
+                after,
+                &page,
+            )?),
+            vec![],
+        ),
+        Query::Busy {
+            resource,
+            thread,
+            for_account,
+        } => {
+            let me = crate::Principal::Account(for_account);
+            let holder = crate::leases::busy(ctx, &key(&resource)?, thread, &me)?;
+            (Reply::Busy(holder), vec![])
+        }
+        Query::Holders {
+            resource,
+            thread,
+            page,
+        } => (
+            Reply::Holders(crate::leases::holders(
+                ctx,
+                &key(&resource)?,
+                thread,
+                &page,
+            )?),
+            vec![],
+        ),
+        Query::Clients { resource, seqs } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Clients(crate::queries::clients(ctx, &root_key, &seqs)?),
+                vec![],
+            )
+        }
+        Query::Repliers { resource, roots } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Repliers(crate::queries::repliers(ctx, &root_key, roots)?),
+                vec![],
+            )
+        }
+        Query::InTimeline { resource, seqs } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::InTimeline(crate::queries::in_timeline(ctx, &root_key, &seqs)),
+                vec![],
+            )
+        }
+        Query::Quotes { sources, page } => {
+            let mut keyed = Vec::new();
+            for (resource, seq) in sources {
+                keyed.push((key(&resource)?, seq));
+            }
+            let quoted = quotes(ctx, reader, keyed, &page)?;
+            let items = quoted
+                .items
+                .into_iter()
+                .filter_map(|((root_key, seq), row)| {
+                    Resource::of_key(&root_key).map(|resource| ((resource, seq), row))
+                })
+                .collect();
+            let quoted = crate::PageResponse {
+                height: quoted.height,
+                items,
+                next: quoted.next,
+            };
+            (Reply::Quoted(quoted), vec![])
+        }
+        Query::Saved { account, page } => (
+            Reply::Saved(crate::saved::saved(ctx, reader, account, &page)?),
+            vec![],
+        ),
+        Query::SavedIn {
+            account,
+            resource,
+            page,
+        } => (
+            Reply::SavedIn(crate::saved::saved_in(
+                ctx,
+                reader,
+                account,
+                key(&resource)?,
+                &page,
+            )?),
+            vec![],
+        ),
+        Query::Attached { path, snapshot } => (
+            Reply::Attached(crate::attached::held(ctx, path, snapshot)?),
+            vec![],
+        ),
+        Query::Emojis { page } => (
+            Reply::Emojis(crate::custom_emoji::page(ctx, &page)?),
+            vec![],
+        ),
+        Query::LinkPreviews { paths, page } => (
+            Reply::LinkPreviews(crate::previews::read(ctx, reader, paths, &page)?),
+            vec![],
+        ),
+        Query::LinkPreview { path, lines } => (
+            Reply::LinkPreview(crate::previews::preview(ctx, reader, &path, lines)?),
+            vec![],
+        ),
+        Query::Access { resource } => (
+            Reply::Access(crate::opened::told(ctx, &key(&resource)?)?),
+            vec![],
+        ),
+        Query::Sealing { resources } => {
+            let mut keys = Vec::new();
+            for resource in &resources {
+                keys.push(key(resource)?);
+            }
+            (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
+        }
+        Query::Label { resource } => (Reply::Label(crate::opened::label(ctx, &resource)?), vec![]),
+        Query::Heads { resources } => {
+            let mut heads = Vec::new();
+            for resource in resources {
+                if let Some(head) = crate::state::HEADS.get(ctx, &key(&resource)?)? {
+                    heads.push((resource, head));
+                }
+            }
+            (Reply::Heads(heads), vec![])
+        }
+        Query::Wraps { resource, devices } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Wraps(crate::sealed::wraps(ctx, &root_key, &devices)?),
+                vec![],
+            )
+        }
+        Query::Sealed { resource, seqs } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Sealed(crate::sealed::sealed(ctx, &root_key, &seqs)?),
+                vec![],
+            )
+        }
+        Query::Group { resource } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (Reply::Group(crate::sealed::group(ctx, &root_key)?), vec![])
+        }
+        Query::Commits {
+            resource,
+            from,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Commits(crate::sealed::commits(ctx, &root_key, from, limit)?),
+                vec![],
+            )
+        }
+        Query::Welcome { resource, epoch } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Welcome(crate::sealed::welcome(ctx, &root_key, epoch)?),
+                vec![],
+            )
+        }
+        Query::KeyPackages { program, devices } => (
+            Reply::KeyPackages(crate::sealed::key_packages(
+                ctx,
+                &program,
+                &devices,
+                crate::sealed::PEOPLE,
+            )?),
+            vec![],
+        ),
+        Query::MlsSealed {
+            resource,
+            after,
+            limit,
+        } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::MlsSealed(crate::sealed::mls_sealed(ctx, &root_key, after, limit)?),
+                vec![],
+            )
+        }
+        Query::Swept => {
+            let (swept, head) = crate::sealed::swept_to(ctx)?;
+            (Reply::Swept { swept, head }, vec![])
+        }
+        Query::As { .. } => {
+            return Err(invalid(
+                "an As inside an As is refused: a proxy names one reader",
+            ));
+        }
+    };
+    seen_by(ctx, reader, reply, viewer)
+}
+
+#[cfg(feature = "program")]
+::program::export!(Conversations);

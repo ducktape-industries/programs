@@ -34,9 +34,9 @@ pub(crate) enum Read {
 }
 
 impl Chat {
-    pub(crate) fn canvases_seen(&self, blocks: &[chat::Block]) -> Vec<Option<Read>> {
+    pub(crate) fn canvases_seen(&self, blocks: &[conversations::Block]) -> Vec<Option<Read>> {
         let chain = &self.session.chain_id;
-        chat::every_block(blocks)
+        conversations::every_block(blocks)
             .flat_map(|block| crate::markup::canvases(block, chain))
             .filter_map(|url| crate::markup::canvas_path(&url))
             .map(|path| self.canvas_cards.read.get(&path).cloned())
@@ -50,7 +50,7 @@ impl Chat {
             .into_iter()
             .filter(|_| !sealed)
             .flat_map(|pane| self.shown(pane))
-            .flat_map(|row| chat::every_block(&row.blocks))
+            .flat_map(|row| conversations::every_block(&row.blocks))
             .flat_map(|block| crate::markup::canvases(block, &chain))
             .filter_map(|url| crate::markup::canvas_path(&url))
             .collect();

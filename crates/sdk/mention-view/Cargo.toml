@@ -7,8 +7,8 @@ publish = false
 [dependencies]
 view = { path = "../view" }
 serde.workspace = true
-# the roster a mention names: chat's Names, read by every view that names chat principals
-chat = { path = "../../app/chat" }
+# the roster a mention names: conversations' Names, read by every view that names principals
+conversations = { path = "../../app/conversations" }
 
 [dev-dependencies]
 view = { path = "../view", features = ["rig"] }

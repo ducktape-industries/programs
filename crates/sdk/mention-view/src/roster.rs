@@ -2,8 +2,8 @@
 //! members, the menu offering people and active agents only, and the `<@N>` token naming one.
 use std::collections::HashSet;
 
-use chat::view::Names;
-use chat::{Category, Kind, Principal, Standing};
+use conversations::view::Names;
+use conversations::{Category, Kind, Principal, Standing};
 
 /// One principal a mention may name, its label without the `@`, and whether `@` offers it.
 #[derive(Clone, Debug, PartialEq, Eq)]

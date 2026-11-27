@@ -30,11 +30,13 @@ fn room_notice(
     chain: &MockChain,
     thread: u64,
     height: u64,
-    status: chat::message::Status,
+    status: ::conversations::message::Status,
 ) -> String {
     let message_id = format!("harness-refused-{thread}-{height}");
-    let asked = chat::Query::MessageById { message_id };
-    let chat::Reply::Message(Some(line)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let asked = ::conversations::Query::MessageById { message_id };
+    let ::conversations::Reply::Message(Some(line)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("the room has the refusal notice")
     };
     let notice = line.notice().expect("the refusal line is a notice");
@@ -73,7 +75,7 @@ fn a_refused_turn_is_told_in_its_room_and_asked_again_without_what_it_said() {
     let thread = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
     refused(chain);
-    let detail = room_notice(chain, thread, 3, chat::message::Status::Note);
+    let detail = room_notice(chain, thread, 3, ::conversations::message::Status::Note);
     says_what_the_provider_said(&detail);
     let told = notices(chain, thread);
     assert!(told.contains(&detail), "{told:?}");
@@ -100,7 +102,7 @@ fn a_second_refusal_gives_the_input_up_as_a_final_error_and_the_room_hears_it() 
     refused(chain);
     chain.at(4, 0);
     refused(chain);
-    let detail = room_notice(chain, thread, 4, chat::message::Status::Failed);
+    let detail = room_notice(chain, thread, 4, ::conversations::message::Status::Failed);
     says_what_the_provider_said(&detail);
     assert!(
         detail.contains("again after harness asked it once more"),

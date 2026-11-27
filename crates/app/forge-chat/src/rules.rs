@@ -2,7 +2,7 @@
 //! as one notice in the room its change was mirrored into when it opened, a check that ends on one
 //! of its commits included.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, Reply as Wanted, invalid, unexpected_reply};
-use chat::message::Status;
+use conversations::message::Status;
 use forge::{Change, CheckState, CommitStatus, Revision, Verdict, Watched};
 use store::{PageRequest, PageResponse};
 
@@ -286,11 +286,10 @@ fn post(
     line: impl FnOnce(&Change) -> Line,
 ) -> Result<(), Error> {
     let line = line(change);
-    let notify = chat::Op::Notify {
-        channel_id: room.to_owned(),
+    let notify = conversations::Op::Notify {
+        at: conversations::Address::of(chat::room(room)),
         message_id: next_notice(ctx)?,
-        thread: None,
-        notice: chat::Notice {
+        notice: conversations::Notice {
             kind: crate::NOTICE.into(),
             group: format!("{} {repo} {}", line.word, change.n),
             subject: format!("{repo} #{}: {}", change.n, change.title),
@@ -299,8 +298,10 @@ fn post(
             detail: line.detail,
             concerns: line.concerns,
         },
+        by: None,
+        text: None,
     };
-    ctx.emit(chat::PROGRAM, &notify, Wanted::Wanted);
+    ctx.emit(conversations::PROGRAM, &notify, Wanted::Wanted);
     Ok(())
 }
 

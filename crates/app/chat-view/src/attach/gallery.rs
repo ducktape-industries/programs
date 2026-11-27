@@ -3,7 +3,7 @@ use crate::{
     Chat,
     attach::{Enlarged, Opening, Unread},
 };
-use chat::message::Attachment;
+use conversations::message::Attachment;
 use view::prelude::*;
 use view::wire::interactivity::TouchPhase;
 

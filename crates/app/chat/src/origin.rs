@@ -1,6 +1,5 @@
-//! What the identity role says about who is asking: the role's profiles as
-//! chat's views read them and as a typed `@name` is resolved. The sender
-//! itself is the host's, read first thing in [`Chat::execute`](crate::Chat).
+//! What the identity role says about who is on the network: its profiles, a page at a time, as
+//! chat's views read them.
 use ::program::{Error, QueryCtx, invalid, unexpected_reply};
 use identity_contract as role;
 use store::{PageRequest, PageResponse};
@@ -29,23 +28,4 @@ pub(crate) fn accounts(ctx: &QueryCtx, page: PageRequest) -> Result<PageResponse
         items: profiles,
         next: next.map(|number| number.to_be_bytes().to_vec()),
     })
-}
-
-pub(crate) fn roster(ctx: &QueryCtx) -> Result<Vec<Profile>, Error> {
-    let mut profiles = Vec::new();
-    let mut after = None;
-    loop {
-        let page = accounts(
-            ctx,
-            PageRequest {
-                after,
-                ..PageRequest::every()
-            },
-        )?;
-        profiles.extend(page.items);
-        let Some(next) = page.next else {
-            return Ok(profiles);
-        };
-        after = Some(next);
-    }
 }

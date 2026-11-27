@@ -468,11 +468,11 @@ impl Forge {
         let sent = text.clone();
         let post = async move {
             let message_id = host.ask::<HostId>("message".into()).await?;
-            host.ask::<Submit<::chat::Chat>>(chat::Op::PostMessage {
-                channel_id: channel,
+            host.ask::<Submit<::conversations::Conversations>>(conversations::Op::Post {
+                at: conversations::Address::in_thread(chat::room(&channel), None),
                 message_id,
-                blocks: chat::parse_message(&text),
-                thread: None,
+                blocks: conversations::parse_message(&text),
+                in_timeline: false,
             })
             .await
         };

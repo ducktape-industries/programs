@@ -35,7 +35,7 @@ failed.
 ## What it tells chat
 
 A check of a push or dispatch run that ends failed or errored, in a workflow whose file names
-`notify.channel`, is one chat notice (`Notify`) in that channel, message id
+`notify.channel`, is one notice (conversations' `Notify`) in that chat channel's conversation, message id
 `actions-check-<check>`: kind `check`, group `check <check>`, subject
 `<workflow> on <repo> <branch>` (a dispatch: `<workflow> on <repo> dispatch <event type>`),
 status Failed, detail `<failed|errored> at <commit>: check <check> (job <job>, attempt <n>).

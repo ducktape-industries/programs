@@ -1,7 +1,7 @@
 //! Which of an agent's conversations wrote each agent post shown: harness's post facts for the
 //! panes' agent posts in one bounded read, and the label each post wears after its author's name.
 use chat::Principal;
-use chat::view::Names;
+use conversations::view::Names;
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -104,6 +104,7 @@ pub(crate) fn origin(
         Some(harness::Place::Thread { channel, .. }) => {
             format!("{} thread", room_label(channel, author, names, rooms))
         }
+        Some(place @ harness::Place::Resource { .. }) => place.words(),
         None => conversation.clone(),
     };
     let tooltip = match &facts.topic {

@@ -41,21 +41,6 @@ source data into chat citation blocks on the first post and subsequent streamed 
 A native provider citation marker without recorded source metadata stays unavailable;
 the reader does not infer a URL from its provider reference ID.
 
-`chat_post` puts an agent's question to people as a chat ask, so chat lists it in each
-addressee's `Asks` until they reply in its thread. A post whose first line is `<@N>` mentions,
-one of them a user (not a program account), and then one line of question ending in `?` goes
-up with chat's `#ask` tag added. The optional `ask` field (`to`, a one-line `question`, no
-`options` or 2 to 4 with `label` and optional `detail`, an optional `default` counted from 0)
-writes the blocks `chat::asking::blocks` writes, ahead of any `text`; an ask
-`chat::asking::check` refuses is refused at the call's check and never posted. A post that
-names a user and asks something after its first line goes up plain, and the call's
-acknowledgement says to put the question first; one that goes up as an ask says so.
-
-An ask the agent put that was answered somewhere other than its thread stays open until the agent
-records the answer: `chat_post`'s optional `closes_asks` (each `{channel, seq}`) sends one chat
-`CloseAsk` per ask ahead of the post, so each leaves the open asks of everyone it names. A close
-chat refuses (not the agent's ask, no such message) fails the call before anything is posted.
-
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
 write records its originating conversation and tool call. Once that call's model turn is
@@ -355,6 +340,15 @@ author starts a turn, and it is told to mention the next one in its reply, since
 for them. A `follow` wakes no one.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
+A place is a chat channel, a thread there, or any other resource's conversation
+(`Place::Resource { resource, root }`, one thread of it when root is given); a chat room named
+as a resource is its channel. A message heard in a resource that is no chat room says where it
+was said by the label its program gives (conversations `Label`): its title and its link path,
+`<program>/<path>`. An agent opens a work conversation of its own with its `open_work` tool
+(`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is
+bound to the place as `OpenThread` binds, its first input is the handoff, and when it closes the
+conversation that opened it (or that one's heir) is told, with the topic it set. A `Renew` heir
+keeps that tie.
 Each message reaches one conversation of the agent: one that ends a message wait reaches
 the waiting conversation alone, as its wake, and no other conversation is told it; else it
 goes to the conversation bound to its place (a thread's, then its channel's), else to the
@@ -380,7 +374,7 @@ renew never leaves its place without a conversation.
 An agent whose front matter says `single_conversation = true` (default false) keeps one
 conversation, its canonical one: every input it hears goes there, whatever the place (a
 room another conversation is bound to, a Forge review request, a chat thread), and harness
-refuses `ForkThread`, `OpenThread` and `Bind` for it, and `NewThread`
+refuses `ForkThread`, `OpenThread`, `OpenWork` and `Bind` for it, and `NewThread`
 while it has a current conversation; `Renew` of that conversation starts it afresh. A
 conversation bound before the setting was turned on hears nothing more, and what it
 holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting

@@ -190,12 +190,12 @@ fn closing_one_of_the_same_agents_conversations_does_not_clear_the_other() {
         .chain
         .submit(
             signed(ADA),
-            chat::PROGRAM,
-            &chat::Op::PostMessage {
-                channel_id: "general".into(),
+            ::conversations::PROGRAM,
+            &::conversations::Op::Post {
+                at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
                 message_id: "second".into(),
-                thread: Some(1),
-                blocks: chat::parse_message(&format!("<@{}> second", world.agent)),
+                blocks: ::conversations::parse_message(&format!("<@{}> second", world.agent)),
+                in_timeline: false,
             },
         )
         .unwrap();
@@ -244,23 +244,24 @@ fn a_duplicate_call_does_not_replace_the_running_call() {
 #[test]
 fn a_notice_starts_public_preparation() {
     let world = bound_world();
-    let notify = chat::Op::Notify {
-        channel_id: "general".into(),
+    let notify = ::conversations::Op::Notify {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: "activity-notice".into(),
-        thread: None,
-        notice: chat::Notice {
+        notice: ::conversations::Notice {
             kind: "pod".into(),
             group: "activity".into(),
             subject: "work".into(),
             link: None,
-            status: chat::message::Status::Failed,
+            status: ::conversations::message::Status::Failed,
             detail: "ended".into(),
             concerns: vec![world.agent],
         },
+        by: None,
+        text: None,
     };
     world
         .chain
-        .submit(signed(BO), chat::PROGRAM, &notify)
+        .submit(signed(BO), ::conversations::PROGRAM, &notify)
         .unwrap();
     let activity = shown(&world.chain);
     assert_eq!(activity.len(), 1);
@@ -271,11 +272,11 @@ fn a_notice_starts_public_preparation() {
 fn a_held_notice_changes_the_display_place_only_when_consumed() {
     let world = bound_world();
     world.opened("m1", "hello", Some(WINDOW));
-    let chat::Reply::Message(Some(post)) = world
+    let ::conversations::Reply::Message(Some(post)) = world
         .chain
         .query(
-            chat::PROGRAM,
-            &chat::Query::MessageById {
+            ::conversations::PROGRAM,
+            &::conversations::Query::MessageById {
                 message_id: "m1".into(),
             },
         )
@@ -283,23 +284,24 @@ fn a_held_notice_changes_the_display_place_only_when_consumed() {
     else {
         panic!()
     };
-    let notify = chat::Op::Notify {
-        channel_id: "general".into(),
+    let notify = ::conversations::Op::Notify {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(post.seq)),
         message_id: "held-notice".into(),
-        thread: Some(post.seq),
-        notice: chat::Notice {
+        notice: ::conversations::Notice {
             kind: "pod".into(),
             group: "activity".into(),
             subject: "work".into(),
             link: None,
-            status: chat::message::Status::Failed,
+            status: ::conversations::message::Status::Failed,
             detail: "ended".into(),
             concerns: vec![world.agent],
         },
+        by: None,
+        text: None,
     };
     world
         .chain
-        .submit(signed(BO), chat::PROGRAM, &notify)
+        .submit(signed(BO), ::conversations::PROGRAM, &notify)
         .unwrap();
     assert_eq!(
         shown(&world.chain)[0].place,
@@ -462,20 +464,20 @@ fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
         .chain
         .submit(
             signed(ADA),
-            chat::PROGRAM,
-            &chat::Op::PostMessage {
-                channel_id: "general".into(),
+            ::conversations::PROGRAM,
+            &::conversations::Op::Post {
+                at: ::conversations::Address::in_thread(chat::room(&"general"), None),
                 message_id: "root".into(),
-                thread: None,
-                blocks: chat::parse_message("root"),
+                blocks: ::conversations::parse_message("root"),
+                in_timeline: false,
             },
         )
         .unwrap();
-    let chat::Reply::Message(Some(root)) = world
+    let ::conversations::Reply::Message(Some(root)) = world
         .chain
         .query(
-            chat::PROGRAM,
-            &chat::Query::MessageById {
+            ::conversations::PROGRAM,
+            &::conversations::Query::MessageById {
                 message_id: "root".into(),
             },
         )
@@ -504,12 +506,12 @@ fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
         .chain
         .submit(
             signed(ADA),
-            chat::PROGRAM,
-            &chat::Op::PostMessage {
-                channel_id: "general".into(),
+            ::conversations::PROGRAM,
+            &::conversations::Op::Post {
+                at: ::conversations::Address::in_thread(chat::room(&"general"), Some(root)),
                 message_id: "bound-input".into(),
-                thread: Some(root),
-                blocks: chat::parse_message(&format!("<@{}> work", world.agent)),
+                blocks: ::conversations::parse_message(&format!("<@{}> work", world.agent)),
+                in_timeline: false,
             },
         )
         .unwrap();
@@ -826,12 +828,12 @@ fn activity_continuation_reaches_preparing_thread_after_waiting_channel() {
         .chain
         .submit(
             signed(ADA),
-            chat::PROGRAM,
-            &chat::Op::PostMessage {
-                channel_id: "general".into(),
+            ::conversations::PROGRAM,
+            &::conversations::Op::Post {
+                at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
                 message_id: "second".into(),
-                thread: Some(1),
-                blocks: chat::parse_message(&format!("<@{}> second", world.agent)),
+                blocks: ::conversations::parse_message(&format!("<@{}> second", world.agent)),
+                in_timeline: false,
             },
         )
         .unwrap();
@@ -1262,11 +1264,11 @@ fn a_canonical_sidepost_cannot_move_work_to_another_room() {
 fn canonical_new_turn_uses_its_exact_thread_and_private_input_clears_public_scope() {
     let world = world();
     let thread = world.opened("canonical-first", "hello", Some(WINDOW));
-    let chat::Reply::Message(Some(root)) = world
+    let ::conversations::Reply::Message(Some(root)) = world
         .chain
         .query(
-            chat::PROGRAM,
-            &chat::Query::MessageById {
+            ::conversations::PROGRAM,
+            &::conversations::Query::MessageById {
                 message_id: "canonical-first".into(),
             },
         )
@@ -1286,12 +1288,12 @@ fn canonical_new_turn_uses_its_exact_thread_and_private_input_clears_public_scop
         .chain
         .submit(
             signed(ADA),
-            chat::PROGRAM,
-            &chat::Op::PostMessage {
-                channel_id: "general".into(),
+            ::conversations::PROGRAM,
+            &::conversations::Op::Post {
+                at: ::conversations::Address::in_thread(chat::room(&"general"), Some(root.seq)),
                 message_id: "canonical-thread".into(),
-                blocks: chat::parse_message(&format!("<@{}> here", world.agent)),
-                thread: Some(root.seq),
+                blocks: ::conversations::parse_message(&format!("<@{}> here", world.agent)),
+                in_timeline: false,
             },
         )
         .unwrap();
@@ -1403,11 +1405,11 @@ fn canonical_public_notice_ending_a_wait_uses_its_actual_pane() {
             )],
         );
         super::schedule::rested(&world, 5);
-        let chat::Reply::Message(Some(root)) = world
+        let ::conversations::Reply::Message(Some(root)) = world
             .chain
             .query(
-                chat::PROGRAM,
-                &chat::Query::MessageById {
+                ::conversations::PROGRAM,
+                &::conversations::Query::MessageById {
                     message_id: "canonical-notice".into(),
                 },
             )
@@ -1421,20 +1423,21 @@ fn canonical_public_notice_ending_a_wait_uses_its_actual_pane() {
             .chain
             .submit(
                 signed(BO),
-                chat::PROGRAM,
-                &chat::Op::Notify {
-                    channel_id: "general".into(),
+                ::conversations::PROGRAM,
+                &::conversations::Op::Notify {
+                    at: ::conversations::Address::in_thread(chat::room(&"general"), pane),
                     message_id: "ended-notice".into(),
-                    thread: pane,
-                    notice: chat::Notice {
+                    notice: ::conversations::Notice {
                         kind: "pod".into(),
                         group: "activity".into(),
                         subject: "work".into(),
                         link: None,
-                        status: chat::message::Status::Failed,
+                        status: ::conversations::message::Status::Failed,
                         detail: "ended".into(),
                         concerns: vec![world.agent],
                     },
+                    by: None,
+                    text: None,
                 },
             )
             .unwrap();

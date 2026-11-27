@@ -91,7 +91,7 @@ fn the_owner_transfers_a_room_after_a_confirm_that_names_the_new_owner() {
 fn a_message_its_policy_opens_to_anyone_offers_its_edit_and_says_whose_it_is() {
     let (mut cx, view) = opened();
     let open = a_policy(1, 8, "Open", Writers::Anyone);
-    let key = chat::tables::MESSAGE_IDS.key(&"m2".to_owned());
+    let key = conversations::tables::MESSAGE_IDS.key(&"m2".to_owned());
     owned(&cx, key, 8, open.clone(), vec![open]);
     more(&mut cx, &view, 2);
     assert!(

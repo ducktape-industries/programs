@@ -54,17 +54,24 @@ fn tap(cx: &mut TestAppContext, key: &str) {
 }
 
 fn channels_answer(cx: &TestAppContext, reply: fn() -> Result<Vec<ChannelInfo>, String>) {
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| match query {
-            Query::Channels { .. } => reply()
-                .map(|rooms| Reply::Channels(page(rooms)))
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| match query {
+            Asked::Chat(Query::Channels { .. }) => reply()
+                .map(|rooms| Answer::Rooms(page(rooms)))
                 .map_err(|why| view::host::Error::new("refused", &why)),
             query => Ok(chat_reply(query)),
-        }));
+        }),
+    );
 }
 
-fn submitted(cx: &TestAppContext) -> Vec<Op> {
+fn chat_sent(cx: &TestAppContext) -> Vec<Op> {
     cx.host().requests::<Submit<::chat::Chat>>()
+}
+
+fn submitted(cx: &TestAppContext) -> Vec<conversations::Op> {
+    cx.host()
+        .requests::<Submit<::conversations::Conversations>>()
 }
 
 fn general_is(cx: &mut TestAppContext, view: &Entity<Chat>, change: impl FnOnce(&mut ChannelInfo)) {
@@ -128,7 +135,7 @@ fn an_unread_room_wears_its_dot_and_a_read_one_none() {
         chat.reads
             .places
             .positions
-            .insert("general".into(), chat::ReadPosition::at(1));
+            .insert("general".into(), conversations::ReadPosition::at(1));
         cx.notify();
     });
     cx.run_until_parked();
@@ -169,6 +176,7 @@ fn the_rooms_page_says_it_is_loading_until_the_channels_land() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.open::<Chat>();
     cx.simulate_touch(true);
     seat(&mut cx);
@@ -239,17 +247,25 @@ fn a_row_opens_its_room_and_back_returns_to_the_rooms() {
 #[test]
 fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
     let (mut cx, _) = phone();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::MessagesAround {
-                channel_id, seq, ..
-            } => {
-                assert_eq!((channel_id.as_str(), seq), ("general", 1));
-                Reply::Messages(vec![row(1, 7, "hello"), row(2, 8, "**hi** there")])
-            }
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    seq,
+                    ..
+                }) => {
+                    assert_eq!((channel_id.as_str(), seq), ("general", 1));
+                    Answer::Talk(conversations::Reply::Messages(vec![
+                        row(1, 7, "hello"),
+                        row(2, 8, "**hi** there"),
+                    ]))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     cx.simulate_click("Search");
     assert!(cx.find("chat-search-page").is_some());
     assert!(cx.has_text("All rooms"));
@@ -272,14 +288,20 @@ fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
 #[test]
 fn a_landed_room_offers_latest_until_it_reaches_the_newest_and_latest_reads_the_tail() {
     let (mut cx, view) = phone();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::MessagesAround { .. } => {
-                Reply::Messages(vec![row(1, 7, "hello"), row(2, 8, "**hi** there")])
-            }
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                    Answer::Talk(conversations::Reply::Messages(vec![
+                        row(1, 7, "hello"),
+                        row(2, 8, "**hi** there"),
+                    ]))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
     let land = |cx: &mut TestAppContext| {
         cx.simulate_click("chat-search-hit-general-1");
         cx.run_until_parked();
@@ -322,11 +344,15 @@ fn a_room_scrolled_up_offers_latest() {
 #[test]
 fn a_refused_older_page_is_said_at_the_lists_end() {
     let (mut cx, view) = in_general();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(|query| match query {
-            Query::Roots { .. } => Err(view::host::Error::new("refused", "the node is busy")),
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| match query {
+            Asked::Talk(conversations::Query::Roots { .. }) => {
+                Err(view::host::Error::new("refused", "the node is busy"))
+            }
             query => Ok(chat_reply(query)),
-        }));
+        }),
+    );
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().expect("a room is open").has_older = true;
         chat.load_older(cx);
@@ -368,11 +394,15 @@ fn clear_empties_the_field_and_the_hits() {
 #[test]
 fn a_refused_search_says_why_and_retry_asks_again() {
     let (mut cx, _) = phone();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(|query| match query {
-            Query::TextSearch { .. } => Err(view::host::Error::new("refused", "too many words")),
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| match query {
+            Asked::Talk(conversations::Query::TextSearch { .. }) => {
+                Err(view::host::Error::new("refused", "too many words"))
+            }
             query => Ok(chat_reply(query)),
-        }));
+        }),
+    );
     cx.simulate_click("Search");
     cx.simulate_input("search", "hello");
     cx.simulate_submit("search");
@@ -428,7 +458,7 @@ fn a_new_channel_who_may_post_and_create_opens_it_in_the_forms_place() {
     cx.run_until_parked();
     let Some(Op::CreateChannel {
         name, post_policy, ..
-    }) = submitted(&cx).pop()
+    }) = chat_sent(&cx).pop()
     else {
         panic!("a create went out: {:?}", submitted(&cx));
     };
@@ -513,6 +543,7 @@ fn a_direct_rooms_info_opens_its_notifications_and_the_persons_profile_is_one_st
 fn a_room_says_it_is_loading_then_shows_its_history_from_its_intro() {
     let (mut cx, view) = phone();
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     cx.simulate_click("chat-rooms-channel-general");
     cx.run_until_parked();
     let region = cx.interactivity("chat-messages-loading");
@@ -550,7 +581,7 @@ fn a_room_whose_read_had_no_answer_is_read_again_on_the_next_block() {
     cx.run_until_parked();
     assert!(cx.has_text("no answer came back"));
     cx.host()
-        .stream::<Changes<::chat::Chat>>()
+        .stream::<Changes<::conversations::Conversations>>()
         .send(block(9, posted("random")));
     cx.run_until_parked();
     assert!(cx.has_text("hello"), "{:?}", cx.texts());
@@ -630,7 +661,7 @@ fn each_write_gate_takes_the_composers_place_with_its_strip() {
     assert!(cx.find("draft-general/editor").is_none());
     cx.simulate_click("chat-room-unarchive");
     assert!(matches!(
-        submitted(&cx).pop(),
+        chat_sent(&cx).pop(),
         Some(Op::SetChannelArchived {
             archived: false,
             ..
@@ -668,7 +699,10 @@ fn the_composer_sends_and_its_send_fills_once_there_is_text() {
     assert_ne!(cx.interactivity("send").aria.disabled, Some(true));
     cx.simulate_click("send");
     cx.run_until_parked();
-    assert!(matches!(submitted(&cx).pop(), Some(Op::PostMessage { .. })));
+    assert!(matches!(
+        submitted(&cx).pop(),
+        Some(conversations::Op::Post { .. })
+    ));
 }
 
 #[test]
@@ -759,7 +793,7 @@ fn a_message_row_looks_pressed_while_a_finger_is_on_it() {
 fn a_long_press_on_a_reaction_names_who_chose_it_and_not_the_rows_actions() {
     let (mut cx, view) = in_general();
     let mut liked = row(1, 7, "hello");
-    liked.reactions = vec![::chat::Reaction {
+    liked.reactions = vec![conversations::Reaction {
         emoji: "👍".into(),
         count: 2,
         reacted_by_me: true,
@@ -791,7 +825,7 @@ fn a_long_press_on_a_reaction_names_who_chose_it_and_not_the_rows_actions() {
 fn an_archived_room_keeps_who_reacted_and_takes_no_reaction() {
     let (mut cx, view) = in_general();
     let mut liked = row(1, 7, "hello");
-    liked.reactions = vec![::chat::Reaction {
+    liked.reactions = vec![conversations::Reaction {
         emoji: "👍".into(),
         count: 2,
         reacted_by_me: true,
@@ -823,7 +857,7 @@ fn a_screen_reader_opens_the_same_actions_from_the_row() {
 fn a_reaction_chip_takes_the_readers_own_back_and_plus_opens_the_picker() {
     let (mut cx, view) = in_general();
     let mut liked = row(1, 7, "hello");
-    liked.reactions = vec![::chat::Reaction {
+    liked.reactions = vec![conversations::Reaction {
         emoji: "👍".into(),
         count: 2,
         reacted_by_me: true,
@@ -839,7 +873,7 @@ fn a_reaction_chip_takes_the_readers_own_back_and_plus_opens_the_picker() {
     cx.run_until_parked();
     assert!(matches!(
         submitted(&cx).pop(),
-        Some(Op::RemoveReaction { emoji, .. }) if emoji == "👍"
+        Some(conversations::Op::React { emoji, on: false, .. }) if emoji == "👍"
     ));
 }
 
@@ -968,20 +1002,23 @@ fn the_actions_open_each_link_of_the_message_in_a_new_pane() {
 fn the_actions_open_a_notices_link_and_a_citations_source_in_a_new_pane() {
     let (mut cx, view) = in_general();
     let mut message = row(1, 7, "Answer [^a].");
-    let citation = chat::Citation {
+    let citation = conversations::Citation {
         reference: "a".into(),
-        source: Some(chat::CitationSource {
+        source: Some(conversations::CitationSource {
             title: "Source".into(),
             url: "https://source.example".into(),
         }),
     };
-    let cited = chat::citations::normalize(&chat::parse_message(&message.text), &[citation]);
-    message.blocks = vec![chat::Block::Notice(chat::Notice {
+    let cited = conversations::citations::normalize(
+        &conversations::parse_message(&message.text),
+        &[citation],
+    );
+    message.blocks = vec![conversations::Block::Notice(conversations::Notice {
         kind: "change".into(),
         group: "forge".into(),
         subject: "programs #1".into(),
         link: Some("duck://testnet-0a1b2c3d/forge/programs/1".into()),
-        status: chat::message::Status::Note,
+        status: conversations::message::Status::Note,
         detail: String::new(),
         concerns: Vec::new(),
     })];
@@ -1045,7 +1082,7 @@ fn a_quick_reaction_reacts_and_closes_the_sheet() {
     cx.run_until_parked();
     assert!(matches!(
         submitted(&cx).pop(),
-        Some(Op::AddReaction { emoji, .. }) if emoji == "👍"
+        Some(conversations::Op::React { emoji, on: true, .. }) if emoji == "👍"
     ));
     view.read(|chat| assert!(chat.menu.is_none()));
 }
@@ -1097,16 +1134,16 @@ fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
     let (mut cx, view) = in_general();
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
-        let line = chat::MsgRow {
-            channel_id: room.id.clone(),
+        let line = conversations::MsgRow {
+            root_key: ::chat::room(&room.id).key(),
             seq: 1,
             message_id: "snippet".into(),
             height: 2,
-            blocks: vec![chat::Block::Code {
+            blocks: vec![conversations::Block::Code {
                 lang: None,
                 text: "cargo test".into(),
             }],
-            ..chat::MsgRow::by(chat::Principal::Account(7))
+            ..conversations::MsgRow::by(chat::Principal::Account(7))
         };
         room.messages = super::ready(vec![line]);
         cx.notify();
@@ -1183,7 +1220,7 @@ fn delete_asks_first_cancel_keeps_the_message_and_delete_sends() {
     cx.run_until_parked();
     assert!(matches!(
         submitted(&cx).pop(),
-        Some(Op::DeleteMessage { seq: 1, .. })
+        Some(conversations::Op::Delete { seq: 1, .. })
     ));
 }
 
@@ -1283,7 +1320,7 @@ fn the_picker_browses_by_tab_and_a_pick_reacts_and_closes() {
     cx.run_until_parked();
     assert!(matches!(
         submitted(&cx).pop(),
-        Some(Op::AddReaction { emoji, .. }) if emoji == "🎉"
+        Some(conversations::Op::React { emoji, on: true, .. }) if emoji == "🎉"
     ));
     view.read(|chat| assert!(chat.menu.is_none()));
 }
@@ -1350,18 +1387,22 @@ fn a_thread_runs_without_the_rooms_day_separators() {
 fn a_thread_says_it_is_loading_and_a_refused_one_retries() {
     let (mut cx, view) = in_general();
     cx.host().never::<Ask<::chat::Chat>>();
+    cx.host().never::<Ask<::conversations::Conversations>>();
     thread(&mut cx, &view, 1);
     let region = cx.interactivity("chat-replies-loading");
     assert!(region.aria.busy && region.aria.label.as_deref() == Some("Loading the thread…"));
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(|query| match query {
-            Query::Thread { .. } => Err(view::host::Error::new("refused", "the thread is gone")),
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| match query {
+            Asked::Talk(conversations::Query::Thread { .. }) => {
+                Err(view::host::Error::new("refused", "the thread is gone"))
+            }
             query => Ok(chat_reply(query)),
-        }));
+        }),
+    );
     thread(&mut cx, &view, 1);
     assert!(cx.has_text("the thread is gone"));
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(|query| Ok(chat_reply(query))));
+    answer_both(&cx.host(), rooms_alone(|query| Ok(chat_reply(query))));
     cx.simulate_click("chat-messages-retry");
     cx.run_until_parked();
     assert!(cx.has_text("No replies yet"));
@@ -1415,7 +1456,7 @@ fn the_owners_sheets_add_and_rename_and_back_closes_a_sheet_first() {
     cx.simulate_click("chat-details-person-10");
     cx.run_until_parked();
     assert!(matches!(
-        submitted(&cx).pop(),
+        chat_sent(&cx).pop(),
         Some(Op::SetMembership { member: true, .. })
     ));
     cx.simulate_click("Rename channel");
@@ -1423,7 +1464,7 @@ fn the_owners_sheets_add_and_rename_and_back_closes_a_sheet_first() {
     cx.simulate_click("chat-details-rename/submit");
     cx.run_until_parked();
     assert!(matches!(
-        submitted(&cx).pop(),
+        chat_sent(&cx).pop(),
         Some(Op::RenameChannel { name, .. }) if name == "lobby"
     ));
 }
@@ -1438,7 +1479,7 @@ fn the_add_and_rename_fields_send_on_the_keyboards_return() {
     cx.run_until_parked();
     assert!(cx.find("chat-details-sheet").is_none());
     assert!(matches!(
-        submitted(&cx).pop(),
+        chat_sent(&cx).pop(),
         Some(Op::SetMembership { member: true, .. })
     ));
     cx.simulate_click("Rename channel");
@@ -1447,7 +1488,7 @@ fn the_add_and_rename_fields_send_on_the_keyboards_return() {
     cx.run_until_parked();
     assert!(cx.find("chat-details-sheet").is_none());
     assert!(matches!(
-        submitted(&cx).pop(),
+        chat_sent(&cx).pop(),
         Some(Op::RenameChannel { name, .. }) if name == "lobby"
     ));
 }
@@ -1514,7 +1555,7 @@ fn the_owner_removes_a_member_from_their_sheet() {
     cx.simulate_click("chat-details-remove");
     cx.run_until_parked();
     assert!(matches!(
-        submitted(&cx).pop(),
+        chat_sent(&cx).pop(),
         Some(Op::SetMembership { member: false, .. })
     ));
 }
@@ -1537,7 +1578,7 @@ fn the_owner_removes_themselves_from_their_own_row() {
     cx.simulate_click("chat-details-remove");
     cx.run_until_parked();
     assert!(matches!(
-        submitted(&cx).pop(),
+        chat_sent(&cx).pop(),
         Some(Op::SetMembership {
             principal: Principal::Account(7),
             member: false,
@@ -1793,7 +1834,7 @@ fn export_markdown_phone_screens() {
 fn a_refusal_on_a_phone_reads_whole_on_a_tap_and_its_cross_lets_it_go() {
     let (mut cx, view) = in_general();
     cx.host()
-        .refuse::<Submit<::chat::Chat>>("unauthorized", "not a member");
+        .refuse::<Submit<::conversations::Conversations>>("unauthorized", "not a member");
     cx.simulate_focus("draft-general/editor");
     cx.simulate_input("draft-general/editor", "turned away");
     cx.simulate_click("send");
@@ -1821,22 +1862,27 @@ fn a_refusal_on_a_phone_reads_whole_on_a_tap_and_its_cross_lets_it_go() {
 fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
     for paging_first in [false, true] {
         let (mut cx, view) = in_general();
-        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-            Ok(match query {
-                Query::Thread { .. } => Reply::Thread {
-                    root: None,
-                    replies: page(
-                        (4..=5)
-                            .map(|seq| MsgRow {
-                                thread: Some(1),
-                                ..row(seq, 8, "reply")
-                            })
-                            .collect(),
-                    ),
-                },
-                query => chat_reply(query),
-            })
-        }));
+        answer_both(
+            &cx.host(),
+            rooms_alone(|query| {
+                Ok(match query {
+                    Asked::Talk(conversations::Query::Thread { .. }) => {
+                        Answer::Talk(conversations::Reply::Thread {
+                            root: None,
+                            replies: page(
+                                (4..=5)
+                                    .map(|seq| MsgRow {
+                                        thread: Some(1),
+                                        ..row(seq, 8, "reply")
+                                    })
+                                    .collect(),
+                            ),
+                        })
+                    }
+                    query => chat_reply(query),
+                })
+            }),
+        );
         cx.update(&view, |chat, _, cx| {
             chat.room.as_mut().unwrap().thread = Some(crate::Thread {
                 root: 1,
@@ -1845,7 +1891,7 @@ fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
                     ..row(3, 8, "reply")
                 }]),
                 has_more: true,
-                next: Some(chat::replies_after("general", 1, 3)),
+                next: Some(conversations::replies_after("general", 1, 3)),
                 ..Default::default()
             });
             cx.notify();

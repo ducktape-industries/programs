@@ -22,18 +22,23 @@ fn paged_with(
 ) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(vec![
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(vec![
                     channel("general", "General", head.get()),
                     channel("random", "Random", 0),
                 ])),
-                Query::Roots {
-                    channel_id,
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     page: asked,
                     ..
-                } if channel_id == "general" => {
+                }) if channel_id == "general" => {
                     let below = asked
                         .after
                         .as_deref()
@@ -41,28 +46,30 @@ fn paged_with(
                     let top = below.map_or(head.get(), |below| below - 1);
                     let limit = asked.limit().min(top);
                     let oldest = top + 1 - limit;
-                    Reply::Roots(::chat::PageResponse {
+                    Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
                         height: 1,
                         items: (oldest..=top).rev().map(rows).collect(),
-                        next: (limit < top).then(|| chat::roots_below("general", oldest)),
-                    })
+                        next: (limit < top).then(|| conversations::roots_below("general", oldest)),
+                    }))
                 }
-                Query::MessagesAround {
-                    channel_id,
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
                     seq,
                     page: asked,
                     ..
-                } if channel_id == "general" => {
+                }) if channel_id == "general" => {
                     let half = asked.limit() / 2;
                     let lo = seq.saturating_sub(half).max(1);
                     let hi = seq.saturating_add(half).min(head.get());
-                    Reply::Messages((lo..=hi).map(rows).collect())
+                    Answer::Talk(conversations::Reply::Messages(
+                        (lo..=hi).map(rows).collect(),
+                    ))
                 }
-                Query::Thread {
+                Asked::Talk(conversations::Query::Thread {
                     root_seq,
                     page: asked,
                     ..
-                } => {
+                }) => {
                     let from = asked.after.as_deref().map_or(0, cursor_seq);
                     let under = (1..=replies).map(|reply| 10_000 + root_seq * 100 + reply);
                     let mut since = under.filter(|seq| *seq > from);
@@ -76,19 +83,23 @@ fn paged_with(
                         .collect();
                     let last = items.last().map_or(from, |reply| reply.seq);
                     let more = since.next().is_some();
-                    Reply::Thread {
+                    Answer::Talk(conversations::Reply::Thread {
                         root: Some(rows(root_seq)),
                         replies: ::chat::PageResponse {
                             height: 1,
                             items,
-                            next: more.then(|| chat::replies_after("general", root_seq, last)),
+                            next: more
+                                .then(|| conversations::replies_after("general", root_seq, last)),
                         },
-                    }
+                    })
                 }
-                Query::Reactors { .. } => Reply::Reactors(Vec::new()),
+                Asked::Talk(conversations::Query::Reactors { .. }) => {
+                    Answer::Talk(conversations::Reply::Reactors(Vec::new()))
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     let view = cx.open::<Chat>();
     cx.run_until_parked();
     seat(&mut cx);
@@ -105,8 +116,8 @@ fn paged_with(
     (cx, view)
 }
 
-fn asked(cx: &TestAppContext) -> Vec<Query> {
-    cx.host().requests::<Ask<::chat::Chat>>()
+fn asked(cx: &TestAppContext) -> Vec<conversations::Query> {
+    cx.host().requests::<Ask<::conversations::Conversations>>()
 }
 
 fn open(cx: &mut TestAppContext, key: &str) {
@@ -130,7 +141,7 @@ fn a_room_opens_on_one_screenful_of_its_newest_roots() {
     let limits: Vec<_> = asked(&cx)[before..]
         .iter()
         .filter_map(|query| match query {
-            Query::Roots { page, .. } => Some(page.limit),
+            conversations::Query::Roots { page, .. } => Some(page.limit),
             _ => None,
         })
         .collect();
@@ -153,7 +164,7 @@ fn before_any_pane_is_placed_a_room_reads_a_screenful_of_the_window() {
     let limits: Vec<_> = asked(&cx)[before..]
         .iter()
         .filter_map(|query| match query {
-            Query::Roots { page, .. } => Some(page.limit),
+            conversations::Query::Roots { page, .. } => Some(page.limit),
             _ => None,
         })
         .collect();
@@ -164,33 +175,35 @@ fn before_any_pane_is_placed_a_room_reads_a_screenful_of_the_window() {
 fn a_block_reads_again_only_the_rows_it_wrote_and_a_new_root_one_page() {
     let head = Rc::new(Cell::new(600));
     let (mut cx, view) = history(head.clone());
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     open(&mut cx, "chat-sidebar-channel-general");
     let before = asked(&cx).len();
     let chose = (
-        "general".to_owned(),
+        ::chat::room("general").key(),
         595u64,
         "👍".to_owned(),
         Principal::Account(9),
     );
-    changes.send(block(4, vec![chat::tables::REACTIONS.key(&chose)]));
+    changes_talk.send(block(4, vec![conversations::tables::REACTIONS.key(&chose)]));
     cx.run_until_parked();
     let since = &asked(&cx)[before..];
-    let roots = |query: &Query| matches!(query, Query::Roots { .. });
+    let roots = |query: &conversations::Query| matches!(query, conversations::Query::Roots { .. });
     assert!(!since.iter().any(roots), "no page of roots: {since:?}");
-    let around = |query: &Query| matches!(query, Query::MessagesAround { seq: 595, page, .. } if page.limit == Some(1));
+    let around = |query: &conversations::Query| matches!(query, conversations::Query::MessagesAround { seq: 595, page, .. } if page.limit == Some(1));
     assert!(
         since.iter().any(around),
         "the row it wrote, alone: {since:?}"
     );
-    let reactors = |query: &Query| matches!(query, Query::Reactors { seqs, .. } if seqs == &[595]);
+    let reactors = |query: &conversations::Query| matches!(query, conversations::Query::Reactors { seqs, .. } if seqs == &[595]);
     assert!(
         since.iter().any(reactors),
         "who chose on it alone: {since:?}"
     );
     head.set(601);
     let before = asked(&cx).len();
-    changes.send(block(5, posted("general")));
+    changes_talk.send(block(5, posted("general")));
     cx.run_until_parked();
     let pages = asked(&cx)[before..]
         .iter()
@@ -203,25 +216,29 @@ fn a_block_reads_again_only_the_rows_it_wrote_and_a_new_root_one_page() {
 #[test]
 fn a_room_opened_again_shows_at_once_and_reads_only_what_was_written_since() {
     let (mut cx, view) = history(Rc::new(Cell::new(600)));
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-random");
-    let edited = ("general".to_owned(), 597u64);
-    changes.send(block(4, vec![chat::tables::MESSAGES.key(&edited)]));
+    let edited = (::chat::room("general").key(), 597u64);
+    changes_talk.send(block(4, vec![conversations::tables::MESSAGES.key(&edited)]));
     cx.run_until_parked();
     let before = asked(&cx).len();
     home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     assert_eq!(held(&view), (11, 590, 600), "the rows it showed");
     let since = &asked(&cx)[before..];
-    let whole = |query: &Query| matches!(query, Query::Roots { .. } | Query::Members { .. });
+    let whole = |query: &conversations::Query| matches!(query, conversations::Query::Roots { .. });
     assert!(
         !since.iter().any(whole),
         "nothing read again whole: {since:?}"
     );
-    let around = |query: &Query| matches!(query, Query::MessagesAround { seq: 597, .. });
+    let around = |query: &conversations::Query| {
+        matches!(query, conversations::Query::MessagesAround { seq: 597, .. })
+    };
     assert!(since.iter().any(around), "the row written since: {since:?}");
 }
 
@@ -249,7 +266,8 @@ fn a_thread_opened_again_shows_its_replies_at_once_and_reads_them_behind() {
         assert_eq!(shown, Some(1), "shown before any read lands");
     });
     cx.run_until_parked();
-    let thread = |query: &&Query| matches!(query, Query::Thread { .. });
+    let thread =
+        |query: &&conversations::Query| matches!(query, conversations::Query::Thread { .. });
     let reads = asked(&cx)[before..].iter().filter(thread).count();
     assert_eq!(reads, 1, "read again behind");
 }
@@ -271,7 +289,7 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
             }
             false => {
                 thread.has_more = true;
-                thread.next = Some(::chat::replies_after(
+                thread.next = Some(conversations::replies_after(
                     "general",
                     595,
                     10_000 + 595 * 100 + 2,
@@ -313,21 +331,23 @@ fn more_replies_out_when_the_room_is_left_land_in_no_other_rooms_thread() {
 fn refusing_rows(cx: &mut TestAppContext) -> Rc<Cell<bool>> {
     let refusing = Rc::new(Cell::new(true));
     let refuses = refusing.clone();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| match query {
-            Query::MessagesAround { .. } if refuses.get() => {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| match query {
+            Asked::Talk(conversations::Query::MessagesAround { .. }) if refuses.get() => {
                 Err(view::host::Error::new("node_failed", "the node went away"))
             }
             query => Ok(chat_reply(query)),
-        }));
+        }),
+    );
     refusing
 }
 
 fn asked_row(cx: &TestAppContext, seq: u64) -> usize {
-    let asks = cx.host().requests::<Ask<::chat::Chat>>();
-    let covers = |query: &&Query| match query {
-        Query::MessagesAround {
-            channel_id,
+    let asks = cx.host().requests::<Ask<::conversations::Conversations>>();
+    let covers = |query: &&conversations::Query| match query {
+        conversations::Query::MessagesAround {
+            resource: conversations::Resource { id: channel_id, .. },
             seq: at,
             page,
             ..
@@ -338,10 +358,12 @@ fn asked_row(cx: &TestAppContext, seq: u64) -> usize {
 }
 
 fn a_refused_catch_up_read(cx: &mut TestAppContext) -> (Rc<Cell<bool>>, usize) {
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     let refusing = refusing_rows(cx);
-    let edited = chat::tables::MESSAGES.key(&("general".to_owned(), 2u64));
-    changes.send(block(4, vec![edited]));
+    let edited = conversations::tables::MESSAGES.key(&(::chat::room("general").key(), 2u64));
+    changes_talk.send(block(4, vec![edited]));
     cx.run_until_parked();
     let refused = asked_row(cx, 2);
     assert!(refused > 0, "the row the block wrote was asked");
@@ -353,13 +375,15 @@ fn a_refused_catch_up_read_is_read_again_by_the_next_block_that_writes_the_room(
     let (mut cx, _view) = opened();
     let (refusing, refused) = a_refused_catch_up_read(&mut cx);
     refusing.set(false);
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
-    let elsewhere = chat::tables::MESSAGES.key(&("dm-7-8".to_owned(), 1u64));
-    changes.send(block(5, vec![elsewhere]));
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
+    let elsewhere = conversations::tables::MESSAGES.key(&(::chat::room("dm-7-8").key(), 1u64));
+    changes_talk.send(block(5, vec![elsewhere]));
     cx.run_until_parked();
     assert_eq!(asked_row(&cx, 2), refused, "a block elsewhere asks nothing");
-    let here = chat::tables::MESSAGES.key(&("general".to_owned(), 1u64));
-    changes.send(block(6, vec![here]));
+    let here = conversations::tables::MESSAGES.key(&(::chat::room("general").key(), 1u64));
+    changes_talk.send(block(6, vec![here]));
     cx.run_until_parked();
     assert!(
         asked_row(&cx, 2) > refused,
@@ -386,26 +410,34 @@ fn a_refused_catch_up_read_is_read_again_when_the_room_opens_again() {
 #[test]
 fn a_catch_up_read_answered_late_never_lands_over_a_newer_one() {
     let (mut cx, view) = opened();
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
-    let edited = chat::tables::MESSAGES.key(&("general".to_owned(), 2u64));
-    cx.host().never::<Ask<::chat::Chat>>();
+    let changes = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
+    let edited = conversations::tables::MESSAGES.key(&(::chat::room("general").key(), 2u64));
+    cx.host().never::<Ask<::conversations::Conversations>>();
     changes.send(block(4, vec![edited.clone()]));
     cx.run_until_parked();
     let said = Rc::new(Cell::new("the newer edit"));
     let says = said.clone();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::MessagesAround { channel_id, .. } if channel_id == "general" => {
-                    Reply::Messages(vec![row(2, 8, says.get())])
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    ..
+                }) if channel_id == "general" => {
+                    Answer::Talk(conversations::Reply::Messages(vec![row(2, 8, says.get())]))
                 }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     changes.send(block(5, vec![edited]));
     cx.run_until_parked();
     said.set("the older edit");
-    cx.host().answer_held::<Ask<::chat::Chat>>();
+    cx.host()
+        .answer_held::<Ask<::conversations::Conversations>>();
     cx.run_until_parked();
     let shown = view.read(|chat| {
         let rows = chat.room.as_ref().unwrap().messages.ready().unwrap();
@@ -420,22 +452,29 @@ fn a_catch_up_read_answered_late_never_lands_over_a_newer_one() {
 #[test]
 fn a_catch_up_read_of_an_ended_visit_never_lands_over_the_new_visits() {
     let (mut cx, view) = opened();
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
-    let edited = chat::tables::MESSAGES.key(&("general".to_owned(), 2u64));
-    cx.host().never::<Ask<::chat::Chat>>();
-    changes.send(block(4, vec![edited]));
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
+    let edited = conversations::tables::MESSAGES.key(&(::chat::room("general").key(), 2u64));
+    cx.host().never::<Ask<::conversations::Conversations>>();
+    changes_talk.send(block(4, vec![edited]));
     cx.run_until_parked();
     let said = Rc::new(Cell::new("the newer edit"));
     let says = said.clone();
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::MessagesAround { channel_id, .. } if channel_id == "general" => {
-                    Reply::Messages(vec![row(2, 8, says.get())])
+                Asked::Talk(conversations::Query::MessagesAround {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    ..
+                }) if channel_id == "general" => {
+                    Answer::Talk(conversations::Reply::Messages(vec![row(2, 8, says.get())]))
                 }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     for room in ["dm-7-8", "general"] {
         cx.update(&view, |chat, _, cx| {
             cx.notify();
@@ -455,7 +494,8 @@ fn a_catch_up_read_of_an_ended_visit_never_lands_over_the_new_visits() {
         "the new visit read it again"
     );
     said.set("the older edit");
-    cx.host().answer_held::<Ask<::chat::Chat>>();
+    cx.host()
+        .answer_held::<Ask<::conversations::Conversations>>();
     cx.run_until_parked();
     assert_eq!(
         shown(&view),
@@ -518,7 +558,9 @@ fn a_whole_thread_follows_its_end_and_one_with_pages_left_does_not() {
 fn an_arrival_moves_nothing_and_the_readers_own_post_goes_to_the_end() {
     let head = Rc::new(Cell::new(600));
     let (mut cx, view) = history(head.clone());
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     open(&mut cx, "chat-sidebar-channel-general");
     assert!(follows(&cx, "chat-message-rows"), "a room at its head");
     let rows = state(&view, Pane::Timeline);
@@ -527,7 +569,7 @@ fn an_arrival_moves_nothing_and_the_readers_own_post_goes_to_the_end() {
         offset_in_item: px(0.),
     });
     head.set(601);
-    changes.send(block(5, posted("general")));
+    changes_talk.send(block(5, posted("general")));
     cx.run_until_parked();
     assert_eq!(held(&view).2, 601, "it arrived");
     assert_eq!(rows.logical_scroll_top().item_ix, 0, "and moved nothing");
@@ -594,7 +636,7 @@ fn a_room_and_a_thread_open_at_their_newest() {
     let reads: Vec<_> = asked(&cx)[before..]
         .iter()
         .filter_map(|query| match query {
-            Query::Thread { page, .. } => Some(page.limit),
+            conversations::Query::Thread { page, .. } => Some(page.limit),
             _ => None,
         })
         .collect();
@@ -609,7 +651,7 @@ fn a_room_and_a_thread_open_at_their_newest() {
 }
 
 fn older_reads(cx: &TestAppContext, since: usize) -> usize {
-    let older = |query: &&Query| matches!(query, Query::Roots { page, .. } if page.after.is_some());
+    let older = |query: &&conversations::Query| matches!(query, conversations::Query::Roots { page, .. } if page.after.is_some());
     asked(cx)[since..].iter().filter(older).count()
 }
 
@@ -734,11 +776,13 @@ fn a_room_left_keeps_its_newest_page_however_far_up_it_was_read() {
 fn rows_streamed_into_a_kept_room_slide_its_page() {
     let head = Rc::new(Cell::new(600));
     let (mut cx, view) = history(head.clone());
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     let stream = |cx: &mut TestAppContext, rows: u64| {
         for _ in 0..rows {
             head.set(head.get() + 1);
-            changes.send(block(head.get(), posted("general")));
+            changes_talk.send(block(head.get(), posted("general")));
             cx.run_until_parked();
         }
     };
@@ -757,7 +801,7 @@ fn rows_streamed_into_a_kept_room_slide_its_page() {
     open(&mut cx, "chat-sidebar-channel-general");
     let pages = asked(&cx)[before..]
         .iter()
-        .filter(|query| matches!(query, Query::Roots { .. }))
+        .filter(|query| matches!(query, conversations::Query::Roots { .. }))
         .count();
     assert_eq!(pages, 1, "one read of what came");
     stream(&mut cx, 30);
@@ -795,7 +839,12 @@ fn a_room_returned_to_opens_its_thread_where_it_stood() {
     });
     let reads = asked(&cx)[before..]
         .iter()
-        .filter(|query| matches!(query, Query::Roots { .. } | Query::Thread { .. }))
+        .filter(|query| {
+            matches!(
+                query,
+                conversations::Query::Roots { .. } | conversations::Query::Thread { .. }
+            )
+        })
         .count();
     assert_eq!(reads, 0, "drawn from what was kept");
     let at = |pane| {

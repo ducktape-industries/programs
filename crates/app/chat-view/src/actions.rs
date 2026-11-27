@@ -1,6 +1,7 @@
 //! What a press does: the message menus, the writes (reactions, deletes,
 //! the channel's details, new channels), copying and links.
-use chat::{MsgRow, Op, PostPolicy, Principal};
+use chat::{Op, PostPolicy, Principal};
+use conversations::MsgRow;
 use view::methods::Submitted;
 use view::prelude::*;
 
@@ -11,7 +12,7 @@ use crate::room_list::{Chip, chip, chipped};
 use crate::stamped::Stamped;
 use crate::state::RowStamps;
 use crate::{Chat, Control, CopyRange, Folded, Menu, Mode, Pane, links};
-use chat::view::Names;
+use conversations::view::Names;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -214,15 +215,11 @@ impl Chat {
             }
             Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
             Control::Save => self.toggle_saved(seq, cx),
-            Control::Replies | Control::Thread | Control::Other => {
+            Control::Replies | Control::Thread => {
                 let shown = self.shown(pane).find(|row| row.seq == seq);
                 let root = shown.and_then(|row| row.thread).unwrap_or(seq);
                 self.reply_in_thread(root, cx)
             }
-            Control::Pick(at) => self.pick(pane, seq, at, cx),
-            Control::Approve => self.approve_proposal(pane, seq, cx),
-            Control::Decline => self.decline_proposal(seq, cx),
-            Control::PostOutcome => self.post_proposal_outcome(seq, cx),
             Control::Fold(id) => self.toggle_fold(pane, &id, cx),
         }
     }
@@ -419,16 +416,18 @@ impl Chat {
             self.save_emoji(cx);
         }
         let op = if add {
-            Op::AddReaction {
-                channel_id,
+            conversations::Op::React {
+                resource: chat::room(&channel_id),
                 seq,
                 emoji,
+                on: true,
             }
         } else {
-            Op::RemoveReaction {
-                channel_id,
+            conversations::Op::React {
+                resource: chat::room(&channel_id),
                 seq,
                 emoji,
+                on: false,
             }
         };
         self.submit(op, cx);
@@ -440,13 +439,22 @@ impl Chat {
             return;
         }
         let channel_id = self.room_id();
-        self.submit(
-            Op::DeleteMessage {
-                channel_id,
-                seq: menu.seq,
-            },
-            cx,
-        );
+        match self.wrote(menu.pane, menu.seq) {
+            true => self.submit(
+                conversations::Op::Delete {
+                    resource: chat::room(&channel_id),
+                    seq: menu.seq,
+                },
+                cx,
+            ),
+            false => self.submit(
+                chat::Op::DeleteMessage {
+                    channel_id,
+                    seq: menu.seq,
+                },
+                cx,
+            ),
+        }
     }
 
     pub(crate) fn rename(&mut self, cx: &mut Context<Self>) {
@@ -767,12 +775,14 @@ impl Chat {
         let chain = &self.session.chain_id;
         let mut found: Vec<(String, String)> = Vec::new();
         let blocks = self.rooms().blocks(message.blocks.clone());
-        for block in chat::every_block(&blocks) {
+        for block in conversations::every_block(&blocks) {
             let spans = match block {
-                chat::Block::Paragraph(spans) | chat::Block::Quote(spans) => spans.clone(),
-                chat::Block::Details { summary, .. } => summary.clone(),
-                chat::Block::Notice(notice) => crate::message::notice_spans(notice, chain),
-                chat::Block::Citations(citations) => citations
+                conversations::Block::Paragraph(spans) | conversations::Block::Quote(spans) => {
+                    spans.clone()
+                }
+                conversations::Block::Details { summary, .. } => summary.clone(),
+                conversations::Block::Notice(notice) => crate::message::notice_spans(notice, chain),
+                conversations::Block::Citations(citations) => citations
                     .iter()
                     .enumerate()
                     .flat_map(|(at, citation)| crate::message::citation_spans(citation, at))
@@ -781,7 +791,7 @@ impl Chat {
             };
             for span in spans {
                 let link = span.marks.iter().find_map(|mark| match mark {
-                    chat::Mark::Link(url) => Some(url.clone()),
+                    conversations::Mark::Link(url) => Some(url.clone()),
                     _ => None,
                 });
                 let Some(link) = link else {
@@ -799,18 +809,18 @@ impl Chat {
     // ---------- submitting ----------
 
     /// One op to the chat program; a refusal lands in the banner.
-    pub(crate) fn submit(&mut self, op: Op, cx: &mut Context<Self>) {
+    pub(crate) fn submit<O: Write>(&mut self, op: O, cx: &mut Context<Self>) {
         self.submit_or(op, |_, _| {}, cx);
     }
 
-    pub(crate) fn submit_or(
+    pub(crate) fn submit_or<O: Write>(
         &mut self,
-        op: Op,
+        op: O,
         undo: impl FnOnce(&mut Chat, &mut Context<Chat>) + 'static,
         cx: &mut Context<Self>,
     ) {
         self.notice.clear();
-        let submit = cx.host().ask::<Submit<::chat::Chat>>(op);
+        let submit = cx.host().ask::<Submit<O::To>>(op);
         cx.land(submit, |chat, result, cx| {
             cx.notify();
             match design::failure(&result) {
@@ -919,4 +929,16 @@ fn new_channel(
             invited,
         },
     }
+}
+
+pub(crate) trait Write {
+    type To: view::methods::Program<Op = Self>;
+}
+
+impl Write for Op {
+    type To = ::chat::Chat;
+}
+
+impl Write for conversations::Op {
+    type To = ::conversations::Conversations;
 }

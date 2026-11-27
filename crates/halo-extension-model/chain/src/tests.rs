@@ -136,10 +136,7 @@ fn holding(chain: &MockChain, params: Vec<u8>) {
         params,
     };
     let genesis = Genesis {
-        programs: vec![
-            entry(PROGRAM, params),
-            entry("valset", Vec::new()),
-        ],
+        programs: vec![entry(PROGRAM, params), entry("valset", Vec::new())],
         views: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),

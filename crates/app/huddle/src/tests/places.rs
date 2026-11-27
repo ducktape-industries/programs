@@ -48,7 +48,6 @@ fn room(id: &str) -> Option<ChannelInfo> {
             owner: Principal::Account(ADA),
             archived,
         },
-        head_seq: 0,
         meta: Default::default(),
     })
 }

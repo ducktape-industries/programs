@@ -1,0 +1,227 @@
+//! What a resource's program tells conversations about a resource (whether it exists, who reads
+//! and posts in its conversation, the group it is sealed to), the hooks it registered, each a
+//! variant tag of its own Op or Query read raw as `[tag] ++ borsh(fields)`, and what it is told.
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use serde::{Deserialize, Serialize};
+
+use ::program::{AccountNumber, Principal};
+
+use crate::{Block, Notice};
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub enum Readers {
+    Anyone,
+    Peers(Vec<AccountNumber>),
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub enum Posting {
+    Anyone,
+    Asked,
+    Closed,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Access {
+    pub readers: Readers,
+    pub group: Option<Vec<u8>>,
+    pub posting: Posting,
+    pub hears_posts: bool,
+    pub moving: bool,
+}
+
+impl Access {
+    pub const OPEN: Access = Access {
+        readers: Readers::Anyone,
+        group: None,
+        posting: Posting::Anyone,
+        hears_posts: false,
+        moving: false,
+    };
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Tags {
+    pub query: u8,
+    pub reply: u8,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Hooks {
+    pub discussable: Tags,
+    pub may_post: Option<Tags>,
+    pub told: Option<u8>,
+    pub link: Option<Tags>,
+    pub hand: Option<Hand>,
+    pub label: Option<Tags>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Label {
+    pub title: String,
+    pub path: Vec<String>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Hand {
+    pub held: Tags,
+    pub handed: u8,
+    pub holds: Tags,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub enum Event {
+    Posted {
+        thread: Option<String>,
+        blocks: Vec<Block>,
+        notice: bool,
+        mentions: Vec<AccountNumber>,
+    },
+    Edited {
+        blocks: Vec<Block>,
+        base_rev: Option<u32>,
+    },
+    Deleted,
+    Reacted {
+        emoji: String,
+        on: bool,
+    },
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Told {
+    pub kind: String,
+    pub id: String,
+    pub seq: u64,
+    pub message_id: String,
+    pub author: Principal,
+    pub event: Event,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub enum Carried {
+    Post {
+        thread: Option<String>,
+        message_id: String,
+        blocks: Vec<Block>,
+    },
+    Notify {
+        thread: Option<String>,
+        message_id: String,
+        notice: Notice,
+        text: Option<String>,
+    },
+    Edit {
+        message_id: String,
+        blocks: Vec<Block>,
+        base_rev: Option<u32>,
+    },
+    Delete {
+        message_id: String,
+    },
+    React {
+        message_id: String,
+        emoji: String,
+        on: bool,
+    },
+}

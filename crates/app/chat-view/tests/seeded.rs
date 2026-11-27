@@ -3,8 +3,9 @@
 //! `program.changes`, and a composer post landing as the signed-in account.
 // the view's tests: the notifier build (`--features notifier`) has no view
 #![cfg(not(feature = "notifier"))]
-use chat::{Block, Op, PostPolicy, Query, Reply};
+use chat::{Op, PostPolicy};
 use chat_view::Chat;
+use conversations::Block;
 use view::methods::{
     HostId, HostRandom, HostSession, HostVisible, KeySign, LivePublishTrack, LiveTracks, StoreGet,
 };
@@ -18,12 +19,12 @@ fn minute(n: u64) -> u64 {
 fn post(net: &Network, who: u64, id: &str, text: &str) {
     net.submit(
         who,
-        chat::PROGRAM,
-        &Op::PostMessage {
-            channel_id: "general".into(),
+        conversations::PROGRAM,
+        &conversations::Op::Post {
+            at: conversations::Address::in_thread(::chat::room("general"), None),
             message_id: id.into(),
             blocks: vec![Block::paragraph(text)],
-            thread: None,
+            in_timeline: false,
         },
     )
     .unwrap();
@@ -33,6 +34,8 @@ fn post(net: &Network, who: u64, id: &str, text: &str) {
 fn a_seeded_room_is_read_off_the_chain_and_a_post_comes_back_through_it() {
     let net = Network::new();
     net.seat::<chat::Chat>(chat::PROGRAM);
+    net.seat::<conversations::Conversations>(conversations::PROGRAM);
+    net.submit(net.me(), chat::PROGRAM, &Op::Discuss).unwrap();
     net.at(minute(0));
     let ada = net.person("ada");
     net.at(minute(1));
@@ -49,9 +52,9 @@ fn a_seeded_room_is_read_off_the_chain_and_a_post_comes_back_through_it() {
     // the reader listens to general: one of the rooms its sidebar holds
     net.submit(
         net.me(),
-        chat::PROGRAM,
-        &Op::Listen {
-            channel_id: "general".into(),
+        conversations::PROGRAM,
+        &conversations::Op::Listen {
+            resource: ::chat::room("general"),
             listening: true,
         },
     )
@@ -101,11 +104,11 @@ fn a_seeded_room_is_read_off_the_chain_and_a_post_comes_back_through_it() {
     cx.simulate_click("draft-general/send");
     cx.run_until_parked();
     assert!(cx.has_text("typed in the live test"), "{:?}", cx.texts());
-    let Reply::Roots(page) = net
+    let conversations::Reply::Roots(page) = net
         .query(
-            chat::PROGRAM,
-            &Query::Roots {
-                channel_id: "general".into(),
+            conversations::PROGRAM,
+            &conversations::Query::Roots {
+                at: conversations::Address::of(::chat::room("general")),
                 viewer: vec![],
                 page: chat::PageRequest {
                     after: None,

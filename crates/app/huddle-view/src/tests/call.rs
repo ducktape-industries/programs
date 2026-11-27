@@ -36,7 +36,7 @@ struct Line {
     /// The chain's time, in seconds.
     now: Rc<Cell<u64>>,
     sent: Rc<RefCell<Vec<Op>>>,
-    posted: Rc<RefCell<Vec<chat::Op>>>,
+    posted: Rc<RefCell<Vec<conversations::Op>>>,
     changes: StreamSender<Changes<Calls>>,
     route: StreamSender<HostRoute>,
     ticks: StreamSender<view::methods::ClockTicks>,
@@ -93,12 +93,12 @@ impl Program for Rooms {
     }
 }
 
-fn start_post(message_id: &str) -> Option<chat::MsgRow> {
-    (message_id == format!("huddle-{ADAS}")).then(|| chat::MsgRow {
-        channel_id: "lobby".into(),
+fn start_post(message_id: &str) -> Option<conversations::MsgRow> {
+    (message_id == format!("huddle-{ADAS}")).then(|| conversations::MsgRow {
+        root_key: chat::room("lobby").key(),
         seq: 42,
         message_id: message_id.into(),
-        ..chat::MsgRow::by(chat::Principal::Account(ADA))
+        ..conversations::MsgRow::by(chat::Principal::Account(ADA))
     })
 }
 
@@ -116,7 +116,6 @@ fn room(id: &str) -> chat::ChannelInfo {
             owner: chat::Principal::Root,
             archived: false,
         },
-        head_seq: 0,
         meta: Default::default(),
     }
 }
@@ -134,16 +133,20 @@ fn seated(me: u64, chain: MockHost, now: Rc<Cell<u64>>, touch: bool) -> Line {
     chain.sibling::<Rooms>(chat::PROGRAM, &MockHost::default());
     let posted = Rc::new(RefCell::new(Vec::new()));
     let wrote = posted.clone();
-    cx.host().handle::<Submit<chat::Chat>>(move |op| {
-        wrote.borrow_mut().push(op);
-        Ok(view::testing::applied(Vec::new()))
-    });
-    cx.host().handle::<Ask<chat::Chat>>(|query| match query {
-        chat::Query::MessageById { message_id } => {
-            Ok(chat::Reply::Message(start_post(&message_id)))
-        }
-        query => panic!("unexpected chat query: {query:?}"),
-    });
+    cx.host()
+        .handle::<Submit<chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host()
+        .handle::<Submit<conversations::Conversations>>(move |op| {
+            wrote.borrow_mut().push(op);
+            Ok(view::testing::applied(Vec::new()))
+        });
+    cx.host()
+        .handle::<Ask<conversations::Conversations>>(|query| match query {
+            conversations::Query::MessageById { message_id } => {
+                Ok(conversations::Reply::Message(start_post(&message_id)))
+            }
+            query => panic!("unexpected chat query: {query:?}"),
+        });
     let (asked, at) = (chain.clone(), now.clone());
     cx.host().handle::<Ask<Calls>>(move |query| {
         Calls::query(&asked.query(env(at.get())), query)
@@ -1960,8 +1963,11 @@ fn a_place_with_no_call_starts_one_there_and_posts_its_link() {
     assert!(
         matches!(
             posted.as_slice(),
-            [chat::Op::PostMessage { channel_id, message_id, thread: Some(7), .. }]
-                if channel_id == "lobby" && *message_id == start_post
+            [conversations::Op::Post { at, message_id, .. }]
+                if *at == conversations::Address::at(
+                    chat::room("lobby"),
+                    vec![conversations::Part::new(conversations::address::MESSAGE, "7")],
+                ) && *message_id == start_post
         ),
         "{posted:?}"
     );

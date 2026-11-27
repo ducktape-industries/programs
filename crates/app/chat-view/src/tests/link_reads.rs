@@ -36,7 +36,7 @@ fn a_bare_links_picture_is_read_whole_and_shown() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         let mut message = row(1, 7, LINK);
-        message.blocks = chat::parse_message(LINK);
+        message.blocks = conversations::parse_message(LINK);
         chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
         cx.notify();
     });
@@ -74,7 +74,7 @@ fn a_refused_read_is_asked_again_once_the_session_changes() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         let mut message = row(1, 7, LINK);
-        message.blocks = chat::parse_message(LINK);
+        message.blocks = conversations::parse_message(LINK);
         chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
         cx.notify();
     });
@@ -107,7 +107,7 @@ fn a_bare_links_text_shows_under_its_message() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         let mut message = row(1, 7, LINK);
-        message.blocks = chat::parse_message(LINK);
+        message.blocks = conversations::parse_message(LINK);
         chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
         cx.notify();
     });
@@ -127,7 +127,7 @@ fn a_link_nothing_reads_shows_nothing_more() {
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
         let mut message = row(1, 7, LINK);
-        message.blocks = chat::parse_message(LINK);
+        message.blocks = conversations::parse_message(LINK);
         chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
         cx.notify();
     });

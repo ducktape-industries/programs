@@ -30,6 +30,7 @@ attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }
 chat = { path = "../../app/chat" }
+conversations = { path = "../../app/conversations" }
 compute = { path = "../../halo-extension-compute/chain" }
 crosspond = { path = "../../system/crosspond" }
 egress = { path = "../../app/egress" }

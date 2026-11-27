@@ -162,14 +162,16 @@ fn a_picture_between_long_text_draws_whole_and_counts_no_line() {
         folding(&mut cx, &view);
         let long = "a line of a crash log ".repeat(120);
         let mut message = parsed_row(1, 7, &format!("{long}\n\n{long}"));
-        let picture = chat::message::Attachment {
+        let picture = conversations::message::Attachment {
             path: "/chat/general/m1/shot.png".into(),
             snapshot: [5; 32],
             name: "shot.png".into(),
             size: 3,
             content_type: "image/png".into(),
         };
-        message.blocks.insert(1, chat::Block::Attachment(picture));
+        message
+            .blocks
+            .insert(1, conversations::Block::Attachment(picture));
         cx.update(&view, |chat, _, cx| {
             chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
             cx.notify();

@@ -39,12 +39,10 @@ pub(crate) const STRANGER: [u8; 32] = [2; 32];
 pub(crate) const VALIDATOR: [u8; 32] = [9; 32];
 pub(crate) const T0: u64 = 1_790_000_000_000;
 
-pub(crate) fn post(channel: &str, text: &str) -> Vec<u8> {
-    borsh::to_vec(&chat::Op::PostMessage {
+pub(crate) fn renamed(channel: &str, text: &str) -> Vec<u8> {
+    borsh::to_vec(&chat::Op::RenameChannel {
         channel_id: channel.into(),
-        message_id: "m1".into(),
-        blocks: chat::parse_message(text),
-        thread: None,
+        name: text.into(),
     })
     .unwrap()
 }
@@ -109,9 +107,14 @@ pub(crate) fn chain(tip: u64) -> Vec<Block> {
                                 )],
                             )],
                         )),
-                        ..tx(0xa1, ADA, "chat", post("design", "hello there"))
+                        ..tx(0xa1, ADA, "chat", renamed("design", "hello there"))
                     },
-                    tx(0xc3, ADA, "chat", post(&chat::dm_channel_id(7, 3), "ping")),
+                    tx(
+                        0xc3,
+                        ADA,
+                        "chat",
+                        renamed(&chat::dm_channel_id(7, 3), "ping"),
+                    ),
                 ],
                 12 => vec![Tx {
                     receipt: Some(receipt(
@@ -589,7 +592,7 @@ pub(crate) fn heavy(cx: &mut TestAppContext) -> Asked {
                 tx(0xfe, ADA, forge::PROGRAM, borsh::to_vec(&push).unwrap())
             } else {
                 let text = format!("message {height}");
-                tx(seed, ADA, chat::PROGRAM, post("design", &text))
+                tx(seed, ADA, chat::PROGRAM, renamed("design", &text))
             };
             tx.hash[..8].copy_from_slice(&height.to_le_bytes());
             Block {

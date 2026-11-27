@@ -599,15 +599,19 @@ impl Forge {
     pub(crate) fn principal_name(&self, principal: &Principal) -> String {
         match self.names.ready() {
             Some(names) => names.member(principal),
-            None => chat::view::unnamed(principal),
+            None => conversations::view::unnamed(principal),
         }
     }
 
-    pub(crate) fn said(&self, row: &chat::MsgRow) -> Vec<::markdown::Block> {
-        let mentions = chat::document::Mentions::NameOnly;
+    pub(crate) fn said(&self, row: &conversations::MsgRow) -> Vec<::markdown::Block> {
+        let mentions = conversations::document::Mentions::NameOnly;
         match self.names.ready() {
-            Some(names) => chat::document::read(&row.blocks, names, mentions),
-            None => chat::document::read(&row.blocks, &chat::view::Names::empty(), mentions),
+            Some(names) => conversations::document::read(&row.blocks, names, mentions),
+            None => conversations::document::read(
+                &row.blocks,
+                &conversations::view::Names::empty(),
+                mentions,
+            ),
         }
     }
 
@@ -685,14 +689,14 @@ impl Forge {
     // ------------------------------------------------------ the open change
 
     // The open change's conversation, once read.
-    pub(crate) fn conversation(&self) -> Option<&[chat::MsgRow]> {
+    pub(crate) fn conversation(&self) -> Option<&[conversations::MsgRow]> {
         match self.talk_rows()? {
             Loadable::Ready(talked) | Loadable::Reloading(talked, _) => Some(&talked.rows),
             _ => None,
         }
     }
 
-    pub(crate) fn is_forge_line(&self, row: &chat::MsgRow) -> bool {
+    pub(crate) fn is_forge_line(&self, row: &conversations::MsgRow) -> bool {
         let program = self
             .names
             .ready()
@@ -706,7 +710,7 @@ impl Forge {
     /// forge's own line for a review, the opening (forge's first line) or
     /// how the change ended. `None`: forge's line that names nothing the
     /// view holds yet (a review still paging in), or nothing at all.
-    pub(crate) fn change_event(&self, row: &chat::MsgRow) -> Option<ChangeEvent<'_>> {
+    pub(crate) fn change_event(&self, row: &conversations::MsgRow) -> Option<ChangeEvent<'_>> {
         if !self.is_forge_line(row) {
             return Some(ChangeEvent::Reply);
         }
@@ -899,7 +903,7 @@ impl Forge {
     }
 }
 
-pub(crate) fn review_told_by(row: &chat::MsgRow) -> Option<u64> {
+pub(crate) fn review_told_by(row: &conversations::MsgRow) -> Option<u64> {
     let notice = row.notice()?;
     let mut words = notice.group.split(' ');
     let tells_a_review = words.next() == Some("review");

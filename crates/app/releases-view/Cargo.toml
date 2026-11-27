@@ -22,6 +22,7 @@ programs = { path = "../../system/programs" }
 forge = { path = "../forge" }
 actions = { path = "../actions" }
 chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 harness = { path = "../harness" }
 forge-chat = { path = "../forge-chat" }
 identity = { path = "../../system/identity" }

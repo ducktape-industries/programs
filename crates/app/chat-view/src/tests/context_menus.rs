@@ -225,16 +225,19 @@ fn save_message_saves_it_marks_it_and_offers_to_take_it_back_out() {
     let saved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let held = saved.clone();
     let mut rest = rooms_alone(|query| Ok(chat_reply(query)));
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(move |query| match query {
-            Query::SavedIn { .. } => Ok(Reply::SavedIn(page(held.borrow().clone()))),
-            query => rest(query),
-        });
+    answer_both(&cx.host(), move |query| match query {
+        Asked::Talk(conversations::Query::SavedIn { .. }) => Ok(Answer::Talk(
+            conversations::Reply::SavedIn(page(held.borrow().clone())),
+        )),
+        query => rest(query),
+    });
     let saves = |cx: &TestAppContext| -> Vec<(u64, bool)> {
-        let sent = cx.host().requests::<view::methods::Submit<::chat::Chat>>();
+        let sent = cx
+            .host()
+            .requests::<view::methods::Submit<::conversations::Conversations>>();
         (sent.into_iter())
             .filter_map(|op| match op {
-                ::chat::Op::SaveMessage { seq, saved, .. } => Some((seq, saved)),
+                conversations::Op::Save { seq, saved, .. } => Some((seq, saved)),
                 _ => None,
             })
             .collect()

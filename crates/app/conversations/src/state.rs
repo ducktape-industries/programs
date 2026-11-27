@@ -1,0 +1,274 @@
+//! Everything conversations keeps, declared once: each table's key and value types, and the one
+//! place a message row is stored and read back. Every key leads with a resource's root key, so
+//! "in this conversation" is one prefix scan.
+
+use ::program::Range;
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use mls_groups::{COMMITS, GROUPS, KEY_PACKAGES, SWEPT, WELCOMES};
+use store::{Kind, Map, Owned, Set};
+
+use crate::{AccountNumber, Block, Emoji, MsgRow, Notices, Principal, Reaction, plain_text, tags};
+
+type RootKey = String;
+type Seq = u64;
+
+pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
+pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
+pub const HANDING: Set<String> = Set::new("handing/");
+pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
+pub const FOLLOWED: Set<(AccountNumber, RootKey)> = Set::new("followed/");
+pub const HEADS: Map<RootKey, Seq> = Map::new("head/");
+pub const MESSAGES: Map<(RootKey, Seq), Stored> = Map::new("stored/");
+pub const MESSAGE_IDS: Map<String, Owned<(RootKey, Seq), Authored>> = Map::new("message-id/");
+pub const CLIENTS: Map<(RootKey, Seq), String> = Map::new("client/");
+pub const REACTIONS: Set<(RootKey, Seq, String, Principal)> = Set::new("reaction/");
+
+pub const ROOTS: Set<(RootKey, Seq)> = Set::new("root/");
+pub const REPLIES: Set<(RootKey, Seq, Seq)> = Set::new("reply/");
+pub const ANSWERED: Map<(RootKey, Principal, Seq), Seq> = Map::new("answered/");
+pub const PARTICIPANTS: Map<(RootKey, Seq, Principal), Seq> = Map::new("participant/");
+pub const LISTENERS: Map<(RootKey, AccountNumber), u64> = Map::new("listener/");
+pub const LISTENING: Set<(AccountNumber, RootKey)> = Set::new("listening/");
+pub const POSTED: Map<(RootKey, Principal), Seq> = Map::new("posted/");
+pub const POSTED_IN: Set<(AccountNumber, RootKey)> = Set::new("posted-in/");
+
+pub const MENTIONED: Map<(RootKey, Seq, Principal), Seq> = Map::new("mentioned/");
+pub const NOTICES: Map<(AccountNumber, RootKey), Notices> = Map::new("notices/");
+pub const WATCHERS: Map<(RootKey, AccountNumber), u64> = Map::new("watcher/");
+pub const WATCHING: Set<(AccountNumber, RootKey)> = Set::new("watching/");
+pub const LEASES: Map<(RootKey, Option<Seq>), Lease> = Map::new("lease/");
+pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
+pub const WORDS: Set<(String, u64, Seq, RootKey)> = Set::new("word/");
+pub const ROOM_WORDS: Set<(RootKey, String, u64, Seq)> = Set::new("room-word/");
+pub const ROOM_EPOCHS: Map<RootKey, u64> = Map::new("room-epoch/");
+pub const WRAPS: Map<(RootKey, [u8; 32], u64), Wrapping> = Map::new("wrap/");
+pub const SEALED_BODIES: Map<(RootKey, Seq), Body> = Map::new("sealed-body/");
+pub const SEALED_READERS: Set<(AccountNumber, RootKey)> = Set::new("sealed-reader/");
+pub const MLS_BODIES: Map<(RootKey, Seq), Vec<u8>> = Map::new("mls-body/");
+pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
+pub const ATTACHED: Map<(String, [u8; 32], RootKey, Seq), BlobId> = Map::new("attached/");
+pub const SAVED: Set<(AccountNumber, u64, RootKey, Seq)> = Set::new("saved/");
+pub const SAVED_AT: Map<(AccountNumber, RootKey, Seq), u64> = Map::new("saved-at/");
+
+pub(crate) const TABLES: &[::program::schema::Table] = &[
+    ACCESS.table(),
+    HOOKS.table(),
+    HANDING.table(),
+    FOLLOWING.table(),
+    FOLLOWED.table(),
+    HEADS.table(),
+    MESSAGES.table(),
+    MESSAGE_IDS.table(),
+    CLIENTS.table(),
+    ANSWERED.table(),
+    PARTICIPANTS.table(),
+    LISTENERS.table(),
+    POSTED.table(),
+    MENTIONED.table(),
+    NOTICES.table(),
+    WATCHERS.table(),
+    LEASES.table(),
+    PLACE_WATCHERS.table(),
+    ROOM_EPOCHS.table(),
+    WRAPS.table(),
+    SEALED_BODIES.table(),
+    GROUPS.table(),
+    KEY_PACKAGES.table(),
+    COMMITS.table(),
+    WELCOMES.table(),
+    MLS_BODIES.table(),
+    SWEPT.table(),
+    EMOJIS.table(),
+    ATTACHED.table(),
+    SAVED_AT.table(),
+];
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stored {
+    pub(crate) root_key: RootKey,
+    pub(crate) seq: Seq,
+    message_id: String,
+    pub(crate) author: Principal,
+    height: u64,
+    pub(crate) time: u64,
+    pub(crate) blocks: Vec<Block>,
+    deleted: bool,
+    edited: bool,
+    rev: u32,
+    edited_at: Option<u64>,
+    base_rev: Option<u32>,
+    thread: Option<Seq>,
+    reply_count: u64,
+    last_reply_seq: Option<Seq>,
+    reactions: Vec<(String, u64)>,
+}
+
+impl Stored {
+    pub(crate) fn row(self) -> MsgRow {
+        MsgRow {
+            text: plain_text(&self.blocks),
+            tags: tags(&self.blocks),
+            reactions: (self.reactions.into_iter())
+                .map(|(emoji, count)| Reaction {
+                    emoji,
+                    count,
+                    reacted_by_me: false,
+                })
+                .collect(),
+            root_key: self.root_key,
+            seq: self.seq,
+            message_id: self.message_id,
+            author: self.author,
+            height: self.height,
+            time: self.time,
+            blocks: self.blocks,
+            deleted: self.deleted,
+            edited: self.edited,
+            rev: self.rev,
+            edited_at: self.edited_at,
+            base_rev: self.base_rev,
+            thread: self.thread,
+            reply_count: self.reply_count,
+            last_reply_seq: self.last_reply_seq,
+        }
+    }
+}
+
+pub(crate) fn newest_first(n: u64) -> u64 {
+    u64::MAX - n
+}
+
+pub(crate) fn message(ctx: &QueryCtx, root_key: &str, seq: Seq) -> Result<MsgRow, Error> {
+    stored(ctx, &(root_key.to_owned(), seq))?
+        .map(Stored::row)
+        .ok_or_else(|| not_found(format!("no message {root_key}/{seq}")))
+}
+
+pub(crate) fn rooted(
+    ctx: &QueryCtx,
+    root_key: &str,
+    thread: Option<Seq>,
+) -> Result<Option<Seq>, Error> {
+    let Some(seq) = thread else {
+        return Ok(None);
+    };
+    Ok(Some(message(ctx, root_key, seq)?.thread.unwrap_or(seq)))
+}
+
+pub(crate) fn messages(
+    ctx: &QueryCtx,
+    at: impl IntoIterator<Item = (RootKey, Seq)>,
+) -> Result<Vec<MsgRow>, Error> {
+    at.into_iter()
+        .filter_map(|key| stored(ctx, &key).transpose())
+        .map(|row| row.map(Stored::row))
+        .collect()
+}
+
+pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
+    let key = (row.root_key.clone(), row.seq);
+    let before = MESSAGES.get(ctx, &key)?.map(|kept| kept.blocks);
+    crate::attached::rewrite(ctx, before.as_deref(), row)?;
+    crate::index::rewrite(ctx, before, row)?;
+    MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
+    Ok(())
+}
+
+impl From<MsgRow> for Stored {
+    fn from(row: MsgRow) -> Stored {
+        let MsgRow {
+            root_key,
+            seq,
+            message_id,
+            author,
+            height,
+            time,
+            blocks,
+            text: _,
+            deleted,
+            edited,
+            rev,
+            edited_at,
+            base_rev,
+            thread,
+            reply_count,
+            last_reply_seq,
+            reactions,
+            tags: _,
+        } = row;
+        Stored {
+            root_key,
+            seq,
+            message_id,
+            author,
+            height,
+            time,
+            blocks,
+            deleted,
+            edited,
+            rev,
+            edited_at,
+            base_rev,
+            thread,
+            reply_count,
+            last_reply_seq,
+            reactions: (reactions.into_iter())
+                .map(|reaction| (reaction.emoji, reaction.count))
+                .collect(),
+        }
+    }
+}
+
+pub(crate) fn stored(ctx: &QueryCtx, key: &(RootKey, Seq)) -> Result<Option<Stored>, Error> {
+    MESSAGES.get(ctx, key)
+}
+
+pub(crate) fn stored_between(
+    ctx: &QueryCtx,
+    root_key: &str,
+    lo: Seq,
+    hi: Seq,
+) -> Result<Vec<Stored>, Error> {
+    let at = |seq: Seq| (root_key.to_owned(), seq);
+    let range = Range::new(MESSAGES.key(&at(lo)), Some(MESSAGES.key(&at(hi))));
+    let rows = MESSAGES.scan(ctx, range)?.into_iter();
+    Ok(rows.map(|(_, row)| row).collect())
+}
+
+pub(crate) fn toggle<K: store::KeyCodec>(ctx: &ExecCtx, set: &Set<K>, key: &K, on: bool) {
+    if on {
+        set.insert(ctx, key);
+    } else {
+        set.remove(ctx, key);
+    }
+}
+
+pub struct Authored;
+
+impl Kind for Authored {
+    const KIND: &'static str = "chat.message";
+}
+
+impl Kind for Emoji {
+    const KIND: &'static str = "chat.emoji";
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Lease {
+    pub(crate) holder: Principal,
+    pub(crate) height: u64,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Wrapping {
+    pub(crate) wrapped: Vec<u8>,
+    pub(crate) unopenable: bool,
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Body {
+    pub(crate) epoch: u64,
+    pub(crate) nonce: [u8; 24],
+    pub(crate) ct: Vec<u8>,
+}

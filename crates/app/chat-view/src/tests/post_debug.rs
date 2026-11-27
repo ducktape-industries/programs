@@ -7,30 +7,38 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
     for (phone, stands) in [(false, true), (true, true), (false, false), (true, false)] {
         let mut cx = TestAppContext::new();
         configure(&mut cx);
-        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-            Ok(match query {
-                Query::Roots { .. } => Reply::Roots(page(vec![
-                    row(1, 7, "human"),
-                    row(2, 8, "first"),
-                    row(3, 8, "second"),
-                    row(4, 8, "unknown"),
-                ])),
-                Query::Thread { .. } => Reply::Thread {
-                    root: Some(row(1, 7, "human")),
-                    replies: page(vec![MsgRow {
-                        thread: Some(1),
-                        ..row(5, 8, "thread answer")
-                    }]),
-                },
-                other => chat_reply(other),
-            })
-        }));
+        answer_both(
+            &cx.host(),
+            rooms_alone(|query| {
+                Ok(match query {
+                    Asked::Talk(conversations::Query::Roots { .. }) => {
+                        Answer::Talk(conversations::Reply::Roots(page(vec![
+                            row(1, 7, "human"),
+                            row(2, 8, "first"),
+                            row(3, 8, "second"),
+                            row(4, 8, "unknown"),
+                        ])))
+                    }
+                    Asked::Talk(conversations::Query::Thread { .. }) => {
+                        Answer::Talk(conversations::Reply::Thread {
+                            root: Some(row(1, 7, "human")),
+                            replies: page(vec![MsgRow {
+                                thread: Some(1),
+                                ..row(5, 8, "thread answer")
+                            }]),
+                        })
+                    }
+                    other => chat_reply(other),
+                })
+            }),
+        );
         let phase = Rc::new(Cell::new(0));
         let state = phase.clone();
         let reads = Rc::new(Cell::new(0));
         let count = reads.clone();
         let standing = stands.then(|| {
             let _ = cx.host().stand::<::chat::Chat>();
+            let _ = cx.host().stand::<::conversations::Conversations>();
             cx.host().stand::<harness::Harness>()
         });
         let changed = cx.host().stream::<Changes<harness::Harness>>();

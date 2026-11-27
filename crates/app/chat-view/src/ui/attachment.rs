@@ -3,7 +3,7 @@
 //! (`file.save`) and its size once read, under a video's paused first picture where the host plays it.
 pub(crate) mod gallery;
 
-use chat::message::Attachment;
+use conversations::message::Attachment;
 use view::Img;
 use view::design::Ladder;
 use view::prelude::*;

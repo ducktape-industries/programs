@@ -3,7 +3,8 @@
 //! account, as the one validator, votes; ada has a change of chat waiting,
 //! beside the vote's adding trade. `READER=none` shows the same network to
 //! a reader whose key votes for no one.
-use chat::{Block, Op, PostPolicy};
+use chat::{Op, PostPolicy};
+use conversations::{Address, Op as Said};
 use programs::{Change, Scheduled};
 use valset::{Motion, Valset};
 use view::methods::Query;
@@ -14,8 +15,10 @@ fn main() {
     rig::run("explorer", |net| {
         net.hook::<activity::Activity>(activity::PROGRAM);
         net.seat::<chat::Chat>(chat::PROGRAM);
+        net.seat::<conversations::Conversations>(conversations::PROGRAM);
         let ada = net.person("ada");
         let bob = net.person("bob");
+        net.submit(ada, chat::PROGRAM, &Op::Discuss)?;
         net.submit(
             ada,
             chat::PROGRAM,
@@ -31,12 +34,11 @@ fn main() {
         {
             net.submit(
                 who,
-                chat::PROGRAM,
-                &Op::PostMessage {
-                    channel_id: "general".into(),
+                conversations::PROGRAM,
+                &Said::PostText {
+                    at: Address::of(chat::room("general")),
                     message_id: format!("m{seq}"),
-                    blocks: vec![Block::paragraph(text)],
-                    thread: None,
+                    text: text.into(),
                 },
             )?;
         }

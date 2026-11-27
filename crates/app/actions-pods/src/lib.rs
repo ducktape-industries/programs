@@ -179,14 +179,13 @@ fn the_tags_are_the_ops_own() {
         data: Vec::new(),
     };
     let heard = Op::Heard { check: 9, event };
-    let tags = [
-        Op::Run { check: 1 },
-        Op::Sweep,
-        Op::Register,
-    ];
+    let tags = [Op::Run { check: 1 }, Op::Sweep, Op::Register];
     assert_eq!(abi::encode(&offer)[..1], offered_as());
     assert_eq!(abi::encode(&heard)[..9], heard_as(9));
     let firsts: Vec<u8> = tags.iter().map(|op| abi::encode(op)[0]).collect();
     assert_eq!(firsts, [1, 3, 6]);
-    assert!(Op::try_from_slice(&[5]).is_err(), "SetConcurrent's tag stays retired");
+    assert!(
+        Op::try_from_slice(&[5]).is_err(),
+        "SetConcurrent's tag stays retired"
+    );
 }

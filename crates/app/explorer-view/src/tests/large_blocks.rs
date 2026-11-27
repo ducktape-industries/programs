@@ -10,7 +10,7 @@ fn many_blocks() -> Vec<Block> {
     let mut blocks = chain(12);
     let txs = (0..WINDOW)
         .map(|index| {
-            let mut row = tx(0, ADA, "chat", post("design", "many transactions"));
+            let mut row = tx(0, ADA, "chat", renamed("design", "many transactions"));
             row.hash[..8].copy_from_slice(&(index as u64).to_le_bytes());
             row
         })
@@ -252,7 +252,7 @@ fn a_page_asked_before_a_programs_list_restarts_at_a_new_head_is_dropped() {
     let answered = held.clone();
     answer_once(&cx, move || answered.borrow().clone(), u32::MAX);
     let mut head = chain(13).pop().unwrap();
-    head.txs = vec![tx(0xd4, ADA, "chat", post("design", "a new head"))];
+    head.txs = vec![tx(0xd4, ADA, "chat", renamed("design", "a new head"))];
     held.borrow_mut().push(head);
     *tip.borrow_mut() = 13;
     heads.send(Head {

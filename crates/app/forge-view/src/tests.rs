@@ -295,35 +295,35 @@ fn accounts() -> Vec<identity::Account> {
     ]
 }
 
-fn message(seq: u64, author: forge::Principal, text: &str) -> chat::MsgRow {
-    chat::MsgRow {
-        channel_id: "forge:project:1".into(),
+fn message(seq: u64, author: forge::Principal, text: &str) -> conversations::MsgRow {
+    conversations::MsgRow {
+        root_key: chat::room("forge:project:1").key(),
         seq,
         message_id: format!("m{seq}"),
-        blocks: vec![chat::Block::paragraph(text)],
+        blocks: vec![conversations::Block::paragraph(text)],
         text: text.into(),
-        ..chat::MsgRow::by(author)
+        ..conversations::MsgRow::by(author)
     }
 }
 
-fn forge_lines() -> Vec<chat::MsgRow> {
+fn forge_lines() -> Vec<conversations::MsgRow> {
     let reviews = ["change-reviewed", "change-reviews-next"]
         .into_iter()
         .flat_map(|name| match reply(name) {
             Reply::Change { reviews, .. } => reviews.items,
             _ => panic!("{name} is a change"),
         });
-    let forge_line = |seq: u64, message_id: String| chat::MsgRow {
+    let forge_line = |seq: u64, message_id: String| conversations::MsgRow {
         message_id,
         ..message(seq, forge::Principal::Account(FORGE), "raw forge text")
     };
-    let review_line = |seq: u64, id: u64| chat::MsgRow {
-        blocks: vec![chat::Block::Notice(chat::Notice {
+    let review_line = |seq: u64, id: u64| conversations::MsgRow {
+        blocks: vec![conversations::Block::Notice(conversations::Notice {
             kind: forge_chat::NOTICE.into(),
             group: format!("review {id} project 1"),
             subject: "project #1".into(),
             link: None,
-            status: chat::message::Status::Note,
+            status: conversations::message::Status::Note,
             detail: format!("review {id}: commented"),
             concerns: Vec::new(),
         })],
@@ -355,15 +355,15 @@ fn bridge_answer(query: forge_chat::Query) -> forge_chat::Reply {
 }
 
 /// Chat's answers: the roster, and each change channel's rows.
-fn chat_answer(query: chat::Query) -> chat::Reply {
+fn chat_answer(query: conversations::Query) -> conversations::Reply {
     match query {
-        chat::Query::Roots { channel_id, .. } => chat::Reply::Roots(PageResponse {
+        conversations::Query::Roots { at, .. } => conversations::Reply::Roots(PageResponse {
             height: 1,
-            items: match channel_id.as_str() {
+            items: match at.resource.id.as_str() {
                 "forge:project:1" => forge_lines(),
                 "forge:project:2" => (1..=2)
-                    .map(|seq| chat::MsgRow {
-                        channel_id: channel_id.clone(),
+                    .map(|seq| conversations::MsgRow {
+                        root_key: at.resource.key(),
                         message_id: format!("forge:{seq:016x}"),
                         ..message(seq, forge::Principal::Account(FORGE), "raw forge text")
                     })
@@ -421,11 +421,13 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
     cx.host()
         .handle::<Ask>(move |query| Ok(answer(&query, mode)));
     cx.host()
-        .handle::<ProgramQuery<::chat::Chat>>(|query| Ok(chat_answer(query)));
+        .handle::<ProgramQuery<::conversations::Conversations>>(|query| Ok(chat_answer(query)));
     cx.host()
         .handle::<ProgramQuery<forge_chat::ForgeChat>>(|query| Ok(bridge_answer(query)));
     cx.host()
-        .handle::<Submit<::chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+        .handle::<Submit<::conversations::Conversations>>(|_| {
+            Ok(view::testing::applied(Vec::new()))
+        });
     cx.host()
         .handle::<SubmitForge>(|_| Ok(view::testing::applied(Vec::new())));
     cx.host()
@@ -525,7 +527,7 @@ fn review_key() -> Vec<u8> {
 }
 
 fn root_key(channel: &str) -> Vec<u8> {
-    chat::tables::ROOTS.key(&(channel.to_owned(), 0u64))
+    conversations::tables::ROOTS.key(&(channel.to_owned(), 0u64))
 }
 
 fn member_key(channel: &str) -> Vec<u8> {
@@ -533,7 +535,7 @@ fn member_key(channel: &str) -> Vec<u8> {
 }
 
 fn answered_key(channel: &str) -> Vec<u8> {
-    chat::tables::ANSWERED.key(&(channel.to_owned(), forge::Principal::Account(2), 0u64))
+    conversations::tables::ANSWERED.key(&(channel.to_owned(), forge::Principal::Account(2), 0u64))
 }
 
 fn real_review_keys() -> Vec<Vec<u8>> {
@@ -550,16 +552,16 @@ fn real_review_keys() -> Vec<Vec<u8>> {
 
 fn posted_line_keys(channel: &str) -> Vec<Vec<u8>> {
     vec![
-        chat::tables::MESSAGES.key(&(channel.to_owned(), 1u64)),
+        conversations::tables::MESSAGES.key(&(channel.to_owned(), 1u64)),
         root_key(channel),
-        chat::tables::MESSAGE_IDS.key(&format!("{channel}:review:1")),
-        chat::tables::HEADS.key(&channel.to_owned()),
+        conversations::tables::MESSAGE_IDS.key(&format!("{channel}:review:1")),
+        conversations::tables::HEADS.key(&channel.to_owned()),
     ]
 }
 
 struct Heads {
     forge: StreamSender<Changes<forge::Forge>>,
-    chat: StreamSender<Changes<::chat::Chat>>,
+    chat: StreamSender<Changes<::conversations::Conversations>>,
     identity: StreamSender<Changes<Identity>>,
     visible: StreamSender<HostVisible>,
 }
@@ -646,8 +648,8 @@ fn a_refused_read_is_asked_again_when_a_block_writes_what_it_reads() {
 fn a_refused_conversation_is_asked_again_when_a_block_posts_in_it() {
     let (mut cx, heads) = followed("default");
     cx.host()
-        .handle::<ProgramQuery<::chat::Chat>>(|query| match query {
-            chat::Query::Roots { .. } => Err(view::host::Error::new(
+        .handle::<ProgramQuery<::conversations::Conversations>>(|query| match query {
+            conversations::Query::Roots { .. } => Err(view::host::Error::new(
                 "not_connected",
                 "the node is not connected",
             )),
@@ -664,7 +666,7 @@ fn a_refused_conversation_is_asked_again_when_a_block_posts_in_it() {
     );
     let renders = cx.renders();
     cx.host()
-        .handle::<ProgramQuery<::chat::Chat>>(|query| Ok(chat_answer(query)));
+        .handle::<ProgramQuery<::conversations::Conversations>>(|query| Ok(chat_answer(query)));
     heads
         .chat
         .send(block(100, vec![member_key("forge:project:1")]));
@@ -700,29 +702,31 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
     cx.run_until_parked();
     assert!(cx.has_text("Reading it now"), "{:?}", cx.texts());
 
-    cx.host().never::<ProgramQuery<::chat::Chat>>();
+    cx.host()
+        .never::<ProgramQuery<::conversations::Conversations>>();
     cx.host().never::<ProgramQuery<Identity>>();
     props.send(seat(b"another", Some(2)));
     let mut conversation = None;
     for _ in 0..50 {
         cx.tick(Vec::new());
         conversation = cx.last_frame().requests.iter().find_map(|request| {
-            let asked = ProgramQuery::<::chat::Chat>::decode_request(&request.payload);
-            matches!(asked, Ok(chat::Query::Roots { .. })).then_some(request.id)
+            let asked =
+                ProgramQuery::<::conversations::Conversations>::decode_request(&request.payload);
+            matches!(asked, Ok(conversations::Query::Roots { .. })).then_some(request.id)
         });
         if conversation.is_some() {
             break;
         }
     }
     let id = conversation.expect("the conversation is read again for the new reader");
-    let rows = chat_answer(chat::Query::Roots {
-        channel_id: "forge:project:1".into(),
+    let rows = chat_answer(conversations::Query::Roots {
+        at: conversations::Address::of(chat::room(&"forge:project:1")),
         viewer: Vec::new(),
         page: chat::PageRequest::default(),
     });
     cx.tick(vec![wire::Event::Response {
         id,
-        result: Ok(ProgramQuery::<::chat::Chat>::encode_reply(&rows)),
+        result: Ok(ProgramQuery::<::conversations::Conversations>::encode_reply(&rows)),
         done: true,
     }]);
     cx.run_until_parked();
@@ -744,14 +748,17 @@ fn a_block_leaves_a_read_still_out_to_land() {
             cx.run_until_parked();
         }
     };
-    cx.host().never::<ProgramQuery<::chat::Chat>>();
+    cx.host()
+        .never::<ProgramQuery<::conversations::Conversations>>();
     cx.simulate_click("forge-change-1");
     cx.run_until_parked();
     let conversations = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<ProgramQuery<::chat::Chat>>();
+        let asked = cx
+            .host()
+            .requests::<ProgramQuery<::conversations::Conversations>>();
         asked
             .iter()
-            .filter(|query| matches!(query, chat::Query::Roots { .. }))
+            .filter(|query| matches!(query, conversations::Query::Roots { .. }))
             .count()
     };
     assert_eq!(conversations(&cx), 1);
@@ -3314,18 +3321,19 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
             }
             Ok(reply)
         });
-        cx.host().handle::<ProgramQuery<chat::Chat>>(|query| {
-            let mut reply = chat_answer(query);
-            if let chat::Reply::Roots(page) = &mut reply {
-                for row in &mut page.items {
-                    if row.text == "Reading it now" {
-                        row.blocks = chat::parse_message(REPLY);
-                        row.text = chat::plain_text(&row.blocks);
+        cx.host()
+            .handle::<ProgramQuery<::conversations::Conversations>>(|query| {
+                let mut reply = chat_answer(query);
+                if let conversations::Reply::Roots(page) = &mut reply {
+                    for row in &mut page.items {
+                        if row.text == "Reading it now" {
+                            row.blocks = conversations::parse_message(REPLY);
+                            row.text = conversations::plain_text(&row.blocks);
+                        }
                     }
                 }
-            }
-            Ok(reply)
-        });
+                Ok(reply)
+            });
         if phone {
             cx.simulate_touch(true);
             cx.simulate_resize(390., 844.);
@@ -3357,7 +3365,7 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
             let rows = forge.conversation().expect("loaded replies");
             let reply = rows
                 .iter()
-                .find(|row| row.blocks == chat::parse_message(REPLY))
+                .find(|row| row.blocks == conversations::parse_message(REPLY))
                 .expect("reply fixture");
             (reviews, format!("forge-message-body-{}", reply.message_id))
         });

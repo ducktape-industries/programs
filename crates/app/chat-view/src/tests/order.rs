@@ -36,12 +36,15 @@ fn opened(order: Vec<Entry>, touch: bool) -> (TestAppContext, Entity<Chat>) {
     if !order.is_empty() {
         cx.host().keep(ORDER, &order);
     }
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => Reply::Channels(page(rooms())),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms())),
+                query => chat_reply(query),
+            })
+        }),
+    );
     let view = cx.open::<Chat>();
     if touch {
         cx.simulate_touch(true);
@@ -230,17 +233,22 @@ fn the_room_menu_offers_a_move_where_its_level_has_room() {
 fn a_room_the_reader_wrote_in_is_theirs() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Channels { .. } => {
-                let mut theirs = channel("ops", "Ops", 1);
-                theirs.channel.owner = Principal::Account(9);
-                Reply::Channels(page(vec![channel("general", "General", 1), theirs]))
-            }
-            Query::PostedIn { .. } => Reply::PostedIn(page(vec!["ops".into()])),
-            query => chat_reply(query),
-        })
-    }));
+    answer_both(
+        &cx.host(),
+        rooms_alone(|query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    let mut theirs = channel("ops", "Ops", 1);
+                    theirs.channel.owner = Principal::Account(9);
+                    Answer::Rooms(page(vec![channel("general", "General", 1), theirs]))
+                }
+                Asked::Talk(conversations::Query::PostedIn { .. }) => Answer::Talk(
+                    conversations::Reply::PostedIn(page(vec![::chat::room("ops")])),
+                ),
+                query => chat_reply(query),
+            })
+        }),
+    );
     let _view = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();

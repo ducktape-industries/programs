@@ -176,11 +176,11 @@ fn a_direct_message_from_an_author_it_does_not_answer_reaches_its_manager_with_i
         panic!()
     };
     let channel_id = chat::dm_channel_id(account, world.ada);
-    let chat::Reply::Roots(page) = chain
+    let ::conversations::Reply::Roots(page) = chain
         .query(
-            chat::PROGRAM,
-            &chat::Query::Roots {
-                channel_id,
+            ::conversations::PROGRAM,
+            &::conversations::Query::Roots {
+                at: ::conversations::Address::of(chat::room(&channel_id)),
                 viewer: vec![],
                 page: PageRequest::default(),
             },

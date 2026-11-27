@@ -247,9 +247,9 @@ fn source_message(
     ctx: &QueryCtx,
     by: AccountNumber,
     source: &PromptSource,
-) -> Result<chat::MsgRow, Error> {
-    let asked = chat::Query::MessagesAround {
-        channel_id: source.channel.clone(),
+) -> Result<conversations::MsgRow, Error> {
+    let asked = conversations::Query::MessagesAround {
+        resource: chat::room(&source.channel),
         seq: source.seq,
         page: store::PageRequest {
             after: None,
@@ -257,9 +257,15 @@ fn source_message(
         },
         viewer: vec![Principal::Account(by)],
     };
-    let rows = match ctx.query(chat::PROGRAM, &asked)? {
-        chat::Reply::Messages(rows) => rows,
-        other => return Err(unexpected_reply(chat::PROGRAM, "MessagesAround", &other)),
+    let rows = match ctx.query(conversations::PROGRAM, &asked)? {
+        conversations::Reply::Messages(rows) => rows,
+        other => {
+            return Err(unexpected_reply(
+                conversations::PROGRAM,
+                "MessagesAround",
+                &other,
+            ));
+        }
     };
     let found = rows
         .into_iter()
@@ -314,7 +320,7 @@ fn brief(
     path: &str,
     body: &str,
     source: &PromptSource,
-    message: &chat::MsgRow,
+    message: &conversations::MsgRow,
     reason: &str,
 ) -> String {
     let author = match &message.author {

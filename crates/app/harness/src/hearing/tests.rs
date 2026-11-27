@@ -140,14 +140,14 @@ fn reply(seq: u64, author: AccountNumber, text: &str) -> MsgRow {
     MsgRow {
         seq,
         thread: Some(1),
-        blocks: chat::parse_message(text),
+        blocks: ::conversations::parse_message(text),
         ..MsgRow::by(Principal::Account(author))
     }
 }
 
 #[test]
 fn a_message_of_only_mentions_is_a_call() {
-    let call = |text: &str| is_call(&chat::parse_message(text));
+    let call = |text: &str| is_call(&::conversations::parse_message(text));
     assert!(call("<@21>"));
     assert!(call("<@21> <@17>!"));
     assert!(call("  <@21>, ?"));

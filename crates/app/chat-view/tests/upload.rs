@@ -2,8 +2,9 @@
 //! programs behind it, its commit answered with a prediction before its block lands: the post
 //! names the snapshot files minted, and every app draws the picture from that one files address.
 #![cfg(not(feature = "notifier"))]
-use chat::{Block, Op, PostPolicy, Query, Reply};
+use chat::{Op, PostPolicy};
 use chat_view::Chat;
+use conversations::Block;
 use std::cell::RefCell;
 use std::rc::Rc;
 use view::methods::{
@@ -47,6 +48,8 @@ fn app(net: &Network) -> TestAppContext {
 fn a_posted_picture_names_a_snapshot_files_minted_and_every_app_draws_it_from_there() {
     let net = Network::new();
     net.seat::<chat::Chat>(chat::PROGRAM);
+    net.seat::<conversations::Conversations>(conversations::PROGRAM);
+    net.submit(net.me(), chat::PROGRAM, &Op::Discuss).unwrap();
     net.seat::<files::Files>(files::PROGRAM);
     net.seat::<ownership::Ownership>(ownership::PROGRAM);
     let me = net.me();
@@ -56,11 +59,11 @@ fn a_posted_picture_names_a_snapshot_files_minted_and_every_app_draws_it_from_th
         post_policy: PostPolicy::Open,
     };
     net.submit(me, chat::PROGRAM, &room).unwrap();
-    let listen = Op::Listen {
-        channel_id: "general".into(),
+    let listen = conversations::Op::Listen {
+        resource: ::chat::room("general"),
         listening: true,
     };
-    net.submit(me, chat::PROGRAM, &listen).unwrap();
+    net.submit(me, conversations::PROGRAM, &listen).unwrap();
     net.device(&[("tape.png", &PNG)]);
     let held: Rc<RefCell<Vec<files::Op>>> = Rc::default();
     let holding = held.clone();
@@ -88,15 +91,16 @@ fn a_posted_picture_names_a_snapshot_files_minted_and_every_app_draws_it_from_th
     sender.simulate_resize(1000., 700.);
     sender.run_until_parked();
 
-    let roots = Query::Roots {
-        channel_id: "general".into(),
+    let roots = conversations::Query::Roots {
+        at: conversations::Address::of(::chat::room("general")),
         viewer: vec![],
         page: chat::PageRequest {
             after: None,
             limit: None,
         },
     };
-    let Reply::Roots(page) = net.query(chat::PROGRAM, &roots).unwrap() else {
+    let conversations::Reply::Roots(page) = net.query(conversations::PROGRAM, &roots).unwrap()
+    else {
         panic!("roots")
     };
     let [row] = page.items.as_slice() else {

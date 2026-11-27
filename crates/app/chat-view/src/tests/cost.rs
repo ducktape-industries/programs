@@ -11,26 +11,35 @@ const ROOMS: usize = 30;
 fn busy_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             let top = newest.get();
             Ok(match query {
-                Query::Channels { .. } => {
+                Asked::Chat(Query::Channels { .. }) => {
                     let mut rooms = vec![channel("general", "General", top)];
                     let named = |n: usize| channel(&format!("room-{n}"), &format!("Room {n}"), 1);
                     rooms.extend((0..ROOMS).map(named));
-                    Reply::Channels(page(rooms))
+                    Answer::Rooms(page(rooms))
                 }
-                Query::Roots { channel_id, .. } if channel_id == "general" => {
-                    Reply::Roots(::chat::PageResponse {
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
+                    ..
+                }) if channel_id == "general" => {
+                    Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
                         height: 1,
                         items: (top + 1 - ROOM_ROWS as u64..=top).map(marked_row).collect(),
                         next: Some(vec![1]),
-                    })
+                    }))
                 }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.simulate_resize(1200., 800.);
     let view = cx.open::<Chat>();
     seat(&mut cx);
@@ -162,7 +171,9 @@ fn a_full_room_measured() {
     let newest = Rc::new(Cell::new(ROOM_ROWS as u64));
     let (mut cx, view) = busy_room(newest.clone());
     cx.memo_checks(false);
-    let changes = cx.host().stream::<Changes<::chat::Chat>>();
+    let changes_talk = cx
+        .host()
+        .stream::<Changes<::conversations::Conversations>>();
     let mut rows = vec![
         "| input | ticks | renders | nodes in tree | nodes lowered | nodes changed | patches | bytes sent | render µs | lower µs | diff µs | encode µs |".to_owned(),
         "|---|---|---|---|---|---|---|---|---|---|---|---|".to_owned(),
@@ -207,14 +218,14 @@ fn a_full_room_measured() {
     let mut height = 10;
     let cost = measure(&mut cx, RUNS, |cx, _| {
         height += 1;
-        changes.send(block(height, posted("general")));
+        changes_talk.send(block(height, posted("general")));
         cx.run_until_parked();
     });
     rows.push(cost.row("a block that changes nothing"));
     let cost = measure(&mut cx, RUNS, |cx, _| {
         newest.set(newest.get() + 1);
         height += 1;
-        changes.send(block(height, posted("general")));
+        changes_talk.send(block(height, posted("general")));
         cx.run_until_parked();
     });
     rows.push(cost.row("a message lands"));
@@ -244,24 +255,35 @@ fn long_thread(replies: u64) -> (TestAppContext, Entity<Chat>) {
         row.thread = (seq > 1).then_some(1);
         row
     };
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => {
-                    Reply::Channels(page(vec![channel("general", "General", replies + 1)]))
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", replies + 1)]))
                 }
-                Query::Roots { channel_id, .. } if channel_id == "general" => {
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
+                    ..
+                }) if channel_id == "general" => {
                     let mut root = reply(1);
                     root.reply_count = replies;
-                    Reply::Roots(page(vec![root]))
+                    Answer::Talk(conversations::Reply::Roots(page(vec![root])))
                 }
-                Query::Thread { root_seq, .. } => Reply::Thread {
-                    root: Some(reply(root_seq)),
-                    replies: page((2..=replies + 1).map(reply).collect()),
-                },
+                Asked::Talk(conversations::Query::Thread { root_seq, .. }) => {
+                    Answer::Talk(conversations::Reply::Thread {
+                        root: Some(reply(root_seq)),
+                        replies: page((2..=replies + 1).map(reply).collect()),
+                    })
+                }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.simulate_resize(1200., 800.);
     let view = cx.open::<Chat>();
     seat(&mut cx);
@@ -343,25 +365,34 @@ fn room_among(rooms: usize) -> TestAppContext {
 fn room_and_view(rooms: usize) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => {
+                Asked::Chat(Query::Channels { .. }) => {
                     let mut all = vec![channel("general", "General", ROOM_ROWS as u64)];
                     let named = |n: usize| channel(&format!("room-{n}"), &format!("Room {n}"), 40);
                     all.extend((0..rooms).map(named));
-                    Reply::Channels(page(all))
+                    Answer::Rooms(page(all))
                 }
-                Query::Roots { channel_id, .. } if channel_id == "general" => {
-                    Reply::Roots(::chat::PageResponse {
+                Asked::Talk(conversations::Query::Roots {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
+                    ..
+                }) if channel_id == "general" => {
+                    Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
                         height: 1,
                         items: (1..=ROOM_ROWS as u64).map(marked_row).collect(),
                         next: Some(vec![1]),
-                    })
+                    }))
                 }
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.simulate_resize(1200., 800.);
     let view = cx.open::<Chat>();
     seat(&mut cx);

@@ -97,7 +97,7 @@ fn a_program_without_labels_labels_each_link_by_program_and_path() {
 #[test]
 fn bare_links_are_each_linked_text_that_is_its_own_target_once() {
     let link = "duck://net-0a1b2c3d/egress/fs/a.jpg".to_owned();
-    let span = |text: &str, marks: Vec<Mark>| chat::Span {
+    let span = |text: &str, marks: Vec<Mark>| conversations::Span {
         text: text.to_owned(),
         marks,
     };

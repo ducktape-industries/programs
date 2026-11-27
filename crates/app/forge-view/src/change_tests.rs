@@ -309,11 +309,11 @@ fn the_conversation_is_the_hidden_chat_channel_and_the_forge_body() {
     cx.run_until_parked();
     assert!(
         cx.host()
-            .requests::<Submit<::chat::Chat>>()
+            .requests::<Submit<::conversations::Conversations>>()
             .iter()
             .any(|op| matches!(
                 op,
-                chat::Op::PostMessage { channel_id, .. } if channel_id == "forge:project:1"
+                conversations::Op::Post { at, .. } if at.resource.id == "forge:project:1"
             ))
     );
     view.read(|forge| assert!(forge.reply.text().is_empty()));

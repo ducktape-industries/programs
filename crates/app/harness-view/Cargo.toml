@@ -32,6 +32,7 @@ policy-view = { path = "../../sdk/policy-view" }
 program = { path = "../../sdk/program" }
 # `dm_peers`: a DM's place reads as the person it is with
 chat = { path = "../chat" }
+conversations = { path = "../conversations" }
 # mints the `duck://<chain>/<program>/<place>` link "Open in chat" opens
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true

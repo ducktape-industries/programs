@@ -22,7 +22,8 @@ view = { path = "../../sdk/view" }
 abi.workspace = true
 access = { path = "../../system/access" }
 borsh.workspace = true
-chat = { path = "../chat", features = ["document"] }
+chat = { path = "../chat" }
+conversations = { path = "../conversations", features = ["document"] }
 ducklink = { path = "../../sdk/ducklink" }
 forge = { path = "../forge" }
 forge-chat = { path = "../forge-chat" }

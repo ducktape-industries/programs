@@ -11,18 +11,22 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
         }
         let source_text = "hello from a long quoted source with its full text intact.\n".repeat(80);
         let quoted_text = source_text.clone();
-        cx.host()
-            .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+        answer_both(
+            &cx.host(),
+            rooms_alone(move |query| {
                 Ok(match query {
-                    Query::Quotes { sources, .. } => Reply::Quoted(page(
-                        sources
-                            .into_iter()
-                            .map(|source| (source, Some(row(1, 7, &quoted_text))))
-                            .collect(),
-                    )),
+                    Asked::Talk(conversations::Query::Quotes { sources, .. }) => {
+                        Answer::Talk(conversations::Reply::Quoted(page(
+                            sources
+                                .into_iter()
+                                .map(|source| (source, Some(row(1, 7, &quoted_text))))
+                                .collect(),
+                        )))
+                    }
                     query => chat_reply(query),
                 })
-            }));
+            }),
+        );
         cx.update(&view, |chat, window, cx| {
             chat.quote_message(Pane::Timeline, 1, window, cx)
         });
@@ -55,7 +59,7 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
             )
             .unwrap();
         }
-        cx.host().never::<Ask<::chat::Chat>>();
+        cx.host().never::<Ask<::conversations::Conversations>>();
         cx.host().stream::<Changes<::chat::Chat>>().send(None);
         cx.run_until_parked();
         view.read(|chat| {
@@ -74,31 +78,38 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
             );
         });
         let quoted_text = source_text.clone();
-        cx.host()
-            .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+        answer_both(
+            &cx.host(),
+            rooms_alone(move |query| {
                 Ok(match query {
-                    Query::Quotes { sources, .. } => Reply::Quoted(page(
-                        sources
-                            .into_iter()
-                            .map(|source| (source, Some(row(1, 7, &quoted_text))))
-                            .collect(),
-                    )),
+                    Asked::Talk(conversations::Query::Quotes { sources, .. }) => {
+                        Answer::Talk(conversations::Reply::Quoted(page(
+                            sources
+                                .into_iter()
+                                .map(|source| (source, Some(row(1, 7, &quoted_text))))
+                                .collect(),
+                        )))
+                    }
                     query => chat_reply(query),
                 })
-            }));
-        cx.host().answer_held::<Ask<::chat::Chat>>();
+            }),
+        );
+        cx.host()
+            .answer_held::<Ask<::conversations::Conversations>>();
         cx.run_until_parked();
-        let quotes_asked = |queries: Vec<Query>| {
+        let quotes_asked = |queries: Vec<conversations::Query>| {
             (queries.iter())
-                .filter(|query| matches!(query, Query::Quotes { .. }))
+                .filter(|query| matches!(query, conversations::Query::Quotes { .. }))
                 .count()
         };
-        let asked = quotes_asked(cx.host().requests::<Ask<::chat::Chat>>());
-        let elsewhere = chat::tables::MESSAGES.key(&("dm-7-8".to_owned(), 1u64));
-        (cx.host().stream::<Changes<::chat::Chat>>()).send(block(50, vec![elsewhere]));
+        let asked = quotes_asked(cx.host().requests::<Ask<::conversations::Conversations>>());
+        let elsewhere = conversations::tables::MESSAGES.key(&(::chat::room("dm-7-8").key(), 1u64));
+        (cx.host()
+            .stream::<Changes<::conversations::Conversations>>())
+        .send(block(50, vec![elsewhere]));
         cx.run_until_parked();
         assert!(
-            quotes_asked(cx.host().requests::<Ask<::chat::Chat>>()) > asked,
+            quotes_asked(cx.host().requests::<Ask<::conversations::Conversations>>()) > asked,
             "a message write reads the quoted rows again"
         );
         assert!(
@@ -144,13 +155,13 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
             channel: "other".into(),
             thread: None,
         };
-        let Op::PostMessage { blocks, thread, .. } =
+        let conversations::Op::Post { at, blocks, .. } =
             crate::composer::op("quoted".into(), &send, &[], &target).unwrap()
         else {
             panic!("post");
         };
-        assert!(thread.is_none());
-        assert!(!chat::plain_text(&blocks).contains("hello"));
+        assert!(at.thread().is_none());
+        assert!(!conversations::plain_text(&blocks).contains("hello"));
         let (link, (room, seq)) = crate::links::quoted_reference(
             &view.read(|chat| chat.session.chain_id.clone()),
             &blocks[0],
@@ -162,14 +173,19 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
             .send(ducklink::Link::parse(&link).unwrap().tail.join("/"));
         cx.run_until_parked();
         assert_eq!(view.read(|chat| chat.room_id()), "general");
-        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-            Ok(match query {
-                Query::Quotes { sources, .. } => Reply::Quoted(page(
-                    sources.into_iter().map(|source| (source, None)).collect(),
-                )),
-                query => chat_reply(query),
-            })
-        }));
+        answer_both(
+            &cx.host(),
+            rooms_alone(|query| {
+                Ok(match query {
+                    Asked::Talk(conversations::Query::Quotes { sources, .. }) => {
+                        Answer::Talk(conversations::Reply::Quoted(page(
+                            sources.into_iter().map(|source| (source, None)).collect(),
+                        )))
+                    }
+                    query => chat_reply(query),
+                })
+            }),
+        );
         cx.host().stream::<Changes<::chat::Chat>>().send(None);
         cx.run_until_parked();
         view.read(|chat| {
@@ -200,26 +216,40 @@ fn a_quoted_message_draws_its_own_blocks_shut_and_opens_on_a_press() {
             ..row(2, 8, "")
         };
         let itself = link.clone();
-        cx.host()
-            .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+        answer_both(
+            &cx.host(),
+            rooms_alone(move |query| {
                 Ok(match query {
-                    Query::Roots { channel_id, .. } if channel_id == "general" => {
-                        Reply::Roots(page(vec![row(1, 7, "hello"), quoting.clone()]))
+                    Asked::Talk(conversations::Query::Roots {
+                        at:
+                            conversations::Address {
+                                resource: conversations::Resource { id: channel_id, .. },
+                                ..
+                            },
+                        ..
+                    }) if channel_id == "general" => {
+                        Answer::Talk(conversations::Reply::Roots(page(vec![
+                            row(1, 7, "hello"),
+                            quoting.clone(),
+                        ])))
                     }
-                    Query::Quotes { sources, .. } => Reply::Quoted(page(
-                        sources
-                            .into_iter()
-                            .map(|source| {
-                                let said = "said **this**\n\n```rust\nfn main() {}\n```";
-                                let mut quoted = parsed_row(1, 7, said);
-                                quoted.blocks.push(crate::quoting::block(&itself));
-                                (source, Some(quoted))
-                            })
-                            .collect(),
-                    )),
+                    Asked::Talk(conversations::Query::Quotes { sources, .. }) => {
+                        Answer::Talk(conversations::Reply::Quoted(page(
+                            sources
+                                .into_iter()
+                                .map(|source| {
+                                    let said = "said **this**\n\n```rust\nfn main() {}\n```";
+                                    let mut quoted = parsed_row(1, 7, said);
+                                    quoted.blocks.push(crate::quoting::block(&itself));
+                                    (source, Some(quoted))
+                                })
+                                .collect(),
+                        )))
+                    }
                     query => chat_reply(query),
                 })
-            }));
+            }),
+        );
         cx.host().stream::<Changes<::chat::Chat>>().send(None);
         cx.run_until_parked();
         let key = "chat-message-m2-block-0";

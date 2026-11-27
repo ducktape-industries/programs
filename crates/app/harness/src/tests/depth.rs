@@ -17,14 +17,17 @@ struct Relay;
 
 impl ::program::Program for Relay {
     const NAME: &'static str = RELAY;
-    type Op = (u32, chat::Op);
+    type Op = (u32, ::conversations::Op);
     type Query = ();
     type Reply = ();
 
-    fn execute(ctx: &::program::ExecCtx, (left, post): (u32, chat::Op)) -> Result<(), Error> {
+    fn execute(
+        ctx: &::program::ExecCtx,
+        (left, post): (u32, ::conversations::Op),
+    ) -> Result<(), Error> {
         match left.checked_sub(1) {
             Some(left) => ctx.emit(RELAY, &(left, post), ::program::Reply::None),
-            None => ctx.emit(chat::PROGRAM, &post, ::program::Reply::None),
+            None => ctx.emit(::conversations::PROGRAM, &post, ::program::Reply::None),
         };
         Ok(())
     }
@@ -83,11 +86,11 @@ fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that
     chain.at(3, 0);
     says_as(chain, thread, "a", "0.25");
     assert_eq!(route_now(chain, thread), on("a"));
-    let post = chat::Op::PostMessage {
-        channel_id: "general".into(),
+    let post = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: "deep".into(),
-        blocks: chat::parse_message(&format!("<@{}> merged", world.agent)),
-        thread: None,
+        blocks: ::conversations::parse_message(&format!("<@{}> merged", world.agent)),
+        in_timeline: false,
     };
     chain.submit(signed(ADA), RELAY, &(HOPS, post)).unwrap();
     let told = notices(chain, thread);

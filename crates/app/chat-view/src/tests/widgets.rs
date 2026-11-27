@@ -24,7 +24,7 @@ cursor = "channels.page.after"
 [view]
 kind = "list"
 except = { "channel.id" = "dm-7-8" }
-item = "#{channel.name} at {head_seq}"
+item = "#{channel.name} at {channel.created_at}"
 on_press = { open = "{channel.id}" }
 "##;
 
@@ -93,10 +93,12 @@ fn held(files: &[(&str, &str)]) -> Held {
 
 fn rooms(meta: &[(&str, &str)]) -> Rooms {
     let mut general = channel("general", "General", 3);
+    general.channel.created_at = 3;
     for (key, value) in meta {
         general.meta.insert((*key).into(), (*value).into());
     }
     let mut ops = channel("ops", "Ops", 5);
+    ops.channel.created_at = 5;
     ops.channel.archived = true;
     Rc::new(RefCell::new(vec![general, channel("dm-7-8", "dm", 1), ops]))
 }
@@ -110,13 +112,15 @@ fn chat_code() -> Vec<u8> {
 }
 
 fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(rooms.borrow().clone())),
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.borrow().clone())),
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host().handle::<Ask<programs::Programs>>(|query| {
         Ok(match query {
             programs::Query::Program(name) => programs::Reply::Program {
@@ -212,26 +216,28 @@ fn a_cursor_reads_every_page_putting_each_next_where_it_says() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     serve(&cx, rooms.clone(), held);
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             let all = rooms.borrow();
             let (items, next) = match query {
-                Query::Channels { page } if page.after.is_none() => {
+                Asked::Chat(Query::Channels { page }) if page.after.is_none() => {
                     (all[..1].to_vec(), Some(vec![0xab]))
                 }
-                Query::Channels { page } => {
+                Asked::Chat(Query::Channels { page }) => {
                     assert_eq!(page.after, Some(vec![0xab]));
                     (all[1..].to_vec(), None)
                 }
                 query => return Ok(chat_reply(query)),
             };
             let height = 1;
-            Ok(Reply::Channels(::chat::PageResponse {
+            Ok(Answer::Rooms(::chat::PageResponse {
                 height,
                 items,
                 next,
             }))
-        }));
+        }),
+    );
     let _view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -316,14 +322,16 @@ fn a_refused_question_names_the_program_asked() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     serve(&cx, rooms.clone(), held);
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| match query {
-            Query::Channels { page } if page.limit == Some(99) => {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| match query {
+            Asked::Chat(Query::Channels { page }) if page.limit == Some(99) => {
                 Err(view::host::malformed("no answer came back".into()))
             }
-            Query::Channels { .. } => Ok(Reply::Channels(page(rooms.borrow().clone()))),
+            Asked::Chat(Query::Channels { .. }) => Ok(Answer::Rooms(page(rooms.borrow().clone()))),
             query => Ok(chat_reply(query)),
-        }));
+        }),
+    );
     let _view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -406,7 +414,7 @@ fn a_block_of_the_source_asks_again_and_a_moved_file_is_read_again() {
     let (rooms, held) = (rooms(&[("widget.pinned", ROOMS)]), held(&[(ROOMS, LISTED)]));
     let (mut cx, _) = desk(rooms.clone(), held.clone());
     assert!(cx.has_text("#Ops at 5"));
-    rooms.borrow_mut()[2].head_seq = 6;
+    rooms.borrow_mut()[2].channel.created_at = 6;
     let chat = cx.host().stream::<Changes<::chat::Chat>>();
     chat.send(block(9, Vec::new()));
     cx.run_until_parked();
@@ -543,7 +551,7 @@ fn a_named_method_puts_the_same_bytes_on_the_wire_as_the_typed_one() {
 #[test]
 fn templates_fill_paths_names_and_the_reader() {
     let row = json!({ "id": 21, "title": "Widgets", "owner": 7, "tags": ["a", "b"], "none": null });
-    let names = chat::view::Names::empty();
+    let names = conversations::view::Names::empty();
     let scope = Scope {
         me: Some(21),
         names: Some(&names),
@@ -781,13 +789,15 @@ fn board(touch: bool, slots: &[&str]) -> (TestAppContext, Entity<Chat>) {
         ]
         .map(account),
     );
-    cx.host()
-        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
             Ok(match query {
-                Query::Channels { .. } => Reply::Channels(page(rooms.borrow().clone())),
+                Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.borrow().clone())),
                 query => chat_reply(query),
             })
-        }));
+        }),
+    );
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     let view = cx.open::<Chat>();
     match touch {

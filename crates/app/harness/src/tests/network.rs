@@ -21,6 +21,10 @@ fn schemed_listing(files_code: Vec<u8>, more: Vec<(&'static str, Vec<u8>)>) -> W
     world.chain.seat::<Programs>(programs::PROGRAM);
     let mut codes = vec![
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (
+            ::conversations::PROGRAM,
+            code_with(&interface::<::conversations::Conversations>()),
+        ),
         (files::PROGRAM, files_code),
         (egress::PROGRAM, code_with(&interface::<Egress>())),
         ("valset", module(&[])),
@@ -122,8 +126,8 @@ fn the_model_reads_a_programs_shapes_asks_its_queries_and_reads_the_replies() {
         )
     );
     assert_eq!(
-        shape["types"]["Op"]["enum"]["post_message"]["struct"]["thread"],
-        json!({ "option": "u64" })
+        shape["types"]["Op"]["enum"]["create_channel"]["struct"]["name"],
+        json!("string")
     );
     let files_shape = json_result(chain, thread, "s_files");
     assert_eq!(files_shape["types"]["Query"]["enum"]["head"], json!(null));
@@ -259,11 +263,11 @@ fn an_op_is_the_agents_and_the_program_allows_or_refuses_it() {
     let chain = &world.chain;
     let base = json!({ "sha256": abi::hex(head(chain).digest()) });
     let post = |channel: &str, id: &str| {
-        json!({ "program": "chat", "op": { "post_message": {
-            "channel_id": channel,
+        json!({ "program": ::conversations::PROGRAM, "op": { "post": {
+            "at": { "resource": { "program": "chat", "kind": "room", "id": channel }, "anchor": [] },
             "message_id": id,
             "blocks": [{ "paragraph": [{ "text": "hello", "marks": [] }] }],
-            "thread": null,
+            "in_timeline": false,
         } } })
     };
     let commit = |path: &str| {
@@ -282,10 +286,12 @@ fn an_op_is_the_agents_and_the_program_allows_or_refuses_it() {
     let thread = called(&world, &calls);
 
     assert_eq!(json_result(chain, thread, "c_post"), json!({ "ok": true }));
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: "net-1".into(),
     };
-    let chat::Reply::Message(Some(posted)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(posted)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("the post landed")
     };
     assert_eq!(posted.author, Principal::Account(world.agent));
@@ -324,7 +330,7 @@ fn an_unknown_program_or_input_that_fits_no_shape_fails_with_its_reason() {
         (
             "m_field",
             "network_call",
-            json!({ "program": "chat", "op": { "add_reaction": { "channel_id": "general", "seq": "first", "emoji": "+1" } } }),
+            json!({ "program": ::conversations::PROGRAM, "op": { "react": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "seq": "first", "emoji": "+1", "on": true } } }),
         ),
         (
             "m_missing",
@@ -346,7 +352,7 @@ fn an_unknown_program_or_input_that_fits_no_shape_fails_with_its_reason() {
         "{variant}"
     );
     let field = refusal(chain, thread, "m_field");
-    assert!(field.contains("op.add_reaction.seq"), "{field}");
+    assert!(field.contains("op.react.seq"), "{field}");
     let missing = refusal(chain, thread, "m_missing");
     assert!(missing.contains("snapshot"), "{missing}");
 }
@@ -697,11 +703,11 @@ fn an_op_or_query_written_as_json_text_is_read_as_the_json_it_holds() {
     let world = schemed();
     let chain = &world.chain;
     let query = json!({ "channel": { "channel_id": "general" } }).to_string();
-    let op = json!({ "post_message": {
-        "channel_id": "general",
+    let op = json!({ "post": {
+        "at": { "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] },
         "message_id": "net-text",
         "blocks": [{ "paragraph": [{ "text": "hello", "marks": [] }] }],
-        "thread": null,
+        "in_timeline": false,
     } })
     .to_string();
     let calls = [
@@ -713,7 +719,7 @@ fn an_op_or_query_written_as_json_text_is_read_as_the_json_it_holds() {
         (
             "c_text",
             "network_call",
-            json!({ "program": "chat", "op": op }),
+            json!({ "program": ::conversations::PROGRAM, "op": op }),
         ),
         (
             "q_unit",
@@ -726,10 +732,12 @@ fn an_op_or_query_written_as_json_text_is_read_as_the_json_it_holds() {
     let channel = json_result(chain, thread, "q_text");
     assert_eq!(channel["reply"]["channel"]["channel"]["name"], "general");
     assert_eq!(json_result(chain, thread, "c_text"), json!({ "ok": true }));
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: "net-text".into(),
     };
-    let chat::Reply::Message(Some(posted)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(posted)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("the post landed")
     };
     assert_eq!(posted.text, "hello");
@@ -747,8 +755,13 @@ fn described() -> World {
         &interface::<chat::Chat>(),
         &<chat::Chat as Program>::tools(),
     );
+    let conversations_code = described_code(
+        &interface::<::conversations::Conversations>(),
+        &<::conversations::Conversations as Program>::tools(),
+    );
     let codes = [
         (chat::PROGRAM, chat_code),
+        (::conversations::PROGRAM, conversations_code),
         (files::PROGRAM, code_with(&interface::<files::Files>())),
         ("valset", module(&[])),
         ("odd", module(&[(::program::tools::SECTION, b"[]")])),
@@ -761,12 +774,16 @@ fn described() -> World {
 fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
     let world = described();
     let chain = &world.chain;
-    let told = <chat::Chat as Program>::tools();
-    let post = told.ops.iter().find(|tool| tool.variant == "PostMessage");
+    let told = <::conversations::Conversations as Program>::tools();
+    let post = told.ops.iter().find(|tool| tool.variant == "Post");
     let post = post.unwrap().description;
     let calls = [
         ("d_all", "network_schema", json!({})),
-        ("d_chat", "network_schema", json!({ "program": "chat" })),
+        (
+            "d_conversations",
+            "network_schema",
+            json!({ "program": ::conversations::PROGRAM }),
+        ),
         (
             "d_files",
             "network_schema",
@@ -775,12 +792,12 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
         (
             "d_post",
             "network_schema",
-            json!({ "program": "chat", "op": "post_message" }),
+            json!({ "program": ::conversations::PROGRAM, "op": "post" }),
         ),
         (
             "d_roots",
             "network_schema",
-            json!({ "program": "chat", "query": "roots" }),
+            json!({ "program": ::conversations::PROGRAM, "query": "roots" }),
         ),
         (
             "d_commit",
@@ -796,7 +813,11 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
         let row = rows.iter().find(|row| row["program"] == program);
         row.map(|row| row["about"].clone())
     };
-    assert_eq!(about("chat"), Some(json!(told.about)), "{all}");
+    assert_eq!(
+        about(::conversations::PROGRAM),
+        Some(json!(told.about)),
+        "{all}"
+    );
     assert_eq!(about("files"), Some(Value::Null), "{all}");
     assert_eq!(about("valset"), Some(Value::Null), "{all}");
     let rows = all["programs"].as_array().unwrap();
@@ -807,9 +828,9 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
         "{all}"
     );
 
-    let index = json_result(chain, thread, "d_chat");
+    let index = json_result(chain, thread, "d_conversations");
     assert_eq!(index["about"], json!(told.about));
-    assert_eq!(index["ops"]["post_message"], json!(post));
+    assert_eq!(index["ops"]["post"], json!(post));
     assert!(index["queries"]["roots"].is_string(), "{index}");
     assert!(
         index.get("note").is_none() && index.get("types").is_none(),
@@ -822,8 +843,8 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
 
     let unfolded = json_result(chain, thread, "d_post");
     assert_eq!(unfolded["description"], json!(post));
-    let thread_field = &unfolded["shape"]["post_message"]["struct"]["thread"];
-    assert_eq!(*thread_field, json!({ "option": "u64" }), "{unfolded}");
+    let in_timeline = &unfolded["shape"]["post"]["struct"]["in_timeline"];
+    assert_eq!(*in_timeline, json!("bool"), "{unfolded}");
     let types = unfolded["types"].as_object().unwrap();
     assert!(
         !types.is_empty() && !types.contains_key("Op") && !types.contains_key("Query"),
@@ -841,18 +862,21 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
     assert!(commit["types"][returned].is_object(), "{commit}");
 
     let mut example = unfolded["example"].clone();
-    example["post_message"]["channel_id"] = json!("general");
-    example["post_message"]["message_id"] = json!("from-example");
-    let send = json!({ "program": "chat", "op": example });
+    example["post"]["at"] =
+        json!({ "resource": { "program": "chat", "kind": "room", "id": "general" }, "anchor": [] });
+    example["post"]["message_id"] = json!("from-example");
+    let send = json!({ "program": ::conversations::PROGRAM, "op": example });
     turn(chain, 5, &[("c_example", "network_call", send)]);
     assert_eq!(
         json_result(chain, thread, "c_example"),
         json!({ "ok": true })
     );
-    let asked = chat::Query::MessageById {
+    let asked = ::conversations::Query::MessageById {
         message_id: "from-example".into(),
     };
-    let chat::Reply::Message(Some(posted)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let ::conversations::Reply::Message(Some(posted)) =
+        chain.query(::conversations::PROGRAM, &asked).unwrap()
+    else {
         panic!("the example's post landed")
     };
     assert_eq!(posted.author, Principal::Account(world.agent));
@@ -871,14 +895,18 @@ fn a_variant_the_program_lacks_or_a_mixed_ask_is_refused_with_what_there_is() {
         (
             "r_side",
             "network_schema",
-            json!({ "program": "chat", "query": "post_message" }),
+            json!({ "program": "chat", "query": "create_channel" }),
         ),
         (
             "r_both",
             "network_schema",
-            json!({ "program": "chat", "op": "post_message", "whole": true }),
+            json!({ "program": "chat", "op": "create_channel", "whole": true }),
         ),
-        ("r_alone", "network_schema", json!({ "op": "post_message" })),
+        (
+            "r_alone",
+            "network_schema",
+            json!({ "op": "create_channel" }),
+        ),
     ];
     let thread = called(&world, &calls);
 
@@ -886,11 +914,11 @@ fn a_variant_the_program_lacks_or_a_mixed_ask_is_refused_with_what_there_is() {
     assert!(
         variant.starts_with(code::INVALID_INPUT)
             && variant.contains("program chat has no op Shout; its ops are ")
-            && variant.contains("post_message"),
+            && variant.contains("create_channel"),
         "{variant}"
     );
     let side = refusal(chain, thread, "r_side");
-    assert!(side.contains("has no query post_message"), "{side}");
+    assert!(side.contains("has no query create_channel"), "{side}");
     for call in ["r_both", "r_alone"] {
         let text = refusal(chain, thread, call);
         assert!(text.starts_with(code::INVALID_INPUT), "{text}");
@@ -907,15 +935,15 @@ fn a_dm_with_the_agent(world: &World) -> String {
         .submit(signed(BO), chat::PROGRAM, &open)
         .unwrap();
     let room = chat::dm_channel_id(world.bo, world.agent);
-    let post = chat::Op::PostMessage {
-        channel_id: room.clone(),
+    let post = ::conversations::Op::Post {
+        at: ::conversations::Address::in_thread(chat::room(&room), None),
         message_id: "dm-1".into(),
-        blocks: chat::parse_message("only for the two of us"),
-        thread: None,
+        blocks: ::conversations::parse_message("only for the two of us"),
+        in_timeline: false,
     };
     world
         .chain
-        .submit(signed(BO), chat::PROGRAM, &post)
+        .submit(signed(BO), ::conversations::PROGRAM, &post)
         .unwrap();
     room
 }
@@ -924,13 +952,13 @@ fn a_dm_with_the_agent(world: &World) -> String {
 fn an_agent_reads_its_direct_room_through_its_tools() {
     let world = schemed();
     let room = a_dm_with_the_agent(&world);
-    let roots = json!({ "roots": { "channel_id": room, "viewer": [], "page": {} } });
+    let roots = json!({ "roots": { "at": { "resource": { "program": "chat", "kind": "room", "id": room }, "anchor": [] }, "viewer": [], "page": {} } });
     let calls = [
         ("m_dm", "chat_messages", json!({ "channel": room })),
         (
             "q_dm",
             "network_query",
-            json!({ "program": "chat", "query": roots }),
+            json!({ "program": ::conversations::PROGRAM, "query": roots }),
         ),
     ];
     let thread = called(&world, &calls);
@@ -942,11 +970,11 @@ fn an_agent_reads_its_direct_room_through_its_tools() {
 }
 
 #[test]
-fn an_agents_own_as_reaches_chat_inside_harnesss_and_is_refused() {
+fn an_agents_own_as_reaches_conversations_inside_harnesss_and_is_refused() {
     let world = schemed();
     let room = a_dm_with_the_agent(&world);
-    let roots = chat::Query::Roots {
-        channel_id: room,
+    let roots = ::conversations::Query::Roots {
+        at: ::conversations::Address::of(chat::room(&room)),
         viewer: vec![],
         page: PageRequest::every(),
     };
@@ -955,7 +983,7 @@ fn an_agents_own_as_reaches_chat_inside_harnesss_and_is_refused() {
     let calls = [(
         "q_as",
         "network_query",
-        json!({ "program": "chat", "query": asked }),
+        json!({ "program": ::conversations::PROGRAM, "query": asked }),
     )];
     let thread = called(&world, &calls);
     let refused = refusal(&world.chain, thread, "q_as");
@@ -1042,7 +1070,7 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
         .find(|line| line.starts_with("- chat: "))
         .unwrap();
     assert!(chat_line.contains(told.about), "{chat_line}");
-    assert!(chat_line.contains("post_message"), "{chat_line}");
+    assert!(chat_line.contains("create_channel"), "{chat_line}");
     assert!(chat_line.contains("members"), "{chat_line}");
     assert!(chat_line.contains("seated"), "{chat_line}");
     let files_line = first

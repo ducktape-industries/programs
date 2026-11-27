@@ -10,6 +10,10 @@ use crate::schema::tests::{code_with, listed, module};
 fn codes(harness_code: Vec<u8>) -> Vec<(&'static str, Vec<u8>)> {
     vec![
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (
+            ::conversations::PROGRAM,
+            code_with(&interface::<::conversations::Conversations>()),
+        ),
         (files::PROGRAM, code_with(&interface::<files::Files>())),
         (PROGRAM, harness_code),
         (

@@ -87,9 +87,9 @@ fn an_agent_woken_by_a_note_is_told_its_reply_wakes_the_next_one_and_not_that_a_
 #[test]
 fn a_reason_name_is_heard_only_from_the_program_that_defines_it() {
     let defined = |name: &str| attribution::Reason::Defined(name.into());
-    let thread = defined(chat::attributed::THREAD);
+    let thread = defined(::conversations::attributed::THREAD);
     assert_eq!(
-        crate::agents::heard_as(chat::PROGRAM, &thread),
+        crate::agents::heard_as(::conversations::PROGRAM, &thread),
         Some(crate::hearing::Heard::Thread)
     );
     assert_eq!(crate::agents::heard_as(pages::PROGRAM, &thread), None);

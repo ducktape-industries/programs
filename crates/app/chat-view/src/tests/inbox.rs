@@ -10,8 +10,8 @@ fn the_inbox_row_opens_the_inbox_in_the_homes_place_and_back_closes_it() {
     cx.run_until_parked();
     view.read(|chat| assert!(chat.inbox_open && chat.room.is_none()));
     assert!(cx.find("chat-inbox").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("Waiting on you"), "{:?}", cx.texts());
-    cx.simulate_click("desk-waiting-back");
+    assert!(cx.has_text("Nothing saved"), "{:?}", cx.texts());
+    cx.simulate_click("desk-saved-back");
     cx.run_until_parked();
     view.read(|chat| assert!(!chat.inbox_open));
     cx.simulate_click("chat-sidebar-channel-general");
@@ -57,21 +57,4 @@ fn the_phone_stacks_the_inbox_over_the_rooms_and_back_closes_it() {
         assert!(!chat.inbox_open);
         assert_eq!(*chat.pages().top(), Page::Rooms);
     });
-}
-
-#[test]
-fn the_inbox_list_width_lives_on_chat_and_survives_a_snapshot() {
-    let (mut cx, view) = opened();
-    let inbox = view
-        .read(|chat| chat.inbox.clone())
-        .expect("the inbox is seated");
-    cx.update(&inbox, |inbox, _, cx| {
-        inbox.drag_side(60.);
-        cx.notify();
-    });
-    cx.run_until_parked();
-    view.read(|chat| assert_eq!(chat.inbox_side, Some(360.)));
-    let kept = view.read(|chat| serde_json::to_value(chat).unwrap());
-    let kept: Chat = serde_json::from_value(kept).unwrap();
-    assert_eq!(kept.inbox_side, Some(360.));
 }
