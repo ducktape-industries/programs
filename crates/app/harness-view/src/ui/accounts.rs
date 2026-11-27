@@ -250,18 +250,19 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             .kind(design::Kind::Primary),
         ),
     };
+    let heading = match &draft.again {
+        Some(again) => format!("Sign in again: {}", again.name),
+        None => "Add a model account".to_owned(),
+    };
     div()
         .flex()
         .flex_col()
         .gap(space::LG)
-        .child(design::heading(
-            "account-form",
-            "Add a model account",
-            2,
-            theme,
-        ))
-        .child(div().flex().child(kinds))
-        .child(div().flex().child(who))
+        .child(design::heading("account-form", heading, 2, theme))
+        .when(draft.again.is_none(), |form| {
+            form.child(div().flex().child(kinds))
+                .child(div().flex().child(who))
+        })
         .children(key)
         .child(next)
 }

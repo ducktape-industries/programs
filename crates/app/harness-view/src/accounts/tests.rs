@@ -207,3 +207,47 @@ fn a_member_shares_with_every_agent_only_a_provider_the_node_serves_every_agent(
     draft.press(Press::Kind(1), Some(31));
     assert!(!draft.shares(Some(31)), "no openai account is served");
 }
+
+#[test]
+fn signing_in_again_opens_the_form_on_that_account_and_shows_its_next_step() {
+    let mut draft = draft(operators(1), Vec::new());
+    let into = to("anthropic", "claude-15-1");
+    let step = sent(draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15)));
+    let begun = Step::Begin {
+        plan: ModelPlan::Claude,
+        to: into.clone(),
+    };
+    assert_eq!(step, begun);
+    assert!(draft.shown);
+    assert_eq!(draft.again, Some(into.clone()));
+    let login = Login {
+        login: "l".into(),
+        url: "https://claude.ai/oauth/authorize".into(),
+        to: into,
+    };
+    draft.press(Press::Done(Ok(Some(login.clone()))), Some(15));
+    assert!(draft.shown);
+    assert_eq!(draft.login, Some(login));
+}
+
+#[test]
+fn continue_after_a_failed_sign_in_again_begins_it_again_for_that_account() {
+    let mut draft = draft(operators(1), Vec::new());
+    draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15));
+    draft.press(Press::Done(Err("the node is away".into())), Some(15));
+    let step = sent(draft.press(Press::Add, Some(15)));
+    let begun = Step::Begin {
+        plan: ModelPlan::Claude,
+        to: to("anthropic", "claude-15-1"),
+    };
+    assert_eq!(step, begun);
+}
+
+#[test]
+fn with_no_session_sign_in_again_begins_nothing_and_says_why() {
+    let mut draft = draft(operators(1), Vec::new());
+    let then = draft.press(Press::Again(account("claude-15-1", "anthropic")), None);
+    assert!(matches!(then, Then::Stay));
+    assert!(!draft.shown);
+    assert!(draft.problem.is_some());
+}

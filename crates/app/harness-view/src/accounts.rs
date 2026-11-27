@@ -118,6 +118,7 @@ pub(crate) struct AccountsDraft {
     pub key: TextField,
     pub pasted: TextField,
     pub shown: bool,
+    pub again: Option<ModelTo>,
     pub login: Option<Login>,
     pub problem: Option<String>,
     #[serde(skip)]
@@ -257,21 +258,34 @@ impl AccountsDraft {
                 self.choose(self.kind, who);
                 Then::Stay
             }
-            Press::Add => match me {
-                Some(me) => {
-                    let to = self.to(me);
-                    self.begin(self.kind, to)
-                }
-                None => {
-                    self.problem = Some("Sign in to add a model account.".into());
-                    Then::Stay
-                }
-            },
+            Press::Add => {
+                let to = match (&self.again, me) {
+                    (Some(again), _) => again.clone(),
+                    (None, Some(me)) => self.to(me),
+                    (None, None) => {
+                        self.problem = Some("Sign in to add a model account.".into());
+                        return Then::Stay;
+                    }
+                };
+                self.begin(self.kind, to)
+            }
             Press::Again(account) => {
+                if me.is_none() {
+                    self.problem = Some("Sign in to sign this account in again.".into());
+                    return Then::Stay;
+                }
                 let kind = Kind::signed_in(&account);
                 let to = ModelTo {
                     provider: account.provider,
                     name: account.name,
+                };
+                let held = std::mem::take(&mut self.held);
+                *self = AccountsDraft {
+                    kind,
+                    shown: true,
+                    again: Some(to.clone()),
+                    held,
+                    ..AccountsDraft::default()
                 };
                 self.begin(kind, to)
             }
