@@ -11,9 +11,9 @@ use borsh::BorshDeserialize;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
-    Findable, HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotFindable, SlotList,
-    SlotNotices, SlotRail, SlotWindows, StoreChanges, WatchSlotListed, WatchSlotNotices,
-    WatchSlotRail, WatchSlotWindows,
+    CloseSlotItem, Findable, HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotFindable,
+    SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotWindows, StoreChanges,
+    WatchSlotListed, WatchSlotNotices, WatchSlotOpened, WatchSlotRail, WatchSlotWindows,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -23,10 +23,13 @@ use model::{OPEN, OpenItem, PUSHED, Rows, Writes};
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Sidebar {
+    #[serde(skip)]
     rows: Rows,
     unfolded: BTreeSet<String>,
     #[serde(skip)]
     loaded: bool,
+    #[serde(skip)]
+    early: Vec<SlotOpened>,
     #[serde(skip)]
     chain: String,
     #[serde(skip)]
@@ -111,6 +114,11 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the slot's windows", &refusal),
         })
         .detach();
+        cx.follow::<WatchSlotOpened>((), |view, opened, cx| match opened {
+            Ok(opened) => view.opened(opened, cx),
+            Err(refusal) => cx.log_refused("the slot's openings", &refusal),
+        })
+        .detach();
         cx.follow::<WatchSlotNotices>((), |view, notices, cx| match notices {
             Ok(notices) => {
                 view.notices = notices;
@@ -178,8 +186,10 @@ impl Sidebar {
 
     fn settle(&mut self, cx: &mut Context<Self>) {
         if self.loaded {
-            let opened = self.rows.windows_moved(&self.windows);
-            self.write(opened, cx);
+            for opened in std::mem::take(&mut self.early) {
+                let writes = self.rows.opened(&opened, self.windows.here);
+                self.write(writes, cx);
+            }
             let pushed = self.rows.notices_moved(&self.windows, &self.notices);
             self.write(pushed, cx);
         }
@@ -255,7 +265,23 @@ impl Sidebar {
     }
 
     fn remove(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(item) = self.rows.open.get(key).cloned() else {
+            return;
+        };
         let writes = self.rows.removed(key);
+        self.write(writes, cx);
+        cx.host().notify::<CloseSlotItem>(SlotItem {
+            program: item.program,
+            item: item.item,
+        });
+    }
+
+    fn opened(&mut self, opened: SlotOpened, cx: &mut Context<Self>) {
+        if !self.loaded {
+            self.early.push(opened);
+            return;
+        }
+        let writes = self.rows.opened(&opened, self.windows.here);
         self.write(writes, cx);
     }
 
@@ -419,12 +445,6 @@ impl Sidebar {
     ) -> Stateful<Div> {
         let theme = *cx.global::<Theme>();
         let ladder = &design::POINTER;
-        let caption = self
-            .rail
-            .rows
-            .iter()
-            .find(|row| row.program == item.program)
-            .map_or_else(|| item.program.clone(), |row| row.label.clone());
         let link = self.item_link(item);
         let is_front = front == Some(key);
         let star_key = key.to_owned();
@@ -434,13 +454,13 @@ impl Sidebar {
             false => "star",
         };
         let mut row = design::row(SharedString::from(format!("row-{key}")), ladder, &theme)
-            .min_h(ladder.row_tall)
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
-            .child(
-                design::row_words(design::row_title(item.shown_title(), ladder, &theme))
-                    .child(design::row_caption(caption, ladder, &theme)),
-            );
+            .child(design::row_words(design::row_title(
+                item.shown_title(),
+                ladder,
+                &theme,
+            )));
         if is_front {
             row = row.bg(theme.foreground.opacity(0.06));
         }

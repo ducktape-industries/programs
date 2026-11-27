@@ -1800,7 +1800,9 @@ methods! {
     /// `host.showing`: the route this view shows now, in the grammar
     /// `host.route` hands it (`general` for a room `duck://<chain>/chat/general`
     /// opens); empty for none. The host keeps it while the view is on
-    /// screen, for `host.screen`.
+    /// screen, for `host.screen`. The host judges a pane's place from what
+    /// one turn of its view sent, so this and the `host.title` of the same
+    /// place go in either order within that turn.
     HostShowing, "host.showing", String, ();
     /// `host.screen`: a subscription to the routes this program's views
     /// show on screen now (each one's `host.showing`, while it is on screen
@@ -1854,7 +1856,8 @@ methods! {
     /// `host.title`: the name of the view's window, shown by the host
     /// beside the program's name, on one line; empty clears it. At most 80
     /// chars; the host trims longer names and drops control characters,
-    /// bidi controls and line or paragraph separators.
+    /// bidi controls and line or paragraph separators. It names the place
+    /// `host.showing` reports by the end of the same turn.
     HostTitle, "host.title", String, ();
     /// `host.show`: bring up one of the host's own places ([`Place`]).
     /// Only a person's press or key in the view brings one up, as with
@@ -2067,6 +2070,33 @@ methods! {
     WatchListAsks, "notify.lists", (), ListAsked;
     /// `notify.list`: a notifier's rows for an open `notify.lists` ask.
     AnswerList, "notify.list", ListAnswer, ();
+    /// `slot.opened`: a subscription for the slot's view: one item each time a pane comes to show an item, and each time the title of the item a pane shows changes (`retitled`), in the order they happen; none for what panes showed before it subscribed.
+    WatchSlotOpened, "slot.opened", (), SlotOpened;
+    /// `slot.close`: the slot's view closes every pane of its network, in any window, that shows this item.
+    CloseSlotItem, "slot.close", SlotItem, ();
+}
+
+/// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotOpened {
+    pub window: u32,
+    pub program: String,
+    pub item: String,
+    pub title: String,
+    pub retitled: bool,
+}
+
+/// An item of a program, as `host.showing`'s grammar names it.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SlotItem {
+    pub program: String,
+    pub item: String,
 }
 
 /// Every window of the app as the sidebar slot sees it: the one this slot sits in, and the one in front.

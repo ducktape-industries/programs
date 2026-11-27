@@ -1,11 +1,12 @@
-//! The sidebar's rows as one state machine: what the store holds, what each of the host's updates
-//! adds to it, and the order the rows show in. The view hands it the host's state and writes what
-//! it answers.
+//! The sidebar's rows as one state machine: what the store holds, what each opening the host
+//! tells and each notice adds to it, and the order the rows show in. The view hands it the
+//! host's events and writes what it answers.
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
-use view::methods::{SlotNotice, SlotNotices, SlotWindows};
+
+use view::methods::{SlotNotice, SlotNotices, SlotOpened, SlotWindows};
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const PUSHED: &str = "pushed/";
@@ -43,7 +44,7 @@ fn hex(text: &str) -> String {
 }
 
 /// The rows and the newest post handled for each pushed item, as the store holds them.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default)]
 pub(crate) struct Rows {
     pub(crate) open: BTreeMap<String, OpenItem>,
     pub(crate) handled: BTreeMap<String, u64>,
@@ -72,48 +73,38 @@ impl Rows {
             .unwrap_or(0)
     }
 
-    pub(crate) fn windows_moved(&self, windows: &SlotWindows) -> Writes {
+    pub(crate) fn opened(&self, opened: &SlotOpened, here: u32) -> Writes {
         let mut writes = Writes::default();
-        let mut opened = self.next_opened();
-        let panes_here = windows
-            .windows
-            .iter()
-            .filter(|window| window.window == windows.here)
-            .flat_map(|window| &window.panes);
-        for pane in panes_here {
-            if pane.item.is_empty() {
-                continue;
+        if (opened.window != here) | opened.item.is_empty() {
+            return writes;
+        }
+        let key = open_key(&opened.program, &opened.item);
+        match (self.open.get(&key), opened.retitled) {
+            (Some(item), retitled) => {
+                let title = match opened.title.is_empty() {
+                    true => item.title.clone(),
+                    false => opened.title.clone(),
+                };
+                let seen = OpenItem {
+                    pushed: item.pushed & retitled,
+                    title,
+                    ..item.clone()
+                };
+                if seen != *item {
+                    writes.open.push((key, seen));
+                }
             }
-            let key = open_key(&pane.program, &pane.item);
-            let written = writes.open.iter().any(|(written, _)| *written == key);
-            match self.open.get(&key) {
-                _ if written => {}
-                Some(item) => {
-                    let title = match pane.title.is_empty() {
-                        true => item.title.clone(),
-                        false => pane.title.clone(),
-                    };
-                    let seen = OpenItem {
-                        pushed: false,
-                        title,
-                        ..item.clone()
-                    };
-                    if seen != *item {
-                        writes.open.push((key, seen));
-                    }
-                }
-                None => {
-                    let item = OpenItem {
-                        program: pane.program.clone(),
-                        item: pane.item.clone(),
-                        title: pane.title.clone(),
-                        opened,
-                        favourite: false,
-                        pushed: false,
-                    };
-                    writes.open.push((key, item));
-                    opened += 1;
-                }
+            (None, true) => {}
+            (None, false) => {
+                let item = OpenItem {
+                    program: opened.program.clone(),
+                    item: opened.item.clone(),
+                    title: opened.title.clone(),
+                    opened: self.next_opened(),
+                    favourite: false,
+                    pushed: false,
+                };
+                writes.open.push((key, item));
             }
         }
         writes

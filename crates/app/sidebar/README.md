@@ -11,7 +11,11 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 
 - `slot.windows`: every window and its panes, each pane as its program, its item and its title.
   The item is what the pane's view answers `host.item` for its `host.showing`, else that
-  `host.showing`; the title is the view's `host.title`.
+  `host.showing`; the title is the view's `host.title`, which names the place its
+  `host.showing` reports by the end of the same turn. While a pane's item is still asked it names none.
+- `slot.opened`: one item each time a pane comes to show an item (its window, program, item and
+  title), and each time the title of the item a pane shows changes (`retitled`), in order.
+- `slot.close`: the view closes every pane of its network, in any window, that shows an item.
 - `slot.notices`: the notification centre's rows for this network, each naming the program, the
   item it is about and that item's title (`notify.about`).
 - `slot.rail`: the programs the app offers, with their labels, groups and unread badges.
@@ -23,7 +27,10 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   the subscription drops and the ask closes. An item is the rows and whether more follow, why the
   notifier could not read them, or `Unlisted` or `Gone` (the notifier stopped), which end it.
 
-From these the view keeps the user's rows on the device, in the view's store:
+From these the view keeps the user's rows on the device, in the view's store, which is their one
+owner: a row is added only by an opening `slot.opened` tells or a notice, renamed only by a
+retitle of its own item, and removed only by the user.
+
 
 - `open/<hex program>.<hex item>`: an item the user opened, with its title as its view or notice
   last gave it, when it was opened, whether it is starred and whether a notice pushed it. A row a notice pushed shows an @ badge until opened.
@@ -36,8 +43,10 @@ as many rows as the column fits, and More follows that many more in its place. C
 the account's rooms as Chat's room list holds them (its seats and the rooms holding what is meant
 for it, direct rooms newest first), Pages' its trees in reading order, Files' the reader's home and
 `/shared`; a list that fails or whose notifier stops says so in the fold, and an ended or restored
-unfolded list is followed again once `slot.listed` names its program. A row's menu offers Star and Remove from sidebar. Clicking a row opens its link, which
+unfolded list is followed again once `slot.listed` names its program. A row shows its title alone, with Star and ✕; ✕ removes the row and closes every pane of this network
+showing it, in any window, as a browser closes a tab. Clicking a row opens its link, which
 raises the window that already shows the item or opens one, and the window shows the item alone.
 
 The rows are per device and per network (spec D2). `src/model.rs` holds them as one state machine:
-what the store holds, what each host update adds, and the order the rows show in.
+what the store holds, what each opening, retitle and notice adds, and the order the rows show in.
+`slot.windows` only says which row is in front.
