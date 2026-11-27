@@ -12,6 +12,7 @@ mod examples;
 
 pub const PROGRAM: &str = "model";
 pub const LIMITED: &str = "model_limited";
+pub const REFUSED: &str = "model_refused";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
@@ -80,7 +81,7 @@ pub enum Op {
     Remove { provider: String, name: String },
     #[tool_op(description = "The node's owner lets members add accounts to it, or stops letting them.", example = crate::examples::members)]
     Members { node: Vec<u8>, add: bool },
-    #[tool_op(description = "The node an account is on, with its own key, says what became of it: ready once it took the sealed account, lapsed when the provider refused its grant, failed when the sealed account did not open or may not be served here, each with its reason.", example = crate::examples::account)]
+    #[tool_op(description = "The node an account is on, with its own key, says what became of it: ready once it took the sealed account, failed when the sealed account did not open or may not be served here, each with its reason; an account its provider refuses lapses by Refused instead.", example = crate::examples::account)]
     Account {
         provider: String,
         name: String,
@@ -105,4 +106,6 @@ pub enum Op {
     Limited { id: u64, until: Option<u64> },
     #[tool_op(description = "model's own scheduled run alone: a call unheard for its whole wait expires, refusing harness.", example = crate::examples::expire)]
     Expire { id: u64 },
+    #[tool_op(description = "The node a call names says the provider refused the call's account itself (its credential, its sign-in or its organization), in the provider's words: model marks the account lapsed until it is added again and hands the call to another ready account's node, or fails it when none is ready.", example = crate::examples::refused)]
+    Refused { id: u64, why: String },
 }

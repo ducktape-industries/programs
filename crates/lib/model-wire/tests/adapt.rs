@@ -171,3 +171,23 @@ fn a_key_account_drops_the_agent_identity_its_prompt_opens_with() {
     let system = system_of(&alone, Credential::Login);
     assert_eq!(system, [CLAUDE_AGENT_IDENTITY, "be brief"]);
 }
+
+#[test]
+fn only_a_refusal_of_the_account_itself_says_the_account_was_refused() {
+    let organization = br#"{"type":"error","error":{"type":"permission_error","message":"OAuth authentication is currently not allowed for this organization."}}"#;
+    let resource = br#"{"type":"error","error":{"type":"permission_error","message":"Your API key does not have permission to use the specified resource."}}"#;
+    let unauthorized = br#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#;
+    let said = adapt::account_refused(Provider::Anthropic, 403, organization).unwrap();
+    assert!(said.contains("not allowed for this organization"), "{said}");
+    assert!(adapt::account_refused(Provider::Anthropic, 401, unauthorized).is_some());
+    assert_eq!(
+        adapt::account_refused(Provider::Anthropic, 403, resource),
+        None
+    );
+    assert_eq!(
+        adapt::account_refused(Provider::Anthropic, 429, organization),
+        None
+    );
+    assert!(adapt::account_refused(Provider::Codex, 401, b"{}").is_some());
+    assert_eq!(adapt::account_refused(Provider::Codex, 403, b"{}"), None);
+}

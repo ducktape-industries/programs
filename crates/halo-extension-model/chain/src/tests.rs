@@ -294,8 +294,13 @@ fn an_account_its_nodes_owner_adds_waits_sealed_until_that_node_alone_says_it_re
     assert!(waiting(&chain, NODE).is_empty());
     assert_eq!(held(&chain)[0].state, State::Ready);
     let lapsed = State::Lapsed("the token URL answered 400".into());
-    took(&chain, NODE, "anthropic", "team", lapsed.clone()).unwrap();
-    assert_eq!(held(&chain)[0].state, lapsed);
+    let said = took(&chain, NODE, "anthropic", "team", lapsed).unwrap_err();
+    assert_eq!(
+        said.code,
+        code::INVALID_INPUT,
+        "an account lapses by Refused"
+    );
+    assert_eq!(held(&chain)[0].state, State::Ready);
     let moved = add_as(&chain, OWNER_KEY, OTHER, "anthropic", "team", BASE).unwrap_err();
     assert_eq!(moved.code, code::ALREADY_EXISTS, "a name lives on one node");
     remove_as(&chain, OWNER_KEY, "anthropic", "team").unwrap();
@@ -534,4 +539,44 @@ fn a_provider_no_params_name_is_held_by_the_networks_founder() {
     let other = account_of(&chain, OTHER_KEY);
     let own = format!("anthropic.{other}");
     assert_eq!(holder(&chain, &own), Some(other));
+}
+
+#[test]
+fn a_refused_account_lapses_and_its_call_goes_to_another_ready_account_or_fails_with_none_ready() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    ask(&chain, HARNESS, Some("a"));
+    chain.at(2, 0);
+    let refused = |why: &str| Op::Refused {
+        id: 1,
+        why: why.to_owned(),
+    };
+    let elsewhere = node_says(&chain, OTHER, &refused("not its call")).unwrap_err();
+    assert_eq!(elsewhere.code, code::UNAUTHORIZED);
+    node_says(&chain, NODE, &refused("the model answered 403")).unwrap();
+    assert!(pending(&chain, NODE).is_empty());
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    chain.at(3, 0);
+    node_says(&chain, OTHER, &refused("the model answered 401")).unwrap();
+    let [failed] = answers(&chain, HARNESS).try_into().unwrap();
+    let failed = failed.unwrap_err().message;
+    assert!(failed.contains(REFUSED), "{failed}");
+    assert!(failed.contains("the model answered 401"), "{failed}");
+    let states: Vec<State> = held(&chain).into_iter().map(|held| held.state).collect();
+    assert_eq!(
+        states,
+        [
+            State::Lapsed("the model answered 403".into()),
+            State::Lapsed("the model answered 401".into()),
+        ]
+    );
+    let asked = Query::Ready {
+        provider: "anthropic".into(),
+    };
+    let none_ready: Reply = chain.query(PROGRAM, &asked).unwrap();
+    assert_eq!(none_ready, Reply::Ready(0));
+    say(&chain, OWNER_KEY, NODE, "a");
+    let signed_in_again: Reply = chain.query(PROGRAM, &asked).unwrap();
+    assert_eq!(signed_in_again, Reply::Ready(1));
 }

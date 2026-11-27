@@ -19,6 +19,10 @@ prompt rides as the developer's message, no `max_output_tokens`, `store: false`)
 
 An answer that is no reply carries a `Failure` as its body, under the provider's own status, with
 the provider's own headers (its rate-limit windows) passed back as they came.
+An answer that refuses the account itself rather than the one request (`adapt::account_refused`:
+Anthropic's 401, or its 403 that the organization allows no OAuth login; OpenAI's 401) is not
+passed back: the placed code tells model the account was refused, and model marks it lapsed and
+hands the call to another ready account.
 Every answer also carries the budget in harness's own words (`budget`): for each usage window
 `x-harness-window-<name>-used` (the share used, a fraction), `-reset` (seconds since the epoch) and
 `-status`, then `x-harness-status` and `x-harness-account`: the account that answered, by the name

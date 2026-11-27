@@ -731,6 +731,22 @@ fn stream_failure(error: &Value) -> Failure {
     Failure::new(class, message)
 }
 
+const ORGANIZATION_ALLOWS_NO_LOGIN: &str =
+    "oauth authentication is currently not allowed for this organization";
+
+pub fn refuses_account(status: u16, body: &[u8]) -> bool {
+    let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    let said = value["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_lowercase();
+    match status {
+        401 => true,
+        403 => said.starts_with(ORGANIZATION_ALLOWS_NO_LOGIN),
+        _ => false,
+    }
+}
+
 // an answer that is no reply, as the class harness acts on: `now` (seconds since the epoch) turns a
 // `retry-after` into the reset a limited account waits for
 pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64) -> Failure {

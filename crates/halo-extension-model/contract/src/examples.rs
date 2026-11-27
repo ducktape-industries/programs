@@ -86,3 +86,10 @@ pub(crate) fn limited() -> Op {
 pub(crate) fn expire() -> Op {
     Op::Expire { id: 1 }
 }
+
+pub(crate) fn refused() -> Op {
+    Op::Refused {
+        id: 1,
+        why: "the model answered 401, authentication_error: invalid x-api-key".to_owned(),
+    }
+}

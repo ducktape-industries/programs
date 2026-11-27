@@ -276,6 +276,14 @@ pub fn refused(
     }
 }
 
+pub fn account_refused(provider: Provider, status: u16, body: &[u8]) -> Option<String> {
+    let refuses = match provider {
+        Provider::Anthropic => anthropic::refuses_account(status, body),
+        Provider::Codex => codex::refuses_account(status),
+    };
+    refuses.then(|| refused(provider, status, &[], body, 0).message)
+}
+
 pub fn read(
     provider: Provider,
     ask: &Ask,

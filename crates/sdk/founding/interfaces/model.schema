@@ -580,6 +580,11 @@
               9,
               "Expire",
               "Op__Expire"
+            ],
+            [
+              10,
+              "Refused",
+              "Op__Refused"
             ]
           ]
         }
@@ -744,6 +749,25 @@
               [
                 "add",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }

@@ -1,6 +1,6 @@
 //! One call answered: harness's ask read from its parts, spelled in the provider's wire with
 //! model-wire's adapt steps, sent as the account model named, and its answer read back, a streamed
-//! one's events sent as they fold; an account its provider limits goes back to model to hand on.
+//! one's events sent as they fold; an account its provider limits or refuses goes back to model to hand on.
 use abi::role::halo::http::{Head, Method, Opened, Response};
 use abi::{Blob, BlobId};
 use contract::{Ask, Op};
@@ -11,7 +11,7 @@ use model_wire::{
 };
 use program::{Ctx, Error};
 
-use crate::accounts::{self, Account};
+use crate::accounts::{self, Account, Reached};
 use crate::hosted;
 use crate::kept::kept;
 use crate::reply::Replying;
@@ -159,10 +159,16 @@ pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) ->
         Ok(spelled) => spelled,
         Err(failure) => return replying.respond(ctx, failed(&failure)).await,
     };
-    let mut opened = sent(ctx, &account, &spelled, false).await?;
-    if opened.status == UNAUTHORIZED {
-        opened = sent(ctx, &account, &spelled, true).await?;
-    }
+    let first = sent(ctx, &account, &spelled, false).await?;
+    let unauthorized = matches!(&first, Sent::Opened(opened) if opened.status == UNAUTHORIZED);
+    let sending = match unauthorized {
+        true => sent(ctx, &account, &spelled, true).await?,
+        false => first,
+    };
+    let opened = match sending {
+        Sent::Opened(opened) => opened,
+        Sent::Refused(why) => return hosted::submit(ctx, &Op::Refused { id, why }).await,
+    };
     if opened.status == LIMITED
         && let Some(until) = reset_of(asking.provider, &opened.headers)
     {
@@ -173,7 +179,12 @@ pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) ->
         return hosted::submit(ctx, &limited).await;
     }
     let streams = spelled.head.streams;
-    answered(ctx, replying, &asking, opened, streams, &account.name).await
+    answered(ctx, id, replying, &asking, opened, streams, &account.name).await
+}
+
+enum Sent {
+    Opened(Opened),
+    Refused(String),
 }
 
 async fn sent(
@@ -181,8 +192,11 @@ async fn sent(
     account: &Account,
     spelled: &adapt::Spelled,
     stale: bool,
-) -> Result<Opened, Error> {
-    let credential = accounts::reached(ctx, account, stale).await?;
+) -> Result<Sent, Error> {
+    let credential = match accounts::reached(ctx, account, stale).await? {
+        Reached::Credential(credential) => credential,
+        Reached::Refused(why) => return Ok(Sent::Refused(why)),
+    };
     let method = match spelled.head.method.as_str() {
         "GET" => Method::Get,
         _ => Method::Post,
@@ -203,7 +217,9 @@ async fn sent(
         target,
         headers,
     };
-    hosted::open(ctx, &head, spelled.body.clone()).await
+    hosted::open(ctx, &head, spelled.body.clone())
+        .await
+        .map(Sent::Opened)
 }
 
 pub(crate) fn merged_into(
@@ -224,6 +240,7 @@ pub(crate) fn merged_into(
 
 async fn answered(
     ctx: &Ctx,
+    id: u64,
     mut replying: Replying,
     asking: &Asking,
     opened: Opened,
@@ -250,6 +267,10 @@ async fn answered(
     let streamed = opened.status == 200 && streams;
     if !streamed {
         let bytes = hosted::whole(ctx, opened.stream).await?;
+        let refused = adapt::account_refused(asking.provider, opened.status, &bytes);
+        if let Some(why) = refused {
+            return hosted::submit(ctx, &Op::Refused { id, why }).await;
+        }
         let now = ctx.env().time / 1000;
         let read = adapt::read(
             asking.provider,

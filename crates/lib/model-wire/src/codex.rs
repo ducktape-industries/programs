@@ -653,6 +653,10 @@ pub fn budget(headers: &[(String, String)]) -> Budget {
     }
 }
 
+pub fn refuses_account(status: u16) -> bool {
+    status == 401
+}
+
 pub fn refused(status: u16, headers: &[(String, String)], body: &[u8], now: u64) -> Failure {
     let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     let error = &value["error"];

@@ -209,6 +209,7 @@ impl Awaiting for Model {
             Op::End { id, events, end } => halo_queue::end(&ctx, id, events, end).await,
             Op::Limited { id, until } => limited(&ctx, id, until).await,
             Op::Expire { id } => halo_queue::expire(&ctx, id),
+            Op::Refused { id, why } => refused(&ctx, id, why).await,
         }
     }
 }
@@ -417,8 +418,11 @@ fn became(ctx: &ExecCtx, key: Key, state: State) -> Result<(), Error> {
             key.0, key.1
         )));
     }
-    if state == State::Waiting {
-        return Err(invalid("a node says an account ready, lapsed or failed"));
+    let said_by_the_node = matches!(state, State::Ready | State::Failed(_));
+    if !said_by_the_node {
+        return Err(invalid(
+            "a node says an account ready or failed; one its provider refuses lapses by Refused, which hands its call on",
+        ));
     }
     SEALED.remove(ctx, &key);
     WAITING.remove(ctx, &(kept.node.clone(), key.clone()));
@@ -486,27 +490,47 @@ fn ask_of(row: &Row) -> Result<Ask, Error> {
     abi::decode(&row.ask).map_err(error_from)
 }
 
-async fn limited(ctx: &Ctx, id: u64, until: Option<u64>) -> Result<(), Error> {
+fn this_nodes_call(ctx: &Ctx, id: u64) -> Result<Ask, Error> {
     let row = halo_queue::row(ctx, id)?.ok_or_else(|| not_found(format!("no open call {id}")))?;
     if row.node != ctx.env().signer()? {
         return Err(unauthorized(format!("call {id} is another node's")));
     }
-    let ask = ask_of(&row)?;
-    let key = (ask.provider.clone(), ask.account.clone());
-    LIMITS.put(ctx, &key, &until.unwrap_or(u64::MAX));
+    ask_of(&row)
+}
+
+async fn handed_on(ctx: &Ctx, id: u64, ask: Ask, none_ready: String) -> Result<(), Error> {
     match pick(ctx, &ask.provider, None, Some(&ask.account)) {
         Ok((account, node)) => {
             let handed = Ask { account, ..ask };
             halo_queue::hand(ctx, id, node, abi::encode(&handed)).map(drop)
         }
-        Err(_) => {
-            let reason = format!(
-                "{LIMITED}: {} limited account {} and no other is ready",
-                ask.provider, ask.account
-            );
-            halo_queue::answer(ctx, id, Answer::Failed(reason)).await
-        }
+        Err(_) => halo_queue::answer(ctx, id, Answer::Failed(none_ready)).await,
     }
+}
+
+async fn limited(ctx: &Ctx, id: u64, until: Option<u64>) -> Result<(), Error> {
+    let ask = this_nodes_call(ctx, id)?;
+    let key = (ask.provider.clone(), ask.account.clone());
+    LIMITS.put(ctx, &key, &until.unwrap_or(u64::MAX));
+    let none_ready = format!(
+        "{LIMITED}: {} limited account {} and no other is ready",
+        ask.provider, ask.account
+    );
+    handed_on(ctx, id, ask, none_ready).await
+}
+
+async fn refused(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
+    let ask = this_nodes_call(ctx, id)?;
+    let key = (ask.provider.clone(), ask.account.clone());
+    if let Some(mut kept) = ACCOUNTS.get(ctx, &key)? {
+        kept.state = State::Lapsed(why.clone());
+        ACCOUNTS.put(ctx, &key, &kept);
+    }
+    let none_ready = format!(
+        "{REFUSED}: {} refused account {} ({why}) and no other is ready",
+        ask.provider, ask.account
+    );
+    handed_on(ctx, id, ask, none_ready).await
 }
 
 fn held(ctx: &QueryCtx, (provider, name): Key, kept: Kept) -> Result<Held, Error> {
@@ -585,6 +609,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::End { id, .. } => call(format!("End call {id}'s stream"), *id),
         Op::Limited { id, .. } => call(format!("Say call {id}'s account is limited"), *id),
         Op::Expire { id } => call(format!("Expire call {id}"), *id),
+        Op::Refused { id, .. } => call(format!("Say call {id}'s account was refused"), *id),
     };
     describe::Description { title, fields }
 }

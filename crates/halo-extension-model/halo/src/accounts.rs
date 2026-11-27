@@ -1,8 +1,7 @@
 //! The accounts this node answers model calls as: its `accounts` secret, the JSON it took sealed
 //! from the chain, each grant refreshed a minute before it expires or once refused and kept in its
-//! own `grant-<name>` secret; a refresh its token URL refuses says the account lapsed.
+//! own `grant-<name>` secret; a refresh its token URL refuses is the account refused.
 use abi::role::halo::http::{Head, Method};
-use contract::{Op, State};
 use model_wire::adapt::Credential;
 use program::{Ctx, Error, invalid};
 use serde::{Deserialize, Serialize};
@@ -62,6 +61,16 @@ struct Tokens {
     refresh_token: Option<String>,
     #[serde(default)]
     expires_in: Option<u64>,
+}
+
+pub(crate) enum Reached {
+    Credential(Vec<(String, String)>),
+    Refused(String),
+}
+
+enum Renewed {
+    Grant(Grant),
+    Refused(String),
 }
 
 pub(crate) async fn kept(ctx: &Ctx) -> Result<Vec<Account>, Error> {
@@ -189,12 +198,12 @@ async fn refreshed(
     account: &Account,
     grant: &Grant,
     now_ms: u64,
-) -> Result<Grant, Error> {
+) -> Result<Renewed, Error> {
     let name = &account.name;
     if let Some(newer) = rotated(ctx, name).await? {
         let moved_on = newer.access != grant.access && !expiring(&newer, now_ms);
         if moved_on {
-            return Ok(newer);
+            return Ok(Renewed::Grant(newer));
         }
     }
     let (kind, body) = refresh_body(grant);
@@ -211,27 +220,19 @@ async fn refreshed(
             .take(300)
             .collect();
         let sentence = format!("{} answered {}: {words}", grant.token_url, opened.status);
-        if lapses(opened.status) {
-            let lapsed = Op::Account {
-                provider: account.service.clone(),
-                name: name.clone(),
-                state: State::Lapsed(sentence.clone()),
-            };
-            hosted::submit(ctx, &lapsed).await?;
+        let refused = lapses(opened.status);
+        if refused {
+            return Ok(Renewed::Refused(sentence));
         }
         return Err(invalid(sentence));
     }
     let grant = renewed(grant, &answered, now_ms)?;
     let text = serde_json::to_vec_pretty(&grant).unwrap_or_default();
     hosted::keep(ctx, &grant_secret(name), text).await?;
-    Ok(grant)
+    Ok(Renewed::Grant(grant))
 }
 
-pub(crate) async fn reached(
-    ctx: &Ctx,
-    account: &Account,
-    stale: bool,
-) -> Result<Vec<(String, String)>, Error> {
+pub(crate) async fn reached(ctx: &Ctx, account: &Account, stale: bool) -> Result<Reached, Error> {
     let mut headers = account.headers.clone();
     match &account.auth {
         Auth::None => {}
@@ -240,11 +241,14 @@ pub(crate) async fn reached(
             let now_ms = ctx.env().time;
             let renews = stale || expiring(grant, now_ms);
             let grant = match renews {
-                true => refreshed(ctx, account, grant, now_ms).await?,
+                true => match refreshed(ctx, account, grant, now_ms).await? {
+                    Renewed::Grant(grant) => grant,
+                    Renewed::Refused(why) => return Ok(Reached::Refused(why)),
+                },
                 false => grant.clone(),
             };
             headers.push((grant.header, format!("{}{}", grant.prefix, grant.access)));
         }
     }
-    Ok(headers)
+    Ok(Reached::Credential(headers))
 }
