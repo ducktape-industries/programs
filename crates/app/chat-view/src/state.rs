@@ -64,11 +64,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) peek: crate::peek::Peek,
     #[serde(skip)]
-    pub(crate) code_cards: crate::code_cards::CodeCards,
-    #[serde(skip)]
     pub(crate) armor: crate::armored::Armoring,
-    #[serde(skip)]
-    pub(crate) canvas_cards: crate::canvas_cards::CanvasCards,
     #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
     pub(crate) session: Session,
@@ -200,6 +196,8 @@ pub struct Chat {
     pub(crate) host_reads_links: bool,
     #[serde(skip)]
     pub(crate) host_plays_videos: bool,
+    #[serde(skip)]
+    pub(crate) host_draws_embeds: bool,
     #[serde(skip)]
     pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
     #[serde(skip)]

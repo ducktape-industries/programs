@@ -53,8 +53,7 @@ pub(crate) struct Seen {
     specs: u64,
     quotes: Vec<Option<conversations::MsgRow>>,
     links: Vec<Option<u64>>,
-    code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
-    canvases: Vec<Option<crate::canvas_cards::Read>>,
+    embeds: (bool, f32),
     fold: crate::folds::Fold,
     opened: Vec<String>,
 }
@@ -139,8 +138,7 @@ impl Seen {
                 .into_iter()
                 .map(|link| chat.link_seen(link))
                 .collect(),
-            code_cards: chat.code_cards_seen(&message.id, &message.blocks),
-            canvases: chat.canvases_seen(&message.blocks),
+            embeds: (chat.host_draws_embeds, chat.embed_cap()),
             fold: chat.fold_of(pane, message),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
         }
@@ -767,15 +765,23 @@ fn found_drawn(
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &conversations::message::Attachment| chat.holds_a_site(file);
     let depths = conversations::list_depths(blocks);
-    pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
-        .into_iter()
-        .map(|(index, piece)| {
-            let folds = piece.folds(chat);
-            let id = piece.id(key, index);
-            let drawn = piece_view(chat, id.clone(), piece, whose, found, cx, theme);
-            (folds, nested(&id, depths[index], drawn))
-        })
-        .collect()
+    let chain = &chat.session.chain_id;
+    pieces(
+        blocks,
+        names,
+        chain,
+        whose.author,
+        &sites,
+        chat.host_draws_embeds,
+    )
+    .into_iter()
+    .map(|(index, piece)| {
+        let folds = piece.folds(chat);
+        let id = piece.id(key, index);
+        let drawn = piece_view(chat, id.clone(), piece, whose, found, cx, theme);
+        (folds, nested(&id, depths[index], drawn))
+    })
+    .collect()
 }
 
 fn piece_view(
@@ -798,18 +804,10 @@ fn piece_view(
             theme,
             &design::POINTER,
         ),
-        Piece::Artifact(link) | Piece::Site(link) | Piece::Linked(link, _) => {
-            artifact(id, link).w_full().into_any_element()
-        }
-        Piece::Code(url, link, _) => crate::code_cards::card(
-            chat,
-            &id,
-            (url.as_str(), &link),
-            false,
-            cx,
-            (theme, &design::POINTER),
-        ),
-        Piece::Canvas(url, _) => crate::canvas_cards::card(chat, &id, &url, cx, theme),
+        Piece::Embed(link, _) => embed(id, link)
+            .w_full()
+            .max_h(px(chat.embed_cap()))
+            .into_any_element(),
         Piece::Spec(source) => crate::specs::draw(chat, &id, source, &design::POINTER, theme, cx),
         Piece::Markdown(block) => div()
             .cursor_text()

@@ -1753,8 +1753,9 @@ fn a_typed_table_and_heading_draw_as_the_shared_ones_on_the_phone() {
 }
 
 #[test]
-fn a_bare_links_text_shows_under_its_message_on_the_phone() {
+fn a_bare_links_text_shows_under_its_message_on_the_phone_that_draws_no_embed() {
     let (mut cx, view) = in_general();
+    cx.update(&view, |chat, _, _| chat.host_draws_embeds = false);
     let link = "duck://testnet-0a1b2c3d/egress/fs/notes.txt";
     cx.host().handle::<view::methods::LinkRead>(|_| {
         Ok(view::methods::LinkContent {
@@ -1782,8 +1783,8 @@ fn a_page_link_alone_on_its_line_draws_the_page_on_the_phone() {
     rows_are(&mut cx, &view, vec![parsed_row(1, 7, page)]);
     assert!(
         matches!(
-            cx.find("chat-message-m1-block-0"),
-            Some(wire::Node::Artifact { link, .. }) if link.as_str() == page
+            cx.find("chat-message-m1-block-0-embed-0"),
+            Some(wire::Node::Embed { link, .. }) if link.as_str() == page
         ),
         "{:?}",
         cx.texts()
@@ -1800,12 +1801,15 @@ fn a_page_link_another_network_sends_stays_a_link_on_the_phone_and_ours_draws_th
     };
     rows_are(&mut cx, &view, vec![parsed_row(1, 7, page), theirs]);
     let drawn = |id: &str| match cx.find(id) {
-        Some(wire::Node::Artifact { link, .. }) => Some(link.clone()),
-        Some(_) => None,
-        None => panic!("{id} is not drawn: {:?}", cx.texts()),
+        Some(wire::Node::Embed { link, .. }) => Some(link.clone()),
+        _ => None,
     };
-    assert_eq!(drawn("chat-message-m1-block-0"), Some(page.to_owned()));
-    assert_eq!(drawn("chat-message-m2-block-0"), None);
+    assert_eq!(
+        drawn("chat-message-m1-block-0-embed-0"),
+        Some(page.to_owned())
+    );
+    assert_eq!(drawn("chat-message-m2-block-0-embed-0"), None);
+    assert!(cx.find("chat-message-m2-block-0").is_some());
 }
 
 // `CHAT_SCREEN_EXPORT=1` writes the same room as the phone draws it.

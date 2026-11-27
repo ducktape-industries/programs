@@ -112,5 +112,6 @@ by_variant! {
         Artifact { id, link, style, open },
         Screen { id, style, object_fit, on_state, publish, audio },
         Video { id, style, file, object_fit, paused, on_state },
+        Embed { id, link, style },
     ],
 }

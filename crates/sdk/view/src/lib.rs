@@ -30,6 +30,7 @@ mod view_element;
 pub use behavior::{
     ModalOverlay, ResizeHandle, Sensor, Sheet, modal_overlay, resize_handle, sensor, sheet,
 };
+mod embed;
 mod media;
 mod revised;
 mod web;
@@ -37,6 +38,7 @@ pub use element::{
     AnyElement, Div, Element, Input, IntoElement, Lowering, ParentElement, RenderOnce, Textarea,
     UniformList, UniformListScrollHandle, div, uniform_list,
 };
+pub use embed::{Embed, embed};
 /// What a field tells a software keyboard, in gpui's words
 /// (`Input::autocapitalize`, `Input::input_action`, `Input::virtual_keyboard`).
 pub use gpui::{Autocapitalize, TextInputAction, VirtualKeyboard};
@@ -87,7 +89,7 @@ pub mod prelude {
         ScrollWheelEvent, SharedString, SocketEvent, Standing, StatefulInteractiveElement, Styled,
         StyledImage, StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme,
         Tint, TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState,
-        Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div,
+        Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div, embed,
         export_notifier, export_view, hsla, img, keyed, list, memo, microphone, modal_overlay, px,
         remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg,
         uniform_list, video, web,

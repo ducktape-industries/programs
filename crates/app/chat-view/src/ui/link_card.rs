@@ -1,5 +1,5 @@
-//! A bare `duck://` link's content under its message, as `link.read` read it: a picture fitted
-//! as an attachment's is, text as a snippet's first lines, else its type and size.
+//! A bare `duck://` link's content under its message where no embed draws it (an older host, a
+//! foreign author), as `link.read` read it: a picture fitted, text as a snippet, else its size.
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -14,6 +14,9 @@ pub(crate) fn cards(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
+    if crate::markup::embeds_links(Some(&message.from), chat.host_draws_embeds) {
+        return Vec::new();
+    }
     bare_links(&message.blocks)
         .into_iter()
         .enumerate()

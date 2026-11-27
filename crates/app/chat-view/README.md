@@ -101,21 +101,20 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   past the heads, and the desktop names the emoji under the pointer or the
   arrows. A message's blocks draw as chat keeps them, and a run of `| … |`
   lines under a `|---|` row as a table, a `# ` line as a heading (`markup.rs`),
-  and a line that is one `duck://` link on the reader's chain to a page (a
-  files path ending `.html` or `.htm`, or a blob `duck://<chain>/blobs/<hex>`)
-  as the artifact it names (the SDK's `artifact`, so the manifest declares
-  `artifact`): the app draws its card, which opens the page in the app's
-  Artifact window and reloads it when the file changes; a link inside a
-  sentence stays a link; a file a message carries whose name ends `.html` or
-  `.htm` draws the same way, an artifact card for the page at its files path,
-  live like any artifact, so an edit to that path reloads it; one whose name
-  ends `.zip` keeps its card, and when the zip holds an `index.html` at its
-  root (read from its central directory: the end record, then the directory,
-  at the snapshot the message names; a zip64 archive reads as no site) that
-  page draws under the card (`duck://<chain>/files/<path>/index.html`, which
-  the app reads out of the zip in place), so a site exported as a zip runs as
-  posted. A message from another network (a linked room's foreign author)
-  draws none of these as a page: its link stays a link and its file its card;
+  and every `duck://` link on the reader's chain as itself and, under its
+  block, an embed of the view that opens it (the SDK's `embed`, once each per
+  block, its id the message key, the block and the link's place there): the
+  host runs that view in the embed's box, as wide as the message and at most
+  as tall as the pane chat is drawn in; a host before embeds draws the links
+  as their text. A file a message carries whose name ends `.html`, `.htm` or
+  the canvas extension keeps its card with its files link embedded under it
+  (the files view draws the page); one whose name ends `.zip` keeps its card,
+  and when the zip holds an `index.html` at its root (read from its central
+  directory: the end record, then the directory, at the snapshot the message
+  names; a zip64 archive reads as no site) that page is embedded under the
+  card (`duck://<chain>/files/<path>/index.html`), so a site exported as a
+  zip runs as posted. A message from another network (a linked room's foreign
+  author) embeds none of these: its link stays a link and its file its card;
   code blocks, tables and headings draw through the SDK's `markdown` crate,
   coloured by a block's language, with no parser linked. A code block whose
   language is `spec` or `json-render` holds a json-render spec (a JSON spec or
@@ -226,7 +225,7 @@ with nothing around it moving, and the choice is kept on the device (`kept.rs`,
 `fold`). Off, every message draws whole with no toggle. On, a message's body (`folds.rs`) draws
 shut to ten lines of its text in both shells, the rest clipped, until its Show more opens it whole; Show less shuts it again. Only text counts and
 only text is cut: paragraphs, lists, headings, tables, code blocks, plain quotes, notices and
-sources. Pictures, galleries, files, quoted messages, page, code and canvas cards and specs
+sources. Pictures, galleries, files, quoted messages, embeds and specs
 (`Piece::folds`) always draw whole, and count no line. Each run of text between them is its own
 clip with a sensor under it measuring its natural height; the ten lines are shared down the runs
 in order, so a run past them shuts to nothing while the whole pieces around it still draw. A
@@ -269,25 +268,13 @@ and draw again only when a source reads back changed;
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 
-## Code cards
+## Embeds
 
-A forge link to lines of a file at a full commit,
-`duck://<chain>/forge/<repo>/blob/<commit>/<path>/L<a>-L<b>` (`forge::code_link`), draws as a
-card (`code_cards::card`), alone in its place or under the sentence that holds it: the path,
-the lines and the repository, which open forge at those lines, over the lines themselves, three
-until Show all. The view reads every card on screen in one forge `Lines` batch, paged until
-`next` is null. A commit's lines never change, so a card is read once while it stays shown. A
-file forge doesn't hold there, binary or over its byte bound says to open it in Forge.
-
-## Canvas cards
-
-A files link to a `.grida` file, alone, under the sentence that holds it or attached, draws as a
-card (`canvas_cards::card`): the file's name and its first frame's name over that frame's
-picture, as the canvas view last kept them (`canvas_files`: an index at
-`/shared/grida/.previews/<room>.json`, a picture per frame beside it). The view reads each card
-on screen when it first shows and again when files moves, reading the index whole only when its
-file changed; a files block draws the view again only when its read moves a card. A press opens the file, which the canvas view shows in its viewer. A canvas no
-viewer has drawn yet says to open it.
+Chat draws no link's content itself: a forge link to lines of a file, a canvas, a page or any
+other link on this chain is the view that opens it, embedded under the link's block
+(`markup.rs`, `Piece::Embed`). The host seats that view in the embed's box, sizes it and routes
+its input; the link's text above still opens it in a pane. The peeked page (`peek.rs`) is the
+same embed, a third of the pane tall.
 
 ## Which conversation wrote an agent's post
 An agent answers from several conversations at once, so each agent post on desktop and phone

@@ -771,6 +771,15 @@
             }
           },
           {
+            "Embed": {
+              "id": {
+                "Name": "embed"
+              },
+              "link": "duck://dognet-b5b6ea90/@ducktape-industries/pages/7",
+              "style": 0
+            }
+          },
+          {
             "Text": {
               "id": {
                 "Name": "plain"

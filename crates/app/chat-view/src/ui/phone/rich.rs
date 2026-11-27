@@ -79,15 +79,23 @@ fn whose_drawn(
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &conversations::message::Attachment| chat.holds_a_site(file);
     let depths = conversations::list_depths(blocks);
-    pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
-        .into_iter()
-        .map(|(index, piece)| {
-            let id = piece.id(key, index);
-            let folds = piece.folds(chat);
-            let drawn = piece_view(chat, id.clone(), piece, whose, cx, theme, ladder);
-            (folds, nested(&id, depths[index], drawn))
-        })
-        .collect()
+    let chain = &chat.session.chain_id;
+    pieces(
+        blocks,
+        names,
+        chain,
+        whose.author,
+        &sites,
+        chat.host_draws_embeds,
+    )
+    .into_iter()
+    .map(|(index, piece)| {
+        let id = piece.id(key, index);
+        let folds = piece.folds(chat);
+        let drawn = piece_view(chat, id.clone(), piece, whose, cx, theme, ladder);
+        (folds, nested(&id, depths[index], drawn))
+    })
+    .collect()
 }
 
 fn piece_view(
@@ -104,13 +112,10 @@ fn piece_view(
         Piece::Gallery(files) => {
             crate::ui::attachment::gallery::view(chat, id, &files, whose.holder, cx, theme, ladder)
         }
-        Piece::Artifact(link) | Piece::Site(link) | Piece::Linked(link, _) => {
-            artifact(id, link).w_full().into_any_element()
-        }
-        Piece::Code(url, link, _) => {
-            crate::code_cards::card(chat, &id, (url.as_str(), &link), true, cx, (theme, ladder))
-        }
-        Piece::Canvas(url, _) => crate::canvas_cards::card(chat, &id, &url, cx, theme),
+        Piece::Embed(link, _) => embed(id, link)
+            .w_full()
+            .max_h(px(chat.embed_cap()))
+            .into_any_element(),
         Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
         Piece::Markdown(block) => markdown::phone::block(&id, &block, &opens(cx), ladder, theme),
     }

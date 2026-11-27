@@ -153,8 +153,12 @@ impl Chat {
     }
 
     fn peeked_page_height(&self) -> f32 {
+        self.embed_cap() / 3.
+    }
+
+    pub(crate) fn embed_cap(&self) -> f32 {
         let pane = self.layout.pane.as_ref().map(|pane| pane.height);
-        pane.unwrap_or(self.layout.viewport.1) / 3.
+        pane.unwrap_or(self.layout.viewport.1)
     }
 }
 
@@ -331,6 +335,7 @@ fn shown_body(
             };
             Some(framed(code, theme))
         }
+        PreviewBody::Page if !chat.host_draws_embeds => None,
         PreviewBody::Page => Some(
             div()
                 .w_full()
@@ -338,11 +343,7 @@ fn shown_body(
                 .overflow_hidden()
                 .border_t_1()
                 .border_color(theme.border)
-                .child(
-                    artifact("chat-peek-page", peeking.link.clone())
-                        .open()
-                        .w_full(),
-                )
+                .child(embed("chat-peek-page", peeking.link.clone()).size_full())
                 .into_any_element(),
         ),
     }

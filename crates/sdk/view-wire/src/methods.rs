@@ -1409,6 +1409,10 @@ impl Hosted {
     pub fn draws_videos(&self) -> bool {
         self.level >= crate::NODE_VIDEO_LEVEL
     }
+
+    pub fn draws_embeds(&self) -> bool {
+        self.level >= crate::NODE_EMBED_LEVEL
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]

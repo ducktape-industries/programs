@@ -427,6 +427,11 @@ fn first_nodes() -> Vec<Node> {
             paused: true,
             on_state: Some(23),
         },
+        Node::Embed {
+            id: id("embed"),
+            link: "duck://dognet-b5b6ea90/@ducktape-industries/pages/7".into(),
+            style: style(),
+        },
         text("plain"),
         Node::Text(TextNode {
             id: Some(id("capitals")),
@@ -1066,6 +1071,7 @@ pub fn node_variant(node: &Node) -> &'static str {
         Node::Artifact { .. } => "Artifact",
         Node::Screen { .. } => "Screen",
         Node::Video { .. } => "Video",
+        Node::Embed { .. } => "Embed",
         Node::Unknown { .. } => unreachable!("a node this build cannot read never crosses"),
     }
 }

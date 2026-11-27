@@ -489,6 +489,12 @@ pub enum Node {
         paused: bool,
         on_state: Option<u32>,
     },
+    /// The view that opens `link`, run by the host in a seat of its own and drawn in the node's box.
+    Embed {
+        id: ElementIdWire,
+        link: String,
+        style: StyleId,
+    },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). A host draws nothing for it and logs `what`;

@@ -33,6 +33,8 @@ impl Chat {
                 chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
                 chat.host_plays_videos =
                     hosted.as_ref().is_some_and(|hosted| hosted.draws_videos());
+                chat.host_draws_embeds =
+                    hosted.as_ref().is_some_and(|hosted| hosted.draws_embeds());
                 cx.notify();
             });
         })

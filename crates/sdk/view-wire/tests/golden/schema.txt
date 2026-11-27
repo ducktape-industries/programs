@@ -1400,6 +1400,10 @@ Node enum
     object_fit: TypeName("ImageObjectFit")
     paused: Bool
     on_state: Option(U32)
+  23 Embed struct
+    id: TypeName("WireRepr")
+    link: Str
+    style: U32
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

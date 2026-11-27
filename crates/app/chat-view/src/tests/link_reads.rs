@@ -1,4 +1,4 @@
-//! A bare link's content, read with `link.read`, shows under its message.
+//! A bare link's content, read with `link.read`, shows under its message where no embed draws it.
 use super::*;
 use crate::previews::LinkShown;
 use view::methods::{LinkContent, LinkRead, NamedChanges};
@@ -29,15 +29,21 @@ fn answered(
     }
 }
 
+fn linked(chat: &mut Chat, host_draws_embeds: bool) {
+    chat.host_draws_embeds = host_draws_embeds;
+    let mut message = row(1, 7, LINK);
+    message.message_id = "linked".into();
+    message.blocks = conversations::parse_message(LINK);
+    chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
+}
+
 #[test]
 fn a_bare_links_picture_is_read_whole_and_shown() {
     let (mut cx, view) = opened();
     cx.host().handle::<LinkRead>(answered("image/png", PNG));
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
-        let mut message = row(1, 7, LINK);
-        message.blocks = conversations::parse_message(LINK);
-        chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
+        linked(chat, false);
         cx.notify();
     });
     cx.run_until_parked();
@@ -63,6 +69,27 @@ fn a_bare_links_picture_is_read_whole_and_shown() {
 }
 
 #[test]
+fn a_bare_link_an_embed_draws_is_neither_read_nor_carded() {
+    let (mut cx, view) = opened();
+    cx.host().handle::<LinkRead>(answered("image/png", PNG));
+    let _changes = cx.host().stream::<NamedChanges>();
+    cx.update(&view, |chat, _, cx| {
+        linked(chat, true);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.host().requests::<LinkRead>().is_empty(),
+        "the embed owns what is drawn under the link"
+    );
+    view.read(|chat| assert!(chat.link_shown(LINK).is_none()));
+    assert!(matches!(
+        cx.find("chat-message-linked-block-0-embed-0"),
+        Some(wire::Node::Embed { link, .. }) if link == LINK
+    ));
+}
+
+#[test]
 fn a_refused_read_is_asked_again_once_the_session_changes() {
     let (mut cx, view) = opened();
     cx.host().handle::<LinkRead>(|_| {
@@ -73,9 +100,7 @@ fn a_refused_read_is_asked_again_once_the_session_changes() {
     });
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
-        let mut message = row(1, 7, LINK);
-        message.blocks = conversations::parse_message(LINK);
-        chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
+        linked(chat, false);
         cx.notify();
     });
     cx.run_until_parked();
@@ -106,9 +131,7 @@ fn a_bare_links_text_shows_under_its_message() {
         .handle::<LinkRead>(answered("text/plain", b"hello from a shared folder"));
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
-        let mut message = row(1, 7, LINK);
-        message.blocks = conversations::parse_message(LINK);
-        chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
+        linked(chat, false);
         cx.notify();
     });
     cx.run_until_parked();
@@ -126,9 +149,7 @@ fn a_link_nothing_reads_shows_nothing_more() {
     let (mut cx, view) = opened();
     let _changes = cx.host().stream::<NamedChanges>();
     cx.update(&view, |chat, _, cx| {
-        let mut message = row(1, 7, LINK);
-        message.blocks = conversations::parse_message(LINK);
-        chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
+        linked(chat, false);
         cx.notify();
     });
     cx.run_until_parked();

@@ -347,7 +347,7 @@ fn a_nested_list_line_and_each_card_it_links_indent_apart() {
     for touch in [false, true] {
         cx.simulate_touch(touch);
         cx.run_until_parked();
-        for id in ["block-1", "block-1-link-0", "block-1-link-1"] {
+        for id in ["block-1", "block-1-embed-0", "block-1-embed-1"] {
             let nested = format!("chat-message-list-{id}-nested");
             assert!(cx.find(&nested).is_some(), "{nested} touch {touch}");
         }
@@ -420,7 +420,7 @@ fn a_typed_table_and_heading_draw_as_the_shared_ones() {
 }
 
 #[test]
-fn a_page_link_alone_on_its_line_draws_the_page_and_any_other_link_stays_a_link() {
+fn every_link_on_this_chain_draws_its_line_and_its_embed_under_it() {
     let (mut cx, view) = opened();
     let page = "duck://testnet-0a1b2c3d/files/shared/artifacts/plan.html";
     let blob = format!("duck://testnet-0a1b2c3d/blobs/{}", "ab".repeat(32));
@@ -441,26 +441,30 @@ fn a_page_link_alone_on_its_line_draws_the_page_and_any_other_link_stays_a_link(
         cx.notify();
     });
     cx.run_until_parked();
+    let embedded = |id: String| match cx.find(&id) {
+        Some(wire::Node::Embed { link, .. }) => Some(link.clone()),
+        _ => None,
+    };
     let drawn: Vec<Option<String>> = (0..lines.len())
-        .map(
-            |index| match cx.find(&format!("chat-message-pages-block-{index}")) {
-                Some(wire::Node::Artifact { link, .. }) => Some(link.clone()),
-                Some(_) => None,
-                None => panic!("block {index} is not drawn"),
-            },
-        )
+        .map(|index| embedded(format!("chat-message-pages-block-{index}-embed-0")))
         .collect();
     assert_eq!(
         drawn,
         [
             Some(page.to_owned()),
-            None,
+            Some(page.to_owned()),
             Some(blob),
-            None,
+            Some("duck://testnet-0a1b2c3d/files/shared/notes.md".to_owned()),
             None,
             Some(page.to_owned()),
-            None,
+            Some("duck://testnet-0a1b2c3d/blobs/abab".to_owned()),
         ]
+    );
+    assert!(
+        (0..lines.len()).all(|index| cx
+            .find(&format!("chat-message-pages-block-{index}"))
+            .is_some()),
+        "each line still draws as its text"
     );
 }
 
@@ -484,12 +488,15 @@ fn a_page_link_another_network_sends_stays_a_link_and_ours_draws_the_page() {
     });
     cx.run_until_parked();
     let drawn = |id: &str| match cx.find(id) {
-        Some(wire::Node::Artifact { link, .. }) => Some(link.clone()),
-        Some(_) => None,
-        None => panic!("{id} is not drawn"),
+        Some(wire::Node::Embed { link, .. }) => Some(link.clone()),
+        _ => None,
     };
-    assert_eq!(drawn("chat-message-ours-block-0"), Some(page.to_owned()));
-    assert_eq!(drawn("chat-message-theirs-block-0"), None);
+    assert_eq!(
+        drawn("chat-message-ours-block-0-embed-0"),
+        Some(page.to_owned())
+    );
+    assert_eq!(drawn("chat-message-theirs-block-0-embed-0"), None);
+    assert!(cx.find("chat-message-theirs-block-0").is_some());
 }
 
 // `CHAT_SCREEN_EXPORT=1` writes a room holding a typed table, a heading and

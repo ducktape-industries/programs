@@ -105,6 +105,7 @@ impl Chat {
             .filter(|_| !sealed)
             .flat_map(|pane| self.shown(pane))
         {
+            let carded = !crate::markup::embeds_links(Some(&row.author), self.host_draws_embeds);
             for block in &row.blocks {
                 let Block::Paragraph(spans) = block else {
                     continue;
@@ -124,7 +125,9 @@ impl Chat {
                         if Some(link.chain) != chain {
                             continue;
                         }
-                        shown_links.insert(url.clone());
+                        if carded {
+                            shown_links.insert(url.clone());
+                        }
                         wanted.entry(link.program).or_default().insert(link.tail);
                     }
                 }

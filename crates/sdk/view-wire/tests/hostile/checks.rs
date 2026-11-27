@@ -96,7 +96,8 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
         | Node::Remote { style, .. }
         | Node::Screen { style, .. }
         | Node::Video { style, .. }
-        | Node::Artifact { style, .. } => {
+        | Node::Artifact { style, .. }
+        | Node::Embed { style, .. } => {
             check_native_style(&styles[*style]);
             for track in node.live_tracks() {
                 assert_eq!(track.check(), Ok(()), "{ctx}: a track out of its rule kept");

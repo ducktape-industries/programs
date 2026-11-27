@@ -151,7 +151,8 @@ fn sanitize_fields(
         | Node::Remote { style, .. }
         | Node::Screen { style, .. }
         | Node::Video { style, .. }
-        | Node::Artifact { style, .. } => walk.style(*style)?,
+        | Node::Artifact { style, .. }
+        | Node::Embed { style, .. } => walk.style(*style)?,
         Node::Anchored {
             fit,
             position,

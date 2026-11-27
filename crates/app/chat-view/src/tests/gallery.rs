@@ -110,6 +110,7 @@ fn gallery_grouping_keeps_non_images_and_text_and_single_image() {
         "testnet-0a1b2c3d",
         None,
         &|_| false,
+        true,
     );
     let crate::markup::Piece::Gallery(images) = &pieces[0].1 else {
         panic!("one gallery")

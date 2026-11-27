@@ -32,7 +32,8 @@ impl Node {
             | Self::Microphone { id, .. }
             | Self::Remote { id, .. }
             | Self::Video { id, .. }
-            | Self::Artifact { id, .. } => Some(id),
+            | Self::Artifact { id, .. }
+            | Self::Embed { id, .. } => Some(id),
             Self::Space
             | Self::Unknown { .. }
             | Self::Anchored { .. }
@@ -90,7 +91,8 @@ impl Node {
             | Self::Remote { style, .. }
             | Self::Screen { style, .. }
             | Self::Video { style, .. }
-            | Self::Artifact { style, .. } => Some(*style),
+            | Self::Artifact { style, .. }
+            | Self::Embed { style, .. } => Some(*style),
             Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {
                 None
             }
@@ -121,7 +123,8 @@ impl Node {
             | Self::Remote { style, .. }
             | Self::Screen { style, .. }
             | Self::Video { style, .. }
-            | Self::Artifact { style, .. } => visit(style),
+            | Self::Artifact { style, .. }
+            | Self::Embed { style, .. } => visit(style),
             Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {}
         }
         if let Self::Container(crate::ContainerNode {
@@ -196,6 +199,7 @@ impl Node {
             } => &[Capability::Microphone, Capability::Live],
             Self::Remote { .. } => &[Capability::Live],
             Self::Artifact { .. } => &[Capability::Artifact],
+            Self::Embed { .. } => &[],
             Self::Screen {
                 publish: None,
                 audio: None,
@@ -256,7 +260,8 @@ impl Node {
             | Self::Remote { .. }
             | Self::Screen { .. }
             | Self::Video { .. }
-            | Self::Artifact { .. } => &[],
+            | Self::Artifact { .. }
+            | Self::Embed { .. } => &[],
         }
     }
 
@@ -296,7 +301,8 @@ impl Node {
             | Self::Remote { .. }
             | Self::Screen { .. }
             | Self::Video { .. }
-            | Self::Artifact { .. } => &mut [],
+            | Self::Artifact { .. }
+            | Self::Embed { .. } => &mut [],
         }
     }
 
@@ -331,7 +337,8 @@ impl Node {
             | Self::Remote { .. }
             | Self::Screen { .. }
             | Self::Video { .. }
-            | Self::Artifact { .. } => None,
+            | Self::Artifact { .. }
+            | Self::Embed { .. } => None,
         }
     }
 

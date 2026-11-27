@@ -196,6 +196,15 @@ what the view shows there (a file opened, not a link mentioned): a host with a
 web view then draws the page in place, with no card to press first. The element takes no
 listeners: reading, reloading and opening belong to the host. Files, blobs and zip members retain their
 existing access checks, and the view must declare `Capability::Artifact`.
+
+`embed(id, link)` asks the host for a frame bound to a link (`wire::Node::Embed`): the host
+runs the view that opens `link` in a seat of its own, as a pane would, and draws it in the
+piece's box. The piece's style sets the width and the most height; the inner view's root
+decides the rest (a root that fills its body takes that most, one sized to its content takes
+its content's height and scrolls past it). Pointer and scroll go to the view under the
+pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view
+runs under its own manifest, so the piece needs no capability. A host before level 46 draws
+nothing for it: `Hosted::draws_embeds` says which.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
   `child`. gpui hands an element its bounds in its prepaint and paint
   closures, which cannot cross to a view, so the host tells them as an
