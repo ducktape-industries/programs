@@ -68,7 +68,7 @@ pub struct Ask {
     "Model calls answered by the nodes that hold a provider's accounts: an account is added to a node sealed to that node's key and kept ready, lapsed or failed by the node; harness asks a provider in the harness wire, model picks a ready account (the one asked for first), names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset."
 )]
 pub enum Op {
-    #[tool_op(description = "Add an account to a node, or replace one you added: its provider and name, the base it calls, its kind, and the account itself (credential included) sealed to the node's key. The node's owner adds any; once the owner lets members add, an account adds one to its own provider (<provider>.<its number>) or to a provider the owner's accounts on that node serve, at one of their bases. It waits until the node takes it.", example = crate::examples::add)]
+    #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its provider and name, the base it calls, its kind, and the account itself (credential included) sealed to the node's key. Any account adds to any provider; a name <provider>.<n> is account n's alone. It waits until the node takes it.", example = crate::examples::add)]
     Add {
         node: Vec<u8>,
         provider: String,
@@ -79,7 +79,7 @@ pub enum Op {
     },
     #[tool_op(description = "Remove an account: the account that added it, or its node's owner. The node drops its credential.", example = crate::examples::remove)]
     Remove { provider: String, name: String },
-    #[tool_op(description = "The node's owner lets members add accounts to it, or stops letting them.", example = crate::examples::members)]
+    #[tool_op(description = "The node's owner sets its members switch, which no add reads now: any account adds to a node model runs on.", example = crate::examples::members)]
     Members { node: Vec<u8>, add: bool },
     #[tool_op(description = "The node an account is on, with its own key, says what became of it: ready once it took the sealed account, failed when the sealed account did not open or may not be served here, each with its reason; an account its provider refuses lapses by Refused instead.", example = crate::examples::account)]
     Account {

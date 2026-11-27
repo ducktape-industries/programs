@@ -1,6 +1,6 @@
-//! The model extension's chain side: the accounts each node holds, added sealed to it by the
-//! account they are for under a provider its params' holder or the account a `<provider>.<n>`
-//! name names holds; a call goes to a ready account's node, and a limited account is passed over.
+//! The model extension's chain side: the accounts each node model runs on holds, added sealed to
+//! it by any account (a `<provider>.<n>` name by account n alone) and moved by their adder adding
+//! them again; a call goes to a ready account's node, and a limited or refused one is passed over.
 mod examples;
 #[cfg(test)]
 mod tests;
@@ -52,10 +52,10 @@ pub enum Query {
     #[tool_query(description = "The accounts added to a node that it has not taken yet, each sealed to its key, a page at a time: what its placement opens.", example = crate::examples::sealed)]
     Sealed { node: Vec<u8>, page: PageRequest },
     #[ask(Reply::Members(crate::Adds))]
-    #[tool_query(description = "Who adds accounts to a node: its owner, and whether the owner lets members add theirs too.", example = crate::examples::members)]
+    #[tool_query(description = "A node's owner and the members switch it last set, which no add reads now: any account adds to a node model runs on.", example = crate::examples::members)]
     Members { node: Vec<u8> },
     #[ask(Reply::Provider(Option<u64>))]
-    #[tool_query(description = "The account that holds a provider: the one model's params name for it, or account n for a name `<provider>.<n>`; the only one that adds its accounts but for the members its nodes let in; null for a provider no one holds.", example = crate::examples::provider)]
+    #[tool_query(description = "The account that holds a provider: the one model's params name for it, or account n for a name `<provider>.<n>`; the only one that adds under a `<provider>.<n>` name, while a bare provider takes any account's; null for a provider no one holds.", example = crate::examples::provider)]
     Provider { name: String },
     #[ask(Reply::Pending(PageResponse<Row>))]
     #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::examples::pending)]
@@ -229,44 +229,36 @@ fn add(
     if sealed.is_empty() {
         return Err(invalid("an account comes sealed to the node that holds it"));
     }
+    if halo_queue::placed_on(ctx, &node)?.is_none() {
+        return Err(wrong_state(format!(
+            "model is not placed on node {}: an account is added to a node that runs it",
+            abi::hex(&node)
+        )));
+    }
     let sender = ctx.sender_account()?;
+    if let Some(whose) = own_of(&key.0).filter(|whose| *whose != sender) {
+        return Err(unauthorized(format!(
+            "{} is account {whose}'s own name: it alone adds accounts there",
+            key.0
+        )));
+    }
     let node_owner = halo_queue::owner_of(ctx, &node)?;
     let owner = (sender != node_owner).then_some(sender);
-    let holds = match owner {
-        Some(member) => may_add(ctx, &node, member, node_owner, &key.0, &base)?,
-        None => sender,
-    };
-    match holder(ctx, &key.0)? {
-        Some(holder) if holder == holds => {}
-        Some(holder) => {
-            return Err(unauthorized(format!(
-                "{} is account {holder}'s: it adds its accounts, and members of its nodes join it",
-                key.0
-            )));
-        }
-        None => {
-            return Err(unauthorized(format!(
-                "no one holds {}: model's params name each provider's holder, and a name like {}.{holds} is account {holds}'s own",
-                key.0, key.0
-            )));
-        }
-    }
     match ACCOUNTS.get(ctx, &key)? {
-        Some(kept) if kept.owner != owner => {
-            return Err(already_exists(format!(
-                "{} account {} is another account's: its owner removes it first",
-                key.0, key.1
-            )));
+        Some(kept) => {
+            let adder = match kept.owner {
+                Some(adder) => adder,
+                None => halo_queue::owner_of(ctx, &kept.node)?,
+            };
+            if adder != sender {
+                return Err(already_exists(format!(
+                    "{} account {} is account {adder}'s: it adds it again or removes it",
+                    key.0, key.1
+                )));
+            }
+            ON_NODE.remove(ctx, &(kept.node.clone(), key.clone()));
+            WAITING.remove(ctx, &(kept.node, key.clone()));
         }
-        Some(kept) if kept.node != node => {
-            return Err(already_exists(format!(
-                "{} account {} is on node {}: remove it there first",
-                key.0,
-                key.1,
-                abi::hex(&kept.node)
-            )));
-        }
-        Some(_) => {}
         None if provider_accounts(ctx, &key.0)?.len() >= MAX_PAGE as usize => {
             return Err(wrong_state(format!(
                 "{} holds {MAX_PAGE} accounts, the one page a call's pick reads",
@@ -288,46 +280,6 @@ fn add(
     WAITING.insert(ctx, &(node, key.clone()));
     LIMITS.remove(ctx, &key);
     Ok(())
-}
-
-fn may_add(
-    ctx: &QueryCtx,
-    node: &[u8],
-    member: u64,
-    node_owner: u64,
-    provider: &str,
-    base: &str,
-) -> Result<u64, Error> {
-    if !MEMBERS.has(ctx, &node.to_vec()) {
-        return Err(unauthorized(format!(
-            "node {}'s owner has not let members add accounts to it",
-            abi::hex(node)
-        )));
-    }
-    let own = provider
-        .split_once('.')
-        .is_some_and(|(_, whose)| whose == member.to_string());
-    if own {
-        return Ok(member);
-    }
-    let owners = provider_accounts(ctx, provider)?;
-    let owners: Vec<&Kept> = owners
-        .iter()
-        .map(|(_, kept)| kept)
-        .filter(|kept| kept.node == node && kept.owner.is_none())
-        .collect();
-    if owners.iter().any(|kept| kept.base == base) {
-        return Ok(node_owner);
-    }
-    let sentence = match owners.is_empty() {
-        true => format!(
-            "a member adds an account to a provider this node's owner serves, or to its own (like anthropic.{member}); not to {provider}"
-        ),
-        false => format!(
-            "a member's account joins {provider} only at the base this node's own {provider} accounts use, not {base}"
-        ),
-    };
-    Err(unauthorized(sentence))
 }
 
 fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
@@ -353,9 +305,7 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
 }
 
 fn holder(ctx: &QueryCtx, provider: &str) -> Result<Option<u64>, Error> {
-    let own = provider
-        .split_once('.')
-        .and_then(|(_, whose)| whose.parse::<u64>().ok());
+    let own = own_of(provider);
     if own.is_some() {
         return Ok(own);
     }
@@ -367,6 +317,12 @@ fn holder(ctx: &QueryCtx, provider: &str) -> Result<Option<u64>, Error> {
         Some((_, holder)) => Ok(Some(holder)),
         None => founder(ctx),
     }
+}
+
+fn own_of(provider: &str) -> Option<u64> {
+    provider
+        .split_once('.')
+        .and_then(|(_, whose)| whose.parse::<u64>().ok())
 }
 
 fn founder(ctx: &QueryCtx) -> Result<Option<u64>, Error> {
@@ -522,7 +478,9 @@ async fn limited(ctx: &Ctx, id: u64, until: Option<u64>) -> Result<(), Error> {
 async fn refused(ctx: &Ctx, id: u64, why: String) -> Result<(), Error> {
     let ask = this_nodes_call(ctx, id)?;
     let key = (ask.provider.clone(), ask.account.clone());
-    if let Some(mut kept) = ACCOUNTS.get(ctx, &key)? {
+    let signer = ctx.env().signer()?;
+    let kept = ACCOUNTS.get(ctx, &key)?;
+    if let Some(mut kept) = kept.filter(|kept| kept.node == signer) {
         kept.state = State::Lapsed(why.clone());
         ACCOUNTS.put(ctx, &key, &kept);
     }
