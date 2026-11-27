@@ -1109,6 +1109,13 @@ impl World {
         );
     }
 
+    fn forget_place_watch(&self) {
+        let host = self.chain.host(conversations::PROGRAM);
+        host.borrow_mut()
+            .state
+            .retain(|key, _| !key.starts_with(b"place-watcher/"));
+    }
+
     fn cy(&self) -> AccountNumber {
         let create = identity::Op::Create {
             name: "Cy".into(),
@@ -1143,6 +1150,24 @@ fn a_clear_wake_on_a_free_place_ends_at_once_and_one_on_a_hold_ends_when_it_does
     let told = world.told(world.ada);
     assert_eq!(told.len(), 2, "{told:?}");
     assert_eq!(told[1], format!("Wake {held} is over: #general is clear."));
+}
+
+#[test]
+fn a_clear_wake_watches_conversations_again_once_its_watch_is_gone() {
+    let mut world = world();
+    world.take_foot(BO);
+    let first = world.wake_on(ADA, clear_in(None)).unwrap();
+    world.forget_place_watch();
+    let second = world.wake_on(ADA, clear_in(None)).unwrap();
+    world.after(1_000);
+    world.release_foot(BO);
+    world.after(1_000);
+    world.after(0);
+    let told = world.told(world.ada);
+    assert_eq!(told.len(), 2, "{told:?}");
+    for id in [first, second] {
+        assert!(told.contains(&format!("Wake {id} is over: #general is clear.")));
+    }
 }
 
 #[test]

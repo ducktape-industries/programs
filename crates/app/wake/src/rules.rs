@@ -885,10 +885,10 @@ fn clear_wakes(ctx: &ExecCtx, opened: bool) -> Result<(), Error> {
         false => before.saturating_sub(1),
     };
     CLEAR_COUNT.put(ctx, &after);
-    let deliver = match (before, after) {
-        (0, 1) => placed_as(),
-        (1, 0) => Vec::new(),
-        _ => return Ok(()),
+    let deliver = match (opened, after) {
+        (true, _) => placed_as(),
+        (false, 0) => Vec::new(),
+        (false, _) => return Ok(()),
     };
     let watch = conversations::Op::WatchPlaces { deliver };
     ctx.emit(conversations::PROGRAM, &watch, Wanted::None);
