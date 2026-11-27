@@ -246,6 +246,8 @@ pub fn describe(op: &Op) -> Description {
     }
 }
 
+describe::export!(Op, describe);
+
 fn place(resource: &Resource, thread: &Option<u64>) -> Vec<Field> {
     let mut fields = vec![resource_field(resource)];
     if let Some(root) = thread {
