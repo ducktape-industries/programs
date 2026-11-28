@@ -1,6 +1,6 @@
 //! What chat still holds of the message history it kept before conversations, and its hand-over:
-//! a page at a time in one order (rows led by an account or a name, then each room whole, busiest
-//! first, its head last), each row as conversations keeps it, let go once conversations took it.
+//! a page at a time in one order (rows led by an account or a name, then each room's own, busiest
+//! first, its head last, then what was only derived or kept), let go once conversations took it.
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized};
@@ -84,7 +84,7 @@ const SAVED: Set<(AccountNumber, u64, ChannelId, Seq)> = Set::new("saved/");
 pub(crate) const SAVED_AT: Map<(AccountNumber, ChannelId, Seq), u64> = Map::new("saved-at/");
 
 // What conversations derives as it writes, and what asks and holds kept: let go, never handed.
-const DERIVED_IN_ROOM: [&str; 7] = [
+const LET_GO: [&str; 16] = [
     "reply/",
     "answered/",
     "participant/",
@@ -92,8 +92,6 @@ const DERIVED_IN_ROOM: [&str; 7] = [
     "mentioned/",
     "lease/",
     "root/",
-];
-const DROPPED: [&str; 9] = [
     "attached/",
     "posted-in/",
     "open-ask/",
@@ -260,6 +258,7 @@ fn page(ctx: &QueryCtx, limit: u32) -> Result<Page, Error> {
         }
         room_whole(ctx, &mut page, &room)?;
     }
+    swept(ctx, &mut page)?;
     Ok(page)
 }
 
@@ -337,7 +336,6 @@ fn held_by_accounts(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
             }
         }
     }
-    raw(ctx, KEY_PACKAGES.prefix(), page);
     if !page.full() {
         let groups = DEVICE_GROUPS.scan(ctx, every(DEVICE_GROUPS.prefix(), page))?;
         for (device, room) in groups {
@@ -349,10 +347,6 @@ fn held_by_accounts(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
             page.steps.push(Step::moved(moved, vec![key]));
         }
     }
-    for prefix in DROPPED {
-        raw(ctx, prefix, page);
-    }
-    raw(ctx, "mls-swept", page);
     Ok(())
 }
 
@@ -425,27 +419,6 @@ fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> 
                 since,
             };
             page.steps.push(Step::moved(moved, gone));
-        }
-    }
-    if !page.full() {
-        let rows = ROOM_WORDS.scan(ctx, ahead(in_room(ROOM_WORDS.prefix()), page))?;
-        for (_, word, time, seq) in rows {
-            page.steps.push(Step {
-                gone: vec![
-                    ROOM_WORDS.key(&(room.clone(), word.clone(), time, seq)),
-                    WORDS.key(&(word, time, seq, room.clone())),
-                ],
-                moved: None,
-                room: None,
-            });
-        }
-    }
-    for prefix in DERIVED_IN_ROOM {
-        if page.full() {
-            break;
-        }
-        for entry in ctx.scan(ahead(in_room(prefix), page)) {
-            page.steps.push(Step::gone(entry.key));
         }
     }
     if !page.full()
@@ -541,6 +514,30 @@ fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> 
     Ok(())
 }
 
+fn swept(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
+    if !page.full() {
+        let range = ::program::Range::prefix(ROOM_WORDS.prefix().as_bytes().to_vec())
+            .limit(page.left() as u64);
+        for (room, word, time, seq) in ROOM_WORDS.scan(ctx, range)? {
+            let gone = vec![
+                ROOM_WORDS.key(&(room.clone(), word.clone(), time, seq)),
+                WORDS.key(&(word, time, seq, room)),
+            ];
+            page.steps.push(Step {
+                gone,
+                moved: None,
+                room: None,
+            });
+        }
+    }
+    raw(ctx, KEY_PACKAGES.prefix(), page);
+    for prefix in LET_GO {
+        raw(ctx, prefix, page);
+    }
+    raw(ctx, "mls-swept", page);
+    Ok(())
+}
+
 fn row(room: &str, stored: Stored) -> MsgRow {
     MsgRow {
         root_key: resource(room).key(),
@@ -625,6 +622,11 @@ pub(crate) mod seed {
         ctx.set(EMOJIS.key(&name.to_owned()), abi::encode(&emoji));
     }
 
+    pub(crate) fn word(ctx: &ExecCtx, room: &str, word: &str, seq: Seq) {
+        ROOM_WORDS.insert(ctx, &(room.to_owned(), word.to_owned(), 1_000 + seq, seq));
+        WORDS.insert(ctx, &(word.to_owned(), 1_000 + seq, seq, room.to_owned()));
+    }
+
     pub(crate) fn listener(ctx: &ExecCtx, room: &str, account: AccountNumber) {
         LISTENERS.put(ctx, &(room.to_owned(), account), &1);
         LISTENING.insert(ctx, &(account, room.to_owned()));
@@ -655,6 +657,8 @@ pub(crate) mod seed {
             "notices/",
             "root/",
             "open-ask/",
+            "room-word/",
+            "word/",
         ]
         .iter()
         .map(|prefix| {

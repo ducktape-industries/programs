@@ -133,6 +133,19 @@ pub(crate) fn told(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, Err
     ACCESS.get(ctx, &root_key.to_owned())
 }
 
+pub(crate) fn access(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, Error> {
+    if let Some(access) = told(ctx, root_key)? {
+        return Ok(Some(access));
+    }
+    let Some(resource) = Resource::of_key(root_key) else {
+        return Ok(None);
+    };
+    if !HOOKS.has(ctx, &resource.program) {
+        return Ok(None);
+    }
+    discussable(ctx, &resource)
+}
+
 pub(crate) fn retell(ctx: &ExecCtx, kind: String, id: String) -> Result<(), Error> {
     let Some(program) = program_of(ctx) else {
         return Err(unauthorized(

@@ -526,7 +526,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             vec![],
         ),
         Query::Access { resource } => (
-            Reply::Access(crate::opened::told(ctx, &key(&resource)?)?),
+            Reply::Access(crate::opened::access(ctx, &key(&resource)?)?),
             vec![],
         ),
         Query::Sealing { resources } => {

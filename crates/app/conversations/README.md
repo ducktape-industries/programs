@@ -36,7 +36,9 @@ its emoji first). Until a program's stream ends, its `holds` query keeps every m
 conversations already holds is refused rather than overwritten. A key package is taken only when
 it verifies against its device's identity entry for the handing program.
 While a resource's program says it is moving, conversations refuses every write and read of it
-(`wrong_state`); it opens the moment its program retells it moved.
+(`wrong_state`); it opens the moment its program retells it moved. A resource its program has
+not told yet reads as the program's `discussable` answers it now, so a room still waiting its
+turn reads as moving, never as empty.
 
 ## Posting text
 

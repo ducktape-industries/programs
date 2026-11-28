@@ -50,6 +50,8 @@ fn seeded(chain: &MockChain) {
     let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
     seed::message(&ctx, "general", 1, super::ADA, "the plan", None);
     seed::message(&ctx, "general", 2, BO, "agreed", Some(1));
+    seed::word(&ctx, "general", "plan", 1);
+    seed::word(&ctx, "general", "agreed", 2);
     seed::listener(&ctx, "general", 2);
     seed::notices(&ctx, "general", 2, Notices::Off);
     seed::open_ask(&ctx, "general", 2);
@@ -140,7 +142,7 @@ fn discussable(chain: &MockChain) -> conversations::Access {
 }
 
 #[test]
-fn a_room_moves_whole_and_takes_posts_once_its_head_lands() {
+fn a_room_takes_posts_once_its_own_rows_land_and_its_index_goes_after() {
     let chain = chain();
     seeded(&chain);
     assert!(discussable(&chain).moving);
@@ -151,13 +153,11 @@ fn a_room_moves_whole_and_takes_posts_once_its_head_lands() {
     );
     let mut runs = 0;
     while discussable(&chain).moving {
-        chain
-            .submit(signed(b"bo"), conversations::PROGRAM, &moving())
-            .unwrap();
+        assert!(!moved_all(&chain), "the room opens before the stream ends");
         runs += 1;
-        assert!(runs < 10, "the move ends");
+        assert!(runs < 10, "the room opens");
     }
-    assert_eq!(left(&chain), 0);
+    assert!(left(&chain) > 0, "the index is let go after the room opens");
     let by_id = conversations::Query::MessageById {
         message_id: "general-2".into(),
     };
@@ -169,9 +169,11 @@ fn a_room_moves_whole_and_takes_posts_once_its_head_lands() {
     chain
         .submit(signed(b"bo"), conversations::PROGRAM, &post("now"))
         .unwrap();
-    chain
-        .submit(signed(b"bo"), conversations::PROGRAM, &moving())
-        .unwrap();
+    while !moved_all(&chain) {
+        runs += 1;
+        assert!(runs < 20, "the move ends");
+    }
+    assert_eq!(left(&chain), 0);
 }
 
 #[test]

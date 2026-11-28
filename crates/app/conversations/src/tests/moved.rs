@@ -3,7 +3,7 @@
 //! rows read back as posted ones do, with their threads, reactions and choices.
 use ::program::{MockChain, Origin, Principal};
 
-use super::rooms::{self, KIND, ROOMS, RoomsOp};
+use super::rooms::{self, KIND, ROOMS, RoomsOp, Row};
 use crate::{
     Access, Address, Moved, MsgRow, Notices, Op, PageRequest, Posting, Query, Reaction, Reply,
     Resource, parse_message,
@@ -160,6 +160,41 @@ fn a_moving_conversation_takes_no_posts_and_no_reads_until_its_history_lands() {
     };
     let heads: Reply = chain.query(crate::PROGRAM, &heads).unwrap();
     assert_eq!(heads, Reply::Heads(vec![(general(), 3)]));
+}
+
+#[test]
+fn a_conversation_its_program_has_not_told_reads_as_the_program_answers_it() {
+    let chain = chain();
+    let open = RoomsOp::Open {
+        id: "general".into(),
+        row: Row {
+            access: Access {
+                moving: true,
+                posting: Posting::Anyone,
+                ..Access::OPEN
+            },
+            opener: Principal::Account(1),
+            posters: Vec::new(),
+            archived: false,
+        },
+    };
+    chain
+        .submit(Origin::Program(ROOMS.into()), ROOMS, &open)
+        .unwrap();
+    hold(&chain, history());
+    assert_eq!(roots(&chain), Err("wrong_state".into()));
+    let asked = Query::Access {
+        resource: general(),
+    };
+    let told: Reply = chain.query(crate::PROGRAM, &asked).unwrap();
+    assert!(matches!(told, Reply::Access(Some(access)) if access.moving));
+    let mut runs = 0;
+    while roots(&chain).is_err() {
+        run(&chain, BO, &moving()).unwrap();
+        runs += 1;
+        assert!(runs < 10, "the move ends");
+    }
+    assert_eq!(roots(&chain).unwrap().len(), 1);
 }
 
 #[test]

@@ -8,8 +8,7 @@ use ::program::{
 };
 use identity_contract as role;
 
-use crate::Readers;
-use crate::state::ACCESS;
+use crate::{Access, Readers};
 
 pub(crate) struct Reader {
     asking: Asking,
@@ -54,15 +53,16 @@ impl Reader {
     }
 
     pub(crate) fn room(&self, ctx: &QueryCtx, root_key: &str) -> Result<(), Error> {
-        let moving = ACCESS
-            .get(ctx, &root_key.to_owned())?
-            .is_some_and(|access| access.moving);
-        if moving && !matches!(self.asking, Asking::Kernel) {
+        if matches!(self.asking, Asking::Kernel) {
+            return Ok(());
+        }
+        let access = crate::opened::access(ctx, root_key)?;
+        if access.as_ref().is_some_and(|access| access.moving) {
             return Err(::program::wrong_state(format!(
                 "{root_key} is still moving its history over: it reads once that lands"
             )));
         }
-        match self.may_read(ctx, root_key)? {
+        match self.admits(ctx, access)? {
             true => Ok(()),
             false => Err(unauthorized(format!(
                 "{root_key} is kept to its readers: you are not one"
@@ -74,7 +74,12 @@ impl Reader {
         if matches!(self.asking, Asking::Kernel) {
             return Ok(true);
         }
-        let Some(access) = ACCESS.get(ctx, &root_key.to_owned())? else {
+        let access = crate::opened::access(ctx, root_key)?;
+        self.admits(ctx, access)
+    }
+
+    fn admits(&self, ctx: &QueryCtx, access: Option<Access>) -> Result<bool, Error> {
+        let Some(access) = access else {
             return Ok(true);
         };
         if access.moving {

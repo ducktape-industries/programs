@@ -14,7 +14,8 @@ a members-only room asks `MayPost` of each sender), `Told` seats a post's author
 mentions and sends the write over the room's link, `Link` reads a `chat/<room>/<seq>` tail,
 `Label` answers a room's name and its path `[room]`, and `Held` and `Handed` hand the
 messages chat kept before conversations over to it (`Move`). While chat still holds a room's
-old messages it answers that room as moving, and `Holds` tells conversations which message ids
+own old rows it answers that room as moving; the room opens as soon as they move, and the search
+index and derived rows chat kept are let go after every room is open, at the stream's end. And `Holds` tells conversations which message ids
 it still holds, so no new post takes one before it moves. While chat holds older history,
 `Discuss` also offers conversations the ownership records of its keys, and conversations takes
 each message id's and custom emoji's record as it takes the row, so its owner and policy go
