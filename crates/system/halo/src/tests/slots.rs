@@ -346,7 +346,13 @@ fn a_leaving_node_takes_its_slots_ports_terms_and_accepts_with_it_and_a_claim_ke
     place(&chain, DEPLOYER, 20, "egress", vec![tcp(443)]).unwrap();
 }
 
-fn old(id: PlacementId, node: u8, program: &str, code: [u8; 32], grants: Vec<Capability>) -> Placement {
+fn old(
+    id: PlacementId,
+    node: u8,
+    program: &str,
+    code: [u8; 32],
+    grants: Vec<Capability>,
+) -> Placement {
     Placement {
         id,
         node: key(node),
@@ -375,6 +381,23 @@ fn kept_old(chain: &MockChain, placed: Placement) {
         .unwrap();
 }
 
+fn carried_on(chain: &MockChain, node: u8) -> Vec<Placement> {
+    let store = chain.host(PROGRAM);
+    let env = Env {
+        origin: Origin::Root,
+        ..MockHost::env(PROGRAM)
+    };
+    let asked = carrier::Read::Halo(halo::Read::Placements {
+        node: key(node),
+        after: None,
+        limit: None,
+    });
+    match Halo::read(&store.query(env), asked).unwrap() {
+        carrier::Answer::Halo(halo::Answer::Placements { placements, .. }) => placements,
+        other => panic!("Placements answers Placements, not {other:?}"),
+    }
+}
+
 fn running_on(chain: &MockChain, node: u8) -> Result<Vec<PlacementId>, Error> {
     let store = chain.host(PROGRAM);
     let env = Env {
@@ -395,7 +418,8 @@ fn running_on(chain: &MockChain, node: u8) -> Result<Vec<PlacementId>, Error> {
 }
 
 #[test]
-fn until_migrate_moves_it_an_old_placement_reads_and_is_ruled_as_the_slot_it_was() {
+fn until_migrate_moves_it_an_old_placement_reads_and_is_ruled_as_the_slot_it_was_and_tag_two_answers_as_the_placements_query()
+ {
     let chain = placed();
     for node in [20, 21, 22] {
         registered(&chain, node);
@@ -406,16 +430,28 @@ fn until_migrate_moves_it_an_old_placement_reads_and_is_ruled_as_the_slot_it_was
     };
     let compute = vec![Capability::Process, Capability::Workdir];
     kept_old(&chain, old(3, 20, "compute", founded, compute.clone()));
-    kept_old(&chain, old(4, 20, "egress", [1; 32], vec![Capability::Http]));
-    kept_old(&chain, old(5, 21, "model", [1; 32], vec![Capability::Submit]));
+    kept_old(
+        &chain,
+        old(4, 20, "egress", [1; 32], vec![Capability::Http]),
+    );
+    kept_old(
+        &chain,
+        old(5, 21, "model", [1; 32], vec![Capability::Submit]),
+    );
     let mut shell = compute.clone();
     shell.push(Capability::Shell);
     kept_old(&chain, old(6, 21, "compute", [1; 32], shell));
-    kept_old(&chain, old(7, 22, "egress", [1; 32], vec![Capability::Http]));
+    kept_old(
+        &chain,
+        old(7, 22, "egress", [1; 32], vec![Capability::Http]),
+    );
     let (first, next) = placements_on(&chain, 20, None, 1);
     assert_eq!((first[0].id, next), (3, Some(3)));
     let (rest, _) = placements_on(&chain, 20, Some(3), 10);
-    assert_eq!(rest, [old(4, 20, "egress", [1; 32], vec![Capability::Http])]);
+    assert_eq!(
+        rest,
+        [old(4, 20, "egress", [1; 32], vec![Capability::Http])]
+    );
     let edge = Terms {
         labels: vec!["edge".into()],
         reserved: false,
@@ -426,10 +462,17 @@ fn until_migrate_moves_it_an_old_placement_reads_and_is_ruled_as_the_slot_it_was
     place(&chain, DEPLOYER, 21, "model", vec![]).unwrap();
     let replaced = placement(&chain, 5).unwrap();
     assert_eq!((replaced.id, replaced.by), (5, PLACER));
-    assert_eq!(replaced.grants, vec![Capability::Submit, Capability::Listen]);
+    assert_eq!(
+        replaced.grants,
+        vec![Capability::Submit, Capability::Listen]
+    );
     chain.submit(as_key(22), PROGRAM, &Op::Leave).unwrap();
     assert_eq!((listed(&chain, 22), placement(&chain, 7)), (None, None));
     assert_eq!(running_on(&chain, 20).unwrap_err().code, code::WRONG_STATE);
+    assert_eq!(
+        carried_on(&chain, 20),
+        placements_on(&chain, 20, None, 10).0
+    );
     let cleared = Op::Code {
         program: "egress".into(),
         code: None,
@@ -458,6 +501,10 @@ fn until_migrate_moves_it_an_old_placement_reads_and_is_ruled_as_the_slot_it_was
     assert_eq!(placement(&chain, 6).unwrap().code, founded_code().code);
     assert_eq!(running_on(&chain, 20).unwrap(), [3]);
     assert_eq!(running_on(&chain, 21).unwrap(), [5, 6]);
+    let carried = carried_on(&chain, 21);
+    let ids: Vec<PlacementId> = carried.iter().map(|placed| placed.id).collect();
+    assert_eq!(ids, [5, 6]);
+    assert_eq!(carried, placements_on(&chain, 21, None, 10).0);
     let again = chain.submit(as_key(OUTSIDER), PROGRAM, &migrate).unwrap();
     assert_eq!(abi::decode::<Vec<Migrated>>(&again).unwrap(), []);
 }

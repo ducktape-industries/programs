@@ -18,8 +18,9 @@ impl Program for Halo {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [::program::schema::Return] =
-        &[::program::schema::returns::<Vec<crate::Migrated>>("Migrate")];
+    const RETURNS: &'static [::program::schema::Return] = &[::program::schema::returns::<
+        Vec<crate::Migrated>,
+    >("Migrate")];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()
@@ -85,6 +86,10 @@ impl Program for Halo {
                     owner: node.owner,
                     asks: node.asks,
                 }))
+            }
+            carrier::Read::Halo(Read::Placements { node, after, limit }) => {
+                let (placements, next) = placements(ctx, node, after, limit)?;
+                Answer::Placements { placements, next }
             }
             carrier::Read::Halo(Read::Running { node, after, limit }) => {
                 let (running, next) = running(ctx, node, after, limit)?;
