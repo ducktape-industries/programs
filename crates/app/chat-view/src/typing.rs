@@ -41,8 +41,7 @@ impl Chat {
     fn typed_place(&self) -> Option<Place> {
         let (channel, thread) = self.typing.began.clone()?;
         let room = self.room.as_ref().filter(|room| room.id == channel)?;
-        let open_thread = room.thread.as_ref().map(|thread| thread.root);
-        let shown = thread.is_none() || thread == open_thread;
+        let shown = thread.is_none_or(|root| room.threads.contains_key(&root));
         let draft = self.drafts.get(&post_key(&channel, thread));
         let words = draft.is_some_and(|draft| !draft.body().is_empty() && !sending(draft));
         let listed = self.info(&channel).is_some();
@@ -54,8 +53,8 @@ impl Chat {
         let Some(room) = &self.room else {
             return;
         };
-        let thread = room.thread.as_ref().map(|thread| Some(thread.root));
-        let shown = std::iter::once(None).chain(thread);
+        let threads = room.threads.keys().map(|root| Some(*root));
+        let shown = std::iter::once(None).chain(threads);
         let shown: Vec<String> = shown.map(|thread| post_key(&room.id, thread)).collect();
         for key in shown {
             let draft = self.drafts.get(&key);

@@ -4,6 +4,7 @@
 pub(crate) mod answering;
 pub(crate) mod armored;
 pub(crate) mod attachment;
+pub(crate) mod below;
 pub(crate) mod browse;
 pub(crate) mod bursts;
 pub(crate) mod channel_meta;
@@ -105,7 +106,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = room_menu::over(chat, screen, cx, &theme, ladder);
-    let screen = crate::folds::over(chat, screen, cx, &theme, ladder);
+    let screen = crate::settings::over(chat, screen, cx, &theme, ladder);
     let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
     let screen = notices::over(chat, screen, cx, &theme, ladder);
     let screen = with_create(chat, screen, cx, &theme, ladder);
@@ -291,7 +292,7 @@ fn connected(
         },
     );
     let details = chat.details.is_some() && chat.room.is_some();
-    let thread = chat.room.as_ref().is_some_and(|room| room.thread.is_some());
+    let thread = chat.thread_beside().is_some();
     let layout = chat.layout.clamped();
     let widget = chat.widget_side_shown();
     let (pane, width) = match (details, thread, widget) {

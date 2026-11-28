@@ -848,11 +848,11 @@ fn a_link_to_a_reply_opens_its_thread_on_it_and_the_room_on_its_root() {
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert!(room.landed);
-        assert_eq!(room.thread.as_ref().map(|thread| thread.root), Some(100));
+        assert_eq!(room.threads.keys().next().copied(), Some(100));
     });
     assert!(cx.find("chat-thread-pane").is_some());
     assert_eq!(scrolled_to(&view, Pane::Timeline), Some(13));
-    assert_eq!(scrolled_to(&view, Pane::Thread), Some(50));
+    assert_eq!(scrolled_to(&view, Pane::Thread(100)), Some(50));
 }
 
 #[test]
@@ -863,14 +863,14 @@ fn a_link_to_a_reply_whose_root_is_off_its_window_lands_on_the_root() {
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert_eq!(room.target, 10);
-        let thread = room.thread.as_ref().unwrap();
+        let thread = room.threads.get(&10).unwrap();
         assert_eq!(thread.root, 10);
         let replies = thread.replies.ready().unwrap();
         assert_eq!(replies.last().map(|row| row.seq), Some(900));
         assert!(!thread.has_more);
     });
     assert_eq!(scrolled_to(&view, Pane::Timeline), Some(10));
-    assert_eq!(scrolled_to(&view, Pane::Thread), Some(840));
+    assert_eq!(scrolled_to(&view, Pane::Thread(10)), Some(840));
 }
 
 #[test]
@@ -881,7 +881,7 @@ fn a_link_to_a_root_closes_the_thread_beside_the_room() {
     open_link(&mut cx, 250);
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
-        assert!(room.thread.is_none());
+        assert!(room.threads.is_empty());
         assert_eq!(room.target, 250);
     });
     assert!(cx.find("chat-thread-pane").is_none());

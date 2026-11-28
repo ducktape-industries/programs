@@ -21,6 +21,7 @@ mod room;
 mod rooms;
 mod search;
 mod thread;
+pub(crate) use thread::body as thread_body;
 mod timeline;
 
 pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
@@ -33,7 +34,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
         .or_else(|| picker::sheet(chat, cx, &theme, ladder))
         .or_else(|| details::sheet(chat, cx, &theme, ladder))
-        .or_else(|| crate::folds::sheet(chat, cx, &theme, ladder))
+        .or_else(|| crate::settings::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::peek::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));
     let confirm = actions::confirm(chat, cx, &theme, ladder);

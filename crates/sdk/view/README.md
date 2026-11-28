@@ -255,7 +255,7 @@ nothing for it: `Hosted::draws_embeds` says which.
   send what `replace` and `replace_all` ask.
 - A control is named from birth: `Input::new(id, &field, label)`,
   `Textarea::new(id, &field, label)`, `modal_overlay(id, label, …)`, and
-  `design`'s `segmented`, `icon_button` and `divider` take the words
+  `design`'s `segmented`, `icon_button`, `divider` and `edge` take the words
   assistive technology reads; the audit catches one given none.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire

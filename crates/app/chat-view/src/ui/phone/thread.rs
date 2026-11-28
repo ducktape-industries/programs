@@ -1,9 +1,6 @@
-//! A thread (Expo `app/(tabs)/chat/[channel]/thread/[root].tsx`, boards
-//! 50/51): "Thread" over the channel's name; the root with its byline and
-//! reactions, how many replies it has, the replies in post order; and the
-//! composer that replies in the thread, or the strip saying why the reader
-//! may not write. Reads the open thread and the room's notice and gate;
-//! writes, through the composer, the thread's draft.
+//! A thread (Expo `app/(tabs)/chat/[channel]/thread/[root].tsx`, boards 50/51): "Thread" over the
+//! channel's name, the root, its replies and the composer that replies in it; the same body drawn
+//! under its root when threads open below their message.
 use view::prelude::*;
 
 use super::{composer, parts, timeline};
@@ -31,24 +28,40 @@ pub(super) fn screen(
         Some(info) => page.caption(format!("#{}", info.channel.name)),
         None => page,
     };
-    let Some(root) = room.thread.as_ref().map(|thread| thread.root) else {
+    let Some(root) = chat.thread_beside().map(|thread| thread.root) else {
         return page.into_any_element();
     };
     page.children(parts::names_notice(chat, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))
-        .child(timeline::list(chat, Pane::Thread, cx, theme, ladder))
-        .child(composer::band(
-            chat,
-            Pane::Thread,
-            Target::Post {
-                channel: room.id.clone(),
-                thread: Some(root),
-            },
-            words::REPLY_IN_THREAD,
-            cx,
-            theme,
-            ladder,
-        ))
+        .children(body(chat, room, root, cx, theme, ladder))
         .into_any_element()
+}
+
+pub(crate) fn body(
+    chat: &Chat,
+    room: &Room,
+    root: u64,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let pane = Pane::Thread(root);
+    let target = Target::Post {
+        channel: room.id.clone(),
+        thread: Some(root),
+    };
+    let band = composer::band(
+        chat,
+        pane,
+        target,
+        words::REPLY_IN_THREAD,
+        cx,
+        theme,
+        ladder,
+    );
+    vec![
+        timeline::list(chat, pane, cx, theme, ladder),
+        band.into_any_element(),
+    ]
 }

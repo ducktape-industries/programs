@@ -64,7 +64,7 @@ fn root_links_focus_the_exact_row_in_both_shells_and_replace_stale_threads() {
         let (mut cx, view) = boot(touch);
         route(&mut cx, 150);
         route(&mut cx, 250);
-        assert!(view.read(|chat| chat.room.as_ref().unwrap().thread.is_none()));
+        assert!(view.read(|chat| chat.room.as_ref().unwrap().threads.is_empty()));
         focused(&cx, touch, 250);
         route(&mut cx, 300);
         focused(&cx, touch, 300);
@@ -79,7 +79,15 @@ fn reply_links_focus_the_reply_even_when_its_root_is_outside_the_window() {
         let (mut cx, view) = boot(touch);
         route(&mut cx, 150);
         assert_eq!(
-            view.read(|chat| chat.room.as_ref().unwrap().thread.as_ref().unwrap().root),
+            view.read(|chat| chat
+                .room
+                .as_ref()
+                .unwrap()
+                .threads
+                .keys()
+                .next()
+                .copied()
+                .unwrap()),
             10
         );
         focused(&cx, touch, 150);
@@ -185,7 +193,7 @@ fn an_unavailable_or_refused_reply_can_retry_the_same_target() {
             );
             route(&mut cx, 150);
             view.read(|chat| {
-                let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
+                let thread = chat.room.as_ref().unwrap().threads.values().next().unwrap();
                 assert!(thread.replies.failed().is_some());
                 assert_eq!(thread.target, 150);
             });
@@ -242,7 +250,7 @@ fn retrying_an_unreadable_root_window_keeps_the_original_linked_reply() {
             view.read(|chat| {
                 let room = chat.room.as_ref().unwrap();
                 assert!(room.messages.failed().is_some());
-                assert_eq!(room.thread.as_ref().unwrap().target, 150);
+                assert_eq!(room.threads.values().next().unwrap().target, 150);
             });
             threaded(&cx, 300, |seq| (11..=200).contains(&seq).then_some(10));
             cx.host()
@@ -252,8 +260,8 @@ fn retrying_an_unreadable_root_window_keeps_the_original_linked_reply() {
             view.read(|chat| {
                 let room = chat.room.as_ref().unwrap();
                 assert!(room.messages.ready().is_some());
-                assert_eq!(room.thread.as_ref().unwrap().root, 10);
-                assert_eq!(room.focused, Some((Pane::Thread, 150)));
+                assert_eq!(room.threads.values().next().unwrap().root, 10);
+                assert_eq!(room.focused, Some((Pane::Thread(10), 150)));
             });
             focused(&cx, touch, 150);
         }

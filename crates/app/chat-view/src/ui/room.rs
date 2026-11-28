@@ -544,7 +544,7 @@ pub fn write_gate(
             "chat-room-unarchive",
             "chat-room-unlock",
         ),
-        Pane::Thread => (
+        Pane::Thread(_) => (
             "chat-thread-write-refusal",
             "chat-thread-unarchive",
             "chat-thread-unlock",

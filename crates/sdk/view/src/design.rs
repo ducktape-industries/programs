@@ -2665,11 +2665,62 @@ pub fn divider<V: 'static>(
     cx: &mut crate::Context<V>,
     drag: impl Fn(&mut V, f32) + 'static,
 ) -> crate::ResizeHandle {
+    let line = div().w(crate::px(1.)).h_full().bg(theme.border);
+    splitter(id, label, line, Across::Columns, theme, cx, drag)
+}
+
+/// The line under a pane, dragged to make the pane shorter or taller:
+/// `drag` takes the vertical delta. `label` names it; focused, up and down
+/// move it by [`STEP`].
+pub fn edge<V: 'static>(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    theme: &Theme,
+    cx: &mut crate::Context<V>,
+    drag: impl Fn(&mut V, f32) + 'static,
+) -> crate::ResizeHandle {
+    let line = div().w_full().h(crate::px(1.)).bg(theme.border);
+    splitter(id, label, line, Across::Rows, theme, cx, drag)
+}
+
+#[derive(Clone, Copy)]
+enum Across {
+    Columns,
+    Rows,
+}
+
+fn splitter<V: 'static>(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    line: Div,
+    across: Across,
+    theme: &Theme,
+    cx: &mut crate::Context<V>,
+    drag: impl Fn(&mut V, f32) + 'static,
+) -> crate::ResizeHandle {
+    let (back, forth, orientation, cursor) = match across {
+        Across::Columns => (
+            "left",
+            "right",
+            Orientation::Vertical,
+            gpui::CursorStyle::ResizeLeftRight,
+        ),
+        Across::Rows => (
+            "up",
+            "down",
+            Orientation::Horizontal,
+            gpui::CursorStyle::ResizeUpDown,
+        ),
+    };
     let drag = std::rc::Rc::new(drag);
     let dragged = cx.listener({
         let drag = drag.clone();
         move |view, delta: &(Pixels, Pixels), _window, cx| {
-            drag(view, delta.0.into());
+            let moved = match across {
+                Across::Columns => delta.0,
+                Across::Rows => delta.1,
+            };
+            drag(view, moved.into());
             cx.notify();
         }
     });
@@ -2679,18 +2730,19 @@ pub fn divider<V: 'static>(
             false => STEP,
         };
         let delta = match event.keystroke.key.as_str() {
-            "left" => -step,
-            "right" => step,
+            key if key == back => -step,
+            key if key == forth => step,
             _ => return,
         };
         drag(view, delta);
         cx.notify();
     });
-    crate::resize_handle(id, div().w(crate::px(1.)).h_full().bg(theme.border))
+    crate::resize_handle(id, line)
         .on_drag(dragged)
+        .cursor(cursor)
         .role(Role::Splitter)
         .aria_label(label)
-        .aria_orientation(gpui::Orientation::Vertical)
+        .aria_orientation(orientation)
         .focusable()
         .tab_stop(true)
         .focus_visible(|style| style.shadow(vec![ring_shadow(theme.accent, 2., false)]))
@@ -3732,6 +3784,7 @@ mod tests {
     #[derive(Default, serde::Serialize, serde::Deserialize)]
     struct Panes {
         moved: Vec<f32>,
+        edged: Vec<f32>,
     }
 
     impl crate::View for Panes {
@@ -3744,13 +3797,21 @@ mod tests {
     impl crate::Render for Panes {
         fn render(&mut self, _: &mut Window, cx: &mut crate::Context<Self>) -> impl IntoElement {
             let theme = Theme::light();
-            divider(
-                "panes-resize",
-                "Resize the list",
-                &theme,
-                cx,
-                |panes: &mut Self, dx| panes.moved.push(dx),
-            )
+            div()
+                .child(divider(
+                    "panes-resize",
+                    "Resize the list",
+                    &theme,
+                    cx,
+                    |panes: &mut Self, dx| panes.moved.push(dx),
+                ))
+                .child(edge(
+                    "panes-edge",
+                    "Resize the pane",
+                    &theme,
+                    cx,
+                    |panes: &mut Self, dy| panes.edged.push(dy),
+                ))
         }
     }
 
@@ -3771,6 +3832,25 @@ mod tests {
         }
         cx.simulate_drag("panes-resize", 5., 0.);
         panes.read(|panes| assert_eq!(panes.moved, [-8., 8., -32., 32., 5.]));
+    }
+
+    #[test]
+    fn an_edge_is_a_named_focusable_splitter_up_and_down_move() {
+        let mut cx = crate::testing::TestAppContext::new();
+        let panes = cx.open::<Panes>();
+        let node = cx.find("panes-edge").expect("the edge").clone();
+        let handle = interactivity(&node);
+        assert_eq!(handle.role, Some(Role::Splitter));
+        assert_eq!(handle.aria.label.as_deref(), Some("Resize the pane"));
+        assert_eq!(handle.aria.orientation, Some(gpui::Orientation::Horizontal));
+        assert!(handle.focusable && handle.tab_stop == Some(true));
+        assert_eq!(faults(&node), []);
+        cx.simulate_focus("panes-edge");
+        for keystroke in ["up", "down", "shift-up", "shift-down", "left", "a"] {
+            cx.simulate_key_down("panes-edge", keystroke);
+        }
+        cx.simulate_drag("panes-edge", 0., 5.);
+        panes.read(|panes| assert_eq!(panes.edged, [-8., 8., -32., 32., 5.]));
     }
 
     #[derive(Default, serde::Serialize, serde::Deserialize)]

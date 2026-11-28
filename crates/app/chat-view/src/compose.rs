@@ -206,7 +206,7 @@ impl Chat {
                 Target::Post { channel, thread }.key()
             };
             shown.push(post(None));
-            shown.extend(room.thread.as_ref().map(|thread| post(Some(thread.root))));
+            shown.extend(room.threads.keys().map(|root| post(Some(*root))));
         }
         shown.extend(self.editing().map(|target| target.key()));
         self.drafts
@@ -458,10 +458,10 @@ impl Chat {
         room.settle();
         // the reader's own post follows, wherever they had scrolled: the
         // list goes to its end, a room landed off its head goes live first
-        let pane = match target {
+        let pane = match &target {
             Target::Post {
-                thread: Some(_), ..
-            } => crate::Pane::Thread,
+                thread: Some(root), ..
+            } => crate::Pane::Thread(*root),
             _ => crate::Pane::Timeline,
         };
         let landed = pane == crate::Pane::Timeline && room.landed;

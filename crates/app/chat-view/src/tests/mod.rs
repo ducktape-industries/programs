@@ -16,6 +16,8 @@ use view::methods::Change;
 use view::methods::Query as Ask;
 use view::methods::{Changes, HostId, HostSession, HostVisible, Session, Submit};
 
+use threads_below::beside_the_room;
+
 mod activity;
 mod agents;
 mod answering;
@@ -69,6 +71,7 @@ mod sealed;
 mod search;
 mod shortcuts;
 mod specs;
+mod threads_below;
 mod typing;
 mod widgets;
 mod writing;
@@ -378,6 +381,7 @@ fn none_narrowed() -> identity::Reply {
 
 fn configure(cx: &mut TestAppContext) {
     quiet_methods(cx);
+    beside_the_room(cx);
     cx.host()
         .refuse::<view::methods::NamedQuery>("unsupported", "No preview query");
     answer_both(&cx.host(), rooms_alone(|query| Ok(chat_reply(query))));

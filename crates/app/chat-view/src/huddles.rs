@@ -1,7 +1,7 @@
-//! The huddles a room shows: the call live in the open room and in its open thread, and the rooms
-//! of the list holding one, as huddle says them, read again when the asked places change or
-//! huddle writes.
-use std::collections::BTreeSet;
+//! The huddles a room shows: the call live in the open room and in each of its open threads, and
+//! the rooms of the list holding one, as huddle says them, read again when the asked places
+//! change or huddle writes.
+use std::collections::{BTreeMap, BTreeSet};
 
 use huddle::{Place, Placed};
 use view::methods::{LinkWindow, NamedChanges};
@@ -12,17 +12,17 @@ use crate::{Chat, words};
 #[derive(Default)]
 pub(crate) struct Huddles {
     pub(crate) room: Option<Placed>,
-    pub(crate) thread: Option<Placed>,
+    pub(crate) threads: BTreeMap<u64, Placed>,
     pub(crate) live: BTreeSet<String>,
     asked: Option<Asked>,
     following: Option<Task<()>>,
 }
 
-/// The places last asked of huddle: the open room, its open thread's root and the list's rooms.
+/// The places last asked of huddle: the open room, its open threads' roots and the list's rooms.
 #[derive(Clone, PartialEq)]
 struct Asked {
     room: Option<String>,
-    thread: Option<u64>,
+    threads: Vec<u64>,
     channels: Vec<String>,
 }
 
@@ -47,11 +47,11 @@ impl Chat {
             self.huddles.following = Some(follow);
         }
         let room = self.room.as_ref().map(|room| room.id.clone());
-        let thread = self
+        let threads = self
             .room
-            .as_ref()
-            .and_then(|room| room.thread.as_ref())
-            .map(|thread| thread.root);
+            .iter()
+            .flat_map(|room| room.threads.keys().copied());
+        let threads: Vec<u64> = threads.collect();
         let channels = self
             .room_list()
             .channels
@@ -60,7 +60,7 @@ impl Chat {
             .collect();
         let asked = Asked {
             room,
-            thread,
+            threads,
             channels,
         };
         if self.huddles.asked.as_ref() == Some(&asked) {
@@ -70,37 +70,39 @@ impl Chat {
             .huddles
             .asked
             .as_ref()
-            .is_some_and(|before| before.room != asked.room || before.thread != asked.thread);
+            .is_some_and(|before| before.room != asked.room || before.threads != asked.threads);
         if moved {
             self.huddles.room = None;
-            self.huddles.thread = None;
+            self.huddles.threads.clear();
         }
         self.huddles.asked = Some(asked.clone());
         let host = cx.host();
         let reading = asked.clone();
         let read = async move {
             let mut room = None;
-            let mut thread = None;
+            let mut threads = BTreeMap::new();
             if let Some(channel) = reading.room {
                 let here = Place {
                     channel: channel.clone(),
                     thread: None,
                 };
                 room = host.query(huddle::ask::InPlace { place: here }).await?;
-                if let Some(root) = reading.thread {
+                for root in reading.threads {
                     let there = Place {
-                        channel,
+                        channel: channel.clone(),
                         thread: Some(root),
                     };
-                    thread = host.query(huddle::ask::InPlace { place: there }).await?;
+                    if let Some(placed) = host.query(huddle::ask::InPlace { place: there }).await? {
+                        threads.insert(root, placed);
+                    }
                 }
             }
             let channels = reading.channels;
             let live = host.query(huddle::ask::InChannels { channels }).await?;
-            Ok::<_, Error>((room, thread, live))
+            Ok::<_, Error>((room, threads, live))
         };
         cx.spawn(async move |chat, cx| {
-            let Ok((room, thread, live)) = read.await else {
+            let Ok((room, threads, live)) = read.await else {
                 return;
             };
             let _ = chat.update(cx, |chat, cx| {
@@ -109,13 +111,13 @@ impl Chat {
                 }
                 let live: BTreeSet<String> = live.into_iter().collect();
                 let same = chat.huddles.room == room
-                    && chat.huddles.thread == thread
+                    && chat.huddles.threads == threads
                     && chat.huddles.live == live;
                 if same {
                     return;
                 }
                 chat.huddles.room = room;
-                chat.huddles.thread = thread;
+                chat.huddles.threads = threads;
                 chat.huddles.live = live;
                 cx.notify();
             });

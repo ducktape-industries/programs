@@ -1,7 +1,7 @@
 //! What chat keeps on this device between runs (`store`), per network by the host and per
 //! reader by the key: the read cursors (the unread dots, the notifier's counts), the recent
 //! reactions and skin tone, the folders the reader closed, the rooms opened here, the spec ops
-//! settled and whether long messages fold.
+//! settled, whether long messages fold and where threads open.
 use std::collections::BTreeSet;
 
 use view::prelude::*;
@@ -16,6 +16,7 @@ const OPENED: &str = "opened";
 const FOLDERS: &str = "folders";
 const SETTLED: &str = "settled";
 const FOLDING: &str = "fold";
+const THREADS_BELOW: &str = "threads-below";
 
 impl Chat {
     fn reads_key(&self) -> Option<String> {
@@ -67,6 +68,18 @@ impl Chat {
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the fold setting", &refusal),
+        })
+        .detach();
+        let threads_below = store::get::<bool>(&cx.host(), THREADS_BELOW);
+        cx.land(threads_below, |chat, below, cx| match below {
+            Ok(below) => {
+                chat.threads_open.open = match below.unwrap_or(true) {
+                    true => crate::threads_open::ThreadsOpen::BelowTheirMessage,
+                    false => crate::threads_open::ThreadsOpen::BesideTheRoom,
+                };
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("where threads open", &refusal),
         })
         .detach();
         self.load_opened(cx);
@@ -170,6 +183,10 @@ impl Chat {
 
     pub(crate) fn save_folding(&self, cx: &mut Context<Self>) {
         store::set(&cx.host(), FOLDING, Some(&self.folds.on));
+    }
+
+    pub(crate) fn save_threads_open(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), THREADS_BELOW, Some(&self.threads_open.below()));
     }
 
     fn settled_key(&self) -> Option<String> {

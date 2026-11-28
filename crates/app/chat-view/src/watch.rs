@@ -50,7 +50,10 @@ impl Chat {
                 Ok(_)
                     if chat.room.as_ref().is_some_and(|room| {
                         !room.activity.stands()
-                            || room.thread.is_some() && !room.thread_activity.stands()
+                            || room
+                                .threads
+                                .values()
+                                .any(|thread| !thread.activity.stands())
                     }) =>
                 {
                     chat.read_activity(cx);

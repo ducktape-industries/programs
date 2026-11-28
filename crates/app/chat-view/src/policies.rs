@@ -54,7 +54,10 @@ impl Chat {
     pub(crate) fn settle_policies(&mut self, cx: &mut Context<Self>) {
         let reader = self.reader();
         let archived = self.room_info().is_some_and(|info| info.channel.archived);
-        let busy = self.busy(Pane::Timeline).is_some() || self.busy(Pane::Thread).is_some();
+        let busy = self
+            .panes()
+            .into_iter()
+            .any(|pane| self.busy(pane).is_some());
         let asked = self.details.is_some() || self.menu.is_some() || archived || busy;
         match self.room_item().filter(|_| asked) {
             Some(room) => item::hold(self, room_policy, room, reader.clone(), cx),

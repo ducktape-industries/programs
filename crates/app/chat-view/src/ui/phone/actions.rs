@@ -206,7 +206,7 @@ fn rows(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let (seq, rev, deleted) = (message.seq, message.rev, message.deleted);
-    let in_thread = pane == Pane::Thread || message.thread.is_some();
+    let in_thread = matches!(pane, Pane::Thread(_)) || message.thread.is_some();
     let offered = chat.offered(pane, seq);
     let link = chat.message_link(seq);
     let row =

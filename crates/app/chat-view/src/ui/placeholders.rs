@@ -125,6 +125,6 @@ pub(crate) fn phone_messages(pane: Pane, theme: &Theme, ladder: &Ladder) -> Stat
 fn loading(pane: Pane) -> (&'static str, &'static str) {
     match pane {
         Pane::Timeline => ("chat-messages-loading", words::LOADING_MESSAGES),
-        Pane::Thread => ("chat-replies-loading", words::LOADING_THREAD),
+        Pane::Thread(_) => ("chat-replies-loading", words::LOADING_THREAD),
     }
 }

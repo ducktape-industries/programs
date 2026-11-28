@@ -13,9 +13,9 @@ use mls_member::{Heard, Refused};
 use mls_view::{Agreement, is_live, mine_live, plan, publish, ready, targets_of};
 use view::prelude::*;
 
+use crate::Chat;
 use crate::state::Room;
 use crate::words;
-use crate::{Chat, Pane};
 
 const PAGE: u32 = 200;
 
@@ -818,7 +818,8 @@ impl Chat {
 
     pub(crate) fn sealed_at(&self, channel: &str, seq: u64) -> bool {
         self.sealed(channel)
-            || [Pane::Timeline, Pane::Thread]
+            || self
+                .panes()
                 .into_iter()
                 .flat_map(|pane| self.shown(pane))
                 .any(|row| row.seq == seq && sealed_row(row))
@@ -1078,10 +1079,7 @@ async fn shown(host: &Host, seal: &Shared, seqs: &[u64]) -> Result<(Vec<Shown>, 
 
 impl Room {
     fn sealed_seqs(&self, seal: &RoomSeal) -> Vec<u64> {
-        let replies = self
-            .thread
-            .as_ref()
-            .and_then(|thread| thread.replies.ready());
+        let replies = (self.threads.values()).filter_map(|thread| thread.replies.ready());
         let rows = self.messages.ready().into_iter().chain(replies).flatten();
         let mut seqs: Vec<u64> = rows
             .filter(|row| sealed_row(row) && !seal.asked.contains(&row.seq))

@@ -149,7 +149,7 @@ impl Seen {
 fn answering_under(chat: &Chat, pane: Pane, seq: u64) -> Vec<String> {
     match pane {
         Pane::Timeline => chat.answering_under(seq),
-        Pane::Thread => Vec::new(),
+        Pane::Thread(_) => Vec::new(),
     }
 }
 

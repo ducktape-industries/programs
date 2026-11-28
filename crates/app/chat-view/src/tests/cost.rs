@@ -301,18 +301,18 @@ fn typing_beside_a_long_thread_folds_no_row_again_and_draws_a_screenful() {
         .children()
         .len();
     assert!(drawn < 50, "a screenful of the 501 rows, not {drawn}");
-    let folded = view.read(|chat| chat.messages(Pane::Thread));
+    let folded = view.read(|chat| chat.messages(Pane::Thread(1)));
     cx.simulate_input("draft-general/1/editor", "x");
-    let kept = view.read(|chat| Rc::ptr_eq(&folded, &chat.messages(Pane::Thread)));
+    let kept = view.read(|chat| Rc::ptr_eq(&folded, &chat.messages(Pane::Thread(1))));
     assert!(kept, "typing folds no row again");
     cx.update(&view, |chat, _, cx| {
-        let thread = chat.room.as_mut().and_then(|room| room.thread.as_mut());
+        let thread = chat.room.as_mut().and_then(|room| room.threads.get_mut(&1));
         let replies = thread.and_then(|thread| thread.replies.ready_mut());
         replies.expect("the replies")[0].reply_count = 1;
         cx.notify();
     });
     cx.run_until_parked();
-    let changed = view.read(|chat| !Rc::ptr_eq(&folded, &chat.messages(Pane::Thread)));
+    let changed = view.read(|chat| !Rc::ptr_eq(&folded, &chat.messages(Pane::Thread(1))));
     assert!(changed, "a reply reached mutably is folded again");
 }
 
@@ -328,7 +328,7 @@ fn a_long_thread_measured() {
     for replies in [50, 500, 2000] {
         let (mut cx, view) = long_thread(replies);
         cx.memo_checks(false);
-        let shown = view.read(|chat| chat.messages(Pane::Thread).len());
+        let shown = view.read(|chat| chat.messages(Pane::Thread(1)).len());
         let cost = measure(&mut cx, RUNS, |cx, run| {
             cx.simulate_input("draft-general/1/editor", &"x".repeat(run as usize + 1));
         });
@@ -340,12 +340,12 @@ fn a_long_thread_measured() {
         let (fold, project) = view.read(|chat| {
             let start = Instant::now();
             for _ in 0..RUNS {
-                chat.messages(Pane::Thread);
+                chat.messages(Pane::Thread(1));
             }
             let fold = start.elapsed() / RUNS;
             let start = Instant::now();
             for _ in 0..RUNS {
-                chat.burst_projection(Pane::Thread);
+                chat.burst_projection(Pane::Thread(1));
             }
             (fold, start.elapsed() / RUNS)
         });

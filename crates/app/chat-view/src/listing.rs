@@ -18,7 +18,7 @@ impl Shape {
         let landed = room.is_some_and(|room| room.landed);
         let tagged = room.is_some_and(|room| room.filter.is_some());
         match (pane, tagged, landed) {
-            (Pane::Thread, _, _) => Self::Thread,
+            (Pane::Thread(_), _, _) => Self::Thread,
             (Pane::Timeline, true, _) => Self::Tagged,
             (Pane::Timeline, false, true) => Self::Landed,
             (Pane::Timeline, false, false) => Self::Tail,
@@ -70,16 +70,14 @@ pub(crate) fn listing(
     let lead =
         pane == Pane::Timeline && room.is_some_and(|room| !room.has_older && room.filter.is_none());
     let intro = lead.then(|| chat.intro()).flatten();
-    let bare = pane == Pane::Thread
-        && messages.len() == 1
-        && room
-            .and_then(|room| room.thread.as_ref())
-            .is_some_and(|thread| {
-                thread
-                    .replies
-                    .ready()
-                    .is_some_and(|replies| replies.is_empty())
-            });
+    let thread = pane.root().and_then(|root| room?.threads.get(&root));
+    let bare = messages.len() <= 1
+        && thread.is_some_and(|thread| {
+            thread
+                .replies
+                .ready()
+                .is_some_and(|replies| replies.is_empty())
+        });
     let answering = chat.answering(pane);
     let activity = crate::activity::visible(chat, pane);
     let (held_draft, busy) = match chat.busy(pane) {
@@ -97,12 +95,10 @@ pub(crate) fn listing(
         .collect::<Vec<_>>();
     let landing = || match shape {
         Shape::Landed => landing(chat, messages).map(|at| at + usize::from(lead)),
-        Shape::Thread => thread_landing(chat, messages),
+        Shape::Thread => thread_landing(chat, pane, messages),
         Shape::Tail | Shape::Tagged => None,
     };
-    let whole = room
-        .and_then(|room| room.thread.as_ref())
-        .is_some_and(|thread| !thread.has_more && thread.replies.ready().is_some());
+    let whole = thread.is_some_and(|thread| !thread.has_more && thread.replies.ready().is_some());
     let state = list_state(chat, pane, (shape, whole), &keys, landing);
     state.set_scroll_handler(cx.listener(move |chat, event, _window, cx| {
         chat.list_scrolled(pane, event, cx);
@@ -145,8 +141,8 @@ pub(crate) fn landing(chat: &Chat, messages: &[ChatMessage]) -> Option<usize> {
     messages.iter().position(|message| message.seq == target)
 }
 
-fn thread_landing(chat: &Chat, messages: &[ChatMessage]) -> Option<usize> {
-    let target = chat.room.as_ref()?.thread.as_ref()?.target;
+fn thread_landing(chat: &Chat, pane: Pane, messages: &[ChatMessage]) -> Option<usize> {
+    let target = chat.thread(pane.root()?)?.target;
     let at = messages.iter().position(|message| message.seq == target);
     at.filter(|_| target > 0)
 }
@@ -213,7 +209,9 @@ pub(crate) fn first_row(chat: &Chat, pane: Pane) -> String {
             Some(filter) => filter.rows.first(),
             None => room.messages.ready()?.first(),
         }),
-        Pane::Thread => room.and_then(|room| room.thread.as_ref()?.replies.ready()?.first()),
+        Pane::Thread(root) => chat
+            .thread(root)
+            .and_then(|thread| thread.replies.ready()?.first()),
     };
     format!("chat-first-row-{}", oldest.map_or(0, |row| row.seq))
 }

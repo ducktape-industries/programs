@@ -5,9 +5,9 @@ use conversations::view::Names;
 use view::design::Ladder;
 use view::prelude::*;
 
+use crate::Chat;
 use crate::links::Rooms;
 use crate::message::{ChatMessage, Origin};
-use crate::{Chat, Pane};
 
 const INBOX: &str = "inbox";
 
@@ -38,7 +38,8 @@ impl Chat {
             return None;
         }
         let names = self.names.ready()?;
-        let mut messages: Vec<_> = [Pane::Timeline, Pane::Thread]
+        let mut messages: Vec<_> = self
+            .panes()
             .into_iter()
             .flat_map(|pane| self.shown(pane))
             .filter(|row| crate::message::agent(names, &row.author) && !row.deleted)

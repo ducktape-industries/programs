@@ -19,7 +19,7 @@ use view::design::Ladder;
 fn prefix(pane: Pane) -> &'static str {
     match pane {
         Pane::Timeline => "chat-room-message-",
-        Pane::Thread => "chat-thread-message-",
+        Pane::Thread(_) => "chat-thread-message-",
     }
 }
 pub fn focus_key(pane: Pane, mode: Mode) -> String {
@@ -167,11 +167,7 @@ enum Action {
 fn more_items(chat: &Chat, menu: &Menu) -> Vec<Action> {
     let (pane, seq) = (menu.pane, menu.seq);
     let offers = chat.offered(pane, seq);
-    let open = chat
-        .room
-        .as_ref()
-        .and_then(|room| room.thread.as_ref())
-        .is_some_and(|thread| thread.root == seq);
+    let open = chat.thread(seq).is_some();
     [
         (Action::Quote, chat.may_quote(pane, seq)),
         (Action::CopyQuote, chat.may_quote(pane, seq)),

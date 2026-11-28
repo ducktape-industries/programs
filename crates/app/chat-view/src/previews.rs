@@ -1,6 +1,6 @@
 //! Destination-owned labels remain local to the current reader and visible references, and what
 //! a bare link holds is read once (`link.read`) for as long as it is shown.
-use crate::{Chat, Pane};
+use crate::Chat;
 use conversations::{Block, Mark};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -100,7 +100,8 @@ impl Chat {
         let mut wanted: BTreeMap<String, BTreeSet<Vec<String>>> = BTreeMap::new();
         let mut shown_links = BTreeSet::new();
         let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
-        for row in [Pane::Timeline, Pane::Thread]
+        for row in self
+            .panes()
             .into_iter()
             .filter(|_| !sealed)
             .flat_map(|pane| self.shown(pane))

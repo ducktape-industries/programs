@@ -107,10 +107,7 @@ pub(crate) fn hold(
 ) -> Stateful<Div> {
     let (id, thread) = match pane {
         Pane::Timeline => ("chat-busy-timeline", None),
-        Pane::Thread => {
-            let thread = chat.room.as_ref().and_then(|room| room.thread.as_ref());
-            ("chat-busy-thread", thread.map(|thread| thread.root))
-        }
+        Pane::Thread(root) => ("chat-busy-thread", Some(root)),
     };
     let line = div()
         .id(id)

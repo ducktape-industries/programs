@@ -155,7 +155,7 @@ fn a_session_of_rooms_measured() {
         for n in 0..ROOMS {
             let kept = &chat.visited[&format!("room-{n}")];
             let rows: Vec<&MsgRow> = kept.rows.iter().collect();
-            let replies: Vec<&MsgRow> = kept.thread.iter().flat_map(|thread| &thread.replies).collect();
+            let replies: Vec<&MsgRow> = kept.threads.iter().flat_map(|thread| &thread.replies).collect();
             let reactors = borsh::to_vec(&kept.reactors).unwrap().len();
             let room = bytes(&rows) + bytes(&replies) + reactors;
             total += room;

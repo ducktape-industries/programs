@@ -252,7 +252,7 @@ fn a_thread_opened_again_shows_its_replies_at_once_and_reads_them_behind() {
     });
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
-        chat.close_thread();
+        chat.close_thread(595);
         cx.notify();
     });
     let before = asked(&cx).len();
@@ -261,7 +261,7 @@ fn a_thread_opened_again_shows_its_replies_at_once_and_reads_them_behind() {
         cx.notify();
     });
     view.read(|chat| {
-        let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
+        let thread = chat.room.as_ref().unwrap().threads.get(&595).unwrap();
         let shown = thread.replies.ready().map(|replies| replies.len());
         assert_eq!(shown, Some(1), "shown before any read lands");
     });
@@ -281,11 +281,11 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
     });
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
-        let thread = chat.room.as_mut().unwrap().thread.as_mut().unwrap();
+        let thread = chat.room.as_mut().unwrap().threads.get_mut(&595).unwrap();
         match earlier {
             true => {
                 thread.earlier = true;
-                chat.reached_first(Pane::Thread, cx);
+                chat.reached_first(Pane::Thread(595), cx);
             }
             false => {
                 thread.has_more = true;
@@ -294,23 +294,26 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
                     595,
                     10_000 + 595 * 100 + 2,
                 ));
-                chat.load_more_replies(cx);
+                chat.load_more_replies(595, cx);
             }
         }
         chat.choose("random".into(), cx);
-        chat.room.as_mut().unwrap().thread = Some(crate::Thread {
-            root: 595,
-            replies: Loadable::Ready(Default::default()),
-            earlier: true,
-            ..Default::default()
-        });
+        chat.room.as_mut().unwrap().threads.insert(
+            595,
+            crate::Thread {
+                root: 595,
+                replies: Loadable::Ready(Default::default()),
+                earlier: true,
+                ..Default::default()
+            },
+        );
         cx.notify();
     });
     cx.run_until_parked();
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert_eq!(room.id, "random");
-        let thread = room.thread.as_ref().unwrap();
+        let thread = room.threads.get(&595).unwrap();
         (
             thread.replies.ready().map_or(0, |replies| replies.len()),
             thread.earlier,
@@ -539,12 +542,12 @@ fn a_whole_thread_follows_its_end_and_one_with_pages_left_does_not() {
     });
     cx.run_until_parked();
     assert!(follows(&cx, "chat-thread-rows"), "every reply is in");
-    let replies = state(&view, Pane::Thread);
+    let replies = state(&view, Pane::Thread(595));
     let top = replies.logical_scroll_top().item_ix;
     assert_eq!(top, replies.item_count(), "it opens at its last reply");
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
-        room.thread.as_mut().unwrap().has_more = true;
+        room.threads.get_mut(&595).unwrap().has_more = true;
         cx.notify();
     });
     cx.run_until_parked();
@@ -641,7 +644,7 @@ fn a_room_and_a_thread_open_at_their_newest() {
         })
         .collect();
     assert_eq!(reads, [Some(u64::MAX)], "every reply in one read");
-    let replies = state(&view, Pane::Thread);
+    let replies = state(&view, Pane::Thread(595));
     assert_eq!(replies.item_count(), 41, "the root and its forty replies");
     assert_eq!(
         replies.logical_scroll_top().item_ix,
@@ -828,7 +831,7 @@ fn a_room_returned_to_opens_its_thread_where_it_stood() {
     home(&mut cx, &view);
     open(&mut cx, "chat-sidebar-channel-general");
     view.read(|chat| {
-        let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
+        let thread = chat.room.as_ref().unwrap().threads.get(&595).unwrap();
         assert_eq!(thread.root, 595);
         assert_eq!(
             thread.replies.ready().map(|replies| replies.len()),
@@ -853,7 +856,7 @@ fn a_room_returned_to_opens_its_thread_where_it_stood() {
     };
     assert_eq!(at(Pane::Timeline), (3, 12.), "the room's row");
     assert_eq!(
-        at(Pane::Thread),
+        at(Pane::Thread(595)),
         (1, 7.),
         "the reply, under the root, now the kept page's first"
     );
@@ -899,7 +902,7 @@ fn leaving_a_thread_puts_the_room_back_where_the_reader_stood() {
         }
         view.read(|chat| {
             assert!(
-                chat.room.as_ref().unwrap().thread.is_none(),
+                chat.room.as_ref().unwrap().threads.is_empty(),
                 "{design}: the thread is left"
             )
         });
@@ -1045,7 +1048,7 @@ fn a_swap_landing_where_the_reader_stood_keeps_the_thread_open_beside_it() {
         let room = chat.room.as_ref().unwrap();
         assert!(room.landed, "above the newest page: it lands");
         assert_eq!(room.target, anchor.seq);
-        let root = room.thread.as_ref().map(|thread| thread.root);
+        let root = room.threads.keys().next().copied();
         assert_eq!(root, Some(595), "the thread stays open beside the room");
     });
 }

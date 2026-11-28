@@ -143,14 +143,7 @@ impl Chat {
         let Some(link) = links::channel_link(&self.session.chain_id, &channel, Some(seq)) else {
             return;
         };
-        let thread = match pane {
-            Pane::Timeline => None,
-            Pane::Thread => self
-                .room
-                .as_ref()
-                .and_then(|room| room.thread.as_ref())
-                .map(|thread| thread.root),
-        };
+        let thread = pane.root();
         let key = Target::Post { channel, thread }.key();
         let draft = self.drafts.entry(key.clone()).or_default();
         draft.quote = Some(link);
@@ -210,8 +203,7 @@ impl Chat {
             let channel = channel.split('/').next().unwrap_or(channel);
             !self.sealed(channel)
         };
-        let mut wanted: Vec<_> = [Pane::Timeline, Pane::Thread]
-            .into_iter()
+        let mut wanted: Vec<_> = (self.panes().into_iter())
             .filter(|_| !sealed)
             .flat_map(|pane| self.shown(pane))
             .flat_map(|row| &row.blocks)

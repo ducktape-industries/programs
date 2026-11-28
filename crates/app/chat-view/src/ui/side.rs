@@ -17,10 +17,17 @@ pub fn thread(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let close = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.close_thread();
+        chat.close_thread_beside();
         cx.notify();
     });
-    let mut pane = div()
+    let shown = chat.thread_beside();
+    let huddle = shown.map(|thread| {
+        let root = thread.root;
+        let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
+        let label = crate::huddles::label(chat.huddles.threads.get(&root));
+        button("chat-thread-huddle", label, ladder, theme, open)
+    });
+    let pane = div()
         .id("chat-thread-pane")
         .w(px(chat.layout.clamped().thread))
         .h_full()
@@ -42,19 +49,7 @@ pub fn thread(
                         .flex()
                         .items_center()
                         .gap(design::space::SM)
-                        .children(
-                            chat.room
-                                .as_ref()
-                                .and_then(|room| room.thread.as_ref())
-                                .map(|thread| {
-                                    let root = thread.root;
-                                    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-                                        chat.open_huddle(Some(root), cx)
-                                    });
-                                    let label = crate::huddles::label(chat.huddles.thread.as_ref());
-                                    button("chat-thread-huddle", label, ladder, theme, open)
-                                }),
-                        )
+                        .children(huddle)
                         .child(button(
                             "chat-thread-close",
                             "Close thread",
@@ -64,65 +59,63 @@ pub fn thread(
                         )),
                 )),
         );
-    if let Some(room) = &chat.room
-        && let Some(thread_state) = &room.thread
-    {
-        pane = pane.child(timeline::list(
-            chat,
-            crate::Pane::Thread,
-            px(0.),
-            cx,
-            theme,
-            ladder,
-        ));
-        if thread_state.replies.is_loading() {
-            pane = pane.child(
-                div()
-                    .px(design::space::BLOCK)
-                    .py(design::space::SM)
-                    .text_size(design::text::SECONDARY)
-                    .text_color(theme.muted)
-                    .child("Loading replies…"),
-            );
+    match chat.room.as_ref().zip(shown) {
+        Some((room, thread_state)) => {
+            pane.children(body(chat, room, thread_state, cx, theme, ladder))
         }
-        if let Some(gate) = chat.write_gate() {
-            pane = pane.child(room::write_gate(
-                gate,
-                crate::Pane::Thread,
-                cx,
-                theme,
-                ladder,
-            ));
-        } else {
-            let target = crate::composer::Target::Post {
-                channel: room.id.clone(),
-                thread: Some(thread_state.root),
-            };
-            let above = super::join::above(chat, &target, cx, theme, ladder);
-            pane = pane.child(
-                div()
-                    .p(design::space::BLOCK)
-                    .children(above)
-                    .child(room::composer(
-                        chat,
-                        target,
-                        words::REPLY_IN_THREAD,
-                        chat.session.connected && !thread_state.replies.is_loading(),
-                        cx,
-                    )),
-            );
-        }
-    } else {
-        pane = pane.child(empty_state(
+        None => pane.child(empty_state(
             "chat-thread-empty",
             "messages-square",
             "No thread open",
             "Choose a reply from the room.",
             ladder,
             theme,
-        ));
+        )),
     }
-    pane
+}
+
+pub(super) fn body(
+    chat: &Chat,
+    room: &crate::Room,
+    thread_state: &crate::Thread,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let pane = crate::Pane::Thread(thread_state.root);
+    let mut body = vec![timeline::list(chat, pane, px(0.), cx, theme, ladder).into_any_element()];
+    if thread_state.replies.is_loading() {
+        let loading = div()
+            .px(design::space::BLOCK)
+            .py(design::space::SM)
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.muted)
+            .child("Loading replies…");
+        body.push(loading.into_any_element());
+    }
+    let field = match chat.write_gate() {
+        Some(gate) => room::write_gate(gate, pane, cx, theme, ladder).into_any_element(),
+        None => {
+            let target = crate::composer::Target::Post {
+                channel: room.id.clone(),
+                thread: Some(thread_state.root),
+            };
+            let above = super::join::above(chat, &target, cx, theme, ladder);
+            div()
+                .p(design::space::BLOCK)
+                .children(above)
+                .child(room::composer(
+                    chat,
+                    target,
+                    words::REPLY_IN_THREAD,
+                    chat.session.connected && !thread_state.replies.is_loading(),
+                    cx,
+                ))
+                .into_any_element()
+        }
+    };
+    body.push(field);
+    body
 }
 
 /// The open channel's details: its name, archiving, and its members. A

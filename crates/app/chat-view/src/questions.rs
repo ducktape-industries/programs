@@ -73,7 +73,12 @@ impl Chat {
     pub(crate) fn settle_questions(&mut self, cx: &mut Context<Self>) {
         self.stand_activity(cx);
         self.stand_rows(cx);
-        self.stand_thread(cx);
+        let roots: Vec<u64> = (self.room.iter())
+            .flat_map(|room| room.threads.keys().copied())
+            .collect();
+        for root in roots {
+            self.stand_thread(root, cx);
+        }
         self.stand_reactors(cx);
         self.stand_lists(cx);
     }
@@ -237,18 +242,20 @@ impl Chat {
         room.landed_rows(moved, cx);
     }
 
-    fn stand_thread(&mut self, cx: &mut Context<Self>) {
+    fn stand_thread(&mut self, root: u64, cx: &mut Context<Self>) {
         let viewer = self.viewer();
         let relied = self.questions_answered;
         let Some(room) = &self.room else { return };
-        let Some(thread) = &room.thread else { return };
+        let Some(thread) = room.threads.get(&root) else {
+            return;
+        };
         let read = thread.replies.ready().is_some();
         let paging = thread.paging.is_some();
         let settled = read && !paging;
         if !settled {
             return;
         }
-        let (id, root) = (room.id.clone(), thread.root);
+        let id = room.id.clone();
         let replies_of = || conversations::ask::Thread {
             resource: chat::room(&id),
             root_seq: root,
@@ -267,9 +274,9 @@ impl Chat {
             relied,
             "the thread",
             move |chat, (_, replies), cx| chat.thread_answered(&landing, root, replies, cx),
-            |chat, cx| chat.reread_thread(false, cx),
+            move |chat, cx| chat.reread_thread(root, false, cx),
         );
-        if let Some(thread) = room_of(self).thread.as_mut() {
+        if let Some(thread) = room_of(self).threads.get_mut(&root) {
             thread.question = Some(question);
         }
     }
@@ -282,12 +289,12 @@ impl Chat {
         cx: &mut Context<Self>,
     ) {
         if replies.next.is_some() {
-            return self.reread_thread(true, cx);
+            return self.reread_thread(root, true, cx);
         }
         let Some(room) = self.room.as_mut().filter(|room| room.id == id) else {
             return;
         };
-        let Some(thread) = room.thread.as_mut().filter(|thread| thread.root == root) else {
+        let Some(thread) = room.threads.get_mut(&root) else {
             return;
         };
         let fresh = queries::sorted(replies.items);
@@ -464,17 +471,31 @@ impl Room {
         fits && question.relied_on()
     }
 
-    pub(crate) fn uncovered(&self, mut written: Written, rows: bool, thread: bool) -> Written {
+    pub(crate) fn uncovered(
+        &self,
+        mut written: Written,
+        rows: bool,
+        threads: &BTreeSet<u64>,
+    ) -> Written {
         let from = match &self.rows_question {
             Some((_, RowsAsked::Tail { from, .. })) => *from,
             _ => 0,
         };
-        let replies = self.thread.as_ref().and_then(|open| open.replies.ready());
-        let threaded: BTreeSet<u64> = replies.into_iter().flatten().map(|row| row.seq).collect();
-        written.seqs.retain(|seq| match threaded.contains(seq) {
-            true => !thread,
-            false => !rows || *seq < from,
-        });
+        let replies_in = |answered: bool| -> BTreeSet<u64> {
+            (self.threads.values())
+                .filter(|open| threads.contains(&open.root) == answered)
+                .flat_map(|open| open.replies.ready().into_iter().flatten())
+                .map(|row| row.seq)
+                .collect()
+        };
+        let (covered, unanswered) = (replies_in(true), replies_in(false));
+        written.seqs.retain(
+            |seq| match (covered.contains(seq), unanswered.contains(seq)) {
+                (true, _) => false,
+                (false, true) => true,
+                (false, false) => !rows || *seq < from,
+            },
+        );
         written.roots &= !rows;
         written
     }

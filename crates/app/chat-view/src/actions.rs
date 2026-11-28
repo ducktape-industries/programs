@@ -215,6 +215,7 @@ impl Chat {
             }
             Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
             Control::Save => self.toggle_saved(seq, cx),
+            Control::Replies if self.threads_open.below() => self.toggle_thread(seq, cx),
             Control::Replies | Control::Thread => {
                 let shown = self.shown(pane).find(|row| row.seq == seq);
                 let root = shown.and_then(|row| row.thread).unwrap_or(seq);
@@ -249,15 +250,16 @@ impl Chat {
                         .filter(move |row| room.in_timeline(row)),
                 ),
             },
-            Pane::Thread => {
-                let Some(thread) = &room.thread else {
+            Pane::Thread(root) => {
+                let beside = !self.threads_open.below();
+                let Some(thread) = room.threads.get(&root) else {
                     return Box::new(std::iter::empty());
                 };
                 let tagged = room.filter.iter().flat_map(|filter| &filter.rows);
                 let root = fetched
                     .chain(tagged)
                     .filter(move |row| row.seq == thread.root)
-                    .take(1);
+                    .take(usize::from(beside));
                 let replies = thread.replies.ready().into_iter().flatten();
                 let pending = room
                     .pending
@@ -275,7 +277,7 @@ impl Chat {
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
         let zone = zone();
         let rooms = self.rooms();
-        let stamps = self.row_stamps();
+        let stamps = self.row_stamps(pane);
         let facts = self.post_facts();
         let held_above = pane == Pane::Timeline
             && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
@@ -342,7 +344,7 @@ impl Chat {
         messages
     }
 
-    fn row_stamps(&self) -> RowStamps {
+    fn row_stamps(&self, pane: Pane) -> RowStamps {
         let Some(room) = &self.room else {
             return RowStamps::default();
         };
@@ -351,9 +353,7 @@ impl Chat {
             messages: room.messages.ready().map(Stamped::stamp),
             pending: Some(room.pending.stamp()),
             filter: room.filter.as_ref().map(|filter| filter.rows.stamp()),
-            thread: room
-                .thread
-                .as_ref()
+            thread: (pane.root().and_then(|root| room.threads.get(&root)))
                 .map(|thread| (thread.root, thread.replies.ready().map(Stamped::stamp))),
             opened: seal.map(|seal| seal.borrow().opened.stamp()),
             in_channel: Some(room.in_channel.stamp()),

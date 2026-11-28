@@ -102,6 +102,8 @@ mod search;
 #[cfg(not(feature = "notifier"))]
 mod session;
 #[cfg(not(feature = "notifier"))]
+mod settings;
+#[cfg(not(feature = "notifier"))]
 mod shortcuts;
 #[cfg(not(feature = "notifier"))]
 mod snippets;
@@ -111,6 +113,8 @@ mod specs;
 mod stamped;
 #[cfg(not(feature = "notifier"))]
 mod state;
+#[cfg(not(feature = "notifier"))]
+mod threads_open;
 #[cfg(not(feature = "notifier"))]
 mod typing;
 #[cfg(not(feature = "notifier"))]
@@ -189,9 +193,10 @@ impl View for Chat {
             self.load_channels(cx);
         }
         if let Some(room) = &self.room {
-            let (id, thread) = (room.id.clone(), room.thread.as_ref().map(|t| t.root));
+            let id = room.id.clone();
+            let threads: Vec<u64> = room.threads.keys().copied().collect();
             self.open(id, cx);
-            if let Some(root) = thread {
+            for root in threads {
                 self.reply_in_thread(root, cx);
             }
         }

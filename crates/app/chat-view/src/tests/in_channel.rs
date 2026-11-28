@@ -85,13 +85,7 @@ fn placements(cx: &TestAppContext) -> Vec<Vec<u64>> {
 }
 
 fn open_root(view: &Entity<Chat>) -> Option<u64> {
-    view.read(|chat| {
-        chat.room
-            .as_ref()?
-            .thread
-            .as_ref()
-            .map(|thread| thread.root)
-    })
+    view.read(|chat| chat.room.as_ref()?.threads.keys().next().copied())
 }
 
 #[test]

@@ -379,11 +379,14 @@ fn thread_root_uses_reply_count_as_a_separator() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap()[0].reply_count = 2;
-        room.thread = Some(Thread {
-            root: 1,
-            replies: Loadable::Ready(Default::default()),
-            ..Thread::default()
-        });
+        room.threads.insert(
+            1,
+            Thread {
+                root: 1,
+                replies: Loadable::Ready(Default::default()),
+                ..Thread::default()
+            },
+        );
         cx.notify();
     });
     cx.run_until_parked();
@@ -419,7 +422,7 @@ fn replies_read_as_a_button() {
     cx.simulate_click("chat-message-m1-replies");
     view.read(|chat| {
         assert_eq!(
-            chat.room.as_ref().unwrap().thread.as_ref().map(|t| t.root),
+            chat.room.as_ref().unwrap().threads.keys().next().copied(),
             Some(1)
         );
     });
@@ -614,15 +617,18 @@ fn a_reaction_chip_is_its_own_cell_of_the_row() {
         let rows = room.messages.ready_mut().unwrap();
         rows[0].reactions.push(fire());
         rows[0].reply_count = 1;
-        room.thread = Some(Thread {
-            root: 1,
-            replies: super::ready(vec![MsgRow {
-                thread: Some(1),
-                reactions: vec![fire()],
-                ..row(3, 8, "a reply")
-            }]),
-            ..Thread::default()
-        });
+        room.threads.insert(
+            1,
+            Thread {
+                root: 1,
+                replies: super::ready(vec![MsgRow {
+                    thread: Some(1),
+                    reactions: vec![fire()],
+                    ..row(3, 8, "a reply")
+                }]),
+                ..Thread::default()
+            },
+        );
         cx.notify();
     });
     cx.run_until_parked();

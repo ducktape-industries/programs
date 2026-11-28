@@ -517,9 +517,7 @@ impl Chat {
         let Some(room) = &self.room else {
             return;
         };
-        let replies = room
-            .thread
-            .iter()
+        let replies = (room.threads.values())
             .filter_map(|thread| thread.replies.ready())
             .flatten();
         let rows = room
@@ -890,7 +888,7 @@ impl Chat {
 
     fn spot(&self) -> Spot {
         let room = self.room.as_ref();
-        let thread = room.and_then(|room| room.thread.as_ref());
+        let thread = self.thread_beside();
         (
             *self.pages().top(),
             room.map(|room| room.id.clone()),

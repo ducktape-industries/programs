@@ -28,12 +28,14 @@ pub fn list(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let messages = chat.messages(pane);
+    let below = pane != Pane::Timeline && chat.threads_open.below();
     let content = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
-            Pane::Thread => "chat-thread-messages",
+            Pane::Thread(_) => "chat-thread-messages",
         })
-        .flex_1()
+        .when(below, |el| el.flex_initial())
+        .when(!below, |el| el.flex_1())
         .min_h(px(0.))
         .flex()
         .flex_col();
@@ -69,7 +71,8 @@ pub fn list(
                     .relative()
                     .flex()
                     .flex_col()
-                    .flex_1()
+                    .when(below, |el| el.flex_initial())
+                    .when(!below, |el| el.flex_1())
                     .min_h(px(0.))
                     .child(rows(chat, pane, messages.clone(), inset, cx, theme, ladder))
                     .when_some(
@@ -94,7 +97,7 @@ fn nothing_yet(chat: &Chat, pane: Pane, theme: &Theme) -> Option<AnyElement> {
     }
     let rows = match pane {
         Pane::Timeline => Some(&room.messages),
-        Pane::Thread => room.thread.as_ref().map(|thread| &thread.replies),
+        Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
     };
     if rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_))) {
         return Some(super::placeholders::messages(pane, theme).into_any_element());
@@ -107,7 +110,7 @@ fn nothing_yet(chat: &Chat, pane: Pane, theme: &Theme) -> Option<AnyElement> {
         );
     }
     Some(match pane {
-        Pane::Thread => no_replies(theme).into_any_element(),
+        Pane::Thread(_) => no_replies(theme).into_any_element(),
         Pane::Timeline => intro(&chat.intro()?, theme).into_any_element(),
     })
 }
@@ -159,12 +162,12 @@ fn grid(
     let grid = design::composite(
         match pane {
             Pane::Timeline => "chat-message-list",
-            Pane::Thread => "chat-thread-list",
+            Pane::Thread(_) => "chat-thread-list",
         },
         Role::Grid,
         match pane {
             Pane::Timeline => "Messages",
-            Pane::Thread => "Replies",
+            Pane::Thread(_) => "Replies",
         },
     )
     .active(at, messages.len())
@@ -243,6 +246,11 @@ fn rows(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let ladder = *ladder;
+    let below = pane != Pane::Timeline && chat.threads_open.below();
+    let sizing = match below {
+        true => ListSizingBehavior::Infer,
+        false => ListSizingBehavior::Auto,
+    };
     let projection = chat.burst_projection(pane);
     let groups = projection.groups;
     let original_indices = projection.original_indices;
@@ -367,15 +375,36 @@ fn rows(
                 Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
                 None => drawn,
             };
+            let seq = shown.seq;
+            let unfolded_below = pane == Pane::Timeline && chat.threads_open.below();
+            let thread = unfolded_below
+                .then(|| super::below::thread(chat, seq, false, cx, &theme, &ladder))
+                .flatten();
+            let drawn = match thread {
+                Some(thread) => div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .child(drawn)
+                    .child(thread)
+                    .into_any_element(),
+                None => drawn,
+            };
             crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
         }),
     )
-    .with_sizing_behavior(ListSizingBehavior::Auto)
-    .flex_1()
+    .with_sizing_behavior(sizing)
+    .when(below, |list| list.flex_initial())
+    .when(!below, |list| list.flex_1())
     .min_h(px(0.))
     .w_full()
     .pb(inset);
-    grid.flex().flex_col().flex_1().min_h(px(0.)).child(list)
+    let grid = grid.flex().flex_col();
+    let grid = match below {
+        true => grid.flex_initial(),
+        false => grid.flex_1(),
+    };
+    grid.min_h(px(0.)).child(list)
 }
 
 fn body_of(
@@ -432,7 +461,7 @@ fn jump_to_latest(
     }
     let (id, button) = match pane {
         Pane::Timeline => ("chat-jump-latest", "chat-jump-latest-button"),
-        Pane::Thread => ("chat-thread-jump-latest", "chat-thread-jump-latest-button"),
+        Pane::Thread(_) => ("chat-thread-jump-latest", "chat-thread-jump-latest-button"),
     };
     let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.jump_latest(pane, cx));
     let jump = div()

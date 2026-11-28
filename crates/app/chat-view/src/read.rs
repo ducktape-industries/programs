@@ -205,7 +205,7 @@ impl Chat {
             .as_ref()
             .filter(|_| self.reads.visible)
             .map(
-                |room| match room.thread.as_ref().filter(|_| thread_visible) {
+                |room| match self.thread_beside().filter(|_| thread_visible) {
                     Some(thread) => format!("{}/{}", room.id, thread.root),
                     None if timeline => room.id.clone(),
                     None => String::new(),
@@ -265,7 +265,19 @@ impl Chat {
                         .insert(room.id.clone(), position.timeline);
                 }
             }
-            if let Some(thread) = room.thread.as_ref().filter(|_| thread_visible) {
+            let visible_threads: Vec<&crate::Thread> = match self.threads_open.below() {
+                true => (room.threads.values())
+                    .filter(|thread| timeline && !self.threads_open.shut(&room.id, thread.root))
+                    .filter(|thread| on_screen_below(&self.timeline_drawn.borrow(), room, thread))
+                    .collect(),
+                false => room
+                    .threads
+                    .values()
+                    .take(1)
+                    .filter(|_| thread_visible)
+                    .collect(),
+            };
+            for thread in visible_threads {
                 let to = thread
                     .replies
                     .ready()
@@ -282,11 +294,8 @@ impl Chat {
             }
             if !seen.is_empty() {
                 let timeline_rows = room.messages.ready().into_iter().flatten();
-                let replies = room
-                    .thread
-                    .as_ref()
-                    .and_then(|thread| thread.replies.ready())
-                    .into_iter()
+                let replies = (room.threads.values())
+                    .filter_map(|thread| thread.replies.ready())
                     .flatten();
                 position.advance_through(timeline_rows.chain(replies));
                 self.reads
@@ -421,4 +430,17 @@ pub(crate) fn resource_places(
     (rooms.iter())
         .map(|(room, at)| (chat::room(room), at.clone()))
         .collect()
+}
+
+fn on_screen_below(
+    timeline: &crate::state::Drawn,
+    room: &crate::Room,
+    thread: &crate::Thread,
+) -> bool {
+    let keys = timeline.keys.as_slice();
+    let shown = timeline.shown.start.min(keys.len())..timeline.shown.end.min(keys.len());
+    let mut rows = room.messages.ready().into_iter().flatten();
+    let root = rows.find(|row| row.seq == thread.root);
+    let root_shown = root.is_some_and(|row| keys[shown].contains(&row.message_id));
+    root_shown && thread.scroll == crate::state::ThreadScroll::AtEnd
 }

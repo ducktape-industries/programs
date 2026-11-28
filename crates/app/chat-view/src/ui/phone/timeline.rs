@@ -20,13 +20,15 @@ pub(super) fn list(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let inline = matches!(pane, Pane::Thread(_)) && chat.threads_open.below();
     let frame = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
-            Pane::Thread => "chat-thread-messages",
+            Pane::Thread(_) => "chat-thread-messages",
         })
         .relative()
-        .flex_1()
+        .when(inline, |frame| frame.flex_initial())
+        .when(!inline, |frame| frame.flex_1())
         .min_h(px(0.))
         .flex()
         .flex_col();
@@ -38,7 +40,7 @@ pub(super) fn list(
     }
     let read = match pane {
         Pane::Timeline => Some(&room.messages),
-        Pane::Thread => room.thread.as_ref().map(|thread| &thread.replies),
+        Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
     };
     if read.is_some_and(|read| matches!(read, Loadable::Loading(_))) {
         return frame
@@ -156,6 +158,11 @@ fn rows(
     } = listing(chat, pane, &messages, cx);
     let lead = usize::from(intro.is_some());
     let (theme, ladder) = (*theme, *ladder);
+    let inline = matches!(pane, Pane::Thread(_)) && chat.threads_open.below();
+    let sizing = match inline {
+        true => ListSizingBehavior::Infer,
+        false => ListSizingBehavior::Auto,
+    };
     gpui_list(
         shape.id(),
         state,
@@ -217,10 +224,10 @@ fn rows(
             };
             let marks = match pane {
                 Pane::Timeline => marks(chat, &messages, at, unread, &theme, &ladder),
-                Pane::Thread => Vec::new(),
+                Pane::Thread(_) => Vec::new(),
             };
-            let count =
-                (pane == Pane::Thread && at == 0).then(|| replies(message, &theme, &ladder));
+            let count = (!chat.threads_open.below() && matches!(pane, Pane::Thread(_)) && at == 0)
+                .then(|| replies(message, &theme, &ladder));
             let set = (at + 1, messages.len());
             let row = match groups.get(&message.id).cloned() {
                 Some(burst) => {
@@ -243,15 +250,31 @@ fn rows(
                     .children(count)
                     .into_any_element(),
             };
+            let unfolded_below = pane == Pane::Timeline && chat.threads_open.below();
+            let thread = unfolded_below
+                .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
+                .flatten();
+            let row = match thread {
+                Some(thread) => div()
+                    .id(format!("chat-message-{}-unfolded", message.id))
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .child(row)
+                    .child(thread)
+                    .into_any_element(),
+                None => row,
+            };
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx)
         }),
     )
-    .with_sizing_behavior(ListSizingBehavior::Auto)
+    .with_sizing_behavior(sizing)
     .map(|list| match pane {
         Pane::Timeline => list.py(design::space::SM),
-        Pane::Thread => list.pb(design::space::LG),
+        Pane::Thread(_) => list.pb(design::space::LG),
     })
-    .flex_1()
+    .when(inline, |list| list.flex_initial())
+    .when(!inline, |list| list.flex_1())
     .min_h(px(0.))
     .w_full()
 }
@@ -347,7 +370,7 @@ fn latest(pane: Pane, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .child(parts::small_button(
             match pane {
                 Pane::Timeline => "chat-jump-latest-button",
-                Pane::Thread => "chat-thread-jump-latest-button",
+                Pane::Thread(_) => "chat-thread-jump-latest-button",
             },
             "arrow-down",
             "Latest",

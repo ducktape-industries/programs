@@ -166,8 +166,9 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   and Restore brings it back with the text. The timeline shows a reply once conversations'
   `InTimeline` says it is there (`Room::in_channel`, asked once for each reply the rows
   hold, `Room::read_placement`), with **Replied in a thread** opening its thread.
-- Beside the room (desktop) or as a page (phone): the thread, the channel's
-  details (`ui/side.rs::details`, `ui/phone/details.rs`) and a widget.
+- Beside the room (desktop) or as a page (phone): the channel's details
+  (`ui/side.rs::details`, `ui/phone/details.rs`), a widget, and the thread when the
+  reader keeps threads beside the room (Threads).
 - Rules: a channel's `rules` meta (`rules.rs`, `ui/rules.rs`), the text or the
   content of the file a files path names, read while the details are open and
   again when a files block moves it. Both details surfaces show, set and clear them through the existing
@@ -204,6 +205,20 @@ The block uses recorded title/URL data; missing references say Source unavailabl
 not clickable. Old stored provider markers receive the same read-time projection without
 rewriting history. Copy/search text contains source URLs, while editing retains stable
 `[^reference]` identities so unchanged citations keep their sources. Code stays literal.
+
+## Threads
+
+A thread opens below its message unless the reader turns off **Open threads below their
+message** in the Chat settings popover (a sheet on the phone); the choice is kept on the device
+(`kept.rs`, `threads-below`, on when nothing is kept). Below, the message's Replies control
+unfolds and folds its thread in a box under it (`ui/below.rs`): its replies (the root is the row
+above) and its composer, as tall as its replies up to 70% of the room's pane, scrolled inside;
+its edge (`design::edge`) is dragged, or moved by the arrow keys, between nothing and the whole
+pane, and the height it was left at lasts while the app runs (`threads_open.rs`). Several
+threads stay open at once: `Room::threads` holds one entry per open root, each with its own
+replies, cursor, drawn list and scroll (`Pane::Thread(root)`). Beside the room, the side pane
+(`ui/side.rs`) or the phone's thread page shows one thread, and opening another replaces it.
+Switching the setting closes the open threads.
 
 ## Message menus and thread width
 
@@ -327,7 +342,7 @@ reader's order of the lists, kept under `reads/<signer>/order`), `drafts` (the
 composers).
 The session keeps each room it opened and left in `visited` (`Visited`): its
 newest page of rows (`Chat::screenful`: the tallest pane placed this session,
-or before any the window's viewport, over the shortest row), the thread open beside it with its newest page of
+or before any the window's viewport, over the shortest row), each thread open in it with its newest page of
 replies, and where each list stood (`Anchor`: a row's id and how far into it).
 Pages read further up are never kept, so a room costs one page however far it
 was read, and nothing of it but where the timeline stood outlives the session. Opening it again draws that

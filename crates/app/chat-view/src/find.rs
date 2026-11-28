@@ -6,10 +6,10 @@ use std::ops::Range;
 use view::prelude::*;
 use view::{ElementId, HighlightStyle, Keystroke, TextField, UnderlineStyle, Window};
 
+use crate::Chat;
 use crate::composer::Target;
 use crate::message::ChatMessage;
 use crate::queries::text_hits;
-use crate::{Chat, Pane};
 
 pub(crate) const FIELD: &str = "chat-find";
 
@@ -184,7 +184,7 @@ impl Chat {
         if find.terms.is_empty() {
             return BTreeSet::new();
         }
-        let loaded = self.shown(Pane::Timeline).chain(self.shown(Pane::Thread));
+        let loaded = self.panes().into_iter().flat_map(|pane| self.shown(pane));
         loaded
             .filter(|row| row.seq > 0 && !row.deleted && holds(&row.blocks, &find.terms))
             .map(|row| row.seq)
@@ -255,7 +255,7 @@ impl Chat {
         if let Some(find) = self.find.as_mut() {
             find.current = Some(seq);
         }
-        for pane in [Pane::Timeline, Pane::Thread] {
+        for pane in self.panes() {
             let id = self
                 .shown(pane)
                 .find(|row| row.seq == seq)

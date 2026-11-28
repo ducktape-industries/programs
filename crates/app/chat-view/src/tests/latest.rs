@@ -51,8 +51,8 @@ fn thread_latest_is_local_on_desktop_and_phone() {
             let room = chat.room.as_mut().unwrap();
             room.landed = true;
             room.at_tail = false;
-            room.focused = Some((Pane::Thread, 2));
-            room.thread.as_mut().unwrap().target = 2;
+            room.focused = Some((Pane::Thread(1), 2));
+            room.threads.get_mut(&1).unwrap().target = 2;
             cx.notify();
         });
         cx.run_until_parked();
@@ -66,11 +66,11 @@ fn thread_latest_is_local_on_desktop_and_phone() {
             assert!(room.landed);
             assert!(!room.at_tail);
             assert!(room.focused.is_none());
-            assert_eq!(room.thread.as_ref().unwrap().target, 0);
-            let drawn = chat.drawn(Pane::Thread).borrow();
+            assert_eq!(room.threads.get(&1).unwrap().target, 0);
+            let drawn = chat.drawn(Pane::Thread(1)).borrow();
             let (_, state) = drawn.list.as_ref().unwrap();
             assert_eq!(state.logical_scroll_top().item_ix, state.item_count());
-            assert_eq!(chat.room.as_ref().unwrap().thread.as_ref().unwrap().root, 1);
+            assert_eq!(chat.room.as_ref().unwrap().threads.get(&1).unwrap().root, 1);
         });
     }
 }
@@ -84,7 +84,7 @@ fn thread_paging_follows_only_an_explicit_latest() {
         scrolled(&mut cx, false, 0);
         threaded(&cx, 80, |seq| (seq > 1).then_some(1));
         cx.update(&view, |chat, _, cx| {
-            let thread = chat.room.as_mut().unwrap().thread.as_mut().unwrap();
+            let thread = chat.room.as_mut().unwrap().threads.get_mut(&1).unwrap();
             thread.has_more = true;
             thread.next = Some(conversations::replies_after("general", 1, 40));
             cx.notify();
@@ -97,10 +97,10 @@ fn thread_paging_follows_only_an_explicit_latest() {
         cx.run_until_parked();
         assert!(cx.find("chat-thread-jump-latest-button").is_none());
         view.read(|chat| {
-            let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
+            let thread = chat.room.as_ref().unwrap().threads.get(&1).unwrap();
             assert_eq!(thread.replies.ready().unwrap().last().unwrap().seq, 80);
             assert!(!thread.has_more);
-            let drawn = chat.drawn(Pane::Thread).borrow();
+            let drawn = chat.drawn(Pane::Thread(1)).borrow();
             let (_, state) = drawn.list.as_ref().unwrap();
             let expected = if latest { state.item_count() } else { 20 };
             assert_eq!(state.logical_scroll_top().item_ix, expected);

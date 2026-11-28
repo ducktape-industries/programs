@@ -65,19 +65,17 @@ pub(crate) fn same_page<T>(
 }
 
 fn slot(chat: &mut Chat, pane: Pane) -> &mut view::Live<Work> {
-    let room = crate::room::room_of(chat);
     match pane {
-        Pane::Timeline => &mut room.activity,
-        Pane::Thread => &mut room.thread_activity,
+        Pane::Timeline => &mut crate::room::room_of(chat).activity,
+        Pane::Thread(root) => &mut crate::room::thread_of(chat, root).activity,
     }
 }
 
 fn ready(chat: &Chat, pane: Pane) -> Option<&view::Live<Work>> {
-    let room = chat.room.as_ref()?;
-    Some(match pane {
-        Pane::Timeline => &room.activity,
-        Pane::Thread => &room.thread_activity,
-    })
+    match pane {
+        Pane::Timeline => Some(&chat.room.as_ref()?.activity),
+        Pane::Thread(root) => Some(&chat.thread(root)?.activity),
+    }
 }
 
 impl Chat {
@@ -95,7 +93,7 @@ impl Chat {
         let room = self.room.as_ref()?;
         let (thread, limit) = match pane {
             Pane::Timeline => (None, room.activity_limit),
-            Pane::Thread => (Some(room.thread.as_ref()?.root), room.thread_activity_limit),
+            Pane::Thread(root) => (Some(root), room.threads.get(&root)?.activity_limit),
         };
         Some(harness::ask::PostedWork {
             channel: room.id.clone(),
@@ -105,7 +103,7 @@ impl Chat {
     }
 
     pub(crate) fn stand_activity(&mut self, cx: &mut Context<Self>) {
-        for pane in [Pane::Timeline, Pane::Thread] {
+        for pane in self.panes() {
             let Some(question) = self.activity_ask(pane) else {
                 continue;
             };
@@ -120,7 +118,7 @@ impl Chat {
     }
 
     pub(crate) fn read_activity(&mut self, cx: &mut Context<Self>) {
-        for pane in [Pane::Timeline, Pane::Thread] {
+        for pane in self.panes() {
             self.read_activity_pane(pane, cx);
         }
     }
@@ -141,14 +139,10 @@ impl Chat {
     }
 }
 
-fn in_pane(chat: &Chat, pane: Pane, activity: &Activity) -> bool {
+fn in_pane(pane: Pane, activity: &Activity) -> bool {
     match (&activity.place, pane) {
         (Place::Channel { .. }, Pane::Timeline) => true,
-        (Place::Thread { root, .. }, Pane::Thread) => chat
-            .room
-            .as_ref()
-            .and_then(|room| room.thread.as_ref())
-            .is_some_and(|thread| thread.root == *root),
+        (Place::Thread { root, .. }, Pane::Thread(open)) => *root == open,
         _ => false,
     }
 }
@@ -180,7 +174,7 @@ pub(crate) fn under(
         owned
             && attached
             && !message.deleted
-            && in_pane(chat, pane, &posted.activity)
+            && in_pane(pane, &posted.activity)
             && working(&posted.activity)
     })?;
     Some(format!("Still working · {}", current(&posted.activity)))
@@ -212,7 +206,7 @@ fn working(activity: &Activity) -> bool {
 }
 
 fn at_foot(chat: &Chat, pane: Pane, posted: &harness::PostedWork) -> bool {
-    let active = in_pane(chat, pane, &posted.activity) && working(&posted.activity);
+    let active = in_pane(pane, &posted.activity) && working(&posted.activity);
     let attached = posted.message.as_ref().is_some_and(|id| {
         chat.messages(pane).iter().any(|message| {
             message.id == *id
@@ -334,10 +328,12 @@ pub(crate) fn draw(
         let Some(room) = &mut chat.room else { return };
         if more {
             let limit = match pane {
-                Pane::Timeline => &mut room.activity_limit,
-                Pane::Thread => &mut room.thread_activity_limit,
+                Pane::Timeline => Some(&mut room.activity_limit),
+                Pane::Thread(root) => room.threads.get_mut(&root).map(|t| &mut t.activity_limit),
             };
-            *limit = Some(limit.unwrap_or(rows_per_page).saturating_add(rows_per_page));
+            if let Some(limit) = limit {
+                *limit = Some(limit.unwrap_or(rows_per_page).saturating_add(rows_per_page));
+            }
         }
         chat.stand_activity(cx);
         chat.read_activity(cx);

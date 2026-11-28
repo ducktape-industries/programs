@@ -56,6 +56,11 @@ pub(crate) const COPY_CODE: &str = "Copy code";
 pub(crate) const CHAT_SETTINGS: &str = "Chat settings";
 pub(crate) const FOLD_LONG_MESSAGES: &str = "Fold long messages";
 pub(crate) const FOLD_LONG_MESSAGES_ABOUT: &str = "Messages over ten lines of text show ten, with Show more. Pictures, files and quotes always show whole.";
+pub(crate) const THREADS_BELOW: &str = "Open threads below their message";
+pub(crate) const THREADS_BELOW_ABOUT: &str =
+    "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.";
+pub(crate) const COLLAPSE_THREAD: &str = "Collapse thread";
+pub(crate) const RESIZE_THREAD: &str = "Resize the thread";
 pub(crate) const NOTICE_FOR: &str = "for";
 
 pub(crate) const CHAT: &str = "Chat";

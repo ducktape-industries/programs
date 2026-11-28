@@ -149,7 +149,7 @@ impl Chat {
         self.widgets.side = !self.widgets.side;
         if self.widgets.side {
             self.details = None;
-            self.close_thread();
+            self.close_thread_beside();
         }
     }
 

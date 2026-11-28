@@ -283,10 +283,13 @@ fn timeline_and_thread_ask_for_separate_current_work_places() {
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     cx.update(&view, |chat, _, cx| {
-        chat.room.as_mut().unwrap().thread = Some(crate::Thread {
-            root: 1,
-            ..Default::default()
-        });
+        chat.room.as_mut().unwrap().threads.insert(
+            1,
+            crate::Thread {
+                root: 1,
+                ..Default::default()
+            },
+        );
         chat.stand_activity(cx);
         chat.read_activity(cx);
     });

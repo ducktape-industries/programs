@@ -66,13 +66,13 @@ fn the_room_shows_its_rows_intro_and_actions() {
     cx.run_until_parked();
     view.read(|chat| {
         assert_eq!(
-            chat.room.as_ref().unwrap().thread.as_ref().map(|t| t.root),
+            chat.room.as_ref().unwrap().threads.keys().next().copied(),
             Some(1)
         )
     });
     assert!(cx.has_text("Thread") && cx.has_text("Reply in thread"));
     cx.simulate_click("chat-thread-close");
-    view.read(|chat| assert!(chat.room.as_ref().unwrap().thread.is_none()));
+    view.read(|chat| assert!(chat.room.as_ref().unwrap().threads.is_empty()));
     cx.simulate_click("chat-room-details");
     assert!(cx.has_text("Archive channel"));
     cx.simulate_input("chat-details-name-input", "Lobby");
@@ -710,14 +710,17 @@ fn an_arrow_in_the_thread_moves_in_the_thread_not_the_room() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap()[0].reply_count = 1;
-        room.thread = Some(Thread {
-            root: 1,
-            replies: super::ready(vec![MsgRow {
-                thread: Some(1),
-                ..row(3, 8, "a reply")
-            }]),
-            ..Thread::default()
-        });
+        room.threads.insert(
+            1,
+            Thread {
+                root: 1,
+                replies: super::ready(vec![MsgRow {
+                    thread: Some(1),
+                    ..row(3, 8, "a reply")
+                }]),
+                ..Thread::default()
+            },
+        );
         cx.notify();
     });
     cx.run_until_parked();
@@ -729,7 +732,7 @@ fn an_arrow_in_the_thread_moves_in_the_thread_not_the_room() {
     cx.simulate_focus("chat-thread-list");
     cx.simulate_key_down("chat-thread-list", "up");
     view.read(|chat| {
-        assert_eq!(chat.thread_cursor.id.as_deref(), Some("m1"));
+        assert_eq!(chat.cursor(Pane::Thread(1)).id.as_deref(), Some("m1"));
         assert_eq!(chat.timeline_cursor.id, None);
     });
     assert!(!claims(&cx, "chat-message-m3"));
@@ -740,7 +743,7 @@ fn an_arrow_in_the_thread_moves_in_the_thread_not_the_room() {
             .menu
             .as_ref()
             .expect("the root is chosen in the thread");
-        assert_eq!((menu.pane, menu.seq), (Pane::Thread, 1));
+        assert_eq!((menu.pane, menu.seq), (Pane::Thread(1), 1));
     });
 }
 
@@ -786,15 +789,18 @@ fn every_message_row_says_its_place_in_its_set() {
         {
             row.time = time;
         }
-        room.thread = Some(Thread {
-            root: 1,
-            replies: super::ready(vec![MsgRow {
-                thread: Some(1),
-                time: 1_000_000_000_002,
-                ..row(3, 8, "a reply")
-            }]),
-            ..Thread::default()
-        });
+        room.threads.insert(
+            1,
+            Thread {
+                root: 1,
+                replies: super::ready(vec![MsgRow {
+                    thread: Some(1),
+                    time: 1_000_000_000_002,
+                    ..row(3, 8, "a reply")
+                }]),
+                ..Thread::default()
+            },
+        );
         cx.notify();
     });
     cx.run_until_parked();

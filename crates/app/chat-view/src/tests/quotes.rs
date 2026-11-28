@@ -32,7 +32,7 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
         });
         cx.run_until_parked();
         view.read(|chat| {
-            assert!(chat.room.as_ref().unwrap().thread.is_none());
+            assert!(chat.room.as_ref().unwrap().threads.is_empty());
             let draft = &chat.drafts["draft-general"];
             assert!(draft.quote_preview.as_ref().unwrap().contains("hello"));
             assert!(

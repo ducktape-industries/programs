@@ -1267,7 +1267,7 @@ fn a_link_to_a_reply_opens_its_thread_page_on_it_over_the_room() {
     let (mut cx, view) = threaded_phone(300, |seq| (101..=200).contains(&seq).then_some(100));
     route(&mut cx, "general/150");
     assert!(cx.find("chat-thread-page").is_some());
-    assert_eq!(scrolled_to(&view, Pane::Thread), Some(50));
+    assert_eq!(scrolled_to(&view, Pane::Thread(100)), Some(50));
     cx.simulate_back();
     assert!(cx.find("chat-room-page").is_some());
     assert_eq!(
@@ -1282,7 +1282,7 @@ fn a_link_to_a_reply_off_its_roots_window_opens_the_thread_page_on_it() {
     let (mut cx, view) = threaded_phone(1_000, |seq| (11..=900).contains(&seq).then_some(10));
     route(&mut cx, "general/850");
     assert!(cx.find("chat-thread-page").is_some());
-    assert_eq!(scrolled_to(&view, Pane::Thread), Some(840));
+    assert_eq!(scrolled_to(&view, Pane::Thread(10)), Some(840));
     cx.simulate_back();
     assert!(cx.find("chat-room-page").is_some());
     assert_eq!(scrolled_to(&view, Pane::Timeline), Some(10));
@@ -1888,29 +1888,32 @@ fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
             }),
         );
         cx.update(&view, |chat, _, cx| {
-            chat.room.as_mut().unwrap().thread = Some(crate::Thread {
-                root: 1,
-                replies: super::ready(vec![MsgRow {
-                    thread: Some(1),
-                    ..row(3, 8, "reply")
-                }]),
-                has_more: true,
-                next: Some(conversations::replies_after("general", 1, 3)),
-                ..Default::default()
-            });
+            chat.room.as_mut().unwrap().threads.insert(
+                1,
+                crate::Thread {
+                    root: 1,
+                    replies: super::ready(vec![MsgRow {
+                        thread: Some(1),
+                        ..row(3, 8, "reply")
+                    }]),
+                    has_more: true,
+                    next: Some(conversations::replies_after("general", 1, 3)),
+                    ..Default::default()
+                },
+            );
             cx.notify();
             if paging_first {
-                chat.load_more_replies(cx);
-                chat.reread_thread(true, cx);
+                chat.load_more_replies(1, cx);
+                chat.reread_thread(1, true, cx);
             } else {
-                chat.reread_thread(true, cx);
-                chat.load_more_replies(cx);
+                chat.reread_thread(1, true, cx);
+                chat.load_more_replies(1, cx);
             }
         });
         cx.run_until_parked();
         view.read(|chat| {
             assert_eq!(
-                chat.messages(Pane::Thread)
+                chat.messages(Pane::Thread(1))
                     .iter()
                     .map(|row| row.seq)
                     .collect::<Vec<_>>(),

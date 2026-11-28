@@ -62,6 +62,12 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
+    pub(crate) settings: crate::settings::Settings,
+    #[serde(default)]
+    pub(crate) threads_open: crate::threads_open::ThreadsOpening,
+    #[serde(skip)]
+    pub(crate) answers_after_a_thread_closed: Thread,
+    #[serde(skip)]
     pub(crate) peek: crate::peek::Peek,
     #[serde(skip)]
     pub(crate) armor: crate::armored::Armoring,
@@ -182,7 +188,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) timeline_cursor: Cursor,
     #[serde(skip)]
-    pub(crate) thread_cursor: Cursor,
+    pub(crate) no_thread_cursor: Cursor,
     /// The item the arrows are on in the open message menu.
     #[serde(skip)]
     pub(crate) menu_cursor: usize,
@@ -217,7 +223,7 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) timeline_drawn: RefCell<Drawn>,
     #[serde(skip)]
-    pub(crate) thread_drawn: RefCell<Drawn>,
+    pub(crate) no_thread_drawn: RefCell<Drawn>,
     /// the window's title last sent
     #[serde(skip)]
     pub(crate) title: Option<String>,
@@ -339,9 +345,9 @@ impl Chat {
         if self.exit.is_some() {
             pages.push(Page::Exit);
         }
-        if let Some(room) = &self.room {
+        if self.room.is_some() {
             pages.push(Page::Room);
-            if room.thread.is_some() {
+            if self.thread_beside().is_some() {
                 pages.push(Page::Thread);
             }
             if self.details.is_some() {
@@ -394,7 +400,7 @@ impl Chat {
             self.cancel_armor();
             return;
         }
-        if std::mem::take(&mut self.folds.settings) {
+        if std::mem::take(&mut self.settings.open) {
             return;
         }
         if self.close_peek() {
@@ -417,7 +423,7 @@ impl Chat {
         }
         match self.pages().top() {
             Page::Details => self.details = None,
-            Page::Thread => self.close_thread(),
+            Page::Thread => self.close_thread_beside(),
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
             Page::Inbox => self.inbox_open = false,
@@ -447,6 +453,7 @@ pub struct Drawn {
     pub(crate) list: Option<(Shape, view::ListState)>,
     pub(crate) aim: Option<Aim>,
     pub(crate) keys: Vec<String>,
+    pub(crate) shown: std::ops::Range<usize>,
     pub(crate) folded: Option<Folded>,
     pub(crate) projected: Option<crate::bursts::Projected>,
 }
@@ -495,15 +502,12 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) activity: Live<crate::activity::Work>,
     #[serde(skip)]
-    pub(crate) thread_activity: Live<crate::activity::Work>,
-    #[serde(skip)]
     pub(crate) activity_limit: Option<u64>,
-    #[serde(skip)]
-    pub(crate) thread_activity_limit: Option<u64>,
     pub(crate) id: String,
     pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
     pub(crate) members: Loadable<Vec<MemberRow>>,
-    pub(crate) thread: Option<Thread>,
+    #[serde(default)]
+    pub(crate) threads: BTreeMap<u64, Thread>,
     #[serde(skip)]
     pub(crate) pending: Stamped<Vec<MsgRow>>,
     pub(crate) has_older: bool,
@@ -596,8 +600,8 @@ pub struct Visited {
     pub(crate) members_moved: bool,
     pub(crate) reactors: Reactors,
     pub(crate) in_channel: BTreeSet<u64>,
-    pub(crate) thread: Option<KeptThread>,
-    pub(crate) thread_open: bool,
+    pub(crate) threads: Vec<KeptThread>,
+    pub(crate) closed_thread: Option<KeptThread>,
     pub(crate) anchor: Option<Anchor>,
     pub(crate) written: conversations::view::Written,
 }
@@ -648,6 +652,14 @@ pub struct Thread {
     pub(crate) busy: Live<Option<conversations::Holder>>,
     #[serde(skip)]
     pub(crate) question: Option<crate::questions::Question>,
+    #[serde(skip)]
+    pub(crate) cursor: Cursor,
+    #[serde(skip)]
+    pub(crate) drawn: RefCell<Drawn>,
+    #[serde(skip)]
+    pub(crate) activity: Live<crate::activity::Work>,
+    #[serde(skip)]
+    pub(crate) activity_limit: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -848,7 +860,16 @@ pub struct Reads {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pane {
     Timeline,
-    Thread,
+    Thread(u64),
+}
+
+impl Pane {
+    pub(crate) fn root(self) -> Option<u64> {
+        match self {
+            Pane::Thread(root) => Some(root),
+            Pane::Timeline => None,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -977,19 +998,49 @@ impl Chat {
     pub(crate) fn cursor(&self, pane: Pane) -> &Cursor {
         match pane {
             Pane::Timeline => &self.timeline_cursor,
-            Pane::Thread => &self.thread_cursor,
+            Pane::Thread(root) => (self.thread(root)).map_or(&self.no_thread_cursor, |t| &t.cursor),
         }
     }
     pub(crate) fn cursor_mut(&mut self, pane: Pane) -> &mut Cursor {
         match pane {
             Pane::Timeline => &mut self.timeline_cursor,
-            Pane::Thread => &mut self.thread_cursor,
+            Pane::Thread(root) => {
+                match self
+                    .room
+                    .as_mut()
+                    .and_then(|room| room.threads.get_mut(&root))
+                {
+                    Some(thread) => &mut thread.cursor,
+                    None => &mut self.no_thread_cursor,
+                }
+            }
         }
     }
     pub(crate) fn drawn(&self, pane: Pane) -> &RefCell<Drawn> {
         match pane {
             Pane::Timeline => &self.timeline_drawn,
-            Pane::Thread => &self.thread_drawn,
+            Pane::Thread(root) => (self.thread(root)).map_or(&self.no_thread_drawn, |t| &t.drawn),
+        }
+    }
+
+    pub(crate) fn thread(&self, root: u64) -> Option<&Thread> {
+        self.room.as_ref()?.threads.get(&root)
+    }
+
+    pub(crate) fn panes(&self) -> Vec<Pane> {
+        let threads = self
+            .room
+            .iter()
+            .flat_map(|room| room.threads.keys().copied());
+        std::iter::once(Pane::Timeline)
+            .chain(threads.map(Pane::Thread))
+            .collect()
+    }
+
+    pub(crate) fn thread_beside(&self) -> Option<&Thread> {
+        match self.threads_open.below() {
+            true => None,
+            false => self.room.as_ref()?.threads.values().next(),
         }
     }
 
@@ -999,11 +1050,9 @@ impl Chat {
         let layout = self.layout.clamped();
         let (width, _) = layout.viewport;
         let side = match pane {
-            Pane::Thread => 0.,
+            Pane::Thread(_) => 0.,
             Pane::Timeline if self.details.is_some() && self.room.is_some() => layout.details,
-            Pane::Timeline if self.room.as_ref().is_some_and(|room| room.thread.is_some()) => {
-                layout.thread
-            }
+            Pane::Timeline if self.thread_beside().is_some() => layout.thread,
             Pane::Timeline if self.widget_side_shown() => layout.details,
             Pane::Timeline => 0.,
         };

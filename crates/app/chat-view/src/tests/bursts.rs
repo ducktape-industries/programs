@@ -217,15 +217,18 @@ fn the_thread_root_and_its_replies_are_not_one_burst() {
         let mut replies = program_rows();
         replies.remove(0);
         replies[0].thread = Some(1);
-        chat.room.as_mut().unwrap().thread = Some(crate::Thread {
-            root: 1,
-            replies: super::ready(replies),
-            ..Default::default()
-        });
+        chat.room.as_mut().unwrap().threads.insert(
+            1,
+            crate::Thread {
+                root: 1,
+                replies: super::ready(replies),
+                ..Default::default()
+            },
+        );
         cx.notify();
     });
     cx.run_until_parked();
-    view.read(|chat| assert!(chat.burst_projection(Pane::Thread).groups.is_empty()));
+    view.read(|chat| assert!(chat.burst_projection(Pane::Thread(1)).groups.is_empty()));
 }
 
 #[test]
