@@ -21,6 +21,7 @@ serde.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+view = { path = "../../sdk/view", features = ["scenario"] }
 
 [package.metadata.ducktape]
 ships = true

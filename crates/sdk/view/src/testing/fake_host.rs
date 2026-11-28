@@ -245,15 +245,15 @@ impl FakeHost {
             .insert(key, Box::new(move |request| (ends.borrow_mut())(request)));
     }
 
-    #[cfg(feature = "rig")]
-    pub(crate) fn send_raw(&self, kind: &str, target: Option<&str>, payload: Vec<u8>) {
+    #[cfg(any(feature = "rig", feature = "scenario"))]
+    pub(crate) fn send_raw(&self, kind: &str, target: Option<&str>, payload: Vec<u8>) -> bool {
         let mut state = self.0.borrow_mut();
         let Some(stream) = find(&mut state.streams, kind, target).cloned() else {
-            return;
+            return false;
         };
         let stream = stream.borrow();
-        if stream.closed {
-            return;
+        if stream.closed || stream.ids.is_empty() {
+            return false;
         }
         state
             .events
@@ -262,6 +262,12 @@ impl FakeHost {
                 result: Ok(payload.clone()),
                 done: false,
             }));
+        true
+    }
+
+    #[cfg(feature = "scenario")]
+    pub(crate) fn sent(&self) -> Vec<Request> {
+        self.0.borrow().requests.clone()
     }
 
     pub(crate) fn after_frame(&self, hook: impl FnMut(&FakeHost, &Frame, Option<&Node>) + 'static) {

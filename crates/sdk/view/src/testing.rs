@@ -486,6 +486,8 @@ mod fake_host;
 mod focus;
 mod notifier;
 mod relay;
+#[cfg(feature = "scenario")]
+mod replay;
 mod screens;
 pub use context::{TestAppContext, TickReport, VIEWPORT};
 pub use screens::{Screen, export_screens, screens};
@@ -502,6 +504,8 @@ pub fn applied(output: Vec<u8>) -> crate::methods::Submitted {
 pub use fake_host::{FakeHost, Standings, StreamSender};
 pub use notifier::TestNotifier;
 pub use relay::Relay;
+#[cfg(feature = "scenario")]
+pub use replay::Replay;
 
 #[cfg(test)]
 pub(crate) struct Probe;

@@ -90,6 +90,8 @@ pub mod abi;
 pub mod manifest;
 pub mod methods;
 pub mod notifier;
+#[cfg(feature = "scenario")]
+pub mod scenario;
 
 mod sanitization;
 pub use sanitization::SanitizeReport;

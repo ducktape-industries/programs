@@ -445,3 +445,23 @@ fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
     assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 1);
     assert!(cx.host().requests::<BlobManifest>().is_empty());
 }
+
+#[test]
+fn a_removed_row_closes_its_item_everywhere_as_the_slot_close_scenario_plays() {
+    use view::testing::Replay;
+    use view::wire::scenario::{self, Seat};
+    let played = scenario::read("slot-close").expect("the scenario reads");
+    let mut cx = TestAppContext::new();
+    let mut replay = Replay::new(&cx, &played, Seat::Slot);
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    replay.until(&mut cx, "slot.close");
+    let key = open_key("rooms", "room-9");
+    assert!(
+        cx.find(&format!("row-{key}")).is_some(),
+        "the opening in this window adds the item's row"
+    );
+    cx.simulate_click(&format!("remove-{key}"));
+    replay.rest(&mut cx);
+    assert!(cx.find(&format!("row-{key}")).is_none());
+}

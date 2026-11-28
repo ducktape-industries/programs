@@ -26,6 +26,9 @@ rig = [
     "dep:base64",
     "dep:serde_json",
 ]
+# `scenario`: `testing::Replay`, a view-wire scenario played for one seat over
+# `FakeHost`. Never on in a wasm build: a view enables it as a dev-dependency.
+scenario = ["view-wire/scenario"]
 
 [dependencies]
 valset-contract = { path = "../../system/valset/contract" }

@@ -18,9 +18,13 @@ manifest = ["dep:wasmparser"]
 # Derives borsh's schema on every method type, for the golden's
 # `schema.txt`: the tests turn it on, nothing built for a view does.
 schema = ["borsh/unstable__schema", "error/schema", "describe/schema"]
+# The transcripts under `scenarios/` and the codec both halves replay them with
+# (`scenario`): tests turn it on, nothing built for a view does.
+scenario = ["dep:serde_json"]
 
 [dependencies]
 wasmparser = { version = "0.251", optional = true }
+serde_json = { workspace = true, optional = true }
 serde.workspace = true
 gpui.workspace = true
 # crates.io's 1.3.1 with shared parser code, a default-off `typed` decoding
@@ -52,6 +56,6 @@ serde_json.workspace = true
 # borsh's schema (the `schema` feature, on for this crate's own tests).
 serde-reflection = "0.6"
 borsh = { workspace = true, features = ["unstable__schema"] }
-view-wire = { path = ".", features = ["schema"] }
+view-wire = { path = ".", features = ["schema", "scenario"] }
 # The goldens name accesskit's roles and actions as accesskit does.
 accesskit = "0.24.0"

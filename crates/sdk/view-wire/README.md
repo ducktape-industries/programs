@@ -108,3 +108,39 @@ cursor. A zero limit asks for physical figures and the namespace total only.
 Each page is one current observation with its time; the node keeps no history,
 so growth needs earlier observations of the same node. Unknown values stay
 unknown, not zero.
+
+## Scenarios
+
+`scenarios/*.txt` (feature `scenario`, `src/scenario.rs`) are transcripts of
+the wire that both halves replay: a view's tests on the SDK's fake host
+(`view::testing::Replay`) and the app's host on itself. A scenario's first line
+is `level N`, the host level (`host.methods`) it holds from, or `level N until
+M` once a behaviour change at level M supersedes it; a host replays only the
+scenarios that hold at its level, and views replay them all. Next come the
+`methods SEAT [KINDS]` lines, one for each seat a view replays: the kinds the
+scenario's host answered that seat's `host.methods` with, as a JSON array.
+Kinds differ per seat and per host, so they are recorded, not implied by the
+level. The fake host answers with them, and the app's host checks it still
+answers each one. A line starting `#` is a note. Then, in order:
+
+- `input open window M pane N PROGRAM`: the person opens PROGRAM in pane N of
+  window M. This is a host input, not a wire call. Window 1 is the console,
+  where the sidebar slot sits. Window numbers are the scenario's own, and a host
+  maps them to its windows.
+- `input front window M`: the OS brings window M to the front, as it does a
+  window the person opened or the one left when another closes. A host
+  input too.
+- `SEAT -> KIND REQUEST`: the seat calls KIND with REQUEST, a subscription's
+  opening included (`null` for no payload).
+- `SEAT <- KIND ITEM`: the host sends the seat ITEM on its KIND subscription.
+
+SEAT is `slot` (the view in window 1's sidebar slot) or `wMpN` (the view in
+pane N of window M). REQUEST and ITEM are JSON in the serde shape of the
+method's types; `scenario::kind` knows the kinds a scenario may name, and a
+replay refuses a call of such a kind that the scenario does not list. An item
+of a feed that carries state (`slot.windows`) is what the seat holds by then;
+an item of a feed that carries each happening (`slot.opened`) is the next one
+it hears. A behaviour change adds a scenario at its new level and leaves the
+old one as it is. The app pins merged programs, so a scenario changed on one
+side breaks the other side's replay at the app's next pin bump, not at the
+edit.

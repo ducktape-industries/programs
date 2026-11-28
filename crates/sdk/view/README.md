@@ -921,11 +921,20 @@ which then draws every listed frame to a PNG with the app's renderer; else the v
 `crates/app/forge-view/src/screen_tests.rs`; `CHAT_SCREEN_EXPORT`,
 `crates/app/chat-view/src/tests/mod.rs`), an absolute path or `target/<folder>`;
 else the test does nothing. The app draws a frame with `dev/screens/png.sh`
-(headless) or `dev/screens/chat-screens.sh FIXTURES_DIR OUTPUT_DIR`.
+(headless, no display).
 `testing::export_screens(var, folder, &[Screen], open, json)` is the whole
 export for a view whose screens are states: each `Screen` names a state,
 its size and its ladder, `open` makes the state, and every screen is written
 light and dark with the manifest.
+Scenario replay (feature `scenario`): `testing::Replay::new(&cx, &scenario,
+seat)` plays one of view-wire's scenarios (`view_wire::scenario`, the files
+under `crates/sdk/view-wire/scenarios/`) for one of its seats. The fake host
+answers `host.methods` at the scenario's level, each item the host sends that
+seat goes to the view's subscription, and each call the seat makes is looked
+for, in order, among the requests the view sent. `until(&mut cx, kind)` plays
+up to the seat's next call of `kind`, so the test makes the gesture that sends
+it; `rest` plays the remainder. The app's host replays the same files, so both
+halves of the wire are held to one transcript.
 The kit in HTML for the design canvas is `web/`: `kit-tokens.css` is
 generated from the theme and design.rs (`KIT_TOKENS=write cargo test -p view
 --lib design::web_tests`, and the test fails while it is stale), `kit.css`
