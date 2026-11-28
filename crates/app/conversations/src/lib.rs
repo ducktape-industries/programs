@@ -138,7 +138,7 @@ pub enum Op {
         emoji: String,
         on: bool,
     } = 5,
-    #[tool_op(description = "Add a custom emoji :name: whose picture is a blob the network holds. The row is yours, so only you remove it.", example = examples::add_emoji)]
+    #[tool_op(description = "Add a custom emoji :name: whose picture is a blob the network holds. The row is yours, so only you remove it. Refused while a program still hands its history over (Move), since its emoji come with it.", example = examples::add_emoji)]
     AddEmoji { name: String, image: BlobId } = 6,
     #[tool_op(description = "Remove a custom emoji you added.", example = examples::remove_emoji)]
     RemoveEmoji { name: String } = 7,
@@ -230,7 +230,7 @@ pub enum Op {
         first: Option<::program::ProgramId>,
         last: Option<::program::ProgramId>,
     } = 28,
-    #[tool_op(description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, and have it let them go; send it again until it holds none. Its resources take posts and reads once it says they moved. Anyone may.", example = examples::move_history)]
+    #[tool_op(description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. Its resources take posts and reads once it says they moved. Anyone may.", returns = bool, example = examples::move_history)]
     Move { program: String, limit: u32 } = 29,
 }
 

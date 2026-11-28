@@ -4941,7 +4941,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Move",
+                "bool"
+              ]
+            ]
           }
         }
       }

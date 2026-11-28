@@ -156,6 +156,9 @@ impl Program for Rooms {
                 }
             }
             RoomsOp::Handed { through } => {
+                if through.is_empty() {
+                    return Ok(());
+                }
                 let through: u64 = abi::decode(&through)
                     .map_err(|_| ::program::invalid("through names a held row"))?;
                 for (at, _) in HELD.all(ctx)? {

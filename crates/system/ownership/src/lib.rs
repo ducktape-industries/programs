@@ -107,6 +107,21 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("to", Value::bytes(to_key)),
             ],
         ),
+        Op::Offer { to } => (
+            "Offer a program the records of its keys".into(),
+            vec![field("to", Value::Program(to.clone()))],
+        ),
+        Op::Withdraw { to } => (
+            "Withdraw an offer of records".into(),
+            vec![field("to", Value::Program(to.clone()))],
+        ),
+        Op::Take { from, keys } => (
+            "Take the records a program offered".into(),
+            vec![
+                field("from", Value::Program(from.clone())),
+                field("keys", Value::count(keys.len() as u64)),
+            ],
+        ),
         Op::Migrate { height, rows } => {
             let (table, first, last) = match rows {
                 Rows::Records { first, last } => {
@@ -213,7 +228,10 @@ fn op_variants_only_append() {
             "CreateGroup",
             "EditGroup",
             "SetMembers",
-            "CreateFor"
+            "CreateFor",
+            "Offer",
+            "Withdraw",
+            "Take"
         ]
     );
 }

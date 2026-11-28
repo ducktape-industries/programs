@@ -5,7 +5,7 @@ use conversations::{Address, Notices, Resource};
 
 use super::BO;
 use crate::held::seed;
-use crate::{Op, PostPolicy, Query, Reply};
+use crate::{Op, PostPolicy, Principal, Query, Reply};
 
 const KEYS: [(&[u8], u64); 2] = [(b"ada", 1), (b"bo", 2)];
 
@@ -54,6 +54,58 @@ fn seeded(chain: &MockChain) {
     seed::notices(&ctx, "general", 2, Notices::Off);
     seed::open_ask(&ctx, "general", 2);
     open(chain);
+}
+
+fn owned_by(chain: &MockChain, key: Vec<u8>, author: u64, kind: &str) {
+    let adopt = ownership::Op::Adopt {
+        items: vec![ownership::Adopted {
+            key,
+            owner: ownership::Party::Account(author),
+            kind: Some(kind.into()),
+            rule: ownership::Rule::OwnerOnly,
+        }],
+    };
+    let chat = Origin::Program(crate::PROGRAM.into());
+    chain.submit(chat, ownership::PROGRAM, &adopt).unwrap();
+}
+
+fn record(chain: &MockChain, program: &str, key: &[u8]) -> Option<ownership::Record> {
+    let asked = ownership::Query::Record {
+        program: program.into(),
+        key: key.to_vec(),
+    };
+    match chain.query(ownership::PROGRAM, &asked).unwrap() {
+        ownership::Reply::Record(record) => record,
+        other => panic!("Record answers a record: {other:?}"),
+    }
+}
+
+fn picture(chain: &MockChain) -> ::program::BlobId {
+    chain
+        .host(conversations::PROGRAM)
+        .exec(chain.env(conversations::PROGRAM))
+        .blob_put(::program::HashKind::Sha256, "emoji", b"goose")
+        .unwrap()
+}
+
+fn emojis(chain: &MockChain) -> Vec<(String, Principal)> {
+    let asked = conversations::Query::Emojis {
+        page: crate::PageRequest::default(),
+    };
+    let reply: conversations::Reply = chain.query(conversations::PROGRAM, &asked).unwrap();
+    let conversations::Reply::Emojis(emojis) = reply else {
+        panic!("Emojis answers emoji: {reply:?}");
+    };
+    (emojis.items.into_iter())
+        .map(|emoji| (emoji.name, emoji.added_by))
+        .collect()
+}
+
+fn moved_all(chain: &MockChain) -> bool {
+    let returned = chain
+        .submit(signed(b"bo"), conversations::PROGRAM, &moving())
+        .unwrap();
+    abi::decode(&returned).unwrap()
 }
 
 fn left(chain: &MockChain) -> usize {
@@ -148,4 +200,59 @@ fn chat_hands_its_history_to_conversations_alone() {
             .submit(signed(b"bo"), crate::PROGRAM, &handed)
             .is_err()
     );
+}
+
+#[test]
+fn each_message_id_and_emoji_moves_with_its_owners_record() {
+    let chain = chain();
+    seeded(&chain);
+    {
+        let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+        seed::emoji(&ctx, "duck", BO);
+    }
+    let message = crate::held::MESSAGE_IDS.key(&"general-2".to_owned());
+    let emoji = crate::held::EMOJIS.key(&"duck".to_owned());
+    owned_by(&chain, message.clone(), 2, "chat.message");
+    owned_by(&chain, emoji.clone(), 2, "chat.emoji");
+    let kept = [&message, &emoji].map(|key| record(&chain, crate::PROGRAM, key));
+    assert!(kept.iter().all(Option::is_some), "bo owns both: {kept:?}");
+    chain
+        .submit(signed(b"ada"), crate::PROGRAM, &Op::Discuss)
+        .unwrap();
+    let goose = conversations::Op::AddEmoji {
+        name: "goose".into(),
+        image: picture(&chain),
+    };
+    let added_while_handing = chain.submit(signed(b"ada"), conversations::PROGRAM, &goose);
+    assert!(
+        added_while_handing.is_err(),
+        "no emoji is added while chat hands its own"
+    );
+    assert!(!moved_all(&chain), "chat holds more than a page");
+    assert_eq!(
+        emojis(&chain),
+        [("duck".to_owned(), BO)],
+        "chat hands its emoji first"
+    );
+    let mut pages = 1;
+    while !moved_all(&chain) {
+        pages += 1;
+        assert!(pages < 10, "the move ends");
+    }
+    for (key, before) in [&message, &emoji].into_iter().zip(kept) {
+        assert_eq!(
+            record(&chain, crate::PROGRAM, key),
+            None,
+            "chat let its key go"
+        );
+        assert_eq!(
+            record(&chain, conversations::PROGRAM, key),
+            before,
+            "the record moved whole"
+        );
+    }
+    assert_eq!(left(&chain), 0);
+    chain
+        .submit(signed(b"ada"), conversations::PROGRAM, &goose)
+        .unwrap();
 }

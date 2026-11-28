@@ -568,7 +568,12 @@ key (a renamed path) writes the new key unclaimed, sends the ownership role
 moves the record with its owner and policy, and then deletes the old key
 (files' own `Vacate`), which no record guards any more. The records move only
 once the run ends, so files refuses a move that carries guards beside any other
-change in the same commit.
+change in the same commit. A program that hands owned rows to another program
+moves their records the same way across programs: the giver sends `Offer { to }`
+in its own message, as its own account, the taker writes each row unclaimed and
+sends `Take { from, keys }` likewise as itself, which moves each record onto its
+own key with its owner and policy, and the giver then deletes its keys, which no
+record guards any more (chat's history, through conversations' `Move`).
 
 Rows a program kept before the ownership role was seated have no record, and
 the guard leaves a key with no record alone. Each program that owns kinds has

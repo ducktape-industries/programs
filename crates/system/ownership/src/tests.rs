@@ -9,6 +9,7 @@ use identity_contract::mock::Profiles as _;
 use crate::*;
 
 mod groups;
+mod handing;
 mod revisions;
 
 type Writes = Vec<(String, Option<String>)>;

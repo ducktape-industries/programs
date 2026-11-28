@@ -11,7 +11,7 @@ use identity_contract as identity;
 use ownership_contract::Guard;
 use programs_contract::renames::ReadRenames as _;
 use programs_contract::renames::Renames;
-use store::{Item, Map, Mentions, PageRequest, PageResponse};
+use store::{Item, Map, Mentions, PageRequest, PageResponse, Set};
 
 use crate::{
     Adopted, DEFAULTS, GROUP_STAMPS, GROUPS, Group, GroupId, LINKED, Linked, MEMBERS, ONLY_ME,
@@ -23,6 +23,7 @@ pub(crate) const NEXT: Item<PolicyId> = Item::new("next");
 pub(crate) const CONVERTED: Map<(ProgramId, String), PolicyId> = Map::new("converted/");
 pub(crate) const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
 pub(crate) const MOVED: Map<ProgramId, ProgramId> = Map::new("moved/");
+const OFFERS: Set<(ProgramId, ProgramId)> = Set::new("offer/");
 const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
 const EDITS: Item<u64> = Item::new("edits");
 // the policies a program owns or lists, and the defaults scoped to a program
@@ -470,10 +471,7 @@ fn kept_at(ctx: &ExecCtx, at: &At) -> Result<Option<Record>, Error> {
         return Ok(None);
     };
     if here != *at {
-        LINKED.remove(ctx, &(record.policy, here.0.clone(), here.1.clone()));
-        LINKED.insert(ctx, &(record.policy, at.0.clone(), at.1.clone()));
-        RECORDS.remove(ctx, &here);
-        RECORDS.put(ctx, at, &record);
+        rekey(ctx, &record, &here, at);
     }
     Ok(Some(record))
 }
@@ -548,16 +546,28 @@ pub(crate) fn transfer(
     Ok(())
 }
 
-pub(crate) fn moved(ctx: &ExecCtx, from_key: Vec<u8>, to_key: Vec<u8>) -> Result<(), Error> {
+fn rekey(ctx: &ExecCtx, record: &Record, from: &At, to: &At) {
+    LINKED.remove(ctx, &(record.policy, from.0.clone(), from.1.clone()));
+    LINKED.insert(ctx, &(record.policy, to.0.clone(), to.1.clone()));
+    RECORDS.remove(ctx, from);
+    RECORDS.put(ctx, to, record);
+}
+
+fn itself(ctx: &ExecCtx) -> Result<ProgramId, Error> {
     let program = ctx.env().sending_program()?;
     let own = account_of(ctx, &program)?;
     let as_itself =
         matches!(ctx.env().sender, Some(Principal::Account(number)) if Some(number) == own);
     if !as_itself {
         return Err(unauthorized(
-            "a program moves its own keys' records, in its own message as its own account",
+            "a program acts on its own keys' records in its own message, as its own account",
         ));
     }
+    Ok(program)
+}
+
+pub(crate) fn moved(ctx: &ExecCtx, from_key: Vec<u8>, to_key: Vec<u8>) -> Result<(), Error> {
+    let program = itself(ctx)?;
     let from = (program.clone(), from_key);
     let to = (program.clone(), to_key);
     let record = kept_at(ctx, &from)?.ok_or_else(|| {
@@ -572,10 +582,54 @@ pub(crate) fn moved(ctx: &ExecCtx, from_key: Vec<u8>, to_key: Vec<u8>) -> Result
             design::preview(&to.1)
         )));
     }
-    LINKED.remove(ctx, &(record.policy, program.clone(), from.1.clone()));
-    LINKED.insert(ctx, &(record.policy, program, to.1.clone()));
-    RECORDS.remove(ctx, &from);
-    RECORDS.put(ctx, &to, &record);
+    rekey(ctx, &record, &from, &to);
+    Ok(())
+}
+
+pub(crate) fn offer(ctx: &ExecCtx, to: ProgramId) -> Result<(), Error> {
+    let from = itself(ctx)?;
+    if to == from {
+        return Err(invalid("a program offers its records to another program"));
+    }
+    if account_of(ctx, &to)?.is_none() {
+        return Err(not_found(format!("there is no program {to}")));
+    }
+    OFFERS.insert(ctx, &(from, to));
+    Ok(())
+}
+
+pub(crate) fn withdraw(ctx: &ExecCtx, to: ProgramId) -> Result<(), Error> {
+    let from = itself(ctx)?;
+    OFFERS.remove(ctx, &(from, to));
+    Ok(())
+}
+
+pub(crate) fn take(
+    ctx: &ExecCtx,
+    from: ProgramId,
+    keys: Vec<(Vec<u8>, Vec<u8>)>,
+) -> Result<(), Error> {
+    let to = itself(ctx)?;
+    let offered = OFFERS.has(ctx, &(from.clone(), to.clone()));
+    for (from_key, to_key) in keys {
+        let given = (from.clone(), from_key);
+        let Some(record) = kept_at(ctx, &given)? else {
+            continue;
+        };
+        if !offered {
+            return Err(unauthorized(format!(
+                "{from} offers {to} none of its records"
+            )));
+        }
+        let taken = (to.clone(), to_key);
+        if placed(ctx, &taken)?.is_some() {
+            return Err(already_exists(format!(
+                "{to}'s {} is recorded already",
+                design::preview(&taken.1)
+            )));
+        }
+        rekey(ctx, &record, &given, &taken);
+    }
     Ok(())
 }
 

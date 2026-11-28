@@ -15,7 +15,10 @@ mentions and sends the write over the room's link, `Link` reads a `chat/<room>/<
 `Label` answers a room's name and its path `[room]`, and `Held` and `Handed` hand the
 messages chat kept before conversations over to it (`Move`). While chat still holds a room's
 old messages it answers that room as moving, and `Holds` tells conversations which message ids
-it still holds, so no new post takes one before it moves.
+it still holds, so no new post takes one before it moves. While chat holds older history,
+`Discuss` also offers conversations the ownership records of its keys, and conversations takes
+each message id's and custom emoji's record as it takes the row, so its owner and policy go
+with it (the emoji in the first pages, since conversations adds none until the stream ends); `Handed` with an empty `through` withdraws the offer.
 
 `DeleteMessage { channel_id, seq }` is a moderator's delete of another's message: chat judges the
 room's write list (its owner, or whom the owner lists) and has conversations delete it. An author

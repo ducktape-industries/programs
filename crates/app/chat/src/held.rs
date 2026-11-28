@@ -93,8 +93,7 @@ const DERIVED_IN_ROOM: [&str; 7] = [
     "lease/",
     "root/",
 ];
-const DROPPED: [&str; 10] = [
-    "emoji/",
+const DROPPED: [&str; 9] = [
     "attached/",
     "posted-in/",
     "open-ask/",
@@ -157,6 +156,16 @@ pub(crate) fn moving(ctx: &QueryCtx, room: &str) -> bool {
     HEADS.has(ctx, &room.to_owned())
 }
 
+pub(crate) fn holds_history(ctx: &QueryCtx) -> Result<bool, Error> {
+    Ok(!page(ctx, 1)?.steps.is_empty())
+}
+
+pub(crate) fn tell_ownership(ctx: &ExecCtx, op: &ownership::Op) -> Result<(), Error> {
+    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    ctx.emit(role, op, ::program::Reply::None);
+    Ok(())
+}
+
 pub(crate) fn held(ctx: &QueryCtx, limit: u32) -> Result<Held, Error> {
     if !from_conversations(&ctx.env().origin) {
         return Err(unauthorized(
@@ -179,6 +188,9 @@ pub(crate) fn handed(ctx: &ExecCtx, through: Vec<u8>) -> Result<(), Error> {
             "only conversations tells chat what it took over",
         ));
     }
+    if through.is_empty() {
+        return all_handed(ctx);
+    }
     let (limit, _): (u32, Vec<u8>) = abi::decode(&through)
         .map_err(|_| ::program::invalid("through names the page conversations took"))?;
     let page = page(ctx, limit)?;
@@ -196,6 +208,18 @@ pub(crate) fn handed(ctx: &ExecCtx, through: Vec<u8>) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+fn all_handed(ctx: &ExecCtx) -> Result<(), Error> {
+    if holds_history(ctx)? {
+        return Err(::program::wrong_state(
+            "chat still holds history conversations has not taken",
+        ));
+    }
+    let withdraw = ownership::Op::Withdraw {
+        to: conversations::PROGRAM.into(),
+    };
+    tell_ownership(ctx, &withdraw)
 }
 
 fn through(page: &Page) -> Vec<u8> {
@@ -253,6 +277,10 @@ fn held_by_accounts(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
     let every = |prefix: &str, page: &Page| {
         ::program::Range::prefix(prefix.as_bytes().to_vec()).limit(page.left() as u64)
     };
+    for (name, emoji) in EMOJIS.scan(ctx, every(EMOJIS.prefix(), page))? {
+        let moved = Moved::Emoji { emoji };
+        page.steps.push(Step::moved(moved, vec![EMOJIS.key(&name)]));
+    }
     if !page.full() {
         for ((account, room), notices) in NOTICES.scan(ctx, every(NOTICES.prefix(), page))? {
             let key = NOTICES.key(&(account, room.clone()));
@@ -582,6 +610,19 @@ pub(crate) mod seed {
         }
         let head = HEADS.get(ctx, &room.to_owned()).ok().flatten().unwrap_or(0);
         HEADS.put(ctx, &room.to_owned(), &head.max(seq));
+    }
+
+    pub(crate) fn emoji(ctx: &ExecCtx, name: &str, added_by: Principal) {
+        let image = ctx
+            .blob_put(::program::HashKind::Sha256, "emoji", name.as_bytes())
+            .unwrap();
+        let emoji = Emoji {
+            name: name.to_owned(),
+            image,
+            added_by,
+            added_at: 1_000,
+        };
+        ctx.set(EMOJIS.key(&name.to_owned()), abi::encode(&emoji));
     }
 
     pub(crate) fn listener(ctx: &ExecCtx, room: &str, account: AccountNumber) {

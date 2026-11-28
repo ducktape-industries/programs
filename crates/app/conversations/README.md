@@ -25,12 +25,16 @@ carries its moderators' deletes (chat's `DeleteMessage`).
 A program that kept its own messages before conversations hands them over in one resumable
 stream: `Move { program, limit }` (anyone) asks the program's `held` query for a page of rows
 and the derived indexes to rebuild, writes them, and sends the program's `handed { through }`
-op so it deletes what it handed; an empty `through` ends the stream. Message ids are written
-unclaimed and then adopted by their authors through the ownership role. Until a program's stream
-ends, its `holds` query keeps every message id it still holds from any new post, and a moved id
+op so it deletes what it handed. `Move` answers whether the stream ended: once the program holds
+nothing it is sent an empty `through` and `Move` answers true. Message ids and custom emoji are
+written unclaimed, and their ownership records come with them: the handing program offers them
+as itself (ownership `Offer`), and conversations takes each from the program's key of the same
+bytes onto its own (ownership `Take`), owner and policy kept. A handed emoji is taken only where
+ownership records the account the program says added it, and while any program still hands its
+history, `AddEmoji` is refused, so each name has one owner through the stream (a program hands
+its emoji first). Until a program's stream ends, its `holds` query keeps every message id it still holds from any new post, and a moved id
 conversations already holds is refused rather than overwritten. A key package is taken only when
-it verifies against its device's identity entry for the handing program. Custom emoji are not
-handed: they are the network's, not a resource's, and are added again with `AddEmoji`.
+it verifies against its device's identity entry for the handing program.
 While a resource's program says it is moving, conversations refuses every write and read of it
 (`wrong_state`); it opens the moment its program retells it moved.
 

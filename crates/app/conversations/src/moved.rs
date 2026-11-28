@@ -1,15 +1,19 @@
 //! A resource program's older history handed over: the rows it still holds, a page at a time in
 //! its own order, written as conversations keeps them, with the indexes a post builds rebuilt.
-use ::program::{AccountNumber, Error, ExecCtx, Principal, already_exists, invalid, not_found};
+use ::program::{
+    AccountNumber, Error, ExecCtx, Principal, QueryCtx, already_exists, invalid, not_found,
+};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use mls_groups::{COMMITS, DEVICE_GROUPS, GROUPS, WELCOMES};
 
 use crate::state::{
-    ANSWERED, Authored, Body, CLIENTS, HANDING, HEADS, HOOKS, LISTENERS, LISTENING, MESSAGE_IDS,
+    ANSWERED, Body, CLIENTS, EMOJIS, HANDING, HEADS, HOOKS, LISTENERS, LISTENING, MESSAGE_IDS,
     MLS_BODIES, NOTICES, PARTICIPANTS, REACTIONS, REPLIES, ROOM_EPOCHS, ROOTS, SAVED, SAVED_AT,
     SEALED_BODIES, SEALED_READERS, WATCHERS, WATCHING, WRAPS, Wrapping, newest_first, put_message,
 };
-use crate::{MsgRow, Notices, Resource};
+use crate::{Emoji, MsgRow, Notices, Resource};
+
+type Taken = Vec<(Vec<u8>, Vec<u8>)>;
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
 pub struct Held {
@@ -101,6 +105,9 @@ pub enum Moved {
         epoch: u64,
         welcome: Vec<u8>,
     },
+    Emoji {
+        emoji: Emoji,
+    },
 }
 
 impl Moved {
@@ -121,7 +128,7 @@ impl Moved {
             | Moved::DeviceGroup { resource, .. }
             | Moved::Commit { resource, .. }
             | Moved::Welcome { resource, .. } => Some(resource.clone()),
-            Moved::KeyPackage { .. } => None,
+            Moved::KeyPackage { .. } | Moved::Emoji { .. } => None,
         }
     }
 }
@@ -134,11 +141,14 @@ pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error>
         return Err(not_found(format!("{program} hands no history over")));
     };
     let held: Held = crate::opened::ask(ctx, program, &hand.held, abi::encode(&limit), "held")?;
-    if held.through.is_empty() {
+    let ended = held.through.is_empty();
+    ctx.set_return_data(abi::encode(&ended));
+    if ended {
         HANDING.remove(ctx, &program.to_owned());
+        handed(ctx, program, hand.handed, held.through);
         return Ok(());
     }
-    let mut adopted = Vec::new();
+    let mut taken = Taken::new();
     for row in held.rows {
         if let Some(resource) = row.resource()
             && resource.program != program
@@ -148,43 +158,33 @@ pub(crate) fn run(ctx: &ExecCtx, program: &str, limit: u32) -> Result<(), Error>
                 resource.program
             )));
         }
-        write(ctx, program, row, &mut adopted)?;
+        write(ctx, program, row, &mut taken)?;
     }
-    if !adopted.is_empty() {
+    if !taken.is_empty() {
         let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-        let adopt = ownership::Op::Adopt { items: adopted };
-        ctx.emit(role, &adopt, ::program::Reply::None);
+        let take = ownership::Op::Take {
+            from: program.into(),
+            keys: taken,
+        };
+        ctx.emit(role, &take, ::program::Reply::None);
     }
-    let mut handed = vec![hand.handed];
-    handed.extend(abi::encode(&held.through));
-    ctx.emit_raw(program.to_owned(), handed, ::program::Reply::None);
+    handed(ctx, program, hand.handed, held.through);
     Ok(())
 }
 
-fn owned(key: Vec<u8>, kind: &str, owner: &Principal) -> Option<ownership::Adopted> {
-    let Principal::Account(account) = owner else {
-        return None;
-    };
-    Some(ownership::Adopted {
-        key,
-        kind: Some(kind.to_owned()),
-        owner: ownership::Party::Account(*account),
-        rule: ownership::Rule::Open,
-    })
+fn handed(ctx: &ExecCtx, program: &str, tag: u8, through: Vec<u8>) {
+    let mut handed = vec![tag];
+    handed.extend(abi::encode(&through));
+    ctx.emit_raw(program.to_owned(), handed, ::program::Reply::None);
 }
 
-fn write(
-    ctx: &ExecCtx,
-    program: &str,
-    row: Moved,
-    adopted: &mut Vec<ownership::Adopted>,
-) -> Result<(), Error> {
+fn write(ctx: &ExecCtx, program: &str, row: Moved, taken: &mut Taken) -> Result<(), Error> {
     match row {
         Moved::Message {
             row,
             in_timeline,
             client,
-        } => message(ctx, row, in_timeline, client, adopted)?,
+        } => message(ctx, row, in_timeline, client, taken)?,
         Moved::Reaction {
             resource,
             seq,
@@ -279,6 +279,7 @@ fn write(
             epoch,
             welcome,
         } => WELCOMES.put(ctx, &(resource.key(), epoch), &welcome),
+        Moved::Emoji { emoji } => emoji_handed(ctx, program, emoji, taken)?,
     }
     Ok(())
 }
@@ -288,7 +289,7 @@ fn message(
     row: MsgRow,
     in_timeline: bool,
     client: Option<String>,
-    adopted: &mut Vec<ownership::Adopted>,
+    taken: &mut Taken,
 ) -> Result<(), Error> {
     crate::opened::opened(ctx, &row.root_key)?;
     if MESSAGE_IDS.has(ctx, &row.message_id) {
@@ -323,7 +324,7 @@ fn message(
     }
     let key = MESSAGE_IDS.key(&row.message_id);
     ctx.set(key.clone(), abi::encode(&(root_key.clone(), seq)));
-    adopted.extend(owned(key, <Authored as store::Kind>::KIND, &row.author));
+    taken.push((key.clone(), key));
     if HEADS.get(ctx, &root_key)?.unwrap_or(0) < seq {
         HEADS.put(ctx, &root_key, &seq);
     }
@@ -331,4 +332,49 @@ fn message(
         crate::listen::note(ctx, &row);
     }
     Ok(())
+}
+
+fn emoji_handed(
+    ctx: &ExecCtx,
+    program: &str,
+    emoji: Emoji,
+    taken: &mut Taken,
+) -> Result<(), Error> {
+    if EMOJIS.has(ctx, &emoji.name) {
+        return Err(already_exists(format!(
+            ":{}: is conversations' already: {program} hands it again",
+            emoji.name
+        )));
+    }
+    let key = EMOJIS.key(&emoji.name);
+    let recorded = recorded_owner(ctx, program, &key)?;
+    let added_by_its_owner = match (&emoji.added_by, &recorded) {
+        (Principal::Account(adder), Some(ownership::Party::Account(owner))) => adder == owner,
+        _ => false,
+    };
+    if !added_by_its_owner {
+        return Err(invalid(format!(
+            "{program} hands :{}: as added by {:?}, and ownership records it as {recorded:?}'s",
+            emoji.name, emoji.added_by
+        )));
+    }
+    ctx.set(key.clone(), abi::encode(&emoji));
+    taken.push((key.clone(), key));
+    Ok(())
+}
+
+fn recorded_owner(
+    ctx: &QueryCtx,
+    program: &str,
+    key: &[u8],
+) -> Result<Option<ownership::Party>, Error> {
+    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ownership::Query::Record {
+        program: program.into(),
+        key: key.to_vec(),
+    };
+    match ctx.query::<ownership::Query, ownership::Reply>(&role, &asked)? {
+        ownership::Reply::Record(record) => Ok(record.map(|record| record.owner)),
+        other => Err(::program::unexpected_reply(&role, "Record", &other)),
+    }
 }

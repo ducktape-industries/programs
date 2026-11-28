@@ -41,6 +41,17 @@
       }
     ],
     [
+      "(Vec<u8>, Vec<u8>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<u8>",
+            "Vec<u8>"
+          ]
+        }
+      }
+    ],
+    [
       "Adopted",
       {
         "struct": {
@@ -216,6 +227,21 @@
               15,
               "CreateFor",
               "Op__CreateFor"
+            ],
+            [
+              16,
+              "Offer",
+              "Op__Offer"
+            ],
+            [
+              17,
+              "Withdraw",
+              "Op__Withdraw"
+            ],
+            [
+              18,
+              "Take",
+              "Op__Take"
             ]
           ]
         }
@@ -401,6 +427,21 @@
       }
     ],
     [
+      "Op__Offer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Relink",
       {
         "struct": {
@@ -500,6 +541,25 @@
       }
     ],
     [
+      "Op__Take",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "String"
+              ],
+              [
+                "keys",
+                "Vec<(Vec<u8>, Vec<u8>)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Transfer",
       {
         "struct": {
@@ -516,6 +576,21 @@
               [
                 "to",
                 "Party"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Withdraw",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "String"
               ]
             ]
           }
@@ -1739,6 +1814,19 @@
       {
         "sequence": {
           "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<u8>, Vec<u8>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<u8>, Vec<u8>)",
           "length_range": {
             "end": 4294967295,
             "start": 0

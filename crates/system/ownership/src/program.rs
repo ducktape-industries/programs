@@ -63,6 +63,9 @@ impl Program for Ownership {
             } => rules::edit_group(ctx, group, name, manager),
             Op::SetMembers { group, add, remove } => rules::set_members(ctx, group, add, remove),
             Op::CreateFor { owner, name, write } => rules::create_for(ctx, owner, name, write),
+            Op::Offer { to } => rules::offer(ctx, to),
+            Op::Withdraw { to } => rules::withdraw(ctx, to),
+            Op::Take { from, keys } => rules::take(ctx, from, keys),
         }
     }
 

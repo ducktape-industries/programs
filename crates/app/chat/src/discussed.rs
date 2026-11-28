@@ -94,6 +94,12 @@ pub fn room_of(key: &str) -> Option<String> {
 
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
     send(ctx, &conversations::Op::Register { hooks: hooks() });
+    if crate::held::holds_history(ctx)? {
+        let offer = ownership::Op::Offer {
+            to: CONVERSATIONS.into(),
+        };
+        crate::held::tell_ownership(ctx, &offer)?;
+    }
     Ok(())
 }
 

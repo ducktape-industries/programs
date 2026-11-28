@@ -162,9 +162,9 @@ pub enum Op {
     Pond { greeting: Vec<Block>, link: LinkId } = 64,
     #[tool_op(description = "From conversations: a write landed in a room, so chat seats its author and whom it mentions, and sends it on over the room's link.", example = examples::told)]
     Told(conversations::Told) = 73,
-    #[tool_op(description = "Tell conversations, as chat, the hooks it asks chat by about rooms. Anyone may.", example = examples::discuss)]
+    #[tool_op(description = "Tell conversations, as chat, the hooks it asks chat by about rooms, and, while chat still holds older history, offer conversations the records of chat's owned keys to take with it (ownership Offer). Anyone may.", example = examples::discuss)]
     Discuss = 74,
-    #[tool_op(description = "From conversations: it took over the page of chat's older history that through names, so chat lets that page go and tells it of each room whose history all moved.", example = examples::handed)]
+    #[tool_op(description = "From conversations: it took over the page of chat's older history that through names, so chat lets that page go and tells it of each room whose history all moved; an empty through says it took everything, and chat withdraws its offer of records.", example = examples::handed)]
     Handed { through: Vec<u8> } = 75,
     #[tool_op(description = "Delete another's message in a room you moderate: its owner, or whom the owner lists. Chat judges the room and has conversations delete the message; your own message you delete with conversations' Delete.", example = examples::delete_message)]
     DeleteMessage { channel_id: String, seq: u64 } = 76,

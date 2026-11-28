@@ -1090,6 +1090,11 @@
               15,
               "Welcome",
               "Moved__Welcome"
+            ],
+            [
+              16,
+              "Emoji",
+              "Moved__Emoji"
             ]
           ]
         }
@@ -1131,6 +1136,21 @@
               [
                 "resource",
                 "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Emoji",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "emoji",
+                "Emoji"
               ]
             ]
           }

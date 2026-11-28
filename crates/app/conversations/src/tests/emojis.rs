@@ -10,7 +10,7 @@ use crate::{Emoji, Op, PageRequest, Posting, Principal, Query, Reply};
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";
 
-fn chain() -> MockChain {
+fn handing() -> MockChain {
     let mut chain = MockChain::default();
     chain.seat::<crate::Conversations>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
@@ -21,6 +21,18 @@ fn chain() -> MockChain {
     for (key, number) in [(ADA, 1), (BO, 2)] {
         chain.hold(key.to_vec(), number);
     }
+    chain
+}
+
+fn chain() -> MockChain {
+    let chain = handing();
+    let ended = Op::Move {
+        program: super::rooms::ROOMS.into(),
+        limit: 1,
+    };
+    chain
+        .submit(Origin::Signed(ADA.to_vec()), crate::PROGRAM, &ended)
+        .unwrap();
     chain
 }
 
@@ -198,4 +210,20 @@ fn a_reaction_whose_emoji_was_removed_is_still_taken_back() {
     );
     assert_eq!(run(&chain, BO, react(1, ":partyduck:", false)), Ok(()));
     assert!(counted(&chain, 1).is_empty());
+}
+
+#[test]
+fn no_emoji_is_added_while_a_program_still_hands_its_history() {
+    let chain = handing();
+    let image = picture(&chain, b"duck");
+    assert_eq!(
+        run(&chain, ADA, add("duck", image.clone())),
+        Err(code::WRONG_STATE.to_string())
+    );
+    let ended = Op::Move {
+        program: super::rooms::ROOMS.into(),
+        limit: 1,
+    };
+    run(&chain, ADA, ended).unwrap();
+    run(&chain, ADA, add("duck", image)).unwrap();
 }

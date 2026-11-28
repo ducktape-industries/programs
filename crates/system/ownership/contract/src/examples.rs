@@ -128,6 +128,21 @@ pub(crate) fn create_for() -> Op {
     }
 }
 
+pub(crate) fn offer() -> Op {
+    Op::Offer { to: "pages".into() }
+}
+
+pub(crate) fn withdraw() -> Op {
+    Op::Withdraw { to: "pages".into() }
+}
+
+pub(crate) fn take() -> Op {
+    Op::Take {
+        from: files(),
+        keys: vec![(key(), b"p/notes.md".to_vec())],
+    }
+}
+
 pub(crate) fn group() -> Query {
     Query::Group { id: GROUP }
 }

@@ -8,7 +8,17 @@ only where the key's policy admits the actor. Its owners' ops: `Create`, `Create
 `Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time (J-011 ⑤),
 `Adopt`, which a program sends to record owners for the owned rows it kept before the
 guard (its `AdoptOwners`), each on the policy matching what the access program enforces
-for it today
+for it today; and `Offer`, `Withdraw` and `Take`, by which a program hands the records of its
+keys to another as it hands their rows
+
+## Handing records over
+
+A program that hands owned rows to another program moves their records with them, owner, policy
+and kind kept. The giver, in its own message as its own account, sends `Offer { to }` (until
+`Withdraw { to }`); the taker writes each row unclaimed and, likewise as itself, sends
+`Take { from, keys }`, each pair the giver's key and a key of its own that has no record. A key
+the giver keeps no record of is passed over, and once its record left, the giver deletes its
+key with nothing guarding it. Chat hands its message ids and custom emoji to conversations so.
 
 ## Parties
 

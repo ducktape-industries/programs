@@ -178,6 +178,15 @@ pub enum Op {
         name: String,
         write: Writers,
     },
+    #[tool_op(description = "From a program, in its own message as its own account: let program to take the records of its owned keys onto keys of its own (Take), owner and policy kept, until it withdraws.", example = crate::examples::offer)]
+    Offer { to: ProgramId },
+    #[tool_op(description = "From a program, in its own message as its own account: withdraw its offer of records to program to.", example = crate::examples::withdraw)]
+    Withdraw { to: ProgramId },
+    #[tool_op(description = "From a program, in its own message as its own account: take the record of each of from's keys onto a key of its own that has none (each pair [from's key, its own key]), keeping its owner, policy and kind; from offered it (Offer). A key from keeps no record of is passed over.", example = crate::examples::take)]
+    Take {
+        from: ProgramId,
+        keys: Vec<(Vec<u8>, Vec<u8>)>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
