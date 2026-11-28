@@ -2854,6 +2854,67 @@
     }
   },
   {
+    "kind": "slot.titled",
+    "reply": {
+      "programs": [
+        "pages"
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.titles",
+    "reply": {
+      "rows": [
+        {
+          "item": "7",
+          "title": "Plans"
+        }
+      ]
+    },
+    "request": {
+      "items": [
+        "7",
+        "8"
+      ],
+      "program": "pages"
+    }
+  },
+  {
+    "kind": "notify.titles",
+    "reply": {
+      "Open": {
+        "ask": 1,
+        "items": [
+          "7"
+        ]
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.titles",
+    "reply": {
+      "Closed": {
+        "ask": 1
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.title",
+    "reply": null,
+    "request": {
+      "ask": 1,
+      "rows": [
+        {
+          "item": "7",
+          "title": "Untitled"
+        }
+      ]
+    }
+  },
+  {
     "kind": "chain.heads",
     "reply": {
       "height": 9,

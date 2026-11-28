@@ -1,12 +1,12 @@
 //! The sidebar's rows as one state machine: what the store holds, what each opening the host
-//! tells and each notice adds to it, and the order the rows show in. The view hands it the
-//! host's events and writes what it answers.
+//! tells, each notice and each program's titles add to it, and the order the rows show in. The
+//! view hands it the host's events and writes what it answers.
 use std::collections::BTreeMap;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-use view::methods::{SlotNotice, SlotNotices, SlotOpened, SlotWindows};
+use view::methods::{ListRow, SlotNotice, SlotNotices, SlotOpened, SlotWindows};
 
 pub(crate) const OPEN: &str = "open/";
 pub(crate) const PUSHED: &str = "pushed/";
@@ -105,6 +105,24 @@ impl Rows {
                     pushed: false,
                 };
                 writes.open.push((key, item));
+            }
+        }
+        writes
+    }
+
+    pub(crate) fn titled(&self, program: &str, told: &[ListRow]) -> Writes {
+        let mut writes = Writes::default();
+        for row in told {
+            let key = open_key(program, &row.item);
+            let Some(item) = self.open.get(&key) else {
+                continue;
+            };
+            if item.title != row.title {
+                let titled = OpenItem {
+                    title: row.title.clone(),
+                    ..item.clone()
+                };
+                writes.open.push((key, titled));
             }
         }
         writes

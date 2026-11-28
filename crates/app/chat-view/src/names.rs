@@ -72,6 +72,21 @@ pub fn direct_peer_of(names: &Names, mine: u64, channel_id: &str) -> Option<Prin
     afar.flatten().map(Principal::Account)
 }
 
+pub(crate) fn room_title(
+    names: Option<&Names>,
+    mine: Option<u64>,
+    room: &str,
+    name: Option<&str>,
+) -> Option<String> {
+    match chat::is_direct(room) {
+        true => {
+            let (names, mine) = names.zip(mine)?;
+            Some(names.member(&direct_peer_of(names, mine, room)?))
+        }
+        false => name.map(|name| format!("#{name}")),
+    }
+}
+
 pub fn direct_of_mine(mine: u64, channel_id: &str) -> bool {
     let afar = chat::foreign_dm_peers(channel_id).is_some_and(|(account, _, _)| account == mine);
     dm_peer_of(mine, channel_id).is_some() || afar

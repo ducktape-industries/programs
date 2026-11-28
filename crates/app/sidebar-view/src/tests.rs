@@ -695,3 +695,129 @@ fn a_sidebar_kept_before_folders_restores_its_unfolded_programs() {
         assert!(sidebar.unfolded_folders.is_empty());
     });
 }
+
+#[test]
+fn a_programs_titles_rename_only_its_own_rows_keeping_their_star_and_place() {
+    use view::methods::ListRow;
+    let mut rows = Rows::default();
+    for (program, item, title) in [("pages", "7", "Spec"), ("chat", "7", "#seven")] {
+        let writes = rows.opened(&opened(1, program, item, title), 1);
+        applied(&mut rows, writes);
+    }
+    let starred = rows.starred(&open_key("pages", "7"));
+    applied(&mut rows, starred);
+    let told = [
+        ListRow {
+            item: "7".into(),
+            title: "Spec, shipped".into(),
+        },
+        ListRow {
+            item: "9".into(),
+            title: "Not a row".into(),
+        },
+    ];
+    let writes = rows.titled("pages", &told);
+    assert_eq!(
+        writes.open.len(),
+        1,
+        "only the row of the item told, of that program"
+    );
+    let (key, item) = &writes.open[0];
+    assert_eq!(key, &open_key("pages", "7"));
+    assert_eq!(
+        (item.title.as_str(), item.favourite, item.place),
+        ("Spec, shipped", true, 0)
+    );
+    applied(&mut rows, writes);
+    assert!(
+        rows.titled("pages", &told).is_empty(),
+        "a title the row already holds writes nothing"
+    );
+}
+
+fn titles_asked(cx: &TestAppContext) -> Vec<(String, Vec<String>)> {
+    (cx.host()
+        .requests::<view::methods::SlotTitles>()
+        .into_iter())
+    .map(|ask| (ask.program, ask.items))
+    .collect()
+}
+
+#[test]
+fn a_program_slot_titled_names_is_asked_its_rows_titles_and_an_answer_renames_the_row_it_names() {
+    use view::methods::{ListRow, SlotListed, SlotTitles, Titles, WatchSlotTitled};
+    let mut cx = TestAppContext::new();
+    let openings = cx.host().stream::<WatchSlotOpened>();
+    let titled = cx.host().stream::<WatchSlotTitled>();
+    let titles = cx.host().stream::<SlotTitles>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    openings.send(opened(0, "pages", "7", "Spec"));
+    openings.send(opened(0, "chat", "general", "#general"));
+    cx.run_until_parked();
+    assert!(
+        titles_asked(&cx).is_empty(),
+        "no program is asked before slot.titled names it"
+    );
+    titled.send(SlotListed {
+        programs: vec!["pages".into()],
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        titles_asked(&cx),
+        [("pages".to_owned(), vec!["7".to_owned()])]
+    );
+    titles.send(Titles {
+        rows: vec![ListRow {
+            item: "7".into(),
+            title: "Spec, shipped".into(),
+        }],
+    });
+    cx.run_until_parked();
+    let key = open_key("pages", "7");
+    assert!(cx.has_text("Spec, shipped"));
+    assert_eq!(
+        cx.host().kept::<OpenItem>(&key).map(|item| item.title),
+        Some("Spec, shipped".to_owned()),
+        "the store keeps the title told, so the next launch shows it first"
+    );
+
+    openings.send(opened(0, "pages", "8", "Plans"));
+    cx.run_until_parked();
+    assert_eq!(
+        titles_asked(&cx).last(),
+        Some(&("pages".to_owned(), vec!["7".to_owned(), "8".to_owned()]))
+    );
+    assert_eq!(
+        titles.subscriptions(),
+        1,
+        "the ask of the rows before closes as the new one opens"
+    );
+
+    titled.send(SlotListed {
+        programs: Vec::new(),
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        titles.subscriptions(),
+        0,
+        "a program gone from slot.titled has its ask closed"
+    );
+}
+
+#[test]
+fn a_host_without_titles_is_asked_none_and_a_row_keeps_the_title_it_holds() {
+    use view::methods::{WatchSlotTitled, refusal};
+    let mut cx = TestAppContext::new();
+    let openings = cx.host().stream::<WatchSlotOpened>();
+    cx.host()
+        .refuse::<WatchSlotTitled>(refusal::UNKNOWN_REQUEST, "unknown request");
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    openings.send(opened(0, "pages", "7", "Spec"));
+    cx.run_until_parked();
+    assert!(titles_asked(&cx).is_empty());
+    assert!(cx.has_text("Spec"));
+}

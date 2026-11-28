@@ -1521,3 +1521,54 @@ fn a_level_ask_is_answered_from_the_tree_the_flat_list_is_read_from() {
         "a closed ask hears nothing"
     );
 }
+
+fn titles_told(notifier: &TestNotifier<ChatNotices>) -> Vec<methods::TitleAnswer> {
+    notifier.host().requests::<methods::AnswerTitles>()
+}
+
+#[test]
+fn a_title_ask_is_told_each_room_as_its_window_titles_it_and_again_once_it_is_renamed() {
+    use methods::{ListRow, TitleAnswer, TitleAsked};
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 0), room("random", "Random", 0)];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let asks = notifier.host().stream::<methods::WatchTitleAsks>();
+    asks.send(TitleAsked::Open {
+        ask: 1,
+        items: vec!["general".into(), "general/5".into(), "gone".into()],
+    });
+    notifier.run_until_parked();
+    let row = |item: &str, title: &str| ListRow {
+        item: item.into(),
+        title: title.into(),
+    };
+    assert_eq!(
+        titles_told(&notifier),
+        [TitleAnswer {
+            ask: 1,
+            rows: vec![row("general", "#General"), row("general/5", "#General")],
+        }],
+        "a thread is titled as its room, and a room chat does not hold is not told"
+    );
+    for info in world.rooms.borrow_mut().iter_mut() {
+        if info.channel.id == "general" {
+            info.channel.name = "Lobby".into();
+        }
+    }
+    notifier
+        .host()
+        .stream::<Changes<chat::Chat>>()
+        .send(Some(Change {
+            height: 4,
+            keys: vec![chat::tables::CHANNELS.key(&"general".to_owned())],
+        }));
+    notifier.run_until_parked();
+    assert_eq!(
+        titles_told(&notifier).last(),
+        Some(&TitleAnswer {
+            ask: 1,
+            rows: vec![row("general", "#Lobby"), row("general/5", "#Lobby")],
+        })
+    );
+}

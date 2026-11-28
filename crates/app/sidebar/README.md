@@ -32,13 +32,23 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
 - `slot.folder_list`: `slot.list` of one level of a program's list, its top or one folder's by path
   (`notify.folder_lists`, answered with `notify.folder_list`). Its rows are items, and folders with
   their path, title and the item of the folder's own row, if it has one.
+- `slot.titled`: the programs on this network whose notifier answers titles; a notifier declares it
+  by following `notify.titles`. A host before level 48 refuses it `unknown_request`, and the view
+  asks no titles.
+- `slot.titles`: a subscription to the titles of some items of one program, an item each time some
+  move. The host opens an ask with that program's notifier (`notify.titles`), which answers every
+  title it holds with `notify.title` and again each one that moves. The ask stays open while that
+  notifier is replaced: the host hands it to the next one, which answers it afresh.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening `slot.opened` tells or a notice, renamed only by a
-retitle of its own item, and removed only by the user.
+retitle of its own item or a title its program's notifier tells (`slot.titles`), and removed only
+by the user. The view asks each program `slot.titled` names for the titles of the rows it holds of
+that program, asks afresh when those rows change, and lets the ask go when the program leaves
+`slot.titled`.
 
 
-- `open/<hex program>.<hex item>`: an item the user opened, with its title as its view or notice
+- `open/<hex program>.<hex item>`: an item the user opened, with its title as its view, a notice or its program's notifier
   last gave it, its place in its section, whether it is starred and whether a notice pushed it. A row a notice pushed shows an @ badge until opened.
 - `pushed/<hex program>.<hex item>`: the newest notice handled for that item, so a relaunch does
   not push it again.

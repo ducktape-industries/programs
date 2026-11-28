@@ -7,6 +7,14 @@ pub(crate) const SHARED: &str = "Shared";
 pub(crate) const MINE: &str = "Mine";
 pub(crate) const NONE_YET: &str = "No pages here yet";
 pub(crate) const UNTITLED: &str = "Untitled";
+
+pub(crate) fn shown_title(title: &str) -> String {
+    match title.is_empty() {
+        true => UNTITLED.to_owned(),
+        false => title.to_owned(),
+    }
+}
+
 pub(crate) const SAVED: &str = "Saved";
 pub(crate) const EDITED: &str = "Edited";
 pub(crate) const SAVING: &str = "Saving…";

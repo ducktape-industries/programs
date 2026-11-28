@@ -1786,14 +1786,12 @@ impl Chat {
     /// for a channel, the peer for a direct room; empty while the name is
     /// still out, never the room's id. Sent when it changes.
     pub(crate) fn settle_title(&mut self, cx: &mut Context<Self>) {
-        let title = match &self.room {
-            Some(room) if chat::is_direct(&room.id) => self.dm_peer().map(|(peer, _)| peer),
-            Some(room) => self
-                .info(&room.id)
-                .map(|info| format!("#{}", info.channel.name)),
-            None => None,
-        }
-        .unwrap_or_default();
+        let title = (self.room.as_ref())
+            .and_then(|room| {
+                let name = self.info(&room.id).map(|info| info.channel.name.as_str());
+                crate::names::room_title(self.names.ready(), self.my_account(), &room.id, name)
+            })
+            .unwrap_or_default();
         if self.title.as_deref() != Some(title.as_str()) {
             cx.host().notify::<HostTitle>(title.clone());
             self.title = Some(title);

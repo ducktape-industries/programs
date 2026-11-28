@@ -113,8 +113,7 @@ impl Pages {
 
     pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
         let showing = self.doc.as_ref().map(|doc| {
-            let title = doc.title().filter(|title| !title.is_empty());
-            let title = title.unwrap_or_else(|| crate::words::UNTITLED.to_owned());
+            let title = crate::words::shown_title(&doc.title().unwrap_or_default());
             (doc.page.id.to_string(), title)
         });
         if self.showing == showing {

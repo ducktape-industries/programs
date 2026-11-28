@@ -1186,6 +1186,42 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<WatchSlotTitled>(
+            (),
+            SlotListed {
+                programs: vec!["pages".into()],
+            },
+        ),
+        exchange::<SlotTitles>(
+            TitleAsk {
+                program: "pages".into(),
+                items: vec!["7".into(), "8".into()],
+            },
+            Titles {
+                rows: vec![ListRow {
+                    item: "7".into(),
+                    title: "Plans".into(),
+                }],
+            },
+        ),
+        exchange::<WatchTitleAsks>(
+            (),
+            TitleAsked::Open {
+                ask: 1,
+                items: vec!["7".into()],
+            },
+        ),
+        exchange::<WatchTitleAsks>((), TitleAsked::Closed { ask: 1 }),
+        exchange::<AnswerTitles>(
+            TitleAnswer {
+                ask: 1,
+                rows: vec![ListRow {
+                    item: "7".into(),
+                    title: "Untitled".into(),
+                }],
+            },
+            (),
+        ),
         exchange::<ChainHeads>(
             (),
             Head {

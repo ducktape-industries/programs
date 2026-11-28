@@ -15,9 +15,9 @@ use view::design;
 use view::methods::{
     BlobManifest, CloseSlotItem, Findable, FolderAsk, FolderListing, FolderPage, FolderRow,
     HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotFindable, SlotFolderList,
-    SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotWindows, StoreChanges,
-    WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices, WatchSlotOpened, WatchSlotRail,
-    WatchSlotWindows, refusal,
+    SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotTitles, SlotWindows, StoreChanges,
+    TitleAsk, Titles, WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices, WatchSlotOpened,
+    WatchSlotRail, WatchSlotTitled, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -48,6 +48,10 @@ pub struct Sidebar {
     listed: BTreeSet<String>,
     #[serde(skip)]
     folder_listed: BTreeSet<String>,
+    #[serde(skip)]
+    titled: BTreeSet<String>,
+    #[serde(skip)]
+    title_asks: BTreeMap<String, (Vec<String>, Task<()>)>,
     #[serde(skip)]
     lists: BTreeMap<Level, Fold>,
     #[serde(skip)]
@@ -178,6 +182,15 @@ impl View for Sidebar {
             Err(refused) => cx.log_refused("the slot's programs listed by level", &refused),
         })
         .detach();
+        cx.follow::<WatchSlotTitled>((), |view, titled, cx| match titled {
+            Ok(titled) => {
+                view.titled = titled.programs.into_iter().collect();
+                view.ask_titles(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the slot's titled programs", &refused),
+        })
+        .detach();
         cx.follow::<WatchSlotRail>((), |view, rail, cx| match rail {
             Ok(rail) => {
                 view.rail = rail;
@@ -202,6 +215,7 @@ impl Sidebar {
                 view.rows.handled = handled;
                 view.loaded = true;
                 view.settle(cx);
+                view.ask_titles(cx);
             });
         })
         .detach();
@@ -220,6 +234,7 @@ impl Sidebar {
             };
             let _ = this.update(cx, |view, cx| {
                 view.rows.kept(&key, open, handled);
+                view.ask_titles(cx);
                 view.offer_findable(cx);
                 cx.notify();
             });
@@ -254,6 +269,7 @@ impl Sidebar {
             store.remove(key);
         }
         self.rows.apply(&writes);
+        self.ask_titles(cx);
         self.offer_findable(cx);
         cx.notify();
     }
@@ -329,6 +345,45 @@ impl Sidebar {
         }
         let writes = self.rows.opened(&opened, self.windows.here);
         self.write(writes, cx);
+    }
+
+    fn ask_titles(&mut self, cx: &mut Context<Self>) {
+        let mut wanted: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for item in self.rows.open.values() {
+            if self.titled.contains(&item.program) {
+                (wanted.entry(item.program.clone()).or_default()).push(item.item.clone());
+            }
+        }
+        (self.title_asks).retain(|program, (items, _)| wanted.get(program) == Some(&*items));
+        for (program, items) in wanted {
+            if self.title_asks.contains_key(&program) {
+                continue;
+            }
+            let ask = TitleAsk {
+                program: program.clone(),
+                items: items.clone(),
+            };
+            let heard = program.clone();
+            let follow = cx.follow::<SlotTitles>(ask, move |view, titles, cx| {
+                view.titles_heard(&heard, titles, cx)
+            });
+            self.title_asks.insert(program, (items, follow));
+        }
+    }
+
+    fn titles_heard(
+        &mut self,
+        program: &str,
+        titles: Result<Titles, Error>,
+        cx: &mut Context<Self>,
+    ) {
+        match titles {
+            Ok(titles) => {
+                let writes = self.rows.titled(program, &titles.rows);
+                self.write(writes, cx);
+            }
+            Err(refused) => cx.log_refused("a program's titles", &refused),
+        }
     }
 
     fn ask_icons(&mut self, cx: &mut Context<Self>) {

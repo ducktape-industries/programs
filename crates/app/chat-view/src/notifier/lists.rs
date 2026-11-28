@@ -1,19 +1,20 @@
-//! Chat's answer to `notify.lists` and `notify.folder_lists`: the session account's rooms as chat's
-//! room list holds them, under their folders in its reader's order, then its direct rooms newest
-//! first, flat or a level at a time from one tree; each open ask is answered again as its rows move.
+//! Chat's answer to `notify.lists`, `notify.folder_lists` and `notify.titles`: the session account's
+//! rooms under their folders in its reader's order, then its direct rooms newest first, flat or a
+//! level at a time from one tree, and the titles of the rooms asked; each again as it moves.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chat::Principal;
 use view::methods::{
-    AnswerFolderList, AnswerList, FolderAsks, FolderRow, ListAsks, ListRow, WatchFolderAsks,
-    WatchListAsks, refusal,
+    AnswerFolderList, AnswerList, AnswerTitles, FolderAsks, FolderRow, ListAsks, ListRow,
+    TitleAsks, WatchFolderAsks, WatchListAsks, WatchTitleAsks, refusal,
 };
 use view::prelude::*;
 use view::store;
 
 use super::{ChatNotices, MeantRooms, log_refused, tag};
 use crate::ChannelInfo;
+use crate::names::room_title;
 use crate::rooms::{DmHeads, Entry, Node, Tree, held, label, newest};
 
 // The open asks, and what the session account's list is read from beside the names and rooms.
@@ -21,6 +22,7 @@ use crate::rooms::{DmHeads, Entry, Node, Tree, held, label, newest};
 pub(super) struct Lists {
     asks: ListAsks,
     folder_asks: FolderAsks,
+    title_asks: TitleAsks,
     era: u64,
     seated: Option<BTreeSet<String>>,
     seated_for: Option<Rc<Vec<ChannelInfo>>>,
@@ -39,6 +41,7 @@ impl Lists {
         Self {
             asks: self.asks,
             folder_asks: self.folder_asks,
+            title_asks: self.title_asks,
             era: self.era + 1,
             ..Self::default()
         }
@@ -86,6 +89,15 @@ impl ChatNotices {
             Err(refused) => log_refused(cx, "the folder list asks", &refused),
         })
         .detach();
+        cx.follow::<WatchTitleAsks>((), |notices, asked, cx| match asked {
+            Ok(asked) => {
+                notices.lists.title_asks.heard(asked);
+                notices.answer_titles(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the title asks", &refused),
+        })
+        .detach();
     }
 
     pub(super) fn lists_landed(&mut self, what: &'static str, cx: &mut Context<Self>) {
@@ -120,6 +132,7 @@ impl ChatNotices {
     }
 
     pub(super) fn lists_moved(&mut self, cx: &mut Context<Self>) {
+        self.answer_titles(cx);
         if !self.lists.asked() {
             return;
         }
@@ -169,6 +182,25 @@ impl ChatNotices {
         }
         for answer in folder_answers {
             host.notify::<AnswerFolderList>(answer);
+        }
+    }
+
+    fn answer_titles(&mut self, cx: &mut Context<Self>) {
+        let (Some(names), Some(rooms)) = (&self.names, &self.rooms) else {
+            return;
+        };
+        let me = self.session.account;
+        let title = |item: &str| {
+            let room = item.split('/').next().unwrap_or(item);
+            let name = (rooms.iter())
+                .find(|info| info.channel.id == room)
+                .map(|info| info.channel.name.as_str());
+            room_title(Some(&**names), me, room, name)
+        };
+        let answers = self.lists.title_asks.answers(&title);
+        let host = cx.host();
+        for answer in answers {
+            host.notify::<AnswerTitles>(answer);
         }
     }
 

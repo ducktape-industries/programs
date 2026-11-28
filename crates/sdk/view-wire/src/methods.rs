@@ -2088,6 +2088,10 @@ methods! {
     SlotFolderList, "slot.folder_list", FolderAsk, FolderListing;
     WatchFolderAsks, "notify.folder_lists", (), FolderAsked;
     AnswerFolderList, "notify.folder_list", FolderAnswer, ();
+    WatchSlotTitled, "slot.titled", (), SlotListed;
+    SlotTitles, "slot.titles", TitleAsk, Titles;
+    WatchTitleAsks, "notify.titles", (), TitleAsked;
+    AnswerTitles, "notify.title", TitleAnswer, ();
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.
@@ -2458,6 +2462,97 @@ impl FolderAsks {
             if open.told.as_ref() != Some(&listing) {
                 open.told = Some(listing.clone());
                 owed.push(FolderAnswer { ask: *ask, listing });
+            }
+        }
+        owed
+    }
+}
+
+/// The slot's view follows the titles of `items` of `program`, as that program's notifier tells them.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct TitleAsk {
+    pub program: String,
+    pub items: Vec<String>,
+}
+/// An item of a `slot.titles`: the titles its notifier told, each with the item it names.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Titles {
+    pub rows: Vec<ListRow>,
+}
+/// An ask of the titles of `items` of this notifier's program: opened, or closed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum TitleAsked {
+    /// An ask opened, or handed on from the notifier before this one: every title is owed.
+    Open { ask: u64, items: Vec<String> },
+    /// An ask its view let go of.
+    Closed { ask: u64 },
+}
+/// A notifier's titles for a [`TitleAsked`]: those it has not told that ask yet, as they are now.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct TitleAnswer {
+    pub ask: u64,
+    pub rows: Vec<ListRow>,
+}
+
+/// A notifier's open title asks, each with its items and the title it last told of each.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TitleAsks {
+    open: std::collections::BTreeMap<u64, OpenTitles>,
+}
+
+/// One open title ask: its items and the title it last told of each.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct OpenTitles {
+    items: Vec<String>,
+    told: std::collections::BTreeMap<String, String>,
+}
+
+impl TitleAsks {
+    pub fn heard(&mut self, asked: TitleAsked) {
+        match asked {
+            TitleAsked::Open { ask, items } => {
+                let open = OpenTitles {
+                    items,
+                    told: std::collections::BTreeMap::new(),
+                };
+                self.open.insert(ask, open)
+            }
+            TitleAsked::Closed { ask } => self.open.remove(&ask),
+        };
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.open.is_empty()
+    }
+
+    pub fn answers(&mut self, title: &dyn Fn(&str) -> Option<String>) -> Vec<TitleAnswer> {
+        let mut owed = Vec::new();
+        for (ask, open) in &mut self.open {
+            let mut rows = Vec::new();
+            for item in &open.items {
+                let Some(now) = title(item) else {
+                    continue;
+                };
+                if open.told.get(item) != Some(&now) {
+                    open.told.insert(item.clone(), now.clone());
+                    rows.push(ListRow {
+                        item: item.clone(),
+                        title: now,
+                    });
+                }
+            }
+            if !rows.is_empty() {
+                owed.push(TitleAnswer { ask: *ask, rows });
             }
         }
         owed
@@ -2862,6 +2957,59 @@ mod tests {
             }]
         );
         asks.heard(FolderAsked::Closed { ask: 1 });
+        assert!(asks.is_empty());
+    }
+
+    #[test]
+    fn an_open_title_ask_is_told_every_title_it_can_then_only_the_ones_that_move() {
+        let titles = |known: &'static [(&'static str, &'static str)]| {
+            move |item: &str| {
+                (known.iter())
+                    .find(|(of, _)| *of == item)
+                    .map(|(_, title)| (*title).to_owned())
+            }
+        };
+        let row = |item: &str, title: &str| ListRow {
+            item: item.to_owned(),
+            title: title.to_owned(),
+        };
+        let mut asks = TitleAsks::default();
+        asks.heard(TitleAsked::Open {
+            ask: 1,
+            items: vec!["7".into(), "8".into(), "9".into()],
+        });
+        let first = titles(&[("7", "Spec"), ("8", "Plans")]);
+        assert_eq!(
+            asks.answers(&first),
+            vec![TitleAnswer {
+                ask: 1,
+                rows: vec![row("7", "Spec"), row("8", "Plans")],
+            }]
+        );
+        assert!(asks.answers(&first).is_empty());
+        let renamed = titles(&[("7", "Spec, shipped"), ("8", "Plans"), ("9", "Notes")]);
+        assert_eq!(
+            asks.answers(&renamed),
+            vec![TitleAnswer {
+                ask: 1,
+                rows: vec![row("7", "Spec, shipped"), row("9", "Notes")],
+            }],
+            "only the titles that moved, and one now held"
+        );
+        asks.heard(TitleAsked::Open {
+            ask: 2,
+            items: vec!["7".into()],
+        });
+        assert_eq!(
+            asks.answers(&renamed),
+            vec![TitleAnswer {
+                ask: 2,
+                rows: vec![row("7", "Spec, shipped")],
+            }],
+            "an ask opened afresh, as one handed on to a new notifier is, is told every title"
+        );
+        asks.heard(TitleAsked::Closed { ask: 1 });
+        asks.heard(TitleAsked::Closed { ask: 2 });
         assert!(asks.is_empty());
     }
 
