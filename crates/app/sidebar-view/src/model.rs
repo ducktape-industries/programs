@@ -17,7 +17,7 @@ pub(crate) struct OpenItem {
     pub(crate) program: String,
     pub(crate) item: String,
     pub(crate) title: String,
-    pub(crate) opened: u64,
+    pub(crate) place: u64,
     pub(crate) favourite: bool,
     pub(crate) pushed: bool,
 }
@@ -65,10 +65,10 @@ impl Writes {
 }
 
 impl Rows {
-    fn next_opened(&self) -> u64 {
+    fn next_place(&self) -> u64 {
         self.open
             .values()
-            .map(|item| item.opened + 1)
+            .map(|item| item.place + 1)
             .max()
             .unwrap_or(0)
     }
@@ -100,7 +100,7 @@ impl Rows {
                     program: opened.program.clone(),
                     item: opened.item.clone(),
                     title: opened.title.clone(),
-                    opened: self.next_opened(),
+                    place: self.next_place(),
                     favourite: false,
                     pushed: false,
                 };
@@ -124,7 +124,7 @@ impl Rows {
                 newest.insert(key, row);
             }
         }
-        let mut opened = self.next_opened();
+        let mut place = self.next_place();
         for (key, row) in &newest {
             let is_a_new_push = (self.handled.get(key)).is_none_or(|handled| row.posted > *handled);
             if !is_a_new_push {
@@ -139,12 +139,12 @@ impl Rows {
                 program: row.program.clone(),
                 item: row.item.clone(),
                 title: row.title.clone(),
-                opened,
+                place,
                 favourite: false,
                 pushed: true,
             };
             writes.open.push((open, pushed));
-            opened += 1;
+            place += 1;
         }
         writes.dropped = self
             .handled
@@ -174,6 +174,47 @@ impl Rows {
             dropped: vec![key.to_owned()],
             ..Writes::default()
         }
+    }
+
+    pub(crate) fn shares_a_section(&self, key: &str, other: &str) -> bool {
+        let (Some(held), Some(under)) = (self.open.get(key), self.open.get(other)) else {
+            return false;
+        };
+        (key != other) & (held.favourite == under.favourite)
+    }
+
+    pub(crate) fn placed(&self, key: &str, onto: &str) -> Writes {
+        let mut writes = Writes::default();
+        if !self.shares_a_section(key, onto) {
+            return writes;
+        }
+        let favourite = self.open[key].favourite;
+        let section: Vec<(&String, &OpenItem)> = (self.shown().into_iter())
+            .filter(|(_, item)| item.favourite == favourite)
+            .collect();
+        let places: Vec<u64> = section.iter().map(|(_, item)| item.place).collect();
+        let mut keys: Vec<&String> = section.iter().map(|(key, _)| *key).collect();
+        let from = keys.iter().position(|held| held.as_str() == key);
+        let to = keys.iter().position(|held| held.as_str() == onto);
+        let (Some(from), Some(to)) = (from, to) else {
+            return writes;
+        };
+        let held = keys.remove(from);
+        keys.insert(to, held);
+        let mut lowest_free: Option<u64> = None;
+        for (key, kept) in keys.into_iter().zip(places) {
+            let place = lowest_free.map_or(kept, |lowest_free| kept.max(lowest_free));
+            lowest_free = Some(place + 1);
+            let item = &self.open[key.as_str()];
+            if item.place != place {
+                let moved = OpenItem {
+                    place,
+                    ..item.clone()
+                };
+                writes.open.push((key.clone(), moved));
+            }
+        }
+        writes
     }
 
     pub(crate) fn apply(&mut self, writes: &Writes) {
@@ -206,7 +247,7 @@ impl Rows {
             right
                 .favourite
                 .cmp(&left.favourite)
-                .then(left.opened.cmp(&right.opened))
+                .then(left.place.cmp(&right.place))
                 .then(left_key.cmp(right_key))
         });
         shown

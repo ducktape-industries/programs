@@ -6674,8 +6674,10 @@ dependencies = [
 name = "sidebar-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "borsh",
  "ducklink",
+ "programs",
  "serde",
  "serde_json",
  "sidebar",

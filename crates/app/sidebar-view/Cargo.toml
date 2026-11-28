@@ -11,7 +11,9 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+abi.workspace = true
 view = { path = "../../sdk/view" }
+programs = { path = "../../system/programs" }
 ducklink = { path = "../../sdk/ducklink" }
 sidebar = { path = "../sidebar" }
 borsh.workspace = true

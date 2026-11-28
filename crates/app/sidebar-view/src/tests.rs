@@ -2,6 +2,16 @@
 //! star and a removal write, and the order the rows show in.
 use view::methods::{SlotNotice, SlotNotices, SlotOpened, SlotPane, SlotWindow, SlotWindows};
 
+use abi::BlobId;
+use programs::Programs;
+use view::methods::{
+    BlobManifest, CarriedView, Manifested, SlotRail, SlotRow, WatchSlotOpened, WatchSlotRail,
+};
+use view::prelude::Query as Asked;
+use view::testing::TestAppContext;
+use view::wire::manifest::Manifest;
+
+use crate::Sidebar;
 use crate::model::{OpenItem, Rows, Writes, open_key, pushed_key};
 
 fn windows(here: u32, front: u32, panes: &[(u32, &str, &str)]) -> SlotWindows {
@@ -167,17 +177,17 @@ fn opening_a_pushed_item_clears_its_mark_and_keeps_its_place_and_a_retitle_keeps
     let writes = rows.opened(&opened(1, "chat", "general", "#general"), 1);
     let (_, seen) = &writes.open[0];
     assert!(!seen.pushed);
-    assert_eq!(seen.opened, 0);
+    assert_eq!(seen.place, 0);
 }
 
 #[test]
 fn starred_rows_come_first_then_the_order_they_were_opened() {
     let mut rows = Rows::default();
-    let item = |program: &str, item: &str, opened, favourite| OpenItem {
+    let item = |program: &str, item: &str, place, favourite| OpenItem {
         program: program.into(),
         item: item.into(),
         title: String::new(),
-        opened,
+        place,
         favourite,
         pushed: false,
     };
@@ -214,4 +224,224 @@ fn a_retitle_renames_its_row_keeping_its_star_and_an_empty_title_keeps_the_one_k
     let front = windows(1, 1, &[(1, "pages", "7")]);
     let pushed = rows.notices_moved(&front, &notices(&[("chat", "general", 10)]));
     assert_eq!(pushed.open[0].1.title, "#general");
+}
+
+#[test]
+fn a_row_placed_onto_another_of_its_section_moves_only_the_rows_between_and_a_new_one_goes_last() {
+    let mut rows = Rows::default();
+    for item in ["a", "b", "c", "d"] {
+        let writes = rows.opened(&opened(1, "chat", item, ""), 1);
+        applied(&mut rows, writes);
+    }
+    let starred = rows.starred(&open_key("chat", "d"));
+    applied(&mut rows, starred);
+    let key = |item: &str| open_key("chat", item);
+    assert!(
+        rows.placed(&key("a"), &key("d")).is_empty(),
+        "a starred row is another section"
+    );
+    assert!(rows.placed(&key("a"), &key("a")).is_empty());
+    let writes = rows.placed(&key("a"), &key("c"));
+    assert_eq!(writes.open.len(), 3);
+    applied(&mut rows, writes);
+    let writes = rows.opened(&opened(1, "chat", "e", ""), 1);
+    applied(&mut rows, writes);
+    let order: Vec<_> = rows
+        .shown()
+        .into_iter()
+        .map(|(_, item)| item.item.as_str())
+        .collect();
+    assert_eq!(order, ["d", "b", "c", "a", "e"]);
+    let writes = rows.placed(&key("e"), &key("b"));
+    assert_eq!(writes.open.len(), 4, "e, b, c and a each move one place");
+}
+
+#[test]
+fn rows_kept_on_one_place_are_placed_apart_when_one_is_dragged_onto_the_other() {
+    let mut rows = Rows::default();
+    let item = |item: &str| OpenItem {
+        program: "chat".into(),
+        item: item.into(),
+        title: String::new(),
+        place: 5,
+        favourite: false,
+        pushed: false,
+    };
+    rows.open.insert(open_key("chat", "a"), item("a"));
+    rows.open.insert(open_key("chat", "b"), item("b"));
+    let writes = rows.placed(&open_key("chat", "b"), &open_key("chat", "a"));
+    applied(&mut rows, writes);
+    let order: Vec<_> = rows
+        .shown()
+        .into_iter()
+        .map(|(_, item)| (item.item.as_str(), item.place))
+        .collect();
+    assert_eq!(order, [("b", 5), ("a", 6)]);
+}
+
+fn manifest_naming(icon: &str) -> Manifested {
+    Manifested {
+        size: 512,
+        view: Some(CarriedView {
+            size: 256,
+            manifest: Some(Manifest {
+                wire_id: String::new(),
+                name: "Chat".into(),
+                description: String::new(),
+                capabilities: Vec::new(),
+                min_width: 0,
+                targets: Vec::new(),
+                icon: icon.into(),
+                tint: view::Tint::None,
+                width: None,
+            }),
+        }),
+    }
+}
+
+#[test]
+fn an_open_row_draws_the_icon_its_programs_view_manifest_names() {
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let openings = cx.host().stream::<WatchSlotOpened>();
+    cx.host().handle::<Asked<Programs>>(|query| {
+        Ok(match query {
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 10,
+                programs: vec![programs::Entry {
+                    program: "chat".into(),
+                    code: BlobId::Sha256([1; 32]),
+                    params: Vec::new(),
+                }],
+                views: Vec::new(),
+            },
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    cx.host()
+        .handle::<BlobManifest>(|_| Ok(Some(manifest_naming("icons/messages-square.svg"))));
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    openings.send(opened(0, "chat", "general", "#general"));
+    rail.send(SlotRail {
+        rows: vec![SlotRow {
+            program: "chat".into(),
+            label: "Chat".into(),
+            ..SlotRow::default()
+        }],
+    });
+    cx.run_until_parked();
+    let row = format!(
+        "{:?}",
+        cx.node(&format!("row-{}", open_key("chat", "general")))
+    );
+    assert!(row.contains("icons/messages-square.svg"), "{row}");
+    assert_eq!(
+        cx.host().requests::<BlobManifest>(),
+        [format!("sha256:{}", "01".repeat(32))]
+    );
+    rail.send(SlotRail {
+        rows: vec![SlotRow {
+            program: "chat".into(),
+            label: "Chat".into(),
+            badge: 2,
+            ..SlotRow::default()
+        }],
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<BlobManifest>().len(),
+        1,
+        "a program whose icon is read is not asked again"
+    );
+}
+
+fn press(position: view::Point<view::Pixels>) -> view::MouseDownEvent {
+    view::MouseDownEvent {
+        button: view::MouseButton::Left,
+        position,
+        modifiers: Default::default(),
+        click_count: 1,
+        first_mouse: false,
+    }
+}
+
+fn moved(position: view::Point<view::Pixels>) -> view::MouseMoveEvent {
+    view::MouseMoveEvent {
+        position,
+        pressed_button: Some(view::MouseButton::Left),
+        modifiers: Default::default(),
+    }
+}
+
+fn release(position: view::Point<view::Pixels>) -> view::MouseUpEvent {
+    view::MouseUpEvent {
+        button: view::MouseButton::Left,
+        position,
+        modifiers: Default::default(),
+        click_count: 1,
+    }
+}
+
+#[test]
+fn an_open_row_dragged_onto_another_of_its_section_takes_its_place() {
+    let mut cx = TestAppContext::new();
+    let openings = cx.host().stream::<WatchSlotOpened>();
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    for item in ["a", "b", "c"] {
+        openings.send(opened(0, "chat", item, &format!("#{item}")));
+    }
+    cx.run_until_parked();
+    let keys: Vec<String> = ["a", "b", "c"]
+        .iter()
+        .map(|item| open_key("chat", item))
+        .collect();
+    for (at, key) in keys.iter().enumerate() {
+        let top = 30. * at as f32;
+        cx.simulate_bounds(&format!("bounds-{key}"), (0., top), (200., 30.));
+    }
+    let at = |row: usize| view::Point {
+        x: view::px(100.),
+        y: view::px(15. + 30. * row as f32),
+    };
+    cx.simulate_mouse_down(&format!("row-{}", keys[0]), press(at(0)));
+    cx.simulate_mouse_move(&format!("row-{}", keys[2]), moved(at(2)));
+    cx.run_until_parked();
+    let onto = keys[2].clone();
+    let lands = view.read(move |sidebar| sidebar.landing(&onto));
+    assert_eq!(lands, Some(true), "from above, it lands below");
+    cx.simulate_mouse_up(&format!("row-{}", keys[2]), release(at(2)));
+    cx.run_until_parked();
+    let shown = view.read(|sidebar| {
+        (sidebar.rows.shown().into_iter())
+            .map(|(_, item)| item.item.clone())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(shown, ["b", "c", "a"]);
+    assert!(view.read(|sidebar| sidebar.drag.is_none()));
+}
+
+#[test]
+fn a_refused_roster_is_logged_once_and_not_asked_again_on_a_later_rail() {
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    cx.host()
+        .refuse::<Asked<Programs>>("unavailable", "the node is behind");
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    let chat = |badge| SlotRail {
+        rows: vec![SlotRow {
+            program: "chat".into(),
+            label: "Chat".into(),
+            badge,
+            ..SlotRow::default()
+        }],
+    };
+    rail.send(chat(0));
+    cx.run_until_parked();
+    rail.send(chat(3));
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<Asked<Programs>>().len(), 1);
+    assert!(cx.host().requests::<BlobManifest>().is_empty());
 }

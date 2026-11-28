@@ -6,18 +6,20 @@ mod model;
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
+use abi::BlobId;
 use borsh::BorshDeserialize;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
-    CloseSlotItem, Findable, HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotFindable,
-    SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotWindows, StoreChanges,
+    BlobManifest, CloseSlotItem, Findable, HostSession, ListAsk, ListRow, Listing, SetSlotFindable,
+    SlotFindable, SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotWindows, StoreChanges,
     WatchSlotListed, WatchSlotNotices, WatchSlotOpened, WatchSlotRail, WatchSlotWindows,
 };
 use view::prelude::*;
 use view::store::Store;
-use view::{Div, Stateful, Task};
+use view::{Div, Point, Stateful, Task};
 
 use model::{OPEN, OpenItem, PUSHED, Rows, Writes};
 
@@ -44,6 +46,12 @@ pub struct Sidebar {
     lists: BTreeMap<String, Fold>,
     #[serde(skip)]
     fits: u32,
+    #[serde(skip)]
+    icons: BTreeMap<String, Icon>,
+    #[serde(skip)]
+    drag: Option<Drag>,
+    #[serde(skip)]
+    drawn_rows: BTreeMap<String, Bounds<Pixels>>,
 }
 
 const UNLISTED: &str = "This program keeps no list now.";
@@ -79,6 +87,18 @@ impl Fold {
     }
 }
 
+enum Icon {
+    Asking,
+    Drawn(String),
+    Refused,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Drag {
+    key: String,
+    onto: Option<String>,
+}
+
 impl View for Sidebar {
     const NAME: &'static str = "Sidebar";
     const DESCRIPTION: &'static str = "What you opened and what was pushed to you.";
@@ -87,6 +107,7 @@ impl View for Sidebar {
         Capability::Link,
         Capability::Store,
         Capability::Program,
+        Capability::Blob,
         Capability::Slot,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
@@ -139,6 +160,7 @@ impl View for Sidebar {
         cx.follow::<WatchSlotRail>((), |view, rail, cx| match rail {
             Ok(rail) => {
                 view.rail = rail;
+                view.ask_icons(cx);
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the slot's rail", &refusal),
@@ -285,6 +307,100 @@ impl Sidebar {
         self.write(writes, cx);
     }
 
+    fn ask_icons(&mut self, cx: &mut Context<Self>) {
+        let unasked: Vec<String> = (self.rail.rows.iter())
+            .map(|row| row.program.clone())
+            .filter(|program| program != sidebar::PROGRAM)
+            .filter(|program| !self.icons.contains_key(program))
+            .collect();
+        if unasked.is_empty() {
+            return;
+        }
+        for program in &unasked {
+            self.icons.insert(program.clone(), Icon::Asking);
+        }
+        let read = icons_of(cx.host().clone(), unasked.clone());
+        cx.land(read, move |view, icons, cx| {
+            match icons {
+                Ok(icons) => {
+                    for (program, icon) in icons {
+                        match icon {
+                            Ok(icon) => {
+                                view.icons.insert(program, Icon::Drawn(icon));
+                            }
+                            Err(refusal) => {
+                                cx.log_refused(&format!("{program}'s manifest"), &refusal);
+                                view.icons.insert(program, Icon::Refused);
+                            }
+                        }
+                    }
+                }
+                Err(refusal) => {
+                    cx.log_refused("the programs roster", &refusal);
+                    for program in unasked {
+                        view.icons.insert(program, Icon::Refused);
+                    }
+                }
+            }
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn row_at(&self, at: Point<Pixels>, drawn: &[String]) -> Option<String> {
+        let under = |key: &&String| {
+            let bounds = self.drawn_rows.get(key.as_str());
+            bounds.is_some_and(|bounds| bounds.contains(&at))
+        };
+        drawn.iter().find(under).cloned()
+    }
+
+    fn hold_row(&mut self, at: Point<Pixels>, drawn: &[String]) {
+        self.drag = self.row_at(at, drawn).map(|key| Drag { key, onto: None });
+    }
+
+    fn drag_row(&mut self, at: Point<Pixels>, drawn: &[String], cx: &mut Context<Self>) {
+        let Some(drag) = &self.drag else {
+            return;
+        };
+        let Some(over) = self.row_at(at, drawn) else {
+            return;
+        };
+        let onto = self.rows.shares_a_section(&drag.key, &over).then_some(over);
+        if let Some(drag) = self.drag.as_mut().filter(|drag| drag.onto != onto) {
+            drag.onto = onto;
+            cx.notify();
+        }
+    }
+
+    fn drop_row(&mut self, cx: &mut Context<Self>) {
+        let Some(drag) = self.drag.take() else {
+            return;
+        };
+        cx.notify();
+        let Some(onto) = drag.onto else {
+            return;
+        };
+        let writes = self.rows.placed(&drag.key, &onto);
+        self.write(writes, cx);
+    }
+
+    fn put_down(&mut self, cx: &mut Context<Self>) {
+        if self.drag.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    fn landing(&self, key: &str) -> Option<bool> {
+        let drag = self.drag.as_ref()?;
+        if drag.onto.as_deref() != Some(key) {
+            return None;
+        }
+        let shown = self.rows.shown();
+        let at = |wanted: &str| shown.iter().position(|(key, _)| key.as_str() == wanted);
+        Some(at(&drag.key)? < at(key)?)
+    }
+
     fn fold(&mut self, program: &str, cx: &mut Context<Self>) {
         match self.unfolded.remove(program) {
             true => {
@@ -380,6 +496,43 @@ async fn kept_under<T: BorshDeserialize>(store: &Store, prefix: &str) -> BTreeMa
     kept
 }
 
+async fn icons_of(
+    host: Host,
+    wanted: Vec<String>,
+) -> Result<Vec<(String, Result<String, Error>)>, Error> {
+    let (_, running, views) = host.query(programs::ask::Roster).await?;
+    let codes: BTreeMap<String, BlobId> = (running.into_iter())
+        .map(|entry| (entry.program, entry.code))
+        .chain(views.into_iter().map(|view| (view.name, view.view)))
+        .collect();
+    let mut asks = Vec::new();
+    for program in wanted {
+        let ask = (codes.get(&program)).map(|code| host.ask::<BlobManifest>(blob_name(code)));
+        asks.push((program, ask));
+    }
+    let mut icons = Vec::new();
+    for (program, ask) in asks {
+        let icon = match ask {
+            Some(ask) => ask.await.map(|manifested| {
+                let carried = manifested.and_then(|manifested| manifested.view);
+                let manifest = carried.and_then(|carried| carried.manifest);
+                manifest.map(|manifest| manifest.icon).unwrap_or_default()
+            }),
+            None => Ok(String::new()),
+        };
+        icons.push((program, icon));
+    }
+    Ok(icons)
+}
+
+fn blob_name(code: &BlobId) -> String {
+    let hash = match code {
+        BlobId::Sha256(_) => "sha256",
+        BlobId::Sha1(_) => "sha1",
+    };
+    format!("{hash}:{}", abi::hex(code.digest()))
+}
+
 impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
@@ -394,8 +547,26 @@ impl Render for Sidebar {
         let shown = self.rows.shown();
         let starred: Vec<_> = shown.iter().filter(|(_, item)| item.favourite).collect();
         let open: Vec<_> = shown.iter().filter(|(_, item)| !item.favourite).collect();
+        let drawn: Rc<[String]> = shown.iter().map(|(key, _)| (*key).clone()).collect();
+        let (held, over) = (drawn.clone(), drawn);
+        let hold = cx.listener(move |view, event: &MouseDownEvent, _, _| {
+            view.hold_row(event.position, &held)
+        });
+        let drag =
+            cx.listener(
+                move |view, event: &MouseMoveEvent, _, cx| match event.pressed_button {
+                    Some(MouseButton::Left) => view.drag_row(event.position, &over, cx),
+                    _ => view.put_down(cx),
+                },
+            );
+        let land = cx.listener(|view, _: &MouseUpEvent, _, cx| view.drop_row(cx));
         let mut column = div()
             .id("sidebar")
+            .role(view::Role::Group)
+            .aria_label("Sidebar")
+            .on_mouse_down(MouseButton::Left, hold)
+            .on_mouse_move(drag)
+            .on_mouse_up(MouseButton::Left, land)
             .flex()
             .flex_col()
             .size_full()
@@ -449,20 +620,53 @@ impl Sidebar {
         let is_front = front == Some(key);
         let star_key = key.to_owned();
         let remove_key = key.to_owned();
-        let star = match item.favourite {
-            true => "star-off",
-            false => "star",
+        let (star, star_name) = match item.favourite {
+            true => ("star-off", "Unstar"),
+            false => ("star", "Star"),
         };
+        let title = item.shown_title();
+        let placed_key = key.to_owned();
+        let heard = cx.listener(move |view, bounds: &Bounds<Pixels>, _, _| {
+            view.drawn_rows.insert(placed_key.clone(), *bounds);
+        });
+        let placed = sensor(format!("bounds-{key}"), div().size_full())
+            .absolute()
+            .inset_0()
+            .on_bounds(heard);
         let mut row = design::row(SharedString::from(format!("row-{key}")), ladder, &theme)
+            .relative()
+            .child(placed);
+        if let Some(Icon::Drawn(icon)) = self.icons.get(&item.program) {
+            let names_an_icon = !icon.is_empty();
+            if names_an_icon {
+                let drawn = view::svg()
+                    .path(icon.clone())
+                    .size(ladder.icon_row)
+                    .flex_none();
+                row = row.child(drawn);
+            }
+        }
+        let opens = div()
+            .id(SharedString::from(format!("open-{key}")))
+            .flex_1()
+            .min_w_0()
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
             .child(design::row_words(design::row_title(
-                item.shown_title(),
+                title.clone(),
                 ladder,
                 &theme,
             )));
+        row = row.child(pressable(opens, title));
         if is_front {
             row = row.bg(theme.foreground.opacity(0.06));
+        }
+        if let Some(after) = self.landing(key) {
+            let edged = match after {
+                true => row.border_b_2(),
+                false => row.border_t_2(),
+            };
+            row = edged.border_color(theme.accent);
         }
         if item.pushed {
             row = row.child(design::badge(
@@ -473,20 +677,18 @@ impl Sidebar {
                 theme.foreground,
             ));
         }
-        row.child(
-            div()
-                .id(SharedString::from(format!("star-{key}")))
-                .cursor_pointer()
-                .child(design::icon(star, ladder.icon_row))
-                .on_click(cx.listener(move |view, _, _, cx| view.star(&star_key, cx))),
-        )
-        .child(
-            div()
-                .id(SharedString::from(format!("remove-{key}")))
-                .cursor_pointer()
-                .child(design::icon("x", ladder.icon_row))
-                .on_click(cx.listener(move |view, _, _, cx| view.remove(&remove_key, cx))),
-        )
+        let stars = div()
+            .id(SharedString::from(format!("star-{key}")))
+            .cursor_pointer()
+            .child(design::icon(star, ladder.icon_row))
+            .on_click(cx.listener(move |view, _, _, cx| view.star(&star_key, cx)));
+        let removes = div()
+            .id(SharedString::from(format!("remove-{key}")))
+            .cursor_pointer()
+            .child(design::icon("x", ladder.icon_row))
+            .on_click(cx.listener(move |view, _, _, cx| view.remove(&remove_key, cx)));
+        row.child(pressable(stars, star_name))
+            .child(pressable(removes, "Remove"))
     }
 
     fn program_row(
@@ -506,27 +708,25 @@ impl Sidebar {
         );
         if self.listed.contains(program) {
             let fold = program.to_owned();
-            let chevron = match self.unfolded.contains(program) {
-                true => "chevron-down",
-                false => "chevron-right",
+            let (chevron, fold_name) = match self.unfolded.contains(program) {
+                true => ("chevron-down", "Hide its list"),
+                false => ("chevron-right", "Show its list"),
             };
-            row = row.child(
-                div()
-                    .id(SharedString::from(format!("fold-{program}")))
-                    .cursor_pointer()
-                    .child(design::icon(chevron, ladder.icon_row))
-                    .on_click(cx.listener(move |view, _, _, cx| view.fold(&fold, cx))),
-            );
-        }
-        row = row.child(
-            div()
-                .id(SharedString::from(format!("open-{program}")))
-                .flex_1()
-                .min_w_0()
+            let folds = div()
+                .id(SharedString::from(format!("fold-{program}")))
                 .cursor_pointer()
-                .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
-                .child(design::row_title(label.to_owned(), ladder, &theme)),
-        );
+                .child(design::icon(chevron, ladder.icon_row))
+                .on_click(cx.listener(move |view, _, _, cx| view.fold(&fold, cx)));
+            row = row.child(pressable(folds, fold_name));
+        }
+        let opens = div()
+            .id(SharedString::from(format!("open-{program}")))
+            .flex_1()
+            .min_w_0()
+            .cursor_pointer()
+            .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
+            .child(design::row_title(label.to_owned(), ladder, &theme));
+        row = row.child(pressable(opens, label.to_owned()));
         if badge > 0 {
             row = row.child(design::badge(
                 SharedString::from(format!("badge-{program}")),
@@ -555,8 +755,10 @@ impl Sidebar {
             return row;
         }
         let program = program.to_owned();
-        row.cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| view.more(program.clone(), cx)))
+        let asks_more = row
+            .cursor_pointer()
+            .on_click(cx.listener(move |view, _, _, cx| view.more(program.clone(), cx)));
+        pressable(asks_more, MORE)
     }
 
     fn entry_row(
@@ -569,7 +771,7 @@ impl Sidebar {
         let theme = *cx.global::<Theme>();
         let ladder = &design::POINTER;
         let link = self.listed_link(program, listed);
-        design::row(
+        let opens = design::row(
             SharedString::from(format!("entry-{program}-{at}")),
             ladder,
             &theme,
@@ -581,8 +783,13 @@ impl Sidebar {
             listed.title.clone(),
             ladder,
             &theme,
-        )))
+        )));
+        pressable(opens, listed.title.clone())
     }
+}
+
+fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Div> {
+    press.role(view::Role::Button).aria_label(name).focusable()
 }
 
 export_view!(Sidebar);

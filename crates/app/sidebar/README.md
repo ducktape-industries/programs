@@ -33,17 +33,19 @@ retitle of its own item, and removed only by the user.
 
 
 - `open/<hex program>.<hex item>`: an item the user opened, with its title as its view or notice
-  last gave it, when it was opened, whether it is starred and whether a notice pushed it. A row a notice pushed shows an @ badge until opened.
+  last gave it, its place in its section, whether it is starred and whether a notice pushed it. A row a notice pushed shows an @ badge until opened.
 - `pushed/<hex program>.<hex item>`: the newest notice handled for that item, so a relaunch does
   not push it again.
 
-The rows show Starred, then Open in the order opened, with the item in front highlighted. Below
+The rows show Starred, then Open, each in the order the user put them, with the item in front
+highlighted: a new row goes last, and a row dragged onto another of its section takes its place. Below
 them, Programs folds the list of each program `slot.listed` names; an unfolded list follows `slot.list` for
 as many rows as the column fits, and More follows that many more in its place. Chat's notifier lists
 the account's rooms as Chat's room list holds them (its seats and the rooms holding what is meant
 for it, direct rooms newest first), Pages' its trees in reading order, Files' the reader's home and
 `/shared`; a list that fails or whose notifier stops says so in the fold, and an ended or restored
-unfolded list is followed again once `slot.listed` names its program. A row shows its title alone, with Star and ✕; ✕ removes the row and closes every pane of this network
+unfolded list is followed again once `slot.listed` names its program. A row shows its program's icon, as that program's view manifest names it (its code from the
+programs roster, read with `blob.manifest`), its title, Star and ✕; ✕ removes the row and closes every pane of this network
 showing it, in any window, as a browser closes a tab. Clicking a row opens its link, which
 raises the window that already shows the item or opens one, and the window shows the item alone.
 
