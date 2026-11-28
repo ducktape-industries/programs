@@ -104,48 +104,48 @@ pub enum Moved {
     Unplaced { why: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Ask,
+)]
+#[ask(Contract)]
 pub enum Query {
     /// Every listed lane, in id order (at most 256).
+    #[ask(Reply::Lanes(Vec<Lane>))]
     Lanes,
-    Lane {
-        name: String,
-    },
+    #[ask(Reply::Lane(Option<Lane>))]
+    Lane { name: String },
     /// Nodes in key order after `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::Nodes { height: u64, nodes: Vec<Node>, next: Option<Vec<u8>> })]
     Nodes {
         after: Option<Vec<u8>>,
         limit: Option<u32>,
     },
-    Node {
-        key: Vec<u8>,
-    },
+    #[ask(Reply::Node(Option<Node>))]
+    Node { key: Vec<u8> },
     /// The placements on `node` in id order after `after`.
+    #[ask(Reply::Placements { height: u64, placements: Vec<Placement>, next: Option<PlacementId> })]
     Placements {
         node: Vec<u8>,
         after: Option<PlacementId>,
         limit: Option<u32>,
     },
-    Placement {
-        id: PlacementId,
-    },
+    #[ask(Reply::Placement(Option<Placement>))]
+    Placement { id: PlacementId },
+    #[ask(Reply::Nodes { height: u64, nodes: Vec<Node>, next: Option<Vec<u8>> })]
     NodesOf {
         owner: AccountNumber,
         after: Option<Vec<u8>>,
         limit: Option<u32>,
     },
-    Code {
-        program: String,
-    },
+    #[ask(Reply::Code(Option<Code>))]
+    Code { program: String },
     /// The ports a placement listens on, as its Place granted them.
-    Listening {
-        id: PlacementId,
-    },
-    Terms {
-        id: PlacementId,
-    },
-    Machine {
-        key: Vec<u8>,
-    },
+    #[ask(Reply::Listening(Vec<Port>))]
+    Listening { id: PlacementId },
+    #[ask(Reply::Terms(Option<Terms>))]
+    Terms { id: PlacementId },
+    #[ask(Reply::Machine(Option<Vec<Capability>>))]
+    Machine { key: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -168,6 +168,15 @@ pub enum Reply {
     Listening(Vec<Port>),
     Terms(Option<Terms>),
     Machine(Option<Vec<Capability>>),
+}
+
+/// The halo program as its callers speak to it.
+pub struct Contract;
+
+impl program::Interface for Contract {
+    const NAME: &'static str = PROGRAM;
+    type Query = Query;
+    type Reply = Reply;
 }
 
 /// A lane the network is founded with.

@@ -3164,6 +3164,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "borsh",
+ "program",
 ]
 
 [[package]]
@@ -3429,6 +3430,7 @@ dependencies = [
  "ducklink",
  "files",
  "futures",
+ "halo-contract",
  "harness",
  "identity",
  "model",

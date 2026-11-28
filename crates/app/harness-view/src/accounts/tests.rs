@@ -1,21 +1,15 @@
 use super::*;
 
-fn adds(owner: u64, members: bool) -> model::Adds {
-    model::Adds { owner, members }
-}
-
-fn draft(target: Option<Target>, accounts: Vec<model::Account>) -> AccountsDraft {
+fn draft(nodes: &[u8], accounts: Vec<model::Account>) -> AccountsDraft {
+    let nodes = nodes.iter().map(|node| vec![*node; 32]).collect();
     AccountsDraft {
-        held: Loadable::Ready(Held { accounts, target }),
+        held: Loadable::Ready(Held {
+            accounts,
+            nodes,
+            here: None,
+        }),
         ..AccountsDraft::default()
     }
-}
-
-fn operators(node: u8) -> Option<Target> {
-    Some(Target {
-        node: vec![node; 32],
-        adds: adds(15, true),
-    })
 }
 
 fn sent(then: Then) -> Step {
@@ -37,46 +31,68 @@ fn account(name: &str, provider: &str) -> model::Account {
     }
 }
 
-fn to(provider: &str, name: &str) -> ModelTo {
+fn to(provider: &str, name: &str, node: u8) -> ModelTo {
     ModelTo {
         provider: provider.into(),
         name: name.into(),
+        node: vec![node; 32],
     }
 }
 
 #[test]
-fn a_members_sign_in_for_its_own_agents_goes_to_its_own_provider() {
-    let mut draft = draft(operators(1), Vec::new());
+fn a_sign_in_goes_to_its_providers_pool_on_the_first_node_listed() {
+    let mut draft = draft(&[1, 2], Vec::new());
     let step = sent(draft.press(Press::Add, Some(31)));
     let begun = Step::Begin {
         plan: ModelPlan::Claude,
-        to: to("anthropic.31", "claude-31-1"),
+        to: to("anthropic", "claude-31-1", 1),
     };
     assert_eq!(step, begun);
 }
 
 #[test]
-fn the_operator_with_no_node_yet_signs_in_for_every_agent() {
-    let mut draft = draft(None, Vec::new());
-    draft.press(Press::Who(Who::Everyone), Some(15));
+fn the_node_chosen_is_the_one_sealed_for() {
+    let mut draft = draft(&[1, 2], Vec::new());
     draft.press(Press::Kind(1), Some(15));
+    draft.press(Press::Node(1), Some(15));
     let step = sent(draft.press(Press::Add, Some(15)));
     let begun = Step::Begin {
         plan: ModelPlan::ChatGpt,
-        to: to("openai", "chatgpt-15-1"),
+        to: to("openai", "chatgpt-15-1", 2),
     };
     assert_eq!(step, begun);
+}
+
+#[test]
+fn with_no_node_running_model_nothing_is_begun_and_it_says_why() {
+    let mut draft = draft(&[], Vec::new());
+    assert!(matches!(draft.press(Press::Add, Some(15)), Then::Stay));
+    assert!(draft.problem.is_some());
+}
+
+#[test]
+fn the_apps_own_node_is_listed_first() {
+    let nodes = vec![vec![1; 32], vec![2; 32], vec![3; 32]];
+    let here = [3; 32];
+    let first = ordered(nodes.clone(), Some(&here));
+    assert_eq!(first, vec![vec![3; 32], vec![1; 32], vec![2; 32]]);
+    assert_eq!(
+        ordered(nodes.clone(), Some(&[9; 32])),
+        nodes,
+        "not a model node"
+    );
+    assert_eq!(ordered(nodes.clone(), None), nodes);
 }
 
 #[test]
 fn a_key_is_sealed_and_asked_for_before_it_is() {
-    let mut draft = draft(operators(2), Vec::new());
+    let mut draft = draft(&[2], Vec::new());
     draft.press(Press::Kind(2), Some(15));
     assert!(matches!(draft.press(Press::Add, Some(15)), Then::Stay));
     assert!(draft.problem.is_some());
     draft.key = TextField::new("sk-ant".to_owned());
     let step = sent(draft.press(Press::Add, Some(15)));
-    let into = to("anthropic.15", "anthropic-key-15-1");
+    let into = to("anthropic", "anthropic-key-15-1", 2);
     let sealing = Step::Seal {
         ask: ModelSealAsk::Key {
             key: "sk-ant".into(),
@@ -89,22 +105,10 @@ fn a_key_is_sealed_and_asked_for_before_it_is() {
 }
 
 #[test]
-fn an_account_signs_in_again_under_its_own_name_and_provider() {
-    let mut draft = draft(None, Vec::new());
-    let again = account("chatgpt-31-1", "openai.31");
-    let step = sent(draft.press(Press::Again(again), Some(15)));
-    let begun = Step::Begin {
-        plan: ModelPlan::ChatGpt,
-        to: to("openai.31", "chatgpt-31-1"),
-    };
-    assert_eq!(step, begun);
-}
-
-#[test]
 fn a_begun_sign_in_opens_its_page_seals_once_finished_and_rereads_once_added() {
-    let mut draft = draft(operators(1), Vec::new());
+    let mut draft = draft(&[1], Vec::new());
     let url = "https://claude.ai/oauth/authorize";
-    let into = to("anthropic.31", "claude-31-1");
+    let into = to("anthropic", "claude-31-1", 1);
     let login = Login {
         login: "l".into(),
         url: url.into(),
@@ -133,119 +137,85 @@ fn a_begun_sign_in_opens_its_page_seals_once_finished_and_rereads_once_added() {
 }
 
 #[test]
-fn the_node_added_to_is_the_persons_own_else_the_first_that_lets_members_add() {
-    let nodes = [
-        (vec![1; 32], adds(15, false)),
-        (vec![2; 32], adds(17, true)),
-        (vec![3; 32], adds(31, false)),
-    ];
-    let node = |me| target(&nodes, Some(me)).map(|target| target.node);
-    assert_eq!(node(31), Some(vec![3; 32]), "its own");
-    assert_eq!(
-        node(99),
-        Some(vec![2; 32]),
-        "the first that lets members add"
-    );
-    assert_eq!(
-        target(&nodes[..1], Some(99)),
-        None,
-        "none: the host's own node"
-    );
-    let mut draft = draft(target(&nodes, Some(15)), Vec::new());
-    let members = sent(draft.press(Press::MembersAdd(true), Some(15)));
-    let op = model::Op::Members {
-        node: vec![1; 32],
-        add: true,
-    };
-    assert_eq!(members, Step::Op(op));
-}
-
-#[test]
-fn a_kind_chosen_after_continue_ends_the_begun_sign_in_and_begins_its_own() {
-    let mut draft = draft(operators(1), Vec::new());
+fn a_kind_or_node_chosen_after_continue_ends_the_begun_sign_in() {
+    let mut draft = draft(&[1, 2], Vec::new());
     sent(draft.press(Press::Add, Some(31)));
     let login = Login {
         login: "l".into(),
         url: "https://claude.ai/oauth/authorize".into(),
-        to: to("anthropic.31", "claude-31-1"),
+        to: to("anthropic", "claude-31-1", 1),
     };
-    draft.press(Press::Done(Ok(Some(login))), Some(31));
+    draft.press(Press::Done(Ok(Some(login.clone()))), Some(31));
     draft.press(Press::Kind(0), Some(31));
     assert!(draft.login.is_some(), "the same kind keeps it");
     draft.press(Press::Kind(1), Some(31));
     assert!(draft.login.is_none());
     assert!(matches!(draft.press(Press::Open, Some(31)), Then::Stay));
+    draft.press(Press::Done(Ok(Some(login))), Some(31));
+    draft.press(Press::Node(1), Some(31));
+    assert!(draft.login.is_none(), "another node ends it");
     let step = sent(draft.press(Press::Add, Some(31)));
     let begun = Step::Begin {
         plan: ModelPlan::ChatGpt,
-        to: to("openai.31", "chatgpt-31-1"),
+        to: to("openai", "chatgpt-31-1", 2),
     };
     assert_eq!(step, begun);
 }
 
 #[test]
-fn a_member_shares_with_every_agent_only_a_provider_the_node_serves_every_agent() {
-    let mut draft = draft(operators(1), vec![account("robin", "anthropic.15")]);
-    draft.press(Press::Who(Who::Everyone), Some(31));
-    assert!(!draft.shares(Some(31)));
-    let step = sent(draft.press(Press::Add, Some(31)));
-    let own = Step::Begin {
-        plan: ModelPlan::Claude,
-        to: to("anthropic.31", "claude-31-1"),
-    };
-    assert_eq!(step, own);
-    let mut served = account("shared", "anthropic");
-    served.owner = None;
-    let mut draft = self::draft(operators(1), vec![served]);
-    draft.press(Press::Who(Who::Everyone), Some(31));
-    let step = sent(draft.press(Press::Add, Some(31)));
-    let shared = Step::Begin {
-        plan: ModelPlan::Claude,
-        to: to("anthropic", "claude-31-1"),
-    };
-    assert_eq!(step, shared);
-    draft.press(Press::Kind(1), Some(31));
-    assert!(!draft.shares(Some(31)), "no openai account is served");
-}
-
-#[test]
-fn signing_in_again_opens_the_form_on_that_account_and_shows_its_next_step() {
-    let mut draft = draft(operators(1), Vec::new());
-    let into = to("anthropic", "claude-15-1");
-    let step = sent(draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15)));
+fn signing_in_again_opens_the_form_on_that_account_and_its_node() {
+    let mut draft = draft(&[1, 2], Vec::new());
+    let then = draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15));
+    assert!(matches!(then, Then::Stay));
+    assert!(draft.shown);
+    assert_eq!(draft.again, Some(to("anthropic", "claude-15-1", 1)));
+    assert_eq!(draft.chosen(), Some(vec![1; 32]));
+    let step = sent(draft.press(Press::Add, Some(15)));
     let begun = Step::Begin {
         plan: ModelPlan::Claude,
-        to: into.clone(),
+        to: to("anthropic", "claude-15-1", 1),
     };
     assert_eq!(step, begun);
-    assert!(draft.shown);
-    assert_eq!(draft.again, Some(into.clone()));
-    let login = Login {
-        login: "l".into(),
-        url: "https://claude.ai/oauth/authorize".into(),
-        to: into,
+}
+
+#[test]
+fn an_account_signed_in_again_moves_to_the_node_chosen() {
+    let mut draft = draft(&[1, 2], Vec::new());
+    let again = account("chatgpt-31-1", "openai.31");
+    draft.press(Press::Again(again), Some(15));
+    draft.press(Press::Node(1), Some(15));
+    let step = sent(draft.press(Press::Add, Some(15)));
+    let begun = Step::Begin {
+        plan: ModelPlan::ChatGpt,
+        to: to("openai.31", "chatgpt-31-1", 2),
     };
-    draft.press(Press::Done(Ok(Some(login.clone()))), Some(15));
-    assert!(draft.shown);
-    assert_eq!(draft.login, Some(login));
+    assert_eq!(step, begun);
+}
+
+#[test]
+fn an_account_whose_node_runs_model_no_more_is_signed_in_on_one_that_does() {
+    let mut draft = draft(&[2], Vec::new());
+    draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15));
+    assert_eq!(draft.chosen(), Some(vec![2; 32]));
 }
 
 #[test]
 fn continue_after_a_failed_sign_in_again_begins_it_again_for_that_account() {
-    let mut draft = draft(operators(1), Vec::new());
+    let mut draft = draft(&[1], Vec::new());
     draft.press(Press::Again(account("claude-15-1", "anthropic")), Some(15));
+    sent(draft.press(Press::Add, Some(15)));
     draft.press(Press::Done(Err("the node is away".into())), Some(15));
     let step = sent(draft.press(Press::Add, Some(15)));
     let begun = Step::Begin {
         plan: ModelPlan::Claude,
-        to: to("anthropic", "claude-15-1"),
+        to: to("anthropic", "claude-15-1", 1),
     };
     assert_eq!(step, begun);
 }
 
 #[test]
 fn with_no_session_sign_in_again_begins_nothing_and_says_why() {
-    let mut draft = draft(operators(1), Vec::new());
+    let mut draft = draft(&[1], Vec::new());
     let then = draft.press(Press::Again(account("claude-15-1", "anthropic")), None);
     assert!(matches!(then, Then::Stay));
     assert!(!draft.shown);

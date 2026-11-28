@@ -1413,6 +1413,10 @@ impl Hosted {
     pub fn draws_embeds(&self) -> bool {
         self.level >= crate::NODE_EMBED_LEVEL
     }
+
+    pub fn seals_for_chosen_nodes(&self) -> bool {
+        self.level >= crate::MODEL_NODE_LEVEL
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -1648,8 +1652,8 @@ pub struct LinkWritten {
     pub status: u16,
 }
 /// One ask of `op.model_seal`: a browser sign-in begun, or a sign-in's pasted code or an API key made
-/// into the account `to` names, sealed by the host for the node that will hold it (`None`: the
-/// host's own node), for the view to send as model's Add.
+/// into the account `to` names, sealed by the host for the node `to` names, for the view to send as
+/// model's Add.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum ModelSealAsk {
@@ -1666,12 +1670,14 @@ pub enum ModelSealAsk {
         to: ModelTo,
     },
 }
-/// What an account sealed by `op.model_seal` is: its provider and name; the host picks the node.
+/// What an account sealed by `op.model_seal` is: its provider, its name and the node that will hold it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct ModelTo {
     pub provider: String,
     pub name: String,
+    #[serde(with = "crate::codec::bin")]
+    pub node: Vec<u8>,
 }
 /// The subscription a browser login signs in to.
 #[derive(

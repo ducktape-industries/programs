@@ -1,8 +1,12 @@
-//! The model accounts model holds on chain, read like any program: whose each is, who uses it, and
-//! whether its node took it, lapsed or failed it with its words. One added is sealed by the host for
-//! the node that will hold it (`op.model_seal`) and sent as model's Add, signed by the person.
+//! The model accounts model holds on chain, read like any program: whose each is and whether its
+//! node took it, lapsed or failed it with its words. One added is sealed by the host for the node the
+//! person chose among those model is placed on (`op.model_seal`) and sent as model's Add.
+use halo_contract as halo;
 use serde::{Deserialize, Serialize};
-use view::methods::{ModelPlan, ModelSealAnswer, ModelSealAsk, ModelTo, OpModelSeal, Submit};
+use view::methods::{
+    ChainStorage, ModelPlan, ModelSealAnswer, ModelSealAsk, ModelTo, OpModelSeal, Submit, refusal,
+    storage::StorageAsk,
+};
 use view::prelude::*;
 
 use crate::{Agents, applied, read};
@@ -65,13 +69,6 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Who {
-    #[default]
-    Mine,
-    Everyone,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Login {
     pub login: String,
@@ -79,42 +76,18 @@ pub(crate) struct Login {
     pub to: ModelTo,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Target {
-    pub node: Vec<u8>,
-    pub adds: model::Adds,
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Held {
     pub accounts: Vec<model::Account>,
-    pub target: Option<Target>,
-}
-
-impl Held {
-    pub(crate) fn operator(&self, me: Option<u64>) -> bool {
-        let owner = self.target.as_ref().map(|target| target.adds.owner);
-        me.is_some() && owner == me
-    }
-
-    fn shares(&self, kind: Kind, me: Option<u64>) -> bool {
-        let Some(target) = &self.target else {
-            return true;
-        };
-        let served_to_everyone = |account: &model::Account| {
-            account.node == target.node
-                && account.owner.is_none()
-                && account.provider == kind.provider()
-        };
-        self.operator(me) || self.accounts.iter().any(served_to_everyone)
-    }
+    pub nodes: Vec<Vec<u8>>,
+    pub here: Option<Vec<u8>>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct AccountsDraft {
     pub kind: Kind,
-    pub who: Who,
+    pub node: Option<Vec<u8>>,
     pub key: TextField,
     pub pasted: TextField,
     pub shown: bool,
@@ -131,13 +104,12 @@ pub(crate) struct AccountsDraft {
 pub(crate) enum Press {
     Toggle,
     Kind(usize),
-    Who(Who),
+    Node(usize),
     Add,
     Again(model::Account),
     Open,
     Finish,
     Remove(String, String),
-    MembersAdd(bool),
     Done(Result<Option<Login>, String>),
 }
 
@@ -177,42 +149,25 @@ impl AccountsDraft {
         format!("{stem}{free}")
     }
 
-    fn target(&self) -> Option<Vec<u8>> {
-        let held = self.held.ready()?;
-        held.target.as_ref().map(|target| target.node.clone())
+    pub(crate) fn nodes(&self) -> &[Vec<u8>] {
+        self.held
+            .ready()
+            .map_or(&[][..], |held| held.nodes.as_slice())
     }
 
-    pub(crate) fn shares(&self, me: Option<u64>) -> bool {
-        let held = self.held.ready();
-        held.is_none_or(|held| held.shares(self.kind, me))
+    pub(crate) fn chosen(&self) -> Option<Vec<u8>> {
+        let nodes = self.nodes();
+        let kept = self.node.clone().filter(|node| nodes.contains(node));
+        kept.or_else(|| nodes.first().cloned())
     }
 
-    pub(crate) fn who(&self, me: Option<u64>) -> Who {
-        match self.shares(me) {
-            true => self.who,
-            false => Who::Mine,
-        }
-    }
-
-    fn choose(&mut self, kind: Kind, who: Who) {
-        let changed = (kind, who) != (self.kind, self.who);
+    fn choose(&mut self, kind: Kind, node: Option<Vec<u8>>) {
+        let changed = (kind, &node) != (self.kind, &self.node);
         self.kind = kind;
-        self.who = who;
+        self.node = node;
         if changed {
             self.login = None;
             self.pasted = TextField::default();
-        }
-    }
-
-    fn to(&self, me: u64) -> ModelTo {
-        let provider = self.kind.provider();
-        let provider = match self.who(Some(me)) {
-            Who::Mine => format!("{provider}.{me}"),
-            Who::Everyone => provider.to_owned(),
-        };
-        ModelTo {
-            provider,
-            name: self.named(self.kind, me),
         }
     }
 
@@ -251,17 +206,30 @@ impl AccountsDraft {
             }
             Press::Kind(place) => {
                 let kind = Kind::ALL.get(place).copied().unwrap_or_default();
-                self.choose(kind, self.who);
+                self.choose(kind, self.node.clone());
                 Then::Stay
             }
-            Press::Who(who) => {
-                self.choose(self.kind, who);
+            Press::Node(place) => {
+                let node = self.nodes().get(place).cloned();
+                self.choose(self.kind, node);
                 Then::Stay
             }
             Press::Add => {
+                let Some(node) = self.chosen() else {
+                    self.problem =
+                        Some("No node runs model yet, so no account can be added.".into());
+                    return Then::Stay;
+                };
                 let to = match (&self.again, me) {
-                    (Some(again), _) => again.clone(),
-                    (None, Some(me)) => self.to(me),
+                    (Some(again), _) => ModelTo {
+                        node,
+                        ..again.clone()
+                    },
+                    (None, Some(me)) => ModelTo {
+                        provider: self.kind.provider().to_owned(),
+                        name: self.named(self.kind, me),
+                        node,
+                    },
                     (None, None) => {
                         self.problem = Some("Sign in to add a model account.".into());
                         return Then::Stay;
@@ -278,16 +246,18 @@ impl AccountsDraft {
                 let to = ModelTo {
                     provider: account.provider,
                     name: account.name,
+                    node: account.node.clone(),
                 };
                 let held = std::mem::take(&mut self.held);
                 *self = AccountsDraft {
                     kind,
+                    node: Some(account.node),
                     shown: true,
-                    again: Some(to.clone()),
+                    again: Some(to),
                     held,
                     ..AccountsDraft::default()
                 };
-                self.begin(kind, to)
+                Then::Stay
             }
             Press::Open => match &self.login {
                 Some(login) => Then::Open(login.url.clone()),
@@ -317,10 +287,6 @@ impl AccountsDraft {
             Press::Remove(provider, name) => {
                 Then::Send(Box::new(Step::Op(model::Op::Remove { provider, name })))
             }
-            Press::MembersAdd(add) => match self.target() {
-                Some(node) => Then::Send(Box::new(Step::Op(model::Op::Members { node, add }))),
-                None => Then::Stay,
-            },
             Press::Done(Ok(Some(login))) => {
                 self.sending = None;
                 self.login = Some(login);
@@ -343,19 +309,71 @@ impl AccountsDraft {
     }
 }
 
-pub(crate) fn target(nodes: &[(Vec<u8>, model::Adds)], me: Option<u64>) -> Option<Target> {
-    let found = |admits: &dyn Fn(&model::Adds) -> bool| {
-        (nodes.iter())
-            .find(|(_, adds)| admits(adds))
-            .map(|(node, adds)| Target {
-                node: node.clone(),
-                adds: adds.clone(),
-            })
-    };
-    found(&|adds| Some(adds.owner) == me).or_else(|| found(&|adds| adds.members))
+pub(crate) fn ordered(mut nodes: Vec<Vec<u8>>, here: Option<&[u8]>) -> Vec<Vec<u8>> {
+    if let Some(at) = nodes.iter().position(|node| Some(node.as_slice()) == here) {
+        let node = nodes.remove(at);
+        nodes.insert(0, node);
+    }
+    nodes
 }
 
-pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
+async fn runs_model(host: &Host, node: &[u8]) -> Result<bool, Error> {
+    let mut after = None;
+    loop {
+        let asked = halo::ask::Placements {
+            node: node.to_vec(),
+            after,
+            limit: None,
+        };
+        let (_, placements, next) = host.query(asked).await?;
+        if placements
+            .iter()
+            .any(|placed| placed.program == model::PROGRAM)
+        {
+            return Ok(true);
+        }
+        match next {
+            Some(next) => after = Some(next),
+            None => return Ok(false),
+        }
+    }
+}
+
+async fn model_nodes(host: &Host) -> Result<Vec<Vec<u8>>, Error> {
+    let mut placed = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = halo::ask::Nodes { after, limit: None };
+        let (_, nodes, next) = host.query(asked).await?;
+        for node in nodes {
+            if runs_model(host, &node.key).await? {
+                placed.push(node.key);
+            }
+        }
+        match next {
+            Some(next) => after = Some(next),
+            None => return Ok(placed),
+        }
+    }
+}
+
+async fn here(host: &Host) -> Result<Option<Vec<u8>>, Error> {
+    let hosted = host.hosted().await;
+    if !hosted.is_some_and(|hosted| hosted.has(ChainStorage::KIND)) {
+        return Ok(None);
+    }
+    let ask = StorageAsk {
+        namespace_after: None,
+        namespace_limit: 0,
+    };
+    match host.ask::<ChainStorage>(ask).await {
+        Ok(page) => Ok(Some(page.node_key)),
+        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) async fn held(host: Host) -> Result<Held, Error> {
     let read = host
         .query_all(|after| model::ask::Accounts {
             page: read::page(after),
@@ -366,21 +384,12 @@ pub(crate) async fn held(host: Host, me: Option<u64>) -> Result<Held, Error> {
         read => read?,
     };
     let accounts: Vec<model::Account> = rows.into_iter().map(|held| held.account).collect();
-    let mut nodes: Vec<(Vec<u8>, model::Adds)> = Vec::new();
-    let operators = accounts.iter().filter(|account| account.owner.is_none());
-    for account in operators {
-        let known = nodes.iter().any(|(node, _)| *node == account.node);
-        if known {
-            continue;
-        }
-        let asked = model::ask::Members {
-            node: account.node.clone(),
-        };
-        nodes.push((account.node.clone(), host.query(asked).await?));
-    }
+    let here = here(&host).await?;
+    let nodes = ordered(model_nodes(&host).await?, here.as_deref());
     Ok(Held {
-        target: target(&nodes, me),
         accounts,
+        nodes,
+        here,
     })
 }
 
@@ -394,7 +403,9 @@ async fn submitted(host: &Host, op: model::Op) -> Result<(), String> {
 
 async fn sealed(host: &Host, ask: ModelSealAsk) -> Result<ModelSealAnswer, String> {
     let hosted = host.hosted().await;
-    if !hosted.is_some_and(|hosted| hosted.has(OpModelSeal::KIND)) {
+    let seals = hosted
+        .is_some_and(|hosted| hosted.has(OpModelSeal::KIND) && hosted.seals_for_chosen_nodes());
+    if !seals {
         return Err("This app can't add model accounts yet. Update it to add one here.".into());
     }
     host.ask::<OpModelSeal>(ask).await.map_err(said)
@@ -429,8 +440,7 @@ pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, S
 impl Agents {
     pub(crate) fn read_accounts(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
-        let me = self.me;
-        cx.load(self, held(host, me), |view| &mut view.accounts.held);
+        cx.load(self, held(host), |view| &mut view.accounts.held);
     }
 
     pub(crate) fn press_account(&mut self, press: Press, cx: &mut Context<Self>) {

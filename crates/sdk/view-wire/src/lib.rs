@@ -75,10 +75,12 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 43: `voice.lend`, `voice.join` and `VoiceItem::Room`. Level 44: `Node::Field`'s
 // `language`, `Node::RichText`'s `marks`, `language` and `code_line`, and `code.open` and
 // `code.close`. Level 45: `VoiceItem::Room`'s `at_ms` and `VoiceLend`'s `tracks`.
-// Level 46: `Node::Embed`, another view drawn in a node's box.
-pub const WIRE_LEVEL: u32 = 46;
+// Level 46: `Node::Embed`, another view drawn in a node's box. Level 47: `ModelTo`'s `node`,
+// the node a model account is sealed for.
+pub const WIRE_LEVEL: u32 = 47;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
+pub const MODEL_NODE_LEVEL: u32 = 47;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

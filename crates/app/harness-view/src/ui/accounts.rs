@@ -1,15 +1,15 @@
 //! The model accounts section the routes screen opens with, desktop and phone alike: each account
-//! model holds (whose, who uses it, whether its node took it, lapsed or failed it), the node
-//! operator's members switch, and the add form with the pasted code.
+//! model holds (whose, whether its node took it, lapsed or failed it), and the add form with the
+//! node it goes to and the pasted code.
 use view::design::{Ladder, size, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::caption;
 use crate::Agents;
-use crate::accounts::{Held, Kind, Press, Who};
+use crate::accounts::{Kind, Press};
 
-pub(crate) const ABOUT: &str = "The Claude and ChatGPT subscriptions and API keys the network's nodes serve agents with. One kept for your agents is tried first by them and falls back to every agent's.";
+pub(crate) const ABOUT: &str = "The Claude and ChatGPT subscriptions and API keys the network's nodes serve agents with, each held by the node it was added to.";
 
 fn pressing(
     press: Press,
@@ -32,6 +32,18 @@ fn owner_words(account: &model::Account, me: Option<u64>) -> String {
         (None, _) => "the node's operator".into(),
         (Some(owner), Some(me)) if owner == me => "you".into(),
         (Some(owner), _) => format!("account {owner}"),
+    }
+}
+
+fn node_words(node: &[u8], here: Option<&[u8]>) -> String {
+    let short: String = node
+        .iter()
+        .take(2)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    match here == Some(node) {
+        true => format!("{short} · this app's node"),
+        false => short,
     }
 }
 
@@ -119,33 +131,35 @@ fn row(
         .child(remove)
 }
 
-fn members_switch(
-    held: &Held,
+fn node_choice(
+    view: &Agents,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let draft = &view.accounts;
+    let nodes = draft.nodes();
+    if nodes.is_empty() {
+        return caption("No node runs model yet, so no account can be added.", theme)
+            .id("account-node-none")
+            .into_any_element();
+    }
+    let here = draft.held.ready().and_then(|held| held.here.clone());
+    let chosen = draft.chosen();
     design::segmented(
-        "accounts-members",
-        "Who may add accounts",
+        "account-node",
+        "Node that holds it",
         ladder,
         theme,
-        Some(usize::from(
-            held.target
-                .as_ref()
-                .is_some_and(|target| target.adds.members),
-        )),
-        ["Only the operator", "Members too"]
-            .into_iter()
-            .enumerate()
-            .map(|(place, label)| {
-                (
-                    ElementId::Name(format!("accounts-members-{place}").into()),
-                    SharedString::from(label),
-                )
-            }),
+        nodes.iter().position(|node| Some(node) == chosen.as_ref()),
+        nodes.iter().enumerate().map(|(place, node)| {
+            (
+                ElementId::Name(format!("account-node-{place}").into()),
+                SharedString::from(node_words(node, here.as_deref())),
+            )
+        }),
         cx.processor(|view: &mut Agents, place: usize, _, cx| {
-            view.press_account(Press::MembersAdd(place == 1), cx)
+            view.press_account(Press::Node(place), cx)
         }),
     )
     .into_any_element()
@@ -169,39 +183,7 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
             view.press_account(Press::Kind(place), cx)
         }),
     );
-    let whos = [Who::Mine, Who::Everyone];
-    let who = design::segmented(
-        "account-who",
-        "Who uses it",
-        ladder,
-        theme,
-        whos.iter().position(|who| *who == draft.who(view.me)),
-        ["My agents only", "Every agent"]
-            .into_iter()
-            .enumerate()
-            .map(|(place, label)| {
-                (
-                    ElementId::Name(format!("account-who-{place}").into()),
-                    SharedString::from(label),
-                )
-            }),
-        cx.processor(move |view: &mut Agents, place: usize, _, cx| {
-            let who = whos.get(place).copied().unwrap_or_default();
-            view.press_account(Press::Who(who), cx)
-        }),
-    );
-    let who = match draft.shares(view.me) {
-        true => who.into_any_element(),
-        false => caption(
-            format!(
-                "Kept for your agents: the node it goes to serves no {} account to every agent.",
-                draft.kind.provider()
-            ),
-            theme,
-        )
-        .id("account-who-mine")
-        .into_any_element(),
-    };
+    let node = node_choice(view, cx, theme, ladder);
     let key = draft.kind.plan().is_none().then(|| {
         input(
             Input::new("account-key", &draft.key, "API key").secure(true),
@@ -261,8 +243,8 @@ fn form(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
         .child(design::heading("account-form", heading, 2, theme))
         .when(draft.again.is_none(), |form| {
             form.child(div().flex().child(kinds))
-                .child(div().flex().child(who))
         })
+        .child(div().flex().child(node))
         .children(key)
         .child(next)
 }
@@ -276,9 +258,6 @@ pub(crate) fn section(
     let draft = &view.accounts;
     let body = match &draft.held {
         Loadable::Ready(held) | Loadable::Reloading(held, ..) => {
-            let switch = held
-                .operator(view.me)
-                .then(|| members_switch(held, cx, theme, ladder));
             let rows: Vec<Stateful<Div>> = view::keyed(&held.accounts, |account| {
                 format!("held-{}-{}", account.provider, account.name)
             })
@@ -288,7 +267,6 @@ pub(crate) fn section(
                 .flex()
                 .flex_col()
                 .gap(space::SM)
-                .children(switch)
                 .when(held.accounts.is_empty(), |body| {
                     body.child(caption("No model account yet.", theme))
                 })

@@ -20,6 +20,8 @@ view = { path = "../../sdk/view" }
 harness = { path = "../harness" }
 # the model accounts each node holds and the calls named to them
 model = { path = "../../halo-extension-model/chain" }
+# the nodes model is placed on, which an account is added to
+halo-contract = { path = "../../system/halo/contract" }
 abi.workspace = true
 identity = { path = "../../system/identity" }
 # an agent's configuration is a file in files: the form commits it

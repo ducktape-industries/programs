@@ -1,0 +1,53 @@
+use super::*;
+
+fn key(byte: u8) -> Vec<u8> {
+    vec![byte; 32]
+}
+
+#[test]
+fn the_form_offers_each_node_running_model_with_the_connected_one_first() {
+    let net = Net {
+        models: Vec::new(),
+        halo: vec![
+            (key(0xa1), vec!["compute", "model"]),
+            (key(0xb2), vec!["compute"]),
+            (key(0xc3), vec!["model"]),
+        ],
+        here: Some(key(0xc3)),
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    cx.simulate_click("agents-routes");
+    cx.run_until_parked();
+    cx.simulate_click("accounts-add");
+    cx.run_until_parked();
+    let shown = cx.texts();
+    let at = |text: &str| shown.iter().position(|shown| shown == text);
+    let connected = at("c3c3 · this app's node");
+    let other = at("a1a1");
+    assert!(connected.is_some() && other.is_some(), "{shown:?}");
+    assert!(
+        connected < other,
+        "the connected node comes first: {shown:?}"
+    );
+    assert_eq!(at("b2b2"), None, "a node without model: {shown:?}");
+}
+
+#[test]
+fn a_node_that_reports_no_storage_leaves_the_nodes_in_halos_order() {
+    let net = Net {
+        models: Vec::new(),
+        halo: vec![(key(0xa1), vec!["model"]), (key(0xc3), vec!["model"])],
+        here: None,
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    cx.simulate_click("agents-routes");
+    cx.run_until_parked();
+    cx.simulate_click("accounts-add");
+    cx.run_until_parked();
+    let shown = cx.texts();
+    let at = |text: &str| shown.iter().position(|shown| shown == text);
+    let (first, second) = (at("a1a1"), at("c3c3"));
+    assert!(first.is_some() && first < second, "{shown:?}");
+}

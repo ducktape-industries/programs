@@ -1418,8 +1418,9 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 login: "l".into(),
                 pasted: "code#state".into(),
                 to: methods::ModelTo {
-                    provider: "anthropic.31".into(),
+                    provider: "anthropic".into(),
                     name: "claude-31-1".into(),
+                    node: vec![1; 32],
                 },
             },
             methods::ModelSealAnswer::Sealed {
@@ -1434,6 +1435,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 to: methods::ModelTo {
                     provider: "anthropic".into(),
                     name: "anthropic-key-15-1".into(),
+                    node: vec![2; 32],
                 },
             },
             methods::ModelSealAnswer::Sealed {

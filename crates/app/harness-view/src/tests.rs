@@ -1,3 +1,4 @@
+mod add_form;
 mod armed;
 mod budget;
 mod busy;
@@ -326,6 +327,8 @@ struct Net {
     budget: harness::BudgetReport,
     facts: Vec<harness::BudgetFact>,
     runs_no_model: bool,
+    halo: Vec<(Vec<u8>, Vec<&'static str>)>,
+    here: Option<Vec<u8>>,
     placed: Vec<harness::PlacedTurn>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
@@ -493,6 +496,8 @@ impl Default for Net {
             failing: Vec::new(),
             kept: Vec::new(),
             runs_no_model: false,
+            halo: Vec::new(),
+            here: None,
         }
     }
 }
@@ -1045,10 +1050,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .map_or(0, |(_, count)| *count);
                 model::Reply::Ready(count as u64)
             }
-            model::Query::Members { .. } => model::Reply::Members(model::Adds {
-                owner: ADA,
-                members: false,
-            }),
             model::Query::Pending { node, .. } => model::Reply::Pending(page(
                 net.pending
                     .iter()
@@ -1059,6 +1060,88 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
             other => panic!("unexpected model query: {other:?}"),
         })
     });
+    let shared = net.clone();
+    cx.host().handle::<view::methods::ChainStorage>(move |_| {
+        let Some(node_key) = shared.borrow().here.clone() else {
+            return Err(view::host::Error::new(
+                view::methods::refusal::UNKNOWN_REQUEST,
+                "This node does not report storage observations.",
+            ));
+        };
+        Ok(view::methods::storage::StoragePage {
+            node_key,
+            observed_at_ms: 0,
+            tip_height: 0,
+            disk: None,
+            workspace: Vec::new(),
+            blobs: view::methods::storage::BlobLog::default(),
+            namespaces: view::methods::storage::NamespacePage {
+                total: 0,
+                rows: Vec::new(),
+                next: None,
+            },
+        })
+    });
+    let shared = net.clone();
+    cx.host()
+        .handle::<Query<halo_contract::Contract>>(move |query| {
+            let net = shared.borrow();
+            Ok(match query {
+                halo_contract::Query::Nodes { after, .. } => {
+                    let mut listed = net
+                        .halo
+                        .iter()
+                        .filter(|(key, _)| after.as_ref().is_none_or(|after| key > after));
+                    let first = listed.next();
+                    let next = first
+                        .filter(|_| listed.next().is_some())
+                        .map(|(key, _)| key.clone());
+                    let nodes = first.map(|(key, _)| halo_contract::Node {
+                        key: key.clone(),
+                        owner: None,
+                        asks: None,
+                        since: 1,
+                    });
+                    halo_contract::Reply::Nodes {
+                        height: 1,
+                        nodes: nodes.into_iter().collect(),
+                        next,
+                    }
+                }
+                halo_contract::Query::Placements { node, after, .. } => {
+                    let programs = net
+                        .halo
+                        .iter()
+                        .find(|(key, _)| *key == node)
+                        .map(|(_, programs)| programs.as_slice())
+                        .unwrap_or_default();
+                    let mut placed = (0..)
+                        .zip(programs)
+                        .filter(|(id, _)| after.is_none_or(|after| *id > after))
+                        .map(|(id, program)| halo_contract::Placement {
+                            id,
+                            node: node.clone(),
+                            program: (*program).to_owned(),
+                            code: abi::BlobId::Sha256([9; 32]),
+                            grants: Vec::new(),
+                            folder: None,
+                            by: EDDY,
+                            since: 1,
+                        });
+                    let first = placed.next();
+                    let next = first
+                        .as_ref()
+                        .filter(|_| placed.next().is_some())
+                        .map(|placement| placement.id);
+                    halo_contract::Reply::Placements {
+                        height: 1,
+                        placements: first.into_iter().collect(),
+                        next,
+                    }
+                }
+                query => panic!("unexpected halo query: {query:?}"),
+            })
+        });
     let shared = net.clone();
     cx.host().handle::<Query<chat::Chat>>(move |query| {
         let net = shared.borrow();
