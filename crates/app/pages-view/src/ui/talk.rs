@@ -177,6 +177,7 @@ fn notes(view: &Pages, block: BlockId, opened: &Opened, cx: Cx, k: &Kit) -> Stat
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
+        .track_scroll(&opened.list)
         .p(space::MD)
         .flex()
         .flex_col()
@@ -460,5 +461,107 @@ mod tests {
         };
         let found = super::note_links("see it", &[marked]);
         assert_eq!(found, [(0..3, "duck://d/@o/pages/9".to_owned())]);
+    }
+
+    fn answered<T>(items: Vec<T>) -> pages::PageResponse<T> {
+        pages::PageResponse {
+            height: 3,
+            items,
+            next: None,
+        }
+    }
+
+    fn note(n: u64, text: &str) -> pages::Note {
+        pages::Note {
+            n,
+            by: 21,
+            height: 2,
+            time: None,
+            text: text.to_owned(),
+            marks: Vec::new(),
+        }
+    }
+
+    fn tree() -> crate::sync::Tree {
+        let block = |id, kind, text: &str, pos| pages::Block {
+            id,
+            parent: None,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        crate::sync::Tree::of(vec![
+            block(pages::TITLE, pages::Kind::Title, "T", 1),
+            block(5, pages::Kind::Paragraph, "asked about", 2),
+        ])
+    }
+
+    #[test]
+    fn a_box_opens_scrolled_to_its_last_note_and_a_later_read_leaves_it_where_it_is() {
+        use pages::{Query, Reply};
+        use view::wire::{ElementIdWire, WidgetCommand};
+        let mut cx = view::testing::TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.handle::<view::methods::Query<pages::Pages>>(|query| match query {
+            Query::Threads { .. } => {
+                let threaded = pages::Threaded {
+                    thread: pages::Thread {
+                        thread: 1,
+                        block: 5,
+                        by: 21,
+                        height: 2,
+                        notes: 2,
+                    },
+                    resolved: false,
+                    opening: note(1, "why"),
+                };
+                Ok(Reply::Threads(answered(vec![threaded])))
+            }
+            Query::Notes { .. } => Ok(Reply::Notes(answered(vec![
+                note(1, "why"),
+                note(2, "because"),
+            ]))),
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        });
+        let pages = cx.open::<crate::Pages>();
+        cx.simulate_resize(2000., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            let synced = crate::sync::Sync::of(1, 0, tree());
+            let page = pages::Page {
+                id: 1,
+                place: pages::Place::Shared,
+                parent: None,
+                by: 15,
+                made: 0,
+                seq: 0,
+            };
+            view.doc = Some(crate::doc::Doc::of(page, synced, 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let snapped = || -> Vec<ElementIdWire> {
+            (host.requests::<view::methods::HostWidget>().into_iter())
+                .filter_map(|command| match command {
+                    WidgetCommand::SnapEnd { target } => target.last().cloned(),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(snapped(), []);
+        cx.update(&pages, |view, _, cx| view.open_box(5, cx));
+        cx.run_until_parked();
+        assert!(cx.find("pages-talk-5-note-1-text").is_some());
+        let list = || ElementIdWire::Name("pages-talk-5-list".into());
+        assert_eq!(snapped(), [list()]);
+        cx.update(&pages, |view, _, cx| view.read_threads(cx));
+        cx.run_until_parked();
+        assert_eq!(snapped(), [list()]);
     }
 }

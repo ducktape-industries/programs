@@ -259,7 +259,8 @@ nothing for it: `Hosted::draws_embeds` says which.
   assistive technology reads; the audit catches one given none.
 - `InteractiveElement`, `StatefulInteractiveElement`, `FocusHandle`,
   `ScrollHandle` (`src/interactivity.rs`): listeners and focus become wire
-  routes; `track_scroll` lets a handle move its scroller. `Window::focus(id)`
+  routes; `track_scroll` lets a handle move its scroller, and a move asked
+  before any frame drew it goes with the first frame that does. `Window::focus(id)`
   names an element by its own id, and the SDK sends the host the whole path
   the frame it renders gives it (`focus_path` when two scopes hold the id);
   `focus_next`/`focus_prev` move as Tab does.

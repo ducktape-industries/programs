@@ -244,3 +244,51 @@ fn a_scroll_handle_moves_the_div_it_tracks() {
         ]
     );
 }
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Opening {
+    shown: bool,
+    #[serde(skip)]
+    scroll: ScrollHandle,
+}
+impl View for Opening {
+    const NAME: &'static str = "Opening";
+    const CAPABILITIES: &'static [crate::methods::Capability] = &[crate::methods::Capability::Host];
+}
+impl Render for Opening {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let log = self.shown.then(|| {
+            div()
+                .id("log")
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .child("line")
+        });
+        let open = cx.listener(|opening: &mut Self, _, _, cx| {
+            opening.shown = true;
+            opening.scroll.scroll_to_bottom();
+            cx.notify();
+        });
+        div().id("pane").children(log).child(
+            div()
+                .id("open")
+                .role(Role::Button)
+                .focusable()
+                .child("open")
+                .on_click(open),
+        )
+    }
+}
+
+#[test]
+fn a_scroll_asked_before_its_div_is_drawn_moves_it_in_the_frame_that_first_draws_it() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Opening>();
+    cx.simulate_click("open");
+    assert_eq!(
+        cx.host().requests::<crate::methods::HostWidget>(),
+        [wire::WidgetCommand::SnapEnd {
+            target: named(&["pane", "log"])
+        }]
+    );
+}
