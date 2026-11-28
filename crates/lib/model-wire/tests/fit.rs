@@ -392,3 +392,55 @@ fn claude_preferred_on_its_own_account_keeps_its_search_and_refitted_unpinned_se
     }
     assert!(text.contains("https://ducktape.example"), "{text}");
 }
+
+fn summarized(lane: Lane, target: Target) -> Request {
+    let sealed = r#"{"type":"compaction","content":"so far","signature":"claude-compacted"}"#;
+    Request {
+        model: CLAUDE.into(),
+        max_tokens: 4096,
+        messages: vec![
+            Message::Assistant {
+                lane,
+                blocks: vec![Block::Summary {
+                    text: "so far".into(),
+                    sealed: Some(sealed.into()),
+                }],
+            },
+            Message::User {
+                blocks: vec![UserBlock::Text {
+                    text: "go on".into(),
+                }],
+            },
+        ],
+        target,
+        ..Request::default()
+    }
+}
+
+#[test]
+fn a_summarys_seal_goes_back_only_to_the_model_and_account_that_wrote_it() {
+    let sent = |lane: Lane, target: Target| {
+        anthropic::body(&summarized(lane, target), anthropic::Ask::Turn).to_string()
+    };
+    let own = lane(anthropic::PROVIDER, CLAUDE, "models", "claude-a");
+    let text = sent(own.clone(), pinned("models", "claude-a"));
+    assert!(text.contains("claude-compacted"), "{text}");
+    let elsewhere = [
+        (own.clone(), pinned("models", "claude-b")),
+        (own.clone(), preferred("other", "claude-a")),
+        (own.clone(), Target::Unpinned),
+        (
+            lane(anthropic::PROVIDER, "claude-older", "models", "claude-a"),
+            pinned("models", "claude-a"),
+        ),
+        (
+            Lane::of(anthropic::PROVIDER, CLAUDE),
+            pinned("models", "claude-a"),
+        ),
+    ];
+    for (lane, target) in elsewhere {
+        let text = sent(lane, target);
+        assert!(!text.contains("claude-compacted"), "{text}");
+        assert!(text.contains("so far"), "{text}");
+    }
+}

@@ -121,6 +121,7 @@ pub const NOT_OVER: Set<(AccountNumber, u64)> = Set::new("not-over/");
 pub const NOT_OVER_FILLED: Item<Vec<u8>> = Item::new("not-over-filled");
 pub const NOT_OVER_FILL_DONE: Item<bool> = Item::new("not-over-fill-done");
 pub const PAIRED_WITH_SETTLED_RECEIPTS: Set<u64> = Set::new("paired-with-settled-receipts/");
+pub const SPLICES_CHECKED: Set<u64> = Set::new("splices-checked/");
 pub const WAIT_COUNT: Item<u64> = Item::new("wait-count");
 // each agent's open message waits, by channel
 pub const MESSAGE_WAITS: Set<(AccountNumber, (String, u64))> = Set::new("wait-message/");

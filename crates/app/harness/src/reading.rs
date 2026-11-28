@@ -47,8 +47,33 @@ fn escaped(text: &str) -> String {
 }
 
 pub fn unescaped(body: &[u8]) -> Option<String> {
+    quoted(body).ok()
+}
+
+fn quoted(body: &[u8]) -> Result<String, serde_json::Error> {
     let quoted = [b"\"".as_slice(), body, b"\""].concat();
-    serde_json::from_slice(&quoted).ok()
+    serde_json::from_slice(&quoted)
+}
+
+pub(crate) fn spliceable(ctx: &QueryCtx, blob: &BlobId) -> Result<(), String> {
+    let held = ctx
+        .blob_get(*blob)
+        .ok_or_else(|| "is not held".to_owned())?;
+    quoted(&held.body).map(|_| ()).map_err(|error| {
+        let column = match error.line() {
+            1 => error.column().saturating_sub(1),
+            _ => error.column(),
+        };
+        format!(
+            "is not JSON string text at line {} column {column} of it",
+            error.line()
+        )
+    })
+}
+
+pub(crate) fn left_out(blob: &BlobId, why: &str) -> String {
+    let hex = abi::hex(blob.digest());
+    escaped(&format!("(request part {hex} left out: it {why})"))
 }
 
 pub(crate) fn text(ctx: &QueryCtx, body: &Body) -> String {

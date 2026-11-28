@@ -149,8 +149,8 @@ pub struct Tool {
     pub schema: Value,
 }
 
-// the provider and the model that wrote an assistant message: what it sealed goes back only to
-// the same provider, and its reasoning's seal only to the same model
+// the provider, model, service and account that wrote an assistant message: what it sealed goes
+// back only to a reader of that provider that fit judges can read it
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lane {
     pub provider: String,

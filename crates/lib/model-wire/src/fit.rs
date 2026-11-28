@@ -1,5 +1,5 @@
 //! What an assistant's earlier blocks become on their way to a model: a seal goes back only to what
-//! reads it (its model, or its account), reasoning is otherwise left out, and a server tool's blocks
+//! reads it (its model, its account, or both), reasoning is otherwise left out, and a server tool's blocks
 //! and citations otherwise go as their words. A tool call's id fits the target's pattern.
 use crate::{Block, Lane, Message, Request, Target, UserBlock, anthropic, codex};
 
@@ -104,7 +104,7 @@ fn fitted(block: &Block, lane: &Lane, reader: &Reader) -> Option<Block> {
         Block::ServerToolUse { .. } | Block::ServerToolResult { .. } => words(lane, block),
         Block::Summary {
             sealed: Some(_), ..
-        } if lane.provider == reader.provider => Some(block.clone()),
+        } if reader.same_model(lane) && reader.same_account(lane) => Some(block.clone()),
         Block::Summary { text, .. } => Some(Block::Summary {
             text: text.clone(),
             sealed: None,

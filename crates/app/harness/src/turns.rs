@@ -18,7 +18,7 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED_WITH_SETTLED_RECEIPTS,
+    ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED_WITH_SETTLED_RECEIPTS, SPLICES_CHECKED,
     PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, THREADS, WITHHELD,
 };
 use crate::tallies;
@@ -412,7 +412,9 @@ fn summary_part(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Option<
         ));
     };
     let text = wire::summary_words(written, &block);
-    let summary = wire::summary(wire, written, &block, &text);
+    let answerer = ANSWERED.get(ctx, &(thread.id, seq))?;
+    let by = answerer.map(|by| (by.service, by.account));
+    let summary = wire::summary(wire, written, &block, &text, by);
     Ok(Some(put_on(ctx, thread.id, b"summary", summary)?))
 }
 
@@ -553,6 +555,7 @@ fn foreign(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Resul
 fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<Vec<Group>>, Error> {
     let wire = asked.wire;
     sealed_paired(ctx, thread)?;
+    sealed_checked(ctx, thread)?;
     let newest_sealed = last_sealed_spoken(ctx, thread)?;
     let sealed_before_its_server_result = newest_sealed
         .as_ref()
@@ -641,6 +644,14 @@ fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
+fn sealed_checked(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+    if SPLICES_CHECKED.has(ctx, &thread.id) {
+        return Ok(());
+    }
+    SPLICES_CHECKED.insert(ctx, &thread.id);
+    unseal(ctx, thread)
+}
+
 fn last_sealed_spoken(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>, Error> {
     for seq in (thread.base..thread.tail_from).rev() {
         let Some(frame) = FRAMES.get(ctx, &(thread.id, seq))? else {
@@ -664,7 +675,7 @@ fn read_marks(frames: &[Frame]) -> Vec<(String, BlobId)> {
         .collect()
 }
 
-fn spliced(
+pub(crate) fn spliced(
     ctx: &ExecCtx,
     thread: u64,
     line: &[u8],
@@ -676,6 +687,11 @@ fn spliced(
     }
     let mut parts = Vec::new();
     let mut pieces: u64 = 0;
+    let mut piece = |text: String| -> Result<BlobId, Error> {
+        let at = [line, b"/", &pieces.to_be_bytes()].concat();
+        pieces += 1;
+        put_on(ctx, thread, &at, text)
+    };
     let mut rest = message.as_str();
     loop {
         let next = marks
@@ -683,16 +699,17 @@ fn spliced(
             .filter_map(|(mark, blob)| rest.find(mark.as_str()).map(|at| (at, mark.len(), *blob)))
             .min_by_key(|(at, _, _)| *at);
         let before = next.map_or(rest, |(at, _, _)| &rest[..at]);
-        let put = parts.is_empty() || !before.is_empty();
-        if put {
-            let piece = [line, b"/", &pieces.to_be_bytes()].concat();
-            parts.push(put_on(ctx, thread, &piece, before.to_owned())?);
-            pieces += 1;
+        if parts.is_empty() || !before.is_empty() {
+            parts.push(piece(before.to_owned())?);
         }
         let Some((at, len, blob)) = next else {
             return Ok(parts);
         };
-        parts.push(blob);
+        let part = match crate::reading::spliceable(ctx, &blob) {
+            Ok(()) => blob,
+            Err(why) => piece(crate::reading::left_out(&blob, &why))?,
+        };
+        parts.push(part);
         rest = &rest[at + len..];
     }
 }
@@ -743,6 +760,7 @@ pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::failures::cleared(ctx, thread)?;
     PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
+    SPLICES_CHECKED.remove(ctx, &thread.id);
     crate::kept_system::let_go(ctx, thread.id);
     crate::prompts::forget(ctx, thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;

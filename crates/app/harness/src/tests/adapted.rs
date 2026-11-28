@@ -18,8 +18,11 @@ pub(super) fn provider_body(chain: &MockChain, row: &impl Sent) -> Value {
         Some(model_wire::SUMMARY) => Ask::Summary,
         _ => return wired,
     };
-    let asked: model_wire::Request =
+    let mut asked: model_wire::Request =
         serde_json::from_value(wired).expect("a model call is the harness wire");
+    if let Some(pinned) = row.pinned() {
+        asked.target = pinned;
+    }
     adapter::body(&asked, ask)
 }
 
@@ -176,7 +179,11 @@ fn turn(response: http::Response, output: Vec<u8>) -> Adapted {
 }
 
 fn summary(chain: &MockChain, row: &Called, response: http::Response) -> Adapted {
-    let headers = budgeted(response.headers);
+    let mut headers = response.headers;
+    if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case(PIN)) {
+        headers.push((PIN.to_owned(), row.ask.account.clone()));
+    }
+    let headers = budgeted(headers);
     if response.status != 200 {
         let failure = adapter::refused(response.status, &headers, &response.body, 0);
         return Adapted::Whole(whole(response.status, headers, &failure));

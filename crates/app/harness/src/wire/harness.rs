@@ -311,7 +311,7 @@ pub(crate) fn summary_message(
     serde_json::to_string(&message).expect("a message is JSON")
 }
 
-pub(crate) fn own_summary(block: &str) -> String {
+pub(crate) fn own_summary(block: &str, by: Option<(String, Option<String>)>) -> String {
     let summary: model_wire::Summarized = match serde_json::from_str(block) {
         Ok(summary) => summary,
         Err(_) => model_wire::Summarized {
@@ -323,7 +323,12 @@ pub(crate) fn own_summary(block: &str) -> String {
             tokens: 0,
         },
     };
-    summary_message(summary.lane, &summary.text, summary.sealed)
+    let mut lane = summary.lane;
+    if let Some((service, account)) = by {
+        lane.service = Some(service);
+        lane.account = account;
+    }
+    summary_message(lane, &summary.text, summary.sealed)
 }
 
 pub(crate) fn summary_words(block: &str) -> String {

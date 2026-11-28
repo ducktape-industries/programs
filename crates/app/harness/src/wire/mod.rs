@@ -149,7 +149,13 @@ pub(crate) fn summarize_with_instruction(
     }
 }
 
-pub(crate) fn summary(wire: Wire, written: Wire, block: &str, text: &str) -> String {
+pub(crate) fn summary(
+    wire: Wire,
+    written: Wire,
+    block: &str,
+    text: &str,
+    by: Option<(String, Option<String>)>,
+) -> String {
     match (wire, written) {
         (Wire::AnthropicMessages, Wire::AnthropicMessages) => anthropic::summary_message(block),
         (Wire::AnthropicMessages, Wire::Harness | Wire::Adapted) => anthropic::summary_text(text),
@@ -158,7 +164,7 @@ pub(crate) fn summary(wire: Wire, written: Wire, block: &str, text: &str) -> Str
             harness::summary_message(lane, text, Some(block.to_owned()))
         }
         (Wire::Harness | Wire::Adapted, Wire::Harness | Wire::Adapted) => {
-            harness::own_summary(block)
+            harness::own_summary(block, by)
         }
     }
 }

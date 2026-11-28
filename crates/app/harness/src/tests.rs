@@ -76,9 +76,11 @@ mod service_tools;
 mod services;
 mod sessions;
 mod single_conversation;
+mod spliced;
 mod stale;
 mod stranded;
 mod streams;
+mod summary_seal;
 mod tags;
 mod thinking;
 mod tool_continuation;
@@ -666,6 +668,7 @@ trait Sent {
     fn to(&self) -> &'static str;
     fn parts(&self) -> Vec<BlobId>;
     fn target(&self) -> Option<&str>;
+    fn pinned(&self) -> Option<model_wire::Target>;
     fn call(&self) -> Option<u64>;
     fn answered(&self, chain: &MockChain, answer: Answer);
 }
@@ -681,6 +684,10 @@ impl<T: Sent> Sent for &T {
 
     fn target(&self) -> Option<&str> {
         (*self).target()
+    }
+
+    fn pinned(&self) -> Option<model_wire::Target> {
+        (*self).pinned()
     }
 
     fn call(&self) -> Option<u64> {
@@ -705,6 +712,13 @@ impl Sent for Called {
         Some(self.ask.head.target.as_str())
     }
 
+    fn pinned(&self) -> Option<model_wire::Target> {
+        Some(model_wire::Target::Pinned {
+            service: self.ask.provider.clone(),
+            account: self.ask.account.clone(),
+        })
+    }
+
     fn call(&self) -> Option<u64> {
         Some(self.id)
     }
@@ -718,6 +732,10 @@ impl Sent for Called {
 impl Sent for RequestRow {
     fn to(&self) -> &'static str {
         egress::PROGRAM
+    }
+
+    fn pinned(&self) -> Option<model_wire::Target> {
+        None
     }
 
     fn parts(&self) -> Vec<BlobId> {
