@@ -1,6 +1,6 @@
 //! The model extension's placed code: it follows the calls model names to this node and answers each
-//! new one as the accounts it holds, and takes the accounts added to this node under HOLD as they
-//! move; a load fails what was left half answered, and a run left unanswered fails its own.
+//! new one as the accounts it holds, takes the accounts added to it and renews their grants under
+//! HOLD; a load fails what was left half answered, and a run left unanswered fails its own.
 mod accounts;
 mod answer;
 mod hosted;
@@ -73,7 +73,11 @@ async fn answered(ctx: &Ctx, mut assigned: Assigned) -> Result<(), Error> {
 impl Awaiting for ModelHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         match event {
-            Event::Placed { .. } | Event::Unfinished { .. } => followed(&ctx).await,
+            Event::Placed { .. } | Event::Unfinished { .. } => {
+                followed(&ctx).await?;
+                accounts::renew(&ctx).await
+            }
+            Event::Head { .. } => accounts::renew(&ctx).await,
             Event::Seeded {
                 id: taking::FOLLOWED,
                 ..

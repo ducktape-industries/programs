@@ -159,15 +159,20 @@ pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) ->
         Ok(spelled) => spelled,
         Err(failure) => return replying.respond(ctx, failed(&failure)).await,
     };
-    let first = sent(ctx, &account, &spelled, false).await?;
+    let now_ms = ctx.env().time;
+    let first = sent(ctx, &account, &spelled, now_ms).await?;
     let unauthorized = matches!(&first, Sent::Opened(opened) if opened.status == UNAUTHORIZED);
     let sending = match unauthorized {
-        true => sent(ctx, &account, &spelled, true).await?,
+        true => match accounts::named(ctx, &ask.provider, &ask.account).await? {
+            Some(renewed) if renewed != account => sent(ctx, &renewed, &spelled, now_ms).await?,
+            _ => first,
+        },
         false => first,
     };
     let opened = match sending {
         Sent::Opened(opened) => opened,
         Sent::Refused(why) => return hosted::submit(ctx, &Op::Refused { id, why }).await,
+        Sent::Expired(why) => return replying.failed(ctx, why).await,
     };
     if opened.status == LIMITED
         && let Some(until) = reset_of(asking.provider, &opened.headers)
@@ -185,17 +190,19 @@ pub(crate) async fn answer(ctx: &Ctx, id: u64, ask: &Ask, replying: Replying) ->
 enum Sent {
     Opened(Opened),
     Refused(String),
+    Expired(String),
 }
 
 async fn sent(
     ctx: &Ctx,
     account: &Account,
     spelled: &adapt::Spelled,
-    stale: bool,
+    now_ms: u64,
 ) -> Result<Sent, Error> {
-    let credential = match accounts::reached(ctx, account, stale).await? {
+    let credential = match accounts::reached(account, now_ms) {
         Reached::Credential(credential) => credential,
         Reached::Refused(why) => return Ok(Sent::Refused(why)),
+        Reached::Expired(why) => return Ok(Sent::Expired(why)),
     };
     let method = match spelled.head.method.as_str() {
         "GET" => Method::Get,

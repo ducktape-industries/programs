@@ -19,6 +19,7 @@ fn grant(form: bool) -> Grant {
         client_id: "client".to_owned(),
         scopes: vec!["a".to_owned(), "b".to_owned()],
         form,
+        refused: None,
     }
 }
 
@@ -111,6 +112,61 @@ fn each_account_keeps_its_grant_in_a_secret_of_its_own() {
         accounts::current(reseeded.clone(), Some(refreshed)),
         reseeded
     );
+}
+
+#[test]
+fn a_refused_refresh_is_kept_on_its_grant_and_never_due_again() {
+    let answered = br#"{"error":"invalid_grant"}"#;
+    let refused = accounts::answered_refresh(&grant(false), 400, answered, 0).unwrap();
+    let why = refused.refused.clone().unwrap();
+    assert!(why.starts_with("https://auth.example/token answered 400: "));
+    assert!(why.contains("invalid_grant"));
+    assert_eq!(refused.refresh, "r t");
+    assert!(accounts::due(&grant(false), 40_000));
+    assert!(!accounts::due(&refused, 40_000));
+    assert!(accounts::answered_refresh(&grant(false), 503, b"busy", 0).is_err());
+    let tokens = br#"{"access_token":"new","refresh_token":"next"}"#;
+    let again = accounts::answered_refresh(&refused, 200, tokens, 0).unwrap();
+    assert_eq!(again.refused, None);
+}
+
+#[test]
+fn a_refusal_of_the_kept_grant_stands_until_a_newer_sign_in() {
+    let kept = grant(false);
+    let refused = Grant {
+        refused: Some("refused".to_owned()),
+        ..grant(false)
+    };
+    let read = accounts::current(kept.clone(), Some(refused.clone()));
+    assert_eq!(read, refused);
+    let signed_in = Grant {
+        access: "fresh".to_owned(),
+        expires_at: 200_000,
+        ..grant(false)
+    };
+    assert_eq!(
+        accounts::current(signed_in.clone(), Some(refused)),
+        signed_in
+    );
+}
+
+#[test]
+fn a_call_reads_its_grant_and_never_refreshes_it() {
+    let granted = |grant: Grant| Account {
+        auth: Auth::Grant(grant),
+        ..account("anthropic", "login")
+    };
+    let sent = accounts::reached(&granted(grant(false)), 99_999);
+    let bearer = ("authorization".to_owned(), "Bearer old".to_owned());
+    assert_eq!(sent, accounts::Reached::Credential(vec![bearer]));
+    let expired = accounts::reached(&granted(grant(false)), 100_000);
+    assert!(matches!(expired, accounts::Reached::Expired(why) if why.contains("login")));
+    let refused = Grant {
+        refused: Some("invalid_grant".to_owned()),
+        ..grant(false)
+    };
+    let read = accounts::reached(&granted(refused), 0);
+    assert_eq!(read, accounts::Reached::Refused("invalid_grant".to_owned()));
 }
 
 #[test]

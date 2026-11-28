@@ -1,6 +1,6 @@
 //! The accounts this node answers model calls as: its `accounts` secret, the JSON it took sealed
-//! from the chain, each grant refreshed a minute before it expires or once refused and kept in its
-//! own `grant-<name>` secret; a refresh its token URL refuses is the account refused.
+//! from the chain, and each grant's newest form in its own `grant-<name>` secret, renewed a minute
+//! before it expires by one run at a time under HOLD; a refresh its token URL refuses is kept refused.
 use abi::role::halo::http::{Head, Method};
 use model_wire::adapt::Credential;
 use program::{Ctx, Error, invalid};
@@ -52,6 +52,8 @@ pub(crate) struct Grant {
     pub scopes: Vec<String>,
     #[serde(default)]
     pub form: bool,
+    #[serde(default)]
+    pub refused: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -63,14 +65,11 @@ struct Tokens {
     expires_in: Option<u64>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Reached {
     Credential(Vec<(String, String)>),
     Refused(String),
-}
-
-enum Renewed {
-    Grant(Grant),
-    Refused(String),
+    Expired(String),
 }
 
 pub(crate) async fn kept(ctx: &Ctx) -> Result<Vec<Account>, Error> {
@@ -108,7 +107,7 @@ async fn rotated(ctx: &Ctx, name: &str) -> Result<Option<Grant>, Error> {
 
 pub(crate) fn current(kept: Grant, rotated: Option<Grant>) -> Grant {
     match rotated {
-        Some(rotated) if rotated.expires_at > kept.expires_at => rotated,
+        Some(rotated) if rotated.expires_at >= kept.expires_at => rotated,
         _ => kept,
     }
 }
@@ -133,8 +132,23 @@ pub(crate) async fn named(ctx: &Ctx, service: &str, name: &str) -> Result<Option
     Ok(held.into_iter().find(|account| account.name == name))
 }
 
+async fn granted(ctx: &Ctx) -> Result<Vec<(String, Grant)>, Error> {
+    let mut granted = Vec::new();
+    for account in kept(ctx).await? {
+        if let Auth::Grant(grant) = account.auth {
+            let grant = current(grant, rotated(ctx, &account.name).await?);
+            granted.push((account.name, grant));
+        }
+    }
+    Ok(granted)
+}
+
 pub(crate) fn expiring(grant: &Grant, now_ms: u64) -> bool {
     grant.expires_at <= now_ms.saturating_add(AHEAD_MS)
+}
+
+pub(crate) fn due(grant: &Grant, now_ms: u64) -> bool {
+    grant.refused.is_none() && expiring(grant, now_ms)
 }
 
 fn percent_encoded(text: &str) -> String {
@@ -185,6 +199,7 @@ pub(crate) fn renewed(grant: &Grant, answered: &[u8], now_ms: u64) -> Result<Gra
             .refresh_token
             .unwrap_or_else(|| grant.refresh.clone()),
         access: tokens.access_token,
+        refused: None,
         ..grant.clone()
     })
 }
@@ -193,19 +208,30 @@ pub(crate) fn lapses(status: u16) -> bool {
     matches!(status, 400 | 401)
 }
 
-async fn refreshed(
-    ctx: &Ctx,
-    account: &Account,
+pub(crate) fn answered_refresh(
     grant: &Grant,
+    status: u16,
+    answered: &[u8],
     now_ms: u64,
-) -> Result<Renewed, Error> {
-    let name = &account.name;
-    if let Some(newer) = rotated(ctx, name).await? {
-        let moved_on = newer.access != grant.access && !expiring(&newer, now_ms);
-        if moved_on {
-            return Ok(Renewed::Grant(newer));
-        }
+) -> Result<Grant, Error> {
+    if status == 200 {
+        return renewed(grant, answered, now_ms);
     }
+    let words: String = String::from_utf8_lossy(answered)
+        .chars()
+        .take(300)
+        .collect();
+    let sentence = format!("{} answered {status}: {words}", grant.token_url);
+    match lapses(status) {
+        true => Ok(Grant {
+            refused: Some(sentence),
+            ..grant.clone()
+        }),
+        false => Err(invalid(sentence)),
+    }
+}
+
+async fn refreshed(ctx: &Ctx, grant: &Grant, now_ms: u64) -> Result<Grant, Error> {
     let (kind, body) = refresh_body(grant);
     let head = Head {
         method: Method::Post,
@@ -214,41 +240,55 @@ async fn refreshed(
     };
     let opened = hosted::open(ctx, &head, body).await?;
     let answered = hosted::whole(ctx, opened.stream).await?;
-    if opened.status != 200 {
-        let words: String = String::from_utf8_lossy(&answered)
-            .chars()
-            .take(300)
-            .collect();
-        let sentence = format!("{} answered {}: {words}", grant.token_url, opened.status);
-        let refused = lapses(opened.status);
-        if refused {
-            return Ok(Renewed::Refused(sentence));
-        }
-        return Err(invalid(sentence));
-    }
-    let grant = renewed(grant, &answered, now_ms)?;
-    let text = serde_json::to_vec_pretty(&grant).unwrap_or_default();
-    hosted::keep(ctx, &grant_secret(name), text).await?;
-    Ok(Renewed::Grant(grant))
+    answered_refresh(grant, opened.status, &answered, now_ms)
 }
 
-pub(crate) async fn reached(ctx: &Ctx, account: &Account, stale: bool) -> Result<Reached, Error> {
+pub(crate) async fn renew(ctx: &Ctx) -> Result<(), Error> {
+    let now_ms = ctx.env().time;
+    let granted_now = granted(ctx).await?;
+    if !granted_now.iter().any(|(_, grant)| due(grant, now_ms)) {
+        return Ok(());
+    }
+    hosted::hold(ctx).await?;
+    let mut failed = None;
+    for (name, grant) in granted(ctx).await? {
+        if !due(&grant, now_ms) {
+            continue;
+        }
+        let grant = match refreshed(ctx, &grant, now_ms).await {
+            Ok(grant) => grant,
+            Err(error) => {
+                failed.get_or_insert(error);
+                continue;
+            }
+        };
+        let text = serde_json::to_vec_pretty(&grant).unwrap_or_default();
+        hosted::keep(ctx, &grant_secret(&name), text).await?;
+    }
+    match failed {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn reached(account: &Account, now_ms: u64) -> Reached {
     let mut headers = account.headers.clone();
     match &account.auth {
         Auth::None => {}
         Auth::Key { header, value } => headers.push((header.clone(), value.clone())),
         Auth::Grant(grant) => {
-            let now_ms = ctx.env().time;
-            let renews = stale || expiring(grant, now_ms);
-            let grant = match renews {
-                true => match refreshed(ctx, account, grant, now_ms).await? {
-                    Renewed::Grant(grant) => grant,
-                    Renewed::Refused(why) => return Ok(Reached::Refused(why)),
-                },
-                false => grant.clone(),
-            };
-            headers.push((grant.header, format!("{}{}", grant.prefix, grant.access)));
+            if let Some(why) = &grant.refused {
+                return Reached::Refused(why.clone());
+            }
+            if grant.expires_at <= now_ms {
+                return Reached::Expired(format!(
+                    "the grant of {} expired at {} ms and this node has not renewed it yet",
+                    account.name, grant.expires_at
+                ));
+            }
+            let value = format!("{}{}", grant.prefix, grant.access);
+            headers.push((grant.header.clone(), value));
         }
     }
-    Ok(Reached::Credential(headers))
+    Reached::Credential(headers)
 }
