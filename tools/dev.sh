@@ -62,15 +62,19 @@ for v in $views; do
         *" $v "*) build=$HOST_RANDOM_BUILD ;;
         *) build=$WASM_BUILD ;;
     esac
-    eval "$build" --target-dir "$BUILD_TARGET" -p "$v" --message-format=json-render-diagnostics > "$log"
+    # A view builds in its own target dir, as `make wasm-views` builds it, and
+    # its artifact is copied beside the programs and gated there.
+    eval "$build" --target-dir "$BUILD_TARGET/views/$v" -p "$v" --message-format=json-render-diagnostics > "$log"
     # Fresh, and for release bytes the artifact is the optimized one a
     # finished gate left (the gate leaves fast bytes as cargo wrote them).
-    if ! rebuilt "$v" && { [ -n "$fast" ] || cmp -s "$a" "$a.optimized"; }; then
+    if ! rebuilt "$v" && [ -f "$a" ] && { [ -n "$fast" ] || cmp -s "$a" "$a.optimized"; }; then
         echo "$v  unchanged"
         continue
     fi
+    cp "$BUILD_TARGET/views/$v/wasm32-unknown-unknown/$WASM_PROFILE/$(echo "$v" | tr - _).wasm" "$a"
     if ! "$here/view-gate.sh" ${fast:+--fast} "$v" "$a" > "$log" 2>&1; then
         cat "$log"
+        rm -f "$a"
         exit 1
     fi
     echo "$v  $(commas "$(wc -c < "$a")") B"

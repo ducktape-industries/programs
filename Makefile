@@ -101,14 +101,13 @@ VIEW_GATE = tools/view-gate.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 # unit to cargo's fingerprint and rebuild each other on every invocation.
 # Each program therefore builds in its own target dir, where its crate only
 # ever appears with `program` on, and its artifact is copied into $(WASM_OUT)
-# beside the views (which build in $(BUILD_TARGET) itself: every view links
-# the program crates with `program` off, one unit).
+# beside the views'.
 PROGRAM_TARGET = $(BUILD_TARGET)/programs/$1
 program_artifact = $(call PROGRAM_TARGET,$1)/wasm32-unknown-unknown/$(WASM_PROFILE)/$(subst -,_,$1).wasm
 program_build = $(WASM_BUILD) --target-dir $(call PROGRAM_TARGET,$1) -p $1 --features program
-# The programs, their describe modules and the notifiers build one target each
-# (wasm-programs/<name>, wasm-describes/<name>, wasm-notifiers/<view>), each in a
-# target dir of its own, so `make -j` builds them at once. A `+` recipe hands cargo
+# The programs, their describe modules, the views and the notifiers build one target each
+# (wasm-programs/<name>, wasm-describes/<name>, wasm-views/<view>, wasm-notifiers/<view>),
+# each in a target dir of its own, so `make -j` builds them at once. A `+` recipe hands cargo
 # make's jobserver: the cargo runs share make's -j instead of each taking every core.
 # place FROM,TO: an artifact lands under a temporary name and is renamed into place,
 # so a reader of $(WASM_OUT) never sees half of one.
@@ -328,8 +327,37 @@ wasm-telegram-view:
 ## builds every view for wasm32 under $(WASM_OUT)/, optimized (the bytes
 ## before wasm-opt stay beside it as <name>.wasm.unoptimized; a fast build
 ## is not optimized), ABI-checked and its size printed: `name  bytes`.
-wasm-views:
-	@$(foreach v,$(VIEWS),$(call view_build,$(v)) --target-dir $(BUILD_TARGET) -p $(v) && $(VIEW_GATE) $(v) $(WASM_OUT)/$(subst -,_,$(v)).wasm || exit 1;)
+wasm-views: $(addprefix wasm-views/,$(VIEWS))
+
+# Each view builds in a target dir of its own, for the reason `PROGRAM_TARGET`
+# gives and one more: views enable different features of the crates they share,
+# so in one dir each view's build rebuilt those crates for the next, and in one
+# invocation cargo would unify every view's features into each view's link.
+# Cargo runs for every view; its artifact is gated under $(WASM_OUT)/gate and
+# renamed into $(WASM_OUT) last, only when cargo wrote it anew or a gate script
+# changed (make's own freshness), so a warm build keeps the gated bytes and runs
+# no wasm-opt, and a gate cut short leaves nothing in $(WASM_OUT) that reads as
+# gated. A failed gate removes the view, so the next build gates it again.
+VIEW_TARGET = $(BUILD_TARGET)/views/$1
+view_artifact = $(call VIEW_TARGET,$1)/wasm32-unknown-unknown/$(WASM_PROFILE)/$(subst -,_,$1).wasm
+view_out = $(WASM_OUT)/$(subst -,_,$1).wasm
+view_work = $(WASM_OUT)/gate/$(subst -,_,$1).wasm
+VIEW_GATE_TOOLS = tools/view-gate.sh tools/optimize-view.sh tools/wasm-features.sh tools/check-view-abi.py
+define view_rules
+.PHONY: wasm-views/$1
+wasm-views/$1: $(call view_out,$1)
+$(call view_out,$1): $(call view_artifact,$1) $(VIEW_GATE_TOOLS)
+	@mkdir -p $(WASM_OUT)/gate
+	@cp $$< $(call view_work,$1) && { $$(VIEW_GATE) $1 $(call view_work,$1) || { rm -f $$@ $(call view_work,$1); exit 1; }; } && \
+	  { [ ! -e $(call view_work,$1).unoptimized ] || mv -f $(call view_work,$1).unoptimized $$@.unoptimized; } && \
+	  mv -f $(call view_work,$1) $$@
+$(call view_artifact,$1): FORCE
+	+@$$(call view_build,$1) --target-dir $(call VIEW_TARGET,$1) -p $1
+endef
+$(foreach v,$(VIEWS),$(eval $(call view_rules,$(v))))
+
+.PHONY: FORCE
+FORCE:
 
 # Each notifier builds in a target dir of its own, for the reason
 # `PROGRAM_TARGET` gives: the view crate with `notifier` on is another unit.

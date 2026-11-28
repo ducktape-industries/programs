@@ -221,7 +221,9 @@ for a notifier) are this one's.
 `make dev`'s view gate requires `wasm-tools` and Python 3; view releases,
 and every notifier build (`make wasm-modules`, `fast` too), also need [Binaryen wasm-opt 132](https://github.com/WebAssembly/binaryen/releases/tag/version_132).
 `make wasm-views` builds, optimizes, and checks the exact view ABI, printing
-`name  bytes`. The bytes before wasm-opt stay beside each
+`name  bytes`. Each view is a make target of its own (`wasm-views/<view>`),
+built in a target dir of its own (`target/views/<view>`), so `make -j` builds
+and optimizes them at once, each with the features it resolves alone. The bytes before wasm-opt stay beside each
 artifact as `<name>.wasm.unoptimized`. `WASM_OPT=/path/to/wasm-opt` can
 select the pinned optimizer. It preserves the view manifest and never
 supplies imports or removes capabilities. `make wasm-why V=<view>` builds the
