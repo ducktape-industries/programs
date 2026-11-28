@@ -432,6 +432,7 @@ pub(crate) fn resource_places(
         .collect()
 }
 
+#[cfg(not(feature = "notifier"))]
 fn on_screen_below(
     timeline: &crate::state::Drawn,
     room: &crate::Room,
