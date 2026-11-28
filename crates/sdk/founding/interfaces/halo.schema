@@ -300,6 +300,96 @@
       }
     ],
     [
+      "Migrated",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "moved",
+                "Moved"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Same",
+              "Moved__Same"
+            ],
+            [
+              1,
+              "Recoded",
+              "Moved__Recoded"
+            ],
+            [
+              2,
+              "Unplaced",
+              "Moved__Unplaced"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Moved__Recoded",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Same",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Moved__Unplaced",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Node",
       {
         "struct": {
@@ -358,11 +448,6 @@
               "Op__Leave"
             ],
             [
-              5,
-              "Place",
-              "Op__Place"
-            ],
-            [
               6,
               "Unplace",
               "Op__Unplace"
@@ -376,6 +461,26 @@
               8,
               "Claim",
               "Op__Claim"
+            ],
+            [
+              9,
+              "PlaceOn",
+              "Op__PlaceOn"
+            ],
+            [
+              10,
+              "Placers",
+              "Op__Placers"
+            ],
+            [
+              11,
+              "Terms",
+              "Op__Terms"
+            ],
+            [
+              12,
+              "Migrate",
+              "Op__Migrate"
             ]
           ]
         }
@@ -439,6 +544,21 @@
       }
     ],
     [
+      "Op__Migrate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -458,7 +578,7 @@
       }
     ],
     [
-      "Op__Place",
+      "Op__PlaceOn",
       {
         "struct": {
           "fields": {
@@ -472,20 +592,27 @@
                 "String"
               ],
               [
-                "code",
-                "BlobId"
-              ],
-              [
-                "grants",
-                "Vec<Capability>"
-              ],
-              [
                 "folder",
                 "Option<String>"
               ],
               [
                 "listen",
                 "Vec<Port>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Placers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy",
+                "Option<u64>"
               ]
             ]
           }
@@ -524,6 +651,25 @@
               [
                 "enabled",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Terms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "terms",
+                "Option<Terms>"
               ]
             ]
           }
@@ -640,6 +786,66 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Terms>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Terms"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<Capability>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<Capability>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u64>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u64>"
             ]
           ]
         }
@@ -853,6 +1059,16 @@
               8,
               "Listening",
               "Query__Listening"
+            ],
+            [
+              9,
+              "Terms",
+              "Query__Terms"
+            ],
+            [
+              10,
+              "Machine",
+              "Query__Machine"
             ]
           ]
         }
@@ -905,6 +1121,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Machine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1007,6 +1238,21 @@
       }
     ],
     [
+      "Query__Terms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1051,6 +1297,16 @@
               7,
               "Listening",
               "Reply__Listening"
+            ],
+            [
+              8,
+              "Terms",
+              "Reply__Terms"
+            ],
+            [
+              9,
+              "Machine",
+              "Reply__Machine"
             ]
           ]
         }
@@ -1099,6 +1355,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Port>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Machine",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Vec<Capability>>"
             ]
           }
         }
@@ -1175,11 +1443,28 @@
       }
     ],
     [
+      "Reply__Terms",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Terms>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Migrate",
+                "Vec<Migrated>"
+              ]
+            ]
           }
         }
       }
@@ -1194,6 +1479,29 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Terms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "reserved",
+                "bool"
+              ],
+              [
+                "callers",
+                "Option<Vec<u64>>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1215,6 +1523,19 @@
       {
         "sequence": {
           "elements": "Lane",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Migrated>",
+      {
+        "sequence": {
+          "elements": "Migrated",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1254,6 +1575,32 @@
       {
         "sequence": {
           "elements": "Port",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

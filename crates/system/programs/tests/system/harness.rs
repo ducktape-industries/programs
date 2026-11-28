@@ -426,15 +426,30 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     net.apply(&public(NODE), halo::PROGRAM, &register).await;
     let claim = halo::Op::Claim { node: public(NODE) };
     net.apply(&public(ADA), halo::PROGRAM, &claim).await;
-    let place = halo::Op::Place {
+    let approve = halo::Op::Code {
+        program: model::PROGRAM.into(),
+        code: Some(halo::Code {
+            code: BlobId::Sha256([9; 32]),
+            len: 0,
+            grants: Vec::new(),
+        }),
+    };
+    let motion = valset::Motion::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&approve),
+    };
+    net.pass(motion).await;
+    let place = halo::Op::PlaceOn {
         node: public(NODE),
         program: model::PROGRAM.into(),
-        code: BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
         folder: None,
         listen: Vec::new(),
     };
-    net.apply(&public(ADA), halo::PROGRAM, &place).await;
+    let motion = valset::Motion::Role {
+        role: abi::role::HALO.into(),
+        op: abi::encode(&place),
+    };
+    net.pass(motion).await;
     let provider = format!("{SERVICE}.{ada}");
     let add = model::Op::Add {
         node: public(NODE),

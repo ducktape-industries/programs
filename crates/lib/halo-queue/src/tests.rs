@@ -151,18 +151,31 @@ fn chain() -> MockChain {
             .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
             .unwrap();
     }
-    let place = halo::Op::Place {
-        node: NODE.to_vec(),
+    placed_by_the_vote(&chain, &NODE);
+    chain
+}
+
+fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
+    let by_the_vote = Origin::Program("valset".into());
+    chain.register("valset", 9_999);
+    let approved = halo::Op::Code {
         program: WORKER.into(),
-        code: abi::BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
+        code: Some(halo::Code {
+            code: abi::BlobId::Sha256([9; 32]),
+            len: 0,
+            grants: Vec::new(),
+        }),
+    };
+    chain
+        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .unwrap();
+    let place = halo::Op::PlaceOn {
+        node: node.to_vec(),
+        program: WORKER.into(),
         folder: None,
         listen: Vec::new(),
     };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)
-        .unwrap();
-    chain
+    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
 }
 
 fn asked(node: [u8; 32], delivery: Delivery, wait: Option<u64>) -> Asked {
@@ -439,17 +452,7 @@ fn placed_other(chain: &MockChain) {
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
         .unwrap();
-    let place = halo::Op::Place {
-        node: OTHER.to_vec(),
-        program: WORKER.into(),
-        code: abi::BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
-        folder: None,
-        listen: Vec::new(),
-    };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)
-        .unwrap();
+    placed_by_the_vote(chain, &OTHER);
 }
 
 #[test]

@@ -81,6 +81,12 @@ fn world() -> World {
     chain
         .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
         .unwrap();
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: "valset".into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
     let register = halo::Op::Register { owner };
     chain
         .submit(Origin::Signed(NODE.to_vec()), halo::PROGRAM, &register)
@@ -91,17 +97,25 @@ fn world() -> World {
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
         .unwrap();
-    let place = halo::Op::Place {
+    let by_the_vote = Origin::Program("valset".into());
+    let approved = halo::Op::Code {
+        program: PROGRAM.into(),
+        code: Some(halo::Code {
+            code: abi::BlobId::Sha256([9; 32]),
+            len: 0,
+            grants: Vec::new(),
+        }),
+    };
+    chain
+        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .unwrap();
+    let place = halo::Op::PlaceOn {
         node: NODE.to_vec(),
         program: PROGRAM.into(),
-        code: abi::BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
         folder: None,
         listen: Vec::new(),
     };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)
-        .unwrap();
+    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
     World { chain, owner }
 }
 

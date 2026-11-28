@@ -1,5 +1,5 @@
-//! The `halo` program: the lanes halo carries, the nodes that list themselves, and the program
-//! code placed on each node, which is all a halo runs. `program` adds the wasm exports.
+//! The `halo` program: the lanes halo carries, the nodes that list themselves, and the slots the
+//! network places on them, each running its program's approved code. `program` adds the exports.
 mod placements;
 mod program;
 mod rules;
@@ -37,22 +37,35 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("node", Value::text(abi::hex(node)))],
         ),
         Op::Leave => ("Leave as a node".to_owned(), vec![]),
-        Op::Place {
-            program, grants, ..
-        } => (
+        Op::PlaceOn { program, node, .. } => (
             format!("Place · {program}"),
-            vec![field(
-                "grants",
-                Value::text(
-                    grants
-                        .iter()
-                        .map(|grant| grant.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                ),
-            )],
+            vec![field("node", Value::text(abi::hex(node)))],
         ),
         Op::Unplace { id } => (format!("Unplace · {id}"), vec![]),
+        Op::Placers { policy } => (
+            "Name the placement ACL".to_owned(),
+            vec![field(
+                "policy",
+                Value::text(match policy {
+                    Some(policy) => policy.to_string(),
+                    None => "none".to_owned(),
+                }),
+            )],
+        ),
+        Op::Terms { id, terms } => (
+            format!("Terms · placement {id}"),
+            vec![field(
+                "labels",
+                Value::text(match terms {
+                    Some(terms) => terms.labels.join(", "),
+                    None => "cleared".to_owned(),
+                }),
+            )],
+        ),
+        Op::Migrate { limit } => (
+            "Move placements to slots".to_owned(),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
         Op::Code { program, code } => (
             format!("Halo code · {program}"),
             vec![field(
@@ -74,7 +87,8 @@ fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
         [
-            "Open", "Set", "Close", "Register", "Leave", "Place", "Unplace", "Code", "Claim"
+            "Open", "Set", "Close", "Register", "Leave", "-", "Unplace", "Code", "Claim",
+            "PlaceOn", "Placers", "Terms", "Migrate"
         ]
     );
 }

@@ -220,26 +220,37 @@ fn register_node(chain: &MockChain, node: [u8; 32]) {
 }
 
 fn place(chain: &MockChain, node: [u8; 32], code: BlobId, grants: Vec<crate::Capability>) {
-    let place = halo::Op::Place {
+    let by_the_vote = Origin::Program("valset".into());
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: "valset".into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    let approved = halo::Op::Code {
+        program: PROGRAM.into(),
+        code: Some(halo::Code {
+            code,
+            len: 0,
+            grants,
+        }),
+    };
+    chain
+        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .unwrap();
+    let place = halo::Op::PlaceOn {
         node: node.to_vec(),
         program: PROGRAM.into(),
-        code,
-        grants,
         folder: None,
         listen: Vec::new(),
     };
-    chain
-        .submit(Origin::Signed(OWNER.to_vec()), halo::PROGRAM, &place)
-        .unwrap();
+    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
 }
 
 fn unplace(chain: &MockChain, id: u64) {
+    let by_the_vote = Origin::Program("valset".into());
     chain
-        .submit(
-            Origin::Signed(OWNER.to_vec()),
-            halo::PROGRAM,
-            &halo::Op::Unplace { id },
-        )
+        .submit(by_the_vote, halo::PROGRAM, &halo::Op::Unplace { id })
         .unwrap();
 }
 

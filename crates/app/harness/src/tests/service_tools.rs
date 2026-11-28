@@ -911,15 +911,7 @@ fn workspaced(mut world: World) -> World {
         node: WORKSPACE_NODE.to_vec(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
-    let place = halo::Op::Place {
-        node: WORKSPACE_NODE.to_vec(),
-        program: workspace::PROGRAM.into(),
-        code: BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
-        folder: None,
-        listen: Vec::new(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
+    crate::tests::placed_by_the_vote(chain, &WORKSPACE_NODE, workspace::PROGRAM);
     let allow = workspace::Op::Allow {
         node: WORKSPACE_NODE.to_vec(),
         agents: vec![world.agent],
@@ -1047,15 +1039,7 @@ pub(super) fn computed(mut world: World) -> World {
         node: COMPUTE_NODE.to_vec(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
-    let place = halo::Op::Place {
-        node: COMPUTE_NODE.to_vec(),
-        program: compute::PROGRAM.into(),
-        code: BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
-        folder: None,
-        listen: Vec::new(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
+    crate::tests::placed_by_the_vote(chain, &COMPUTE_NODE, compute::PROGRAM);
     let offer = compute::Offer {
         labels: vec!["host=a".into()],
         reserved: false,

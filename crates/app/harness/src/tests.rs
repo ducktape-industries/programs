@@ -456,15 +456,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
         node: NODE.to_vec(),
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
-    let place = halo::Op::Place {
-        node: NODE.to_vec(),
-        program: model::PROGRAM.into(),
-        code: BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
-        folder: None,
-        listen: Vec::new(),
-    };
-    chain.submit(signed(ADA), halo::PROGRAM, &place).unwrap();
+    placed_by_the_vote(&chain, &NODE, model::PROGRAM);
     holds_account(&chain, SERVICE, ACCOUNT, false);
     let register = egress::Op::Register {
         service: SERVICE.into(),
@@ -2717,4 +2709,27 @@ fn a_mention_reaches_the_agent_under_any_id_harness_is_seated_at() {
     assert_eq!(world.threads().len(), 1, "the agent hears its mention");
     world.chain.at(2, 0);
     learn(&world.chain, Some(WINDOW));
+}
+
+pub(crate) fn placed_by_the_vote(chain: &MockChain, node: &[u8], program: &str) {
+    let by_the_vote = Origin::Program("valset".into());
+    chain.register("valset", 9_999);
+    let approved = halo::Op::Code {
+        program: program.into(),
+        code: Some(halo::Code {
+            code: BlobId::Sha256([9; 32]),
+            len: 0,
+            grants: Vec::new(),
+        }),
+    };
+    chain
+        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .unwrap();
+    let place = halo::Op::PlaceOn {
+        node: node.to_vec(),
+        program: program.into(),
+        folder: None,
+        listen: Vec::new(),
+    };
+    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
 }

@@ -1,7 +1,8 @@
-//! The halo program's interface: its lanes, the nodes that list themselves and the code placed
-//! on them, as its callers speak to it.
+//! The halo program's interface: its lanes, the nodes that list themselves, the grants each one's
+//! computer accepts and the slots the network places on them, as its callers speak to it.
 pub use abi::role::halo::{
-    Capability, Class, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Port, Proto,
+    Capability, Class, Code, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Port, Proto,
+    Slot,
 };
 
 use abi::{AccountNumber, BlobId};
@@ -13,68 +14,94 @@ pub const PROGRAM: &str = "halo";
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Node {
     pub key: Vec<u8>,
-    /// The account that claimed the node; placements on it are this owner's.
+    /// The account that claimed the node: the record of who admitted the machine.
     pub owner: Option<AccountNumber>,
     /// The account the node's own Register asks to claim it.
     pub asks: Option<AccountNumber>,
     pub since: u64,
 }
 
-/// Lanes from the vote or their namespace's program; nodes by own key; placements by owner.
+/// Lanes from the vote or their namespace's program; nodes by own key; slots by the placement ACL.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Op {
     /// Lists `name` at the next free id, enabled and not pinned.
     Open {
         name: String,
         cap: Class,
-    },
+    } = 0,
     /// Changes the cap and whether the lane is served; the id stays.
     /// A pinned lane refuses `enabled: false` (`invalid_input`).
     Set {
         name: String,
         cap: Class,
         enabled: bool,
-    },
+    } = 1,
     /// Unlists `name`; its id is never handed out again. A pinned lane
     /// refuses it (`invalid_input`).
     Close {
         name: String,
-    },
+    } = 2,
     /// Lists the signing key as a node and asks `owner` to claim it; the owner stays
     /// whoever claimed it until a Claim of the account asked.
     Register {
         owner: AccountNumber,
-    },
-    /// Unlists the signing key and every placement on it.
-    Leave,
-    /// Places program code on a listed node with its grants: the node's owner or the vote.
-    Place {
-        node: Vec<u8>,
-        program: String,
-        code: BlobId,
-        grants: Vec<Capability>,
-        folder: Option<String>,
-        listen: Vec<Port>,
-    },
-    /// Removes a placement: its node's owner, the node itself or the vote.
+    } = 3,
+    /// Unlists the signing key with its slots, a page of them at a time.
+    Leave = 4,
+    /// Removes a slot: the placement ACL, the node itself or the vote.
     Unplace {
         id: PlacementId,
-    },
+    } = 6,
     Code {
         program: String,
         code: Option<Code>,
-    },
+    } = 7,
     /// Signed by the account a node's Register asks: binds it as the node's owner.
     Claim {
         node: Vec<u8>,
-    },
+    } = 8,
+    PlaceOn {
+        node: Vec<u8>,
+        program: String,
+        folder: Option<String>,
+        listen: Vec<Port>,
+    } = 9,
+    Placers {
+        policy: Option<u64>,
+    } = 10,
+    Terms {
+        id: PlacementId,
+        terms: Option<Terms>,
+    } = 11,
+    Migrate {
+        limit: u32,
+    } = 12,
+}
+
+/// What the placement ACL rules for one slot: the labels a want names it by, whether it takes
+/// only wants naming one of them, and the accounts that may call it (anyone when none).
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Terms {
+    pub labels: Vec<String>,
+    pub reserved: bool,
+    pub callers: Option<Vec<AccountNumber>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Code {
-    pub code: BlobId,
-    pub len: u64,
-    pub grants: Vec<Capability>,
+pub struct Migrated {
+    pub id: PlacementId,
+    pub node: Vec<u8>,
+    pub program: String,
+    pub moved: Moved,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Moved {
+    Same,
+    Recoded { from: BlobId },
+    Unplaced { why: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -113,6 +140,12 @@ pub enum Query {
     Listening {
         id: PlacementId,
     },
+    Terms {
+        id: PlacementId,
+    },
+    Machine {
+        key: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -133,6 +166,8 @@ pub enum Reply {
     Placement(Option<Placement>),
     Code(Option<Code>),
     Listening(Vec<Port>),
+    Terms(Option<Terms>),
+    Machine(Option<Vec<Capability>>),
 }
 
 /// A lane the network is founded with.

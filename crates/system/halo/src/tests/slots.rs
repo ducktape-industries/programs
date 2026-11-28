@@ -1,0 +1,503 @@
+//! Slots: the placement ACL or the vote runs a program's approved code on a node within the grants
+//! its computer accepts, rules its terms and takes it away; leaving, the code vote and the carrier.
+
+use ::program::{Env, Error, MockChain, MockHost, Origin, Program as _, code};
+use abi::carrier::{self, halo};
+
+use super::{
+    PLACER, STRANGER, as_key, asking, chain, claimed, enacted, founded_code, key, listed,
+    listening, placements_on, registered, tcp, udp,
+};
+use crate::{
+    Capability, Code, Halo, Migrated, Moved, Op, PROGRAM, Placement, PlacementId, Port, Query,
+    Reply, Terms,
+};
+
+const DEPLOYER: u8 = 30;
+const OUTSIDER: u8 = 31;
+
+fn approved(grants: Vec<Capability>) -> Code {
+    Code {
+        code: abi::BlobId::Sha256([5; 32]),
+        len: 50,
+        grants,
+    }
+}
+
+fn placed() -> MockChain {
+    let mut chain = chain();
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    chain.hold(key(DEPLOYER), PLACER);
+    chain.hold(key(OUTSIDER), STRANGER);
+    chain.register(valset::PROGRAM, 50);
+    let acl = ownership::Op::Create {
+        name: "placement ACL".into(),
+        write: ownership::Writers::Owner,
+    };
+    let made = chain
+        .submit(as_key(DEPLOYER), ownership::PROGRAM, &acl)
+        .unwrap();
+    let policy: u64 = abi::decode(&made).unwrap();
+    enacted(
+        &chain,
+        &Op::Placers {
+            policy: Some(policy),
+        },
+    )
+    .unwrap();
+    let codes = [
+        ("egress", vec![Capability::Http, Capability::Listen]),
+        ("model", vec![Capability::Listen, Capability::Submit]),
+    ];
+    for (program, grants) in codes {
+        let code = Op::Code {
+            program: program.into(),
+            code: Some(approved(grants)),
+        };
+        enacted(&chain, &code).unwrap();
+    }
+    chain
+}
+
+fn place(
+    chain: &MockChain,
+    by: u8,
+    node: u8,
+    program: &str,
+    listen: Vec<Port>,
+) -> Result<(), Error> {
+    let op = Op::PlaceOn {
+        node: key(node),
+        program: program.into(),
+        folder: None,
+        listen,
+    };
+    chain.submit(as_key(by), PROGRAM, &op).map(drop)
+}
+
+fn as_node(chain: &MockChain, node: u8, act: halo::Act) -> Result<(), Error> {
+    let store = chain.host(PROGRAM);
+    let env = Env {
+        origin: as_key(node),
+        ..MockHost::env(PROGRAM)
+    };
+    store.attempt(|| Halo::carrier(&store.exec(env), carrier::Act::Halo(act)))
+}
+
+fn read(chain: &MockChain, read: halo::Read) -> halo::Answer {
+    let store = chain.host(PROGRAM);
+    let env = Env {
+        origin: Origin::Root,
+        ..MockHost::env(PROGRAM)
+    };
+    match Halo::read(&store.query(env), carrier::Read::Halo(read)).unwrap() {
+        carrier::Answer::Halo(answer) => answer,
+        other => panic!("halo answered {other:?}"),
+    }
+}
+
+fn describe(chain: &MockChain, node: u8, accepts: Vec<Capability>) -> Result<(), Error> {
+    as_node(chain, node, halo::Act::Describe { accepts })
+}
+
+fn placement(chain: &MockChain, id: PlacementId) -> Option<Placement> {
+    match chain.query(PROGRAM, &Query::Placement { id }).unwrap() {
+        Reply::Placement(placement) => placement,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn terms(chain: &MockChain, id: PlacementId) -> Option<Terms> {
+    match chain.query(PROGRAM, &Query::Terms { id }).unwrap() {
+        Reply::Terms(terms) => terms,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn machine(chain: &MockChain, node: u8) -> Option<Vec<Capability>> {
+    match chain
+        .query(PROGRAM, &Query::Machine { key: key(node) })
+        .unwrap()
+    {
+        Reply::Machine(accepts) => accepts,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn rule(chain: &MockChain, by: u8, id: PlacementId, terms: Option<Terms>) -> Result<(), Error> {
+    chain
+        .submit(as_key(by), PROGRAM, &Op::Terms { id, terms })
+        .map(drop)
+}
+
+#[test]
+fn a_slot_runs_its_programs_approved_code_and_follows_each_code_vote() {
+    let chain = placed();
+    registered(&chain, 20);
+    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    let running = placement(&chain, 0).unwrap();
+    assert_eq!(running.code, founded_code().code);
+    assert_eq!(running.grants, founded_code().grants);
+    assert_eq!((running.by, running.folder), (PLACER, None));
+    let next = approved(vec![Capability::Process]);
+    let vote = Op::Code {
+        program: "compute".into(),
+        code: Some(next.clone()),
+    };
+    enacted(&chain, &vote).unwrap();
+    let running = placement(&chain, 0).unwrap();
+    assert_eq!(
+        (running.id, running.code, running.grants),
+        (0, next.code, next.grants)
+    );
+    let unapproved = place(&chain, DEPLOYER, 20, "files", vec![]).unwrap_err();
+    assert_eq!(unapproved.code, code::NOT_FOUND);
+}
+
+#[test]
+fn only_the_placement_acl_or_the_vote_places_and_unplaces_and_the_node_unplaces_its_own() {
+    let chain = placed();
+    registered(&chain, 20);
+    let stranger = place(&chain, OUTSIDER, 20, "compute", vec![]).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    let voted = Op::PlaceOn {
+        node: key(20),
+        program: "egress".into(),
+        folder: Some("vps1".into()),
+        listen: vec![],
+    };
+    enacted(&chain, &voted).unwrap();
+    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    assert_eq!(
+        placement(&chain, 0).unwrap().folder.as_deref(),
+        Some("vps1")
+    );
+    for folder in ["/home/me", "..", "a/b", ""] {
+        let named = Op::PlaceOn {
+            node: key(20),
+            program: "compute".into(),
+            folder: Some(folder.into()),
+            listen: vec![],
+        };
+        let refused = chain.submit(as_key(DEPLOYER), PROGRAM, &named).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "{folder}");
+    }
+    let unplace = |by: u8, id: PlacementId| {
+        chain
+            .submit(as_key(by), PROGRAM, &Op::Unplace { id })
+            .map(drop)
+    };
+    assert_eq!(unplace(OUTSIDER, 0).unwrap_err().code, code::UNAUTHORIZED);
+    unplace(DEPLOYER, 0).unwrap();
+    as_node(&chain, 20, halo::Act::Unplace { id: 1 }).unwrap();
+    assert_eq!(placements_on(&chain, 20, None, 10), (vec![], None));
+    enacted(&chain, &Op::Placers { policy: None }).unwrap();
+    let unnamed = place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap_err();
+    assert_eq!(unnamed.code, code::UNAUTHORIZED);
+    let set_by_a_key = chain.submit(as_key(DEPLOYER), PROGRAM, &Op::Placers { policy: Some(1) });
+    assert_eq!(set_by_a_key.unwrap_err().code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_computer_runs_only_the_grants_it_accepts_and_a_narrowing_takes_away_what_it_no_longer_does() {
+    let chain = placed();
+    registered(&chain, 20);
+    assert_eq!(machine(&chain, 20), None);
+    describe(
+        &chain,
+        20,
+        vec![
+            Capability::Workdir,
+            Capability::Process,
+            Capability::Process,
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        machine(&chain, 20),
+        Some(vec![Capability::Process, Capability::Workdir])
+    );
+    let unaccepted = place(&chain, DEPLOYER, 20, "egress", vec![]).unwrap_err();
+    assert_eq!(unaccepted.code, code::INVALID_INPUT);
+    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    let shell = approved(vec![Capability::Process, Capability::Shell]);
+    let widened = Op::Code {
+        program: "compute".into(),
+        code: Some(shell),
+    };
+    let refused = enacted(&chain, &widened).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(
+        refused.message.contains(&abi::hex(&key(20))),
+        "{}",
+        refused.message
+    );
+    let cleared = Op::Code {
+        program: "compute".into(),
+        code: None,
+    };
+    assert_eq!(
+        enacted(&chain, &cleared).unwrap_err().code,
+        code::WRONG_STATE
+    );
+    describe(&chain, 20, vec![Capability::Process]).unwrap();
+    assert_eq!(machine(&chain, 20), Some(vec![Capability::Process]));
+    assert_eq!(placement(&chain, 0), None);
+    let unlisted = describe(&chain, 29, vec![]).unwrap_err();
+    assert_eq!(unlisted.code, code::NOT_FOUND);
+}
+
+#[test]
+fn the_placement_acl_rules_a_slots_terms_and_a_second_place_keeps_its_id_and_terms() {
+    let chain = placed();
+    registered(&chain, 20);
+    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    let ruled = Terms {
+        labels: vec!["trusted".into(), "host=a".into(), "trusted".into()],
+        reserved: true,
+        callers: Some(vec![66, 15, 66]),
+    };
+    let stranger = rule(&chain, OUTSIDER, 0, Some(ruled.clone())).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    rule(&chain, DEPLOYER, 0, Some(ruled)).unwrap();
+    let kept = Terms {
+        labels: vec!["host=a".into(), "trusted".into()],
+        reserved: true,
+        callers: Some(vec![15, 66]),
+    };
+    assert_eq!(terms(&chain, 0), Some(kept.clone()));
+    let unnamed = Terms {
+        labels: vec![],
+        reserved: true,
+        callers: None,
+    };
+    assert_eq!(
+        rule(&chain, DEPLOYER, 0, Some(unnamed)).unwrap_err().code,
+        code::INVALID_INPUT
+    );
+    assert_eq!(
+        rule(&chain, DEPLOYER, 7, None).unwrap_err().code,
+        code::NOT_FOUND
+    );
+    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 1);
+    assert_eq!(terms(&chain, 0), Some(kept));
+    rule(&chain, DEPLOYER, 0, None).unwrap();
+    assert_eq!(terms(&chain, 0), None);
+}
+
+#[test]
+fn a_port_binds_only_under_an_approved_listen_and_once_a_node_until_its_slot_goes() {
+    let chain = placed();
+    registered(&chain, 20);
+    registered(&chain, 21);
+    let unlistened = place(&chain, DEPLOYER, 20, "compute", vec![tcp(443)]).unwrap_err();
+    assert_eq!(unlistened.code, code::INVALID_INPUT);
+    place(
+        &chain,
+        DEPLOYER,
+        20,
+        "egress",
+        vec![udp(443), tcp(443), tcp(443)],
+    )
+    .unwrap();
+    assert_eq!(listening(&chain, 0), [tcp(443), udp(443)]);
+    let taken = place(&chain, DEPLOYER, 20, "model", vec![tcp(443)]).unwrap_err();
+    assert_eq!(taken.code, code::WRONG_STATE);
+    place(&chain, DEPLOYER, 21, "model", vec![tcp(443)]).unwrap();
+    place(&chain, DEPLOYER, 20, "egress", vec![tcp(443), tcp(8443)]).unwrap();
+    assert_eq!(listening(&chain, 0), [tcp(443), tcp(8443)]);
+    place(&chain, DEPLOYER, 20, "model", vec![udp(443)]).unwrap();
+    chain
+        .submit(as_key(DEPLOYER), PROGRAM, &Op::Unplace { id: 0 })
+        .unwrap();
+    assert_eq!(listening(&chain, 0), []);
+    place(&chain, DEPLOYER, 20, "egress", vec![tcp(443)]).unwrap();
+}
+
+#[test]
+fn a_leaving_node_takes_its_slots_ports_terms_and_accepts_with_it_and_a_claim_keeps_them() {
+    let chain = placed();
+    registered(&chain, 20);
+    place(&chain, DEPLOYER, 20, "egress", vec![tcp(443)]).unwrap();
+    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    rule(&chain, DEPLOYER, 1, Some(Terms::default())).unwrap();
+    asking(&chain, 20, STRANGER);
+    claimed(&chain, 20, STRANGER).unwrap();
+    assert_eq!(listed(&chain, 20).unwrap().owner, Some(STRANGER));
+    assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 2);
+    describe(
+        &chain,
+        20,
+        vec![
+            Capability::Http,
+            Capability::Listen,
+            Capability::Process,
+            Capability::Workdir,
+        ],
+    )
+    .unwrap();
+    chain.submit(as_key(20), PROGRAM, &Op::Leave).unwrap();
+    assert_eq!(listed(&chain, 20), None);
+    assert_eq!((placement(&chain, 0), placement(&chain, 1)), (None, None));
+    assert_eq!((listening(&chain, 0), terms(&chain, 1)), (vec![], None));
+    assert_eq!(machine(&chain, 20), None);
+    registered(&chain, 20);
+    place(&chain, DEPLOYER, 20, "egress", vec![tcp(443)]).unwrap();
+}
+
+fn old(id: PlacementId, node: u8, program: &str, code: [u8; 32], grants: Vec<Capability>) -> Placement {
+    Placement {
+        id,
+        node: key(node),
+        program: program.into(),
+        code: abi::BlobId::Sha256(code),
+        grants,
+        folder: (program == "egress").then(|| "vps1".into()),
+        by: 2,
+        since: 7,
+    }
+}
+
+fn kept_old(chain: &MockChain, placed: Placement) {
+    use crate::placements::{NODE_OF, PLACED, PLACED_AS};
+    let store = chain.host(PROGRAM);
+    let env = MockHost::env(PROGRAM);
+    store
+        .attempt(|| {
+            let ctx = store.exec(env);
+            let (node, program) = (placed.node.clone(), placed.program.clone());
+            NODE_OF.put(&ctx, &placed.id, &node);
+            PLACED_AS.put(&ctx, &(node.clone(), program), &placed.id);
+            PLACED.put(&ctx, &(node, placed.id), &placed);
+            Ok::<(), Error>(())
+        })
+        .unwrap();
+}
+
+fn running_on(chain: &MockChain, node: u8) -> Result<Vec<PlacementId>, Error> {
+    let store = chain.host(PROGRAM);
+    let env = Env {
+        origin: Origin::Root,
+        ..MockHost::env(PROGRAM)
+    };
+    let asked = carrier::Read::Halo(halo::Read::Running {
+        node: key(node),
+        after: None,
+        limit: None,
+    });
+    match Halo::read(&store.query(env), asked)? {
+        carrier::Answer::Halo(halo::Answer::Running { running, .. }) => {
+            Ok(running.iter().map(|running| running.slot.id).collect())
+        }
+        other => panic!("Running answers Running, not {other:?}"),
+    }
+}
+
+#[test]
+fn until_migrate_moves_it_an_old_placement_reads_and_is_ruled_as_the_slot_it_was() {
+    let chain = placed();
+    for node in [20, 21, 22] {
+        registered(&chain, node);
+    }
+    let founded = match founded_code().code {
+        abi::BlobId::Sha256(bytes) => bytes,
+        other => panic!("{other:?}"),
+    };
+    let compute = vec![Capability::Process, Capability::Workdir];
+    kept_old(&chain, old(3, 20, "compute", founded, compute.clone()));
+    kept_old(&chain, old(4, 20, "egress", [1; 32], vec![Capability::Http]));
+    kept_old(&chain, old(5, 21, "model", [1; 32], vec![Capability::Submit]));
+    let mut shell = compute.clone();
+    shell.push(Capability::Shell);
+    kept_old(&chain, old(6, 21, "compute", [1; 32], shell));
+    kept_old(&chain, old(7, 22, "egress", [1; 32], vec![Capability::Http]));
+    let (first, next) = placements_on(&chain, 20, None, 1);
+    assert_eq!((first[0].id, next), (3, Some(3)));
+    let (rest, _) = placements_on(&chain, 20, Some(3), 10);
+    assert_eq!(rest, [old(4, 20, "egress", [1; 32], vec![Capability::Http])]);
+    let edge = Terms {
+        labels: vec!["edge".into()],
+        reserved: false,
+        callers: None,
+    };
+    rule(&chain, DEPLOYER, 4, Some(edge.clone())).unwrap();
+    assert_eq!(terms(&chain, 4), Some(edge));
+    place(&chain, DEPLOYER, 21, "model", vec![]).unwrap();
+    let replaced = placement(&chain, 5).unwrap();
+    assert_eq!((replaced.id, replaced.by), (5, PLACER));
+    assert_eq!(replaced.grants, vec![Capability::Submit, Capability::Listen]);
+    chain.submit(as_key(22), PROGRAM, &Op::Leave).unwrap();
+    assert_eq!((listed(&chain, 22), placement(&chain, 7)), (None, None));
+    assert_eq!(running_on(&chain, 20).unwrap_err().code, code::WRONG_STATE);
+    let cleared = Op::Code {
+        program: "egress".into(),
+        code: None,
+    };
+    assert_eq!(
+        enacted(&chain, &cleared).unwrap_err().code,
+        code::WRONG_STATE
+    );
+    let migrate = Op::Migrate { limit: 10 };
+    let answer = chain.submit(as_key(OUTSIDER), PROGRAM, &migrate).unwrap();
+    let migrated: Vec<Migrated> = abi::decode(&answer).unwrap();
+    let moved: Vec<(PlacementId, Moved)> = (migrated.into_iter())
+        .map(|migrated| (migrated.id, migrated.moved))
+        .collect();
+    assert_eq!(moved[0], (3, Moved::Same));
+    assert!(
+        matches!(&moved[1], (4, Moved::Unplaced { why }) if why.contains("listen")),
+        "{moved:?}"
+    );
+    let recoded = Moved::Recoded {
+        from: abi::BlobId::Sha256([1; 32]),
+    };
+    assert_eq!(moved[2], (6, recoded));
+    assert_eq!(moved.len(), 3);
+    assert_eq!((placement(&chain, 4), terms(&chain, 4)), (None, None));
+    assert_eq!(placement(&chain, 6).unwrap().code, founded_code().code);
+    assert_eq!(running_on(&chain, 20).unwrap(), [3]);
+    assert_eq!(running_on(&chain, 21).unwrap(), [5, 6]);
+    let again = chain.submit(as_key(OUTSIDER), PROGRAM, &migrate).unwrap();
+    assert_eq!(abi::decode::<Vec<Migrated>>(&again).unwrap(), []);
+}
+
+#[test]
+fn a_node_registers_describes_reads_its_running_slots_and_unplaces_through_the_carrier() {
+    let chain = placed();
+    let register = halo::Act::Register { owner: PLACER };
+    as_node(&chain, 3, register).unwrap();
+    assert_eq!(
+        read(&chain, halo::Read::Node { key: key(3) }),
+        halo::Answer::Node(Some(halo::Listed {
+            owner: None,
+            asks: Some(PLACER)
+        }))
+    );
+    describe(&chain, 3, Capability::ALL.to_vec()).unwrap();
+    place(&chain, DEPLOYER, 3, "compute", vec![]).unwrap();
+    let running = |after| {
+        let asked = halo::Read::Running {
+            node: key(3),
+            after,
+            limit: Some(1),
+        };
+        match read(&chain, asked) {
+            halo::Answer::Running { running, next } => (running, next),
+            other => panic!("Running answers Running, not {other:?}"),
+        }
+    };
+    let (first, next) = running(None);
+    assert_eq!(next, None);
+    assert_eq!(first[0].code, founded_code());
+    assert_eq!(
+        (first[0].slot.id, first[0].slot.program.as_str()),
+        (0, "compute")
+    );
+    assert_eq!(
+        first[0].slot.clone().running(&first[0].code),
+        placement(&chain, 0).unwrap()
+    );
+    as_node(&chain, 3, halo::Act::Unplace { id: 0 }).unwrap();
+    assert!(running(None).0.is_empty());
+}

@@ -2,7 +2,7 @@
 //! abi, so markers carry each variant's words and a working value of it.
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Capability, Class, Code, Op, Query};
+use crate::{Capability, Class, Code, Op, Query, Terms};
 
 pub(crate) struct Ops;
 
@@ -46,7 +46,7 @@ fn node_key() -> Vec<u8> {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with their owner, and the program code placed on each node with the capabilities it grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under; a node's owner decides what is placed on it.";
+    const ABOUT: &'static str = "What every halo runs: the lanes halo carries (a name with a wire id, the class its streams are served at most, whether it is served and whether the founding pinned it), the nodes that list themselves by their own key with the grants each one's computer accepts, and the slots the network places on them, each running its program's code as the validators' vote approved it, with its grants. A lane opens, changes or closes by the validators' vote or by the program its name is namespaced under; the placement ACL or the vote decides what runs where, and a node's owner is only the record of who admitted it.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -74,34 +74,22 @@ impl Described for Ops {
             ),
             op(
                 "Register",
-                "List the signing key as a node and ask an account to own it, the one account that decides what runs on it once its Claim binds it; listed already, the owner stays until the asked account claims it, and it keeps its since.",
+                "List the signing key as a node and ask an account to claim it, the record of who admitted the machine; listed already, the owner stays until the asked account claims it, and it keeps its since.",
                 Op::Register { owner: 15 },
             ),
             op(
                 "Leave",
-                "Unlist the signing key; refused while any placement is still on it.",
+                "Unlist the signing key with the slots on it and their ports, a page of slots at a time: while more remain it stays listed, and Leave again goes on.",
                 Op::Leave,
             ),
             op(
-                "Place",
-                "Place a program's halo code (a blob of kind program) on a listed node, with the capabilities it may use there, optionally the folder on that computer its process and workdir act in (a scratch folder of its own if none), and, where it grants listen, the ports its residents bind (each tcp or udp, none held by another placement on that node). Only the node's owner or the validators' vote places.",
-                Op::Place {
-                    node: node_key(),
-                    program: "compute".into(),
-                    code: abi::BlobId::Sha256([0; 32]),
-                    grants: vec![Capability::Process, Capability::Workdir, Capability::Submit],
-                    folder: Some("/home/me/work".into()),
-                    listen: vec![],
-                },
-            ),
-            op(
                 "Unplace",
-                "Take a placement away: its node's owner, the node's own key or the validators' vote.",
+                "Take a slot away, with its terms and ports: the placement ACL, the node's own key or the validators' vote.",
                 Op::Unplace { id: 0 },
             ),
             op(
                 "Code",
-                "Set the halo code a program's placements run now and the capabilities it needs, or clear it: the validators' vote only. A founded network starts with what its founding packed.",
+                "Set the halo code every slot of a program runs and the capabilities it needs, or clear it: the validators' vote only. Refused while a computer it runs on accepts none of a grant it adds (naming each such node), and clearing it is refused while it still runs anywhere. A founded network starts with what its founding packed.",
                 Op::Code {
                     program: "compute".into(),
                     code: Some(Code {
@@ -113,8 +101,40 @@ impl Described for Ops {
             ),
             op(
                 "Claim",
-                "Own a node whose Register asks your account: you alone then place on it. A new owner's Claim is refused while the node still holds placements; its own key unplaces them first.",
+                "Claim a node whose Register asks your account, as the record of who admitted it; its slots stay, since they are the network's.",
                 Op::Claim { node: node_key() },
+            ),
+            op(
+                "PlaceOn",
+                "Run a program's approved halo code on a listed node: the placement ACL or the validators' vote. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none), and, where its code grants listen, the ports its residents bind (each tcp or udp, none held by another slot on that node). Refused when no code is approved for the program, or when the node's computer accepts none of a grant that code needs. A second PlaceOn of the same program on that node keeps its id and terms.",
+                Op::PlaceOn {
+                    node: node_key(),
+                    program: "compute".into(),
+                    folder: None,
+                    listen: vec![],
+                },
+            ),
+            op(
+                "Placers",
+                "Name the ownership policy whose admitted accounts place, unplace and rule terms beside the validators' vote (the placement ACL), or none: the validators' vote only.",
+                Op::Placers { policy: Some(150) },
+            ),
+            op(
+                "Terms",
+                "Rule one slot's terms, or clear them: the labels a want names it by, whether it takes only wants naming one of them (reserved), and the accounts that may call it (anyone when none). The placement ACL or the validators' vote.",
+                Op::Terms {
+                    id: 0,
+                    terms: Some(Terms {
+                        labels: vec!["trusted".into()],
+                        reserved: false,
+                        callers: None,
+                    }),
+                },
+            ),
+            op(
+                "Migrate",
+                "Move at most limit placements kept in the old shape to slots: one whose program's approved code needs no grant it was not given and its computer accepts keeps its id, folder, ports, terms and maker and runs that code; any other is taken away, for the placement ACL or the vote to place again knowingly. Until it moves, a placement reads and is placed, ruled and taken away as a slot running the code it ran. Answers what it did with each (Same, Recoded from the code it ran, or Unplaced and why), empty once none remain. Anyone.",
+                Op::Migrate { limit: 100 },
             ),
         ]
     }
@@ -148,7 +168,7 @@ impl Described for Queries {
             ),
             query(
                 "Placements",
-                "The placements on one node in id order after an id, at most limit (100 if omitted), with next to read on.",
+                "The slots on one node in id order after an id, each with its program's approved code and grants, at most limit (100 if omitted), with next to read on.",
                 Query::Placements {
                     node: node_key(),
                     after: None,
@@ -157,8 +177,18 @@ impl Described for Queries {
             ),
             query(
                 "Placement",
-                "One placement by id, or null.",
+                "One slot by id with its program's approved code and grants, or null.",
                 Query::Placement { id: 0 },
+            ),
+            query(
+                "Terms",
+                "One slot's terms as the placement ACL ruled them, or null: none ruled.",
+                Query::Terms { id: 0 },
+            ),
+            query(
+                "Machine",
+                "The grants a node's computer accepts as it told them, or null: it told none, and accepts every grant.",
+                Query::Machine { key: node_key() },
             ),
             answered(
                 "NodesOf",
@@ -172,7 +202,7 @@ impl Described for Queries {
             ),
             query(
                 "Code",
-                "The halo code a program's placements run now, with the capabilities it needs, or null: what to place on a node for it.",
+                "The halo code every slot of a program runs now, with the capabilities it needs, or null.",
                 Query::Code {
                     program: "compute".into(),
                 },

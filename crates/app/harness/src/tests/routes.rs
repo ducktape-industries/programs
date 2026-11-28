@@ -178,15 +178,7 @@ fn bo_relay_served(chain: &MockChain) {
     };
     chain.submit(signed(BO), halo::PROGRAM, &claim).unwrap();
     held_by(BO_RELAY, bo);
-    let place = halo::Op::Place {
-        node: BO_NODE.to_vec(),
-        program: model::PROGRAM.into(),
-        code: BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
-        folder: None,
-        listen: Vec::new(),
-    };
-    chain.submit(signed(BO), halo::PROGRAM, &place).unwrap();
+    crate::tests::placed_by_the_vote(chain, &BO_NODE, model::PROGRAM);
     let account = model::Op::Add {
         node: BO_NODE.to_vec(),
         provider: BO_RELAY.into(),

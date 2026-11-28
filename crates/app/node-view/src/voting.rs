@@ -322,7 +322,7 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                 ..
             }) => format!("Pause lane {name}"),
             Ok(halo::Op::Close { name }) => format!("Close lane {name}"),
-            Ok(halo::Op::Place { program, .. }) => format!("Place {program} on a node"),
+            Ok(halo::Op::PlaceOn { program, .. }) => format!("Place {program} on a node"),
             Ok(halo::Op::Unplace { id }) => format!("Take placement {id} away"),
             Ok(halo::Op::Code {
                 program,
@@ -336,6 +336,19 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                 "A node op only the node's own key makes".into()
             }
             Ok(halo::Op::Claim { .. }) => "A claim only the account a node asks makes".into(),
+            Ok(halo::Op::Placers {
+                policy: Some(policy),
+            }) => {
+                format!("Let ownership policy {policy} place halo programs")
+            }
+            Ok(halo::Op::Placers { policy: None }) => {
+                "Leave placing halo programs to the vote alone".into()
+            }
+            Ok(halo::Op::Terms { id, terms: Some(_) }) => {
+                format!("Set the terms of placement {id}")
+            }
+            Ok(halo::Op::Terms { id, terms: None }) => format!("Clear the terms of placement {id}"),
+            Ok(halo::Op::Migrate { limit }) => format!("Move up to {limit} placements to slots"),
             Err(_) => "A lane change this screen can't read".into(),
         },
         Motion::Role { role, .. } => format!("An op for the {role} role"),

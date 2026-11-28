@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, Need, Program, QueryCtx, decoded};
 use abi::carrier;
 
 use crate::placements::{
-    claim, code, leave, listening, node, nodes, nodes_of, place, placement, placements, register,
-    set_code, unplace,
+    claim, code, describe, leave, listening, machine, migrate, node, nodes, nodes_of, place_on,
+    placement, placements, register, running, set_code, set_placers, set_terms, terms, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -18,6 +18,8 @@ impl Program for Halo {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+    const RETURNS: &'static [::program::schema::Return] =
+        &[::program::schema::returns::<Vec<crate::Migrated>>("Migrate")];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()
@@ -43,17 +45,18 @@ impl Program for Halo {
             }
             Op::Register { owner } => register(ctx, owner),
             Op::Leave => leave(ctx),
-            Op::Place {
-                node,
-                program,
-                code,
-                grants,
-                folder,
-                listen,
-            } => place(ctx, node, program, code, grants, folder, listen),
             Op::Unplace { id } => unplace(ctx, id),
             Op::Code { program, code } => set_code(ctx, program, code),
             Op::Claim { node } => claim(ctx, node),
+            Op::PlaceOn {
+                node,
+                program,
+                folder,
+                listen,
+            } => place_on(ctx, node, program, folder, listen),
+            Op::Placers { policy } => set_placers(ctx, policy),
+            Op::Terms { id, terms } => set_terms(ctx, id, terms),
+            Op::Migrate { limit } => migrate(ctx, limit),
         }
     }
 
@@ -61,6 +64,7 @@ impl Program for Halo {
         match act {
             carrier::Act::Halo(carrier::halo::Act::Register { owner }) => register(ctx, owner),
             carrier::Act::Halo(carrier::halo::Act::Unplace { id }) => unplace(ctx, id),
+            carrier::Act::Halo(carrier::halo::Act::Describe { accepts }) => describe(ctx, accepts),
             other => Err(::program::carrier_unasked(&other)),
         }
     }
@@ -82,9 +86,9 @@ impl Program for Halo {
                     asks: node.asks,
                 }))
             }
-            carrier::Read::Halo(Read::Placements { node, after, limit }) => {
-                let (placements, next) = placements(ctx, node, after, limit)?;
-                Answer::Placements { placements, next }
+            carrier::Read::Halo(Read::Running { node, after, limit }) => {
+                let (running, next) = running(ctx, node, after, limit)?;
+                Answer::Running { running, next }
             }
             other => return Err(::program::carrier_unasked(&other)),
         };
@@ -127,6 +131,8 @@ impl Program for Halo {
             }
             Query::Code { program } => Reply::Code(code(ctx, &program)?),
             Query::Listening { id } => Reply::Listening(listening(ctx, id)?),
+            Query::Terms { id } => Reply::Terms(terms(ctx, id)?),
+            Query::Machine { key } => Reply::Machine(machine(ctx, &key)?),
         })
     }
 }

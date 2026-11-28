@@ -131,17 +131,7 @@ fn world() -> World {
         chain
             .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &claim)
             .unwrap();
-        let place = halo::Op::Place {
-            node: node.to_vec(),
-            program: PROGRAM.into(),
-            code: abi::BlobId::Sha256([9; 32]),
-            grants: Vec::new(),
-            folder: None,
-            listen: Vec::new(),
-        };
-        chain
-            .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &place)
-            .unwrap();
+        placed_by_the_vote(&chain, &node);
     }
     let agent = agent(&chain, OWNER_KEY, "builder");
     World { chain, agent }
@@ -622,4 +612,32 @@ fn a_run_its_node_lost_goes_back_to_the_queue_each_time_reruns_from_its_start_an
         state(&chain, 1).is_none(),
         "a cancelled run its node lost ends"
     );
+}
+
+fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
+    let by_the_vote = Origin::Program("valset".into());
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: "valset".into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    let approved = halo::Op::Code {
+        program: PROGRAM.into(),
+        code: Some(halo::Code {
+            code: abi::BlobId::Sha256([9; 32]),
+            len: 0,
+            grants: Vec::new(),
+        }),
+    };
+    chain
+        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .unwrap();
+    let place = halo::Op::PlaceOn {
+        node: node.to_vec(),
+        program: PROGRAM.into(),
+        folder: None,
+        listen: Vec::new(),
+    };
+    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
 }

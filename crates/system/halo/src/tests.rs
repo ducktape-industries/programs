@@ -404,22 +404,6 @@ fn registered(chain: &MockChain, n: u8) {
     owned_by(chain, n, PLACER);
 }
 
-fn place_on(chain: &MockChain, node: u8, by: u8) -> Result<(), Error> {
-    place_as(chain, node, by, "compute")
-}
-
-fn place_as(chain: &MockChain, node: u8, by: u8, program: &str) -> Result<(), Error> {
-    let op = Op::Place {
-        node: key(node),
-        program: program.into(),
-        code: abi::BlobId::Sha256([9; 32]),
-        grants: vec![Capability::Submit, Capability::Process, Capability::Submit],
-        folder: None,
-        listen: vec![],
-    };
-    chain.submit(as_key(by), PROGRAM, &op).map(drop)
-}
-
 fn tcp(port: u16) -> Port {
     Port {
         port,
@@ -434,63 +418,12 @@ fn udp(port: u16) -> Port {
     }
 }
 
-fn place_listening(
-    chain: &MockChain,
-    node: u8,
-    program: &str,
-    grants: Vec<Capability>,
-    listen: Vec<Port>,
-) -> Result<(), Error> {
-    let op = Op::Place {
-        node: key(node),
-        program: program.into(),
-        code: abi::BlobId::Sha256([9; 32]),
-        grants,
-        folder: None,
-        listen,
-    };
-    chain.submit(as_key(30), PROGRAM, &op).map(drop)
-}
-
 fn listening(chain: &MockChain, id: PlacementId) -> Vec<Port> {
     match chain.query(PROGRAM, &Query::Listening { id }).unwrap() {
         Reply::Listening(ports) => ports,
         other => panic!("{other:?}"),
     }
 }
-
-#[test]
-fn a_port_binds_only_under_listen_and_once_a_node_until_its_placement_goes() {
-    let chain = placed_chain();
-    registered(&chain, 20);
-    registered(&chain, 21);
-    let listen = || vec![Capability::Process, Capability::Listen];
-    let unlistened = place_listening(&chain, 20, "egress", vec![], vec![tcp(443)]).unwrap_err();
-    assert_eq!(unlistened.code, code::INVALID_INPUT);
-    place_listening(
-        &chain,
-        20,
-        "egress",
-        listen(),
-        vec![udp(443), tcp(443), tcp(443)],
-    )
-    .unwrap();
-    assert_eq!(listening(&chain, 0), [tcp(443), udp(443)]);
-    let taken = place_listening(&chain, 20, "model", listen(), vec![tcp(443)]).unwrap_err();
-    assert_eq!(taken.code, code::WRONG_STATE);
-    place_listening(&chain, 21, "model", listen(), vec![tcp(443)]).unwrap();
-    place_listening(&chain, 20, "egress", listen(), vec![tcp(443), tcp(8443)]).unwrap();
-    assert_eq!(listening(&chain, 0), []);
-    assert_eq!(listening(&chain, 2), [tcp(443), tcp(8443)]);
-    place_listening(&chain, 20, "model", listen(), vec![udp(443)]).unwrap();
-    chain
-        .submit(as_key(30), PROGRAM, &Op::Unplace { id: 2 })
-        .unwrap();
-    assert_eq!(listening(&chain, 2), []);
-    place_listening(&chain, 20, "compute", listen(), vec![tcp(443)]).unwrap();
-    assert_eq!(lanes(&chain), founded());
-}
-
 fn placements_on(
     chain: &MockChain,
     node: u8,
@@ -508,13 +441,6 @@ fn placements_on(
         } => (placements, next),
         other => panic!("{other:?}"),
     }
-}
-
-fn placed_chain() -> MockChain {
-    let chain = chain();
-    chain.hold(key(30), PLACER);
-    chain.hold(key(31), STRANGER);
-    chain
 }
 
 #[test]
@@ -662,213 +588,6 @@ fn an_owners_nodes_follow_each_register_and_leave() {
 }
 
 #[test]
-fn its_owner_places_on_a_listed_node_and_grants_are_kept_sorted_once() {
-    let chain = placed_chain();
-    let unlisted = place_on(&chain, 20, 30).unwrap_err();
-    assert_eq!(unlisted.code, code::NOT_FOUND);
-    registered(&chain, 20);
-    chain.at(9, 0);
-    place_on(&chain, 20, 30).unwrap();
-    let (placed, next) = placements_on(&chain, 20, None, 10);
-    assert_eq!(next, None);
-    assert_eq!(
-        placed,
-        [Placement {
-            id: 0,
-            node: key(20),
-            program: "compute".into(),
-            code: abi::BlobId::Sha256([9; 32]),
-            grants: vec![Capability::Process, Capability::Submit],
-            folder: None,
-            by: PLACER,
-            since: 9,
-        }]
-    );
-    let Reply::Placement(one) = chain.query(PROGRAM, &Query::Placement { id: 0 }).unwrap() else {
-        panic!("Placement answers Placement");
-    };
-    assert_eq!(one.as_ref(), placed.first());
-}
-
-#[test]
-fn only_a_nodes_owner_or_the_vote_places_on_it() {
-    let chain = placed_chain();
-    registered(&chain, 20);
-    let by_a_stranger = place_on(&chain, 20, 31).unwrap_err();
-    assert_eq!(by_a_stranger.code, code::UNAUTHORIZED);
-    let by_the_node_itself = place_on(&chain, 20, 20).unwrap_err();
-    assert_eq!(by_the_node_itself.code, code::UNAUTHORIZED);
-    chain.register(valset::PROGRAM, 50);
-    let voted = Op::Place {
-        node: key(20),
-        program: "compute".into(),
-        code: abi::BlobId::Sha256([9; 32]),
-        grants: vec![],
-        folder: Some("/srv/compute".into()),
-        listen: vec![],
-    };
-    enacted(&chain, &voted).unwrap();
-    asking(&chain, 20, STRANGER);
-    let still_placed = claimed(&chain, 20, STRANGER).unwrap_err();
-    assert_eq!(still_placed.code, code::WRONG_STATE);
-    let [voted] = placements_on(&chain, 20, None, 10).0.try_into().unwrap();
-    chain
-        .submit(as_key(20), PROGRAM, &Op::Unplace { id: voted.id })
-        .unwrap();
-    claimed(&chain, 20, STRANGER).unwrap();
-    place_on(&chain, 20, 31).unwrap();
-    let [placed] = placements_on(&chain, 20, None, 10).0.try_into().unwrap();
-    assert_eq!((placed.id, placed.by), (1, STRANGER));
-}
-
-#[test]
-fn a_register_only_asks_and_the_asked_accounts_claim_binds_the_node() {
-    let chain = placed_chain();
-    chain.at(3, 0);
-    asking(&chain, 20, PLACER);
-    let asked = Node {
-        key: key(20),
-        owner: None,
-        asks: Some(PLACER),
-        since: 3,
-    };
-    assert_eq!(listed(&chain, 20), Some(asked));
-    let unclaimed = place_on(&chain, 20, 30).unwrap_err();
-    assert_eq!(unclaimed.code, code::UNAUTHORIZED);
-    let by_another = claimed(&chain, 20, STRANGER).unwrap_err();
-    assert_eq!(by_another.code, code::UNAUTHORIZED);
-    claimed(&chain, 20, PLACER).unwrap();
-    place_on(&chain, 20, 30).unwrap();
-    let owned = Node {
-        key: key(20),
-        owner: Some(PLACER),
-        asks: None,
-        since: 3,
-    };
-    assert_eq!(listed(&chain, 20), Some(owned));
-    let again = claimed(&chain, 20, PLACER).unwrap_err();
-    assert_eq!(
-        again.code,
-        code::UNAUTHORIZED,
-        "a claim answers one Register"
-    );
-}
-
-#[test]
-fn a_node_asking_another_owner_keeps_its_owner_and_placements_until_that_owner_claims_it() {
-    let chain = placed_chain();
-    owned_by(&chain, 20, PLACER);
-    place_on(&chain, 20, 30).unwrap();
-    asking(&chain, 20, STRANGER);
-    let owner = listed(&chain, 20).and_then(|node| node.owner);
-    assert_eq!(owner, Some(PLACER), "a Register alone binds no one");
-    let by_the_asked = place_on(&chain, 20, 31).unwrap_err();
-    assert_eq!(by_the_asked.code, code::UNAUTHORIZED);
-    let over_placements = claimed(&chain, 20, STRANGER).unwrap_err();
-    assert_eq!(over_placements.code, code::WRONG_STATE);
-    assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 1);
-    chain
-        .submit(as_key(20), PROGRAM, &Op::Unplace { id: 0 })
-        .unwrap();
-    claimed(&chain, 20, STRANGER).unwrap();
-    let nodes_of = |owner: u64| match chain
-        .query(
-            PROGRAM,
-            &Query::NodesOf {
-                owner,
-                after: None,
-                limit: None,
-            },
-        )
-        .unwrap()
-    {
-        Reply::Nodes { nodes, .. } => nodes.len(),
-        other => panic!("{other:?}"),
-    };
-    assert_eq!((nodes_of(PLACER), nodes_of(STRANGER)), (0, 1));
-}
-
-#[test]
-fn a_second_place_of_a_program_on_a_node_replaces_the_first_under_a_new_id() {
-    let chain = placed_chain();
-    registered(&chain, 20);
-    place_on(&chain, 20, 30).unwrap();
-    place_as(&chain, 20, 30, "model").unwrap();
-    place_on(&chain, 20, 30).unwrap();
-    let ids = |chain: &MockChain| -> Vec<PlacementId> {
-        let placed = placements_on(chain, 20, None, 10).0;
-        placed.iter().map(|placed| placed.id).collect()
-    };
-    assert_eq!(ids(&chain), [1, 2]);
-    let Reply::Placement(replaced) = chain.query(PROGRAM, &Query::Placement { id: 0 }).unwrap()
-    else {
-        panic!("Placement answers Placement");
-    };
-    assert_eq!(replaced, None);
-    chain
-        .submit(as_key(30), PROGRAM, &Op::Unplace { id: 2 })
-        .unwrap();
-    place_on(&chain, 20, 30).unwrap();
-    assert_eq!(ids(&chain), [1, 3]);
-}
-
-#[test]
-fn placements_page_by_id_on_their_node_alone() {
-    let chain = placed_chain();
-    registered(&chain, 20);
-    registered(&chain, 21);
-    for (node, program) in [(20, "a"), (21, "b"), (20, "c"), (20, "d")] {
-        place_as(&chain, node, 30, program).unwrap();
-    }
-    let (first, next) = placements_on(&chain, 20, None, 2);
-    let ids: Vec<PlacementId> = first.iter().map(|placed| placed.id).collect();
-    assert_eq!(ids, [0, 2]);
-    assert_eq!(next, Some(2));
-    let (rest, end) = placements_on(&chain, 20, next, 2);
-    assert_eq!(rest.iter().map(|placed| placed.id).collect::<Vec<_>>(), [3]);
-    assert_eq!(end, None);
-    assert_eq!(placements_on(&chain, 21, None, 10).0.len(), 1);
-}
-
-#[test]
-fn a_placement_is_taken_away_by_its_placer_its_node_or_the_vote_alone() {
-    let chain = placed_chain();
-    registered(&chain, 20);
-    for program in ["a", "b", "c"] {
-        place_as(&chain, 20, 30, program).unwrap();
-    }
-    let by_a_stranger = chain.submit(as_key(31), PROGRAM, &Op::Unplace { id: 0 });
-    assert_eq!(by_a_stranger.unwrap_err().code, code::UNAUTHORIZED);
-    chain
-        .submit(as_key(30), PROGRAM, &Op::Unplace { id: 0 })
-        .unwrap();
-    chain
-        .submit(as_key(20), PROGRAM, &Op::Unplace { id: 1 })
-        .unwrap();
-    enacted(&chain, &Op::Unplace { id: 2 }).unwrap();
-    assert!(placements_on(&chain, 20, None, 10).0.is_empty());
-    let gone = chain.submit(as_key(30), PROGRAM, &Op::Unplace { id: 0 });
-    assert_eq!(gone.unwrap_err().code, code::NOT_FOUND);
-}
-
-#[test]
-fn a_node_leaves_only_once_nothing_is_placed_on_it() {
-    let chain = placed_chain();
-    registered(&chain, 20);
-    place_on(&chain, 20, 30).unwrap();
-    let still_placed = chain.submit(as_key(20), PROGRAM, &Op::Leave);
-    assert_eq!(still_placed.unwrap_err().code, code::INVALID_INPUT);
-    chain
-        .submit(as_key(20), PROGRAM, &Op::Unplace { id: 0 })
-        .unwrap();
-    chain.submit(as_key(20), PROGRAM, &Op::Leave).unwrap();
-    let Reply::Node(gone) = chain.query(PROGRAM, &Query::Node { key: key(20) }).unwrap() else {
-        panic!("Node answers Node");
-    };
-    assert_eq!(gone, None);
-}
-
-#[test]
 fn a_program_changes_the_lanes_named_under_it_and_no_other() {
     let chain = chain();
     let huddle = Origin::Program("huddle".into());
@@ -894,59 +613,4 @@ fn a_program_changes_the_lanes_named_under_it_and_no_other() {
     assert_eq!(lanes(&chain), founded());
 }
 
-#[test]
-fn a_node_registers_reads_its_listing_and_unplaces_through_the_carrier() {
-    use ::program::{Env, MockHost, Program as _};
-    use abi::carrier::{self, halo};
-    let chain = chain();
-    let store = chain.host(PROGRAM);
-    let env = |origin| Env {
-        origin,
-        ..MockHost::env(PROGRAM)
-    };
-    let act = |act| store.attempt(|| crate::Halo::carrier(&store.exec(env(as_key(3))), act));
-    let read = |read| {
-        let answer = crate::Halo::read(&store.query(env(Origin::Root)), carrier::Read::Halo(read));
-        match answer.unwrap() {
-            carrier::Answer::Halo(answer) => answer,
-            other => panic!("halo answered {other:?}"),
-        }
-    };
-    let register = carrier::Act::Halo(halo::Act::Register { owner: PLACER });
-    assert!(
-        crate::Halo::carrier_access(&store.query(env(as_key(3))), &register)
-            .unwrap()
-            .is_empty()
-    );
-    act(register).unwrap();
-    assert_eq!(
-        read(halo::Read::Node { key: key(3) }),
-        halo::Answer::Node(Some(halo::Listed {
-            owner: None,
-            asks: Some(PLACER)
-        }))
-    );
-    claimed(&chain, 3, PLACER).unwrap();
-    place_on(&chain, 3, owner_key(PLACER)).unwrap();
-    let halo::Answer::Placements { placements, next } = read(halo::Read::Placements {
-        node: key(3),
-        after: None,
-        limit: None,
-    }) else {
-        panic!("Placements answers Placements");
-    };
-    assert_eq!((placements.len(), next), (1, None));
-    assert_eq!(read(halo::Read::Lanes), halo::Answer::Lanes(lanes(&chain)));
-    let unplace = carrier::Act::Halo(halo::Act::Unplace {
-        id: placements[0].id,
-    });
-    act(unplace).unwrap();
-    let halo::Answer::Placements { placements, .. } = read(halo::Read::Placements {
-        node: key(3),
-        after: None,
-        limit: None,
-    }) else {
-        panic!("Placements answers Placements");
-    };
-    assert!(placements.is_empty());
-}
+mod slots;

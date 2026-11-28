@@ -90,18 +90,36 @@ fn founded(trust: bool) -> MockChain {
             .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &claim)
             .unwrap();
     }
-    let place = halo::Op::Place {
-        node: NODE.to_vec(),
+    placed_by_the_vote(&chain, &NODE);
+    chain
+}
+
+fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
+    let by_the_vote = Origin::Program("valset".into());
+    let register = abi::kernel::identity::Ask::RegisterProgram {
+        program: "valset".into(),
+    };
+    chain
+        .kernel(identity::PROGRAM, abi::kernel::Ask::Identity(register))
+        .unwrap();
+    let approved = halo::Op::Code {
         program: PROGRAM.into(),
-        code: abi::BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
+        code: Some(halo::Code {
+            code: abi::BlobId::Sha256([9; 32]),
+            len: 0,
+            grants: Vec::new(),
+        }),
+    };
+    chain
+        .submit(by_the_vote.clone(), halo::PROGRAM, &approved)
+        .unwrap();
+    let place = halo::Op::PlaceOn {
+        node: node.to_vec(),
+        program: PROGRAM.into(),
         folder: None,
         listen: Vec::new(),
     };
-    chain
-        .submit(Origin::Signed(OWNER_KEY.to_vec()), halo::PROGRAM, &place)
-        .unwrap();
-    chain
+    chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
 }
 
 fn ranker(name: &str) -> Ranker {
@@ -305,17 +323,7 @@ fn placed(chain: &MockChain, node: [u8; 32], owner: AccountNumber, key: &[u8]) {
     chain
         .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &claim)
         .unwrap();
-    let place = halo::Op::Place {
-        node: node.to_vec(),
-        program: PROGRAM.into(),
-        code: abi::BlobId::Sha256([9; 32]),
-        grants: Vec::new(),
-        folder: None,
-        listen: Vec::new(),
-    };
-    chain
-        .submit(Origin::Signed(key.to_vec()), halo::PROGRAM, &place)
-        .unwrap();
+    placed_by_the_vote(chain, &node);
 }
 
 fn module() -> Vec<u8> {
