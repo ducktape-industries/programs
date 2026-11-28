@@ -62,6 +62,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::held::MLS_BODIES.table(),
     crate::held::EMOJIS.table(),
     crate::held::SAVED_AT.table(),
+    crate::held::HANDED_THROUGH.table(),
 ];
 
 pub(crate) fn channel(ctx: &QueryCtx, id: &str) -> Result<ChannelRow, Error> {

@@ -1,13 +1,14 @@
-//! What chat still holds of the message history it kept before conversations, and its hand-over:
-//! a page at a time in one order (rows led by an account or a name, then each room's own, busiest
-//! first, its head last, then what was only derived or kept), let go once conversations took it.
+//! What chat still holds of the history it kept before conversations, and its hand-over: a page at
+//! a time in one order (rows led by an account or a name, then each room's own, busiest first, its
+//! head last, then what was only derived or kept), each from where the last handed one ended.
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx, Origin, Principal, QueryCtx, unauthorized};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use conversations::{Block, Emoji, Held, Moved, MsgRow, Notices, Reaction};
 use mls_groups::{COMMITS, DEVICE_GROUPS, DEVICE_KEY_PACKAGES, GROUPS, KEY_PACKAGES, WELCOMES};
-use store::{Kind, Map, Owned, Set};
+use store::{Item, Kind, Map, Owned, Set};
 
 use crate::discussed::{follow, resource, retell};
 use crate::state::MEMBERS;
@@ -82,6 +83,44 @@ pub(crate) const MLS_BODIES: Map<(ChannelId, Seq), Vec<u8>> = Map::new("mls-body
 pub(crate) const EMOJIS: Map<String, Owned<Emoji, Emojis>> = Map::new("emoji/");
 const SAVED: Set<(AccountNumber, u64, ChannelId, Seq)> = Set::new("saved/");
 pub(crate) const SAVED_AT: Map<(AccountNumber, ChannelId, Seq), u64> = Map::new("saved-at/");
+pub(crate) const HANDED_THROUGH: Item<HandedThrough> = Item::new("handed-through");
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum HandStage {
+    Accounts(u8),
+    Room(ChannelId, u8),
+    Swept(u8),
+}
+
+impl HandStage {
+    fn against(&self, handed: &HandStage) -> Ordering {
+        match (self, handed) {
+            (HandStage::Room(room, table), HandStage::Room(handed_room, handed_table)) => {
+                let same_room = room == handed_room;
+                if same_room {
+                    table.cmp(handed_table)
+                } else {
+                    Ordering::Greater
+                }
+            }
+            _ => self.place().cmp(&handed.place()),
+        }
+    }
+
+    fn place(&self) -> (u8, u8) {
+        match self {
+            HandStage::Accounts(table) => (0, *table),
+            HandStage::Room(_, table) => (1, *table),
+            HandStage::Swept(table) => (2, *table),
+        }
+    }
+}
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HandedThrough {
+    stage: HandStage,
+    key: Vec<u8>,
+}
 
 // What conversations derives as it writes, and what asks and holds kept: let go, never handed.
 const LET_GO: [&str; 16] = [
@@ -104,32 +143,22 @@ const LET_GO: [&str; 16] = [
 ];
 
 struct Step {
+    at: HandedThrough,
     gone: Vec<Vec<u8>>,
     moved: Option<Moved>,
     room: Option<String>,
 }
 
-impl Step {
-    fn moved(moved: Moved, gone: Vec<Vec<u8>>) -> Step {
-        Step {
-            gone,
-            moved: Some(moved),
-            room: None,
-        }
-    }
-
-    fn gone(key: Vec<u8>) -> Step {
-        Step {
-            gone: vec![key],
-            moved: None,
-            room: None,
-        }
-    }
+enum Resume {
+    Done,
+    Fresh,
+    After(Vec<u8>),
 }
 
 struct Page {
     steps: Vec<Step>,
     limit: usize,
+    handed_through: Option<HandedThrough>,
 }
 
 impl Page {
@@ -139,6 +168,54 @@ impl Page {
 
     fn full(&self) -> bool {
         self.steps.len() >= self.limit
+    }
+
+    fn resume(&self, stage: &HandStage) -> Resume {
+        if self.full() {
+            return Resume::Done;
+        }
+        let Some(handed) = &self.handed_through else {
+            return Resume::Fresh;
+        };
+        match stage.against(&handed.stage) {
+            Ordering::Less => Resume::Done,
+            Ordering::Equal => Resume::After(handed.key.clone()),
+            Ordering::Greater => Resume::Fresh,
+        }
+    }
+
+    fn range(&self, stage: &HandStage, prefix: impl Into<Vec<u8>>) -> Option<::program::Range> {
+        let range = ::program::Range::prefix(prefix.into()).limit(self.left() as u64);
+        match self.resume(stage) {
+            Resume::Done => None,
+            Resume::Fresh => Some(range),
+            Resume::After(key) => Some(range.after(key)),
+        }
+    }
+
+    fn takes_point(&self, stage: &HandStage) -> bool {
+        matches!(self.resume(stage), Resume::Fresh)
+    }
+
+    fn push(&mut self, stage: &HandStage, moved: Option<Moved>, gone: Vec<Vec<u8>>) {
+        let key = gone.first().cloned().unwrap_or_default();
+        let at = HandedThrough {
+            stage: stage.clone(),
+            key,
+        };
+        self.steps.push(Step {
+            at,
+            gone,
+            moved,
+            room: None,
+        });
+    }
+
+    fn close_room(&mut self, stage: &HandStage, room: &str) {
+        self.push(stage, None, vec![HEADS.key(&room.to_owned())]);
+        if let Some(step) = self.steps.last_mut() {
+            step.room = Some(room.to_owned());
+        }
     }
 }
 
@@ -197,6 +274,7 @@ pub(crate) fn handed(ctx: &ExecCtx, through: Vec<u8>) -> Result<(), Error> {
             "chat holds another page than the one conversations took",
         ));
     }
+    let handed_through = page.steps.last().map(|step| step.at.clone());
     for step in page.steps {
         for key in step.gone {
             ctx.delete(key);
@@ -204,6 +282,9 @@ pub(crate) fn handed(ctx: &ExecCtx, through: Vec<u8>) -> Result<(), Error> {
         if let Some(room) = step.room {
             moved(ctx, &room)?;
         }
+    }
+    if let Some(mark) = handed_through {
+        HANDED_THROUGH.put(ctx, &mark);
     }
     Ok(())
 }
@@ -214,6 +295,7 @@ fn all_handed(ctx: &ExecCtx) -> Result<(), Error> {
             "chat still holds history conversations has not taken",
         ));
     }
+    ctx.delete(HANDED_THROUGH.key());
     let withdraw = ownership::Op::Withdraw {
         to: conversations::PROGRAM.into(),
     };
@@ -248,6 +330,7 @@ fn page(ctx: &QueryCtx, limit: u32) -> Result<Page, Error> {
     let mut page = Page {
         steps: Vec::new(),
         limit: limit as usize,
+        handed_through: HANDED_THROUGH.get(ctx)?,
     };
     held_by_accounts(ctx, &mut page)?;
     let mut heads = HEADS.all(ctx)?;
@@ -262,37 +345,38 @@ fn page(ctx: &QueryCtx, limit: u32) -> Result<Page, Error> {
     Ok(page)
 }
 
-fn raw(ctx: &QueryCtx, prefix: &str, page: &mut Page) {
-    if page.full() {
+fn raw(ctx: &QueryCtx, stage: HandStage, prefix: &str, page: &mut Page) {
+    let Some(range) = page.range(&stage, prefix) else {
         return;
-    }
-    let range = ::program::Range::prefix(prefix.as_bytes().to_vec()).limit(page.left() as u64);
+    };
     for entry in ctx.scan(range) {
-        page.steps.push(Step::gone(entry.key));
+        page.push(&stage, None, vec![entry.key]);
     }
 }
 
 fn held_by_accounts(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
-    let every = |prefix: &str, page: &Page| {
-        ::program::Range::prefix(prefix.as_bytes().to_vec()).limit(page.left() as u64)
-    };
-    for (name, emoji) in EMOJIS.scan(ctx, every(EMOJIS.prefix(), page))? {
-        let moved = Moved::Emoji { emoji };
-        page.steps.push(Step::moved(moved, vec![EMOJIS.key(&name)]));
+    let emojis = HandStage::Accounts(0);
+    if let Some(range) = page.range(&emojis, EMOJIS.prefix()) {
+        for (name, emoji) in EMOJIS.scan(ctx, range)? {
+            let moved = Moved::Emoji { emoji };
+            page.push(&emojis, Some(moved), vec![EMOJIS.key(&name)]);
+        }
     }
-    if !page.full() {
-        for ((account, room), notices) in NOTICES.scan(ctx, every(NOTICES.prefix(), page))? {
+    let notices_of = HandStage::Accounts(1);
+    if let Some(range) = page.range(&notices_of, NOTICES.prefix()) {
+        for ((account, room), notices) in NOTICES.scan(ctx, range)? {
             let key = NOTICES.key(&(account, room.clone()));
             let moved = Moved::Notices {
                 resource: resource(&room),
                 account,
                 notices,
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&notices_of, Some(moved), vec![key]);
         }
     }
-    if !page.full() {
-        for (account, at, room, seq) in SAVED.scan(ctx, every(SAVED.prefix(), page))? {
+    let saved = HandStage::Accounts(2);
+    if let Some(range) = page.range(&saved, SAVED.prefix()) {
+        for (account, at, room, seq) in SAVED.scan(ctx, range)? {
             let gone = vec![
                 SAVED.key(&(account, at, room.clone(), seq)),
                 SAVED_AT.key(&(account, room.clone(), seq)),
@@ -303,23 +387,23 @@ fn held_by_accounts(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
                 at,
                 seq,
             };
-            page.steps.push(Step::moved(moved, gone));
+            page.push(&saved, Some(moved), gone);
         }
     }
-    if !page.full() {
-        let readers = SEALED_READERS.scan(ctx, every(SEALED_READERS.prefix(), page))?;
-        for (account, room) in readers {
+    let readers = HandStage::Accounts(3);
+    if let Some(range) = page.range(&readers, SEALED_READERS.prefix()) {
+        for (account, room) in SEALED_READERS.scan(ctx, range)? {
             let key = SEALED_READERS.key(&(account, room.clone()));
             let moved = Moved::SealedReader {
                 resource: resource(&room),
                 account,
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&readers, Some(moved), vec![key]);
         }
     }
-    if !page.full() {
-        let packages = DEVICE_KEY_PACKAGES.scan(ctx, every(DEVICE_KEY_PACKAGES.prefix(), page))?;
-        for package in packages {
+    let key_packages = HandStage::Accounts(4);
+    if let Some(range) = page.range(&key_packages, DEVICE_KEY_PACKAGES.prefix()) {
+        for package in DEVICE_KEY_PACKAGES.scan(ctx, range)? {
             let hash = package.3;
             let indexed = DEVICE_KEY_PACKAGES.key(&package);
             match KEY_PACKAGES.get(ctx, &hash)? {
@@ -330,21 +414,21 @@ fn held_by_accounts(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
                         last_resort: row.last_resort,
                     };
                     let gone = vec![indexed, KEY_PACKAGES.key(&hash)];
-                    page.steps.push(Step::moved(moved, gone));
+                    page.push(&key_packages, Some(moved), gone);
                 }
-                None => page.steps.push(Step::gone(indexed)),
+                None => page.push(&key_packages, None, vec![indexed]),
             }
         }
     }
-    if !page.full() {
-        let groups = DEVICE_GROUPS.scan(ctx, every(DEVICE_GROUPS.prefix(), page))?;
-        for (device, room) in groups {
+    let device_groups = HandStage::Accounts(5);
+    if let Some(range) = page.range(&device_groups, DEVICE_GROUPS.prefix()) {
+        for (device, room) in DEVICE_GROUPS.scan(ctx, range)? {
             let key = DEVICE_GROUPS.key(&(device.clone(), room.clone()));
             let moved = Moved::DeviceGroup {
                 device,
                 resource: resource(&room),
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&device_groups, Some(moved), vec![key]);
         }
     }
     Ok(())
@@ -352,16 +436,15 @@ fn held_by_accounts(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
 
 fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> {
     let room = room.to_owned();
-    let ahead =
-        |prefix: Vec<u8>, page: &Page| ::program::Range::prefix(prefix).limit(page.left() as u64);
+    let stage = |table: u8| HandStage::Room(room.clone(), table);
     let in_room = |prefix: &str| {
         let mut key = prefix.as_bytes().to_vec();
         store::KeyCodec::encode_key(&room, &mut key);
         key
     };
-    if !page.full() {
-        let rows = MESSAGES.scan(ctx, ahead(in_room(MESSAGES.prefix()), page))?;
-        for ((_, seq), stored) in rows {
+    let messages = stage(0);
+    if let Some(range) = page.range(&messages, in_room(MESSAGES.prefix())) {
+        for ((_, seq), stored) in MESSAGES.scan(ctx, range)? {
             let client = CLIENTS.get(ctx, &(room.clone(), seq))?;
             let in_timeline =
                 stored.thread.is_some() && ROOTS.has(ctx, &(room.clone(), u64::MAX - seq));
@@ -375,12 +458,12 @@ fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> 
                 in_timeline,
                 client,
             };
-            page.steps.push(Step::moved(moved, gone));
+            page.push(&messages, Some(moved), gone);
         }
     }
-    if !page.full() {
-        let rows = REACTIONS.scan(ctx, ahead(in_room(REACTIONS.prefix()), page))?;
-        for (_, seq, emoji, by) in rows {
+    let reactions = stage(1);
+    if let Some(range) = page.range(&reactions, in_room(REACTIONS.prefix())) {
+        for (_, seq, emoji, by) in REACTIONS.scan(ctx, range)? {
             let key = REACTIONS.key(&(room.clone(), seq, emoji.clone(), by.clone()));
             let moved = Moved::Reaction {
                 resource: resource(&room),
@@ -388,12 +471,12 @@ fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> 
                 emoji,
                 by,
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&reactions, Some(moved), vec![key]);
         }
     }
-    if !page.full() {
-        let rows = LISTENERS.scan(ctx, ahead(in_room(LISTENERS.prefix()), page))?;
-        for ((_, account), since) in rows {
+    let listeners = stage(2);
+    if let Some(range) = page.range(&listeners, in_room(LISTENERS.prefix())) {
+        for ((_, account), since) in LISTENERS.scan(ctx, range)? {
             let gone = vec![
                 LISTENERS.key(&(room.clone(), account)),
                 LISTENING.key(&(account, room.clone())),
@@ -403,12 +486,12 @@ fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> 
                 account,
                 since,
             };
-            page.steps.push(Step::moved(moved, gone));
+            page.push(&listeners, Some(moved), gone);
         }
     }
-    if !page.full() {
-        let rows = WATCHERS.scan(ctx, ahead(in_room(WATCHERS.prefix()), page))?;
-        for ((_, account), since) in rows {
+    let watchers = stage(3);
+    if let Some(range) = page.range(&watchers, in_room(WATCHERS.prefix())) {
+        for ((_, account), since) in WATCHERS.scan(ctx, range)? {
             let gone = vec![
                 WATCHERS.key(&(room.clone(), account)),
                 WATCHING.key(&(account, room.clone())),
@@ -418,22 +501,24 @@ fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> 
                 account,
                 since,
             };
-            page.steps.push(Step::moved(moved, gone));
+            page.push(&watchers, Some(moved), gone);
         }
     }
-    if !page.full()
-        && let Some(epoch) = ROOM_EPOCHS.get(ctx, &room)?
-    {
+    let epochs = stage(4);
+    let room_epoch = match page.takes_point(&epochs) {
+        true => ROOM_EPOCHS.get(ctx, &room)?,
+        false => None,
+    };
+    if let Some(epoch) = room_epoch {
         let moved = Moved::Epoch {
             resource: resource(&room),
             epoch,
         };
-        page.steps
-            .push(Step::moved(moved, vec![ROOM_EPOCHS.key(&room)]));
+        page.push(&epochs, Some(moved), vec![ROOM_EPOCHS.key(&room)]);
     }
-    if !page.full() {
-        let rows = WRAPS.scan(ctx, ahead(in_room(WRAPS.prefix()), page))?;
-        for ((_, device, epoch), wrapping) in rows {
+    let wraps = stage(5);
+    if let Some(range) = page.range(&wraps, in_room(WRAPS.prefix())) {
+        for ((_, device, epoch), wrapping) in WRAPS.scan(ctx, range)? {
             let key = WRAPS.key(&(room.clone(), device, epoch));
             let moved = Moved::Wrap {
                 resource: resource(&room),
@@ -442,12 +527,12 @@ fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> 
                 wrapped: wrapping.wrapped,
                 unopenable: wrapping.unopenable,
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&wraps, Some(moved), vec![key]);
         }
     }
-    if !page.full() {
-        let rows = SEALED_BODIES.scan(ctx, ahead(in_room(SEALED_BODIES.prefix()), page))?;
-        for ((_, seq), body) in rows {
+    let sealed_bodies = stage(6);
+    if let Some(range) = page.range(&sealed_bodies, in_room(SEALED_BODIES.prefix())) {
+        for ((_, seq), body) in SEALED_BODIES.scan(ctx, range)? {
             let key = SEALED_BODIES.key(&(room.clone(), seq));
             let moved = Moved::SealedBody {
                 resource: resource(&room),
@@ -456,85 +541,80 @@ fn room_whole(ctx: &QueryCtx, page: &mut Page, room: &str) -> Result<(), Error> 
                 nonce: body.nonce,
                 ct: body.ct,
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&sealed_bodies, Some(moved), vec![key]);
         }
     }
-    if !page.full() {
-        let rows = MLS_BODIES.scan(ctx, ahead(in_room(MLS_BODIES.prefix()), page))?;
-        for ((_, seq), message) in rows {
+    let mls_bodies = stage(7);
+    if let Some(range) = page.range(&mls_bodies, in_room(MLS_BODIES.prefix())) {
+        for ((_, seq), message) in MLS_BODIES.scan(ctx, range)? {
             let key = MLS_BODIES.key(&(room.clone(), seq));
             let moved = Moved::MlsBody {
                 resource: resource(&room),
                 seq,
                 message,
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&mls_bodies, Some(moved), vec![key]);
         }
     }
-    if !page.full()
-        && let Some(group) = GROUPS.get(ctx, &room)?
-    {
+    let groups = stage(8);
+    let room_group = match page.takes_point(&groups) {
+        true => GROUPS.get(ctx, &room)?,
+        false => None,
+    };
+    if let Some(group) = room_group {
         let moved = Moved::Group {
             resource: resource(&room),
             group,
         };
-        page.steps.push(Step::moved(moved, vec![GROUPS.key(&room)]));
+        page.push(&groups, Some(moved), vec![GROUPS.key(&room)]);
     }
-    if !page.full() {
-        let rows = COMMITS.scan(ctx, ahead(in_room(COMMITS.prefix()), page))?;
-        for ((_, epoch), commit) in rows {
+    let commits = stage(9);
+    if let Some(range) = page.range(&commits, in_room(COMMITS.prefix())) {
+        for ((_, epoch), commit) in COMMITS.scan(ctx, range)? {
             let key = COMMITS.key(&(room.clone(), epoch));
             let moved = Moved::Commit {
                 resource: resource(&room),
                 epoch,
                 commit,
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&commits, Some(moved), vec![key]);
         }
     }
-    if !page.full() {
-        let rows = WELCOMES.scan(ctx, ahead(in_room(WELCOMES.prefix()), page))?;
-        for ((_, epoch), welcome) in rows {
+    let welcomes = stage(10);
+    if let Some(range) = page.range(&welcomes, in_room(WELCOMES.prefix())) {
+        for ((_, epoch), welcome) in WELCOMES.scan(ctx, range)? {
             let key = WELCOMES.key(&(room.clone(), epoch));
             let moved = Moved::Welcome {
                 resource: resource(&room),
                 epoch,
                 welcome,
             };
-            page.steps.push(Step::moved(moved, vec![key]));
+            page.push(&welcomes, Some(moved), vec![key]);
         }
     }
-    if !page.full() {
-        page.steps.push(Step {
-            gone: vec![HEADS.key(&room)],
-            moved: None,
-            room: Some(room),
-        });
+    let head = stage(11);
+    if page.takes_point(&head) {
+        page.close_room(&head, &room);
     }
     Ok(())
 }
 
 fn swept(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
-    if !page.full() {
-        let range = ::program::Range::prefix(ROOM_WORDS.prefix().as_bytes().to_vec())
-            .limit(page.left() as u64);
+    let words = HandStage::Swept(0);
+    if let Some(range) = page.range(&words, ROOM_WORDS.prefix()) {
         for (room, word, time, seq) in ROOM_WORDS.scan(ctx, range)? {
             let gone = vec![
                 ROOM_WORDS.key(&(room.clone(), word.clone(), time, seq)),
                 WORDS.key(&(word, time, seq, room)),
             ];
-            page.steps.push(Step {
-                gone,
-                moved: None,
-                room: None,
-            });
+            page.push(&words, None, gone);
         }
     }
-    raw(ctx, KEY_PACKAGES.prefix(), page);
-    for prefix in LET_GO {
-        raw(ctx, prefix, page);
+    raw(ctx, HandStage::Swept(1), KEY_PACKAGES.prefix(), page);
+    for (place, prefix) in (2u8..).zip(LET_GO) {
+        raw(ctx, HandStage::Swept(place), prefix, page);
     }
-    raw(ctx, "mls-swept", page);
+    raw(ctx, HandStage::Swept(2 + LET_GO.len() as u8), "mls-swept", page);
     Ok(())
 }
 

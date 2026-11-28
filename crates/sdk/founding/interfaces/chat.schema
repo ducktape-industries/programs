@@ -661,6 +661,87 @@
       }
     ],
     [
+      "HandStage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Accounts",
+              "HandStage__Accounts"
+            ],
+            [
+              1,
+              "Room",
+              "HandStage__Room"
+            ],
+            [
+              2,
+              "Swept",
+              "HandStage__Swept"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "HandStage__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u8"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HandStage__Room",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String",
+              "u8"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HandStage__Swept",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u8"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HandedThrough",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "stage",
+                "HandStage"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Held",
       {
         "struct": {
@@ -4430,6 +4511,10 @@
               [
                 "saved-at/",
                 "u64"
+              ],
+              [
+                "handed-through",
+                "HandedThrough"
               ]
             ]
           }

@@ -258,3 +258,72 @@ fn each_message_id_and_emoji_moves_with_its_owners_record() {
         .submit(signed(b"ada"), conversations::PROGRAM, &goose)
         .unwrap();
 }
+
+fn moved_by(chain: &MockChain, limit: u32) -> bool {
+    let step = conversations::Op::Move {
+        program: crate::PROGRAM.into(),
+        limit,
+    };
+    let returned = chain
+        .submit(signed(b"bo"), conversations::PROGRAM, &step)
+        .unwrap();
+    abi::decode(&returned).unwrap()
+}
+
+fn held_now(chain: &MockChain, limit: u32) -> conversations::Held {
+    let asked: Reply = chain
+        .query_as(
+            Origin::Program(conversations::PROGRAM.into()),
+            crate::PROGRAM,
+            &Query::Held { limit },
+        )
+        .unwrap();
+    let Reply::Held(held) = asked else {
+        panic!("held answers held rows");
+    };
+    held
+}
+
+#[test]
+fn each_page_starts_after_the_row_handed_last_and_never_reads_the_front_again() {
+    let chain = chain();
+    seeded(&chain);
+    assert!(!moved_by(&chain, 1), "chat holds more than a page");
+    {
+        let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+        seed::notices(&ctx, "general", 1, Notices::Off);
+    }
+    let read_behind_the_handed_row = (held_now(&chain, 10).rows.into_iter())
+        .any(|row| matches!(row, conversations::Moved::Notices { account: 1, .. }));
+    assert!(
+        !read_behind_the_handed_row,
+        "the next page starts after the row handed last"
+    );
+}
+
+#[test]
+fn a_move_of_one_row_a_page_hands_every_room_whole_and_lets_its_mark_go() {
+    let chain = chain();
+    seeded(&chain);
+    let side = Op::CreateChannel {
+        channel_id: "side".into(),
+        name: "side".into(),
+        post_policy: PostPolicy::Open,
+    };
+    chain.submit(signed(b"ada"), crate::PROGRAM, &side).unwrap();
+    {
+        let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+        for seq in 1..=3 {
+            seed::message(&ctx, "side", seq, super::ADA, "aside", None);
+        }
+        seed::word(&ctx, "side", "aside", 1);
+    }
+    let mut pages = 0;
+    while !moved_by(&chain, 1) {
+        pages += 1;
+        assert!(pages < 100, "the move ends");
+    }
+    assert_eq!(left(&chain), 0);
+    let ctx = chain.host(crate::PROGRAM).query(chain.env(crate::PROGRAM));
+    assert_eq!(crate::held::HANDED_THROUGH.get(&ctx).unwrap(), None);
+}
