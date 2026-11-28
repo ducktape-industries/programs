@@ -465,3 +465,233 @@ fn a_removed_row_closes_its_item_everywhere_as_the_slot_close_scenario_plays() {
     replay.rest(&mut cx);
     assert!(cx.find(&format!("row-{key}")).is_none());
 }
+
+fn chat_on_the_rail() -> SlotRail {
+    SlotRail {
+        rows: vec![SlotRow {
+            program: "chat".into(),
+            label: "Chat".into(),
+            ..SlotRow::default()
+        }],
+    }
+}
+
+fn chat_listed() -> view::methods::SlotListed {
+    view::methods::SlotListed {
+        programs: vec!["chat".into()],
+    }
+}
+
+fn chat_top() -> view::methods::FolderListing {
+    use view::methods::{FolderListing, FolderPage, FolderRow, ListRow};
+    FolderListing::Page(FolderPage {
+        rows: vec![
+            FolderRow::Folder {
+                path: "jobs".into(),
+                title: "jobs".into(),
+                own: None,
+            },
+            FolderRow::Folder {
+                path: "extra".into(),
+                title: "extra".into(),
+                own: Some("extra".into()),
+            },
+            FolderRow::Item(ListRow {
+                item: "general".into(),
+                title: "#general".into(),
+            }),
+        ],
+        more: true,
+    })
+}
+
+fn levels_asked(cx: &TestAppContext) -> Vec<(String, Option<String>)> {
+    (cx.host()
+        .requests::<view::methods::SlotFolderList>()
+        .into_iter())
+    .map(|ask| (ask.program, ask.folder))
+    .collect()
+}
+
+#[test]
+fn a_list_told_by_level_shows_its_folders_folded_and_an_unfolded_folder_follows_its_own_level() {
+    use view::methods::{SlotFolderList, SlotList, WatchSlotFolderListed, WatchSlotListed};
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    cx.simulate_click("fold-chat");
+    cx.run_until_parked();
+    assert_eq!(levels_asked(&cx), [("chat".to_owned(), None)]);
+    assert!(
+        cx.host().requests::<SlotList>().is_empty(),
+        "a notifier that answers by level is not asked flat"
+    );
+    levels.send(chat_top());
+    cx.run_until_parked();
+    assert!(cx.find("folder-chat/jobs").is_some());
+    assert!(cx.find("folder-chat/extra").is_some());
+    assert!(cx.find("entry-chat-2").is_some(), "a room keeps its place");
+    assert!(
+        cx.find("entry-chat/jobs-0").is_none(),
+        "every folder starts folded"
+    );
+    assert!(
+        cx.find("fold-end-chat").is_some(),
+        "the top ends in its own More"
+    );
+
+    cx.simulate_click("fold-folder-chat/jobs");
+    cx.run_until_parked();
+    assert_eq!(
+        levels_asked(&cx).last(),
+        Some(&("chat".to_owned(), Some("jobs".to_owned()))),
+        "an unfolded folder follows its own level"
+    );
+    let unfolded =
+        || view.read(|sidebar| (sidebar.unfolded_folders.iter().cloned()).collect::<Vec<_>>());
+    assert_eq!(unfolded(), [("chat".to_owned(), "jobs".to_owned())]);
+    cx.simulate_click("open-folder-chat/jobs");
+    cx.run_until_parked();
+    assert!(
+        unfolded().is_empty(),
+        "the name of a folder with no room of its own folds it"
+    );
+    view.read(|sidebar| {
+        let followed: Vec<_> = sidebar.lists.keys().cloned().collect();
+        assert_eq!(
+            followed,
+            [("chat".to_owned(), None)],
+            "a folded folder is let go"
+        );
+    });
+}
+
+#[test]
+fn a_folded_folder_lets_go_of_every_level_its_rows_reach_whatever_their_paths() {
+    use view::methods::FolderRow;
+    let folder = |path: &str| FolderRow::Folder {
+        path: path.into(),
+        title: path.into(),
+        own: None,
+    };
+    let held = |rows: Vec<FolderRow>| crate::Fold {
+        rows,
+        ..crate::Fold::default()
+    };
+    let level = |program: &str, path: Option<&str>| (program.to_owned(), path.map(str::to_owned));
+    let mut sidebar = Sidebar::default();
+    let lists = [
+        (level("chat", None), held(vec![folder("jobs")])),
+        (
+            level("chat", Some("jobs")),
+            held(vec![folder("inner"), folder("jobs")]),
+        ),
+        (level("chat", Some("inner")), held(Vec::new())),
+        (level("chat", Some("jobs-not-inside")), held(Vec::new())),
+        (level("files", Some("inner")), held(Vec::new())),
+    ];
+    sidebar.lists.extend(lists);
+    let mut under = sidebar.levels_under("chat", "jobs");
+    under.sort();
+    assert_eq!(
+        under,
+        [level("chat", Some("inner")), level("chat", Some("jobs"))],
+        "the folder and what its rows reach, whatever their paths, once each"
+    );
+}
+
+#[test]
+fn a_host_without_levels_keeps_the_flat_list() {
+    use view::methods::{
+        ListPage, ListRow, Listing, SlotFolderList, SlotList, WatchSlotFolderListed,
+        WatchSlotListed, refusal,
+    };
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    cx.host()
+        .refuse::<WatchSlotFolderListed>(refusal::UNKNOWN_REQUEST, "unknown request");
+    let flat = cx.host().stream::<SlotList>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    cx.run_until_parked();
+    cx.simulate_click("fold-chat");
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<SlotList>().len(), 1);
+    assert!(cx.host().requests::<SlotFolderList>().is_empty());
+    flat.send(Listing::Page(ListPage {
+        rows: vec![ListRow {
+            item: "jobs-1".into(),
+            title: "#jobs/j-1".into(),
+        }],
+        more: false,
+    }));
+    cx.run_until_parked();
+    assert!(cx.find("entry-chat-0").is_some());
+    assert!(cx.find("folder-chat/jobs").is_none());
+}
+
+#[test]
+fn a_restored_sidebar_follows_its_unfolded_folders_once_a_level_shows_them() {
+    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+    let kept = Sidebar {
+        unfolded: ["chat".to_owned()].into(),
+        unfolded_folders: [("chat".to_owned(), "jobs".to_owned())].into(),
+        ..Sidebar::default()
+    };
+    let bytes = view::wire::try_encode(&kept).expect("the sidebar encodes");
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    cx.restore::<Sidebar>(&bytes).expect("the sidebar restores");
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    assert_eq!(levels_asked(&cx), [("chat".to_owned(), None)]);
+    levels.send(chat_top());
+    cx.run_until_parked();
+    assert_eq!(
+        levels_asked(&cx),
+        [
+            ("chat".to_owned(), None),
+            ("chat".to_owned(), Some("jobs".to_owned()))
+        ]
+    );
+}
+
+#[test]
+fn a_sidebar_kept_before_folders_restores_its_unfolded_programs() {
+    #[derive(serde::Serialize)]
+    struct Kept {
+        unfolded: std::collections::BTreeSet<String>,
+    }
+    let old = Kept {
+        unfolded: ["chat".to_owned()].into(),
+    };
+    let bytes = view::wire::try_encode(&old).expect("it encodes");
+    let mut cx = TestAppContext::new();
+    let view = cx
+        .restore::<Sidebar>(&bytes)
+        .expect("an old sidebar restores");
+    view.read(|sidebar| {
+        assert!(sidebar.unfolded.contains("chat"));
+        assert!(sidebar.unfolded_folders.is_empty());
+    });
+}

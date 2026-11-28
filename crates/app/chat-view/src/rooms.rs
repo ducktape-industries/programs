@@ -283,9 +283,3 @@ pub(crate) async fn newest(
         .find(|row| row.seq == seq)
         .map(|row| row.time))
 }
-
-pub(crate) fn in_order<'a>(channels: &[&'a ChannelInfo], order: &[Entry]) -> Vec<&'a ChannelInfo> {
-    let mut tree = Tree::of(channels);
-    tree.arrange(order);
-    tree.rooms(&tree.top)
-}

@@ -2737,6 +2737,123 @@
     }
   },
   {
+    "kind": "slot.folder_listed",
+    "reply": {
+      "programs": [
+        "chat"
+      ]
+    },
+    "request": null
+  },
+  {
+    "kind": "slot.folder_list",
+    "reply": {
+      "Page": {
+        "more": true,
+        "rows": [
+          {
+            "Folder": {
+              "own": null,
+              "path": "jobs",
+              "title": "jobs"
+            }
+          },
+          {
+            "Folder": {
+              "own": "extra",
+              "path": "extra",
+              "title": "extra"
+            }
+          },
+          {
+            "Item": {
+              "item": "general",
+              "title": "#general"
+            }
+          }
+        ]
+      }
+    },
+    "request": {
+      "folder": null,
+      "limit": 3,
+      "program": "chat"
+    }
+  },
+  {
+    "kind": "slot.folder_list",
+    "reply": {
+      "Failed": "node_failed"
+    },
+    "request": {
+      "folder": "jobs",
+      "limit": 2,
+      "program": "chat"
+    }
+  },
+  {
+    "kind": "slot.folder_list",
+    "reply": "Unlisted",
+    "request": {
+      "folder": null,
+      "limit": 0,
+      "program": ""
+    }
+  },
+  {
+    "kind": "slot.folder_list",
+    "reply": "Gone",
+    "request": {
+      "folder": null,
+      "limit": 0,
+      "program": ""
+    }
+  },
+  {
+    "kind": "notify.folder_lists",
+    "reply": {
+      "Open": {
+        "ask": 1,
+        "folder": "jobs",
+        "limit": 2
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.folder_lists",
+    "reply": {
+      "Open": {
+        "ask": 2,
+        "folder": null,
+        "limit": 2
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.folder_lists",
+    "reply": {
+      "Closed": {
+        "ask": 1
+      }
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.folder_list",
+    "reply": null,
+    "request": {
+      "ask": 1,
+      "listing": {
+        "Page": {
+          "more": false,
+          "rows": []
+        }
+      }
+    }
+  },
+  {
     "kind": "chain.heads",
     "reply": {
       "height": 9,

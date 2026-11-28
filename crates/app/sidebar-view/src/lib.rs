@@ -13,9 +13,11 @@ use borsh::BorshDeserialize;
 use serde::{Deserialize, Serialize};
 use view::design;
 use view::methods::{
-    BlobManifest, CloseSlotItem, Findable, HostSession, ListAsk, ListRow, Listing, SetSlotFindable,
-    SlotFindable, SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotWindows, StoreChanges,
-    WatchSlotListed, WatchSlotNotices, WatchSlotOpened, WatchSlotRail, WatchSlotWindows,
+    BlobManifest, CloseSlotItem, Findable, FolderAsk, FolderListing, FolderPage, FolderRow,
+    HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotFindable, SlotFolderList,
+    SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotWindows, StoreChanges,
+    WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices, WatchSlotOpened, WatchSlotRail,
+    WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -28,6 +30,8 @@ pub struct Sidebar {
     #[serde(skip)]
     rows: Rows,
     unfolded: BTreeSet<String>,
+    #[serde(default)]
+    unfolded_folders: BTreeSet<(String, String)>,
     #[serde(skip)]
     loaded: bool,
     #[serde(skip)]
@@ -43,7 +47,9 @@ pub struct Sidebar {
     #[serde(skip)]
     listed: BTreeSet<String>,
     #[serde(skip)]
-    lists: BTreeMap<String, Fold>,
+    folder_listed: BTreeSet<String>,
+    #[serde(skip)]
+    lists: BTreeMap<Level, Fold>,
     #[serde(skip)]
     fits: u32,
     #[serde(skip)]
@@ -59,13 +65,18 @@ const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading…";
 const MORE: &str = "More";
 
-/// A program's unfolded list as its notifier answers it (`slot.list`): its first `limit` rows,
-/// whether it holds more, and the subscription that keeps them current.
+/// A program, and the path of one of its folders or none for the top of its list.
+type Level = (String, Option<String>);
+
+/// One unfolded level of a program's list as its notifier answers it: a level at a time
+/// (`slot.folder_list`, `by_level`), or the whole list flat (`slot.list`) where it answers only
+/// that; its first `limit` rows, whether it holds more, and the subscription that keeps them current.
 #[derive(Default)]
 struct Fold {
-    rows: Vec<ListRow>,
+    rows: Vec<FolderRow>,
     more: bool,
     limit: u32,
+    by_level: bool,
     state: FoldState,
     follow: Option<Task<()>>,
 }
@@ -157,6 +168,16 @@ impl View for Sidebar {
             Err(refusal) => cx.log_refused("the slot's listed programs", &refusal),
         })
         .detach();
+        cx.follow::<WatchSlotFolderListed>((), |view, listed, cx| match listed {
+            Ok(listed) => {
+                view.folder_listed = listed.programs.into_iter().collect();
+                view.follow_unfolded(cx);
+                cx.notify();
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the slot's programs listed by level", &refused),
+        })
+        .detach();
         cx.follow::<WatchSlotRail>((), |view, rail, cx| match rail {
             Ok(rail) => {
                 view.rail = rail;
@@ -242,8 +263,8 @@ impl Sidebar {
         ducklink::mint(&self.chain, program, &tail)
     }
 
-    fn listed_link(&self, program: &str, listed: &ListRow) -> Option<String> {
-        let tail: Vec<String> = listed.item.split('/').map(str::to_owned).collect();
+    fn listed_link(&self, program: &str, item: &str) -> Option<String> {
+        let tail: Vec<String> = item.split('/').map(str::to_owned).collect();
         self.link(program, &tail)
     }
 
@@ -262,9 +283,12 @@ impl Sidebar {
                 });
             }
         }
-        for (program, fold) in &self.lists {
-            for listed in &fold.rows {
-                if let Some(link) = self.listed_link(program, listed) {
+        for ((program, _), fold) in &self.lists {
+            for row in &fold.rows {
+                let FolderRow::Item(listed) = row else {
+                    continue;
+                };
+                if let Some(link) = self.listed_link(program, &listed.item) {
                     rows.push(Findable {
                         title: listed.title.clone(),
                         link,
@@ -401,82 +425,189 @@ impl Sidebar {
         Some(at(&drag.key)? < at(key)?)
     }
 
+    fn by_level(&self, program: &str) -> Option<bool> {
+        match (
+            self.folder_listed.contains(program),
+            self.listed.contains(program),
+        ) {
+            (true, _) => Some(true),
+            (false, true) => Some(false),
+            (false, false) => None,
+        }
+    }
+
     fn fold(&mut self, program: &str, cx: &mut Context<Self>) {
         match self.unfolded.remove(program) {
             true => {
-                self.lists.remove(program);
+                self.lists.retain(|(of, _), _| of != program);
                 self.offer_findable(cx);
             }
             false => {
                 self.unfolded.insert(program.to_owned());
-                self.follow_list(program.to_owned(), self.fits.max(1), cx);
+                if let Some(by_level) = self.by_level(program) {
+                    let top = (program.to_owned(), None);
+                    self.follow_level(top, by_level, self.fits.max(1), cx);
+                }
             }
         }
         cx.notify();
     }
 
-    // Each unfolded list a notifier answers and none is followed for yet, as a restored sidebar
-    // holds them, once the rows it fits are known.
+    fn fold_folder(&mut self, program: &str, path: &str, cx: &mut Context<Self>) {
+        let folder = (program.to_owned(), path.to_owned());
+        match self.unfolded_folders.remove(&folder) {
+            true => {
+                for level in self.levels_under(program, path) {
+                    self.lists.remove(&level);
+                }
+                self.offer_findable(cx);
+            }
+            false => {
+                self.unfolded_folders.insert(folder);
+                let level = (program.to_owned(), Some(path.to_owned()));
+                self.follow_level(level, true, self.fits.max(1), cx);
+            }
+        }
+        cx.notify();
+    }
+
     fn follow_unfolded(&mut self, cx: &mut Context<Self>) {
         if self.fits == 0 {
             return;
         }
-        let due: Vec<String> = (self.unfolded.iter())
-            .filter(|program| self.listed.contains(*program))
-            .filter(|program| self.lists.get(*program).is_none_or(Fold::ended))
-            .cloned()
-            .collect();
-        for program in due {
-            self.follow_list(program, self.fits, cx);
+        (self.lists).retain(|(program, folder), _| {
+            folder.is_none() || self.folder_listed.contains(program)
+        });
+        let mut due: Vec<(Level, bool)> = Vec::new();
+        for program in &self.unfolded {
+            let Some(by_level) = self.by_level(program) else {
+                continue;
+            };
+            let top = (program.clone(), None);
+            let followed = (self.lists.get(&top))
+                .is_some_and(|fold| !fold.ended() && fold.by_level == by_level);
+            if !followed {
+                due.push((top, by_level));
+            }
+        }
+        for (program, path) in &self.unfolded_folders {
+            let level = (program.clone(), Some(path.clone()));
+            let followed = self.lists.get(&level).is_some_and(|fold| !fold.ended());
+            let shown = self.unfolded.contains(program) && self.shows_folder(program, path);
+            let is_due = shown && !followed;
+            if is_due {
+                due.push((level, true));
+            }
+        }
+        for (level, by_level) in due {
+            self.follow_level(level, by_level, self.fits, cx);
         }
     }
 
-    fn more(&mut self, program: String, cx: &mut Context<Self>) {
-        let Some(limit) = self.lists.get(&program).map(|fold| fold.limit) else {
+    fn follow_folders(&mut self, program: &str, cx: &mut Context<Self>) {
+        let due: Vec<Level> = (self.unfolded_folders.iter())
+            .filter(|(of, path)| of == program && self.shows_folder(of, path))
+            .map(|(of, path)| (of.clone(), Some(path.clone())))
+            .filter(|level| !self.lists.contains_key(level))
+            .collect();
+        for level in due {
+            self.follow_level(level, true, self.fits.max(1), cx);
+        }
+    }
+
+    fn levels_under(&self, program: &str, path: &str) -> Vec<Level> {
+        let mut reached: Vec<Level> = Vec::new();
+        let mut next = vec![path.to_owned()];
+        while let Some(path) = next.pop() {
+            let level = (program.to_owned(), Some(path));
+            if reached.contains(&level) {
+                continue;
+            }
+            let held = self.lists.get(&level).map(|fold| fold.rows.as_slice());
+            for row in held.unwrap_or_default() {
+                if let FolderRow::Folder { path, .. } = row {
+                    next.push(path.clone());
+                }
+            }
+            reached.push(level);
+        }
+        reached
+    }
+
+    fn shows_folder(&self, program: &str, path: &str) -> bool {
+        (self.lists.iter())
+            .filter(|((of, _), _)| of == program)
+            .flat_map(|(_, fold)| &fold.rows)
+            .any(|row| matches!(row, FolderRow::Folder { path: shown, .. } if shown == path))
+    }
+
+    fn more(&mut self, level: Level, cx: &mut Context<Self>) {
+        let Some(fold) = self.lists.get(&level) else {
             return;
         };
-        self.follow_list(program, limit.saturating_add(self.fits.max(1)), cx);
+        let (limit, by_level) = (fold.limit, fold.by_level);
+        self.follow_level(level, by_level, limit.saturating_add(self.fits.max(1)), cx);
     }
 
-    // Follows `program`'s first `limit` rows in place of what its fold followed before.
-    fn follow_list(&mut self, program: String, limit: u32, cx: &mut Context<Self>) {
-        let ask = ListAsk {
-            program: program.clone(),
-            limit,
+    fn follow_level(&mut self, level: Level, by_level: bool, limit: u32, cx: &mut Context<Self>) {
+        let heard = level.clone();
+        let follow = match by_level {
+            true => {
+                let ask = FolderAsk {
+                    program: level.0.clone(),
+                    folder: level.1.clone(),
+                    limit,
+                };
+                cx.follow::<SlotFolderList>(ask, move |view, listing, cx| {
+                    view.listed_rows(&heard, listing, cx)
+                })
+            }
+            false => {
+                let ask = ListAsk {
+                    program: level.0.clone(),
+                    limit,
+                };
+                cx.follow::<SlotList>(ask, move |view, listing, cx| {
+                    view.listed_rows(&heard, listing.map(flat), cx)
+                })
+            }
         };
-        let heard = program.clone();
-        let follow = cx.follow::<SlotList>(ask, move |view, listing, cx| {
-            view.listed_rows(&heard, listing, cx)
-        });
-        let fold = self.lists.entry(program).or_default();
-        if fold.rows.is_empty() || fold.ended() {
+        let fold = self.lists.entry(level).or_default();
+        if fold.by_level != by_level {
+            fold.rows.clear();
+        }
+        let asks_afresh = fold.rows.is_empty() || fold.ended();
+        if asks_afresh {
             fold.state = FoldState::Asking;
         }
-        (fold.limit, fold.follow) = (limit, Some(follow));
+        (fold.limit, fold.by_level, fold.follow) = (limit, by_level, Some(follow));
         cx.notify();
     }
 
     fn listed_rows(
         &mut self,
-        program: &str,
-        listing: Result<Listing, Error>,
+        level: &Level,
+        listing: Result<FolderListing, Error>,
         cx: &mut Context<Self>,
     ) {
-        let Some(fold) = self.lists.get_mut(program) else {
+        let Some(fold) = self.lists.get_mut(level) else {
             return;
         };
         fold.state = match listing {
-            Ok(Listing::Page(page)) => {
+            Ok(FolderListing::Page(page)) => {
                 (fold.rows, fold.more) = (page.rows, page.more);
                 FoldState::Shown
             }
-            Ok(Listing::Failed(why)) => FoldState::Failed(why),
-            Ok(Listing::Unlisted) => FoldState::Ended(UNLISTED.to_owned()),
-            Ok(Listing::Gone) => FoldState::Ended(GONE.to_owned()),
+            Ok(FolderListing::Failed(why)) => FoldState::Failed(why),
+            Ok(FolderListing::Unlisted) => FoldState::Ended(UNLISTED.to_owned()),
+            Ok(FolderListing::Gone) => FoldState::Ended(GONE.to_owned()),
             Err(refusal) => FoldState::Ended(refusal.to_string()),
         };
         if fold.ended() {
             fold.rows.clear();
+        }
+        if fold.by_level {
+            self.follow_folders(&level.0, cx);
         }
         self.offer_findable(cx);
         cx.notify();
@@ -592,14 +723,8 @@ impl Render for Sidebar {
                 continue;
             }
             column = column.child(self.program_row(&row.program, &row.label, row.badge, cx));
-            let fold = (self.unfolded.contains(&row.program))
-                .then(|| self.lists.get(&row.program))
-                .flatten();
-            if let Some(fold) = fold {
-                for (at, listed) in fold.rows.iter().enumerate() {
-                    column = column.child(self.entry_row(&row.program, at, listed, cx));
-                }
-                column = column.child(self.fold_end(&row.program, fold, cx));
+            if self.unfolded.contains(&row.program) {
+                column = self.level_rows(column, &row.program, None, 1, cx);
             }
         }
         column
@@ -706,7 +831,7 @@ impl Sidebar {
             ladder,
             &theme,
         );
-        if self.listed.contains(program) {
+        if self.by_level(program).is_some() {
             let fold = program.to_owned();
             let (chevron, fold_name) = match self.unfolded.contains(program) {
                 true => ("chevron-down", "Hide its list"),
@@ -739,11 +864,93 @@ impl Sidebar {
         row
     }
 
-    fn fold_end(&self, program: &str, fold: &Fold, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn level_rows(
+        &self,
+        mut column: Stateful<Div>,
+        program: &str,
+        folder: Option<&str>,
+        depth: u32,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let level = (program.to_owned(), folder.map(str::to_owned));
+        let Some(fold) = self.lists.get(&level) else {
+            return column;
+        };
+        for (at, row) in fold.rows.iter().enumerate() {
+            match row {
+                FolderRow::Item(listed) => {
+                    column = column.child(self.entry_row(program, folder, at, listed, depth, cx));
+                }
+                FolderRow::Folder { path, title, own } => {
+                    let row = self.folder_row(program, path, title, own.as_deref(), depth, cx);
+                    column = column.child(row);
+                    let unfolded =
+                        (self.unfolded_folders).contains(&(program.to_owned(), path.clone()));
+                    if unfolded {
+                        let inside = Some(path.as_str());
+                        column = self.level_rows(column, program, inside, depth + 1, cx);
+                    }
+                }
+            }
+        }
+        column.child(self.fold_end(program, folder, fold, depth, cx))
+    }
+
+    fn folder_row(
+        &self,
+        program: &str,
+        path: &str,
+        title: &str,
+        own: Option<&str>,
+        depth: u32,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let theme = *cx.global::<Theme>();
         let ladder = &design::POINTER;
-        let id = SharedString::from(format!("fold-end-{program}"));
-        let row = design::row(id, ladder, &theme).pl(design::space::XL);
+        let id = level_id(program, Some(path));
+        let unfolded = (self.unfolded_folders).contains(&(program.to_owned(), path.to_owned()));
+        let (chevron, fold_name) = match unfolded {
+            true => ("chevron-down", "Hide what it holds"),
+            false => ("chevron-right", "Show what it holds"),
+        };
+        let row = design::row(SharedString::from(format!("folder-{id}")), ladder, &theme)
+            .pl(indent(depth));
+        let (folds_program, folds_path) = (program.to_owned(), path.to_owned());
+        let folds =
+            div()
+                .id(SharedString::from(format!("fold-folder-{id}")))
+                .cursor_pointer()
+                .child(design::icon(chevron, ladder.icon_row))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.fold_folder(&folds_program, &folds_path, cx)
+                }));
+        let link = own.and_then(|own| self.listed_link(program, own));
+        let (opens_program, opens_path) = (program.to_owned(), path.to_owned());
+        let opens = div()
+            .id(SharedString::from(format!("open-folder-{id}")))
+            .flex_1()
+            .min_w_0()
+            .cursor_pointer()
+            .on_click(cx.listener(move |view, _, _, cx| match &link {
+                Some(link) => view.open(Some(link.clone()), cx),
+                None => view.fold_folder(&opens_program, &opens_path, cx),
+            }))
+            .child(design::row_title(title.to_owned(), ladder, &theme));
+        (row.child(pressable(folds, fold_name))).child(pressable(opens, title.to_owned()))
+    }
+
+    fn fold_end(
+        &self,
+        program: &str,
+        folder: Option<&str>,
+        fold: &Fold,
+        depth: u32,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let theme = *cx.global::<Theme>();
+        let ladder = &design::POINTER;
+        let id = SharedString::from(format!("fold-end-{}", level_id(program, folder)));
+        let row = design::row(id, ladder, &theme).pl(indent(depth));
         let (words, more) = match &fold.state {
             FoldState::Asking => (LOADING.to_owned(), false),
             FoldState::Failed(why) | FoldState::Ended(why) => (why.clone(), false),
@@ -754,29 +961,31 @@ impl Sidebar {
         if !more {
             return row;
         }
-        let program = program.to_owned();
+        let level: Level = (program.to_owned(), folder.map(str::to_owned));
         let asks_more = row
             .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| view.more(program.clone(), cx)));
+            .on_click(cx.listener(move |view, _, _, cx| view.more(level.clone(), cx)));
         pressable(asks_more, MORE)
     }
 
     fn entry_row(
         &self,
         program: &str,
+        folder: Option<&str>,
         at: usize,
         listed: &ListRow,
+        depth: u32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = *cx.global::<Theme>();
         let ladder = &design::POINTER;
-        let link = self.listed_link(program, listed);
+        let link = self.listed_link(program, &listed.item);
         let opens = design::row(
-            SharedString::from(format!("entry-{program}-{at}")),
+            SharedString::from(format!("entry-{}-{at}", level_id(program, folder))),
             ladder,
             &theme,
         )
-        .pl(design::space::XL)
+        .pl(indent(depth))
         .cursor_pointer()
         .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
         .child(design::row_words(design::row_title(
@@ -790,6 +999,29 @@ impl Sidebar {
 
 fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Div> {
     press.role(view::Role::Button).aria_label(name).focusable()
+}
+
+fn indent(depth: u32) -> view::Rems {
+    view::Rems(design::space::XL.0 * depth as f32)
+}
+
+fn level_id(program: &str, folder: Option<&str>) -> String {
+    match folder {
+        None => program.to_owned(),
+        Some(path) => format!("{program}/{path}"),
+    }
+}
+
+fn flat(listing: Listing) -> FolderListing {
+    match listing {
+        Listing::Page(page) => FolderListing::Page(FolderPage {
+            rows: page.rows.into_iter().map(FolderRow::Item).collect(),
+            more: page.more,
+        }),
+        Listing::Failed(why) => FolderListing::Failed(why),
+        Listing::Unlisted => FolderListing::Unlisted,
+        Listing::Gone => FolderListing::Gone,
+    }
 }
 
 export_view!(Sidebar);

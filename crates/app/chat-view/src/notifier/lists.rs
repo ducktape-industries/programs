@@ -1,22 +1,27 @@
-//! Chat's answer to `notify.lists`: the session account's rooms as chat's room list holds them (its
-//! seats and the rooms holding what is meant for it), in its reader's order, then its direct rooms
-//! newest first; each open ask is answered again whenever its rows move.
+//! Chat's answer to `notify.lists` and `notify.folder_lists`: the session account's rooms as chat's
+//! room list holds them, under their folders in its reader's order, then its direct rooms newest
+//! first, flat or a level at a time from one tree; each open ask is answered again as its rows move.
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chat::Principal;
-use view::methods::{AnswerList, ListAsks, ListRow, WatchListAsks, refusal};
+use view::methods::{
+    AnswerFolderList, AnswerList, FolderAsks, FolderRow, ListAsks, ListRow, WatchFolderAsks,
+    WatchListAsks, refusal,
+};
 use view::prelude::*;
 use view::store;
 
 use super::{ChatNotices, MeantRooms, log_refused, tag};
 use crate::ChannelInfo;
-use crate::rooms::{DmHeads, Entry, held, in_order, newest};
+use crate::room_list::label;
+use crate::rooms::{DmHeads, Entry, Node, Tree, held, newest};
 
 // The open asks, and what the session account's list is read from beside the names and rooms.
 #[derive(Default)]
 pub(super) struct Lists {
     asks: ListAsks,
+    folder_asks: FolderAsks,
     era: u64,
     seated: Option<BTreeSet<String>>,
     seated_for: Option<Rc<Vec<ChannelInfo>>>,
@@ -34,8 +39,30 @@ impl Lists {
     pub(super) fn kept(self) -> Self {
         Self {
             asks: self.asks,
+            folder_asks: self.folder_asks,
             era: self.era + 1,
             ..Self::default()
+        }
+    }
+
+    fn asked(&self) -> bool {
+        !self.asks.is_empty() || !self.folder_asks.is_empty()
+    }
+}
+
+/// The list read whole: flat for `notify.lists`, and each level of it for `notify.folder_lists`.
+#[derive(Default)]
+struct Levels {
+    flat: Vec<ListRow>,
+    top: Vec<FolderRow>,
+    folders: BTreeMap<String, Vec<FolderRow>>,
+}
+
+impl Levels {
+    fn level(&self, folder: Option<&str>) -> Vec<FolderRow> {
+        match folder {
+            None => self.top.clone(),
+            Some(path) => self.folders.get(path).cloned().unwrap_or_default(),
         }
     }
 }
@@ -49,6 +76,15 @@ impl ChatNotices {
             }
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => log_refused(cx, "the list asks", &refused),
+        })
+        .detach();
+        cx.follow::<WatchFolderAsks>((), |notices, asked, cx| match asked {
+            Ok(asked) => {
+                notices.lists.folder_asks.heard(asked);
+                notices.lists_moved(cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the folder list asks", &refused),
         })
         .detach();
     }
@@ -69,9 +105,9 @@ impl ChatNotices {
     }
 
     pub(super) fn order_moved(&mut self, cx: &mut Context<Self>) {
-        match self.lists.asks.is_empty() {
-            true => self.lists.order = None,
-            false => self.read_order(cx),
+        match self.lists.asked() {
+            true => self.read_order(cx),
+            false => self.lists.order = None,
         }
     }
 
@@ -85,7 +121,7 @@ impl ChatNotices {
     }
 
     pub(super) fn lists_moved(&mut self, cx: &mut Context<Self>) {
-        if self.lists.asks.is_empty() {
+        if !self.lists.asked() {
             return;
         }
         if self.lists.order.is_none() {
@@ -113,21 +149,34 @@ impl ChatNotices {
     }
 
     fn answer_lists(&mut self, cx: &mut Context<Self>) {
-        let answers = match self.listed() {
-            Some(Ok(rows)) => self.lists.asks.answers(Ok(rows.as_slice())),
-            Some(Err(why)) => self.lists.asks.answers(Err(why.as_str())),
-            None => return,
+        let Some(levels) = self.levels() else {
+            return;
+        };
+        let lists = &mut self.lists;
+        let (answers, folder_answers) = match &levels {
+            Ok(levels) => {
+                let level = |folder: Option<&str>| levels.level(folder);
+                let flat = lists.asks.answers(Ok(levels.flat.as_slice()));
+                (flat, lists.folder_asks.answers(Ok(&level)))
+            }
+            Err(why) => {
+                let flat = lists.asks.answers(Err(why.as_str()));
+                (flat, lists.folder_asks.answers(Err(why.as_str())))
+            }
         };
         let host = cx.host();
         for answer in answers {
             host.notify::<AnswerList>(answer);
         }
+        for answer in folder_answers {
+            host.notify::<AnswerFolderList>(answer);
+        }
     }
 
     // The list as it stands, or why it cannot be read; none while a part is still to come.
-    fn listed(&self) -> Option<Result<Vec<ListRow>, String>> {
+    fn levels(&self) -> Option<Result<Levels, String>> {
         let Some(me) = self.session.account else {
-            return Some(Ok(Vec::new()));
+            return Some(Ok(Levels::default()));
         };
         let lists = &self.lists;
         let (Some(names), Some(rooms), Some(seated), Some(order)) =
@@ -141,14 +190,40 @@ impl ChatNotices {
         };
         let mut list = held(rooms.iter(), listed, Some(me), names);
         lists.heads.newest_first(&mut list.dms);
-        let row = |info: &ChannelInfo| ListRow {
+        let mut tree = Tree::of(&list.channels);
+        tree.arrange(order);
+        let row = |info: &ChannelInfo, name: &str| ListRow {
             item: info.channel.id.clone(),
-            title: tag(me, &info.channel.id, &info.channel.name, names),
+            title: tag(me, &info.channel.id, name, names),
         };
-        let channels = in_order(&list.channels, order).into_iter().map(row);
-        Some(Ok(channels
-            .chain(list.dms.iter().map(|dm| row(dm.info)))
-            .collect()))
+        let dms: Vec<ListRow> = (list.dms.iter())
+            .map(|dm| row(dm.info, &dm.info.channel.name))
+            .collect();
+        let level = |nodes: &[Node]| -> Vec<FolderRow> {
+            (nodes.iter())
+                .map(|node| match *node {
+                    Node::Room(info) => FolderRow::Item(row(info, label(&info.channel.name))),
+                    Node::Folder(at) => {
+                        let folder = &tree.folders[at];
+                        FolderRow::Folder {
+                            path: folder.path.clone(),
+                            title: folder.name.to_owned(),
+                            own: folder.own.map(|info| info.channel.id.clone()),
+                        }
+                    }
+                })
+                .collect()
+        };
+        let flat = (tree.rooms(&tree.top).into_iter())
+            .map(|info| row(info, &info.channel.name))
+            .chain(dms.iter().cloned())
+            .collect();
+        let mut top = level(&tree.top);
+        top.extend(dms.into_iter().map(FolderRow::Item));
+        let folders = (tree.folders.iter())
+            .map(|folder| (folder.path.clone(), level(&folder.nodes)))
+            .collect();
+        Some(Ok(Levels { flat, top, folders }))
     }
 
     fn read_order(&mut self, cx: &mut Context<Self>) {

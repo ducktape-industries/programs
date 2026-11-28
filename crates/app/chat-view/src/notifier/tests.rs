@@ -1421,3 +1421,103 @@ fn a_list_ask_whose_names_will_not_read_is_answered_failed() {
         "{told:?}"
     );
 }
+
+fn folder_answered(notifier: &TestNotifier<ChatNotices>) -> Vec<(u64, methods::FolderListing)> {
+    (notifier
+        .host()
+        .requests::<methods::AnswerFolderList>()
+        .into_iter())
+    .map(|answer| (answer.ask, answer.listing))
+    .collect()
+}
+
+#[test]
+fn a_level_ask_is_answered_from_the_tree_the_flat_list_is_read_from() {
+    use methods::{FolderAsked, FolderListing, FolderPage, FolderRow, ListRow};
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![
+        room("general", "General", 0),
+        room("jobs", "jobs", 0),
+        room("jobs-1", "jobs/j-1", 0),
+        room("jobs-2", "jobs / j-2", 0),
+    ];
+    *world.seats.borrow_mut() = vec![
+        "general".into(),
+        "jobs".into(),
+        "jobs-1".into(),
+        "jobs-2".into(),
+    ];
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let flat_asks = notifier.host().stream::<methods::WatchListAsks>();
+    let level_asks = notifier.host().stream::<methods::WatchFolderAsks>();
+    flat_asks.send(methods::ListAsked::Open { ask: 1, limit: 10 });
+    level_asks.send(FolderAsked::Open {
+        ask: 2,
+        folder: None,
+        limit: 10,
+    });
+    level_asks.send(FolderAsked::Open {
+        ask: 3,
+        folder: Some("jobs".into()),
+        limit: 1,
+    });
+    notifier.run_until_parked();
+    let item = |item: &str, title: &str| ListRow {
+        item: item.into(),
+        title: title.into(),
+    };
+    let flat = answered(&notifier);
+    let Some((1, methods::Listing::Page(page))) = flat.last() else {
+        panic!("{flat:?}");
+    };
+    assert_eq!(
+        page.rows,
+        vec![
+            item("general", "#General"),
+            item("jobs", "#jobs"),
+            item("jobs-1", "#jobs/j-1"),
+            item("jobs-2", "#jobs / j-2"),
+        ],
+        "the flat list is the tree's rooms in order, as before"
+    );
+    let levels = folder_answered(&notifier);
+    let last = |ask: u64| {
+        (levels.iter().rev())
+            .find(|(asked, _)| *asked == ask)
+            .map(|(_, listing)| listing.clone())
+    };
+    assert_eq!(
+        last(2),
+        Some(FolderListing::Page(FolderPage {
+            rows: vec![
+                FolderRow::Item(item("general", "#General")),
+                FolderRow::Folder {
+                    path: "jobs".into(),
+                    title: "jobs".into(),
+                    own: Some("jobs".into()),
+                },
+            ],
+            more: false,
+        })),
+        "the top holds a folder where its first room stood, its own room as its row"
+    );
+    assert_eq!(
+        last(3),
+        Some(FolderListing::Page(FolderPage {
+            rows: vec![FolderRow::Item(item("jobs-1", "#j-1"))],
+            more: true,
+        })),
+        "a folder's level holds its rooms by the name after the folder, up to its limit"
+    );
+    level_asks.send(FolderAsked::Closed { ask: 2 });
+    level_asks.send(FolderAsked::Closed { ask: 3 });
+    notifier.run_until_parked();
+    let told = folder_answered(&notifier).len();
+    world.post(&mut notifier, vec![mention("general", 2)]);
+    assert_eq!(
+        folder_answered(&notifier).len(),
+        told,
+        "a closed ask hears nothing"
+    );
+}

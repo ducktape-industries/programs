@@ -2084,6 +2084,10 @@ methods! {
     WatchSlotOpened, "slot.opened", (), SlotOpened;
     /// `slot.close`: the slot's view closes every pane of its network, in any window, that shows this item.
     CloseSlotItem, "slot.close", SlotItem, ();
+    WatchSlotFolderListed, "slot.folder_listed", (), SlotListed;
+    SlotFolderList, "slot.folder_list", FolderAsk, FolderListing;
+    WatchFolderAsks, "notify.folder_lists", (), FolderAsked;
+    AnswerFolderList, "notify.folder_list", FolderAnswer, ();
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.
@@ -2326,6 +2330,138 @@ impl ListAsks {
 pub struct ListAnswer {
     pub ask: u64,
     pub listing: Listing,
+}
+
+/// The slot's view follows the first `limit` rows of one level of `program`'s list: its top, or the folder at path `folder`.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct FolderAsk {
+    pub program: String,
+    pub folder: Option<String>,
+    pub limit: u32,
+}
+/// An item of a `slot.folder_list`, ending as a [`Listing`] does.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum FolderListing {
+    Page(FolderPage),
+    Failed(String),
+    #[default]
+    Unlisted,
+    Gone,
+}
+/// The first rows of one level, and whether it holds more after them.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct FolderPage {
+    pub rows: Vec<FolderRow>,
+    pub more: bool,
+}
+
+impl FolderPage {
+    pub fn first(limit: u32, rows: &[FolderRow]) -> Self {
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        FolderPage {
+            rows: rows.iter().take(limit).cloned().collect(),
+            more: rows.len() > limit,
+        }
+    }
+}
+/// One row of a level.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum FolderRow {
+    /// An item, as a `slot.list` row.
+    Item(ListRow),
+    /// A folder: its path, which a `FolderAsk` names, its title, and the item of the folder's own row, if it has one.
+    Folder {
+        path: String,
+        title: String,
+        own: Option<String>,
+    },
+}
+/// An ask of one level of this notifier's list: opened for its first `limit` rows, or closed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum FolderAsked {
+    Open {
+        ask: u64,
+        folder: Option<String>,
+        limit: u32,
+    },
+    Closed {
+        ask: u64,
+    },
+}
+/// A notifier's answer to a [`FolderAsked`].
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct FolderAnswer {
+    pub ask: u64,
+    pub listing: FolderListing,
+}
+
+/// Each level's rows read whole, the top's for `None`.
+pub type LevelRows<'a> = &'a dyn Fn(Option<&str>) -> Vec<FolderRow>;
+
+/// A notifier's open level asks, each with its level and what it was last answered.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderAsks {
+    open: std::collections::BTreeMap<u64, OpenLevel>,
+}
+
+/// One open level ask: the folder it names, its limit and what it was last answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OpenLevel {
+    folder: Option<String>,
+    limit: u32,
+    told: Option<FolderListing>,
+}
+
+impl FolderAsks {
+    pub fn heard(&mut self, asked: FolderAsked) {
+        match asked {
+            FolderAsked::Open { ask, folder, limit } => {
+                let level = OpenLevel {
+                    folder,
+                    limit,
+                    told: None,
+                };
+                self.open.insert(ask, level)
+            }
+            FolderAsked::Closed { ask } => self.open.remove(&ask),
+        };
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.open.is_empty()
+    }
+
+    pub fn answers(&mut self, level: Result<LevelRows<'_>, &str>) -> Vec<FolderAnswer> {
+        let mut owed = Vec::new();
+        for (ask, open) in &mut self.open {
+            let listing = match level {
+                Ok(level) => {
+                    let rows = level(open.folder.as_deref());
+                    FolderListing::Page(FolderPage::first(open.limit, &rows))
+                }
+                Err(why) => FolderListing::Failed(why.to_owned()),
+            };
+            if open.told.as_ref() != Some(&listing) {
+                open.told = Some(listing.clone());
+                owed.push(FolderAnswer { ask: *ask, listing });
+            }
+        }
+        owed
+    }
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest
@@ -2657,6 +2793,76 @@ mod tests {
         asks.heard(ListAsked::Closed { ask: 1 });
         assert!(asks.is_empty());
         assert!(asks.answers(Ok(&list)).is_empty());
+    }
+
+    #[test]
+    fn an_open_level_ask_is_answered_its_own_levels_first_rows_again_only_when_they_move() {
+        let item = |name: &str| {
+            FolderRow::Item(ListRow {
+                item: name.to_owned(),
+                title: format!("#{name}"),
+            })
+        };
+        let jobs = FolderRow::Folder {
+            path: "jobs".into(),
+            title: "jobs".into(),
+            own: None,
+        };
+        let levels = |inside: &'static [&'static str]| {
+            let (top, jobs) = (vec![jobs.clone(), item("general")], inside);
+            move |folder: Option<&str>| match folder {
+                None => top.clone(),
+                Some("jobs") => jobs.iter().map(|name| item(name)).collect(),
+                Some(_) => Vec::new(),
+            }
+        };
+        let mut asks = FolderAsks::default();
+        asks.heard(FolderAsked::Open {
+            ask: 1,
+            folder: None,
+            limit: 1,
+        });
+        asks.heard(FolderAsked::Open {
+            ask: 2,
+            folder: Some("jobs".into()),
+            limit: 5,
+        });
+        let first = levels(&["j-1", "j-2"]);
+        assert_eq!(
+            asks.answers(Ok(&first)),
+            vec![
+                FolderAnswer {
+                    ask: 1,
+                    listing: FolderListing::Page(FolderPage {
+                        rows: vec![jobs.clone()],
+                        more: true,
+                    }),
+                },
+                FolderAnswer {
+                    ask: 2,
+                    listing: FolderListing::Page(FolderPage {
+                        rows: vec![item("j-1"), item("j-2")],
+                        more: false,
+                    }),
+                },
+            ]
+        );
+        assert!(asks.answers(Ok(&first)).is_empty());
+        let moved = levels(&["j-1", "j-3"]);
+        let answered: Vec<u64> = (asks.answers(Ok(&moved)).iter())
+            .map(|answer| answer.ask)
+            .collect();
+        assert_eq!(answered, vec![2], "only the level whose rows moved");
+        asks.heard(FolderAsked::Closed { ask: 2 });
+        assert_eq!(
+            asks.answers(Err("node_failed")),
+            vec![FolderAnswer {
+                ask: 1,
+                listing: FolderListing::Failed("node_failed".into()),
+            }]
+        );
+        asks.heard(FolderAsked::Closed { ask: 1 });
+        assert!(asks.is_empty());
     }
 
     #[test]

@@ -1120,6 +1120,72 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<WatchSlotFolderListed>(
+            (),
+            SlotListed {
+                programs: vec!["chat".into()],
+            },
+        ),
+        exchange::<SlotFolderList>(
+            FolderAsk {
+                program: "chat".into(),
+                folder: None,
+                limit: 3,
+            },
+            FolderListing::Page(FolderPage {
+                rows: vec![
+                    FolderRow::Folder {
+                        path: "jobs".into(),
+                        title: "jobs".into(),
+                        own: None,
+                    },
+                    FolderRow::Folder {
+                        path: "extra".into(),
+                        title: "extra".into(),
+                        own: Some("extra".into()),
+                    },
+                    FolderRow::Item(ListRow {
+                        item: "general".into(),
+                        title: "#general".into(),
+                    }),
+                ],
+                more: true,
+            }),
+        ),
+        exchange::<SlotFolderList>(
+            FolderAsk {
+                program: "chat".into(),
+                folder: Some("jobs".into()),
+                limit: 2,
+            },
+            FolderListing::Failed("node_failed".into()),
+        ),
+        exchange::<SlotFolderList>(FolderAsk::default(), FolderListing::Unlisted),
+        exchange::<SlotFolderList>(FolderAsk::default(), FolderListing::Gone),
+        exchange::<WatchFolderAsks>(
+            (),
+            FolderAsked::Open {
+                ask: 1,
+                folder: Some("jobs".into()),
+                limit: 2,
+            },
+        ),
+        exchange::<WatchFolderAsks>(
+            (),
+            FolderAsked::Open {
+                ask: 2,
+                folder: None,
+                limit: 2,
+            },
+        ),
+        exchange::<WatchFolderAsks>((), FolderAsked::Closed { ask: 1 }),
+        exchange::<AnswerFolderList>(
+            FolderAnswer {
+                ask: 1,
+                listing: FolderListing::Page(FolderPage::default()),
+            },
+            (),
+        ),
         exchange::<ChainHeads>(
             (),
             Head {

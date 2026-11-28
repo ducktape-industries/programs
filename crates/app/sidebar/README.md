@@ -26,6 +26,12 @@ The app seats the view of the program in the `sidebar` role in its sidebar slot.
   (`notify.lists`), which answers it with `notify.list` and again whenever those rows move, until
   the subscription drops and the ask closes. An item is the rows and whether more follow, why the
   notifier could not read them, or `Unlisted` or `Gone` (the notifier stopped), which end it.
+- `slot.folder_listed`: the programs on this network whose notifier answers its list a level at a
+  time; a notifier declares it by following `notify.folder_lists`. A host before level 48 refuses it
+  `unknown_request`, and every list stays flat.
+- `slot.folder_list`: `slot.list` of one level of a program's list, its top or one folder's by path
+  (`notify.folder_lists`, answered with `notify.folder_list`). Its rows are items, and folders with
+  their path, title and the item of the folder's own row, if it has one.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening `slot.opened` tells or a notice, renamed only by a
@@ -39,10 +45,15 @@ retitle of its own item, and removed only by the user.
 
 The rows show Starred, then Open, each in the order the user put them, with the item in front
 highlighted: a new row goes last, and a row dragged onto another of its section takes its place. Below
-them, Programs folds the list of each program `slot.listed` names; an unfolded list follows `slot.list` for
-as many rows as the column fits, and More follows that many more in its place. Chat's notifier lists
+them, Programs folds the list of each program `slot.listed` or `slot.folder_listed` names. An
+unfolded list follows `slot.folder_list` for its top where its notifier answers by level, else
+`slot.list`, for as many rows as the column fits, and More follows that many more in its place. A
+folder row folds too, starting folded: unfolded, it follows its own level the same way, under its
+row, with its own More, and its name opens the folder's own row where it has one. Which programs
+and folders are unfolded is kept with the view's state on the device. Chat's notifier lists
 the account's rooms as Chat's room list holds them (its seats and the rooms holding what is meant
-for it, direct rooms newest first), Pages' its trees in reading order, Files' the reader's home and
+for it, under the folders a `/` in a name files, direct rooms newest first), by level and flat
+from the same tree, Pages' its trees in reading order, Files' the reader's home and
 `/shared`; a list that fails or whose notifier stops says so in the fold, and an ended or restored
 unfolded list is followed again once `slot.listed` names its program. A row shows its program's icon, as that program's view manifest names it (its code from the
 programs roster, read with `blob.manifest`), its title, Star and ✕; ✕ removes the row and closes every pane of this network
