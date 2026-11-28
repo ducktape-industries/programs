@@ -31,13 +31,6 @@ fn measure(separate: bool, sync: bool, single: bool) {
         let_call_run(chain, "b");
     }
     chain.at(5, 0);
-    if !sync {
-        model_says(
-            chain,
-            json!([{ "type":"text", "text":"Waiting." }]),
-            "end_turn",
-        );
-    }
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     let requests = assigned(chain, "pods");
     assert_eq!(requests.len(), if single { 1 } else { 2 });
@@ -79,7 +72,7 @@ fn measure(separate: bool, sync: bool, single: bool) {
     let independent_async = !sync && !single;
     let expected = if independent_async { 2 } else { 1 };
     assert_eq!(calls, expected);
-    assert_eq!(turns, expected + if sync { 1 } else { 2 });
+    assert_eq!(turns, expected + 1);
 }
 
 #[test]

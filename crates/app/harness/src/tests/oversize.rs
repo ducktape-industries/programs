@@ -37,8 +37,6 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
     let_call_run(chain, "toolu_l");
     let (text, _) = result_of(chain, thread, "toolu_l");
     chain.at(5, 0);
-    let waiting = json!([{ "type": "text", "text": "Waiting for it." }]);
-    model_says(chain, waiting, "end_turn");
     let (refused, _) = open_request(chain);
     let before = raw(chain, &refused);
     chain.at(6, 0);
@@ -47,7 +45,7 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
     let (asked, _) = open_request(chain);
     let after = raw(chain, &asked);
     let note = format!(
-        "left out of your context: frame 5 is {} bytes in 1 lines, too large for the model to take whole. Find lines in it with thread_search (frame 5) and read parts of it with thread_read (frame 5, an offset and a length).",
+        "left out of your context: frame 4 is {} bytes in 1 lines, too large for the model to take whole. Find lines in it with thread_search (frame 4) and read parts of it with thread_read (frame 4, an offset and a length).",
         text.len()
     );
     let (result, stub) = (escaped(&text), escaped(&note));
@@ -76,7 +74,7 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
     assert_eq!(
         left_out,
         [WithheldFrame {
-            seq: 5,
+            seq: 4,
             size: text.len() as u64
         }]
     );
@@ -104,9 +102,21 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
 
 fn sent_result(chain: &MockChain, call: &str) -> String {
     let messages = sent_messages(chain);
-    let blocks = messages
+    let blocks: Vec<Value> = messages
         .iter()
-        .flat_map(|message| message["content"].as_array().cloned().unwrap_or_default());
+        .flat_map(|message| message["content"].as_array().cloned().unwrap_or_default())
+        .collect();
+    let in_place = blocks
+        .iter()
+        .find(|block| block["type"] == "tool_result" && block["tool_use_id"] == call);
+    if let Some(Value::String(text)) = in_place.map(|block| &block["content"]) {
+        return text.clone();
+    }
+    if let Some(Value::Array(parts)) = in_place.map(|block| &block["content"]) {
+        let text = parts.iter().filter_map(|part| part["text"].as_str());
+        return text.collect();
+    }
+    let blocks = blocks.into_iter();
     let heading = format!("Result of tool call {call} (");
     let texts = blocks.filter_map(|block| block["text"].as_str().map(str::to_owned));
     let mut found = texts.filter(|text| text.starts_with(&heading));
@@ -129,8 +139,6 @@ fn a_huge_result_a_give_up_already_moved_past_is_the_one_left_out_not_the_new_in
     let_call_run(chain, "toolu_l");
     let (text, _) = result_of(chain, thread, "toolu_l");
     chain.at(5, 0);
-    let waiting = json!([{ "type": "text", "text": "Waiting for it." }]);
-    model_says(chain, waiting, "end_turn");
     let (refused, _) = open_request(chain);
     chain.at(6, 0);
     let error = json!({
@@ -142,7 +150,7 @@ fn a_huge_result_a_give_up_already_moved_past_is_the_one_left_out_not_the_new_in
         called(chain).is_empty(),
         "the refusal gives the turn up, which moves seen past the result"
     );
-    assert!(thread_row(chain, thread).seen >= 5);
+    assert!(thread_row(chain, thread).seen >= 4);
 
     world.mention("m2", "again");
     let (refused, _) = open_request(chain);
@@ -155,7 +163,7 @@ fn a_huge_result_a_give_up_already_moved_past_is_the_one_left_out_not_the_new_in
     assert_eq!(
         left_out,
         [WithheldFrame {
-            seq: 5,
+            seq: 4,
             size: text.len() as u64
         }],
         "the huge result is left out, not the new input"
@@ -164,7 +172,7 @@ fn a_huge_result_a_give_up_already_moved_past_is_the_one_left_out_not_the_new_in
     assert!(sent.contains("again"), "the new input still goes");
     let note = sent_result(chain, "toolu_l");
     assert!(
-        note.starts_with("left out of your context: frame 5 is"),
+        note.starts_with("left out of your context: frame 4 is"),
         "{note}"
     );
 }
@@ -203,9 +211,6 @@ fn a_huge_result_already_sealed_is_left_out_of_its_sealed_part_too() {
     let_call_run(chain, "toolu_l");
     let (text, _) = result_of(chain, thread, "toolu_l");
     chain.at(5, 0);
-    let waiting = json!([{ "type": "text", "text": "Waiting for it." }]);
-    model_says(chain, waiting, "end_turn");
-    chain.at(6, 0);
     model_says(
         chain,
         json!([{ "type": "text", "text": "Read." }]),
@@ -214,7 +219,7 @@ fn a_huge_result_already_sealed_is_left_out_of_its_sealed_part_too() {
     world.mention("m2", "again");
     assert_eq!(sent_result(chain, "toolu_l"), text);
     assert!(
-        thread_row(chain, thread).tail_from > 5,
+        thread_row(chain, thread).tail_from > 4,
         "the result sits in a sealed part"
     );
     let (refused, _) = open_request(chain);
@@ -222,7 +227,7 @@ fn a_huge_result_already_sealed_is_left_out_of_its_sealed_part_too() {
     answer(chain, &refused, Answer::Output(too_large()));
     let note = sent_result(chain, "toolu_l");
     assert!(
-        note.starts_with("left out of your context: frame 5 is"),
+        note.starts_with("left out of your context: frame 4 is"),
         "the re-asked request carries the note, not the text: {}",
         note.len()
     );

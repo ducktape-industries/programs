@@ -12,9 +12,8 @@ fn waiting_with(world: &World, context: u64) -> u64 {
     model_says_after(chain, json!([wait]), "tool_use", context);
     chain.at(4, 4 * BLOCK_MS);
     let_call_run(chain, "w1");
-    let rest = json!([{ "type": "text", "text": "Waiting." }]);
-    model_says_after(chain, rest.clone(), "end_turn", context);
     chain.at(5, 5 * BLOCK_MS);
+    let rest = json!([{ "type": "text", "text": "Waiting." }]);
     model_says_after(chain, rest, "end_turn", context);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert!(called(chain).is_empty());

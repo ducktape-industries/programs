@@ -403,13 +403,13 @@ fn frames_from_reads_a_span_from_a_seq_on_and_a_call_reads_alone() {
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");
     let whole = frames(chain, thread);
-    assert_eq!(whole.len(), 3);
+    assert_eq!(whole.len(), 4, "no ask is open, so the result is a frame");
 
     let one = span(chain, thread, 2, PageRequest::first(1));
     assert_eq!(seqs(&one), [2]);
     assert!(one.next.is_some(), "frame 3 follows");
-    let rest = span(chain, thread, 2, PageRequest::resume(one.next, 1));
-    assert_eq!((seqs(&rest), rest.next), (vec![3], None));
+    let rest = span(chain, thread, 2, PageRequest::resume(one.next, 2));
+    assert_eq!((seqs(&rest), rest.next), (vec![3, 4], None));
     let all = span(chain, thread, 2, PageRequest::every());
     let bodies: Vec<Body> = all.items.into_iter().map(|frame| frame.body).collect();
     assert_eq!(bodies, whole[1..]);

@@ -288,9 +288,11 @@ fn ended_turn(chain: &MockChain, at: u64) {
 }
 
 fn settled(chain: &MockChain, at: u64) {
-    ended_turn(chain, at);
-    ended_turn(chain, at + 1);
-    assert_eq!(asking(chain), 0, "the receipt's ask, then the result's");
+    let mut at = at;
+    while asking(chain) > 0 {
+        ended_turn(chain, at);
+        at += 1;
+    }
 }
 
 #[test]

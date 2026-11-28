@@ -151,7 +151,7 @@ fn user_blocks(body: &Body, looks: &[Look]) -> Vec<UserBlock> {
             call: call.clone(),
             failed: false,
             content: vec![Shown::Text {
-                text: Body::receipt(call),
+                text: Body::RECEIPT.to_owned(),
             }],
         }],
         Body::Arrived {

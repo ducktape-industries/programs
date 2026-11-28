@@ -71,9 +71,7 @@ fn calls_a_turn_kept_no_receipt_for_are_answered_by_what_arrived_or_a_note_in_th
     let chain = &world.chain;
     let thread = world.opened("m1", "look twice", Some(WINDOW));
     two_calls(chain);
-    let (receipt_ask, _) = open_request(chain);
-    let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "refused" } });
-    answer(chain, &receipt_ask, Answer::Output(response(400, refused)));
+    assert!(called(chain).is_empty(), "the receipts ask nothing");
     as_code_before_receipts_left_it(chain, thread);
     chain.at(5, 0);
     let_call_run(chain, "toolu_a");
@@ -111,9 +109,7 @@ fn a_read_a_turn_kept_no_receipt_for_answers_its_call_as_a_tool_result_carrying_
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
-    let (receipt_ask, _) = open_request(chain);
-    let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "refused" } });
-    answer(chain, &receipt_ask, Answer::Output(response(400, refused)));
+    assert!(called(chain).is_empty(), "the receipts ask nothing");
     as_code_before_receipts_left_it(chain, thread);
     chain.at(5, 0);
     let_call_run(chain, "toolu_a");
@@ -146,21 +142,26 @@ fn calls_a_turn_kept_no_receipt_for_are_answered_before_the_turn_after_it() {
     let chain = &world.chain;
     let thread = world.opened("m1", "look twice", Some(WINDOW));
     two_calls(chain);
+    as_code_before_receipts_left_it(chain, thread);
+    world.mention("m2", "anything yet?");
+    chain.at(5, 0);
     model_says(
         chain,
         json!([{ "type": "text", "text": "Waiting on both." }]),
         "end_turn",
     );
-    as_code_before_receipts_left_it(chain, thread);
-    chain.at(5, 0);
     let_call_run(chain, "toolu_a");
     chain.at(7, 0);
     let messages = sent_messages(chain);
     let answers = after_the_calls(&messages);
-    assert_eq!(answers.len(), 2, "{answers:?}");
+    let paired = answers
+        .iter()
+        .filter(|block| block["type"] == "tool_result")
+        .count();
+    assert_eq!(paired, 2, "{answers:?}");
     for (index, call) in ["toolu_a", "toolu_b"].into_iter().enumerate() {
         let none = result_of_call(&answers, index, call);
-        assert_eq!(none["is_error"], true);
+        assert_eq!(none["is_error"], true, "{call}: {answers:?}");
         assert!(
             none["content"].to_string().contains(KEPT_NO_RESULT),
             "{none}"
@@ -177,20 +178,20 @@ fn a_conversation_sealed_before_pairing_whose_frames_lack_receipts_is_sealed_aga
     let chain = &world.chain;
     let thread = world.opened("m1", "look twice", Some(WINDOW));
     two_calls(chain);
+    world.mention("m2", "anything yet?");
+    chain.at(5, 0);
     model_says(
         chain,
         json!([{ "type": "text", "text": "Waiting on both." }]),
         "end_turn",
     );
-    chain.at(5, 0);
     let_call_run(chain, "toolu_a");
     chain.at(7, 0);
     let first = after_the_calls(&sent_messages(chain));
     let acknowledged = result_of_call(&first, 0, "toolu_a");
-    assert!(
-        acknowledged["content"]
-            .to_string()
-            .contains("Accepted as call"),
+    assert_eq!(
+        acknowledged["content"],
+        json!(Body::RECEIPT),
         "{acknowledged}"
     );
     model_says(

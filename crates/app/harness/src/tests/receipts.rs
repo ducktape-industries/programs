@@ -27,7 +27,7 @@ fn tool_results(message: &Value) -> Vec<(String, String)> {
 }
 
 #[test]
-fn all_calls_are_acked_before_any_runs_and_every_result_arrives_as_new_input() {
+fn all_calls_are_receipted_before_any_runs_and_only_their_results_ask_the_model() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     served(chain);
@@ -38,22 +38,15 @@ fn all_calls_are_acked_before_any_runs_and_every_result_arrives_as_new_input() {
         tool_use("l1", "files_list", json!({ "path": "/shared" })),
     ]);
     model_says(chain, calls, "tool_use");
-    let immediate = tool_results(&last_message(chain));
-    for call in ["n1", "l1"] {
-        let result = immediate.iter().find(|(id, _)| id == call).unwrap();
-        assert!(result.1.contains(&format!("Accepted as call {call}")));
-    }
+    assert!(
+        called(chain).is_empty(),
+        "the receipts ask the model nothing"
+    );
+    assert_eq!(open_calls(chain, thread), 2);
     chain.at(4, 0);
     let_call_run(chain, "n1");
     let_call_run(chain, "l1");
     let request = pods_request(chain);
-    assert_eq!(called(chain).len(), 1);
-    let landed = held(chain, thread);
-    assert!(
-        landed
-            .iter()
-            .any(|body| matches!(body, Body::Arrived { call, .. } if call == "l1"))
-    );
 
     chain.at(5, 0);
     let results = tool_results(&last_message(chain));
@@ -61,41 +54,23 @@ fn all_calls_are_acked_before_any_runs_and_every_result_arrives_as_new_input() {
         let found = results.iter().find(|(id, _)| id == call);
         found.expect("the call is answered").1.clone()
     };
-    let receipt = of("n1");
-    assert!(receipt.contains("Accepted as call n1"), "{receipt}");
+    assert_eq!(of("n1"), json!(Body::RECEIPT).to_string());
     let listed = of("l1");
     assert!(
-        listed.contains("Accepted as call l1"),
-        "a fast call receives an acknowledgement too: {listed}"
+        !listed.contains(Body::RECEIPT),
+        "the fast call's result answers it in place: {listed}"
     );
     model_says(
         chain,
         json!([{ "type": "text", "text": "Waiting on the pods." }]),
         "end_turn",
     );
-    assert_eq!(called(chain).len(), 1);
-    assert_eq!(
-        thread_row(chain, thread).asking,
-        Asking::Asked {
-            upto: thread_row(chain, thread).frames
-        }
-    );
-    let text = last_message(chain).to_string();
-    assert!(text.contains("Result of tool call l1"), "{text}");
+    assert!(called(chain).is_empty(), "the open call alone asks nothing");
+    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 
     chain.at(6, 0);
     let out = json!({ "pods": ["duckpond-7"] });
     answer(chain, &request, Answer::Output(response(200, out)));
-    assert!(
-        held(chain, thread)
-            .iter()
-            .any(|body| matches!(body, Body::Arrived { call, .. } if call == "n1"))
-    );
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "I am still working." }]),
-        "end_turn",
-    );
     let last = last_message(chain);
     assert_eq!(last["role"], "user");
     assert!(tool_results(&last).is_empty(), "{last}");
@@ -129,51 +104,48 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
         json!([tool_use("n1", "network_call", pods_get("/v1/pods"))]),
         "tool_use",
     );
-    assert!(
-        last_message(chain)
-            .to_string()
-            .contains("Accepted as call n1")
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     assert_eq!(open_calls(chain, thread), 1);
 
     chain.at(4, 0);
     let_call_run(chain, "n1");
     let request = pods_request(chain);
+    world.mention("m2", "list the files too");
+    let asked = tool_results(&last_message(chain));
+    assert_eq!(
+        asked,
+        [("n1".to_owned(), json!(Body::RECEIPT).to_string())],
+        "the post asks beside the open call's receipt"
+    );
+    chain.at(5, 0);
     model_says(
         chain,
         json!([tool_use("l2", "files_list", json!({"path":"/shared"}))]),
         "tool_use",
     );
-    assert!(
-        last_message(chain)
-            .to_string()
-            .contains("Accepted as call l2")
-    );
+    assert!(called(chain).is_empty(), "the second receipt asks nothing");
     assert_eq!(open_calls(chain, thread), 2);
 
-    chain.at(5, 0);
+    chain.at(6, 0);
     let_call_run(chain, "l2");
     assert_eq!(open_calls(chain, thread), 1);
+    let last = last_message(chain).to_string();
+    assert!(!last.contains("Result of tool call"), "{last}");
+    assert!(
+        !last.contains(Body::RECEIPT),
+        "l2 is answered in place: {last}"
+    );
+    chain.at(7, 0);
     model_says(
         chain,
         json!([{ "type":"text", "text":"I can use the files while pods is running." }]),
-        "end_turn",
-    );
-    let last = last_message(chain).to_string();
-    assert!(last.contains("Result of tool call l2"), "{last}");
-    assert!(!last.contains("Result of tool call n1"), "{last}");
-
-    chain.at(6, 0);
-    model_says(
-        chain,
-        json!([{ "type":"text", "text":"My independent work is finished." }]),
         "end_turn",
     );
     assert!(called(chain).is_empty());
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(open_calls(chain, thread), 1);
 
-    chain.at(7, 0);
+    chain.at(8, 0);
     answer(
         chain,
         &request,
@@ -191,7 +163,9 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
         let count = frames(chain, thread)
             .into_iter()
             .chain(held(chain, thread))
-            .filter(|body| matches!(body, Body::Arrived { call: done, .. } if done == call))
+            .filter(|body| {
+                matches!(body, Body::Arrived { call: done, .. } | Body::Result { call: done, .. } if done == call)
+            })
             .count();
         assert_eq!(count, 1, "{call} arrives once");
     }
@@ -214,18 +188,13 @@ fn a_wait_for_answers_its_turn_like_any_call_and_wakes_it_later() {
     assert!(!failed, "{text}");
     assert_eq!(open_calls(chain, thread), 0);
     assert_eq!(called(chain).len(), 1, "its answer goes back to the model");
-    for at in [5, 6] {
-        chain.at(at, 0);
-        model_says(
-            chain,
-            json!([{ "type": "text", "text": "Waiting." }]),
-            "end_turn",
-        );
-    }
-    assert!(
-        called(chain).is_empty(),
-        "its receipt's ask, then its result's"
+    chain.at(5, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Waiting." }]),
+        "end_turn",
     );
+    assert!(called(chain).is_empty(), "its result's ask alone");
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 
     chain.at(11, 0);
@@ -250,11 +219,7 @@ fn ordinary_results_resume_immediately_and_hold_only_behind_a_model_reply() {
     chain.at(4, 0);
     let_call_run(chain, "p1");
     let_call_run(chain, "p2");
-    model_says(
-        chain,
-        json!([{"type":"text","text":"Waiting."}]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipts ask nothing");
     let requests = assigned(chain, PODS);
     chain.at(5, 0);
     answer(

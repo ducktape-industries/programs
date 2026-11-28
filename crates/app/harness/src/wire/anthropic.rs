@@ -197,7 +197,7 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
         Body::Receipt { call, .. } => vec![json!({
             "type": "tool_result",
             "tool_use_id": call,
-            "content": Body::receipt(call),
+            "content": Body::RECEIPT,
         })],
         Body::Arrived {
             call,

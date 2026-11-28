@@ -64,11 +64,9 @@ pub(super) fn turn_timed(world: &World, at: u64, time: u64, calls: &[(&str, &str
 }
 
 pub(super) fn rested(world: &World, at: u64) {
-    for at in [at, at + 1] {
-        world.chain.at(at, 0);
-        let words = json!([{ "type": "text", "text": "Waiting." }]);
-        model_says(&world.chain, words, "end_turn");
-    }
+    world.chain.at(at, 0);
+    let words = json!([{ "type": "text", "text": "Waiting." }]);
+    model_says(&world.chain, words, "end_turn");
 }
 
 pub(super) fn answered(chain: &MockChain, thread: u64, call: &str) -> Value {
@@ -682,7 +680,6 @@ fn a_booked_run_reports_to_the_conversation_new_thread_started_in_place_of_the_o
     );
     let entry = entry_of(chain, thread, "b1");
     said(chain, 5, "Booked.");
-    said(chain, 6, "It landed.");
     let heir = super::wait::renewed(&world);
     assert!(thread_row(chain, thread).closed);
     let pending = Wake::Booking { entry };

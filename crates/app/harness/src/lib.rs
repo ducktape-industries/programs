@@ -782,7 +782,7 @@ impl Body {
     pub fn input(&self) -> bool {
         match self {
             #[allow(deprecated)]
-            Body::Light { .. } => false,
+            Body::Light { .. } | Body::Receipt { .. } => false,
             _ => self.role() == Some(Role::User),
         }
     }
@@ -796,7 +796,7 @@ impl Body {
             | Body::Arrived { text, .. }
             | Body::Notice { text } => text.clone(),
             Body::Refused { problem, .. } => problem.clone(),
-            Body::Receipt { call, .. } => Body::receipt(call),
+            Body::Receipt { .. } => Body::RECEIPT.to_owned(),
             Body::Turn { said, .. } => said
                 .iter()
                 .filter_map(Said::text)
@@ -817,11 +817,7 @@ impl Body {
         }
     }
 
-    pub fn receipt(call: &str) -> String {
-        format!(
-            "Accepted as call {call}. It runs on its own: its result arrives later as a message of its own headed \"Result of tool call {call}\". Go on with other work, or end your turn to wait for it."
-        )
-    }
+    pub const RECEIPT: &str = "async tool requested, result will arrive";
 
     pub fn arrived(call: &str, tool: &str, text: &str, failed: bool) -> String {
         let verdict = match failed {

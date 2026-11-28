@@ -34,8 +34,6 @@ fn a_conversation_wakes_for_its_turn_and_its_wait_and_for_nothing_once_both_are_
     assert!(answering.contains(&Wake::Wait { wait }), "{answering:?}");
     chain.at(8, 0);
     model_says(chain, said.clone(), "end_turn");
-    chain.at(9, 0);
-    model_says(chain, said.clone(), "end_turn");
     assert_eq!(wakes_of(chain, thread), [Wake::Wait { wait }]);
 
     chain.at(21, 0);

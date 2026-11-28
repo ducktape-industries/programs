@@ -275,7 +275,7 @@ pub(crate) enum Answer {
 
 pub(crate) const NIL_ANSWER: &str = "Sent. Nothing more comes back unless it is refused.";
 
-const DETACH: &str = "true to go on at once without waiting for this call: its result arrives later as a message of its own";
+const DETACH: &str = "true to go on once the other calls answer, without waiting for this one: its result arrives later as a message of its own";
 
 pub(crate) fn answer(ctx: &dyn Keeps, agent: AccountNumber, name: &str) -> Answer {
     match resolve(ctx, agent, name) {

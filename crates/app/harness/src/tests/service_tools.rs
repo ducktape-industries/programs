@@ -243,6 +243,7 @@ fn an_image_answer_is_kept_in_the_agents_home_and_shown_to_the_model_in_its_resu
         3,
         &[("i1", "read", json!({ "path": "/tmp/shot.png" }))],
     );
+    world.mention("m2", "what does it show?");
     chain.at(5, 0);
     let [row]: [RequestRow; 1] = asked(chain).try_into().unwrap();
     let bytes = png(64, 48);

@@ -46,6 +46,7 @@ fn recording_work(files: usize) -> (Work, Work) {
     let held_open = json!({ "pattern": "hay", "prefix": "/shared/stack/" });
     let held_open = tool_use("toolu_h", "files_grep", held_open);
     model_says(chain, json!([grep, held_open]), "tool_use");
+    world.mention("m2", "is it there?");
     chain.at(4, 0);
     let reads_of_the_grep = || {
         chain
@@ -111,16 +112,7 @@ fn grepped(world: &World) -> u64 {
     model_says(chain, json!([grep]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_g");
-    received(chain);
     thread
-}
-
-fn received(chain: &MockChain) {
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Waiting for the read." }]),
-        "end_turn",
-    );
 }
 
 fn read_seq(chain: &MockChain, thread: u64) -> u64 {
@@ -333,7 +325,6 @@ fn a_window_too_small_leaves_out_the_read_whose_blob_is_largest_though_its_frame
     chain.at(4, 0);
     let_call_run(chain, "toolu_g");
     let_call_run(chain, "toolu_l");
-    received(chain);
     let (blob, len, _) = read_of(chain, thread);
     let (listed, failed) = result_of(chain, thread, "toolu_l");
     assert!(!failed, "{listed}");
@@ -392,17 +383,15 @@ fn a_receipted_read_arrives_as_blob_backed_new_input_not_a_second_tool_result() 
         .find(|(_, row)| reads_call(row, "toolu_late"))
         .expect("the read was assigned");
     chain.answer_read(ticket).unwrap();
+    world.mention("m2", "anything yet?");
     chain.at(5, 0);
     assert!(
         frames(chain, thread)
             .iter()
             .any(|body| matches!(body, Body::Receipt { call, .. } if call == "toolu_late"))
     );
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Waiting for the read." }]),
-        "end_turn",
-    );
+    let said = json!([{ "type": "text", "text": "Waiting for the grep." }]);
+    model_says(chain, said, "end_turn");
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     chain.at(6, 0);
     chain.ready_read(ticket).unwrap();

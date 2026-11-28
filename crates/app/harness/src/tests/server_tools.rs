@@ -464,20 +464,6 @@ fn deferred_behind_two_calls() -> Value {
     ])
 }
 
-fn deferred_search_result() -> Value {
-    json!({
-        "type": "web_search_tool_result",
-        "tool_use_id": "srvtoolu_deferred",
-        "content": [{
-            "type": "web_search_result",
-            "url": "https://ducktape.example",
-            "title": "Ducktape",
-            "encrypted_content": "EqgfCioIARgB",
-            "page_age": "April 30, 2025",
-        }],
-    })
-}
-
 fn deferred_world() -> (World, u64) {
     let mut world = world();
     super::accounts::offered(&mut world, &["a"]);
@@ -628,7 +614,7 @@ fn first_sealed_part_marked(chain: &MockChain, thread: u64) -> BlobId {
 fn a_search_deferred_behind_calls_and_a_message_is_left_out_and_every_call_is_answered() {
     let (world, thread) = deferred_world();
     let chain = &world.chain;
-    refused_once(chain);
+    assert!(called(chain).is_empty(), "the receipts ask nothing");
     a_message_and_both_calls_arrive(&world, 5);
     let messages = sent_messages(chain);
     assert!(
@@ -660,7 +646,7 @@ fn a_search_deferred_behind_calls_and_a_message_is_left_out_and_every_call_is_an
 fn a_part_sealed_with_a_deferred_search_ahead_of_text_is_sealed_again_once_without_it() {
     let (world, thread) = deferred_world();
     let chain = &world.chain;
-    refused_once(chain);
+    assert!(called(chain).is_empty(), "the receipts ask nothing");
     let old = as_sealed_before_a_deferred_search_was_held(chain, thread);
     a_message_and_both_calls_arrive(&world, 5);
     let (request, _) = open_request(chain);
@@ -713,7 +699,7 @@ fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_
     said.extend(pair.clone());
     said_on_one_account(chain, json!(said), "tool_use", 10);
     chain.at(4, 0);
-    refused_once(chain);
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     chain.at(5, 0);
     let_call_run(chain, "toolu_a");
     chain.at(7, 0);
@@ -727,36 +713,5 @@ fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_
         .filter(|block| block["type"] != "tool_use")
         .collect();
     assert_eq!(sent, pair, "{turn}");
-    every_call_answered_first(&messages);
-}
-
-#[test]
-fn a_search_deferred_behind_calls_goes_while_only_their_receipts_follow_and_keeps_the_result_the_next_turn_brings()
- {
-    let (world, _) = deferred_world();
-    let chain = &world.chain;
-    let messages = sent_messages(chain);
-    assert_eq!(
-        server_blocks(&messages, "server_tool_use", "id"),
-        ["srvtoolu_deferred"]
-    );
-    every_call_answered_first(&messages);
-    let after = content(messages.last().unwrap());
-    assert!(
-        after.iter().all(|block| block["type"] == "tool_result"),
-        "{after:?}"
-    );
-    let found = json!([deferred_search_result(), { "type": "text", "text": "Found it." }]);
-    said_on_one_account(chain, found, "end_turn", 10);
-    both_calls_arrive(chain, 5);
-    let messages = sent_messages(chain);
-    assert_eq!(
-        server_blocks(&messages, "server_tool_use", "id"),
-        ["srvtoolu_deferred"]
-    );
-    assert_eq!(
-        server_blocks(&messages, "web_search_tool_result", "tool_use_id"),
-        ["srvtoolu_deferred"]
-    );
     every_call_answered_first(&messages);
 }

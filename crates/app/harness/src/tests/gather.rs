@@ -39,11 +39,7 @@ fn gather_returns_cross_block_results_together_in_input_order() {
     chain.at(5, 0);
     let_call_run(chain, "g-gather-0");
     let_call_run(chain, "g-gather-1");
-    model_says(
-        chain,
-        json!([{"type":"text","text":"Waiting."}]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     let requests = assigned(chain, "pods");
     assert_eq!(requests.len(), 2);
     chain.at(8, 0);
@@ -136,11 +132,7 @@ fn gather_kept_before_the_cut(chain: &MockChain, thread: u64, voided: bool) {
     chain.at(5, 0);
     let_call_run(chain, "g-gather-0");
     let_call_run(chain, "g-gather-1");
-    model_says(
-        chain,
-        json!([{"type":"text","text":"Waiting."}]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     let requests = assigned(chain, "pods");
     assert_eq!(requests.len(), 2);
     chain.at(8, 0);
@@ -219,11 +211,6 @@ fn empty_and_refused_batches_each_complete_once() {
         model_says(chain, json!([gather(calls)]), "tool_use");
         chain.at(4, 0);
         let_call_run(chain, "g");
-        model_says(
-            chain,
-            json!([{"type":"text","text":"Waiting."}]),
-            "end_turn",
-        );
         let result = results(chain, thread);
         assert_eq!(result["results"].as_array().unwrap().len(), count);
         if count > 0 {
@@ -255,11 +242,7 @@ fn child_refusal_and_execution_failure_do_not_skip_other_outcomes() {
     chain.at(5, 0);
     let_call_run(chain, "g-gather-1");
     let_call_run(chain, "g-gather-2");
-    model_says(
-        chain,
-        json!([{"type":"text","text":"Waiting."}]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     let requests = assigned(chain, "pods");
     chain.at(8, 0);
     answer(chain, &requests[0], Answer::Failed("service failed".into()));
@@ -304,11 +287,6 @@ fn a_wait_in_a_gather_answers_with_the_gather_like_any_call() {
             }
             assert_eq!(thread_row(chain, thread).open_calls, 0);
             chain.at(7, 0);
-            model_says(
-                chain,
-                json!([{ "type": "text", "text": "Waiting." }]),
-                "end_turn",
-            );
             let gathered = results(chain, thread);
             assert!(gathered.get("ends_turn").is_none(), "{gathered}");
             assert_eq!(
@@ -417,11 +395,7 @@ fn read_and_write_outcomes_are_one_blob_backed_aggregate_not_child_inputs() {
     chain.at(5, 0);
     let_call_run(chain, "g-gather-1");
     chain.at(6, 0);
-    model_says(
-        chain,
-        json!([{"type":"text","text":"Waiting."}]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     let (read, _) = chain
         .reads()
         .into_iter()
@@ -500,11 +474,7 @@ fn a_failed_aggregate_read_keeps_each_completed_outcome_and_its_read_reference()
     chain.at(4, 0);
     let_call_run(chain, "g");
     chain.at(5, 0);
-    model_says(
-        chain,
-        json!([{"type":"text","text":"Waiting."}]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     let (read, _) = chain
         .reads()
         .into_iter()
@@ -595,11 +565,6 @@ fn a_blob_backed_nested_wait_answers_with_every_result_of_its_gather() {
         })
         .expect("the gather's answer is kept as a blob");
     chain.at(9, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Waiting." }]),
-        "end_turn",
-    );
     let (request, _) = open_request(chain);
     assert!(request.parts().iter().any(|part| part == &blob));
     let text = read_text(chain, &blob);

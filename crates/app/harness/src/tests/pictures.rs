@@ -463,6 +463,7 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
         tool_use("v2", "image_view", json!({ "path": NOTES })),
     ]);
     model_says(chain, calls, "tool_use");
+    world.mention("m2", "what do they show?");
     chain.at(4, 0);
     let_call_run(chain, "v1");
     let_call_run(chain, "v2");
@@ -541,6 +542,7 @@ fn gathered_images_stay_with_the_parent_result_held_behind_the_reply() {
         json!([tool_use("g", "gather", json!({"calls":[image,image]}))]),
         "tool_use",
     );
+    world.mention("m2", "what do they show?");
     chain.at(4, 0);
     let_call_run(chain, "g");
     chain.at(5, 0);

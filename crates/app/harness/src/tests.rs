@@ -1491,8 +1491,8 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
             .map(|block| block["content"].to_string())
             .unwrap_or_default()
     };
-    assert!(!content("toolu_w").contains("Accepted as call"));
-    assert!(content("toolu_l").contains("Accepted as call"));
+    assert!(!content("toolu_w").contains(Body::RECEIPT));
+    assert_eq!(content("toolu_l"), json!(Body::RECEIPT).to_string());
     for call in ["toolu_x", "toolu_bad"] {
         assert!(
             results
@@ -1511,7 +1511,11 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
         entry["path"], "/shared/note.md",
         "files_write wrote in its own block, before the list ran"
     );
-    assert_eq!(called(chain).len(), 1, "its receipt ask is still open");
+    assert_eq!(
+        called(chain).len(),
+        1,
+        "the ask its refusals made is still open"
+    );
     let (written, failed) = result_of(chain, thread, "toolu_w");
     assert!(!failed, "{written}");
     let asked = files::Query::Read {
@@ -1542,7 +1546,7 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     assert_eq!(
         held(chain, thread).len(),
         1,
-        "files_write's result rode its receipt ask; only the list's waits"
+        "files_write's result rode the open ask; only the list's waits"
     );
     model_says(
         chain,
@@ -1565,18 +1569,27 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
 }
 
 #[test]
-fn input_and_results_that_arrive_during_the_receipt_ask_follow_their_arrival_order() {
+fn a_post_asks_with_the_open_calls_receipt_and_a_result_during_that_ask_follows_it() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "look", Some(WINDOW));
     chain.at(3, 0);
     let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([call]), "tool_use");
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     world.mention("m2", "and also");
-    assert_eq!(held(chain, thread).len(), 1);
+    let [asked] = called(chain).try_into().unwrap();
+    let sent = provider_body(chain, &asked).to_string();
+    assert!(sent.contains("and also"), "{sent}");
+    assert!(sent.contains(Body::RECEIPT), "{sent}");
+    assert!(held(chain, thread).is_empty());
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");
-    assert_eq!(held(chain, thread).len(), 2);
+    assert_eq!(
+        held(chain, thread).len(),
+        1,
+        "the result waits behind the ask"
+    );
     model_says(
         chain,
         json!([{ "type": "text", "text": "Continuing." }]),
@@ -1586,14 +1599,12 @@ fn input_and_results_that_arrive_during_the_receipt_ask_follow_their_arrival_ord
     let sent = provider_body(chain, &again);
     let last = sent["messages"].as_array().unwrap().last().unwrap().clone();
     assert_eq!(last["role"], "user");
-    assert_eq!(last["content"][0]["type"], "text");
-    let text = last["content"][0]["text"].as_str().unwrap();
-    assert!(text.ends_with("and also"), "{text}");
     assert!(
-        last["content"][1]["text"]
+        last["content"][0]["text"]
             .as_str()
             .unwrap()
-            .starts_with("Result of tool call toolu_l")
+            .starts_with("Result of tool call toolu_l"),
+        "{last}"
     );
     chain.at(5, 0);
     model_says(
@@ -2360,6 +2371,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     chain.at(3, 0);
     let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([call]), "tool_use");
+    world.mention("m2", "is it there?");
     chain.at(4, 0);
     let_call_run(chain, "toolu_l");
     chain.at(5, 0);
@@ -2384,7 +2396,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     let (text, failed) = result_of(chain, thread, "toolu_l");
     assert!(!failed, "the transcript keeps the result as it came");
     let note = format!(
-        "left out of your context: frame 5 is {} bytes in 1 lines, too large for the model to take whole. Find lines in it with thread_search (frame 5) and read parts of it with thread_read (frame 5, an offset and a length).",
+        "left out of your context: frame 6 is {} bytes in 1 lines, too large for the model to take whole. Find lines in it with thread_search (frame 6) and read parts of it with thread_read (frame 6, an offset and a length).",
         text.len()
     );
     assert_eq!(
@@ -2398,7 +2410,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     assert_eq!(
         left_out,
         [WithheldFrame {
-            seq: 5,
+            seq: 6,
             size: text.len() as u64
         }]
     );
@@ -2416,12 +2428,12 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
         tool_use(
             "toolu_s",
             "thread_search",
-            json!({ "pattern": wanted, "frame": 5, "around": 1 })
+            json!({ "pattern": wanted, "frame": 6, "around": 1 })
         ),
         tool_use(
             "toolu_r",
             "thread_read",
-            json!({ "frame": 5, "offset": 2, "length": 4 })
+            json!({ "frame": 6, "offset": 2, "length": 4 })
         ),
         tool_use("toolu_n", "thread_read", json!({ "frame": 99 })),
     ]);
@@ -2433,7 +2445,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     let (searched, failed) = result_of(chain, thread, "toolu_s");
     assert!(!failed, "{searched}");
     let searched: Value = serde_json::from_str(&searched).unwrap();
-    assert_eq!(searched["hits"][0]["frame"], 5);
+    assert_eq!(searched["hits"][0]["frame"], 6);
     assert_eq!(searched["hits"][0]["line"], 1);
     assert_eq!(searched["hits"][0]["offsets"][0], 2);
     assert_eq!(searched["hits"][0]["excerpts"][0], &text[1..7]);
@@ -2442,7 +2454,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     let read: Value = serde_json::from_str(&read).unwrap();
     assert_eq!(
         read,
-        json!({ "frame": 5, "offset": 2, "size": text.len(), "text": wanted, "rest": text.len() - 6 })
+        json!({ "frame": 6, "offset": 2, "size": text.len(), "text": wanted, "rest": text.len() - 6 })
     );
     let (missing, failed) = result_of(chain, thread, "toolu_n");
     assert!(failed && missing.contains("no frame 99"), "{missing}");

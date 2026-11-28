@@ -678,13 +678,10 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         }]);
         net.answer(asked.id, model_reply(write, "tool_use")).await;
         let frames = net.frames(thread.id).await;
-        let [Body::Post { .. }, Body::Turn { config, .. }, Body::Receipt { call, .. }] =
-            frames.as_slice()
-        else {
-            panic!("the write is called after its turn: {frames:?}");
-        };
-        let held = net.held(thread.id).await;
         let [
+            Body::Post { .. },
+            Body::Turn { config, .. },
+            Body::Receipt { call, .. },
             Body::Arrived {
                 call: arrived,
                 tool,
@@ -692,10 +689,14 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
                 failed: false,
                 ..
             },
-        ] = held.as_slice()
+        ] = frames.as_slice()
         else {
-            panic!("the write's result waits for the follow-up turn: {held:?}");
+            panic!("the write is called after its turn and its result follows: {frames:?}");
         };
+        assert!(
+            net.held(thread.id).await.is_empty(),
+            "no ask was open, so the result is not held"
+        );
         assert_eq!(*config, snapshot);
         assert_eq!(call, "toolu_1");
         assert_eq!(arrived, call);
@@ -746,12 +747,16 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
             (&answered["type"], &answered["tool_use_id"]),
             (&json!("tool_result"), &json!("toolu_1"))
         );
-        assert_eq!(
+        assert_ne!(
             answered["content"],
-            json!(Body::receipt("toolu_1")),
-            "the follow-up ask went out while the write awaited, so it carries the receipt"
+            json!(Body::RECEIPT),
+            "the ask went out after the write answered, so its result answers it in place"
         );
         assert_eq!(messages[2]["content"].as_array().unwrap().len(), 1);
+        let snapshot: Value = serde_json::from_str(result).unwrap();
+        let snapshot = snapshot["snapshot"].as_str().unwrap().to_owned();
+        let told = net.joined(&next).await["messages"].to_string();
+        assert!(told.contains(&snapshot), "the ask reads the write's result: {told}");
         assert_eq!(
             next.delivery,
             egress::Delivery::Batches {
@@ -818,27 +823,8 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         assert_eq!(said, &[Said::Text("Noted.".into())]);
         assert_eq!((usage.input, usage.output), (1, 2));
 
-        assert!(
-            net.held(thread.id).await.is_empty(),
-            "the turn's end lets the write's result in"
-        );
-        let delivered = net.frames(thread.id).await;
-        assert!(
-            delivered.iter().any(
-                |body| matches!(body, Body::Arrived { call, text, .. } if call == "toolu_1" && text == result)
-            ),
-            "{delivered:?}"
-        );
-        let snapshot: Value = serde_json::from_str(result).unwrap();
-        let snapshot = snapshot["snapshot"].as_str().unwrap().to_owned();
-        let [last] = net.called().await.try_into().unwrap();
-        let told = net.joined(&last).await["messages"].to_string();
-        assert!(told.contains(&snapshot), "the next turn reads the write's result: {told}");
-        let done = json!([{ "type": "text", "text": "Done." }]);
-        net.answer(last.id, model_reply(done, "end_turn")).await;
         assert!(net.held(thread.id).await.is_empty());
-        assert_eq!(net.partial(thread.id).await, None);
-        assert!(net.called().await.is_empty());
+        assert!(net.called().await.is_empty(), "nothing more asks the model");
         assert_eq!(net.parked(), 0, "the loop finished");
     });
 }

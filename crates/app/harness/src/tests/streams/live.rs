@@ -185,7 +185,7 @@ fn a_call_runs_once_its_block_is_whole_and_its_result_rides_the_ask_after_its_tu
 }
 
 #[test]
-fn a_call_still_running_when_the_turn_ends_is_acknowledged_and_its_result_waits_for_the_next_ask() {
+fn a_call_still_running_when_the_turn_ends_is_receipted_and_asks_nothing_until_a_post_comes() {
     let world = world();
     let chain = &world.chain;
     let (thread, request) = asked(&world);
@@ -208,25 +208,24 @@ fn a_call_still_running_when_the_turn_ends_is_acknowledged_and_its_result_waits_
     assert_eq!(call, "toolu_c");
     assert_eq!(
         thread_row(chain, thread).asking,
+        Asking::Idle,
+        "nothing asks the model while the call runs"
+    );
+    world.mention("m2", "and this");
+    assert_eq!(
+        thread_row(chain, thread).asking,
         Asking::Asked {
             upto: thread_row(chain, thread).frames
         },
-        "the model is asked again while the call runs"
+        "the post asks, beside the call's receipt"
     );
-    world.mention("m2", "and this");
     ran(chain, "toolu_c");
     let waiting = held(chain, thread);
     assert!(
         waiting
             .iter()
             .any(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_c")),
-        "its result waits for the next ask: {waiting:?}"
-    );
-    assert!(
-        waiting
-            .iter()
-            .any(|body| matches!(body, Body::Post { text, .. } if text.contains("and this"))),
-        "the mention waits beside it: {waiting:?}"
+        "its result waits behind the post's ask: {waiting:?}"
     );
     let (_, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
@@ -746,10 +745,8 @@ fn a_stream_the_node_starts_again_mid_commit_places_its_call_once() {
     assert!(notices(chain, thread).is_empty());
     assert_eq!(
         thread_row(chain, thread).asking,
-        Asking::Asked {
-            upto: thread_row(chain, thread).frames
-        },
-        "its call acked, the next ask is under way"
+        Asking::Idle,
+        "its call is receipted and nothing asks until its result"
     );
 }
 

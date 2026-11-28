@@ -199,18 +199,10 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_its_call_runs_once() {
     assert_eq!(calls(chain, thread).len(), 1, "its call is placed once");
     assert_eq!(
         thread_row(chain, thread).asking,
-        Asking::Asked { upto: 3 },
-        "its call acked, the next ask is under way"
+        Asking::Idle,
+        "its call is receipted and nothing asks until its result"
     );
-    chain.at(deadline + 3, 0);
-    let messages = sent_messages(chain);
-    let sent = serde_json::to_string(&messages).unwrap();
-    assert!(sent.contains("Accepted as call toolu_1"), "{sent}");
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Reading." }]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty());
     chain.at(deadline + 4, 0);
     let_call_run(chain, "toolu_1");
     chain.at(deadline + 6, 0);

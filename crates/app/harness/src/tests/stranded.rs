@@ -100,12 +100,7 @@ fn a_whole_network_call_an_update_cut_off_fails_past_egress_deadline_and_the_mod
     let request = pods_request(chain);
     chain.cancel_parked(PROGRAM);
     chain.at(5, 0);
-    assert!(sent(chain).contains("Accepted as call n1"));
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Listing." }]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     let deadline = request.made + egress::DEFAULT_WAIT;
     chain.at(deadline + 1, 0);
     assert_eq!(
@@ -179,11 +174,7 @@ fn an_exec_an_update_cut_off_fails_once_a_resume_comes_and_is_not_run_again() {
     assert_eq!(state(chain, thread, "x1"), CallState::Writing);
     let request = pods_request(chain);
     chain.at(5, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Deploying." }]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     updated(chain, 6);
     chain.cancel_parked(PROGRAM);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
@@ -512,13 +503,7 @@ fn an_acked_exec_an_update_cut_off_arrives_failed_as_new_input_and_is_not_run_ag
     turn(chain, 3, "x1", "run", input);
     let request = pods_request(chain);
     chain.at(5, 0);
-    let messages = sent(chain);
-    assert!(messages.contains("Accepted as call x1"), "{messages}");
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Deploying." }]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
 
     updated(chain, 6);
@@ -531,7 +516,10 @@ fn an_acked_exec_an_update_cut_off_arrives_failed_as_new_input_and_is_not_run_ag
         request.made
     );
     let messages = sent(chain);
-    assert!(messages.contains("Result of tool call x1"), "{messages}");
+    assert!(
+        !messages.contains(Body::RECEIPT),
+        "the failure answers the call in place: {messages}"
+    );
     assert!(messages.contains(&why), "{messages}");
     assert!(messages.contains(AGAIN), "{messages}");
     assert_eq!(pods_request(chain).id, request.id, "nothing is sent again");
@@ -544,6 +532,7 @@ fn exhaustion_allows_resume_to_recover_a_cut_off_tool_without_asking_the_model()
     let thread = world.opened("m1", "list the pods", Some(WINDOW));
     turn(chain, 3, "n1", "network_call", pods_get("/v1/pods"));
     let request = pods_request(chain);
+    world.mention("m2", "are the pods listed?");
     let mut height = 5;
     for failure in 1..=4 {
         chain.at(height, 0);
@@ -605,11 +594,7 @@ fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
     let_call_run(chain, "g-gather-0");
     let_call_run(chain, "g-gather-1");
     chain.at(6, 0);
-    model_says(
-        chain,
-        json!([{"type":"text","text":"Waiting."}]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     let requests = assigned(chain, PODS);
     assert_eq!(requests.len(), 2);
     updated(chain, 7);
@@ -680,11 +665,7 @@ fn a_lost_gather_projection_preserves_completed_outcomes_and_ignores_its_late_re
     chain.at(4, 0);
     let_call_run(chain, "g");
     chain.at(5, 0);
-    model_says(
-        chain,
-        json!([{"type":"text","text":"Waiting."}]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     let (read, _) = chain
         .reads()
         .into_iter()
@@ -733,11 +714,7 @@ fn a_closed_idle_conversation_s_call_an_update_cut_off_is_settled_after_the_whol
         "tool_use",
     );
     chain.at(4, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Reading." }]),
-        "end_turn",
-    );
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     assert_eq!(thread_row(chain, stuck).asking, Asking::Idle);
     assert_eq!(state(chain, stuck, "r1"), CallState::Relaying);
     let close = Op::Close { thread: stuck };

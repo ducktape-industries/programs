@@ -47,8 +47,6 @@ fn a_thread_due_to_compact_summarizes_through_the_reads_its_tools_answered() {
     model_says(chain, json!([grep]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_g");
-    let said = json!([{ "type": "text", "text": "Waiting for the read." }]);
-    model_says(chain, said, "end_turn");
     chain.at(5, 0);
     let said = json!([{ "type": "text", "text": "Found it." }]);
     model_says_after(chain, said, "end_turn", 1000);
@@ -121,20 +119,23 @@ fn a_thread_an_open_call_keeps_from_compacting_says_so_only_once() {
     let grep = tool_use("toolu_g", "files_grep", input);
     model_says(chain, json!([grep]), "tool_use");
     chain.at(4, 0);
-    let said = json!([{ "type": "text", "text": "Waiting for the read." }]);
-    model_says_after(chain, said, "end_turn", 1000);
+    assert!(called(chain).is_empty(), "the receipt asks nothing");
     world.mention("m2", "and now?");
     chain.at(5, 0);
+    let said = json!([{ "type": "text", "text": "Waiting for the read." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    world.mention("m3", "anything yet?");
+    chain.at(6, 0);
     summarized(chain, "Ada asked for the needle.");
     assert_eq!(
         deferral_notices(chain, thread),
         1,
         "the open read holds the cut"
     );
-    chain.at(6, 0);
+    chain.at(7, 0);
     let said = json!([{ "type": "text", "text": "Still waiting." }]);
     model_says_after(chain, said, "end_turn", 1000);
-    world.mention("m3", "anything?");
+    world.mention("m4", "anything?");
     let asking = thread_row(chain, thread).asking;
     assert!(
         matches!(asking, Asking::Asked { .. }),

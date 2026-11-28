@@ -234,11 +234,15 @@ fn changing_continuation_refreshes_an_existing_kept_conversation() {
         "tool_use",
     );
     assert_waiting(chain, thread, 1);
+    world.mention("m2", "anything yet?");
+    assert_waiting(chain, thread, 1);
     configure(chain, ToolContinuation::Async);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
-    assert!(sent(chain).contains("Accepted as call pending"));
+    let asked = sent(chain);
+    assert!(asked.contains(Body::RECEIPT), "{asked}");
+    assert!(asked.contains("anything yet?"), "{asked}");
     assert_eq!(thread_row(chain, thread).open_calls, 1);
 }
 
@@ -433,7 +437,7 @@ fn a_refused_nil_tool_arrives_as_an_input() {
 }
 
 #[test]
-fn a_detached_call_is_acknowledged_without_holding_a_sync_turn() {
+fn a_detached_call_holds_no_sync_turn_and_asks_nothing_until_its_result() {
     let world = world();
     let chain = &world.chain;
     configure(chain, ToolContinuation::Sync);
@@ -448,27 +452,17 @@ fn a_detached_call_is_acknowledged_without_holding_a_sync_turn() {
         )]),
         "tool_use",
     );
-    chain.at(4, 0);
-    assert_eq!(
-        tool_results(chain, "d"),
-        vec![
-            json!({"type":"tool_result","tool_use_id":"d","is_error":false,"content":Body::receipt("d"),"cache_control":{"type":"ephemeral","ttl":"1h"}})
-        ]
-    );
+    assert_waiting(chain, thread, 1);
     let input: Value = serde_json::from_str(&calls(chain, thread)[0].input).unwrap();
     assert_eq!(input, json!({"path":"/shared"}));
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Waiting." }]),
-        "end_turn",
-    );
+    chain.at(4, 0);
+    assert_waiting(chain, thread, 1);
     let_call_run(chain, "d");
     chain.at(7, 0);
     let (text, failed) = result_of(chain, thread, "d");
     assert!(!failed, "{text}");
-    let [receipt]: [Value; 1] = tool_results(chain, "d").try_into().unwrap();
-    assert_eq!(receipt["content"], json!(Body::receipt("d")));
-    assert!(texts(chain).contains(&Body::arrived("d", "files_list", &text, false)));
+    assert_eq!(in_place(chain, "d")["is_error"], json!(false));
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
 #[test]
@@ -476,7 +470,7 @@ fn a_lost_result_leaves_its_receipt_and_nothing_more() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     served(chain);
-    world.opened("m1", "list", Some(WINDOW));
+    let thread = world.opened("m1", "list", Some(WINDOW));
     chain.at(3, 0);
     model_says(
         chain,
@@ -484,15 +478,11 @@ fn a_lost_result_leaves_its_receipt_and_nothing_more() {
         "tool_use",
     );
     chain.at(4, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Waiting." }]),
-        "end_turn",
-    );
+    assert_waiting(chain, thread, 1);
     chain.at(5, 0);
     world.mention("m2", "anything?");
     let [receipt]: [Value; 1] = tool_results(chain, "l").try_into().unwrap();
-    assert_eq!(receipt["content"], json!(Body::receipt("l")));
+    assert_eq!(receipt["content"], json!(Body::RECEIPT));
     assert!(!sent(chain).contains("Result of tool call l (network_call)"));
 }
 
@@ -553,4 +543,25 @@ fn a_result_settled_after_another_calls_answer_still_answers_its_call_in_every_l
     let messages = sent(chain);
     assert!(answered_by_a_tool_result(chain, "slow"), "{messages}");
     assert!(answered_by_a_tool_result(chain, "named"), "{messages}");
+}
+
+#[test]
+fn an_async_call_asks_the_model_nothing_until_its_result_arrives() {
+    let world = world();
+    let chain = &world.chain;
+    configure(chain, ToolContinuation::Async);
+    let thread = world.opened("m1", "list", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use("a", "files_list", json!({"path":"/shared"}))]),
+        "tool_use",
+    );
+    assert_waiting(chain, thread, 1);
+    chain.at(4, 0);
+    assert_waiting(chain, thread, 1);
+    let_call_run(chain, "a");
+    chain.at(7, 0);
+    assert_eq!(in_place(chain, "a")["is_error"], json!(false));
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
