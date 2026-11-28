@@ -11,7 +11,7 @@ use view::wire;
 
 use crate::Chat;
 use crate::names::NO_NAMES;
-pub(crate) use crate::rooms::{DmEntry, Entry, RoomList, segments};
+pub(crate) use crate::rooms::{DmEntry, Entry, RoomList, label, segments};
 use crate::rooms::{Node, Tree, held, newest};
 
 // A row of the desktop's list the arrows stand on: a room, or a folder,
@@ -130,14 +130,6 @@ pub(crate) fn chipped(change: &wire::TextChange) -> Option<&str> {
         .iter()
         .find(|token| token.id.starts_with(wire::CHIP))?;
     change.text.get(token.range.range())
-}
-
-// What a channel's row says: inside a folder, its name after the folder.
-pub(crate) fn label(name: &str) -> &str {
-    match segments(name).as_slice() {
-        [_, .., last] => last,
-        _ => name,
-    }
 }
 
 // The channels as their names file them, in the list's order: a folder

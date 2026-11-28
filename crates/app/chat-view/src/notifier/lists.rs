@@ -14,8 +14,7 @@ use view::store;
 
 use super::{ChatNotices, MeantRooms, log_refused, tag};
 use crate::ChannelInfo;
-use crate::room_list::label;
-use crate::rooms::{DmHeads, Entry, Node, Tree, held, newest};
+use crate::rooms::{DmHeads, Entry, Node, Tree, held, label, newest};
 
 // The open asks, and what the session account's list is read from beside the names and rooms.
 #[derive(Default)]

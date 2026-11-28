@@ -42,6 +42,13 @@ pub(crate) fn segments(name: &str) -> Vec<&str> {
     }
 }
 
+pub(crate) fn label(name: &str) -> &str {
+    match segments(name).as_slice() {
+        [_, .., last] => last,
+        _ => name,
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Tree<'a> {
     pub(crate) top: Vec<Node<'a>>,
