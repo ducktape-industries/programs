@@ -8,7 +8,9 @@ use std::sync::Arc;
 use view::design::{self, space};
 use view::prelude::*;
 use view::wire::{Edge, Mark};
-use view::{Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, Stateful, Textarea};
+use view::{
+    Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Stateful, Textarea,
+};
 
 use super::talk::GUTTER;
 use crate::doc::{Row, cell_id, field_id};
@@ -18,11 +20,17 @@ use crate::md::Kind;
 use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
 
-/// What the page draws beside its blocks: each block's open comment count and each heading's
-/// section.
+/// What the page draws beside its blocks: each block's discussion and each heading's section.
 struct Marks {
-    comments: BTreeMap<u64, usize>,
+    comments: BTreeMap<u64, Discussed>,
     sections: BTreeMap<u64, Section>,
+}
+
+/// A block's discussion: how many notes its threads hold and whether one of them is open.
+#[derive(Clone, Copy, Default)]
+struct Discussed {
+    notes: usize,
+    open: bool,
 }
 
 pub(crate) const LANE_ROOM: f32 = 72.;
@@ -43,7 +51,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         return div().id("pages-paper");
     };
     let marks = Marks {
-        comments: counts(view),
+        comments: discussed(view),
         sections: view.sections(),
     };
     let mut column = div()
@@ -105,13 +113,14 @@ fn below() -> Div {
     div().absolute().top_full().left_0().mt(space::XS)
 }
 
-fn counts(view: &Pages) -> BTreeMap<u64, usize> {
-    let threads = view.talk.threads.ready().cloned().unwrap_or_default();
-    let mut counts = BTreeMap::new();
-    for threaded in threads.iter().filter(|threaded| !threaded.resolved) {
-        *counts.entry(threaded.thread.block).or_insert(0) += threaded.thread.notes as usize;
+fn discussed(view: &Pages) -> BTreeMap<u64, Discussed> {
+    let mut discussed: BTreeMap<u64, Discussed> = BTreeMap::new();
+    for threaded in view.talk.threads.ready().into_iter().flatten() {
+        let block = discussed.entry(threaded.thread.block).or_default();
+        block.notes += threaded.thread.notes as usize;
+        block.open |= !threaded.resolved;
     }
-    counts
+    discussed
 }
 
 fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
@@ -141,7 +150,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let id = row.id;
     let theme = k.theme;
     let selected = view.selected.contains(&id);
-    let count = marks.comments.get(&id).copied().unwrap_or(0);
+    let discussed = marks.comments.get(&id).copied().unwrap_or_default();
+    let count = discussed.notes;
     let section = marks.sections.get(&id);
     let tinted = view.history.tinted.contains_key(&id);
     let indent = row.block.kind.indent() as usize + depth;
@@ -150,6 +160,11 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             view.pressed(Some(id), event.modifiers.shift, window, cx)
         },
     );
+    let up = cx.listener(move |view: &mut Pages, event: &MouseUpEvent, _, cx| {
+        let held = event.modifiers;
+        let opens = (event.button == MouseButton::Left) & (held.platform | held.control);
+        view.clicked(id, opens & !held.shift, cx)
+    });
     let moved = cx.listener(
         move |view: &mut Pages, event: &MouseMoveEvent, window, cx| {
             view.moved(id, event.pressed_button.is_some(), window, cx)
@@ -166,8 +181,12 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .role(Role::Group)
         .aria_label(words::BLOCK)
         .capture_any_mouse_down(pressed)
+        .capture_any_mouse_up(up)
         .on_mouse_move(moved)
-        .when(count > 0, |line| line.bg(theme.warning_soft))
+        .when(discussed.notes > 0, |line| match discussed.open {
+            true => line.bg(theme.warning_soft),
+            false => line.bg(theme.surface_raised),
+        })
         .when(tinted, |line| line.bg(theme.accent_soft))
         .when(selected, |line| line.bg(theme.accent_soft));
     if let Some(lead) = lead(view, row, cx, k) {
@@ -234,6 +253,8 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .shadow_md()
             .occlude()
             .cursor_pointer()
+            .role(Role::Button)
+            .focusable()
             .on_click(follow)
             .aria_label(words::OPEN_PAGE)
             .child(design::icon("arrow-up-right", k.ladder.icon_row).text_color(theme.link))
@@ -1017,6 +1038,97 @@ mod row_tests {
         assert!(words.windows(2).all(|pair| pair[0] == pair[1]));
     }
 
+    fn linked() -> Tree {
+        let block = |id, kind, text: &str, marks, pos| pages::Block {
+            id,
+            parent: None,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks,
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        let link = pages::Marked {
+            start: 4,
+            end: 17,
+            style: pages::Style::Link("https://x.y/a".into()),
+        };
+        Tree::of(vec![
+            block(pages::TITLE, pages::Kind::Title, "T", Vec::new(), 1),
+            block(
+                5,
+                pages::Kind::Paragraph,
+                "see https://x.y/a",
+                vec![link],
+                2,
+            ),
+        ])
+    }
+
+    fn caret_at(shown: &Pages, at: usize) -> view::wire::TextChange {
+        let row = shown.doc.as_ref().and_then(|doc| doc.row(5));
+        view::wire::TextChange {
+            generation: row.expect("block 5").field.generation(),
+            revision: 1,
+            edit: None,
+            text: "see https://x.y/a".into(),
+            cursor: view::wire::TextRange::caret(at),
+            preedit: None,
+            tokens: Vec::new(),
+            marks: Some(vec![view::wire::TextMark {
+                range: view::wire::TextRange { start: 4, end: 17 },
+                mark: view::wire::Mark::Link("https://x.y/a".into()),
+            }]),
+        }
+    }
+
+    #[test]
+    fn a_command_click_opens_the_link_under_the_caret_and_an_arrow_onto_one_opens_nothing() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, linked()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let command = view::Modifiers {
+            platform: true,
+            ..Default::default()
+        };
+        let up = |modifiers| view::MouseUpEvent {
+            button: MouseButton::Left,
+            modifiers,
+            ..Default::default()
+        };
+        let opened = || host.requests::<view::methods::LinkOpen>();
+        let pressed = MouseDownEvent {
+            modifiers: command,
+            ..Default::default()
+        };
+        cx.simulate_mouse_down("pages-row-5", pressed);
+        cx.update(&pages, |view, window, cx| {
+            let onto = caret_at(view, 8);
+            view.changed(5, &onto, window, cx)
+        });
+        cx.simulate_mouse_up("pages-row-5", up(view::Modifiers::default()));
+        assert!(opened().is_empty());
+        cx.simulate_mouse_up("pages-row-5", up(command));
+        assert_eq!(opened(), ["https://x.y/a".to_owned()]);
+        cx.update(&pages, |view, window, cx| {
+            let onto = caret_at(view, 10);
+            view.changed(5, &onto, window, cx)
+        });
+        assert_eq!(opened().len(), 1);
+    }
+
     #[test]
     fn the_header_draws_history_and_the_draft_says_whom_it_notifies() {
         let mut cx = TestAppContext::new();
@@ -1446,6 +1558,7 @@ mod row_tests {
             n: 0,
             by: 17,
             height: 1,
+            time: None,
             text: "why".into(),
             marks: Vec::new(),
         };
@@ -1474,6 +1587,54 @@ mod row_tests {
         cx.simulate_mouse_down("pages-row-6", view::MouseDownEvent::default());
         cx.run_until_parked();
         cx.update(&pages, |view, _, _| assert_eq!(open(view), [5]));
+    }
+
+    #[test]
+    fn a_resolved_thread_leaves_its_block_a_faint_wash_and_its_box_still_opens_from_the_block() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(2000., 1000.);
+        let on = |thread: u64, block: u64, resolved: bool| pages::Threaded {
+            thread: pages::Thread {
+                thread,
+                block,
+                by: 17,
+                height: 1,
+                notes: 2,
+            },
+            resolved,
+            opening: pages::Note {
+                n: 0,
+                by: 17,
+                height: 1,
+                time: None,
+                text: "why".into(),
+                marks: Vec::new(),
+            },
+        };
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            view.talk.threads = Loadable::Ready(vec![on(1, 5, true), on(2, 6, false)]);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let resolved = cx.style("pages-row-5").background.clone();
+        let open = cx.style("pages-row-6").background.clone();
+        assert!(resolved.is_some());
+        assert!(open.is_some());
+        assert_ne!(format!("{resolved:?}"), format!("{open:?}"));
+        assert!(cx.find("pages-row-5-comments").is_some());
+        assert!(cx.find("pages-row-6-comments").is_some());
+        cx.simulate_mouse_down("pages-row-5", view::MouseDownEvent::default());
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, _| {
+            assert!(view.talk.open.contains_key(&5))
+        });
     }
 
     #[test]

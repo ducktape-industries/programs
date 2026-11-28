@@ -366,12 +366,13 @@ pub struct Thread {
     pub notes: u64,
 }
 
-/// One note of a thread, its text and marks as a block's (a mention is `<@N>`).
+/// One note of a thread, its text and marks as a block's (a mention is `<@N>`), and its block's time once notes kept it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Note {
     pub n: u64,
     pub by: AccountNumber,
     pub height: u64,
+    pub time: Option<u64>,
     pub text: String,
     pub marks: Vec<Marked>,
 }
@@ -422,14 +423,14 @@ pub enum Op {
     },
     #[tool_op(description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
     Seen { page: PageId, seq: u64 },
-    #[tool_op(description = "Comment on a block of a page, text and marks as a block's: the note joins the page's followers to its writer and whom it mentions, and tells through attribution (object note <page>.<thread>.<n>, detail a Placed of place <page>.<thread> and its mentions in order) each account it mentions (Mention), else whom it answers (Defined answer: the previous note's writer, or for the first note the page's creator), and every other follower and the creator (Defined follow), never its writer: the note joins the block's discussion, opening one if the block has none and opening it again if it was resolved. Refused on a page whose threads MoveThreads has not moved yet. Answers the discussion's thread number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
+    #[tool_op(description = "Comment on a block of a page, text and marks as a block's: the note joins the page's followers to its writer and whom it mentions, and tells through attribution (object note <page>.<thread>.<n>, detail a Placed of place <page>.<thread> and its mentions in order) each account it mentions (Mention), else whom it answers (Defined answer: the previous note's writer, or for the first note the page's creator), and every other follower and the creator (Defined follow), never its writer: the note joins the block's discussion, opening one if the block has none and opening it again if it was resolved. The note keeps its block's height and time. Refused on a page whose threads MoveThreads or whose notes MoveNotes has not moved yet. Answers the discussion's thread number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
     Comment {
         page: PageId,
         block: BlockId,
         text: String,
         marks: Vec<Marked>,
     },
-    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's, told as a comment's note is (its mentions, else whom it answers, else the page's followers and creator), opening it again if it was resolved. Refused on a page whose threads MoveThreads has not moved yet. Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
+    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's, told as a comment's note is (its mentions, else whom it answers, else the page's followers and creator), opening it again if it was resolved. Refused on a page whose threads MoveThreads or whose notes MoveNotes has not moved yet. Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
     Reply {
         page: PageId,
         thread: u64,
@@ -456,6 +457,8 @@ pub enum Op {
     IndexTree { list: PageRequest },
     #[tool_op(description = "Move the comment threads kept in the old rows into the threads table: a walk over the old rows in key order, list.limit threads a call (20 when null), each kept with its block, opener, height and note count, its resolved mark kept beside it, and taken out of the old table. Until a page's threads are moved, comments and replies on it are refused. Answers the cursor to pass as list.after for the next call, null once every thread is moved. Anyone: it moves only rows still in the old table.", returns = Option<Vec<u8>>, example = crate::examples::move_threads)]
     MoveThreads { list: PageRequest },
+    #[tool_op(description = "Move the comment notes kept in the old rows, from before each note kept its block's time, into the notes table: a walk over the old rows in key order, list.limit notes a call (20 when null), each kept with its writer, height, text and marks and no time, and taken out of the old table. Until a page's notes are moved, comments and replies on it are refused. Answers the cursor to pass as list.after for the next call, null once every note is moved. Anyone: it moves only rows still in the old table.", returns = Option<Vec<u8>>, example = crate::examples::move_notes)]
+    MoveNotes { list: PageRequest },
 }
 
 #[derive(
@@ -538,7 +541,7 @@ pub enum Query {
     },
     #[ask(Reply::Threads(PageResponse<crate::Threaded>))]
     #[reads(state::THREADS, state::ON_BLOCK, state::NOTES)]
-    #[tool_query(description = "A page of a page's comment threads, newest first, or of one block's when block is given: each with its block, how many notes it holds and its opening note.", example = crate::examples::threads)]
+    #[tool_query(description = "A page of a page's comment threads, newest first, or of one block's when block is given: each with its block, how many notes it holds and its opening note. Refused on a page whose notes MoveNotes has not moved yet.", example = crate::examples::threads)]
     Threads {
         page: PageId,
         block: Option<BlockId>,
@@ -546,7 +549,7 @@ pub enum Query {
     },
     #[ask(Reply::Notes(PageResponse<crate::Note>))]
     #[reads(state::NOTES)]
-    #[tool_query(description = "A page of one comment thread's notes in order: who wrote each, when, and its text and marks.", example = crate::examples::notes)]
+    #[tool_query(description = "A page of one comment thread's notes in order: who wrote each, its block's height and time (null for a note kept before notes kept it), and its text and marks. Refused on a page whose notes MoveNotes has not moved yet.", example = crate::examples::notes)]
     Notes {
         page: PageId,
         thread: u64,
@@ -645,6 +648,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::MovePage { page, .. } => ("Move a page".to_owned(), vec![page_field(page)]),
         Op::IndexTree { .. } => ("Place each page in its tree".to_owned(), Vec::new()),
         Op::MoveThreads { .. } => ("Move each comment thread".to_owned(), Vec::new()),
+        Op::MoveNotes { .. } => ("Move each comment note".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -667,7 +671,8 @@ fn op_variants_only_append() {
             "IndexHistory",
             "MovePage",
             "IndexTree",
-            "MoveThreads"
+            "MoveThreads",
+            "MoveNotes"
         ]
     );
 }

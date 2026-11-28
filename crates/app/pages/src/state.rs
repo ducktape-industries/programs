@@ -4,8 +4,8 @@
 use store::{Map, Set};
 
 use crate::{
-    AccountNumber, After, Before, Block, BlockId, Event, Hash, Note, Page, PageId, RunState, Shape,
-    Splice, Thread, Version,
+    AccountNumber, After, Before, Block, BlockId, Event, Hash, Marked, Note, Page, PageId,
+    RunState, Shape, Splice, Thread, Version,
 };
 
 /// A comment thread as kept in the old rows, its resolved mark inside, until MoveThreads moves it.
@@ -19,6 +19,18 @@ pub struct ResolvableThread {
     pub height: u64,
     pub resolved: bool,
     pub notes: u64,
+}
+
+/// A note as kept in the old rows, before notes kept their block's time, until MoveNotes moves it.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
+pub struct KeptNote {
+    pub n: u64,
+    pub by: AccountNumber,
+    pub height: u64,
+    pub text: String,
+    pub marks: Vec<Marked>,
 }
 
 /// The edits that made one revision of a block, and the height they landed at.
@@ -89,7 +101,8 @@ pub const RESOLVABLE_THREADS: Map<(PageId, u64), ResolvableThread> = Map::new("t
 pub const THREADS: Map<(PageId, u64), Thread> = Map::new("threads/");
 pub const RESOLVED: Set<(PageId, u64)> = Set::new("resolved/");
 pub const ON_BLOCK: Set<(PageId, BlockId, u64)> = Set::new("onblock/");
-pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("note/");
+pub const KEPT_NOTES: Map<(PageId, u64, u64), KeptNote> = Map::new("note/");
+pub const NOTES: Map<(PageId, u64, u64), Note> = Map::new("notes/");
 pub const REMOVED: Map<PageId, Removed> = Map::new("removed/");
 pub const BLOCK_RUNS: Map<(PageId, BlockId, u64), u64> = Map::new("blockrun/");
 pub const AUTHORS: Map<(PageId, BlockId, AccountNumber), Authored> = Map::new("author/");
@@ -117,6 +130,7 @@ pub const TABLES: &[::program::schema::Table] = &[
     THREADS.table(),
     RESOLVED.table(),
     ON_BLOCK.table(),
+    KEPT_NOTES.table(),
     NOTES.table(),
     REMOVED.table(),
     BLOCK_RUNS.table(),

@@ -469,10 +469,20 @@ impl Pages {
         if let Some((from, to)) = span {
             self.select_span(from, to, window, cx);
         }
-        if let Some(block) = row.filter(|_| !shift)
-            && (self.discussion_of(block)).is_some_and(|threaded| !threaded.resolved)
-        {
+        let discussed =
+            (row.filter(|_| !shift)).filter(|block| self.discussion_of(*block).is_some());
+        if let Some(block) = discussed {
             self.open_box(block, cx);
+        }
+    }
+
+    pub(crate) fn clicked(&mut self, row: u64, opens: bool, cx: &mut Context<Self>) {
+        let under = self
+            .link_under
+            .clone()
+            .filter(|(at, _)| opens & (*at == row));
+        if let Some((_, url)) = under {
+            self.follow(url, cx);
         }
     }
 

@@ -889,6 +889,118 @@ fn move_threads_keeps_every_kept_thread_and_comments_wait_until_their_page_moved
     assert_eq!(move_threads(&host, None), None);
 }
 
+fn timed(account: u64, height: u64, time: u64) -> Env {
+    Env {
+        time,
+        ..env(account, height)
+    }
+}
+
+fn listed_notes(host: &MockHost, thread: u64) -> Vec<(u64, Option<u64>)> {
+    let Reply::Notes(page) = ask(
+        host,
+        Query::Notes {
+            page: PAGE,
+            thread,
+            list: PageRequest::first(20),
+        },
+    ) else {
+        panic!()
+    };
+    (page.items.iter())
+        .map(|note| (note.n, note.time))
+        .collect()
+}
+
+fn kept_before_notes_kept_their_time(host: &MockHost) {
+    let ctx = host.exec(env(ADA, 40));
+    let moved = state::NOTES.range(&ctx, &PageRequest::every()).unwrap();
+    for (key, note) in moved.items {
+        let kept = state::KeptNote {
+            n: note.n,
+            by: note.by,
+            height: note.height,
+            text: note.text,
+            marks: note.marks,
+        };
+        state::KEPT_NOTES.put(&ctx, &key, &kept);
+        state::NOTES.remove(&ctx, &key);
+    }
+}
+
+fn reads_wait_for_the_move(host: &MockHost) {
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    let threads = Query::Threads {
+        page: PAGE,
+        block: None,
+        list: PageRequest::first(20),
+    };
+    let notes = Query::Notes {
+        page: PAGE,
+        thread: 1,
+        list: PageRequest::first(20),
+    };
+    for read in [threads, notes] {
+        match Pages::query(&ctx, read) {
+            Err(refused) => assert_eq!(refused.code, ::program::code::WRONG_STATE),
+            Ok(_) => panic!("a read before the move"),
+        }
+    }
+}
+
+fn move_notes(host: &MockHost, after: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let op = Op::MoveNotes {
+        list: PageRequest::resume(after, 1),
+    };
+    Pages::execute(&host.exec(env(BO, 50)), op).unwrap();
+    abi::decode(&host.take_output()).unwrap()
+}
+
+#[test]
+fn a_note_keeps_its_blocks_time_and_a_note_kept_before_moves_without_one() {
+    let host = MockHost::default();
+    shared_page(&host);
+    edit(&host, ADA, 2, vec![paragraph(11, "a")]).unwrap();
+    let comment = Op::Comment {
+        page: PAGE,
+        block: 11,
+        text: "look".into(),
+        marks: Vec::new(),
+    };
+    Pages::execute(&host.exec(timed(ADA, 3, 3_000)), comment.clone()).unwrap();
+    host.take_output();
+    let reply = Op::Reply {
+        page: PAGE,
+        thread: 1,
+        text: "too".into(),
+        marks: Vec::new(),
+    };
+    Pages::execute(&host.exec(timed(BO, 4, 4_000)), reply.clone()).unwrap();
+    host.take_output();
+    assert_eq!(listed_notes(&host, 1), [(0, Some(3_000)), (1, Some(4_000))]);
+    kept_before_notes_kept_their_time(&host);
+    reads_wait_for_the_move(&host);
+    let refused = run(&host, BO, 41, comment).unwrap_err();
+    assert_eq!(refused.code, ::program::code::WRONG_STATE);
+    run(&host, BO, 41, reply.clone()).unwrap_err();
+    let mut after = move_notes(&host, None);
+    assert!(after.is_some());
+    reads_wait_for_the_move(&host);
+    while after.is_some() {
+        after = move_notes(&host, after);
+    }
+    assert_eq!(listed_notes(&host, 1), [(0, None), (1, None)]);
+    let left = state::KEPT_NOTES.range(&host.exec(env(BO, 51)), &PageRequest::every());
+    assert!(left.unwrap().items.is_empty());
+    Pages::execute(&host.exec(timed(BO, 52, 52_000)), reply).unwrap();
+    host.take_output();
+    assert_eq!(
+        listed_notes(&host, 1),
+        [(0, None), (1, None), (2, Some(52_000))]
+    );
+    assert_eq!(move_notes(&host, None), None);
+}
+
 #[test]
 fn a_mention_an_edit_adds_to_a_block_is_told_once_and_one_it_takes_out_is_withdrawn() {
     let host = MockHost::default();

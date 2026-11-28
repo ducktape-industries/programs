@@ -75,10 +75,6 @@ pub(crate) fn pages_under(title: &str) -> String {
     format!("Pages under {title}")
 }
 
-pub(crate) fn more(n: usize) -> String {
-    format!("{n} more")
-}
-
 pub(crate) const CHANGED_SINCE_READ: &str = "What changed since you last read";
 pub(crate) const CONTENTS: &str = "Contents";
 
@@ -137,6 +133,7 @@ pub(crate) fn tells(names: &str) -> String {
 pub(crate) const DISCUSSION: &str = "Discussion";
 pub(crate) const COMMENT_ON_PAGE: &str = "Comment on the page";
 pub(crate) const ON: &str = "on";
+pub(crate) const REMOVED_BLOCK: &str = "a removed block";
 pub(crate) const NOTHING_SAID: &str = "Nothing said here yet";
 pub(crate) const PAGE_HINT: &str = "Write to this page, @name to call someone";
 
@@ -158,4 +155,8 @@ pub(crate) fn at_time(millis: u64) -> String {
 
 pub(crate) fn at_block(height: u64) -> String {
     format!("block {height}")
+}
+
+pub(crate) fn at_time_on_block(millis: u64, height: u64) -> String {
+    format!("{} · {}", at_time(millis), at_block(height))
 }

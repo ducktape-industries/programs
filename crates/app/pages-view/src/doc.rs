@@ -22,6 +22,7 @@ pub(crate) struct Row {
     pub(crate) lines: Lines,
     pub(crate) children: Vec<Row>,
     pub(crate) asked: Option<Asked>,
+    typing: Option<usize>,
 }
 
 /// A table's rows and each row's cells, by block id.
@@ -86,6 +87,7 @@ impl Row {
             lines: Vec::new(),
             children,
             asked: None,
+            typing: None,
         }
     }
 
@@ -102,6 +104,7 @@ impl Row {
     fn reseed(&mut self, inline: Inline) {
         self.block.inline = inline;
         self.asked = None;
+        self.typing = None;
         self.field = seeded(&self.block.inline);
     }
 
@@ -210,10 +213,21 @@ impl Row {
         let fits = splices::apply(&mut echo, &asked.sent).is_ok();
         if fits & (echo == change.text) {
             let command = self.ask(None);
+            let mut linked = false;
             if self.asked.is_none() {
+                let caret = Some(change.cursor.start as usize);
+                let typing = self.typing.filter(|_| self.block.kind.has_inline());
+                linked = typing.is_some() && self.block.inline.link_bare(0..0, typing, caret);
+                self.typing = typing.filter(|at| self.block.inline.typing_in(*at));
                 self.field.set_marks(self.block.inline.marks.clone());
             }
-            return (false, command);
+            return (linked, command);
+        }
+        let typed_end = start + edit.len as usize;
+        let in_link = (inline::bare_links(&change.text).iter())
+            .any(|link| (link.start < typed_end) & (typed_end <= link.end));
+        if self.block.kind.has_inline() & in_link & (edit.len > 0) {
+            self.typing = Some(typed_end);
         }
         let (over_sent, sent) = transform(std::slice::from_ref(&typed), &asked.sent);
         let (rest, landed) = transform(&asked.rest, &over_sent);
@@ -629,6 +643,7 @@ impl Doc {
         let Some(row) = self.row_mut(id) else {
             return (false, None);
         };
+        row.typing = row.typing.map(|at| caret_over(at, change.edit));
         if row.asked.is_some() {
             return row.settle(change);
         }
@@ -636,14 +651,27 @@ impl Doc {
             Some(marks) => marks.clone(),
             None => carry_marks(&row.block.inline.marks, change.edit),
         };
-        let inline = Inline {
+        let mut inline = Inline {
             text: change.text.clone(),
             marks,
             tokens: change.tokens.clone(),
+        };
+        let inserted = change.edit.map_or(0..0, |edit| {
+            let start = edit.range.start as usize;
+            start..start + edit.len as usize
+        });
+        let settles = row.block.kind.has_inline() & change.preedit.is_none();
+        let caret = Some(change.cursor.start as usize);
+        let linked = settles && inline.link_bare(inserted, row.typing, caret);
+        if settles {
+            row.typing = typed_at(&inline, change.edit, row.typing);
         }
-        .tidy();
+        let inline = inline.tidy();
         let moved = inline != row.block.inline;
         row.block.inline = inline;
+        if linked {
+            row.field.set_marks(row.block.inline.marks.clone());
+        }
         (moved, None)
     }
 
@@ -693,6 +721,7 @@ impl Doc {
     pub(crate) fn split(&mut self, id: u64, at: usize) -> Option<(Caret, Vec<WidgetCommand>)> {
         let row = self.row(id)?;
         let kind = row.block.kind.clone();
+        let (typing, pending) = (row.typing, row.asked.is_some());
         let inline = row.block.inline.clone();
         let at = at.min(inline.text.len());
         let empty = inline.text.is_empty();
@@ -717,6 +746,8 @@ impl Doc {
             _ => Kind::Paragraph,
         };
         let tail = inline.slice(at..inline.text.len());
+        let mut kept = inline.slice(0..at);
+        let linked = kind.has_inline() & !pending && kept.link_bare(0..0, typing, None);
         let mut commands = Vec::new();
         if at < inline.text.len() {
             let row = self.row(id)?;
@@ -724,8 +755,14 @@ impl Doc {
                 row.field
                     .replace(field_id(id), at..inline.text.len(), "", None, at),
             );
-            let kept = inline.slice(0..at);
-            self.row_mut(id)?.block.inline = kept;
+        }
+        if (at < inline.text.len()) | linked {
+            let row = self.row_mut(id)?;
+            row.block.inline = kept;
+            row.typing = None;
+            if linked {
+                row.field.set_marks(row.block.inline.marks.clone());
+            }
         }
         let new = self.fresh(Block::new(next, tail));
         let new_id = new.id;
@@ -1165,6 +1202,23 @@ pub(crate) fn marker(typed: &str) -> Option<Kind> {
     Some(kind)
 }
 
+fn typed_at(inline: &Inline, edit: Option<view::wire::Edit>, old: Option<usize>) -> Option<usize> {
+    let typed = edit.filter(|edit| edit.len > 0);
+    let new = typed.map(|edit| (edit.range.start + edit.len) as usize);
+    let open = |at: &usize| inline.typing_in(*at);
+    new.filter(open).or(old.filter(open))
+}
+
+fn caret_over(at: usize, edit: Option<view::wire::Edit>) -> usize {
+    let Some(edit) = edit else { return at };
+    let (start, end) = (edit.range.start as usize, edit.range.end as usize);
+    match (at <= start, at >= end) {
+        (true, _) => at,
+        (false, true) => at - (end - start) + edit.len as usize,
+        (false, false) => start,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1281,6 +1335,157 @@ mod tests {
         let mut text = "A hello".to_owned();
         splices::apply(&mut text, edits).expect("fits");
         assert_eq!((*block, text.as_str()), (5, "A hello!"));
+    }
+
+    #[test]
+    fn a_link_typed_past_in_a_block_is_linked_in_its_field_and_one_being_typed_waits() {
+        let mut doc = heard("see https://x.y/");
+        let field = doc.rows[1].field.clone();
+        let typing = typed(&field, 16, 0, "see https://x.y/a", 1);
+        field.apply(&typing);
+        doc.changed(5, &typing);
+        assert!(doc.rows[1].block.inline.marks.is_empty());
+        let past = typed(&field, 17, 0, "see https://x.y/a ", 1);
+        field.apply(&past);
+        assert_eq!(doc.changed(5, &past), (true, None));
+        let link = Mark::Link("https://x.y/a".into());
+        let marked: Vec<(u32, u32, Mark)> = (doc.rows[1].block.inline.marks.iter())
+            .map(|mark| (mark.range.start, mark.range.end, mark.mark.clone()))
+            .collect();
+        assert_eq!(marked, [(4, 17, link.clone())]);
+        assert!(field.marks().iter().any(|mark| mark.mark == link));
+    }
+
+    fn linked_at(doc: &Doc, id: u64, (start, end): (u32, u32)) -> bool {
+        let link = Mark::Link("https://x.y/a".into());
+        let row = doc.row(id).expect("the block");
+        let at = |mark: &view::wire::TextMark| {
+            (mark.mark == link) & ((mark.range.start, mark.range.end) == (start, end))
+        };
+        row.block.inline.marks.iter().any(at) & row.field.marks().iter().any(at)
+    }
+
+    #[test]
+    fn a_link_typed_then_left_by_enter_or_by_the_caret_is_linked() {
+        for enter in [true, false] {
+            let mut doc = heard("see https://x.y/");
+            let field = doc.rows[1].field.clone();
+            let typing = typed(&field, 16, 0, "see https://x.y/a", 1);
+            field.apply(&typing);
+            doc.changed(5, &typing);
+            assert!(!linked_at(&doc, 5, (4, 17)));
+            match enter {
+                true => {
+                    doc.split(5, 17).expect("a split");
+                }
+                false => {
+                    let away = TextChange {
+                        edit: None,
+                        cursor: TextRange::caret(0),
+                        ..typed(&field, 0, 0, "see https://x.y/a", 0)
+                    };
+                    assert_eq!(doc.changed(5, &away), (true, None));
+                }
+            }
+            assert!(linked_at(&doc, 5, (4, 17)), "enter {enter}");
+        }
+    }
+
+    #[test]
+    fn anothers_half_typed_link_is_not_linked_by_my_caret_moving_elsewhere() {
+        let mut doc = heard("see  and more");
+        let field = doc.rows[1].field.clone();
+        let at = |text: &str, caret: usize| TextChange {
+            edit: None,
+            cursor: TextRange::caret(caret),
+            ..typed(&field, 0, 0, text, 0)
+        };
+        let here = at("see  and more", 12);
+        field.apply(&here);
+        doc.changed(5, &here);
+        let heard = doc.hear(&landed(1, 2, 9, vec![put(4, "https://exa")]), Some(1));
+        assert_eq!(heard.map(|commands| commands.len()), Ok(1));
+        let echo = TextChange {
+            cursor: TextRange::caret(23),
+            ..typed(&field, 4, 0, "see https://exa and more", 11)
+        };
+        field.apply(&echo);
+        doc.changed(5, &echo);
+        assert_eq!(doc.rows[1].typing, None);
+        let away = at("see https://exa and more", 0);
+        field.apply(&away);
+        doc.changed(5, &away);
+        assert!(doc.rows[1].block.inline.marks.is_empty());
+        assert!(field.marks().is_empty());
+    }
+
+    #[test]
+    fn anothers_link_put_over_my_caret_is_not_linked_when_i_move_away() {
+        let mut doc = heard("see abcdef and more");
+        let field = doc.rows[1].field.clone();
+        let at = |text: &str, caret: usize| TextChange {
+            edit: None,
+            cursor: TextRange::caret(caret),
+            ..typed(&field, 0, 0, text, 0)
+        };
+        let here = at("see abcdef and more", 7);
+        field.apply(&here);
+        doc.changed(5, &here);
+        let over = Splice {
+            at: 4,
+            delete: 6,
+            insert: "https://exa".into(),
+        };
+        let heard = doc.hear(&landed(1, 2, 9, vec![over]), Some(1));
+        assert_eq!(heard.map(|commands| commands.len()), Ok(1));
+        let echo = TextChange {
+            cursor: TextRange::caret(15),
+            ..typed(&field, 4, 6, "see https://exa and more", 11)
+        };
+        field.apply(&echo);
+        doc.changed(5, &echo);
+        let away = at("see https://exa and more", 0);
+        field.apply(&away);
+        doc.changed(5, &away);
+        assert!(doc.rows[1].block.inline.marks.is_empty());
+        assert!(field.marks().is_empty());
+    }
+
+    #[test]
+    fn a_link_typed_past_while_anothers_words_land_is_linked_once_they_settle() {
+        let mut doc = heard("see https://x.y/");
+        let field = doc.rows[1].field.clone();
+        let typing = typed(&field, 16, 0, "see https://x.y/a", 1);
+        field.apply(&typing);
+        doc.changed(5, &typing);
+        let heard = doc.hear(&landed(1, 2, 9, vec![put(0, "A ")]), Some(1));
+        assert_eq!(heard.map(|commands| commands.len()), Ok(1));
+        let past = typed(&field, 17, 0, "see https://x.y/a ", 1);
+        field.apply(&past);
+        doc.changed(5, &past);
+        assert!(!linked_at(&doc, 5, (4, 17)));
+        let echo = TextChange {
+            cursor: TextRange::caret(20),
+            ..typed(&field, 0, 0, "A see https://x.y/a ", 2)
+        };
+        field.apply(&echo);
+        assert!(doc.changed(5, &echo).0);
+        assert!(linked_at(&doc, 5, (6, 19)));
+    }
+
+    #[test]
+    fn a_code_block_draws_no_link_its_save_would_drop() {
+        let mut code = doc("```\nsee https://x.y/a\n```\n");
+        assert!(matches!(code.rows[0].block.kind, Kind::Code { .. }));
+        let (id, field) = (code.rows[0].id, code.rows[0].field.clone());
+        let text = code.rows[0].block.inline.text.clone();
+        let away = TextChange {
+            edit: None,
+            cursor: TextRange::caret(0),
+            ..typed(&field, 0, 0, &text, 0)
+        };
+        code.changed(id, &away);
+        assert!(code.rows[0].block.inline.marks.is_empty());
     }
 
     #[test]

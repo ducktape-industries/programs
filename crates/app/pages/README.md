@@ -41,10 +41,12 @@ Every table is keyed by page first, so one page's rows are one prefix (`seen/` b
 - `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
   shapes' hashes.
 - `seen/` — each account's read cursor on a page: the page seq it has read through.
-- `threads/`, `onblock/`, `note/` — each page's comment threads newest first, each block's threads,
-  and each thread's notes in order. `resolved/` holds each resolved thread. `thread/` holds the
-  threads kept in the old rows, each with its resolved mark inside, until `MoveThreads` moves each
-  to `threads/`.
+- `threads/`, `onblock/`, `notes/` — each page's comment threads newest first, each block's
+  threads, and each thread's notes in order, each note with its block's height and time.
+  `resolved/` holds each resolved thread. `thread/` holds the threads kept in the old rows, each
+  with its resolved mark inside, until `MoveThreads` moves each to `threads/`. `note/` holds the
+  notes kept before notes kept their block's time, until `MoveNotes` moves each to `notes/` with no
+  time.
 - `follower/` — each page's followers by account: each account that wrote a note on it or was
   mentioned in one.
 - `answered/` — each thread's last note's addressees: whom it was said to (`said_to`).
@@ -122,8 +124,9 @@ this one.
 - `Comment { page, block, text, marks }`, `Reply { page, thread, text, marks }` — whoever may
   edit the page. A block has one discussion: a comment on an existing block adds its note to the
   block's newest thread, opening one when it has none, and answers that thread's number; a reply
-  answers its note's number. A note opens its thread again if it was resolved. Both are refused on
-  a page with a thread still in `thread/`. A
+  answers its note's number. A note keeps the height and time of the block it lands in, and opens
+  its thread again if it was resolved. Both are refused on a page with a thread still in `thread/`
+  or a note still in `note/`. A
   thread keeps its block id when the block is removed. Threads opened
   on one block before this rule stay as they are, each with its notes.
 - `Resolve { page, thread, resolved }` — whoever may edit the page. Writes or takes out the
@@ -149,6 +152,9 @@ this one.
 - `MoveThreads { list }` — anyone. Walks `thread/` in key order, `list.limit` a call, and moves
   each thread there to `threads/`, writing its `resolved/` row when it was resolved. Answers the
   cursor for `list.after`, null once every thread is moved.
+- `MoveNotes { list }` — anyone. Walks `note/` in key order, `list.limit` a call, and moves each
+  note there to `notes/` with no time. Answers the cursor for `list.after`, null once every note is
+  moved.
 
 A note is told to attribution as one `Attribute` (object `note` `<page>.<thread>.<n>`), the
 sender left out, with one relation for each account it tells (`told_of_note`, which the view also
@@ -193,7 +199,8 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 - `Threads { page, block, list }` (newest first, each with whether it is resolved and its opening
   note; one block's when
   given), `Notes { page, thread, list }`, `Followers { page, list }` (by account; the creator
-  follows too and is not listed).
+  follows too and is not listed). Threads and Notes are refused on a page whose notes
+  `MoveNotes` has not moved yet.
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
   author: who is editing which block now, as History's runs say).
 - `BlockRuns { page, block, list }` (the runs that edited one block, the one opened last first,

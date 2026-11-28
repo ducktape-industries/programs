@@ -3,9 +3,11 @@
 //! picker, its link and Resolve.
 use mention_view::MentionChoice;
 use pages::{BlockId, Marked, Note, Style};
+use std::ops::Range;
 use view::design::{self, rem, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful, Textarea};
+
+use view::{Div, FontWeight, HighlightStyle, InteractiveText, Stateful, StyledText, Textarea};
 
 use crate::{Cx, Kit, Opened, Pages, words};
 
@@ -20,10 +22,15 @@ fn id(block: BlockId, part: &str) -> ElementId {
     ElementId::Name(format!("pages-talk-{block}{part}").into())
 }
 
+pub(crate) enum Stamp {
+    Sending,
+    Landed { height: u64, time: Option<u64> },
+}
+
 pub(crate) struct Message<'a> {
     pub(crate) key: String,
     pub(crate) by: u64,
-    pub(crate) height: Option<u64>,
+    pub(crate) stamp: Stamp,
     pub(crate) text: &'a str,
     pub(crate) marks: &'a [Marked],
 }
@@ -33,7 +40,10 @@ impl<'a> Message<'a> {
         Self {
             key,
             by: note.by,
-            height: Some(note.height),
+            stamp: Stamp::Landed {
+                height: note.height,
+                time: note.time,
+            },
             text: &note.text,
             marks: &note.marks,
         }
@@ -142,7 +152,6 @@ fn tools(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Vec<AnyElement> {
 }
 
 fn notes(view: &Pages, block: BlockId, opened: &Opened, cx: Cx, k: &Kit) -> Stateful<Div> {
-    let theme = k.theme;
     let notes = opened.notes.ready().cloned().unwrap_or_default();
     let resolved = view
         .discussion_of(block)
@@ -152,39 +161,15 @@ fn notes(view: &Pages, block: BlockId, opened: &Opened, cx: Cx, k: &Kit) -> Stat
         let sending = Message {
             key: format!("pages-talk-{block}-sending"),
             by: me,
-            height: None,
+            stamp: Stamp::Sending,
             text: &pending.text,
             marks: &pending.marks,
         };
-        message(view, sending, None, None, k).opacity(0.6)
+        message(view, sending, None, None, cx, k).opacity(0.6)
     });
-    let folded = (notes.len() > 3) & !opened.unfolded;
-    let unfold = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
-        if let Some(opened) = view.talk.open.get_mut(&block) {
-            opened.unfolded = true;
-        }
-        cx.notify();
-    });
-    let hidden = notes.len().saturating_sub(2);
-    let shown: Vec<(usize, &Note)> = match folded {
-        true => (notes.iter().enumerate().take(1))
-            .chain(notes.iter().enumerate().next_back())
-            .collect(),
-        false => notes.iter().enumerate().collect(),
-    };
-    let between = folded.then(|| {
-        div()
-            .id(id(block, "-more"))
-            .role(Role::Button)
-            .focusable()
-            .aria_label(words::more(hidden))
-            .cursor_pointer()
-            .on_click(unfold)
-            .child(design::quiet(words::more(hidden), &theme))
-    });
-    let drawn = |(at, note): &(usize, &Note)| {
+    let mut drawn = |(at, note): (usize, &Note)| {
         let key = format!("pages-talk-{block}-note-{at}");
-        message(view, Message::of(key, note), None, None, k)
+        message(view, Message::of(key, note), None, None, cx, k)
     };
     div()
         .id(id(block, "-list"))
@@ -196,9 +181,7 @@ fn notes(view: &Pages, block: BlockId, opened: &Opened, cx: Cx, k: &Kit) -> Stat
         .flex()
         .flex_col()
         .gap(space::LG)
-        .children(shown.iter().take(1).map(drawn))
-        .children(between)
-        .children(shown.iter().skip(1).map(drawn))
+        .children(notes.iter().enumerate().map(&mut drawn))
         .children(landing)
 }
 
@@ -207,6 +190,7 @@ pub(crate) fn message(
     said: Message,
     above: Option<AnyElement>,
     below: Option<AnyElement>,
+    cx: Cx,
     k: &Kit,
 ) -> Div {
     let theme = k.theme;
@@ -231,17 +215,16 @@ pub(crate) fn message(
         let id = ElementId::Name(format!("{}-badge", said.key).into());
         design::badge(id, label, &k.ladder, foreground, background)
     });
-    let when = match said.height {
-        Some(height) => match view.talk.times.get(&height).copied().flatten() {
-            Some(time) => words::at_time(time),
-            None => words::at_block(height),
-        },
-        None => words::SENDING.to_owned(),
+    let when = match said.stamp {
+        Stamp::Landed {
+            height,
+            time: Some(time),
+        } => words::at_time_on_block(time, height),
+        Stamp::Landed { height, time: None } => words::at_block(height),
+        Stamp::Sending => words::SENDING.to_owned(),
     };
-    let mentions = (said.marks.iter())
-        .filter(|marked| matches!(marked.style, Style::Mention(_)))
-        .map(|marked| marked.start as usize..marked.end as usize);
-    let text = mention_view::drawn(said.text.to_owned(), mentions, &theme);
+    let id = ElementId::Name(format!("{}-text", said.key).into());
+    let text = said_text(id, said.text, said.marks, cx, k);
     let who = div()
         .flex()
         .items_center()
@@ -268,6 +251,57 @@ pub(crate) fn message(
             .child(div().whitespace_normal().child(text))
             .children(below),
     )
+}
+
+pub(crate) fn note_links(text: &str, marks: &[Marked]) -> Vec<(Range<usize>, String)> {
+    let span = |marked: &Marked| marked.start as usize..marked.end as usize;
+    let marked = (marks.iter()).filter_map(|marked| match &marked.style {
+        Style::Link(url) => Some((span(marked), url.clone())),
+        _ => None,
+    });
+    let bare = (crate::inline::bare_links(text).into_iter())
+        .map(|link| (link.clone(), text[link].to_owned()));
+    let mut found: Vec<(Range<usize>, String)> = marked.chain(bare).collect();
+    found.sort_by_key(|(range, _)| range.start);
+    let mentions: Vec<Range<usize>> = (marks.iter())
+        .filter(|marked| matches!(marked.style, Style::Mention(_)))
+        .map(span)
+        .collect();
+    let meets = |a: &Range<usize>, b: &Range<usize>| (a.start < b.end) & (b.start < a.end);
+    let mut kept: Vec<(Range<usize>, String)> = Vec::new();
+    for (range, url) in found {
+        let on_a_mention = mentions.iter().any(|mention| meets(mention, &range));
+        let on_a_link = kept.iter().any(|(held, _)| meets(held, &range));
+        if !(on_a_mention | on_a_link) {
+            kept.push((range, url));
+        }
+    }
+    kept
+}
+
+fn said_text(id: ElementId, text: &str, marks: &[Marked], cx: Cx, k: &Kit) -> InteractiveText {
+    let mention = mention_view::mention_style(&k.theme);
+    let link = HighlightStyle {
+        color: Some(k.theme.link),
+        ..Default::default()
+    };
+    let links = note_links(text, marks);
+    let mentions = (marks.iter())
+        .filter(|marked| matches!(marked.style, Style::Mention(_)))
+        .map(|marked| (marked.start as usize..marked.end as usize, mention));
+    let mut highlights: Vec<(Range<usize>, HighlightStyle)> = mentions
+        .chain(links.iter().map(|(range, _)| (range.clone(), link)))
+        .collect();
+    highlights.sort_by_key(|(range, _)| range.start);
+    let ranges = links.iter().map(|(range, _)| range.clone()).collect();
+    let urls: Vec<String> = links.into_iter().map(|(_, url)| url).collect();
+    let open = cx.processor(move |view: &mut Pages, at: usize, _, cx| {
+        if let Some(url) = urls.get(at) {
+            view.follow(url.clone(), cx);
+        }
+    });
+    let styled = StyledText::new(text.to_owned()).with_highlights(highlights);
+    InteractiveText::new(id, styled).on_click(ranges, open)
 }
 
 fn refused(opened: &Opened, k: &Kit) -> Option<Div> {
@@ -399,4 +433,32 @@ fn people(
         .aria_label(words::PEOPLE)
         .children(rows)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use pages::{Marked, Style};
+
+    #[test]
+    fn a_notes_links_are_its_link_marks_and_its_bare_links_but_never_a_mention() {
+        let text = "ask <@15> at duck://d/@o/pages/4 or see https://x.y.";
+        let mention = Marked {
+            start: 4,
+            end: 9,
+            style: Style::Mention("<@15>".into()),
+        };
+        let found = super::note_links(text, &[mention]);
+        let words: Vec<&str> = found
+            .iter()
+            .map(|(range, _)| &text[range.clone()])
+            .collect();
+        assert_eq!(words, ["duck://d/@o/pages/4", "https://x.y"]);
+        let marked = Marked {
+            start: 0,
+            end: 3,
+            style: Style::Link("duck://d/@o/pages/9".into()),
+        };
+        let found = super::note_links("see it", &[marked]);
+        assert_eq!(found, [(0..3, "duck://d/@o/pages/9".to_owned())]);
+    }
 }

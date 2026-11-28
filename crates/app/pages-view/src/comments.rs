@@ -2,13 +2,13 @@
 //! order, a box open under each block asked for, a note shown at once while it lands, and its
 //! mentions picked whole from the shared @ picker. A version's note names an `@name` by its words.
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use mention_view::MentionChoice;
 use pages::{BlockId, Marked, Note, Op, PageId, PageRequest, Style, Threaded};
 use view::TextField;
 use view::design;
-use view::methods::{BlockAsk, BlockRef, ChainBlock, Submit, Submitted};
+use view::methods::{Submit, Submitted};
 use view::prelude::*;
 
 use crate::inline::Names;
@@ -16,6 +16,12 @@ use crate::ui::talk::draft_id;
 use crate::{Opened, Pages, Pending, words};
 
 const OVERDRAW: f32 = 600.;
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Pinned {
+    Row(String),
+    Gone,
+}
 
 pub(crate) struct Feed {
     state: ListState,
@@ -184,12 +190,7 @@ impl Pages {
             return;
         };
         let read = threads(cx.host(), page);
-        cx.load_then(
-            self,
-            read,
-            |view| &mut view.talk.threads,
-            |view, cx| view.read_times(cx),
-        );
+        cx.load(self, read, |view| &mut view.talk.threads);
         let read = editing(cx.host(), page);
         cx.load(self, read, |view| &mut view.editing);
         let read = followers(cx.host(), page);
@@ -210,7 +211,6 @@ impl Pages {
                     if let Some(opened) = view.talk.open.get_mut(&block) {
                         opened.heard(said, me);
                     }
-                    view.read_times(cx);
                 }
                 Err(refusal) => cx.log_refused("the block's comments", &refusal),
             }
@@ -259,33 +259,6 @@ impl Pages {
             .iter()
             .filter(|threaded| threaded.thread.block == block)
             .max_by_key(|threaded| threaded.thread.thread)
-    }
-
-    pub(crate) fn read_times(&mut self, cx: &mut Context<Self>) {
-        let notes =
-            (self.talk.open.values()).flat_map(|opened| opened.notes.ready().into_iter().flatten());
-        let threads = self.talk.threads.ready().into_iter().flatten();
-        let openings = threads.map(|threaded| &threaded.opening);
-        let heights: BTreeSet<u64> = (notes.chain(openings))
-            .map(|note| note.height)
-            .filter(|height| !self.talk.times.contains_key(height))
-            .collect();
-        for height in heights {
-            self.talk.times.insert(height, None);
-            let ask = BlockAsk {
-                by: BlockRef::Height(height),
-                most: 0,
-            };
-            let read = cx.host().ask::<ChainBlock>(ask);
-            cx.land(read, move |view, block, cx| match block {
-                Ok(block) => {
-                    view.talk.times.insert(height, block.map(|block| block.time));
-                    cx.notify();
-                }
-                Err(refusal) => cx.log_refused("a note's block time", &refusal),
-            })
-            .detach();
-        }
     }
 
     pub(crate) fn open_comments(
@@ -375,10 +348,15 @@ impl Pages {
             .unwrap_or_else(|| account.to_string())
     }
 
-    pub(crate) fn block_text(&self, block: BlockId) -> Option<String> {
-        let doc = self.doc.as_ref()?;
-        let text = doc.sync.heard.nodes.get(&block)?.text.clone();
-        (!text.trim().is_empty()).then_some(text)
+    pub(crate) fn pinned(&self, block: BlockId) -> Pinned {
+        let Some(row) = self.doc.as_ref().and_then(|doc| doc.row(block)) else {
+            return Pinned::Gone;
+        };
+        let text = &row.block.inline.text;
+        match text.trim().is_empty() {
+            true => Pinned::Row(words::BLOCK.to_owned()),
+            false => Pinned::Row(text.clone()),
+        }
     }
 
     pub(crate) fn timeline(&self) -> Vec<&Threaded> {
@@ -689,6 +667,7 @@ mod tests {
             n,
             by: 21,
             height: 0,
+            time: None,
             text: text.to_owned(),
             marks: Vec::new(),
         }

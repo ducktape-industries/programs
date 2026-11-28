@@ -229,6 +229,12 @@ pub(crate) fn move_threads() -> Op {
     }
 }
 
+pub(crate) fn move_notes() -> Op {
+    Op::MoveNotes {
+        list: PageRequest::first(50),
+    }
+}
+
 pub(crate) fn tree() -> Query {
     Query::Tree {
         place: Place::Shared,

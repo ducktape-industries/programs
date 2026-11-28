@@ -735,6 +735,37 @@
       }
     ],
     [
+      "KeptNote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeptShape",
       {
         "struct": {
@@ -1112,6 +1143,10 @@
                 "u64"
               ],
               [
+                "time",
+                "Option<u64>"
+              ],
+              [
                 "text",
                 "String"
               ],
@@ -1189,6 +1224,11 @@
               11,
               "MoveThreads",
               "Op__MoveThreads"
+            ],
+            [
+              12,
+              "MoveNotes",
+              "Op__MoveNotes"
             ]
           ]
         }
@@ -1311,6 +1351,21 @@
     ],
     [
       "Op__IndexTree",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MoveNotes",
       {
         "struct": {
           "fields": {
@@ -2790,6 +2845,10 @@
               [
                 "MoveThreads",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "MoveNotes",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -3234,6 +3293,10 @@
               ],
               [
                 "note/",
+                "KeptNote"
+              ],
+              [
+                "notes/",
                 "Note"
               ],
               [

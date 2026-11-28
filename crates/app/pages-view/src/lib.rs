@@ -86,7 +86,6 @@ pub(crate) struct Talk {
     pub(crate) followers: Loadable<Vec<pages::AccountNumber>>,
     pub(crate) open: std::collections::BTreeMap<pages::BlockId, Opened>,
     pub(crate) feed: crate::comments::Feed,
-    pub(crate) times: std::collections::BTreeMap<u64, Option<u64>>,
 }
 
 #[derive(Default)]
@@ -97,7 +96,6 @@ pub(crate) struct Opened {
     pub(crate) refused: Option<String>,
     pub(crate) menu_active: usize,
     pub(crate) menu_closed: bool,
-    pub(crate) unfolded: bool,
 }
 
 pub(crate) struct Pending {
@@ -262,6 +260,7 @@ impl View for Pages {
         Capability::Chain,
         Capability::Op,
         Capability::Clipboard,
+        Capability::Link,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(360.);
 

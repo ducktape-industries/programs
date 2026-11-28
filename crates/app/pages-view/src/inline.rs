@@ -6,6 +6,30 @@ use view::wire::{Mark, TextMark, TextRange, TextToken};
 
 pub(crate) type Names = BTreeMap<u64, String>;
 
+const SCHEMES: [&str; 2] = ["duck://", "https://"];
+const TRAILING: &[char] = &['.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'', '>'];
+
+pub(crate) fn bare_links(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some((start, scheme)) = next_scheme(&text[from..]).map(|(at, s)| (from + at, s)) {
+        let rest = &text[start..];
+        let word = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let link = rest[..word].trim_end_matches(TRAILING);
+        if link.len() > scheme.len() {
+            found.push(start..start + link.len());
+        }
+        from = start + word;
+    }
+    found
+}
+
+fn next_scheme(text: &str) -> Option<(usize, &'static str)> {
+    (SCHEMES.iter())
+        .filter_map(|scheme| text.find(scheme).map(|at| (at, *scheme)))
+        .min_by_key(|(at, _)| *at)
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Inline {
     pub(crate) text: String,
@@ -23,6 +47,50 @@ impl Inline {
 
     pub(crate) fn is_markdown(mark: &Mark) -> bool {
         !matches!(mark, Mark::Comment { .. })
+    }
+
+    pub(crate) fn typing_in(&self, at: usize) -> bool {
+        (bare_links(&self.text).into_iter()).any(|link| {
+            let linked = (self.marks.iter()).any(|mark| {
+                matches!(mark.mark, Mark::Link(_))
+                    & ((mark.range.start as usize) < link.end)
+                    & (link.start < (mark.range.end as usize))
+            });
+            (link.start < at) & (at <= link.end) & !linked
+        })
+    }
+
+    pub(crate) fn link_bare(
+        &mut self,
+        inserted: std::ops::Range<usize>,
+        typing: Option<usize>,
+        caret: Option<usize>,
+    ) -> bool {
+        let marked = |link: &std::ops::Range<usize>| {
+            (self.marks.iter()).any(|mark| {
+                let is_link = matches!(mark.mark, Mark::Link(_));
+                let meets = ((mark.range.start as usize) < link.end)
+                    & (link.start < (mark.range.end as usize));
+                is_link & meets
+            })
+        };
+        let settled = |link: &std::ops::Range<usize>| {
+            let was_in = typing.is_some_and(|at| (link.start < at) & (at <= link.end));
+            let caret_away = caret.is_none_or(|caret| (caret < link.start) | (caret > link.end));
+            let came_whole = (inserted.start <= link.start) & (link.end <= inserted.end);
+            (was_in & caret_away) | came_whole
+        };
+        let linked: Vec<TextMark> = bare_links(&self.text)
+            .into_iter()
+            .filter(|link| !marked(link) & settled(link))
+            .map(|link| TextMark {
+                mark: Mark::Link(self.text[link.clone()].to_owned()),
+                range: TextRange::from(link),
+            })
+            .collect();
+        let any = !linked.is_empty();
+        self.marks.extend(linked);
+        any
     }
 
     pub(crate) fn tidy(mut self) -> Self {
@@ -594,6 +662,41 @@ fn escape(out: &mut String, text: &str, range: std::ops::Range<usize>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bare_link_ends_at_a_space_and_leaves_its_closing_punctuation() {
+        let text = "see https://x.y/a, and (duck://p/1). https:// alone";
+        let found: Vec<&str> = (bare_links(text).into_iter())
+            .map(|link| &text[link])
+            .collect();
+        assert_eq!(found, ["https://x.y/a", "duck://p/1"]);
+    }
+
+    #[test]
+    fn a_bare_link_is_marked_once_it_came_whole_or_the_caret_left_it() {
+        let mut typing = Inline::plain("see https://x.y/a");
+        assert!(!typing.link_bare(16..17, Some(16), Some(17)));
+        assert!(typing.marks.is_empty());
+        let mut pasted = Inline::plain("see https://x.y/a");
+        assert!(pasted.link_bare(4..17, Some(4), Some(17)));
+        let link = Mark::Link("https://x.y/a".into());
+        assert_eq!(
+            pasted.marks,
+            [TextMark {
+                range: (4..17).into(),
+                mark: link.clone()
+            }]
+        );
+        let mut passed = Inline::plain("see https://x.y/a ");
+        assert!(passed.link_bare(17..18, Some(17), Some(18)));
+        assert!(!passed.link_bare(17..18, Some(17), Some(18)));
+        assert_eq!(passed.marks.len(), 1);
+        let mut left = Inline::plain("see https://x.y/a");
+        assert!(left.link_bare(0..0, Some(17), None));
+        let mut elsewhere = Inline::plain("see https://exa and more");
+        assert!(!elsewhere.link_bare(0..0, Some(23), Some(0)));
+        assert!(!elsewhere.link_bare(0..0, None, None));
+    }
 
     fn names() -> Names {
         Names::from([(18, "eddy".to_owned())])
