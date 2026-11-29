@@ -948,7 +948,10 @@ impl Sidebar {
                 }
             }
         }
-        column.child(self.fold_end(program, folder, fold, depth, cx))
+        match self.fold_end(program, folder, fold, depth, cx) {
+            Some(end) => column.child(end),
+            None => column,
+        }
     }
 
     fn folder_row(
@@ -1001,26 +1004,26 @@ impl Sidebar {
         fold: &Fold,
         depth: u32,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let theme = *cx.global::<Theme>();
-        let ladder = &design::POINTER;
-        let id = SharedString::from(format!("fold-end-{}", level_id(program, folder)));
-        let row = design::row(id, ladder, &theme).pl(indent(depth));
+    ) -> Option<Stateful<Div>> {
         let (words, more) = match &fold.state {
             FoldState::Asking => (LOADING.to_owned(), false),
             FoldState::Failed(why) | FoldState::Ended(why) => (why.clone(), false),
             FoldState::Shown if fold.more => (MORE.to_owned(), true),
-            FoldState::Shown => return row,
+            FoldState::Shown => return None,
         };
+        let theme = *cx.global::<Theme>();
+        let ladder = &design::POINTER;
+        let id = SharedString::from(format!("fold-end-{}", level_id(program, folder)));
+        let row = design::row(id, ladder, &theme).pl(indent(depth));
         let row = row.child(design::row_caption(words, ladder, &theme));
         if !more {
-            return row;
+            return Some(row);
         }
         let level: Level = (program.to_owned(), folder.map(str::to_owned));
         let asks_more = row
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, _, cx| view.more(level.clone(), cx)));
-        pressable(asks_more, MORE)
+        Some(pressable(asks_more, MORE))
     }
 
     fn entry_row(

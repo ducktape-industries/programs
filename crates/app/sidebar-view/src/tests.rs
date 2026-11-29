@@ -576,6 +576,66 @@ fn a_list_told_by_level_shows_its_folders_folded_and_an_unfolded_folder_follows_
 }
 
 #[test]
+fn a_level_shown_whole_ends_at_its_last_row_whether_a_folder_is_unfolded_in_it_or_not() {
+    use view::methods::{
+        FolderListing, FolderPage, FolderRow, ListRow, SlotFolderList, WatchSlotFolderListed,
+        WatchSlotListed,
+    };
+    let room = |item: &str| {
+        FolderRow::Item(ListRow {
+            item: item.into(),
+            title: format!("#{item}"),
+        })
+    };
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    let sidebar = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    cx.run_until_parked();
+    cx.simulate_click("fold-chat");
+    cx.run_until_parked();
+    levels.send(FolderListing::Page(FolderPage {
+        rows: vec![
+            FolderRow::Folder {
+                path: "engineering".into(),
+                title: "engineering".into(),
+                own: None,
+            },
+            room("test"),
+        ],
+        more: false,
+    }));
+    cx.run_until_parked();
+    cx.simulate_click("fold-folder-chat/engineering");
+    cx.run_until_parked();
+    let inside = ("chat".to_owned(), Some("engineering".to_owned()));
+    cx.update(&sidebar, |sidebar, _, cx| {
+        let fold = (sidebar.lists.get_mut(&inside)).expect("an unfolded folder follows its level");
+        fold.rows = vec![room("all"), room("lab"), room("qa")];
+        fold.state = crate::FoldState::Shown;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("entry-chat/engineering-2").is_some());
+    assert!(cx.find("entry-chat-1").is_some());
+    assert!(
+        cx.find("fold-end-chat/engineering").is_none(),
+        "an unfolded folder shown whole draws no row after its last room"
+    );
+    assert!(
+        cx.find("fold-end-chat").is_none(),
+        "a list shown whole draws no row after its last room"
+    );
+}
+
+#[test]
 fn a_folded_folder_lets_go_of_every_level_its_rows_reach_whatever_their_paths() {
     use view::methods::FolderRow;
     let folder = |path: &str| FolderRow::Folder {
