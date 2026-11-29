@@ -41,11 +41,12 @@ pub(crate) async fn roots(
     host: Host,
     channel_id: String,
     viewer: Vec<Principal>,
-    below: Option<Vec<u8>>,
+    below: Option<u64>,
     limit: usize,
 ) -> Result<(Vec<MsgRow>, bool), Error> {
     let ask = move |ask| host.query(ask);
     let at = crate::place::address(&channel_id);
+    let below = below.map(|seq| ::conversations::roots_below(&at.root_key(), seq));
     ::conversations::view::roots(ask, at, viewer, below, limit, limit as u64).await
 }
 
@@ -279,6 +280,10 @@ pub(crate) async fn members(host: Host, channel_id: String) -> Result<Vec<Member
         page: every(after),
     })
     .await
+}
+
+pub(crate) fn replies_after(channel_id: &str, root_seq: u64, seq: u64) -> Vec<u8> {
+    ::conversations::replies_after(&crate::place::resource(channel_id).key(), root_seq, seq)
 }
 
 pub(crate) async fn thread(

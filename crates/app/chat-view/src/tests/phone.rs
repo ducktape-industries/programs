@@ -1917,7 +1917,7 @@ fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
                         ..row(3, 8, "reply")
                     }]),
                     has_more: true,
-                    next: Some(conversations::replies_after("general", 1, 3)),
+                    next: Some(conversations::replies_after(&room_key("general"), 1, 3)),
                     ..Default::default()
                 },
             );

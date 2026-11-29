@@ -46,10 +46,11 @@ fn paged_with(
                     let top = below.map_or(head.get(), |below| below - 1);
                     let limit = asked.limit().min(top);
                     let oldest = top + 1 - limit;
+                    let general = room_key("general");
                     Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
                         height: 1,
                         items: (oldest..=top).rev().map(rows).collect(),
-                        next: (limit < top).then(|| conversations::roots_below("general", oldest)),
+                        next: (limit < top).then(|| conversations::roots_below(&general, oldest)),
                     }))
                 }
                 Asked::Talk(conversations::Query::MessagesAroundAt {
@@ -87,13 +88,14 @@ fn paged_with(
                         .collect();
                     let last = items.last().map_or(from, |reply| reply.seq);
                     let more = since.next().is_some();
+                    let general = room_key("general");
                     Answer::Talk(conversations::Reply::Thread {
                         root: Some(rows(root_seq)),
                         replies: ::chat::PageResponse {
                             height: 1,
                             items,
                             next: more
-                                .then(|| conversations::replies_after("general", root_seq, last)),
+                                .then(|| conversations::replies_after(&general, root_seq, last)),
                         },
                     })
                 }
@@ -297,7 +299,7 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
             false => {
                 thread.has_more = true;
                 thread.next = Some(conversations::replies_after(
-                    "general",
+                    &room_key("general"),
                     595,
                     10_000 + 595 * 100 + 2,
                 ));

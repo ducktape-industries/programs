@@ -861,7 +861,7 @@ impl Chat {
         let root = thread.root;
         let newest = thread.replies.ready().and_then(|replies| replies.last());
         let newest = newest.map(|reply| reply.seq).filter(|_| newer);
-        let after = newest.map(|seq| conversations::replies_after(&id, root, seq));
+        let after = newest.map(|seq| queries::replies_after(&id, root, seq));
         let replies = queries::thread(cx.host(), id, root, viewer, after);
         thread.rereading = Some(cx.land(replies, move |chat, replies, cx| {
             let room = room_of(chat);
@@ -1133,8 +1133,7 @@ impl Chat {
             return;
         }
         let id = room.id.clone();
-        let below = conversations::roots_below(&id, oldest);
-        let older = queries::roots(cx.host(), id.clone(), viewer, Some(below), page);
+        let older = queries::roots(cx.host(), id.clone(), viewer, Some(oldest), page);
         let task = cx.land(older, move |chat, result, cx| {
             cx.notify();
             let Some(room) = &mut chat.room else { return };

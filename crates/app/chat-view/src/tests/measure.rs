@@ -9,16 +9,6 @@ const ROOMS: u64 = 8;
 const HEAD: u64 = 2_000;
 const REPLIES: u64 = 40;
 
-fn past(after: &[u8]) -> u64 {
-    match <[u8; 8]>::try_from(after) {
-        Ok(seq) => u64::from_le_bytes(seq),
-        Err(_) => {
-            let tail: [u8; 8] = after[after.len() - 8..].try_into().expect("a chat cursor");
-            u64::from_be_bytes(tail)
-        }
-    }
-}
-
 #[test]
 fn a_session_of_rooms_measured() {
     if std::env::var_os("CHAT_MEASURE").is_none() {
@@ -51,7 +41,7 @@ fn a_session_of_rooms_measured() {
                 }) => {
                     let empty = channel_id == format!("room-{ROOMS}");
                     let top = match asked.after.as_deref() {
-                        Some(after) => u64::MAX - past(after) - 1,
+                        Some(after) => u64::MAX - cursor_seq(after) - 1,
                         None if empty => 0,
                         None => HEAD,
                     };
@@ -59,6 +49,7 @@ fn a_session_of_rooms_measured() {
                     counted.set(counted.get() + limit as usize);
                     let oldest = top + 1 - limit;
                     let room = channel_id.clone();
+                    let listing = room_key(&channel_id);
                     let items = (oldest..=top).rev().map(|seq| MsgRow {
                         root_key: ::chat::room(&room).key(),
                         ..marked_row(seq)
@@ -66,8 +57,7 @@ fn a_session_of_rooms_measured() {
                     Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
                         height: 1,
                         items: items.collect(),
-                        next: (limit < top)
-                            .then(|| conversations::roots_below(&channel_id, oldest)),
+                        next: (limit < top).then(|| conversations::roots_below(&listing, oldest)),
                     }))
                 }
                 Asked::Talk(conversations::Query::Thread {
@@ -76,7 +66,7 @@ fn a_session_of_rooms_measured() {
                     page: asked,
                     ..
                 }) => {
-                    let from = asked.after.as_deref().map_or(0, past);
+                    let from = asked.after.as_deref().map_or(0, cursor_seq);
                     let mut since = (1..=REPLIES)
                         .map(|reply| 100_000 + reply)
                         .filter(|seq| *seq > from);
@@ -92,12 +82,14 @@ fn a_session_of_rooms_measured() {
                     counted.set(counted.get() + items.len());
                     let more = since.next().is_some();
                     let last = items.last().map_or(from, |reply| reply.seq);
+                    let listing = room_key(&channel_id);
                     Answer::Talk(conversations::Reply::Thread {
                         root: Some(marked_row(root_seq)),
                         replies: ::chat::PageResponse {
                             height: 1,
                             items,
-                            next: more.then(|| last.to_le_bytes().to_vec()),
+                            next: more
+                                .then(|| conversations::replies_after(&listing, root_seq, last)),
                         },
                     })
                 }

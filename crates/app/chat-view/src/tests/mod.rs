@@ -554,6 +554,7 @@ pub(crate) fn answer_both(
         },
     );
     host.handle::<Ask<::conversations::Conversations>>(move |query| {
+        listed_here(&query)?;
         match (answer.borrow_mut())(Asked::Talk(query))? {
             Answer::Talk(reply) => Ok(reply),
             other => panic!("conversations asked, chat answered {other:?}"),
@@ -766,8 +767,9 @@ fn threaded_shown(
                     let items: Vec<MsgRow> = replies.by_ref().take(page.limit() as usize).collect();
                     let more = replies.next().is_some();
                     let next = items.last().filter(|_| more);
+                    let general = room_key("general");
                     let next =
-                        next.map(|row| conversations::replies_after("general", root_seq, row.seq));
+                        next.map(|row| conversations::replies_after(&general, root_seq, row.seq));
                     Answer::Talk(conversations::Reply::Thread {
                         root: Some(message(root_seq)),
                         replies: ::chat::PageResponse {
@@ -794,6 +796,47 @@ fn threaded_shown(
 fn cursor_seq(after: &[u8]) -> u64 {
     let tail: [u8; 8] = after[after.len() - 8..].try_into().expect("a chat cursor");
     u64::from_be_bytes(tail)
+}
+
+fn room_key(id: &str) -> String {
+    ::chat::room(id).key()
+}
+
+fn listed_here(query: &conversations::Query) -> Result<(), view::host::Error> {
+    let (after, bound) = match query {
+        conversations::Query::Roots { at, page, .. } => {
+            let Some(after) = page.after.as_deref() else {
+                return Ok(());
+            };
+            let seq = cursor_seq(after);
+            let bound = match at.thread() {
+                None => conversations::roots_below(&at.root_key(), u64::MAX - seq),
+                Some(root) => conversations::replies_after(&at.root_key(), root, seq),
+            };
+            (after, bound)
+        }
+        conversations::Query::Thread {
+            resource,
+            root_seq,
+            page,
+            ..
+        } => {
+            let Some(after) = page.after.as_deref() else {
+                return Ok(());
+            };
+            let seq = cursor_seq(after);
+            let bound = conversations::replies_after(&resource.key(), *root_seq, seq);
+            (after, bound)
+        }
+        _ => return Ok(()),
+    };
+    match after == bound.as_slice() {
+        true => Ok(()),
+        false => Err(view::host::Error::new(
+            ::program::code::STALE,
+            "the cursor belongs to another listing",
+        )),
+    }
 }
 
 fn reach_first(cx: &mut TestAppContext, view: &Entity<Chat>) {
