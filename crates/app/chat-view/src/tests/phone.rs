@@ -706,6 +706,22 @@ fn the_composer_sends_and_its_send_fills_once_there_is_text() {
 }
 
 #[test]
+fn a_long_link_in_the_rooms_field_leaves_send_on_screen() {
+    let (mut cx, _) = in_general();
+    cx.simulate_input(
+        "draft-general/editor",
+        "duck://testnet-00000000/chat/channel-0123456789abcdef-0123456789012345/2761",
+    );
+    let field = cx.style("draft-general/editor");
+    assert_eq!(
+        (field.flex_grow, field.min_size.width),
+        (Some(1.), Some(px(0.).into())),
+        "the field takes the row's rest and may wrap under its longest word, so send keeps its place"
+    );
+    assert!(cx.find("send").is_some());
+}
+
+#[test]
 fn a_post_on_its_way_shows_faded_until_it_lands() {
     let (mut cx, view) = in_general();
     cx.host().never::<Submit<::chat::Chat>>();

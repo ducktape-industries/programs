@@ -385,6 +385,7 @@ fn field_row(
         let tallest = lines.map(|lines| lines + design::space::MD * 2. + design::space::HAIR);
         let field = field
             .flex_1()
+            .min_w_0()
             .min_h(ladder.control)
             .when_some(tallest, |field, tallest| field.max_h(tallest))
             .py(design::space::MD)
