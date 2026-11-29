@@ -1,6 +1,8 @@
 //! Another resource's conversation opened at one of its parts through the host route: its
-//! timeline is read at that part, chat's roster is never asked and the room has no header.
+//! timeline is read at that part, follows its tail, keeps a send through a close, and has no roster.
 use super::*;
+use std::cell::Cell;
+use std::rc::Rc;
 
 const PART: &str = "ducktape-industries/pages page 7\u{0}block:5";
 
@@ -61,4 +63,221 @@ fn a_part_of_another_resource_opens_its_own_timeline_without_chat_s_room_parts()
             false => assert!(cx.find("chat-room-header").is_none()),
         }
     }
+}
+
+fn growing(cx: &TestAppContext, head: Rc<Cell<u64>>) {
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
+            let head = head.get();
+            let message = |seq: u64| MsgRow {
+                height: seq,
+                ..row(seq, 7 + seq % 2, &format!("row {seq}"))
+            };
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 1)]))
+                }
+                Asked::Talk(conversations::Query::MessagesAroundAt { seq, page, .. }) => {
+                    let half = page.limit() / 2;
+                    let lo = seq.saturating_sub(half).max(1);
+                    let hi = seq.saturating_add(half).min(head);
+                    Answer::Talk(conversations::Reply::Messages(
+                        (lo..=hi).map(message).collect(),
+                    ))
+                }
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
+                        height: head,
+                        items: (1..=head).map(message).collect(),
+                        next: None,
+                    }))
+                }
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
+}
+
+fn opened_growing(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    growing(&cx, head);
+    let view = cx.open::<Chat>();
+    cx.simulate_resize(1280., 800.);
+    seat(&mut cx);
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send("at/@ducktape-industries/pages/page/7/block:5/0".to_owned());
+    cx.run_until_parked();
+    (cx, view)
+}
+
+fn posted_at_the_part(cx: &mut TestAppContext, height: u64) {
+    let keys = vec![
+        conversations::tables::ROOTS.key(&(PART.to_owned(), 0u64)),
+        conversations::tables::HEADS.key(&"ducktape-industries/pages page 7".to_owned()),
+    ];
+    cx.host()
+        .stream::<Changes<::conversations::Conversations>>()
+        .send(block(height, keys));
+    cx.run_until_parked();
+}
+
+fn list_in(node: &wire::Node) -> Option<&wire::Node> {
+    if matches!(node, wire::Node::List { .. }) {
+        return Some(node);
+    }
+    node.children().iter().find_map(list_in)
+}
+
+fn scrolled(cx: &mut TestAppContext, tail: bool) {
+    let list = list_in(cx.find("chat-message-list").expect("the timeline")).cloned();
+    let Some(wire::Node::List {
+        scroll_handler: Some(handler),
+        item_count,
+        ..
+    }) = list
+    else {
+        panic!("the timeline is a list that hears its scroll")
+    };
+    let end = match tail {
+        true => item_count,
+        false => item_count.saturating_sub(2),
+    };
+    cx.simulate_event(wire::Event::ListScroll {
+        handler,
+        event: wire::ListScroll {
+            visible_start: 0,
+            visible_end: end,
+            count: item_count,
+            is_scrolled: !tail,
+            is_following_tail: tail,
+            offset: wire::ListOffset::default(),
+        },
+    });
+    cx.run_until_parked();
+}
+
+fn at_tail(view: &Entity<Chat>) -> bool {
+    view.read(|chat| chat.room.as_ref().unwrap().at_tail)
+}
+
+fn listed(view: &Entity<Chat>) -> view::ListState {
+    view.read(|chat| {
+        chat.drawn(Pane::Timeline)
+            .borrow()
+            .list
+            .as_ref()
+            .unwrap()
+            .1
+            .clone()
+    })
+}
+
+fn timeline(cx: &TestAppContext) -> &wire::Node {
+    cx.find("chat-message-list")
+        .and_then(list_in)
+        .expect("the timeline is a list")
+}
+
+fn tail_mode(cx: &TestAppContext) -> bool {
+    match timeline(cx) {
+        wire::Node::List { following_tail, .. } => *following_tail,
+        _ => unreachable!(),
+    }
+}
+
+fn scrolls_to_end(cx: &TestAppContext) -> bool {
+    match timeline(cx) {
+        wire::Node::List { commands, .. } => commands
+            .iter()
+            .any(|command| matches!(command, wire::ListCommand::ScrollToEnd)),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn a_part_opens_at_its_end_follows_new_notes_and_lets_the_reader_scroll_up_meanwhile() {
+    let head = Rc::new(Cell::new(3));
+    let (mut cx, view) = opened_growing(head.clone());
+    assert!(at_tail(&view), "it opens at the end");
+    assert!(tail_mode(&cx), "its list is drawn in tail mode");
+    assert!(cx.has_text("row 3"), "{:?}", cx.texts());
+    head.set(4);
+    posted_at_the_part(&mut cx, 4);
+    assert!(cx.has_text("row 4"), "a new note shows: {:?}", cx.texts());
+    assert!(at_tail(&view), "and the panel still follows the end");
+    assert!(listed(&view).is_following_tail(), "so does its list");
+    scrolled(&mut cx, false);
+    assert!(!at_tail(&view), "the reader scrolls up while it follows");
+    assert!(
+        !listed(&view).is_following_tail(),
+        "the list lets go of the tail"
+    );
+    head.set(5);
+    posted_at_the_part(&mut cx, 5);
+    assert!(cx.has_text("row 5"), "{:?}", cx.texts());
+    assert!(
+        !listed(&view).is_following_tail(),
+        "a new note doesn't pull a reader who scrolled up"
+    );
+    assert!(!scrolls_to_end(&cx), "nor scrolls the list to its end");
+    assert!(
+        tail_mode(&cx),
+        "the host keeps tail mode, which follows only at the end"
+    );
+    scrolled(&mut cx, true);
+    assert!(at_tail(&view), "back at the end it follows again");
+    assert!(
+        listed(&view).is_following_tail(),
+        "its list follows the tail again"
+    );
+}
+
+fn posts_at(cx: &TestAppContext) -> Vec<(conversations::Address, String)> {
+    (cx.host()
+        .requests::<Submit<::conversations::Conversations>>()
+        .into_iter())
+    .filter_map(|op| match op {
+        conversations::Op::Post { at, blocks, .. } => Some((at, format!("{blocks:?}"))),
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn a_note_sent_as_the_panel_closes_goes_out_once_and_leaves_no_error_or_draft() {
+    let head = Rc::new(Cell::new(3));
+    let (mut cx, view) = opened_growing(head);
+    let id = view.read(|chat| chat.room.as_ref().unwrap().id.clone());
+    let editor = format!("draft-{id}/editor");
+    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
+    cx.simulate_input(&editor, "closing as it sends");
+    cx.simulate_field_key(&editor, "enter");
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send("general".to_owned());
+    cx.run_until_parked();
+    let part = conversations::Address::of_root_key(PART).unwrap();
+    let posts = posts_at(&cx);
+    assert_eq!(posts.len(), 1, "one post: {posts:?}");
+    assert_eq!(posts[0].0, part, "it posts at the part");
+    assert!(posts[0].1.contains("closing as it sends"), "{posts:?}");
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send("at/@ducktape-industries/pages/page/7/block:5/0".to_owned());
+    cx.run_until_parked();
+    assert_eq!(posts_at(&cx).len(), 1, "reopening sends nothing again");
+    let id = view.read(|chat| chat.room.as_ref().unwrap().id.clone());
+    let held = cx.field_text(&format!("draft-{id}/editor"));
+    assert_eq!(held.as_deref(), Some(""), "the reopened composer is empty");
+    assert!(
+        !cx.has_text(crate::words::UNSENT),
+        "no unsent notice: {:?}",
+        cx.texts()
+    );
 }
