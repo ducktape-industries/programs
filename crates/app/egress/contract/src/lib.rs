@@ -228,7 +228,7 @@ pub enum Query {
     Sender { id: u64 },
     #[ask(Reply::Endpoint(Option<Endpoint>))]
     #[reads(state::ENDPOINTS)]
-    #[tool_query(description = "A registered service's endpoint: the code id of the wasm a serving host runs for it and the capabilities it needs, or null where its host forwards to the base its operator gives it.", example = crate::tools::endpoint)]
+    #[tool_query(description = "A service's endpoint: the code id of the wasm a serving host runs for it and the capabilities it needs, or null where its host forwards to the base its operator gives it.", example = crate::tools::endpoint)]
     Endpoint { service: String },
     #[ask(Reply::Coded(PageResponse<String>))]
     #[reads(state::CODED)]
@@ -244,8 +244,13 @@ pub enum Query {
     #[tool_query(description = "The keys that may serve a service now, a page at a time: serving it, admitted by its Servers or named by its Assign list (the vote's for http, relay and crosspond), and with an egress placement on halo running its endpoint with every grant it needs; box-<key> by that key alone. A page may hold fewer keys than its limit and still have next.", example = crate::tools::serving_page)]
     ServingPage { service: String, page: PageRequest },
     #[ask(Reply::Servers(Option<Servers>))]
-    #[reads(state::SERVERS, state::SERVICES, state::RESERVED_NODES)]
-    #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes). http, relay and crosspond serve anyone until the vote sets them. Refused for a name not registered.", example = crate::tools::servers)]
+    #[reads(
+        state::SERVERS,
+        state::SERVICES,
+        state::RESERVED_NODES,
+        state::ENDPOINTS
+    )]
+    #[tool_query(description = "Who may serve a service: nobody, anyone, or the keys whose identity account an ownership policy admits; null for a service still on its Assign key list (Service's nodes). A service with neither answers anyone while it has an endpoint (any key placed with it) and nobody while it has none, as http, relay and crosspond do until the vote sets them. Refused for a name not registered, but for http, relay and crosspond.", example = crate::tools::servers)]
     Servers { service: String },
 }
 

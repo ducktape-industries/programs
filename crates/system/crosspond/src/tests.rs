@@ -207,6 +207,13 @@ pub(super) fn seated(roles: Roles) -> MockChain {
         queries: valset_contract::QueryPolicy::Signed,
     };
     chain.init(VALIDATORS, &genesis).unwrap();
+    let relay = egress::Op::Servers {
+        service: egress::RELAY.into(),
+        servers: egress::Servers::Anyone,
+    };
+    chain
+        .submit(Origin::Program(VALIDATORS.into()), egress::PROGRAM, &relay)
+        .unwrap();
     for (program, number) in [(PROGRAM, CROSSPOND_ACCOUNT), (BOARD, BOARD_ACCOUNT)] {
         let register = abi::kernel::identity::Ask::RegisterProgram {
             program: program.into(),

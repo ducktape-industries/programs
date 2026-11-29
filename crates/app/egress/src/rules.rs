@@ -1,5 +1,5 @@
 //! What each op checks and writes: a service its owner registers and assigns (the access list on
-//! `services/<name>`), a key serving (nobody, anyone or the keys of the accounts an ownership policy admits, or an Assign list, narrowed by its endpoint's needs, or the key a `box-<key>` name names), a program's call and the elected key's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
+//! `services/<name>`), a key serving (nobody, anyone or the keys of the accounts an ownership policy admits, or an Assign list, narrowed by its endpoint's needs; with none chosen, the keys placed with its endpoint, or nobody while it has none; or the key a `box-<key>` name names), a program's call and the elected key's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
 //! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
@@ -123,7 +123,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         registered(ctx, service)?;
     }
     Ok(match op {
-        Op::Assign { service, .. } | Op::Servers { service, .. }
+        Op::Assign { service, .. } | Op::Servers { service, .. } | Op::Endpoint { service, .. }
             if RESERVED.contains(&service.as_str()) =>
         {
             Vec::new()
@@ -209,14 +209,19 @@ fn keys_of(ctx: &ExecCtx, name: &str, nodes: Vec<Vec<u8>>) -> Result<(), Error> 
         SERVICES.put(ctx, &name, &row);
         return Ok(());
     }
+    voted(ctx, &name)?;
+    match nodes.is_empty() {
+        true => RESERVED_NODES.remove(ctx, &name),
+        false => RESERVED_NODES.put(ctx, &name, &nodes),
+    }
+    Ok(())
+}
+
+fn voted(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     if ctx.env().authority().is_err() {
         return Err(unauthorized(format!(
             "{name} is egress's own service: only the validators' vote chooses who serves it"
         )));
-    }
-    match nodes.is_empty() {
-        true => RESERVED_NODES.remove(ctx, &name),
-        false => RESERVED_NODES.put(ctx, &name, &nodes),
     }
     Ok(())
 }
@@ -249,11 +254,19 @@ fn servers_of(
     ctx: &QueryCtx,
     service: &str,
     admitted: &[Vec<u8>],
+    endpoint: Option<&Endpoint>,
 ) -> Result<Option<Servers>, Error> {
     if let Some(servers) = SERVERS.get(ctx, &service.to_owned())? {
         return Ok(Some(servers));
     }
-    Ok(admitted.is_empty().then_some(Servers::Anyone))
+    if !admitted.is_empty() {
+        return Ok(None);
+    }
+    let unchosen = match endpoint {
+        Some(_) => Servers::Anyone,
+        None => Servers::Nobody,
+    };
+    Ok(Some(unchosen))
 }
 
 pub(crate) fn servers(ctx: &QueryCtx, name: &str) -> Result<Option<Servers>, Error> {
@@ -389,7 +402,11 @@ pub(crate) fn set_endpoint(
     name: String,
     endpoint: Option<Endpoint>,
 ) -> Result<(), Error> {
-    steered(ctx, &name)?;
+    let egress_own = RESERVED.contains(&name.as_str());
+    match egress_own {
+        true => voted(ctx, &name)?,
+        false => steered(ctx, &name)?,
+    }
     uncoded(ctx, &name)?;
     let Some(mut endpoint) = endpoint else {
         ENDPOINTS.remove(ctx, &name);
@@ -465,7 +482,7 @@ impl Eligible {
                 .unwrap_or_default(),
         };
         let endpoint = endpoint(ctx, &service)?;
-        let servers = servers_of(ctx, &service, &admitted)?;
+        let servers = servers_of(ctx, &service, &admitted, endpoint.as_ref())?;
         let listed = servers.is_none();
         Ok(Eligible {
             boxed: box_key(&service),

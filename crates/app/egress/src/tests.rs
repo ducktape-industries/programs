@@ -161,6 +161,19 @@ fn chain() -> MockChain {
 }
 
 fn chain_with(roles: Roles) -> MockChain {
+    let chain = founded(roles);
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    for service in crate::RESERVED {
+        let open = Op::Servers {
+            service: service.to_string(),
+            servers: Servers::Anyone,
+        };
+        chain.submit(vote.clone(), PROGRAM, &open).unwrap();
+    }
+    chain
+}
+
+fn founded(roles: Roles) -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");

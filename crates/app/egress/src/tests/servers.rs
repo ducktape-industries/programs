@@ -209,13 +209,70 @@ fn a_policy_open_to_anyone_serves_each_key_that_has_an_account() {
 }
 
 #[test]
-fn a_service_from_before_servers_keeps_its_empty_list_open() {
+fn a_service_from_before_servers_with_no_endpoint_is_served_by_no_one() {
     let chain = policed_chain();
     let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
     crate::state::SERVERS.remove(&ctx, &SERVICE.to_owned());
-    assert_eq!(chosen(&chain), Some(Servers::Anyone));
+    assert_eq!(chosen(&chain), Some(Servers::Nobody));
     serve(&chain, ADA, &[SERVICE]).unwrap();
-    assert_eq!(serving(&chain, SERVICE), [ADA.to_vec()]);
+    assert!(serving(&chain, SERVICE).is_empty());
     asked(&chain);
-    assert_eq!(assigned(&chain, ADA).len(), 1);
+    assert!(assigned(&chain, ADA).is_empty());
+    assert_eq!(refusals(&chain), [code::NOT_FOUND]);
+}
+
+#[test]
+fn a_service_no_one_chose_servers_for_is_served_only_by_keys_placed_with_its_endpoint() {
+    use crate::{Capability, Endpoint};
+    let chain = founded(MockHost::roles());
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    let unchosen = |service: &str| {
+        let asked = Query::Servers {
+            service: service.into(),
+        };
+        let Reply::Servers(servers) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Servers answers Servers");
+        };
+        servers
+    };
+    serve(&chain, ADA, &[HTTP, RELAY, CROSSPOND]).unwrap();
+    for service in [HTTP, RELAY, CROSSPOND] {
+        assert_eq!(unchosen(service), Some(Servers::Nobody), "{service}");
+        assert!(serving(&chain, service).is_empty(), "{service}");
+    }
+    ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
+    assert_eq!(refusals(&chain), [code::NOT_FOUND]);
+    let wasm = b"\0asm".to_vec();
+    let code = blob_id(HashKind::Sha256, "program", &wasm).unwrap();
+    chain.host(PROGRAM).borrow_mut().blobs.insert(
+        code,
+        Blob {
+            kind: "program".into(),
+            body: wasm,
+        },
+    );
+    let endpoint = Op::Endpoint {
+        service: HTTP.into(),
+        endpoint: Some(Endpoint {
+            code,
+            needs: vec![Capability::Http],
+            base: None,
+        }),
+    };
+    let refused = submit(&chain, OWNER, &endpoint).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    chain.submit(vote, PROGRAM, &endpoint).unwrap();
+    assert_eq!(coded(&chain, code), [HTTP.to_owned()]);
+    assert_eq!(unchosen(HTTP), Some(Servers::Anyone));
+    assert!(
+        serving(&chain, HTTP).is_empty(),
+        "a key not placed with the endpoint does not serve it"
+    );
+    let placed = [200u8; 32];
+    register_node(&chain, placed);
+    place(&chain, placed, code, vec![Capability::Http]);
+    serve(&chain, placed, &[HTTP]).unwrap();
+    assert_eq!(serving(&chain, HTTP), [placed.to_vec()]);
+    ask(&chain, http_request(HTTP, MESSAGES, Vec::new()));
+    assert_eq!(assigned(&chain, placed).len(), 1);
 }
