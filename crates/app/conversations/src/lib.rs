@@ -530,12 +530,9 @@ pub enum Query {
     #[reads(state::EMOJIS)]
     #[tool_query(description = "The network's custom emoji by name.", example = examples::emojis)]
     Emojis { page: PageRequest } = 29,
-    #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "A label for each message link path you may read.", example = examples::link_previews)]
-    LinkPreviews {
-        paths: Vec<Vec<String>>,
-        page: store::PageRequest,
-    } = 30,
+    LinkPreviews(::store::labels::LinkPreviews) = 30,
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
     #[reads(state::MESSAGES, state::ACCESS, state::FOLLOWING)]
     #[tool_query(description = "A message link's preview, lines of its text.", example = examples::link_preview)]
@@ -645,7 +642,7 @@ pub enum Reply {
     SavedIn(PageResponse<u64>) = 27,
     Attached(Option<BlobId>) = 28,
     Emojis(PageResponse<Emoji>) = 29,
-    LinkPreviews(PageResponse<(Vec<String>, Option<String>)>) = 30,
+    LinkPreviews(::store::labels::Labels) = 30,
     LinkPreview(Option<::program::preview::Preview>) = 31,
     Access(Option<Access>) = 32,
     Sealing(Vec<(Resource, u64)>) = 33,

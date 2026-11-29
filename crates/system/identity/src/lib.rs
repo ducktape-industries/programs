@@ -292,6 +292,7 @@ fn query_and_reply_variants_only_append() {
             "Devices",
             "Removals",
             "Founder",
+            "LinkPreviews",
         ]
     );
     assert_eq!(
@@ -314,6 +315,7 @@ fn query_and_reply_variants_only_append() {
             "Device",
             "Devices",
             "Removals",
+            "LinkPreviews",
         ]
     );
 }

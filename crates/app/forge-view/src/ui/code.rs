@@ -389,7 +389,7 @@ fn blob_content(
             .py_4()
             .child(markdown::desktop::render_blocks(
                 "forge-blob-markdown",
-                &forge.blob_cache.doc(oid, &blob.bytes),
+                &forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes)),
                 theme,
                 &crate::markdown::links(dir, cx),
             ))

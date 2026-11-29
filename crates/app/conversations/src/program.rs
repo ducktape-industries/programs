@@ -517,8 +517,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::Emojis(crate::custom_emoji::page(ctx, &page)?),
             vec![],
         ),
-        Query::LinkPreviews { paths, page } => (
-            Reply::LinkPreviews(crate::previews::read(ctx, reader, paths, &page)?),
+        Query::LinkPreviews(ask) => (
+            Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                crate::previews::label(ctx, reader, path)
+            })?),
             vec![],
         ),
         Query::LinkPreview { path, lines } => (

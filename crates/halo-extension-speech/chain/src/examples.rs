@@ -140,6 +140,13 @@ pub(crate) fn ring_of() -> Query {
     Query::Ring { id: RING.into() }
 }
 
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(store::labels::LinkPreviews {
+        paths: vec![vec![ROOM.into(), RING.into()]],
+        page: crate::PageRequest::first(8),
+    })
+}
+
 pub(crate) fn ringing() -> Query {
     Query::Ringing {
         account: PERSON,

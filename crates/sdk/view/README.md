@@ -343,6 +343,14 @@ by the program's schema, through `borsh-json`). An op to such a program
 goes with `NamedSubmit`, the same `Call` `Submit<P>` sends, answered with
 its `Submitted` (the explorer's Send an op writes the bytes the same way).
 
+The labels of the duck:// links a view draws come from `labels::Labels`: `show(chain, links,
+limit, cx, of)` asks each linked program's `link_previews` (`store::labels`) by that program's own
+schema (`schema::read`, the program's code read with `BlobGet`), a page of `limit` at a time, and
+reads again when the program writes or its code changes; `label(link)` is what to draw. A
+program with no `link_previews` labels its links `program · path`; a failed read labels nothing.
+It needs `Program`, `Store` and `Blob`. chat-view, pages-view, forge-view and files-view draw
+through it; a markdown document's bare links are `markdown::labels`.
+
 A cursored listing is read one of two ways. `host.query_all(|after| ask)`
 follows it to its end: the closure is handed each page's cursor (`None`
 first) and puts it in the question, and the rows of every page come back as

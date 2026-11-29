@@ -673,9 +673,7 @@ fn chat_reply(query: Asked) -> Answer {
                     .collect(),
             ))
         }
-        Asked::Chat(Query::LinkPreviews { .. }) => {
-            Answer::Chat(Reply::LinkPreviews(page(Vec::new())))
-        }
+        Asked::Chat(Query::LinkPreviews(_)) => Answer::Chat(Reply::LinkPreviews(page(Vec::new()))),
         Asked::Talk(conversations::Query::Attached { .. }) => {
             Answer::Talk(conversations::Reply::Attached(None))
         }

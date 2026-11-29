@@ -420,3 +420,13 @@ pub(crate) fn ringing(
         Ok(Listed { id, ring })
     })
 }
+
+pub(crate) fn ring_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    let [room, id] = path else {
+        return Ok(None);
+    };
+    Ok(RINGS
+        .get(ctx, id)?
+        .filter(|ring| &ring.room == room)
+        .map(|ring| ring.reason))
+}

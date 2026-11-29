@@ -123,7 +123,8 @@ order, from after `after`, for the device that adds them; `FolderCommits`, `Fold
 
 ## Link previews
 
-`LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`.
+`LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`,
+the link_previews contract every program shares (`store::labels`).
 Each path is the decoded tail of a link addressed to this program. Paths are sorted and
 deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
 A missing or unsupported target returns no label. Labels are plain text for the current

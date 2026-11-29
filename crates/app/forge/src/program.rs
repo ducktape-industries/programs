@@ -92,8 +92,10 @@ impl Program for Forge {
                 height,
                 json: crate::tool::answer(ctx, tool.clone())?.to_string(),
             },
-            Query::LinkPreviews { paths, page } => {
-                Reply::LinkPreviews(crate::previews::read(ctx, paths.clone(), page)?)
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask.clone(), |path| {
+                    crate::previews::label(ctx, path)
+                })?)
             }
             Query::LinkPreview { path, lines } => {
                 Reply::LinkPreview(crate::previews::preview(ctx, &bounds, path, *lines)?)

@@ -6,6 +6,7 @@
 //! `&ExecCtx`.
 
 mod key;
+pub mod labels;
 mod mentions;
 mod page;
 mod table;

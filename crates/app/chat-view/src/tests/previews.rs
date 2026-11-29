@@ -31,9 +31,10 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
             Ok(Some(modules[usize::from(id.contains("2a2a"))].clone()))
         });
         cx.host().handle::<Ask<files::Files>>(|query| {
-            let files::Query::LinkPreviews { paths, .. } = query else {
+            let files::Query::LinkPreviews(ask) = query else {
                 panic!("file previews")
             };
+            let paths = ask.paths;
             Ok(files::Reply::LinkPreviews(files::PageResponse {
                 height: 1,
                 items: paths
@@ -47,7 +48,8 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
             &cx.host(),
             rooms_alone(|query| {
                 Ok(match query {
-                    Asked::Chat(Query::LinkPreviews { paths, .. }) => {
+                    Asked::Chat(Query::LinkPreviews(ask)) => {
+                        let paths = ask.paths;
                         Answer::Chat(Reply::LinkPreviews(page(
                             paths
                                 .into_iter()
@@ -69,9 +71,10 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         >::new()));
         let calls = counts.clone();
         let answer = move |call: view::methods::Call| {
-            let Query::LinkPreviews { paths, .. } = abi::decode(&call.body).unwrap() else {
+            let Query::LinkPreviews(ask) = abi::decode(&call.body).unwrap() else {
                 panic!("destination preview")
             };
+            let paths = ask.paths;
             let count = {
                 let mut calls = calls.borrow_mut();
                 let count = calls.entry(call.target.clone()).or_default();

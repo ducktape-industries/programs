@@ -26,6 +26,7 @@ mod hearing;
 mod idle_compaction;
 mod kept;
 mod kept_system;
+mod labels;
 mod listening;
 mod meter;
 pub use meter::MeterRow;
@@ -1844,6 +1845,13 @@ pub enum Query {
         description = "An agent's waits not over yet, on any of its conversations: how many, and the newest of them. Anyone may."
     )]
     WaitsNotOver { agent: AccountNumber },
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[reads(state::PLACES, state::THREADS, state::TOPICS)]
+    #[tool_query(
+        description = "The plain-text label of each harness link path a reader shows, a page at a time: an agent's name, or its conversation's topic at a place. Anyone may.",
+        example = examples::link_previews
+    )]
+    LinkPreviews(::store::labels::LinkPreviews),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1906,6 +1914,7 @@ pub enum Reply {
     Inherited(u64),
     Preferred(Vec<RouteService>),
     WaitsNotOver(WaitsNotOver),
+    LinkPreviews(::store::labels::Labels),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2408,6 +2417,7 @@ fn query_variants_only_append() {
             "Inherited",
             "Preferred",
             "WaitsNotOver",
+            "LinkPreviews",
         ]
     );
 }

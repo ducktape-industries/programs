@@ -36,9 +36,9 @@ pub(crate) fn render(
                 .pb(design::space::LG)
                 .border_b_1()
                 .border_color(theme.border)
-                .child(markdown::desktop::render(
+                .child(markdown::desktop::render_blocks(
                     "forge-change-body-text",
-                    &change.body,
+                    &forge.labelled(&markdown::parse(&change.body)),
                     theme,
                     &crate::markdown::links(Vec::new(), cx),
                 )),
@@ -106,9 +106,9 @@ fn review_card(
         .gap(design::space::XS)
         .child(head);
     if !review.draft.body.trim().is_empty() {
-        card = card.child(div().pl(UNDER_NAME).child(markdown::desktop::render(
+        card = card.child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
             &format!("forge-review-body-{}", review.id),
-            &review.draft.body,
+            &forge.labelled(&markdown::parse(&review.draft.body)),
             theme,
             &crate::markdown::links(Vec::new(), cx),
         )));
@@ -279,7 +279,7 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                         ))
                         .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
                             &format!("forge-message-body-{}", message.message_id),
-                            &forge.said(message),
+                            &forge.labelled(&forge.said(message)),
                             theme,
                             &crate::markdown::links(Vec::new(), cx),
                         ))),

@@ -7,6 +7,12 @@ it encodes `abi::role` values, hands them to your program's own decoding,
 and reads the answers back as the role's replies. It checks the contract,
 not how you keep your state.
 
+`labels::read::<P>(host, reader, paths, limit)` holds every program to the link_previews contract
+(`store::labels`) as a view meets it: it writes the reader's query, encodes it by the program's
+own schema section, asks the program and reads every page of its answer back, refusing a cursor
+answered twice. `labels::read_by::<P>(paths, limit, answer)` is the same over any answerer, a
+`MockChain`'s `query_bytes` for a program that awaits.
+
 ## Filling a role
 
 1. Implement `program::Program` (your `NAME`, `Op`, `Query` and `Reply`) and

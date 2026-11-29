@@ -191,8 +191,25 @@ impl Program for Identity {
             Query::Devices { account, page } => Reply::Devices(devices_of(ctx, account, &page)?),
             Query::Removals { after, limit } => removals(ctx, after, limit)?,
             Query::Founder => Reply::Number(FOUNDER.get(ctx)?),
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                    account_label(ctx, path)
+                })?)
+            }
         })
     }
+}
+
+fn account_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    let [number] = path else {
+        return Ok(None);
+    };
+    let Ok(number) = number.parse::<u64>() else {
+        return Ok(None);
+    };
+    Ok(ACCOUNTS
+        .get(ctx, &number)?
+        .map(|account| account.profile().name))
 }
 
 #[cfg(feature = "program")]

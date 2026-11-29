@@ -13,6 +13,7 @@ mod foreign;
 mod gate;
 mod held;
 mod joined;
+mod labels;
 mod linked;
 mod origin;
 mod readers;

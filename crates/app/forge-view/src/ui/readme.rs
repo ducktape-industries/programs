@@ -93,7 +93,7 @@ fn document(
     let body = if matches!(blob.content, Content::Text) {
         markdown::desktop::render_blocks(
             "forge-readme-body",
-            &forge.blob_cache.doc(oid, &blob.bytes),
+            &forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes)),
             theme,
             &links(Vec::new(), cx),
         )

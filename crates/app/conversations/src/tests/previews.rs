@@ -23,30 +23,21 @@ fn path(id: &str, seq: Option<&str>) -> Vec<String> {
 #[test]
 fn link_previews_are_reader_scoped_and_bounded() {
     let talk = private_and_public();
-    let paths = vec![path("dm-1-2", Some("1")), path(GENERAL, Some("1"))];
-    let read = |who: &Principal, page| {
-        let ctx = talk.store.query(talk.env(signer(who), None));
-        let Reply::LinkPreviews(page) = crate::Conversations::query(
-            &ctx,
-            Query::LinkPreviews {
-                paths: paths.clone(),
-                page,
-            },
-        )
-        .unwrap() else {
-            panic!("previews")
-        };
-        page
+    let private = path("dm-1-2", Some("1"));
+    let public = path(GENERAL, Some("1"));
+    let paths = vec![private.clone(), public.clone()];
+    let labels = |who: &Principal| -> std::collections::BTreeMap<_, _> {
+        let reader = talk.env(signer(who), None);
+        conformance::labels::read::<crate::Conversations>(&talk.store, reader, &paths, 1)
+            .into_iter()
+            .collect()
     };
-    let first = read(&CY, PageRequest::default());
-    assert_eq!(first.items.len(), 1);
-    assert!(first.items[0].1.is_none());
-    let second = read(&CY, PageRequest::resume(first.next, 1));
-    assert!(second.items[0].1.as_ref().unwrap().contains("one"));
-    assert!(!second.items[0].1.as_ref().unwrap().contains("two"));
-    assert!(second.next.is_none());
-    let peer = read(&BO, PageRequest::first(2));
-    assert!(peer.items[0].1.as_ref().unwrap().contains("secret"));
+    let outsider = labels(&CY);
+    assert!(outsider[&private].is_none());
+    let shown = outsider[&public].as_deref().unwrap();
+    assert!(shown.contains("one"));
+    assert!(!shown.contains("two"));
+    assert!(labels(&BO)[&private].as_deref().unwrap().contains("secret"));
 }
 
 #[test]

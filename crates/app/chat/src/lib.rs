@@ -229,12 +229,9 @@ pub enum Query {
     Peer { channel_id: String } = 30,
     #[tool_query(description = "One chat query, given as its borsh bytes, asked for reader. From a program chat's params list as a proxy (a borsh Vec of program ids), a direct room reads as if reader asked; from any other program it reads as that program's own account, and from a signed key as that key's account. It answers what the query inside answers. An As inside an As is refused.", example = examples::as_reader)]
     As { reader: Principal, query: Vec<u8> } = 32,
-    #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Plain-text labels for [channel, message seq] link paths, sorted and deduplicated, a page at a time. Missing, deleted, unsupported or unreadable messages have a null label. Reads as the current reader. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
-    LinkPreviews {
-        paths: Vec<Vec<String>>,
-        page: store::PageRequest,
-    } = 38,
+    LinkPreviews(::store::labels::LinkPreviews) = 38,
     #[ask(Reply::MemberCounts(Vec<u64>))]
     #[reads(state::SEAT_COUNTS)]
     #[tool_query(description = "How many have joined (sit in) each of channel_ids, in the order asked: what a list of rooms shows beside each. A room chat does not hold counts 0.", example = examples::member_counts)]
@@ -288,7 +285,7 @@ pub enum Reply {
     Names(Vec<(String, String)>) = 19,
     Seated(Vec<String>) = 28,
     Peer(Option<Peer>) = 30,
-    LinkPreviews(PageResponse<(Vec<String>, Option<String>)>) = 37,
+    LinkPreviews(::store::labels::Labels) = 37,
     MemberCounts(Vec<u64>) = 49,
     LinkPreview(Option<::program::preview::Preview>) = 50,
     Deliveries(Vec<(String, PeerDelivery)>) = 51,

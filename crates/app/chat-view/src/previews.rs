@@ -1,21 +1,16 @@
-//! Destination-owned labels remain local to the current reader and visible references, and what
-//! a bare link holds is read once (`link.read`) for as long as it is shown.
+//! A bare link reads as the label its program gives it (`view::labels`), and what it holds is
+//! read once (`link.read`) for as long as it is shown.
 use crate::Chat;
 use conversations::{Block, Mark};
-use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use view::Task;
-use view::methods::{Call, LinkAsk, LinkContent, LinkRead, NamedChanges, NamedQuery};
+use view::methods::{LinkAsk, LinkContent, LinkRead};
 use view::prelude::*;
-
-type Paths = Vec<Vec<String>>;
 
 #[derive(Default)]
 pub(crate) struct Previews {
-    sources: BTreeMap<String, Source>,
-    following: BTreeMap<String, Task<()>>,
-    schemas: crate::program_schema::Schemas,
+    labels: view::labels::Labels,
     reads: BTreeMap<String, LinkReading>,
     reads_landed: u64,
 }
@@ -61,43 +56,14 @@ enum Probed {
     Shown(LinkShown),
 }
 
-/// What a program's labels read as.
-enum Labels {
-    /// The labels its `link_previews` gave.
-    Read(BTreeMap<Vec<String>, String>),
-    /// It has no `link_previews`: each link is labelled by the program and its path.
-    Unlabelled,
-    /// The read failed.
-    Failed,
-}
-
-#[derive(Default)]
-struct Source {
-    paths: Paths,
-    labels: BTreeMap<Vec<String>, String>,
-    reading: Option<Task<()>>,
-    refresh: bool,
-    revision: u64,
-}
-
 impl Chat {
     pub(crate) fn preview_labels(&self) -> BTreeMap<String, String> {
-        self.previews
-            .sources
-            .iter()
-            .flat_map(|(program, source)| {
-                source.labels.iter().filter_map(move |(path, label)| {
-                    let tail: Vec<_> = path.iter().map(String::as_str).collect();
-                    let link = ducklink::mint(&self.session.chain_id, program, &tail)?;
-                    Some((link, label.clone()))
-                })
-            })
-            .collect()
+        self.previews.labels.by_link()
     }
 
     pub(crate) fn settle_previews(&mut self, cx: &mut Context<Self>) {
         let chain = self.session.chain_id.parse::<ducklink::ChainId>().ok();
-        let mut wanted: BTreeMap<String, BTreeSet<Vec<String>>> = BTreeMap::new();
+        let mut labelled = Vec::new();
         let mut shown_links = BTreeSet::new();
         let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
         for row in self
@@ -129,65 +95,18 @@ impl Chat {
                         if carded {
                             shown_links.insert(url.clone());
                         }
-                        wanted.entry(link.program).or_default().insert(link.tail);
+                        labelled.push(url.clone());
                     }
                 }
             }
         }
+        let chain_id = self.session.chain_id.clone();
+        let limit = self.screenful() as u64;
         self.previews
-            .sources
-            .retain(|program, _| wanted.contains_key(program));
-        let mut follows: BTreeSet<_> = wanted.keys().cloned().collect();
-        if !follows.is_empty() {
-            follows.insert(programs::PROGRAM.to_owned());
-        }
-        self.previews
-            .following
-            .retain(|program, _| follows.contains(program));
-        for (program, paths) in wanted {
-            let paths: Paths = paths.into_iter().collect();
-            let source = self.previews.sources.entry(program).or_default();
-            if source.paths != paths {
-                source
-                    .labels
-                    .retain(|path, _| paths.binary_search(path).is_ok());
-                source.paths = paths;
-                source.reading = None;
-                source.refresh = true;
-                source.revision = source.revision.wrapping_add(1);
-            }
-        }
-        for program in follows {
-            if self.previews.following.contains_key(&program) {
-                continue;
-            }
-            let each = program.clone();
-            let follow = cx.follow::<NamedChanges>(program.clone(), move |chat, change, cx| {
-                let Ok(change) = change else { return };
-                let deployed = change.is_some() && each == programs::PROGRAM;
-                let affected: Vec<String> = chat
-                    .previews
-                    .sources
-                    .keys()
-                    .filter(|program| deployed || **program == each)
-                    .cloned()
-                    .collect();
-                for program in affected {
-                    chat.refresh_previews(program, cx);
-                }
+            .labels
+            .show(&chain_id, labelled, limit, cx, |chat: &mut Chat| {
+                &mut chat.previews.labels
             });
-            self.previews.following.insert(program, follow);
-        }
-        let reading: Vec<_> = self
-            .previews
-            .sources
-            .iter()
-            .filter(|(_, source)| source.refresh && source.reading.is_none())
-            .map(|(program, _)| program.clone())
-            .collect();
-        for program in reading {
-            self.read_previews(program, cx);
-        }
         self.settle_link_reads(shown_links, cx);
     }
 
@@ -241,124 +160,6 @@ impl Chat {
             },
         )
     }
-
-    fn refresh_previews(&mut self, program: String, cx: &mut Context<Self>) {
-        let Some(source) = self.previews.sources.get_mut(&program) else {
-            return;
-        };
-        source.refresh = true;
-        if source.reading.is_none() {
-            self.read_previews(program, cx);
-        }
-    }
-
-    fn read_previews(&mut self, program: String, cx: &mut Context<Self>) {
-        let Some(source) = self.previews.sources.get_mut(&program) else {
-            return;
-        };
-        source.refresh = false;
-        let paths = source.paths.clone();
-        let revision = source.revision;
-        let host = cx.host();
-        let schemas = self.previews.schemas.clone();
-        let target = program.clone();
-        let limit = self.screenful() as u64;
-        let keeping = program.clone();
-        let task = cx.land(
-            async move { Ok(read_labels(host, target, schemas, paths, limit).await) },
-            move |chat, labels, cx| {
-                let Some(source) = chat.previews.sources.get_mut(&program) else {
-                    return;
-                };
-                if source.revision != revision {
-                    return;
-                }
-                source.reading = None;
-                let labels = match labels {
-                    Ok(Labels::Read(labels)) => labels,
-                    Ok(Labels::Unlabelled) => unlabelled(&program, &source.paths),
-                    Ok(Labels::Failed) | Err(_) => BTreeMap::new(),
-                };
-                let labels_moved = source.labels != labels;
-                source.labels = labels;
-                let written_while_reading = source.refresh;
-                if written_while_reading {
-                    chat.read_previews(program, cx);
-                }
-                if labels_moved {
-                    cx.notify();
-                }
-            },
-        );
-        if let Some(source) = self.previews.sources.get_mut(&keeping) {
-            source.reading = Some(task);
-        }
-    }
-}
-
-async fn read_labels(
-    host: view::Host,
-    target: String,
-    schemas: crate::program_schema::Schemas,
-    paths: Paths,
-    limit: u64,
-) -> Labels {
-    let Ok(interface) = crate::program_schema::read(&host, &target, &schemas).await else {
-        return Labels::Failed;
-    };
-    let mut after = serde_json::Value::Null;
-    let mut labels = BTreeMap::new();
-    let mut cursors = BTreeSet::new();
-    loop {
-        let query =
-            json!({"link_previews": {"paths": paths, "page": {"after": after, "limit": limit}}});
-        let Ok(body) = interface.encode_query(&query) else {
-            return Labels::Unlabelled;
-        };
-        let Some((items, next)) = labels_page(&host, &target, &interface, body).await else {
-            return Labels::Failed;
-        };
-        labels.extend(
-            items
-                .into_iter()
-                .filter_map(|(path, label)| label.map(|label| (path, label))),
-        );
-        after = next;
-        if after.is_null() {
-            return Labels::Read(labels);
-        }
-        if !cursors.insert(after.to_string()) {
-            return Labels::Failed;
-        }
-    }
-}
-
-type LabelsPage = (Vec<(Vec<String>, Option<String>)>, serde_json::Value);
-
-async fn labels_page(
-    host: &view::Host,
-    target: &str,
-    interface: &borsh_json::Interface,
-    body: Vec<u8>,
-) -> Option<LabelsPage> {
-    let bytes = host
-        .ask::<NamedQuery>(Call {
-            target: target.to_owned(),
-            body,
-        })
-        .await
-        .ok()?;
-    let reply = interface.decode_reply(&bytes).ok()?;
-    let page = reply.get("link_previews")?;
-    let items = serde_json::from_value(page.get("items")?.clone()).ok()?;
-    Some((items, page.get("next")?.clone()))
-}
-
-fn unlabelled(program: &str, paths: &Paths) -> BTreeMap<Vec<String>, String> {
-    paths
-        .iter()
-        .map(|path| (path.clone(), format!("{program} · {}", path.join("/"))))
-        .collect()
 }
 
 pub(crate) fn bare_links(blocks: &[Block]) -> Vec<&str> {

@@ -306,7 +306,11 @@ pub fn owed_pages_a_targets_open_tickets<F: Fixture>(fixture: &F) {
         [5],
         "awaits: Owed resumes after a ticket"
     );
-    assert_eq!(owed::<F>(&host, ASKED, Some(5), 2), [], "awaits: Owed ends");
+    assert_eq!(
+        owed::<F>(&host, ASKED, Some(5), 2),
+        Vec::<u64>::new(),
+        "awaits: Owed ends"
+    );
     assert_eq!(
         owed::<F>(&host, OTHER, None, 10),
         [2],

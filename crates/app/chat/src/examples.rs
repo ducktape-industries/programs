@@ -212,10 +212,10 @@ pub(crate) fn peer() -> Query {
 }
 
 pub(crate) fn link_previews() -> Query {
-    Query::LinkPreviews {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
         paths: vec![vec![room(), "1".into()]],
         page: twenty(),
-    }
+    })
 }
 
 pub(crate) fn link_preview() -> Query {

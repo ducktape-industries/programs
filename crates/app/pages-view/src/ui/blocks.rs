@@ -233,9 +233,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     }
     let link = view.link_under.as_ref().filter(|(row, _)| *row == id);
     if let Some((_, url)) = link.filter(|_| focused & !has_words & view.menu.is_none()) {
-        let shown = crate::edit::link_target(url)
-            .and_then(|target| view.title_of(target.page()))
-            .unwrap_or_else(|| url.clone());
+        let shown = (view.labels.label(url).map(str::to_owned)).unwrap_or_else(|| url.clone());
         let url = url.clone();
         let follow = cx
             .listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(url.clone(), cx));

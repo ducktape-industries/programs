@@ -132,11 +132,11 @@ pub(crate) fn held_at() -> Query {
 }
 
 pub(crate) fn link_previews() -> Query {
-    Query::LinkPreviews {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
         paths: vec![vec!["call".into(), call()]],
         page: PageRequest {
             after: None,
             limit: Some(1),
         },
-    }
+    })
 }

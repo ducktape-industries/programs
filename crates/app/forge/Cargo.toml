@@ -32,6 +32,8 @@ gitcore = { path = "../../lib/gitcore" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+# `conformance::labels`: link_previews read as a view reads it
+conformance = { path = "../../sdk/conformance" }
 criterion = "=0.8.2"
 access = { path = "../../system/access" }
 scheduler = { path = "../../system/scheduler" }

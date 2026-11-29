@@ -27,3 +27,7 @@ describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+# `conformance::labels`: link_previews read as a view reads it
+conformance = { path = "../../sdk/conformance" }

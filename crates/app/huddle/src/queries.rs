@@ -3,11 +3,9 @@
 //! chain's time `now` (seconds).
 use ::program::{Error, QueryCtx, corrupt};
 
-use store::PageRequest;
-
 use crate::rules::{knocks, over, present};
 use crate::state::{CALLS, HERE, KNOCKS, MINE, PLACES, PUBLIC, spot};
-use crate::{Answer, Call, Door, Knocker, Knocking, Labels, Listed, Place, Placed, WAIT_SECONDS};
+use crate::{Answer, Call, Door, Knocker, Knocking, Listed, Place, Placed, WAIT_SECONDS};
 
 /// The most of an account's calls, newest first, a list reads.
 // ponytail: a call that went over with no write (no one answered, or
@@ -209,26 +207,7 @@ pub(crate) fn held_at(ctx: &QueryCtx, id: &str) -> Result<Option<Place>, Error> 
     PLACES.get(ctx, &id.to_owned())
 }
 
-pub(crate) fn link_previews(
-    ctx: &QueryCtx,
-    mut paths: Vec<Vec<String>>,
-    page: &PageRequest,
-    now: u64,
-) -> Result<Labels, Error> {
-    paths.sort();
-    paths.dedup();
-    let page = PageRequest {
-        after: page.after.clone(),
-        limit: Some(page.limit.unwrap_or(1)),
-    };
-    let scope = abi::encode(&("link-previews", &paths));
-    page.listing(ctx, scope)?.slice(&paths)?.try_map(|path| {
-        let label = label(ctx, &path, now)?;
-        Ok((path, label))
-    })
-}
-
-fn label(ctx: &QueryCtx, path: &[String], now: u64) -> Result<Option<String>, Error> {
+pub(crate) fn label(ctx: &QueryCtx, path: &[String], now: u64) -> Result<Option<String>, Error> {
     let [kind, id] = path else {
         return Ok(None);
     };

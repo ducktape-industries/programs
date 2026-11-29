@@ -125,6 +125,36 @@ impl Pages {
         self.showing = showing;
     }
 
+    pub(crate) fn settle_labels(&mut self, cx: &mut Context<Self>) {
+        let mut links: Vec<String> = Vec::new();
+        if let Some(doc) = &self.doc {
+            for id in doc.order() {
+                let Some(row) = doc.row(id) else {
+                    continue;
+                };
+                let text = row.field.text();
+                let bare = crate::inline::bare_links(&text).into_iter();
+                links.extend(bare.map(|range| text[range].to_owned()));
+            }
+        }
+        links.extend(self.link_under.iter().map(|(_, url)| url.clone()));
+        for opened in self.talk.open.values() {
+            for note in opened.notes.ready().into_iter().flatten() {
+                let noted = crate::ui::talk::note_links(&note.text, &note.marks);
+                links.extend(noted.into_iter().map(|(_, url)| url));
+            }
+        }
+        let chain = self.chain.clone();
+        let one_read_for_every_link = links.len() as u64;
+        self.labels.show(
+            &chain,
+            links,
+            one_read_for_every_link,
+            cx,
+            |pages: &mut Pages| &mut pages.labels,
+        );
+    }
+
     pub(crate) fn title_of(&self, page: PageId) -> Option<String> {
         let found = self.found().into_iter().find(|found| found.page == page)?;
         Some(found.title)

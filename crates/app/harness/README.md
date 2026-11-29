@@ -711,6 +711,10 @@ and wake's index entries, and answers the ids it removed. A row that still reads
 An agent's waits not over are kept by agent in `not-over/`, beside each conversation's (`armed`),
 written and removed with them: `WaitsNotOver { agent }` answers how many and the newest of them,
 which the Agents list draws, while `Waits` keeps answering every wait, open and ended.
+
+`LinkPreviews` answers the `link_previews` contract (`store::labels`) for harness's own links: an
+agent's link (`<agent>`, `create/<agent>`, `<agent>/<tab>`) reads as its account's name, and a
+conversation's (`<agent>/<place>`) as its topic, else its title, else its agent's name.
 `FillWaitsNotOver { limit }` (anyone) adds the waits armed before that set began, walking at most
 `limit` of `waiting/` a block and booking itself until done; an ended wait is never added.
 Each table harness keeps is named in its `TABLES`, so schema-diff marks a variant dropped from any

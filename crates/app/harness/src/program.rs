@@ -216,6 +216,9 @@ impl Program for Harness {
             Query::Wait { wait } => Ok(Reply::Wait(waits::wait_row(ctx, wait)?)),
             Query::Armed { thread, page } => Ok(Reply::Waits(waits::armed(ctx, thread, &page)?)),
             Query::WaitsNotOver { agent } => Ok(Reply::WaitsNotOver(waits::not_over(ctx, agent)?)),
+            Query::LinkPreviews(ask) => {
+                Ok(Reply::LinkPreviews(crate::labels::link_previews(ctx, ask)?))
+            }
             Query::Card { agent } => Ok(Reply::Agent(card(ctx, agent)?)),
             Query::Wakes { thread } => Ok(Reply::Wakes(crate::wakes::wakes(ctx, thread)?)),
             Query::AgentTools { agent } => Ok(Reply::AgentTools(tools::of_agent(ctx, agent)?)),

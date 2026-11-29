@@ -100,12 +100,14 @@ pub use text::TextField;
 pub mod borsh_bytes;
 pub mod design;
 pub mod host;
+pub mod labels;
 pub mod live;
 pub mod picture;
 pub mod pictures;
 pub mod ranges;
 #[cfg(feature = "rig")]
 pub mod rig;
+pub mod schema;
 pub mod scroll;
 pub mod store;
 pub mod testing;

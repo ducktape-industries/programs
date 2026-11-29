@@ -185,6 +185,25 @@
       }
     ],
     [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Listed",
       {
         "struct": {
@@ -959,15 +978,8 @@
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "paths",
-                "Vec<Vec<String>>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
+            "unnamed_fields": [
+              "LinkPreviews"
             ]
           }
         }

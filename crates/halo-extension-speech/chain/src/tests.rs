@@ -522,6 +522,30 @@ fn ringing_pages_through_the_rings_still_ringing_whatever_others_ended() {
 }
 
 #[test]
+fn a_ring_link_reads_as_its_reason_in_its_own_room() {
+    let world = world();
+    world.ring(CHIEF, "back", world.eddy).unwrap();
+    let path = |parts: &[&str]| {
+        parts
+            .iter()
+            .map(|part| part.to_string())
+            .collect::<Vec<_>>()
+    };
+    let mut expected = vec![
+        (path(&["dm-17-18", "back"]), Some("done".to_owned())),
+        (path(&["dm-1-2", "back"]), None),
+        (path(&["dm-17-18", "gone"]), None),
+        (path(&["back"]), None),
+    ];
+    expected.sort();
+    let paths: Vec<Vec<String>> = expected.iter().map(|(path, _)| path.clone()).collect();
+    let labels = conformance::labels::read_by::<Speech>(&paths, 3, |body| {
+        world.chain.query_bytes(PROGRAM, body)
+    });
+    assert_eq!(labels, expected);
+}
+
+#[test]
 fn only_the_programs_own_scheduled_run_marks_a_ring_run_out() {
     let world = world();
     world.ring(CHIEF, "back", world.eddy).unwrap();

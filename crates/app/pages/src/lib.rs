@@ -13,6 +13,8 @@ mod tests;
 #[cfg(test)]
 mod tests_history;
 #[cfg(test)]
+mod tests_labels;
+#[cfg(test)]
 mod tests_tree;
 pub mod text;
 mod tree;
@@ -586,6 +588,10 @@ pub enum Query {
     #[reads(state::FOLLOWERS)]
     #[tool_query(description = "A page of the accounts that follow a page's discussions, by account: each one that wrote a note on it or was mentioned in one. The page's creator follows it too, and is not listed. Each new note tells every follower but its writer.", example = crate::examples::followers)]
     Followers { page: PageId, list: PageRequest },
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
+    #[tool_query(description = "Labels of pages links, sorted and deduplicated, a page at a time: a page link [page], a block link [page, block] and a version link [page, v, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -607,6 +613,7 @@ pub enum Reply {
     Authors(PageResponse<Author>),
     Cursor(u64),
     Followers(PageResponse<AccountNumber>),
+    LinkPreviews(::store::labels::Labels),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -699,7 +706,8 @@ fn query_variants_only_append() {
             "Authors",
             "Cursor",
             "Tree",
-            "Followers"
+            "Followers",
+            "LinkPreviews"
         ]
     );
 }
@@ -725,7 +733,8 @@ fn reply_variants_only_append() {
             "BlockRuns",
             "Authors",
             "Cursor",
-            "Followers"
+            "Followers",
+            "LinkPreviews"
         ]
     );
 }

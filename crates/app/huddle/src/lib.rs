@@ -304,7 +304,7 @@ pub struct Placed {
 }
 
 /// Each link path asked, with its label or `None`, a page at a time.
-pub type Labels = PageResponse<(Vec<String>, Option<String>)>;
+pub type Labels = ::store::labels::Labels;
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
@@ -432,10 +432,7 @@ pub enum Query {
     #[ask(Reply::LinkPreviews(Labels))]
     #[reads(state::CALLS, state::KNOCKS, state::WAITS, state::PUBLIC, state::SEEN)]
     #[tool_query(description = "A label for each link path [\"call\", id], as chat shows a link: live with how many are heard in it, or ended with how long it ran.", example = examples::link_previews)]
-    LinkPreviews {
-        paths: Vec<Vec<String>>,
-        page: PageRequest,
-    },
+    LinkPreviews(::store::labels::LinkPreviews),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

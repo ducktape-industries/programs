@@ -273,7 +273,7 @@ fn timeline(
         .map(|(.., reviews)| reviews.items.as_slice())
         .unwrap_or_default();
     let body = (!change.body.trim().is_empty()).then(|| {
-        let blocks = ::markdown::parse(&change.body);
+        let blocks = forge.labelled(&::markdown::parse(&change.body));
         let links = markdown::links(Vec::new(), cx);
         div().p(design::space::BLOCK).child(document::markdown(
             "forge-change-body",
@@ -480,7 +480,7 @@ fn review_line(
     let body = (!review.draft.body.trim().is_empty()).then(|| {
         document::markdown(
             &format!("forge-review-body-{}", review.id),
-            &::markdown::parse(&review.draft.body),
+            &forge.labelled(&::markdown::parse(&review.draft.body)),
             &markdown::links(Vec::new(), cx),
             ladder,
             theme,
@@ -577,7 +577,7 @@ fn reply_line(
     };
     let said = match row.deleted {
         true => ::markdown::parse("Message deleted"),
-        false => forge.said(row),
+        false => forge.labelled(&forge.said(row)),
     };
     let line = TimelineLine {
         key: format!("forge-message-{}", row.message_id),

@@ -153,6 +153,12 @@ pub struct Forge {
     pub(crate) change_policy: policy_view::Editing,
     #[serde(skip)]
     pub(crate) settings_policy: policy_view::Editing,
+    #[serde(skip)]
+    pub(crate) labels: view::labels::Labels,
+    #[serde(skip)]
+    pub(crate) drawn_links: std::cell::RefCell<BTreeSet<String>>,
+    #[serde(skip)]
+    pub(crate) shown_links: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

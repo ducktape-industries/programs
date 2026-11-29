@@ -1,4 +1,5 @@
-//! Forge provides labels without exposing change bodies or review history.
+//! Forge provides labels without exposing change bodies or review history, read the way a view
+//! reads them: through forge's own schema, page by page.
 mod common;
 use common::story::*;
 use common::*;
@@ -11,19 +12,23 @@ fn link_previews_label_change_and_missing_targets() {
     let forge::OpReply::Change { n, .. } = abi::decode(&bytes).unwrap() else {
         panic!("change")
     };
-    let query = Query::LinkPreviews {
-        paths: vec![
-            vec![REPO.into(), n.to_string()],
-            vec![REPO.into(), "9999".into()],
-        ],
-        page: store::PageRequest::first(2),
+    let change = vec![REPO.to_owned(), n.to_string()];
+    let missing = vec![REPO.to_owned(), "9999".to_owned()];
+    let reader = program::Env {
+        height: rig.height,
+        ..MockHost::env("forge")
     };
-    let Reply::LinkPreviews(page) = abi::decode(&rig.query(&query).unwrap()).unwrap() else {
-        panic!("preview")
-    };
-    assert_eq!(
-        page.items[0].1.as_deref(),
-        Some(format!("{REPO} #{n} · Feature · open").as_str())
+    let labels = conformance::labels::read::<forge::Forge>(
+        &rig.sandbox.forge,
+        reader,
+        &[missing.clone(), change.clone()],
+        1,
     );
-    assert!(page.items[1].1.is_none());
+    assert_eq!(
+        labels,
+        vec![
+            (change, Some(format!("{REPO} #{n} · Feature · open"))),
+            (missing, None),
+        ]
+    );
 }

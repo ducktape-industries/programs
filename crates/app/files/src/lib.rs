@@ -401,12 +401,9 @@ pub enum Query {
         at: Option<BlobId>,
         page: PageRequest,
     },
-    #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Plain-text labels from current file metadata for decoded path components, sorted and deduplicated, a page at a time. Missing entries have a null label. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
-    LinkPreviews {
-        paths: Vec<Vec<String>>,
-        page: store::PageRequest,
-    },
+    LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Matched { snapshot: Option<BlobId>, files: PageResponse<Matched> })]
     #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS, state::SEALED)]
     #[reads(ownership::Ownership: ownership::POLICIES, ownership::MEMBERS)]
@@ -482,7 +479,7 @@ pub enum Reply {
         snapshot: Option<BlobId>,
         hits: PageResponse<PatternHit>,
     },
-    LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
+    LinkPreviews(::store::labels::Labels),
     Matched {
         snapshot: Option<BlobId>,
         files: PageResponse<Matched>,

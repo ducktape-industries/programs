@@ -24,6 +24,7 @@ use program::{Env, Error, MockHost, Origin, Principal, Program};
 pub mod awaits;
 pub mod halo;
 pub mod identity;
+pub mod labels;
 pub mod programs;
 pub mod scheduler;
 pub mod validators;

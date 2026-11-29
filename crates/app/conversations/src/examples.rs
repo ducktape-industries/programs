@@ -520,7 +520,7 @@ pub(crate) fn emojis() -> Query {
 }
 
 pub(crate) fn link_previews() -> Query {
-    Query::LinkPreviews {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
         paths: vec![vec![
             "files".into(),
             "files.path".into(),
@@ -528,7 +528,7 @@ pub(crate) fn link_previews() -> Query {
             "1".into(),
         ]],
         page: twenty(),
-    }
+    })
 }
 
 pub(crate) fn link_preview() -> Query {

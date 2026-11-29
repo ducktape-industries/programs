@@ -142,6 +142,16 @@ pub(crate) fn thread_at() -> Query {
     }
 }
 
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![
+            vec!["21".into()],
+            vec!["21".into(), "chat".into(), "j-111".into()],
+        ],
+        page: page(),
+    })
+}
+
 pub(crate) fn withheld() -> Query {
     Query::Withheld { thread: 144 }
 }

@@ -4,28 +4,6 @@ use crate::reader::Reader;
 use crate::{MsgRow, Principal, Resource};
 use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx};
-use store::{PageRequest, PageResponse};
-
-type Labels = PageResponse<(Vec<String>, Option<String>)>;
-
-pub(crate) fn read(
-    ctx: &QueryCtx,
-    reader: &Reader,
-    mut paths: Vec<Vec<String>>,
-    page: &PageRequest,
-) -> Result<Labels, Error> {
-    paths.sort();
-    paths.dedup();
-    let page = PageRequest {
-        after: page.after.clone(),
-        limit: Some(page.limit.unwrap_or(1)),
-    };
-    let scope = abi::encode(&("link-previews", &paths));
-    page.listing(ctx, scope)?.slice(&paths)?.try_map(|path| {
-        let label = label(ctx, reader, &path)?;
-        Ok((path, label))
-    })
-}
 
 fn parse(path: &[String]) -> Option<(Resource, Option<u64>)> {
     match path {
@@ -57,7 +35,11 @@ fn readable_row(
     Ok(row.filter(|row| !row.deleted))
 }
 
-fn label(ctx: &QueryCtx, reader: &Reader, path: &[String]) -> Result<Option<String>, Error> {
+pub(crate) fn label(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    path: &[String],
+) -> Result<Option<String>, Error> {
     let Some((resource, Some(seq))) = parse(path) else {
         return Ok(None);
     };

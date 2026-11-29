@@ -260,7 +260,7 @@ fn body(
     );
     let content = match markdown && !forge.source {
         true => {
-            let blocks = forge.blob_cache.doc(oid, &blob.bytes);
+            let blocks = forge.labelled(&forge.blob_cache.doc(oid, &blob.bytes));
             let links = crate::markdown::links(dir.as_bytes().to_vec(), cx);
             div()
                 .id(id("forge-blob-document"))

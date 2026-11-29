@@ -11,33 +11,18 @@ fn link_previews_page_metadata_without_reading_file_contents() {
         vec![put(&host, "/shared/demo.txt", "abc")],
     )
     .unwrap();
-    let paths = vec![
-        vec!["shared".into(), "demo.txt".into()],
-        vec!["shared".into(), "missing".into()],
-    ];
-    let Reply::LinkPreviews(first) = ask(
-        &host,
-        Query::LinkPreviews {
-            paths: paths.clone(),
-            page: PageRequest::default(),
-        },
-    )
-    .unwrap() else {
-        panic!("preview")
-    };
-    assert_eq!(first.items[0].1.as_deref(), Some("demo.txt · 3 bytes"));
-    let Reply::LinkPreviews(second) = ask(
-        &host,
-        Query::LinkPreviews {
-            paths,
-            page: PageRequest::resume(first.next, 1),
-        },
-    )
-    .unwrap() else {
-        panic!("preview")
-    };
-    assert!(second.items[0].1.is_none());
-    assert!(second.next.is_none());
+    let demo = vec!["shared".to_owned(), "demo.txt".to_owned()];
+    let missing = vec!["shared".to_owned(), "missing".to_owned()];
+    let paths = [missing.clone(), demo.clone()];
+    for limit in [1, 20] {
+        assert_eq!(
+            conformance::labels::read::<Files>(&host, MockHost::env(PROGRAM), &paths, limit),
+            vec![
+                (demo.clone(), Some("demo.txt · 3 bytes".to_owned())),
+                (missing.clone(), None),
+            ]
+        );
+    }
 }
 
 fn previewed(host: &MockHost, path: &[&str], lines: u64) -> Option<::program::preview::Preview> {

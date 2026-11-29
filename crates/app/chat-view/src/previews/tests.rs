@@ -84,17 +84,6 @@ fn only_a_refusal_of_what_the_host_reads_no_way_lasts() {
 }
 
 #[test]
-fn a_program_without_labels_labels_each_link_by_program_and_path() {
-    let paths = vec![vec![
-        "fs-eddy".to_owned(),
-        "photos".to_owned(),
-        "a.jpg".to_owned(),
-    ]];
-    let labels = unlabelled("egress", &paths);
-    assert_eq!(labels[&paths[0]], "egress · fs-eddy/photos/a.jpg");
-}
-
-#[test]
 fn bare_links_are_each_linked_text_that_is_its_own_target_once() {
     let link = "duck://net-0a1b2c3d/egress/fs/a.jpg".to_owned();
     let span = |text: &str, marks: Vec<Mark>| conversations::Span {

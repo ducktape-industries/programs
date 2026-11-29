@@ -3,27 +3,13 @@
 use crate::reader::Reader;
 use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx};
-use store::{PageRequest, PageResponse};
 
-type Labels = PageResponse<(Vec<String>, Option<String>)>;
-
-pub(crate) fn read(
+pub(crate) fn label(
     ctx: &QueryCtx,
     reader: &Reader,
-    mut paths: Vec<Vec<String>>,
-    page: &PageRequest,
-) -> Result<Labels, Error> {
-    paths.sort();
-    paths.dedup();
-    let page = PageRequest {
-        after: page.after.clone(),
-        limit: Some(page.limit.unwrap_or(1)),
-    };
-    let scope = abi::encode(&("link-previews", &paths));
-    page.listing(ctx, scope)?.slice(&paths)?.try_map(|path| {
-        let label = preview(ctx, reader, &path, 0)?.map(|preview| preview.title);
-        Ok((path, label))
-    })
+    path: &[String],
+) -> Result<Option<String>, Error> {
+    Ok(preview(ctx, reader, path, 0)?.map(|preview| preview.title))
 }
 
 pub(crate) fn preview(

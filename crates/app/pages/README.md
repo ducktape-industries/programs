@@ -210,3 +210,7 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
   page through, 0 when never).
 
 Cursors are on chain, so who has read which page through which seq is public.
+
+`LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`): a page link
+(`[page]`, `[page, block]` or a version's `[page, v, n]`) reads as the page's title, and a removed
+or missing page as null.

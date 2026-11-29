@@ -141,8 +141,10 @@ impl Program for Chat {
 
 fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
     Ok(match query {
-        Query::LinkPreviews { paths, page } => {
-            Reply::LinkPreviews(crate::previews::read(ctx, reader, paths, &page)?)
+        Query::LinkPreviews(ask) => {
+            Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                crate::previews::label(ctx, reader, path)
+            })?)
         }
         Query::LinkPreview { path, lines } => {
             Reply::LinkPreview(crate::previews::preview(ctx, reader, &path, lines)?)

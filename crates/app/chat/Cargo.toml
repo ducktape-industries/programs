@@ -45,6 +45,8 @@ store = { path = "../../sdk/store" }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+# `conformance::labels`: link_previews read as a view reads it
+conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }

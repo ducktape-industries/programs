@@ -2,6 +2,7 @@
 //! its pins, and the writes a path's guard lets the reader make (`policies.rs`). State `state.rs`,
 //! reads `queries.rs`/`load.rs`/`watch.rs`, writes `write.rs`, words `words.rs`, pages `ui/`.
 mod actions;
+mod labels;
 mod lists;
 mod load;
 mod menu;
@@ -66,6 +67,7 @@ impl Render for Files {
         self.width = window.viewport_size().width.into();
         self.settle_policy(cx);
         self.settle_showing(cx);
+        self.settle_labels(cx);
         if window.touch() {
             ui::phone::render(self, cx)
         } else {

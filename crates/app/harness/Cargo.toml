@@ -80,6 +80,8 @@ compute-chain = { package = "compute", path = "../../halo-extension-compute/chai
 awaits = { path = "../../system/awaits" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
+# `conformance::labels`: link_previews read as a view reads it
+conformance = { path = "../../sdk/conformance" }
 
 [[bench]]
 name = "decode"

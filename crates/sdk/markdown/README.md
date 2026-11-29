@@ -28,6 +28,10 @@ its `parse` feature, pulldown-cmark. It reads nothing from a network and writes 
   folder, each segment's `%XX` read by ducklink; never above the root). forge-view opens a path
   in the repository, files-view in the network's files; chat-view opens a link or a mention as it
   opens one in a paragraph.
+- Labels: `labels::bare_links(blocks)` lists the links drawn as their own address, and
+  `labels::labelled(blocks, label)` draws each of them as the label `label` gives it (a view's
+  `view::labels::Labels::label`), pressed to its address as before; a `[text](url)` link keeps
+  its text, and code is left as it is.
 - Element ids: a document named `name` keys block `i` as `name-i`; a heading's box is `-h`, a
   table `-table` (cell `-r-c`), a code block `-code`, a list item `-li`.
 

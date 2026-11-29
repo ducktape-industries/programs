@@ -6,8 +6,14 @@ edition.workspace = true
 # The optional typed layer over `program`: the `Map`/`Set`/`Item` descriptors
 # with `KeyCodec`, and `Page`/`PageReply`. Their methods take `program`'s
 # contexts. A view links it (and `program`) and calls none of them.
+[features]
+# `json`: `labels::query` and `labels::page`, the link_previews query a view
+# sends and the page it reads, in the JSON a program's schema encodes.
+json = ["dep:serde_json"]
+
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../program" }
 serde = { workspace = true }
+serde_json = { workspace = true, optional = true }

@@ -16,6 +16,10 @@ halo-contract = { path = "../../system/halo/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../program" }
+# `labels`: a reader's link_previews, encoded and read by the program's schema
+borsh-json = { path = "../../lib/borsh-json" }
+serde_json = { workspace = true }
+store = { path = "../store", features = ["json"] }
 
 # The suite proven on the reference programs (tests/).
 [dev-dependencies]

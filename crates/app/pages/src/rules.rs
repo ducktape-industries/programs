@@ -532,6 +532,27 @@ pub(crate) fn page(ctx: &QueryCtx, page: PageId) -> Result<Option<Page>, Error> 
     live(ctx, page)
 }
 
+pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
+    let named = match path {
+        [page] => page.parse::<PageId>().ok(),
+        [page, block] => block
+            .parse::<BlockId>()
+            .ok()
+            .and(page.parse::<PageId>().ok()),
+        [page, version, n] if version == "v" => {
+            n.parse::<u64>().ok().and(page.parse::<PageId>().ok())
+        }
+        _ => None,
+    };
+    let Some(id) = named else {
+        return Ok(None);
+    };
+    if live(ctx, id)?.is_none() {
+        return Ok(None);
+    }
+    Ok(BLOCKS.get(ctx, &(id, TITLE))?.map(|title| title.text))
+}
+
 pub(crate) fn blocks(
     ctx: &QueryCtx,
     page: PageId,

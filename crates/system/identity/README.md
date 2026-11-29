@@ -33,3 +33,8 @@ The removal log numbers, from 1, each record that went with its key (`RemoveKey`
 `RevokeMany`; `program` null) and each entry that was replaced or retired (`program` names it).
 `Removals { after, limit }` reads it with its head. Programs whose MLS groups hold device leaves
 (chat, files) sweep it to mark the groups those devices sat in.
+
+## Link previews
+
+`LinkPreviews { paths, page }` answers the link_previews contract (`store::labels`): an account's
+link (`[account]`) reads as its name, and anything else as null.

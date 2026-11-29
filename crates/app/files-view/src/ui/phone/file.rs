@@ -51,7 +51,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             .w_full()
             .into_any_element(),
         (_, Holds::Picture, _, _) => picture(file, k),
-        (_, _, Some(text), _) => text_block(text, file, cx, k),
+        (_, _, Some(text), _) => text_block(view, text, file, cx, k),
         (_, _, None, _) => quiet("files-not-text", words::not_text(file.size()), k),
     };
     div()
@@ -95,7 +95,7 @@ fn shown_as(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<AnyElement> {
 
 // The text in the data face, or a markdown file drawn, and, read only in
 // part, how much shows.
-fn text_block(text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
+fn text_block(view: &Files, text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let cut = (!file.whole).then(|| {
         div()
             .pb(space::SM)
@@ -121,7 +121,8 @@ fn text_block(text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let shown = match &file.doc {
         Some(doc) => {
             let links = crate::actions::links(&file.path, cx);
-            markdown::phone::markdown("files-markdown", doc, &links, &k.ladder, &k.theme)
+            let doc = view.labelled(doc);
+            markdown::phone::markdown("files-markdown", &doc, &links, &k.ladder, &k.theme)
         }
         None => data(text.to_owned(), k).into_any_element(),
     };

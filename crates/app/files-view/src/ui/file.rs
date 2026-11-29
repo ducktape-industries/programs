@@ -135,7 +135,7 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
             .children(cut)
             .child(markdown::desktop::render_blocks(
                 "files-markdown",
-                doc,
+                &view.labelled(doc),
                 &k.theme,
                 &links,
             ))

@@ -2,6 +2,7 @@
 //! designs' drawing ([`desktop`], [`phone`]), a pressed link handed to the caller's [`OnLink`].
 //! [`parse`] (feature `parse`) reads markdown text into blocks.
 pub mod desktop;
+pub mod labels;
 pub mod links;
 #[cfg(feature = "parse")]
 mod parse;

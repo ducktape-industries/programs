@@ -1,0 +1,128 @@
+//! The link_previews contract: what every program answers for its own duck:// link paths and what
+//! every view asks, plain-text labels a page at a time.
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use program::{Error, QueryCtx};
+use serde::{Deserialize, Serialize};
+
+use crate::{PageRequest, PageResponse};
+
+pub const QUERY: &str = "link_previews";
+
+/// The link paths a reader shows, decoded, and the page of their labels it wants.
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    PartialOrd,
+    Ord,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+)]
+pub struct LinkPreviews {
+    pub paths: Vec<Vec<String>>,
+    pub page: PageRequest,
+}
+
+pub type Labelled = (Vec<String>, Option<String>);
+
+pub type Labels = PageResponse<Labelled>;
+
+pub fn answer(
+    ctx: &QueryCtx,
+    ask: LinkPreviews,
+    mut label: impl FnMut(&[String]) -> Result<Option<String>, Error>,
+) -> Result<Labels, Error> {
+    let LinkPreviews { mut paths, page } = ask;
+    paths.sort();
+    paths.dedup();
+    let one_reference_unless_asked = PageRequest {
+        after: page.after,
+        limit: Some(page.limit.unwrap_or(1)),
+    };
+    let scope = PageRequest::scope_of(&("link-previews", &paths));
+    one_reference_unless_asked
+        .listing(ctx, scope)?
+        .slice(&paths)?
+        .try_map(|path| {
+            let labelled = label(&path)?.filter(|text| !text.trim().is_empty());
+            Ok((path, labelled))
+        })
+}
+
+#[cfg(feature = "json")]
+pub fn query(paths: &[Vec<String>], after: &serde_json::Value, limit: u64) -> serde_json::Value {
+    serde_json::json!({ QUERY: { "paths": paths, "page": { "after": after, "limit": limit } } })
+}
+
+#[cfg(feature = "json")]
+pub fn page(reply: &serde_json::Value) -> Option<(Vec<Labelled>, serde_json::Value)> {
+    let page = reply.get(QUERY)?;
+    let items = serde_json::from_value(page.get("items")?.clone()).ok()?;
+    Some((items, page.get("next")?.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use program::MockHost;
+
+    fn ask(host: &MockHost, paths: &[&[&str]], page: PageRequest) -> Labels {
+        let ctx = host.query(MockHost::env("labels"));
+        let paths = paths
+            .iter()
+            .map(|path| path.iter().map(|part| part.to_string()).collect())
+            .collect();
+        answer(&ctx, LinkPreviews { paths, page }, |path| {
+            if path.first().is_some_and(|first| first == "blank") {
+                return Ok(Some(" ".into()));
+            }
+            let known = path.first().is_some_and(|first| first == "known");
+            Ok(known.then(|| path.join(" ")))
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn labels_are_sorted_deduplicated_one_a_page_unless_asked_and_resume_from_next() {
+        let host = MockHost::default();
+        let paths: &[&[&str]] = &[&["known", "b"], &["other"], &["known", "a"], &["other"]];
+        let first = ask(&host, paths, PageRequest::default());
+        assert_eq!(
+            first.items,
+            vec![(vec!["known".into(), "a".into()], Some("known a".into()))]
+        );
+        let rest = ask(&host, paths, PageRequest::resume(first.next.clone(), 10));
+        assert_eq!(
+            rest.items,
+            vec![
+                (vec!["known".into(), "b".into()], Some("known b".into())),
+                (vec!["other".into()], None),
+            ]
+        );
+        assert_eq!(rest.next, None);
+    }
+
+    #[test]
+    fn a_blank_label_is_no_label() {
+        let host = MockHost::default();
+        let page = ask(&host, &[&["blank"]], PageRequest::default());
+        assert_eq!(page.items, vec![(vec!["blank".into()], None)]);
+    }
+
+    #[test]
+    fn a_cursor_of_other_paths_is_refused() {
+        let host = MockHost::default();
+        let first = ask(&host, &[&["a"], &["b"]], PageRequest::default());
+        let ctx = host.query(MockHost::env("labels"));
+        let other = LinkPreviews {
+            paths: vec![vec!["c".into()], vec!["d".into()]],
+            page: PageRequest::resume(first.next, 1),
+        };
+        assert!(answer(&ctx, other, |_| Ok(None)).is_err());
+    }
+}

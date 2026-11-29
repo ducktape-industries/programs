@@ -28,3 +28,5 @@ store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 borsh-json = { path = "../../lib/borsh-json" }
+# `conformance::labels`: link_previews read as a view reads it
+conformance = { path = "../../sdk/conformance" }

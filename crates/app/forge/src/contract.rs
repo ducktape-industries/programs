@@ -473,12 +473,9 @@ pub enum Query {
     #[reads(REPOS, crate::state::REVIEW_REQUIRED)]
     #[tool_query(description = "Whether the repository requires independent approval of the source before merging.", example = crate::examples::review_required)]
     ReviewRequired { repo: String },
-    #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[tool_query(description = "Plain-text title and state labels for [repo, change number] or [repo, change, change number] link paths, sorted and deduplicated, a page at a time. Missing or unsupported targets have a null label. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
-    LinkPreviews {
-        paths: Vec<Vec<String>>,
-        page: store::PageRequest,
-    },
+    LinkPreviews(::store::labels::LinkPreviews),
     #[ask(Reply::Entries { height: u64, entries: Vec<ObjectEntry> })]
     #[tool_query(description = "For a fetch: how Forge stores each named object, loose (read it as the blob whose id is its oid) or packed (its kind, size, delta base and a slice of its pack entry's bytes). Packed bytes stop at the founded diff bytes; first_entry_from resumes the first object's entry at that byte.", example = crate::examples::entries)]
     Entries {
@@ -570,8 +567,8 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
-            | Query::LinkPreviews { page, .. }
             | Query::Lines { page, .. } => Some(page),
+            Query::LinkPreviews(ask) => Some(&ask.page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -610,8 +607,8 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
-            | Query::LinkPreviews { page, .. }
             | Query::Lines { page, .. } => Some(page),
+            Query::LinkPreviews(ask) => Some(&mut ask.page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -780,7 +777,7 @@ pub enum Reply {
         height: u64,
         required: bool,
     },
-    LinkPreviews(store::PageResponse<(Vec<String>, Option<String>)>),
+    LinkPreviews(::store::labels::Labels),
     Entries {
         height: u64,
         entries: Vec<ObjectEntry>,

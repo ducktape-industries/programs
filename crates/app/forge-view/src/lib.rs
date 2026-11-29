@@ -12,7 +12,8 @@
 // - `navigate`, `actions`, `review`, `tree`: what an event changes.
 // - `words`: every sentence both designs say; `markdown`: where a document's links go; `blob`:
 //   the open file's lines, text and blocks, read once for either design (the SDK's `markdown`
-//   crate parses and draws them); `sources`: the texts the host colours a line per row;
+//   crate parses and draws them); `labels`: the labels of the bare duck:// links a document
+//   draws; `sources`: the texts the host colours a line per row;
 //   `list`: a list as one Tab stop.
 // - `ui`: the desktop's screens; `ui::phone`: the phone's (the Expo app's).
 //
@@ -33,6 +34,8 @@ mod blob;
 mod commit;
 #[cfg(not(feature = "notifier"))]
 mod editor;
+#[cfg(not(feature = "notifier"))]
+mod labels;
 #[cfg(not(feature = "notifier"))]
 mod list;
 #[cfg(not(feature = "notifier"))]
@@ -91,6 +94,7 @@ impl View for Forge {
         Capability::Blob,
         Capability::Chain,
         Capability::Code,
+        Capability::Store,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
@@ -163,16 +167,21 @@ impl Render for Forge {
         self.settle_title(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);
+        self.settle_labels(cx);
         self.code_sources.sweep(cx);
         if self.touch != window.touch() {
             self.touch = window.touch();
             self.sync(cx);
         }
-        if self.touch {
+        let drawn = if self.touch {
             ui::phone::render(self, cx)
         } else {
             ui::render(self, cx).into_any_element()
+        };
+        if self.drew_other_links() {
+            cx.notify();
         }
+        drawn
     }
 }
 

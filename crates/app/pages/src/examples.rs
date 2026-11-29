@@ -87,6 +87,13 @@ pub(crate) fn reply() -> Op {
     }
 }
 
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![vec!["7".into()], vec!["7".into(), "12".into()]],
+        page: ::store::PageRequest::first(20),
+    })
+}
+
 pub(crate) fn page() -> Query {
     Query::Page { page: 7 }
 }

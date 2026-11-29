@@ -248,6 +248,10 @@ pub enum Query {
     #[ask(Reply::Pending(PageResponse<Row>))]
     #[tool_query(description = "The session asks handed to a node and not answered yet, a page at a time.", example = crate::examples::pending)]
     Pending { node: Vec<u8>, page: PageRequest },
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[reads(RINGS)]
+    #[tool_query(description = "The plain-text label of each speech link path a reader shows, a page at a time: a ring's link (<room>/<ring>) reads as its reason.", example = crate::examples::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -260,6 +264,7 @@ pub enum Reply {
     Openers(Option<Vec<AccountNumber>>),
     Serving(PageResponse<Served>),
     Pending(PageResponse<Row>),
+    LinkPreviews(::store::labels::Labels),
 }
 
 pub fn body(setup: &str, offer: &str) -> Result<Vec<u8>, String> {

@@ -8,7 +8,7 @@ use crate::history::{
     authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
 };
 use crate::notes::{comment, followers, move_notes, move_threads, notes, reply, resolve, threads};
-use crate::rules::{blocks, create_page, edit, page, pages, remove_page, since};
+use crate::rules::{blocks, create_page, edit, link_label, page, pages, remove_page, since};
 use crate::seen::{behind, cursor, seen};
 use crate::tree::{index_tree, move_page, tree};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -100,6 +100,11 @@ impl Program for Pages {
             Query::Cursor { account, page } => Reply::Cursor(cursor(ctx, account, page)?),
             Query::Tree { place, list } => Reply::Pages(tree(ctx, &place, &list)?),
             Query::Followers { page, list } => Reply::Followers(followers(ctx, page, &list)?),
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                    link_label(ctx, path)
+                })?)
+            }
         })
     }
 }

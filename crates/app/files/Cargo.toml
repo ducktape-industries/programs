@@ -28,4 +28,6 @@ unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 access-contract = { path = "../../system/access/contract" }
+# `conformance::labels`: link_previews read as a view reads it
+conformance = { path = "../../sdk/conformance" }
 mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }

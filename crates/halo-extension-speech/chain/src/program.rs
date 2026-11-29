@@ -37,6 +37,11 @@ impl Program for Speech {
             Query::Pending { node, page } => {
                 Reply::Pending(halo_queue::pending(ctx, &node, &page)?)
             }
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                    rules::ring_label(ctx, path)
+                })?)
+            }
         })
     }
 }

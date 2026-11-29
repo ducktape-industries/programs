@@ -35,3 +35,5 @@ identity = { path = "../../system/identity" }
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
+# `conformance::labels`: link_previews read as a view reads it
+conformance = { path = "../../sdk/conformance" }

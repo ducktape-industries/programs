@@ -495,6 +495,46 @@ fn the_agent_says_in_one_line_what_its_conversation_is_about_and_the_manual_name
 }
 
 #[test]
+fn a_harness_link_reads_as_its_agent_s_name_or_its_conversation_s_topic() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "why is payments slow?", Some(WINDOW));
+    let place = thread_row(chain, thread).place;
+    let agent = world.agent.to_string();
+    let at_place = |topic: Option<&str>| {
+        let mut path = vec![agent.clone()];
+        path.extend(place.split('/').map(str::to_owned));
+        (path, topic.map(str::to_owned))
+    };
+    let read = |paths: &[Vec<String>]| {
+        conformance::labels::read_by::<Harness>(paths, 2, |body| chain.query_bytes(PROGRAM, body))
+    };
+    let scout = Some("Scout".to_owned());
+    let mut expected = vec![
+        (vec![agent.clone()], scout.clone()),
+        (vec!["create".to_owned(), agent.clone()], scout.clone()),
+        (vec![agent.clone(), "metrics".to_owned()], scout.clone()),
+        (vec!["scout".to_owned()], None),
+        (vec!["999999".to_owned()], None),
+    ];
+    expected.sort();
+    let paths: Vec<Vec<String>> = expected.iter().map(|(path, _)| path.clone()).collect();
+    assert_eq!(read(&paths), expected);
+
+    chain.at(3, 0);
+    let calls = json!([tool_use(
+        "toolu_t",
+        "thread_topic",
+        json!({ "topic": "Finding why payments is slow" })
+    )]);
+    model_says(chain, calls, "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_t");
+    let (path, topic) = at_place(Some("Finding why payments is slow"));
+    assert_eq!(read(std::slice::from_ref(&path)), vec![(path, topic)]);
+}
+
+#[test]
 fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_apart() {
     let world = world();
     let chain = &world.chain;

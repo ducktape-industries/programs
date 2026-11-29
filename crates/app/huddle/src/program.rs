@@ -63,8 +63,10 @@ impl Program for Huddle {
                 Reply::LiveChannels(queries::in_channels(ctx, channels, now)?)
             }
             Query::HeldAt { call } => Reply::HeldAt(queries::held_at(ctx, &call)?),
-            Query::LinkPreviews { paths, page } => {
-                Reply::LinkPreviews(queries::link_previews(ctx, paths, &page, now)?)
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                    queries::label(ctx, path, now)
+                })?)
             }
         })
     }

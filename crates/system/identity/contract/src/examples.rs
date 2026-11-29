@@ -292,3 +292,10 @@ pub(crate) fn removals() -> Query {
 pub(crate) fn founder() -> Query {
     Query::Founder
 }
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![vec!["21".into()]],
+        page: PageRequest::first(20),
+    })
+}

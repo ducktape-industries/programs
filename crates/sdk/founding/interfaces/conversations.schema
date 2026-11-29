@@ -943,6 +943,25 @@
       }
     ],
     [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Mark",
       {
         "enum": {
@@ -3476,15 +3495,8 @@
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "paths",
-                "Vec<Vec<String>>"
-              ],
-              [
-                "page",
-                "PageRequest"
-              ]
+            "unnamed_fields": [
+              "LinkPreviews"
             ]
           }
         }

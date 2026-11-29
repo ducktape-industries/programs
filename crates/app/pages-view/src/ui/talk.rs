@@ -238,7 +238,7 @@ pub(crate) fn message(
         Stamp::Sending => words::SENDING.to_owned(),
     };
     let id = ElementId::Name(format!("{}-text", said.key).into());
-    let text = said_text(id, said.text, said.marks, cx, k);
+    let text = said_text(id, said.text, said.marks, &view.labels, cx, k);
     let who = div()
         .flex()
         .items_center()
@@ -293,28 +293,80 @@ pub(crate) fn note_links(text: &str, marks: &[Marked]) -> Vec<(Range<usize>, Str
     kept
 }
 
-fn said_text(id: ElementId, text: &str, marks: &[Marked], cx: Cx, k: &Kit) -> InteractiveText {
+/// A note's text as drawn: each bare link written as its label, and where each link now sits.
+pub(crate) struct Labelled {
+    pub(crate) text: String,
+    pub(crate) links: Vec<(Range<usize>, String)>,
+    ends: Vec<(usize, usize)>,
+}
+
+impl Labelled {
+    pub(crate) fn moved(&self, at: usize) -> usize {
+        match self.ends.iter().rev().find(|(end, _)| *end <= at) {
+            Some((end, drawn_end)) => drawn_end + (at - end),
+            None => at,
+        }
+    }
+}
+
+pub(crate) fn labelled<'a>(
+    text: &str,
+    links: &[(Range<usize>, String)],
+    label: impl Fn(&str) -> Option<&'a str>,
+) -> Labelled {
+    let mut drawn = Labelled {
+        text: String::with_capacity(text.len()),
+        links: Vec::new(),
+        ends: Vec::new(),
+    };
+    let mut at = 0;
+    for (range, url) in links {
+        drawn.text.push_str(&text[at..range.start]);
+        let start = drawn.text.len();
+        let written = &text[range.clone()];
+        let is_bare = written == url;
+        let shown = is_bare.then(|| label(url)).flatten();
+        drawn.text.push_str(shown.unwrap_or(written));
+        drawn.links.push((start..drawn.text.len(), url.clone()));
+        drawn.ends.push((range.end, drawn.text.len()));
+        at = range.end;
+    }
+    drawn.text.push_str(&text[at..]);
+    drawn
+}
+
+fn said_text(
+    id: ElementId,
+    text: &str,
+    marks: &[Marked],
+    labels: &view::labels::Labels,
+    cx: Cx,
+    k: &Kit,
+) -> InteractiveText {
     let mention = mention_view::mention_style(&k.theme);
     let link = HighlightStyle {
         color: Some(k.theme.link),
         ..Default::default()
     };
-    let links = note_links(text, marks);
+    let drawn = labelled(text, &note_links(text, marks), |url| labels.label(url));
     let mentions = (marks.iter())
         .filter(|marked| matches!(marked.style, Style::Mention(_)))
-        .map(|marked| (marked.start as usize..marked.end as usize, mention));
+        .map(|marked| {
+            let start = drawn.moved(marked.start as usize);
+            (start..drawn.moved(marked.end as usize), mention)
+        });
     let mut highlights: Vec<(Range<usize>, HighlightStyle)> = mentions
-        .chain(links.iter().map(|(range, _)| (range.clone(), link)))
+        .chain(drawn.links.iter().map(|(range, _)| (range.clone(), link)))
         .collect();
     highlights.sort_by_key(|(range, _)| range.start);
-    let ranges = links.iter().map(|(range, _)| range.clone()).collect();
-    let urls: Vec<String> = links.into_iter().map(|(_, url)| url).collect();
+    let ranges = drawn.links.iter().map(|(range, _)| range.clone()).collect();
+    let urls: Vec<String> = drawn.links.iter().map(|(_, url)| url.clone()).collect();
     let open = cx.processor(move |view: &mut Pages, at: usize, _, cx| {
         if let Some(url) = urls.get(at) {
             view.follow(url.clone(), cx);
         }
     });
-    let styled = StyledText::new(text.to_owned()).with_highlights(highlights);
+    let styled = StyledText::new(drawn.text).with_highlights(highlights);
     InteractiveText::new(id, styled).on_click(ranges, open)
 }
 
@@ -602,5 +654,29 @@ mod tests {
         assert_eq!(notes_list(&cx), at_the_tail(3));
         assert!(cx.find("pages-talk-5-note-2-text").is_some());
         assert_eq!(snaps(), 0);
+    }
+}
+
+#[cfg(test)]
+mod labelled_tests {
+    use super::*;
+
+    #[test]
+    fn a_bare_link_reads_as_its_label_and_a_named_link_keeps_its_words() {
+        let page = "duck://duckpond-725bcad1/@ducktape-industries/pages/7";
+        let text = format!("see {page} and docs");
+        let end = 4 + page.len();
+        let named = (text.len() - 4)..text.len();
+        let links = vec![
+            (4..end, page.to_owned()),
+            (named, "duck://duckpond-725bcad1/files/a".to_owned()),
+        ];
+        let drawn = labelled(&text, &links, |url| (url == page).then_some("Roadmap"));
+        assert_eq!(drawn.text, "see Roadmap and docs");
+        assert_eq!(drawn.links[0].0, 4..11);
+        assert_eq!(&drawn.text[drawn.links[1].0.clone()], "docs");
+        assert_eq!(drawn.moved(end + 1), 12);
+        let unlabelled = labelled(&text, &links, |_| None);
+        assert_eq!(unlabelled.text, text);
     }
 }

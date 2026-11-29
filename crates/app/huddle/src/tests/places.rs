@@ -1,7 +1,6 @@
 use super::*;
 use crate::{Place, Placed};
 use chat::{ChannelInfo, ChannelRow, PostPolicy, Principal};
-use store::PageRequest;
 
 const TEAM: &str = "team";
 const LOBBY: &str = "lobby";
@@ -101,20 +100,11 @@ fn in_place(line: &Line, place: &Place) -> Option<Placed> {
 }
 
 fn label(line: &Line, call: &str) -> Option<String> {
-    let Reply::LinkPreviews(page) = Huddle::query(
-        &line.reads(),
-        Query::LinkPreviews {
-            paths: vec![vec!["call".into(), call.into()]],
-            page: PageRequest {
-                after: None,
-                limit: Some(1),
-            },
-        },
-    )
-    .unwrap() else {
-        panic!("link previews reply");
-    };
-    page.items.into_iter().next().and_then(|(_, label)| label)
+    let paths = [vec!["call".to_owned(), call.to_owned()]];
+    conformance::labels::read::<Huddle>(&line.store, line.env(), &paths, 1)
+        .into_iter()
+        .next()
+        .and_then(|(_, label)| label)
 }
 
 #[test]

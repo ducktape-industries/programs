@@ -24,7 +24,6 @@ rig = [
     "dep:sha1",
     "dep:sha2",
     "dep:base64",
-    "dep:serde_json",
 ]
 # `scenario`: `testing::Replay`, a view-wire scenario played for one seat over
 # `FakeHost`. Never on in a wasm build: a view enables it as a dev-dependency.
@@ -38,8 +37,14 @@ borsh.workspace = true
 futures.workspace = true
 view-wire = { path = "../view-wire" }
 program = { path = "../program" }
-# `PageResponse`, the reply `Host::query_all` walks
-store = { path = "../store" }
+# `PageResponse`, the reply `Host::query_all` walks; `labels`, the link_previews contract
+store = { path = "../store", features = ["json"] }
+# `schema` and `labels`: a program's interface read from its code, and its link labels
+abi = { workspace = true }
+borsh-json = { path = "../../lib/borsh-json" }
+ducklink = { path = "../ducklink" }
+programs-contract = { path = "../../system/programs/contract" }
+serde_json = { workspace = true }
 design = { path = "../design" }
 serde.workspace = true
 gpui.workspace = true
@@ -56,10 +61,8 @@ keyscheme = { workspace = true, optional = true }
 sha1 = { version = "0.10", optional = true }
 sha2 = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
-serde_json.workspace = true
 
 [[example]]
 name = "exported_view"

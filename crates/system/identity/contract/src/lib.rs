@@ -516,6 +516,9 @@ pub enum Query {
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "The account of whoever founded the network, the one its founding named by key, or null for a network whose founding named none.", example = examples::founder)]
     Founder,
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[tool_query(description = "Labels of identity links, sorted and deduplicated, a page at a time: an account link [account] reads as the account's name; null for an account that does not exist or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -548,6 +551,7 @@ pub enum Reply {
         removed: Vec<Removed>,
         head: u64,
     },
+    LinkPreviews(::store::labels::Labels),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

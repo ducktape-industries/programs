@@ -199,6 +199,8 @@ pub struct Pages {
     pub(crate) touch: bool,
     #[serde(skip)]
     pub(crate) showing: Option<(String, String)>,
+    #[serde(skip)]
+    pub(crate) labels: view::labels::Labels,
 }
 
 impl Default for Pages {
@@ -245,6 +247,7 @@ impl Default for Pages {
             width: 0.,
             touch: false,
             showing: None,
+            labels: view::labels::Labels::default(),
         }
     }
 }
@@ -262,6 +265,8 @@ impl View for Pages {
         Capability::Op,
         Capability::Clipboard,
         Capability::Link,
+        Capability::Store,
+        Capability::Blob,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(360.);
 
@@ -282,6 +287,7 @@ impl Render for Pages {
         self.settle_since();
         self.settle_pictures(cx);
         self.settle_showing(cx);
+        self.settle_labels(cx);
         for command in std::mem::take(&mut self.pending) {
             window.dispatch(command);
         }

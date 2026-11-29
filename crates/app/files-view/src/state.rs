@@ -450,6 +450,8 @@ pub struct Files {
     pub(crate) watching: Option<crate::video::Watching>,
     #[serde(skip)]
     pub(crate) watch_refused: Option<(BlobId, String)>,
+    #[serde(skip)]
+    pub(crate) labels: view::labels::Labels,
 }
 
 fn picture_zoom() -> f32 {
@@ -484,6 +486,7 @@ impl Default for Files {
             host_draws_videos: false,
             watching: None,
             watch_refused: None,
+            labels: Default::default(),
         }
     }
 }

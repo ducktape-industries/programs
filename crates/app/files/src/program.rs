@@ -117,10 +117,10 @@ impl Program for Files {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
-            Query::LinkPreviews { paths, page } => Ok(Reply::LinkPreviews(crate::previews::read(
+            Query::LinkPreviews(ask) => Ok(Reply::LinkPreviews(::store::labels::answer(
                 ctx,
-                paths.clone(),
-                &page,
+                ask,
+                |path| crate::previews::label(ctx, path),
             )?)),
             Query::LinkPreview { path, lines } => Ok(Reply::LinkPreview(crate::previews::preview(
                 ctx, &path, lines,

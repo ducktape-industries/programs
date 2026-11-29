@@ -71,7 +71,9 @@ opening a session that names it or declines it. `Ring` books the program's own
 `Expire` at that height, which marks a ring still unanswered as run out, so
 every end of a ring is a write a follower sees. `Ringing { account, page }`
 answers the rings still ringing for an account, oldest first, a page at a time
-(`next` resumes), from an index that holds only ringing rings.
+(`next` resumes), from an index that holds only ringing rings. `LinkPreviews { paths, page }`
+answers the link_previews contract (`store::labels`): a ring's link (`[room, ring]`) reads as its
+reason, and a ring in another room or none as null.
 
 The crate also holds `words`, a call's transcript as the views share it: each fragment named by
 the accounts speaking at its start and placed on the session's audio timeline, and `lines`, the

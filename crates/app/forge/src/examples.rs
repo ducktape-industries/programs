@@ -468,10 +468,10 @@ pub(crate) fn status_required() -> Query {
 }
 
 pub(crate) fn link_previews() -> Query {
-    Query::LinkPreviews {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
         paths: vec![vec![repo(), "1".into()]],
         page: page(),
-    }
+    })
 }
 
 pub(crate) fn lines() -> Query {
