@@ -28,8 +28,8 @@ fn a_message_writes_its_point_keys_and_postings_and_an_edit_their_delta() {
     deterministic::Runner::default().start(|context| async move {
         let dir = tempfile::tempdir().unwrap();
         let apps = vec![
-            founding(chat::PROGRAM, &program("chat")),
             founding(conversations::PROGRAM, &program("conversations")),
+            founding(chat::PROGRAM, &program("chat")),
         ];
         let mut net = Net::found_with(context, dir.path(), apps, Vec::new(), MEMBER_CAP).await;
         let create = identity::Op::Create {

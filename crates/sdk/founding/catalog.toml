@@ -51,9 +51,16 @@ title = "Ownership"
 summary = "owners, policies and groups"
 
 [[programs]]
+id = "ducktape-industries/conversations"
+title = "Conversations"
+summary = "the messages, threads and reactions of every room and resource"
+needs = ["ducktape-industries/attribution", "files"]
+
+[[programs]]
 id = "chat"
 title = "Chat"
 summary = "rooms and threads"
+needs = ["ducktape-industries/conversations"]
 
 [[programs]]
 id = "forge"
@@ -111,7 +118,7 @@ summary = "who each thing relates to"
 id = "ducktape-industries/wake"
 title = "Wake"
 summary = "wakes an account on an event"
-needs = ["ducktape-industries/attribution"]
+needs = ["ducktape-industries/attribution", "ducktape-industries/conversations"]
 
 [[programs]]
 id = "harness"
@@ -119,6 +126,7 @@ title = "Agents"
 summary = "runs agents and their turns"
 needs = [
     "chat",
+    "ducktape-industries/conversations",
     "files",
     "ducktape-industries/wake",
     "ducktape-industries/attribution",
@@ -130,7 +138,7 @@ needs = [
 id = "actions"
 title = "Actions"
 summary = "checks run on forge pushes and changes"
-needs = ["forge", "actions-pods"]
+needs = ["forge", "actions-pods", "ducktape-industries/conversations"]
 
 [[programs]]
 id = "actions-pods"
@@ -143,7 +151,7 @@ params = "actions-pods.params"
 id = "ducktape-industries/forge-chat"
 title = "Review notices"
 summary = "tells a change's events in a chat room"
-needs = ["forge", "chat"]
+needs = ["forge", "chat", "ducktape-industries/conversations"]
 
 [[programs]]
 id = "ducktape-industries/model-routing"

@@ -1,5 +1,5 @@
 //! Packs what `make wasm-modules` builds into a founding: each program with its describe module,
-//! its schema, any view and any notifier embedded, forge's, halo's, files' and actions-pods' params, and a
+//! its schema, any view and any notifier embedded, its programs' params, and a
 //! founding file `ducktape init` reads, and the onboarding the app's Start seeds a network with.
 
 pub mod agents;
@@ -16,9 +16,9 @@ use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
 
-use halo_contract::{Capability, Class, Code, Founded, Genesis};
 use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
+use halo_contract::{Capability, Class, Code, Founded, Genesis};
 use program::schema::roots;
 use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
@@ -156,6 +156,10 @@ pub const HALO_CODES: [(&str, &[Capability]); 6] = [
     ),
 ];
 
+pub fn conversations_proxies() -> Vec<abi::ProgramId> {
+    vec![harness::PROGRAM.to_owned()]
+}
+
 pub fn halo_codes(release: &Path, out: &Path) -> Result<Vec<(String, Code)>> {
     let mut codes = Vec::new();
     for (program, grants) in HALO_CODES {
@@ -212,6 +216,10 @@ pub fn bundle(
     };
     fs::write(out.join("halo.params"), abi::encode(&halo))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
+    fs::write(
+        out.join("conversations.params"),
+        abi::encode(&conversations_proxies()),
+    )?;
     let crosspond = anchors::founding(FOUNDING, anchors::ANCHORS)?;
     fs::write(out.join("crosspond.params"), abi::encode(&crosspond))?;
     fs::write(

@@ -10,8 +10,8 @@ const BO: u64 = 12;
 
 fn apps() -> Vec<Founding> {
     [
-        (chat::PROGRAM, "chat"),
         (conversations::PROGRAM, "conversations"),
+        (chat::PROGRAM, "chat"),
         (attribution::PROGRAM, "attribution"),
     ]
     .into_iter()

@@ -30,8 +30,8 @@ pub(super) fn bounds() -> forge::Bounds {
 
 fn apps() -> Vec<Founding> {
     vec![
-        founding(chat::PROGRAM, &program("chat")),
         founding(conversations::PROGRAM, &program("conversations")),
+        founding(chat::PROGRAM, &program("chat")),
         Founding {
             program: forge::PROGRAM.to_owned(),
             code: program("forge"),

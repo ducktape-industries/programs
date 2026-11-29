@@ -218,6 +218,17 @@ fn a_join_writes_its_joined_line_as_the_joiner() {
 }
 
 #[test]
+fn chat_registers_its_hooks_with_conversations_as_it_is_founded() {
+    let mut chat = Chat::default();
+    let ctx = chat.next(&Principal::Root);
+    <crate::Chat as ::program::Program>::init(&ctx, &[]).unwrap();
+    let register = conversations::Op::Register {
+        hooks: crate::discussed::hooks(),
+    };
+    assert_eq!(chat.sent(), vec![register]);
+}
+
+#[test]
 fn discuss_tells_conversations_the_hooks_chat_answers() {
     let mut chat = Chat::default();
     chat.ok(&ADA, Op::Discuss);

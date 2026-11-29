@@ -20,8 +20,8 @@ fn apps() -> Vec<Founding> {
         (attribution::PROGRAM, "attribution"),
         ("harness", "harness"),
         ("files", "files"),
-        ("chat", "chat"),
         (conversations::PROGRAM, "conversations"),
+        ("chat", "chat"),
     ]
     .into_iter()
     .map(|(id, name)| {

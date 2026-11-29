@@ -8,7 +8,8 @@ the room's resource (chat, room, id). Its contract is its row in the repository'
 
 ## Conversations
 
-`Discuss` (anyone, once after a Set) registers chat's hooks with conversations: `Discussable`
+Chat registers its hooks with conversations as it is founded (its init, so a founding founds
+conversations before chat), and `Discuss` (anyone, once after a Set) registers them again: `Discussable`
 answers a room's access (an open room's readers are everyone, a direct room's its two peers;
 a members-only room asks `MayPost` of each sender), `Told` seats a post's author and whom it
 mentions and sends the write over the room's link, `Link` reads a `chat/<room>/<seq>` tail,

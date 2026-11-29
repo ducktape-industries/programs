@@ -92,8 +92,12 @@ pub fn room_of(key: &str) -> Option<String> {
     (resource.program == crate::PROGRAM && resource.kind == ROOM).then_some(resource.id)
 }
 
-pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn register(ctx: &ExecCtx) {
     send(ctx, &conversations::Op::Register { hooks: hooks() });
+}
+
+pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {
+    register(ctx);
     if crate::held::holds_history(ctx)? {
         let offer = ownership::Op::Offer {
             to: CONVERSATIONS.into(),

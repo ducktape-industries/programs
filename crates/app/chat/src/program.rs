@@ -24,6 +24,11 @@ impl Program for Chat {
         <Op as ::program::tools::Described>::RETURNS;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        crate::discussed::register(ctx);
+        Ok(())
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         let sender = ctx.sender()?;
         crate::linked::admitted(ctx, &sender, &op)?;
