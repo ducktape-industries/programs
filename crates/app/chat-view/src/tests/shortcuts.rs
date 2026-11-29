@@ -15,7 +15,10 @@ fn pointing_at(cx: &mut TestAppContext, row: &str) {
 fn e_edits_the_readers_message_under_the_pointer() {
     let (mut cx, view) = opened();
     pointing_at(&mut cx, "chat-message-m1-row");
-    let keys = cx.interactivity("chat-message-list").consumes_keys.clone();
+    let keys = cx
+        .interactivity("chat-message-list")
+        .consumes_own_keys
+        .clone();
     assert!(keys.iter().any(|key| key.as_ref() == "e"), "{keys:?}");
     cx.simulate_key_down("chat-message-list", "e");
     cx.run_until_parked();
@@ -47,7 +50,7 @@ fn the_keys_leave_someone_elses_message_alone() {
     pointing_at(&mut cx, "chat-message-m2-row");
     assert!(
         cx.interactivity("chat-message-list")
-            .consumes_keys
+            .consumes_own_keys
             .is_empty()
     );
     cx.simulate_key_down("chat-message-list", "e");

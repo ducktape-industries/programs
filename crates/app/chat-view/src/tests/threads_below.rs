@@ -322,3 +322,27 @@ fn a_selected_root_shows_its_actions_only_under_the_pointer() {
     cx.run_until_parked();
     assert!(cx.find("chat-message-m1-actions").is_some());
 }
+
+#[test]
+fn keys_typed_in_a_thread_below_stay_in_its_composer() {
+    let (mut cx, view) = below();
+    replied(&mut cx, &view, 0, 1, 7);
+    open_thread(&mut cx, &view, 1);
+    cx.simulate_hover("chat-message-m1-row", true);
+    cx.simulate_focus("draft-general/1/editor");
+    for keystroke in ["e", "backspace", "delete", "space", "down"] {
+        cx.simulate_key_down("draft-general/1/editor", keystroke);
+    }
+    cx.run_until_parked();
+    assert!(
+        view.read(|chat| chat.menu.is_none()),
+        "no Edit, Delete or toolbar"
+    );
+    cx.simulate_focus("chat-message-list");
+    cx.simulate_key_down("chat-message-list", "e");
+    cx.run_until_parked();
+    assert!(
+        view.read(|chat| chat.editing().is_some()),
+        "the room's own e still edits"
+    );
+}

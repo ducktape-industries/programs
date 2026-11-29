@@ -220,6 +220,9 @@ fn grid(
         .map(|message| (message.seq, message.rev));
     let own = chat.own_message_under_keys(pane, messages, messages.get(at));
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
+        if window.key_from_inside() {
+            return;
+        }
         let shortcut =
             own.and_then(|own| Some((own.seq, own.rev, own.mode_for(&event.keystroke)?)));
         let menu = asked
@@ -232,7 +235,7 @@ fn grid(
         chat.open_menu(pane, seq, rev, mode, window, cx);
         cx.notify();
     });
-    let grid = grid.when_some(own, |grid, own| grid.consumes_keys(own.keys()));
+    let grid = grid.when_some(own, |grid, own| grid.consumes_own_keys(own.keys()));
     (grid.on_key_down(keys), active_id, cell)
 }
 
