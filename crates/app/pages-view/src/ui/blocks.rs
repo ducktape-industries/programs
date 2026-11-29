@@ -133,13 +133,6 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let theme = k.theme;
     let selected = view.selected.contains(&id);
     let count = marks.comments.get(&id).copied().unwrap_or_default();
-    let card = (view.beside() & ((count > 0) | (view.talk.started == Some(id))))
-        .then(|| super::discussion::card(view, id, k))
-        .flatten();
-    let bubble = match card.is_some() {
-        true => 0,
-        false => count,
-    };
     let section = marks.sections.get(&id);
     let tinted = view.history.tinted.contains_key(&id);
     let indent = row.block.kind.indent() as usize + depth;
@@ -179,7 +172,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     }
     line = line.child(kept_words(view, row, cx, k));
     match lane_shown(view) {
-        true => line = line.children(lane(view, id, bubble, section, cx, k)),
+        true => line = line.children(lane(view, id, count, section, cx, k)),
         false => {
             let drawn = section.and_then(|section| section_marks(view, id, section, cx, k));
             line = line.children(drawn);
@@ -245,13 +238,14 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
-    let line = match card {
-        Some(card) => div()
-            .flex()
-            .items_start()
-            .gap(px(LANE_ROOM))
-            .child(line.flex_1().min_w_0())
-            .child(card)
+    let bubble = (view.talk.open == Some(id))
+        .then(|| super::discussion::bubble(view, id, cx, k))
+        .flatten();
+    let line = match bubble {
+        Some(bubble) => div()
+            .relative()
+            .child(line)
+            .child(super::popup(below(), Anchor::TopLeft, bubble))
             .into_any_element(),
         None => line.into_any_element(),
     };
@@ -377,9 +371,20 @@ fn lane(
         (None, false) => changed_by.map(|by| (by, false)),
     };
     let section = section.and_then(|section| section_marks(view, id, section, cx, k));
-    if face.is_none() & (count == 0) & section.is_none() {
+    let tinted = view.history.tinted.contains_key(&id);
+    if face.is_none() & (count == 0) & section.is_none() & !tinted {
         return None;
     }
+    let changed = tinted.then(|| {
+        div()
+            .id(ElementId::Name(format!("pages-row-{id}-changed").into()))
+            .flex_none()
+            .size(px(8.))
+            .rounded_full()
+            .bg(theme.accent)
+            .role(Role::Image)
+            .aria_label(words::CHANGED_SINCE_READ)
+    });
     let face = face.map(|(by, live)| {
         let name = (view.names.get(&by).cloned()).unwrap_or_else(|| by.to_string());
         let label = match live {
@@ -422,6 +427,7 @@ fn lane(
             .flex()
             .items_center()
             .gap(space::XS)
+            .children(changed)
             .children(bubble)
             .children(face)
             .children(section)
@@ -946,7 +952,6 @@ mod tests {
 
 #[cfg(test)]
 mod row_tests {
-    use view::StyleRefinement;
     use view::prelude::*;
     use view::testing::TestAppContext;
 
@@ -1011,8 +1016,7 @@ mod row_tests {
                     false => Default::default(),
                 };
                 view.chain = CHAIN.into();
-                view.beside = state == 4;
-                view.talk.started = (state == 4).then_some(5);
+                view.talk.open = (state == 4).then_some(5);
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1020,7 +1024,7 @@ mod row_tests {
             match state {
                 0 | 1 => assert!(cx.find("pages-row-5-lane").is_none(), "state {state}"),
                 2 => assert!(cx.find("pages-row-5-lane").is_some(), "state {state}"),
-                4 => assert!(cx.find("pages-card-5").is_some(), "state {state}"),
+                4 => assert!(cx.find("pages-bubble-5").is_some(), "state {state}"),
                 _ => {}
             }
         }
@@ -1320,6 +1324,7 @@ mod row_tests {
         });
         cx.run_until_parked();
         assert!(cx.find("pages-row-5-changes").is_some());
+        assert!(cx.find("pages-row-5-changed").is_some());
     }
 
     #[test]
@@ -1345,11 +1350,10 @@ mod row_tests {
         cx.run_until_parked();
         cx.update(&pages, |view, _, cx| {
             view.chain = CHAIN.into();
-            view.beside = true;
             view.open_comments(5, cx)
         });
         cx.run_until_parked();
-        assert!(cx.find("pages-card-5").is_some());
+        assert!(cx.find("pages-bubble-5").is_some());
         let kept = cx.memos_kept();
         assert!(
             kept.iter().any(|memo| memo == "pages-row-6-words"),
@@ -1441,24 +1445,48 @@ mod row_tests {
     }
 
     #[test]
-    fn a_blocks_count_opens_its_conversation_in_the_panel() {
+    fn a_blocks_count_opens_its_conversation_in_a_bubble_on_the_block_and_close_shuts_it() {
         let mut cx = discussed(2000., |view| {
             view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         assert!(cx.find("pages-row-6-comments").is_none());
-        assert!(cx.find("pages-discussion-frame").is_none());
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
         assert!(conversation(5).is_some());
+        assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
+        assert!(cx.find("pages-discussion-frame").is_none());
+        cx.simulate_click("pages-bubble-5-close");
+        cx.run_until_parked();
+        assert!(cx.find("pages-bubble-5").is_none());
+    }
+
+    #[test]
+    fn with_comments_kept_in_the_panel_a_count_opens_its_conversation_there_and_moves_between() {
+        let mut cx = discussed(2000., |view| {
+            view.comments_in_panel = true;
+            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+        });
+        cx.simulate_click("pages-row-5-comments");
+        cx.run_until_parked();
+        assert!(cx.find("pages-bubble-5").is_none());
         assert_eq!(framed(&mut cx, "pages-discussion-frame"), conversation(5));
-        assert!(cx.find("pages-discussion-page").is_some());
-        cx.simulate_click("pages-discussion-page");
+        cx.simulate_click("pages-discussion-bubble");
         cx.run_until_parked();
         assert_eq!(
             framed(&mut cx, "pages-discussion-frame"),
             conversation(pages::TITLE)
         );
-        assert!(cx.find("pages-discussion-page").is_none());
+        assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
+        cx.simulate_click("pages-bubble-5-panel");
+        cx.run_until_parked();
+        assert!(cx.find("pages-bubble-5").is_none());
+        assert_eq!(framed(&mut cx, "pages-discussion-frame"), conversation(5));
+        cx.simulate_click("pages-discussion-back");
+        cx.run_until_parked();
+        assert_eq!(
+            framed(&mut cx, "pages-discussion-frame"),
+            conversation(pages::TITLE)
+        );
     }
 
     #[test]
@@ -1475,42 +1503,19 @@ mod row_tests {
     }
 
     #[test]
-    fn with_comments_beside_their_blocks_each_commented_block_carries_its_conversation() {
-        let mut cx = discussed(2000., |view| {
-            view.beside = true;
-            view.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
-        });
-        assert_eq!(framed(&mut cx, "pages-card-5-frame"), conversation(5));
-        assert!(cx.find("pages-card-6").is_none());
-        assert!(cx.find("pages-row-5-comments").is_none());
-        assert!(cx.find("pages-row-5-lane").is_some());
-        assert!(cx.find("pages-row-6-lane").is_some());
-        let absolute = StyleRefinement::default().absolute().position;
-        assert_ne!(cx.style("pages-card-5").position, absolute);
-    }
-
-    #[test]
-    fn under_a_finger_no_block_carries_a_card() {
-        let mut cx = discussed(2000., |view| {
-            view.beside = true;
-            view.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
-        });
-        assert!(cx.find("pages-card-5").is_some());
-        cx.simulate_touch(true);
-        cx.simulate_resize(390., 844.);
-        cx.run_until_parked();
-        assert!(cx.find("pages-card-5").is_none());
-    }
-
-    #[test]
-    fn a_card_whose_block_is_not_drawn_leaves_the_page_centred() {
-        for (tree, on) in [(two_blocks(), 9), (folded(), 6)] {
+    fn an_open_bubble_floats_over_the_page_and_leaves_its_body_centred() {
+        let cases = [
+            (two_blocks(), 5, true),
+            (two_blocks(), 9, false),
+            (folded(), 6, false),
+        ];
+        for (tree, on, drawn) in cases {
             let cx = discussed(2000., |view| {
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
-                view.beside = true;
-                view.talk.started = Some(on);
+                view.talk.open = Some(on);
             });
-            assert!(cx.find(&format!("pages-card-{on}")).is_none(), "{on}");
+            let bubble = format!("pages-bubble-{on}");
+            assert_eq!(cx.find(&bubble).is_some(), drawn, "{on}");
             assert_eq!(cx.style("pages-margin-right").min_size.width, None, "{on}");
         }
     }

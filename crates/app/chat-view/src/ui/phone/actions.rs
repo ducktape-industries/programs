@@ -240,7 +240,7 @@ fn rows(
             Box::new(copy),
         ));
     }
-    if !deleted && !in_thread {
+    if offered.thread && !in_thread {
         let reply = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();
             chat.reply_in_thread(seq, cx);

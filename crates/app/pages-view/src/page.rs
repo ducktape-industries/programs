@@ -185,6 +185,7 @@ impl Pages {
         if same {
             return;
         }
+        self.leave_page(cx);
         self.reading = Some(page);
         self.removing = false;
         self.menu = None;
@@ -221,6 +222,7 @@ impl Pages {
 
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
         self.save(cx);
+        self.leave_page(cx);
         self.doc = None;
         self.removing = false;
         self.kept = None;
@@ -764,19 +766,44 @@ mod tests {
     }
 
     #[test]
-    fn opening_another_page_lets_go_of_the_block_its_discussion_was_at() {
+    fn opening_another_page_closes_the_bubble_open_on_this_one() {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
         let seen = cx.update(&pages, |view, _, cx| {
-            view.talk.at = Some(5);
-            view.talk.started = Some(6);
+            view.talk.open = Some(5);
             view.show_side(Side::Discussion, cx);
             view.open(7, cx);
-            (view.side, view.talk.at, view.talk.started)
+            (view.side, view.talk.open)
         });
-        assert_eq!(seen, (Side::Discussion, None, None));
+        assert_eq!(seen, (Side::Discussion, None));
+    }
+
+    #[test]
+    fn leaving_a_page_moves_its_read_cursor_to_what_it_showed() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        let shown = pages::Page {
+            id: 3,
+            place: Place::Shared,
+            parent: None,
+            by: 15,
+            made: 0,
+            seq: 0,
+        };
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(18);
+            let sync = crate::sync::Sync::of(3, 9, crate::sync::Tree::of(vec![title()]));
+            view.doc = Some(crate::doc::Doc::of(shown, sync, 100));
+            view.open(7, cx);
+        });
+        cx.run_until_parked();
+        let told = cx.host().requests::<Submit<pages::Pages>>();
+        let seen = |op: &pages::Op| matches!(op, pages::Op::Seen { page: 3, seq: 9 });
+        assert!(told.iter().any(seen), "{} ops told", told.len());
     }
 
     fn link_to(page: PageId) -> String {

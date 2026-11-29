@@ -281,3 +281,15 @@ fn a_note_sent_as_the_panel_closes_goes_out_once_and_leaves_no_error_or_draft() 
         cx.texts()
     );
 }
+
+#[test]
+fn a_part_of_another_resource_is_one_flat_thread_that_offers_no_thread_of_its_own() {
+    for touch in [false, true] {
+        let (cx, view) = opened_at_the_part(touch);
+        assert!(cx.has_text("row 3"), "{:?}", cx.texts());
+        let offered = view.read(|chat| chat.offered(crate::Pane::Timeline, 3));
+        assert!(!offered.thread, "{offered:?}");
+        assert!(!crate::place::threads(&crate::place::of_root_key(PART)));
+        assert!(crate::place::threads("general"));
+    }
+}

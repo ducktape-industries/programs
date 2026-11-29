@@ -531,6 +531,31 @@ impl Pages {
         .detach();
     }
 
+    pub(crate) fn leave_page(&mut self, cx: &mut Context<Self>) {
+        let (Some(doc), Some(_)) = (&self.doc, self.me) else {
+            return;
+        };
+        let (page, seq) = (doc.page.id, doc.sync.seq);
+        let read = self
+            .history
+            .read_through
+            .is_some_and(|through| through >= seq);
+        if (seq == 0) | read {
+            return;
+        }
+        let host = cx.host();
+        let work = async move {
+            host.ask::<Submit<pages::Pages>>(Op::Seen { page, seq })
+                .await
+        };
+        cx.land(work, |_, answer, cx| {
+            if let Err(refusal) = answer {
+                cx.log_refused("the page's read cursor", &refusal);
+            }
+        })
+        .detach();
+    }
+
     pub(crate) fn expand(&mut self, run: u64, cx: &mut Context<Self>) {
         let same = self.history.expanded == Some(run);
         self.history.expanded = (!same).then_some(run);

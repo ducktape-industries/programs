@@ -183,7 +183,7 @@ impl Pages {
                 self.menu = None;
                 return self.open_comments(id, cx);
             }
-            Act::Escape if self.talk.started == Some(id) => return self.close_card(id, cx),
+            Act::Escape if self.talk.open == Some(id) => return self.close_comments(cx),
             Act::Escape => {
                 self.menu = None;
                 self.selected = Selection::new(id, id, vec![id]);

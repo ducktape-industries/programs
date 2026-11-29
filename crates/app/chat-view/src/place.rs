@@ -26,3 +26,7 @@ pub(crate) fn in_thread(id: &str, root: Option<u64>) -> Address {
     }
     at
 }
+
+pub(crate) fn threads(id: &str) -> bool {
+    is_room(id) || address(id).anchor.is_empty()
+}

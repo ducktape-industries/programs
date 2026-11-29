@@ -26,6 +26,7 @@ pub(crate) struct Offered {
     pub(crate) react: bool,
     pub(crate) edit: bool,
     pub(crate) delete: bool,
+    pub(crate) thread: bool,
 }
 
 impl Chat {
@@ -91,10 +92,15 @@ impl Chat {
     pub(crate) fn offered(&self, pane: Pane, seq: u64) -> Offered {
         let standing = self.shown(pane).any(|row| row.seq == seq && !row.deleted);
         let writes = standing && self.may_write();
+        let threads = self
+            .room
+            .as_ref()
+            .is_some_and(|room| crate::place::threads(&room.id));
         Offered {
             react: writes,
             edit: writes && self.editable(pane, seq) && self.may_edit(pane, seq),
             delete: standing && self.may_delete(pane, seq),
+            thread: standing && pane == Pane::Timeline && threads,
         }
     }
 

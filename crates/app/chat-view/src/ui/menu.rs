@@ -171,7 +171,7 @@ fn more_items(chat: &Chat, menu: &Menu) -> Vec<Action> {
     [
         (Action::Quote, chat.may_quote(pane, seq)),
         (Action::CopyQuote, chat.may_quote(pane, seq)),
-        (Action::Reply, pane == Pane::Timeline && !open),
+        (Action::Reply, offers.thread && !open),
         (Action::React, offers.react),
         (Action::Save, chat.may_save(pane, seq)),
         (Action::CopyText, text_of(chat, pane, seq).is_some()),

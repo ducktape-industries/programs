@@ -529,7 +529,7 @@ fn action_strip(
     let cell = |button: AnyElement, key: &str, enabled: bool| {
         cell(&format!("chat-message-{id}-{key}"), enabled, button)
     };
-    let thread = (pane == Pane::Timeline && message.reply_count == 0).then(|| {
+    let thread = (chat.offered(pane, seq).thread && message.reply_count == 0).then(|| {
         let active = cells.push(Control::Thread);
         let open = acts(pane, seq, rev, Control::Thread, cx);
         let id = format!("chat-message-{id}-thread");
