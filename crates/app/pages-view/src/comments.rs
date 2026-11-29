@@ -612,7 +612,6 @@ impl Opened {
     }
 
     fn heard(&mut self, said: Vec<Note>, me: u64) {
-        let first = self.notes.ready().is_none();
         let landed =
             (self.pending.as_ref()).is_some_and(|pending| held(&said, me, pending) > pending.known);
         if landed {
@@ -620,9 +619,6 @@ impl Opened {
             self.refused = None;
         }
         self.notes = Loadable::Ready(said);
-        if first {
-            self.list.scroll_to_bottom();
-        }
     }
 
     fn sending(&self, sent: u64) -> bool {

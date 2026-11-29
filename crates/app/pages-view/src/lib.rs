@@ -96,7 +96,7 @@ pub(crate) struct Opened {
     pub(crate) refused: Option<String>,
     pub(crate) menu_active: usize,
     pub(crate) menu_closed: bool,
-    pub(crate) list: view::ScrollHandle,
+    pub(crate) feed: crate::comments::Feed,
 }
 
 pub(crate) struct Pending {

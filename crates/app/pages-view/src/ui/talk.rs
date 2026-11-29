@@ -151,39 +151,52 @@ fn tools(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Vec<AnyElement> {
     resolve.into_iter().chain([link]).collect()
 }
 
-fn notes(view: &Pages, block: BlockId, opened: &Opened, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn notes(view: &Pages, block: BlockId, opened: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let notes = opened.notes.ready().cloned().unwrap_or_default();
     let resolved = view
         .discussion_of(block)
         .is_some_and(|threaded| threaded.resolved);
     let me = view.me.unwrap_or_default();
-    let landing = opened.pending.as_ref().map(|pending| {
+    let mut keys: Vec<String> = (0..notes.len())
+        .map(|at| format!("pages-talk-{block}-note-{at}"))
+        .collect();
+    let mut rows: Vec<Option<AnyElement>> = (notes.iter().zip(&keys))
+        .map(|(note, key)| {
+            let said = message(view, Message::of(key.clone(), note), None, None, cx, k);
+            Some(note_row(key, said, resolved))
+        })
+        .collect();
+    if let Some(pending) = &opened.pending {
+        let key = format!("pages-talk-{block}-sending");
         let sending = Message {
-            key: format!("pages-talk-{block}-sending"),
+            key: key.clone(),
             by: me,
             stamp: Stamp::Sending,
             text: &pending.text,
             marks: &pending.marks,
         };
-        message(view, sending, None, None, cx, k).opacity(0.6)
-    });
-    let mut drawn = |(at, note): (usize, &Note)| {
-        let key = format!("pages-talk-{block}-note-{at}");
-        message(view, Message::of(key, note), None, None, cx, k)
-    };
+        let said = message(view, sending, None, None, cx, k).opacity(0.6);
+        rows.push(Some(note_row(&key, said, resolved)));
+        keys.push(key);
+    }
+    let state = opened.feed.rows(&keys);
+    list(id(block, "-list"), state, move |at, _, _| {
+        (rows.get_mut(at).and_then(Option::take)).unwrap_or_else(|| div().into_any_element())
+    })
+    .with_sizing_behavior(ListSizingBehavior::Infer)
+    .flex_1()
+    .min_h_0()
+    .into_any_element()
+}
+
+fn note_row(key: &str, said: Div, resolved: bool) -> AnyElement {
     div()
-        .id(id(block, "-list"))
-        .when(resolved, |list| list.opacity(0.6))
-        .flex_1()
-        .min_h_0()
-        .overflow_y_scroll()
-        .track_scroll(&opened.list)
-        .p(space::MD)
-        .flex()
-        .flex_col()
-        .gap(space::LG)
-        .children(notes.iter().enumerate().map(&mut drawn))
-        .children(landing)
+        .id(ElementId::Name(key.to_owned().into()))
+        .px(space::MD)
+        .py(space::SM)
+        .when(resolved, |row| row.opacity(0.6))
+        .child(said)
+        .into_any_element()
 }
 
 pub(crate) fn message(
@@ -501,14 +514,19 @@ mod tests {
     }
 
     #[test]
-    fn a_box_opens_scrolled_to_its_last_note_and_a_later_read_leaves_it_where_it_is() {
+    fn a_box_stands_at_its_last_note_and_follows_the_notes_that_land_while_it_is_open() {
         use pages::{Query, Reply};
-        use view::wire::{ElementIdWire, WidgetCommand};
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use view::wire::list::{ListAlignment, ListSizingBehavior};
+        use view::wire::{Node, WidgetCommand};
         let mut cx = view::testing::TestAppContext::new();
         let host = cx.host();
+        let said = Arc::new(AtomicUsize::new(2));
+        let heard = said.clone();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
-        host.handle::<view::methods::Query<pages::Pages>>(|query| match query {
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
             Query::Threads { .. } => {
                 let threaded = pages::Threaded {
                     thread: pages::Thread {
@@ -523,10 +541,14 @@ mod tests {
                 };
                 Ok(Reply::Threads(answered(vec![threaded])))
             }
-            Query::Notes { .. } => Ok(Reply::Notes(answered(vec![
-                note(1, "why"),
-                note(2, "because"),
-            ]))),
+            Query::Notes { .. } => {
+                let texts = ["why", "because", "and so"];
+                let notes = (texts.iter().enumerate())
+                    .take(heard.load(Ordering::SeqCst))
+                    .map(|(at, text)| note(at as u64 + 1, text))
+                    .collect();
+                Ok(Reply::Notes(answered(notes)))
+            }
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
         let pages = cx.open::<crate::Pages>();
@@ -546,22 +568,39 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
-        let snapped = || -> Vec<ElementIdWire> {
+        let snaps = || {
             (host.requests::<view::methods::HostWidget>().into_iter())
-                .filter_map(|command| match command {
-                    WidgetCommand::SnapEnd { target } => target.last().cloned(),
-                    _ => None,
-                })
-                .collect()
+                .filter(|command| matches!(command, WidgetCommand::SnapEnd { .. }))
+                .count()
         };
-        assert_eq!(snapped(), []);
+        let notes_list = |cx: &view::testing::TestAppContext| match cx.find("pages-talk-5-list") {
+            Some(Node::List {
+                item_count,
+                alignment,
+                following_tail,
+                sizing,
+                ..
+            }) => (*item_count, *alignment, *following_tail, *sizing),
+            other => panic!("the box's notes are a list, got {other:?}"),
+        };
+        let at_the_tail = |count| {
+            (
+                count,
+                ListAlignment::Bottom,
+                true,
+                ListSizingBehavior::Infer,
+            )
+        };
         cx.update(&pages, |view, _, cx| view.open_box(5, cx));
         cx.run_until_parked();
+        assert_eq!(notes_list(&cx), at_the_tail(2));
         assert!(cx.find("pages-talk-5-note-1-text").is_some());
-        let list = || ElementIdWire::Name("pages-talk-5-list".into());
-        assert_eq!(snapped(), [list()]);
+        assert!(cx.find("pages-talk-5-note-2-text").is_none());
+        said.store(3, Ordering::SeqCst);
         cx.update(&pages, |view, _, cx| view.read_threads(cx));
         cx.run_until_parked();
-        assert_eq!(snapped(), [list()]);
+        assert_eq!(notes_list(&cx), at_the_tail(3));
+        assert!(cx.find("pages-talk-5-note-2-text").is_some());
+        assert_eq!(snaps(), 0);
     }
 }
