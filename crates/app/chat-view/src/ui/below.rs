@@ -1,7 +1,6 @@
-//! A thread open below its message, drawn as Pages draws a block's discussion: a box under its
-//! root holding the side pane's body; its replies as tall as they are up to the height its reader
-//! left them, scrolled inside, with an edge dragged to make them taller or shorter.
-use view::FontWeight;
+//! A thread open below its message, drawn as Pages draws a block's discussion: an indented box
+//! under its root, one grey with it, holding the side pane's body; its replies list as tall as it
+//! is up to the height its reader left (`Chat::thread_cap`), with an edge dragged to resize it.
 use view::design::{Ladder, space};
 use view::prelude::*;
 
@@ -17,43 +16,6 @@ pub(crate) fn thread(
 ) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
     let thread = room.threads.get(&root)?;
-    let pane = chat.layout.pane.as_ref().map_or(0., |pane| pane.height);
-    let tallest = chat.threads_open.tallest(&room.id, root, pane);
-    let collapse = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.toggle_thread(root, cx));
-    let huddle = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
-    let huddle_label = crate::huddles::label(chat.huddles.threads.get(&root));
-    let head = div()
-        .id(format!("chat-thread-below-{root}-head"))
-        .px(space::MD)
-        .py(space::SM)
-        .flex()
-        .items_center()
-        .gap(space::SM)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .id(format!("chat-thread-below-{root}-title"))
-                .flex_1()
-                .font_weight(FontWeight::MEDIUM)
-                .role(Role::Heading)
-                .aria_level(3)
-                .child(words::THREAD),
-        )
-        .child(super::button(
-            format!("chat-thread-below-{root}-huddle"),
-            huddle_label,
-            ladder,
-            theme,
-            huddle,
-        ))
-        .child(super::button(
-            format!("chat-thread-below-{root}-close"),
-            words::COLLAPSE_THREAD,
-            ladder,
-            theme,
-            collapse,
-        ));
     let body = match phone {
         true => super::phone::thread_body(chat, room, root, cx, theme, ladder),
         false => super::side::body(chat, room, thread, cx, theme, ladder),
@@ -68,37 +30,41 @@ pub(crate) fn thread(
     });
     let replies = sensor(
         format!("chat-thread-below-{root}-replies"),
-        div()
-            .w_full()
-            .max_h(px(tallest))
-            .flex()
-            .flex_col()
-            .children(replies),
+        div().w_full().flex().flex_col().children(replies),
     )
     .on_bounds(drawn);
     let boxed = div()
         .id(format!("chat-thread-below-{root}"))
         .w_full()
+        .pl(space::XL)
         .flex()
         .flex_col()
-        .bg(theme.surface_raised)
-        .border_1()
-        .border_color(theme.border)
-        .rounded_md()
+        .bg(crate::threads_open::shade(true, theme).rest)
         .occlude()
         .role(Role::Group)
         .aria_label(words::THREAD)
-        .child(head)
         .child(replies)
         .children(body);
     let below = div()
-        .px_4()
         .pb(space::SM)
         .flex()
         .flex_col()
         .child(boxed)
         .child(edge(room.id.clone(), root, theme, cx));
     Some(below.into_any_element())
+}
+
+pub(crate) fn wrap(id: &str, root: AnyElement, thread: AnyElement, theme: &Theme) -> AnyElement {
+    div()
+        .id(format!("chat-message-{id}-unfolded"))
+        .w_full()
+        .flex()
+        .flex_col()
+        .rounded_md()
+        .bg(crate::threads_open::shade(true, theme).rest)
+        .child(root)
+        .child(thread)
+        .into_any_element()
 }
 
 fn edge(room: String, root: u64, theme: &Theme, cx: &mut Context<Chat>) -> impl IntoElement {

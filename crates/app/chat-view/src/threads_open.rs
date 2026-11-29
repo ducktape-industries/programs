@@ -8,7 +8,8 @@ use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::{Chat, words};
+use crate::state::Pointed;
+use crate::{Chat, Pane, words};
 
 const OPENS_AT_MOST_OF_THE_PANE: f32 = 0.7;
 
@@ -78,6 +79,60 @@ impl Chat {
         self.close_threads();
         self.save_threads_open(cx);
         cx.notify();
+    }
+}
+
+pub(crate) struct Shade {
+    pub(crate) rest: view::Hsla,
+    pub(crate) hover: view::Hsla,
+}
+
+pub(crate) fn shade(threaded: bool, theme: &Theme) -> Shade {
+    match (threaded, theme.dark) {
+        (false, _) => Shade {
+            rest: theme.background,
+            hover: theme.surface_raised,
+        },
+        (true, false) => Shade {
+            rest: theme.surface_raised,
+            hover: theme.surface,
+        },
+        (true, true) => Shade {
+            rest: theme.surface,
+            hover: theme.surface_raised,
+        },
+    }
+}
+
+impl Chat {
+    pub(crate) fn threaded(&self, pane: Pane, seq: u64) -> bool {
+        self.threads_open.below()
+            && match pane {
+                Pane::Thread(_) => true,
+                Pane::Timeline => {
+                    (self.room.as_ref()).is_some_and(|room| room.threads.contains_key(&seq))
+                }
+            }
+    }
+
+    pub(crate) fn thread_cap(&self, pane: Pane) -> Option<Pixels> {
+        let Pane::Thread(root) = pane else {
+            return None;
+        };
+        let room = self.room.as_ref().filter(|_| self.threads_open.below())?;
+        let height = self.layout.pane.as_ref().map_or(0., |pane| pane.height);
+        Some(px(self.threads_open.tallest(&room.id, root, height)))
+    }
+
+    pub(crate) fn strip_shown(&self, pane: Pane, seq: u64) -> bool {
+        let hovered = self
+            .hovered
+            .is_some_and(|hovered| hovered.key == (pane, seq));
+        match self.pointed((pane, seq)) {
+            Pointed::Rest => false,
+            Pointed::Hover => true,
+            Pointed::Clicked => hovered || !(pane == Pane::Timeline && self.threaded(pane, seq)),
+        }
     }
 }
 

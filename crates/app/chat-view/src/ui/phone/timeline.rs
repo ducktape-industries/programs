@@ -255,20 +255,14 @@ fn rows(
                 .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                 .flatten();
             let row = match thread {
-                Some(thread) => div()
-                    .id(format!("chat-message-{}-unfolded", message.id))
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .child(row)
-                    .child(thread)
-                    .into_any_element(),
+                Some(thread) => crate::ui::below::wrap(&message.id, row, thread, &theme),
                 None => row,
             };
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx)
         }),
     )
     .with_sizing_behavior(sizing)
+    .when_some(chat.thread_cap(pane), |list, cap| list.max_h(cap))
     .map(|list| match pane {
         Pane::Timeline => list.py(design::space::SM),
         Pane::Thread(_) => list.pb(design::space::LG),

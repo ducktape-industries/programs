@@ -370,30 +370,25 @@ fn rows(
             });
             let body = body.into_any_element();
             let row = message::row(chat, &shown, pane, set, body, cx);
-            let drawn = marked(&id, row, (day, unread), &theme);
-            let drawn = match group {
-                Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
-                None => drawn,
-            };
             let seq = shown.seq;
             let unfolded_below = pane == Pane::Timeline && chat.threads_open.below();
             let thread = unfolded_below
                 .then(|| super::below::thread(chat, seq, false, cx, &theme, &ladder))
                 .flatten();
-            let drawn = match thread {
-                Some(thread) => div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .child(drawn)
-                    .child(thread)
-                    .into_any_element(),
+            let row = match thread {
+                Some(thread) => super::below::wrap(&id, row, thread, &theme),
+                None => row,
+            };
+            let drawn = marked(&id, row, (day, unread), &theme);
+            let drawn = match group {
+                Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
                 None => drawn,
             };
             crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
         }),
     )
     .with_sizing_behavior(sizing)
+    .when_some(chat.thread_cap(pane), |list, cap| list.max_h(cap))
     .when(below, |list| list.flex_initial())
     .when(!below, |list| list.flex_1())
     .min_h(px(0.))

@@ -59,7 +59,6 @@ pub(crate) const FOLD_LONG_MESSAGES_ABOUT: &str = "Messages over ten lines of te
 pub(crate) const THREADS_BELOW: &str = "Open threads below their message";
 pub(crate) const THREADS_BELOW_ABOUT: &str =
     "A thread unfolds under its message in the room. Off, it opens in a pane beside the room.";
-pub(crate) const COLLAPSE_THREAD: &str = "Collapse thread";
 pub(crate) const RESIZE_THREAD: &str = "Resize the thread";
 pub(crate) const NOTICE_FOR: &str = "for";
 

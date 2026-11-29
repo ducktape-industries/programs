@@ -212,7 +212,10 @@ A thread opens below its message unless the reader turns off **Open threads belo
 message** in the Chat settings popover (a sheet on the phone); the choice is kept on the device
 (`kept.rs`, `threads-below`, on when nothing is kept). Below, the message's Replies control
 unfolds and folds its thread in a box under it (`ui/below.rs`): its replies (the root is the row
-above) and its composer, as tall as its replies up to 70% of the room's pane, scrolled inside;
+above) and its composer, indented, with no head row, as tall as its replies up to 70% of the
+room's pane and scrolled inside that height. Root and box share one grey, the same for every
+thread, with a lighter grey under the pointer (`threads_open::shade`); a selected root shows its
+actions only under the pointer;
 its edge (`design::edge`) is dragged, or moved by the arrow keys, between nothing and the whole
 pane, and the height it was left at lasts while the app runs (`threads_open.rs`). Several
 threads stay open at once: `Room::threads` holds one entry per open root, each with its own

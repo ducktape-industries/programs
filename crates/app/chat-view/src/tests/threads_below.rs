@@ -245,3 +245,80 @@ fn the_phone_draws_a_thread_below_its_message() {
         "no page over the room"
     );
 }
+
+#[test]
+fn a_thread_below_scrolls_its_replies_inside_its_cap() {
+    let (mut cx, view) = below();
+    replied(&mut cx, &view, 0, 1, 3);
+    let tallest = view.read(|chat| {
+        let pane = chat.layout.pane.as_ref().map_or(0., |pane| pane.height);
+        chat.threads_open.tallest("general", 1, pane)
+    });
+    fn list(node: &wire::Node) -> Option<&wire::Node> {
+        if matches!(node, wire::Node::List { .. }) {
+            return Some(node);
+        }
+        node.children().iter().find_map(list)
+    }
+    let replies = list(cx.node("chat-thread-below-1")).expect("its replies list");
+    let style = &cx.styles()[replies.style().expect("the list's style")];
+    assert_eq!(
+        style.max_size.height,
+        Some(px(tallest).into()),
+        "the list itself is held to the cap, so it scrolls and says what it shows"
+    );
+    assert!(
+        cx.find("chat-thread-below-1-scroll").is_none(),
+        "no second scroller"
+    );
+}
+
+#[test]
+fn a_thread_below_is_one_grey_with_its_root_indented_and_without_a_head() {
+    let (mut cx, view) = below();
+    replied(&mut cx, &view, 0, 1, 3);
+    let grey = cx.style("chat-message-m1-unfolded").background.clone();
+    assert!(grey.is_some());
+    assert_eq!(
+        cx.style("chat-message-m1-card").background,
+        grey,
+        "the root"
+    );
+    assert_eq!(cx.style("chat-thread-below-1").background, grey, "the box");
+    assert_eq!(cx.style("chat-message-m3-card").background, grey, "a reply");
+    assert_ne!(
+        cx.style("chat-message-m2-card").background,
+        grey,
+        "a message with no open thread keeps the room's colour"
+    );
+    assert_eq!(
+        cx.style("chat-thread-below-1").padding.left,
+        Some(view::design::space::XL.into())
+    );
+    assert!(cx.find("chat-thread-below-1-head").is_none());
+    assert!(cx.find("chat-thread-below-1-close").is_none());
+    cx.simulate_hover("chat-message-m3-row", true);
+    cx.run_until_parked();
+    let hovered = cx.style("chat-message-m3-card").background.clone();
+    assert!(
+        hovered.is_some() && hovered != grey,
+        "under the pointer, another grey"
+    );
+}
+
+#[test]
+fn a_selected_root_shows_its_actions_only_under_the_pointer() {
+    let (mut cx, view) = below();
+    replied(&mut cx, &view, 0, 1, 3);
+    cx.simulate_click("chat-message-m1");
+    cx.run_until_parked();
+    let selected = view.read(|chat| chat.pointed((Pane::Timeline, 1)));
+    assert!(
+        selected == crate::state::Pointed::Clicked,
+        "the root stays selected"
+    );
+    assert!(cx.find("chat-message-m1-actions").is_none());
+    cx.simulate_hover("chat-message-m1-row", true);
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-m1-actions").is_some());
+}

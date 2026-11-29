@@ -56,6 +56,8 @@ pub(crate) struct Seen {
     embeds: (bool, f32),
     fold: crate::folds::Fold,
     opened: Vec<String>,
+    threaded: bool,
+    strip: bool,
 }
 
 #[derive(PartialEq)]
@@ -141,6 +143,8 @@ impl Seen {
             embeds: (chat.host_draws_embeds, chat.embed_cap()),
             fold: chat.fold_of(pane, message),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
+            threaded: chat.threaded(pane, seq),
+            strip: chat.strip_shown(pane, seq),
         }
     }
 }
@@ -227,6 +231,7 @@ pub fn card(
         .and_then(|account| chat.faces.of(account, cx));
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
     let raised = ranged || pointed == crate::state::Pointed::Hover || is_current_find;
+    let shade = crate::threads_open::shade(chat.threaded(pane, seq), theme);
     let card = div()
         .id(format!("chat-message-{id}-card"))
         .relative()
@@ -242,9 +247,9 @@ pub fn card(
         .bg(if accented {
             theme.accent_soft
         } else if raised {
-            theme.surface_raised
+            shade.hover
         } else {
-            theme.background
+            shade.rest
         })
         .when(message.pending, |card| card.opacity(PENDING_OPACITY))
         .child(message_cell)
@@ -258,7 +263,7 @@ pub fn card(
             theme,
             ladder,
         ));
-    let strip = (!message.pending && !message.deleted && pointed != crate::state::Pointed::Rest)
+    let strip = (!message.pending && !message.deleted && chat.strip_shown(pane, seq))
         .then(|| action_strip(chat, &message, pane, &mut cells, cx, theme));
     let body = div()
         .id(format!("chat-message-{id}-body"))
