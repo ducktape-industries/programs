@@ -28,7 +28,7 @@ use view::design::Ladder;
 use view::prelude::*;
 
 use crate::doc::Doc;
-use crate::edit::Target;
+use crate::edit::Landing;
 use crate::history::History;
 use crate::inline::Names;
 use crate::pointer::{Pointer, Selection};
@@ -120,6 +120,8 @@ pub(crate) struct Making {
 #[derive(Serialize, Deserialize)]
 pub struct Pages {
     pub(crate) kept: Option<pages::PageId>,
+    #[serde(default)]
+    pub(crate) trail: Vec<pages::PageId>,
     #[serde(skip)]
     pub(crate) chain: String,
     #[serde(skip)]
@@ -174,7 +176,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) history: History,
     #[serde(skip)]
-    pub(crate) landing: Option<Target>,
+    pub(crate) landing: Option<Landing>,
     #[serde(skip)]
     pub(crate) reveal: Option<(u64, u64)>,
     #[serde(skip)]
@@ -207,6 +209,7 @@ impl Default for Pages {
     fn default() -> Self {
         Self {
             kept: None,
+            trail: Vec::new(),
             chain: String::new(),
             me: None,
             my_name: None,
@@ -275,7 +278,7 @@ impl View for Pages {
         self.read_tree(cx);
         self.read_names(cx);
         if let Some(page) = self.kept {
-            self.open(page, cx);
+            self.visit(page, cx);
         }
     }
 }

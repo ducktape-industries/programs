@@ -7,6 +7,7 @@ use view::prelude::*;
 use view::wire::{Mark, TextMark, TextRange};
 
 use crate::doc::Doc;
+use crate::edit::{Landing, Target};
 use crate::inline::Inline;
 use crate::md::Kind;
 use crate::store::{self, Found};
@@ -107,7 +108,8 @@ impl Pages {
     fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
         let tail: Vec<&str> = route.trim_matches('/').split('/').collect();
         if let Some(target) = crate::edit::target_of(&tail) {
-            self.go(target, cx);
+            self.trail.clear();
+            self.reach(Landing { target, from: None }, cx);
         }
     }
 
@@ -165,6 +167,22 @@ impl Pages {
     }
 
     pub(crate) fn open(&mut self, page: PageId, cx: &mut Context<Self>) {
+        self.trail.clear();
+        self.landing = None;
+        self.visit(page, cx);
+    }
+
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        match self.trail.pop() {
+            Some(page) => {
+                self.landing = None;
+                self.visit(page, cx);
+            }
+            None => self.close(cx),
+        }
+    }
+
+    pub(crate) fn visit(&mut self, page: PageId, cx: &mut Context<Self>) {
         let same = self.doc.as_ref().is_some_and(|doc| doc.page.id == page);
         if same {
             return;
@@ -208,6 +226,7 @@ impl Pages {
         self.doc = None;
         self.removing = false;
         self.kept = None;
+        self.trail.clear();
         self.focus = None;
         self.menu = None;
         self.side = crate::Side::None;
@@ -217,6 +236,10 @@ impl Pages {
     }
 
     fn show(&mut self, doc: Doc, cx: &mut Context<Self>) {
+        let page = doc.page.id;
+        let landing = (self.landing).take_if(|landing| landing.target.page() == page);
+        let left = (landing.and_then(|landing| landing.from)).filter(|from| *from != page);
+        self.trail.extend(left);
         self.kept = Some(doc.page.id);
         self.unfold_to(doc.page.id);
         self.focus = doc.rows.first().map(|row| row.id);
@@ -227,13 +250,8 @@ impl Pages {
         if self.side == crate::Side::History {
             self.read_history(cx);
         }
-        let here = self.doc.as_ref().map(|doc| doc.page.id);
-        if let Some(target) = self
-            .landing
-            .take()
-            .filter(|target| Some(target.page()) == here)
-        {
-            self.arrive(target, cx);
+        if let Some(landing) = landing {
+            self.arrive(landing.target, cx);
         }
     }
 
@@ -338,7 +356,10 @@ impl Pages {
                         view.link_page(parent, after, making.page, cx);
                     }
                     view.read_tree(cx);
-                    view.open(making.page, cx);
+                    match making.link.is_some() {
+                        true => view.go(Target::Page(making.page), cx),
+                        false => view.open(making.page, cx),
+                    }
                 }
                 Made::Lost => {
                     view.making = None;
@@ -758,5 +779,104 @@ mod tests {
             (kept, view.talk.open.len())
         });
         assert_eq!(seen, (2, 0));
+    }
+
+    fn link_to(page: PageId) -> String {
+        ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &[&page.to_string()]).expect("a link")
+    }
+
+    #[test]
+    fn a_followed_page_link_has_a_back_that_returns_to_the_page_it_left() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let routes = cx.host().stream::<HostRoute>();
+        let pages = cx.open::<Pages>();
+        routes.send("1".to_owned());
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert!(cx.find("pages-head-back").is_none());
+        cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
+        cx.simulate_click("pages-head-back");
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert!(cx.find("pages-head-back").is_none());
+    }
+
+    #[test]
+    fn the_phones_back_walks_back_along_followed_links_then_leaves_the_page() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let routes = cx.host().stream::<HostRoute>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_touch(true);
+        routes.send("1".to_owned());
+        cx.run_until_parked();
+        for page in [2, 3] {
+            cx.update(&pages, |view, _, cx| view.follow(link_to(page), cx));
+            cx.run_until_parked();
+        }
+        let mut walked = Vec::new();
+        for _ in 0..3 {
+            cx.simulate_back();
+            cx.run_until_parked();
+            walked.push(shown(&mut cx, &pages).1);
+        }
+        assert_eq!(walked, [Some(2), Some(1), None]);
+        assert_eq!(cx.back_handler(), None);
+    }
+
+    #[test]
+    fn a_followed_link_to_a_gone_page_leaves_the_page_shown_and_no_back() {
+        let mut cx = TestAppContext::new();
+        let found = Rc::new(Cell::new(true));
+        answer(&cx, found.clone());
+        let routes = cx.host().stream::<HostRoute>();
+        let pages = cx.open::<Pages>();
+        routes.send("1".to_owned());
+        cx.run_until_parked();
+        found.set(false);
+        cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
+        cx.run_until_parked();
+        let gone = Some(words::GONE.to_owned());
+        assert_eq!(shown(&mut cx, &pages), (gone, Some(1)));
+        assert!(cx.find("pages-head-back").is_none());
+    }
+
+    #[test]
+    fn two_links_followed_before_the_first_lands_go_back_once_to_the_page_left() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let routes = cx.host().stream::<HostRoute>();
+        let pages = cx.open::<Pages>();
+        routes.send("1".to_owned());
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            view.follow(link_to(2), cx);
+            view.follow(link_to(3), cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(3)));
+        cx.simulate_click("pages-head-back");
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
+        assert!(cx.find("pages-head-back").is_none());
+    }
+
+    #[test]
+    fn a_page_the_host_routes_in_starts_the_trail_over() {
+        let mut cx = TestAppContext::new();
+        answer(&cx, Rc::new(Cell::new(true)));
+        let routes = cx.host().stream::<HostRoute>();
+        let pages = cx.open::<Pages>();
+        routes.send("1".to_owned());
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
+        cx.run_until_parked();
+        routes.send("3".to_owned());
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, &pages), (None, Some(3)));
+        assert!(cx.find("pages-head-back").is_none());
     }
 }

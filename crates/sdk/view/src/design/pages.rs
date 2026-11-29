@@ -427,6 +427,11 @@ pub struct PageHeader {
 }
 
 impl PageHeader {
+    pub fn back(mut self, back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        let control = back_control(&self.id, Box::new(back), &self.ladder, &self.theme);
+        self.lead.push(control);
+        self
+    }
     pub fn state(mut self, state: impl IntoElement) -> Self {
         self.state = Some(state.into_any_element());
         self

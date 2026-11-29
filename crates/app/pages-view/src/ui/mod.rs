@@ -229,7 +229,10 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             k,
         )
     });
+    let back = (!view.trail.is_empty())
+        .then(|| cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.back(cx)));
     design::page_header("pages-head", title, &k.ladder, &theme)
+        .when_some(back, |head, back| head.back(back))
         .state(design::quiet(state, &theme))
         .action(action(
             "pages-copy",

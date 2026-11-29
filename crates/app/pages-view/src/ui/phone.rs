@@ -50,7 +50,7 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
     let back = view
         .doc
         .is_some()
-        .then(|| cx.listener(|view: &mut Pages, _: &BackEvent, _, cx| view.close(cx)));
+        .then(|| cx.listener(|view: &mut Pages, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("pages")
         .size_full()
@@ -126,11 +126,12 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         return div().into_any_element();
     };
     let title = doc.title().unwrap_or_else(|| words::UNTITLED.to_owned());
-    let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close(cx));
+    let back = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.back(cx));
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
     let discussion =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
-    design::page("pages-page", title, Nav::back(1, back), &k.ladder, &theme)
+    let nav = Nav::back(view.trail.len() + 1, back);
+    design::page("pages-page", title, nav, &k.ladder, &theme)
         .trailing(design::icon_button(
             "pages-history",
             design::icon("rotate-ccw-clock", k.ladder.icon),
