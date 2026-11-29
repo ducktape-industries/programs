@@ -148,6 +148,7 @@ pub fn every_event() -> Vec<Event> {
                 repeat: false,
                 prefer_character_input: false,
                 at_micros: 1_000,
+                inside: true,
             },
         },
         Event::KeyUp {

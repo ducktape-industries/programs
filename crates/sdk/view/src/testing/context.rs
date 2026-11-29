@@ -543,6 +543,8 @@ impl TestAppContext {
             is_held: false,
             prefer_character_input: false,
         };
+        let own = (self.focused().and_then(Node::interactivity))
+            .map(|focused| [focused.capture_key_down, focused.on_key_down]);
         let events = self.along_focus(
             key,
             |i| i.capture_key_down,
@@ -552,6 +554,7 @@ impl TestAppContext {
                 phase,
                 event: wire::interactivity::KeyDown {
                     at_micros,
+                    inside: !own.is_some_and(|own| own.contains(&Some(handler))),
                     ..(&event).into()
                 },
             },
@@ -1186,6 +1189,7 @@ impl TestAppContext {
                 repeat: false,
                 prefer_character_input: false,
                 at_micros: micros(self.input_clock),
+                inside: false,
             },
         };
         self.run(vec![event]);
@@ -1380,11 +1384,20 @@ fn consumed_at(
         let Some(interactivity) = node.interactivity() else {
             continue;
         };
-        let consumes = interactivity.consumes_keys.iter().any(|consumed| {
-            gpui::Keystroke::parse_with_os(consumed, key_os).is_ok_and(|consumed| {
-                consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers
-            })
-        });
+        let holds_the_keyboard = at + 1 == chain.len();
+        let own_keys = match holds_the_keyboard {
+            true => interactivity.consumes_own_keys.as_slice(),
+            false => &[],
+        };
+        let consumes = interactivity
+            .consumes_keys
+            .iter()
+            .chain(own_keys)
+            .any(|consumed| {
+                gpui::Keystroke::parse_with_os(consumed, key_os).is_ok_and(|consumed| {
+                    consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers
+                })
+            });
         if consumes {
             return Some((at, None));
         }

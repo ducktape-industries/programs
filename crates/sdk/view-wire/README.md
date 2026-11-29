@@ -65,6 +65,17 @@ host's own that begins over the node the other way is the host's: on a phone,
 a rightward swipe over a row that drags left is Back. Absent, the node takes a
 sideways pan either way, and no swipe of the host's begins over it.
 
+`KeyDown.inside` and `Interactivity.consumes_own_keys` (wire level 49) say
+where the keyboard is. A key goes up the focus path, the focused node first:
+`inside` is false for the focused node's own listeners and true for every
+listener above it, whose node holds the keyboard only through a node inside
+it. A host below 49 sends no `inside`, which reads false. `consumes_keys`
+stops its keys at the node whichever node inside it holds the keyboard;
+`consumes_own_keys` stops them only while the node itself holds it, and from a
+node inside they go on up. The view SDK's composite holds the keyboard itself
+and acts only on keys whose `inside` is false, so a field drawn inside one of
+its items types its own keys.
+
 `file.preview` (wire level 8) opens an ordered native file/image preview, starting
 at `PreviewFiles.selected` (zero-based). Its `files` are existing `SaveFile`
 entries: original names and network-held SHA-256 chunks, not local device bytes.

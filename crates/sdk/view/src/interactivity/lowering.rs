@@ -156,6 +156,7 @@ impl Interactions {
                 Kind::ModifiersChanged,
             ),
             consumes_keys: self.consumes_keys,
+            consumes_own_keys: self.consumes_own_keys,
             on_hover: self
                 .on_hover
                 .map(|listener| lowering.route(Kind::Hover, listener)),

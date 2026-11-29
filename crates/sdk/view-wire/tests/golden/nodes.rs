@@ -196,6 +196,7 @@ fn full_interactivity() -> Interactivity {
         on_file_drop: Some(82),
         file_drag_over: Some(style()),
         pans: Some(view_wire::Pans::Left),
+        consumes_own_keys: vec!["backspace".into()],
     }
 }
 

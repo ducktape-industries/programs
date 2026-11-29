@@ -90,6 +90,7 @@ pub(crate) struct Interactions {
     capture_key_up: Vec<EventListener<gpui::KeyUpEvent>>,
     modifiers_changed: Vec<EventListener<gpui::ModifiersChangedEvent>>,
     consumes_keys: Vec<SharedString>,
+    consumes_own_keys: Vec<SharedString>,
     on_hover: Option<EventListener<bool>>,
     pub(crate) on_back: Option<EventListener<BackEvent>>,
     hover_listener_mode: gpui::HoverListenerMode,
@@ -402,6 +403,17 @@ pub trait InteractiveElement: Sized {
             keys.into_iter()
                 .map(|key| SharedString::from(key.to_owned())),
         );
+        self
+    }
+
+    fn consumes_own_keys<'a>(mut self, keys: impl IntoIterator<Item = &'a str>) -> Self {
+        self.interactivity()
+            .interactions()
+            .consumes_own_keys
+            .extend(
+                keys.into_iter()
+                    .map(|key| SharedString::from(key.to_owned())),
+            );
         self
     }
 

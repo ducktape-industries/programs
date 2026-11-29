@@ -183,7 +183,9 @@ impl<V: View> Driver<V> {
             wire::Event::KeyDown { handler, event, .. } => {
                 let at = std::time::Duration::from_micros(event.at_micros);
                 self.app.inner.event_at.set(Some(at));
+                self.app.inner.key_from_inside.set(event.inside);
                 let callback = self.route(handler, &event.into_gpui());
+                self.app.inner.key_from_inside.set(false);
                 self.app.inner.event_at.set(None);
                 callback
             }

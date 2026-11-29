@@ -16,12 +16,12 @@ pub(super) fn sanitize_interactivity(
     for style in interactivity.styles() {
         walk.style(style)?;
     }
-    let keys = &interactivity.consumes_keys;
-    let os = gpui::OperatingSystem::Unknown;
-    if keys
+    let mut keys = interactivity
+        .consumes_keys
         .iter()
-        .any(|key| gpui::Keystroke::parse_with_os(key, os).is_err())
-    {
+        .chain(&interactivity.consumes_own_keys);
+    let os = gpui::OperatingSystem::Unknown;
+    if keys.any(|key| gpui::Keystroke::parse_with_os(key, os).is_err()) {
         return Err("a consumed key gpui cannot read");
     }
     if interactivity.consumes_click && interactivity.on_click.is_none() {

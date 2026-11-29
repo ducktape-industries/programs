@@ -1038,6 +1038,7 @@ Interactivity struct
   on_file_drop: Option(U32)
   file_drag_over: Option(U32)
   pans: Option(TypeName("Pans"))
+  consumes_own_keys: Seq(Str)
 Invalid enum
   0 true: Unit
   1 grammar: Unit
@@ -1055,6 +1056,7 @@ KeyDown struct
   repeat: Bool
   prefer_character_input: Bool
   at_micros: U64
+  inside: Bool
 KeyState struct
   key: TypeName("Key")
   modified_key: TypeName("Key")

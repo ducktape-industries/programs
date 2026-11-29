@@ -104,6 +104,9 @@ impl Window {
     pub fn event_at(&self) -> Option<std::time::Duration> {
         self.app.event_at.get()
     }
+    pub fn key_from_inside(&self) -> bool {
+        self.app.key_from_inside.get()
+    }
     pub fn cancel_animation_frame(&mut self, request: AnimationFrameRequest) {
         self.app
             .animation_frames

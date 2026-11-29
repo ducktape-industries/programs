@@ -1974,6 +1974,9 @@ impl Composite {
         let at = std::cell::Cell::new(active);
         let at_cell = std::cell::Cell::new(cells.map_or(0, |(cell, _)| cell));
         let keys = move |event: &KeyDownEvent, window: &mut Window, app: &mut App| {
+            if window.key_from_inside() {
+                return;
+            }
             let keystroke = &event.keystroke;
             let modifiers = keystroke.modifiers;
             let plain = !modifiers.modified();
@@ -4077,6 +4080,19 @@ mod tests {
         cx.simulate_focus("picker");
         cx.simulate_key_down("picker", "enter");
         picker.read(|view| assert_eq!(view.pressed, [0]));
+    }
+
+    #[test]
+    fn a_key_from_a_node_inside_a_composite_leaves_its_items_alone() {
+        let (mut cx, picker) = picker(|view| view.link = true);
+        cx.simulate_focus("inside");
+        for keystroke in ["down", "end", "up"] {
+            cx.simulate_key_down("inside", keystroke);
+        }
+        picker.read(|view| assert_eq!(view.moved, Vec::<usize>::new()));
+        cx.simulate_focus("picker");
+        cx.simulate_key_down("picker", "down");
+        picker.read(|view| assert_eq!(view.moved, [1]));
     }
 
     #[test]

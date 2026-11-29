@@ -1369,7 +1369,10 @@
                 "page": 2,
                 "on_file_drop": 82,
                 "file_drag_over": 0,
-                "pans": "Left"
+                "pans": "Left",
+                "consumes_own_keys": [
+                  "backspace"
+                ]
               },
               "children": [
                 {
@@ -2502,7 +2505,8 @@
           },
           "repeat": false,
           "prefer_character_input": false,
-          "at_micros": 1000
+          "at_micros": 1000,
+          "inside": true
         }
       }
     },

@@ -92,6 +92,8 @@ pub struct KeyDown {
     pub prefer_character_input: bool,
     #[serde(default)]
     pub at_micros: u64,
+    #[serde(default)]
+    pub inside: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -390,6 +392,7 @@ impl From<&gpui::KeyDownEvent> for KeyDown {
             repeat: value.is_held,
             prefer_character_input: value.prefer_character_input,
             at_micros: 0,
+            inside: false,
         }
     }
 }

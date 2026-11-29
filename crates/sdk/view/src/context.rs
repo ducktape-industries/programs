@@ -65,6 +65,7 @@ pub(crate) struct AppState {
     pub animation_frames: RefCell<Vec<(u64, AnimationFrameCallback)>>,
     pub next_animation_frame: Cell<u64>,
     pub event_at: Cell<Option<std::time::Duration>>,
+    pub key_from_inside: Cell<bool>,
 }
 impl App {
     pub(crate) fn styles(&self) -> crate::wire::Styles {
@@ -111,6 +112,7 @@ impl App {
                 animation_frames: RefCell::default(),
                 next_animation_frame: Cell::new(0),
                 event_at: Cell::new(None),
+                key_from_inside: Cell::new(false),
             }),
         }
     }

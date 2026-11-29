@@ -356,6 +356,74 @@ impl Render for Keys {
     }
 }
 
+#[derive(Default, Serialize, Deserialize)]
+struct Owned {
+    heard: Vec<String>,
+}
+impl Owned {
+    fn hear(
+        at: &'static str,
+    ) -> impl Fn(&mut Self, &KeyDownEvent, &mut Window, &mut Context<Self>) {
+        move |view, event, window, cx| {
+            let from = match window.key_from_inside() {
+                true => "inside",
+                false => "here",
+            };
+            view.heard
+                .push(format!("{at} {} {from}", event.keystroke.key));
+            cx.notify();
+        }
+    }
+}
+impl View for Owned {
+    const NAME: &'static str = "Owned";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
+}
+impl Render for Owned {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl crate::IntoElement {
+        crate::div()
+            .id("room")
+            .role(Role::Group)
+            .aria_label("Room")
+            .on_key_down(cx.listener(Self::hear("room")))
+            .child(
+                crate::div()
+                    .id("grid")
+                    .role(Role::Group)
+                    .aria_label("Messages")
+                    .focusable()
+                    .consumes_own_keys(["e"])
+                    .on_key_down(cx.listener(Self::hear("grid")))
+                    .child(
+                        crate::div()
+                            .id("reply")
+                            .role(Role::Group)
+                            .aria_label("Reply")
+                            .focusable()
+                            .on_key_down(cx.listener(Self::hear("reply")))
+                            .child("reply"),
+                    ),
+            )
+    }
+}
+
+#[test]
+fn a_key_from_inside_says_so_and_passes_a_node_that_consumes_it_only_as_its_own() {
+    let mut cx = TestAppContext::new();
+    let owned = cx.open::<Owned>();
+    cx.simulate_focus("reply");
+    cx.simulate_key_down("reply", "e");
+    owned.read(|view| {
+        assert_eq!(
+            view.heard,
+            ["reply e here", "grid e inside", "room e inside"]
+        )
+    });
+    cx.simulate_focus("grid");
+    cx.simulate_key_down("grid", "e");
+    owned.read(|view| assert_eq!(view.heard[3..], ["grid e here"]));
+}
+
 #[test]
 #[should_panic(
     expected = "the host refuses this key: \"list\" is not on the focus path (nothing has focus)"
