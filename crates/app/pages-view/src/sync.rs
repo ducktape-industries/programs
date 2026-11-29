@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pages::text::{self, transform};
-use pages::{Block, BlockEdit, BlockId, Change, Event, Kind, Marked, PageId, Splice, TITLE, order};
+use pages::{
+    BlockEdit, BlockId, Change, Event, Kind, Marked, PageBlock, PageId, Splice, TITLE, order,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Node {
@@ -40,7 +42,7 @@ pub(crate) struct Tree {
 pub(crate) struct Gap;
 
 impl Tree {
-    pub(crate) fn of(blocks: Vec<Block>) -> Self {
+    pub(crate) fn of(blocks: Vec<PageBlock>) -> Self {
         let nodes = blocks
             .into_iter()
             .map(|block| (block.id, node(block)))
@@ -296,7 +298,7 @@ fn block_of(change: &Change) -> BlockId {
     }
 }
 
-fn node(block: Block) -> Node {
+fn node(block: PageBlock) -> Node {
     Node {
         parent: block.parent,
         pos: block.pos,
@@ -738,8 +740,8 @@ mod tests {
     use super::*;
     use pages::Style;
 
-    fn block(id: BlockId, text: &str, marks: Vec<Marked>, rev: u64, pos: u8) -> Block {
-        Block {
+    fn block(id: BlockId, text: &str, marks: Vec<Marked>, rev: u64, pos: u8) -> PageBlock {
+        PageBlock {
             id,
             parent: None,
             pos: vec![pos],

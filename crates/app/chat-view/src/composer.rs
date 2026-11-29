@@ -81,7 +81,7 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
     blocks.extend(files.iter().cloned().map(Block::Attachment));
     Ok(match target.clone() {
         Target::Post { channel, thread } => Op::Post {
-            at: conversations::Address::in_thread(chat::room(&channel), thread),
+            at: crate::place::in_thread(&channel, thread),
             message_id: id,
             blocks,
             in_timeline: thread.is_some() && send.to_channel,
@@ -91,7 +91,7 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
             seq,
             base_rev,
         } => conversations::Op::Edit {
-            resource: chat::room(&channel),
+            resource: crate::place::resource(&channel),
             seq,
             blocks,
             base_rev: Some(base_rev),
@@ -165,7 +165,7 @@ mod tests {
     }
 
     fn at(thread: Option<u64>) -> conversations::Address {
-        conversations::Address::in_thread(chat::room("general"), thread)
+        crate::place::in_thread("general", thread)
     }
 
     #[test]

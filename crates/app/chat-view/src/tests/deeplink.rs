@@ -139,13 +139,13 @@ fn a_missing_target_never_selects_a_neighbour_and_a_refusal_stays_a_refusal() {
         answer_both(
             &cx.host(),
             rooms_alone(|query| match query {
-                Asked::Talk(conversations::Query::MessagesAround { seq: 250, .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { seq: 250, .. }) => {
                     Ok(Answer::Talk(conversations::Reply::Messages(vec![
                         row(249, 7, "before"),
                         row(251, 7, "after"),
                     ])))
                 }
-                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
                     Err(wire::Error::new("refused", "private room"))
                 }
                 query => Ok(chat_reply(query)),
@@ -167,13 +167,13 @@ fn an_unavailable_or_refused_reply_can_retry_the_same_target() {
             answer_both(
                 &cx.host(),
                 rooms_alone(move |query| match query {
-                    Asked::Talk(conversations::Query::MessagesAround { seq: 150, .. }) => {
+                    Asked::Talk(conversations::Query::MessagesAroundAt { seq: 150, .. }) => {
                         Ok(Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
                             thread: Some(10),
                             ..row(150, 7, "linked reply")
                         }])))
                     }
-                    Asked::Talk(conversations::Query::MessagesAround { seq: 10, .. }) => Ok(
+                    Asked::Talk(conversations::Query::MessagesAroundAt { seq: 10, .. }) => Ok(
                         Answer::Talk(conversations::Reply::Messages(vec![row(10, 7, "root")])),
                     ),
                     Asked::Talk(conversations::Query::Thread { .. }) if refused => {
@@ -220,18 +220,18 @@ fn retrying_an_unreadable_root_window_keeps_the_original_linked_reply() {
             answer_both(
                 &cx.host(),
                 rooms_alone(move |query| match query {
-                    Asked::Talk(conversations::Query::MessagesAround { seq: 150, .. }) => {
+                    Asked::Talk(conversations::Query::MessagesAroundAt { seq: 150, .. }) => {
                         Ok(Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
                             thread: Some(10),
                             ..row(150, 7, "linked reply")
                         }])))
                     }
-                    Asked::Talk(conversations::Query::MessagesAround { seq: 10, .. })
+                    Asked::Talk(conversations::Query::MessagesAroundAt { seq: 10, .. })
                         if refused =>
                     {
                         Err(wire::Error::new("refused", "private root"))
                     }
-                    Asked::Talk(conversations::Query::MessagesAround { seq: 10, .. }) => Ok(
+                    Asked::Talk(conversations::Query::MessagesAroundAt { seq: 10, .. }) => Ok(
                         Answer::Talk(conversations::Reply::Messages(vec![row(9, 7, "neighbour")])),
                     ),
                     Asked::Talk(conversations::Query::Thread { .. }) => {
@@ -282,13 +282,13 @@ fn export_deeplink_screens() {
                 &cx.host(),
                 rooms_alone(|query| {
                     Ok(match query {
-                        Asked::Talk(conversations::Query::MessagesAround { seq: 150, .. }) => {
-                            Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
-                                thread: Some(10),
-                                ..row(150, 7, "This is the linked message.")
-                            }]))
-                        }
-                        Asked::Talk(conversations::Query::MessagesAround { seq: 10, .. }) => {
+                        Asked::Talk(conversations::Query::MessagesAroundAt {
+                            seq: 150, ..
+                        }) => Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
+                            thread: Some(10),
+                            ..row(150, 7, "This is the linked message.")
+                        }])),
+                        Asked::Talk(conversations::Query::MessagesAroundAt { seq: 10, .. }) => {
                             Answer::Talk(conversations::Reply::Messages(vec![row(
                                 10,
                                 7,

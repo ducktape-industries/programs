@@ -417,14 +417,14 @@ impl Chat {
         }
         let op = if add {
             conversations::Op::React {
-                resource: chat::room(&channel_id),
+                resource: crate::place::resource(&channel_id),
                 seq,
                 emoji,
                 on: true,
             }
         } else {
             conversations::Op::React {
-                resource: chat::room(&channel_id),
+                resource: crate::place::resource(&channel_id),
                 seq,
                 emoji,
                 on: false,
@@ -442,7 +442,7 @@ impl Chat {
         match self.wrote(menu.pane, menu.seq) {
             true => self.submit(
                 conversations::Op::Delete {
-                    resource: chat::room(&channel_id),
+                    resource: crate::place::resource(&channel_id),
                     seq: menu.seq,
                 },
                 cx,

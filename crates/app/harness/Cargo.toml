@@ -46,8 +46,6 @@ attribution = { path = "../attribution" }
 identity = { path = "../../system/identity" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
-# a pages note's reasons: answer is heard as a thread reply, follow is not heard
-pages = { path = "../pages" }
 ducklink = { path = "../../sdk/ducklink" }
 files = { path = "../files" }
 forge = { path = "../forge" }

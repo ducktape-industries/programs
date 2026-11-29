@@ -251,8 +251,12 @@ fn search_asks_on_the_search_key_and_a_hit_opens_its_room_over_the_page() {
         &cx.host(),
         rooms_alone(|query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     seq,
                     ..
                 }) => {
@@ -292,7 +296,7 @@ fn a_landed_room_offers_latest_until_it_reaches_the_newest_and_latest_reads_the_
         &cx.host(),
         rooms_alone(|query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
                     Answer::Talk(conversations::Reply::Messages(vec![
                         row(1, 7, "hello"),
                         row(2, 8, "**hi** there"),

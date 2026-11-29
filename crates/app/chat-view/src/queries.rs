@@ -45,8 +45,8 @@ pub(crate) async fn roots(
     limit: usize,
 ) -> Result<(Vec<MsgRow>, bool), Error> {
     let ask = move |ask| host.query(ask);
-    let room = chat::room(&channel_id);
-    ::conversations::view::roots(ask, room, viewer, below, limit, limit as u64).await
+    let at = crate::place::address(&channel_id);
+    ::conversations::view::roots(ask, at, viewer, below, limit, limit as u64).await
 }
 
 pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
@@ -73,7 +73,7 @@ pub(crate) async fn reactors(
 ) -> Result<Reactors, Error> {
     Ok(reactors_of(
         host.query(conversations::ask::Reactors {
-            resource: chat::room(&channel_id),
+            resource: crate::place::resource(&channel_id),
             seqs,
         })
         .await?,
@@ -123,8 +123,8 @@ pub(crate) async fn in_timeline(
     channel_id: String,
     seqs: Vec<u64>,
 ) -> Result<Vec<u64>, Error> {
-    host.query(conversations::ask::InTimeline {
-        resource: chat::room(&channel_id),
+    host.query(conversations::ask::InTimelineAt {
+        at: crate::place::address(&channel_id),
         seqs,
     })
     .await
@@ -139,8 +139,8 @@ pub(crate) async fn around(
     screenful: usize,
 ) -> Result<Vec<MsgRow>, Error> {
     let rows = host
-        .query(conversations::ask::MessagesAround {
-            resource: chat::room(&channel_id),
+        .query(conversations::ask::MessagesAroundAt {
+            at: crate::place::address(&channel_id),
             seq,
             viewer,
             page: page(None, 2 * screenful),
@@ -176,8 +176,8 @@ pub(crate) async fn beside(
         Side::Newer => seq.saturating_add(half + 1),
     };
     let rows = host
-        .query(conversations::ask::MessagesAround {
-            resource: chat::room(&channel_id),
+        .query(conversations::ask::MessagesAroundAt {
+            at: crate::place::address(&channel_id),
             seq: centre,
             viewer,
             page: page(None, screenful),
@@ -198,8 +198,8 @@ pub(crate) async fn span(
 ) -> Result<Vec<MsgRow>, Error> {
     let width = usize::try_from(last - first + 1).unwrap_or(usize::MAX);
     let rows = host
-        .query(conversations::ask::MessagesAround {
-            resource: chat::room(&channel_id),
+        .query(conversations::ask::MessagesAroundAt {
+            at: crate::place::address(&channel_id),
             seq: first.midpoint(last),
             viewer,
             page: page(None, width),
@@ -217,8 +217,8 @@ pub(crate) async fn newer(
 ) -> Result<Vec<MsgRow>, Error> {
     let missing = head.saturating_sub(newest_held);
     let rows = host
-        .query(conversations::ask::MessagesAround {
-            resource: chat::room(&channel_id),
+        .query(conversations::ask::MessagesAroundAt {
+            at: crate::place::address(&channel_id),
             seq: newest_held + 1 + missing / 2,
             viewer,
             page: page(None, usize::try_from(missing).unwrap_or(usize::MAX)),
@@ -271,6 +271,9 @@ pub(crate) async fn member_counts(host: Host, channel_ids: Vec<String>) -> Resul
 }
 
 pub(crate) async fn members(host: Host, channel_id: String) -> Result<Vec<MemberRow>, Error> {
+    if !crate::place::is_room(&channel_id) {
+        return Ok(Vec::new());
+    }
     host.query_all(|after| ask::Members {
         channel_id: channel_id.clone(),
         page: every(after),
@@ -287,7 +290,7 @@ pub(crate) async fn thread(
 ) -> Result<(Vec<MsgRow>, Option<Vec<u8>>), Error> {
     let (_root, replies) = host
         .query(conversations::ask::Thread {
-            resource: chat::room(&channel_id),
+            resource: crate::place::resource(&channel_id),
             root_seq,
             viewer,
             page: PageRequest {
@@ -344,7 +347,7 @@ pub(crate) async fn text_hits(
         .query(conversations::ask::TextSearch {
             text,
             viewer,
-            resource: Some(chat::room(&channel_id)),
+            resource: Some(crate::place::resource(&channel_id)),
             page: page(after, screenful),
         })
         .await?;
@@ -363,7 +366,7 @@ pub(crate) async fn tagged(
         .query(conversations::ask::TagSearch {
             tag,
             viewer,
-            resource: Some(chat::room(&channel_id)),
+            resource: Some(crate::place::resource(&channel_id)),
             page: page(after, screenful),
         })
         .await?;
@@ -377,7 +380,7 @@ pub(crate) async fn busy(
     for_account: u64,
 ) -> Result<Option<conversations::Holder>, Error> {
     let asked = conversations::ask::Busy {
-        resource: chat::room(&channel_id),
+        resource: crate::place::resource(&channel_id),
         thread,
         for_account,
     };

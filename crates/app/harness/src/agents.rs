@@ -416,7 +416,10 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
         Place::Thread { channel, root } => {
             format!("chat_post to channel {channel}, with reply_to {root}")
         }
-        Place::Resource { resource, root } => post_text_at(resource, *root),
+        Place::Resource { resource, root } => {
+            post_text_at(&conversations::Address::of(resource.clone()), *root)
+        }
+        Place::Part { at, root } => post_text_at(at, *root),
     };
     let several = !others.is_empty();
     if several {
@@ -439,17 +442,30 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
     )
 }
 
-fn post_text_at(resource: &conversations::Resource, root: Option<u64>) -> String {
+fn post_text_at(place: &conversations::Address, root: Option<u64>) -> String {
+    let resource = &place.resource;
     let at = format!(
         "{{\"resource\": {{\"program\": \"{}\", \"kind\": \"{}\", \"id\": \"{}\"}}",
         resource.program, resource.kind, resource.id
     );
+    let part = |kind: &str, id: &str| format!("{{\"kind\": \"{kind}\", \"id\": \"{id}\"}}");
+    let parts: Vec<String> = (place.anchor.iter())
+        .map(|each| part(&each.kind, &each.id))
+        .collect();
+    let anchor = |thread: Option<&str>| {
+        let mut every = parts.clone();
+        every.extend(thread.map(|root| part("message", root)));
+        format!("[{}]", every.join(", "))
+    };
     match root {
         Some(root) => format!(
-            "network_call conversations post_text, at {at}, \"anchor\": [{{\"kind\": \"message\", \"id\": \"{root}\"}}]}}"
+            "network_call conversations post_text, at {at}, \"anchor\": {}}}",
+            anchor(Some(&root.to_string()))
         ),
         None => format!(
-            "network_call conversations post_text, at {at}, \"anchor\": []}}, or anchor [{{\"kind\": \"message\", \"id\": \"<root seq>\"}}] for a message's thread"
+            "network_call conversations post_text, at {at}, \"anchor\": {}}}, or anchor {} for a message's thread",
+            anchor(None),
+            anchor(Some("<root seq>"))
         ),
     }
 }
@@ -558,14 +574,8 @@ fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
 
 pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
     let from_chat = program == conversations::PROGRAM;
-    let from_pages = program == pages::PROGRAM;
     match reason {
         Reason::Mention => Some(Heard::Mention),
-        Reason::Defined(name) if from_pages => match name.as_str() {
-            pages::attributed::ANSWER => Some(Heard::Thread),
-            pages::attributed::FOLLOW => None,
-            _ => None,
-        },
         Reason::Defined(_) if !from_chat => None,
         Reason::Defined(name) => match name.as_str() {
             conversations::attributed::DIRECT => Some(Heard::Direct),
@@ -627,22 +637,10 @@ fn designation(
         let who = name_of(ctx, actor);
         let Source { program, object } = &change.source;
         let place = format!("{program}/{}/{}", object.kind, object.id);
-        let text = match placed_of(change) {
-            Some(placed) => {
-                let verb = match heard {
-                    Heard::Thread => "answered you",
-                    _ => "mentioned you",
-                };
-                format!(
-                    "{who} {verb} in {program}'s {} {} (place {}).",
-                    object.kind, object.id, placed.key
-                )
-            }
-            None => format!(
-                "{who} related you to {program}'s {} {} ({:?}).",
-                object.kind, object.id, change.reason
-            ),
-        };
+        let text = format!(
+            "{who} related you to {program}'s {} {} ({:?}).",
+            object.kind, object.id, change.reason
+        );
         return Ok(Designation {
             place,
             places: Vec::new(),
@@ -754,11 +752,23 @@ fn reacted(
 }
 
 fn said_where(ctx: &QueryCtx, row: &conversations::MsgRow) -> String {
-    let resource = crate::rooms::resource(row);
-    if let Some(channel) = chat::room_of(&resource.key()) {
+    let place = crate::rooms::address(row);
+    let resource = &place.resource;
+    if place.anchor.is_empty()
+        && let Some(channel) = chat::room_of(&resource.key())
+    {
         return format!("chat channel {channel}");
     }
-    let named = format!("{}'s {} {}", resource.program, resource.kind, resource.id);
+    let parts: Vec<String> = (place.anchor.iter())
+        .map(|part| format!(" at {} {}", part.kind, part.id))
+        .collect();
+    let named = format!(
+        "{}'s {} {}{}",
+        resource.program,
+        resource.kind,
+        resource.id,
+        parts.concat()
+    );
     let asked = conversations::Query::Label {
         resource: resource.clone(),
     };
@@ -785,7 +795,7 @@ fn said_in(
 ) -> Result<Designation, Error> {
     let who = name_of(ctx, actor);
     let asked = conversations::Query::Clients {
-        resource: crate::rooms::resource(&row),
+        resource: crate::rooms::address(&row).resource,
         seqs: vec![row.seq],
     };
     let client = match crate::reading::said_for(ctx, reader, &asked) {
@@ -942,20 +952,8 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         return Ok(Hearing::default());
     };
     let posted = posted(ctx, &change)?;
-    let placed = placed_of(&change);
-    let hearing = match (&posted, &placed) {
-        (None, Some(placed)) => {
-            let takes_tag = |mentioned| placed_agent_is_told(ctx, mentioned, &actor);
-            Some(crate::hearing::hear_placed(
-                ctx,
-                &actor,
-                placed,
-                why,
-                agent.number,
-                takes_tag,
-            )?)
-        }
-        (Some(row), _) => {
+    let hearing = match &posted {
+        Some(row) => {
             let takes_tag = |tagged| tagged_agent_is_told(ctx, tagged, row, &actor);
             let chose_to_hear = chooses(ctx, &agent, &change, why)?.is_some();
             let will_be_told = chose_to_hear && answers(ctx, &agent, &actor)?;
@@ -965,7 +963,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             };
             Some(crate::hearing::hear(ctx, row, why, hearer, takes_tag)?)
         }
-        (None, None) => None,
+        None => None,
     };
     let woke = waited(ctx, &agent, &change, &actor, why)?;
     let seen = (change.source.clone(), change.revision);
@@ -1083,25 +1081,6 @@ struct Undelivered {
     conversation: u64,
     message_id: String,
     notify: conversations::Op,
-}
-
-fn placed_of(change: &Change) -> Option<attribution::Placed> {
-    let from_chat = change.source.program == conversations::PROGRAM;
-    if from_chat {
-        return None;
-    }
-    abi::decode(&change.detail).ok()
-}
-
-fn placed_agent_is_told(
-    ctx: &QueryCtx,
-    account: AccountNumber,
-    actor: &Principal,
-) -> Result<bool, Error> {
-    let Some(agent) = running(ctx, account)? else {
-        return Ok(false);
-    };
-    answers(ctx, &agent, actor)
 }
 
 fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<conversations::MsgRow>, Error> {
@@ -1346,10 +1325,7 @@ fn not_delivered(
         concerns: vec![author],
     };
     conversations::Op::Notify {
-        at: ::conversations::Address::in_thread(
-            crate::rooms::resource(row),
-            Some(crate::hearing::root(row)),
-        ),
+        at: crate::rooms::thread_at(crate::rooms::address(row), Some(crate::hearing::root(row))),
         message_id: format!("undelivered-{}-{message_id}", agent.number),
         notice,
         by: None,

@@ -164,7 +164,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   conversations' `Post` with `in_timeline` (`PostMls` in a sealed room): one message
   in the thread and the timeline. A send that lands clears it; a refused one keeps it,
   and Restore brings it back with the text. The timeline shows a reply once conversations'
-  `InTimeline` says it is there (`Room::in_channel`, asked once for each reply the rows
+  `InTimelineAt` says it is there (`Room::in_channel`, asked once for each reply the rows
   hold, `Room::read_placement`), with **Replied in a thread** opening its thread.
 - Beside the room (desktop) or as a page (phone): the channel's details
   (`ui/side.rs::details`, `ui/phone/details.rs`), a widget, and the thread when the

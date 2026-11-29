@@ -88,7 +88,7 @@ fn all_chat_channels(ctx: &QueryCtx) -> Result<Vec<chat::ChannelInfo>, Error> {
 
 pub(crate) fn tell(ctx: &ExecCtx, agent: AccountNumber, channel: &str, listening: bool) {
     let op = conversations::Op::Listen {
-        resource: crate::rooms::resource_of(channel),
+        resource: crate::rooms::address_of(channel).resource,
         listening,
     };
     ctx.emit_as(agent, conversations::PROGRAM, &op, ::program::Reply::None);
@@ -96,7 +96,7 @@ pub(crate) fn tell(ctx: &ExecCtx, agent: AccountNumber, channel: &str, listening
 
 pub(crate) fn watch(ctx: &ExecCtx, agent: AccountNumber, channel: &str, watching: bool) {
     let op = conversations::Op::Watch {
-        resource: crate::rooms::resource_of(channel),
+        resource: crate::rooms::address_of(channel).resource,
         watching,
     };
     ctx.emit_as(agent, conversations::PROGRAM, &op, ::program::Reply::None);
@@ -119,7 +119,7 @@ pub(crate) fn chosen(
 ) -> Result<(bool, Option<conversations::Notices>), Error> {
     let asked = conversations::Query::Chosen {
         account: agent,
-        resource: crate::rooms::resource_of(channel),
+        resource: crate::rooms::address_of(channel).resource,
     };
     match ctx.query(conversations::PROGRAM, &asked)? {
         conversations::Reply::Chosen { listening, notices } => Ok((listening, notices)),

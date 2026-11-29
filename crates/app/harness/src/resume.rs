@@ -959,7 +959,7 @@ pub(crate) async fn notice(ctx: &Ctx, row: &ThreadRow, place: &Place, line: Line
     let mut tail = vec![agent.as_str()];
     tail.extend(row.place.split('/').filter(|part| !part.is_empty()));
     let op = conversations::Op::Notify {
-        at: ::conversations::Address::in_thread(place.resource(), thread),
+        at: place.thread_address(thread),
         message_id: format!("{}-{}-{height}", line.message, row.id),
         notice: conversations::Notice {
             kind: "turn".into(),

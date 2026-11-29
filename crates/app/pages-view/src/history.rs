@@ -12,7 +12,7 @@ use view::methods::Submit;
 use view::prelude::*;
 
 use crate::sync::{Node, Tree};
-use crate::{Pages, Side, comments};
+use crate::{Pages, Side};
 
 /// The open page's history and what the side does with it.
 #[derive(Default)]
@@ -647,7 +647,7 @@ impl Pages {
         let note = self.history.note.text().trim().to_owned();
         let op = Op::Freeze {
             page: doc.page.id,
-            marks: comments::marked(&note, &self.names),
+            marks: crate::discussion::marked(&note, &self.names),
             note,
         };
         self.history.freezing = true;

@@ -151,7 +151,7 @@ impl Inbox {
     fn save(&mut self, room: &str, seq: u64, saved: bool, cx: &mut Context<Self>) {
         self.saved_refused = None;
         let op = conversations::Op::Save {
-            resource: chat::room(room),
+            resource: crate::place::resource(room),
             seq,
             saved,
         };

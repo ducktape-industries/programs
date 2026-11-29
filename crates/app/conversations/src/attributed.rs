@@ -57,7 +57,7 @@ fn thread_before(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Err
         return Ok(Vec::new());
     };
     let opened = message(ctx, &row.root_key, root)?;
-    let thread = (row.root_key.clone(), root);
+    let thread = (crate::state::seq_key(&row.root_key), root);
     let repliers = PARTICIPANTS
         .scan(ctx, PARTICIPANTS.prefix_of(&thread))?
         .into_iter()

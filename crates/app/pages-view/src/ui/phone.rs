@@ -190,9 +190,7 @@ fn keyboard_bar(cx: Cx, k: &Kit) -> AnyElement {
         cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.add_block(window, cx)),
     );
     let comment: Press =
-        Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
-            view.start_comment(window, cx)
-        }));
+        Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.start_comment(cx)));
     div()
         .id("pages-keyboard-bar")
         .flex_none()

@@ -40,7 +40,9 @@ pub fn render(
     };
     let compose = compose(chat, room, cx, theme, ladder);
     let pane = pane
-        .child(header(chat, room, cx, theme, ladder))
+        .when(crate::place::is_room(&room.id), |pane| {
+            pane.child(header(chat, room, cx, theme, ladder))
+        })
         .children(super::find::bar(chat, cx, theme, ladder))
         .children(names_unread(chat, theme))
         .children(notice(chat, cx, theme, ladder))

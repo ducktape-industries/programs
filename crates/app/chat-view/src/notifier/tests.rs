@@ -153,13 +153,17 @@ impl World {
                     let room = rooms.iter().find(|room| room.channel.id == channel_id);
                     Answer::Room(room.cloned())
                 }
-                Asked::Talk(conversations::Query::MessagesAround { .. })
+                Asked::Talk(conversations::Query::MessagesAroundAt { .. })
                     if world.refuse_messages.get() =>
                 {
                     return Err(view::host::Error::new("refused", "the node is busy"));
                 }
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     seq,
                     page: asked,
                     ..
@@ -875,7 +879,7 @@ fn a_relaunch_counts_every_room_in_one_read_and_reads_no_message() {
         .requests::<Ask<::conversations::Conversations>>();
     let read = asked
         .iter()
-        .filter(|query| matches!(query, conversations::Query::MessagesAround { .. }))
+        .filter(|query| matches!(query, conversations::Query::MessagesAroundAt { .. }))
         .count();
     let counts: Vec<usize> = (asked.iter())
         .filter_map(|query| match query {
@@ -934,7 +938,8 @@ fn a_message_meant_for_no_one_here_reads_no_message() {
         let read = asked.iter().filter(|query| {
             matches!(
                 query,
-                conversations::Query::MessagesAround { .. } | conversations::Query::Followed { .. }
+                conversations::Query::MessagesAroundAt { .. }
+                    | conversations::Query::Followed { .. }
             )
         });
         let counted = asked
@@ -999,7 +1004,7 @@ fn a_reconnect_starts_from_the_present_and_leaves_the_cut_read_unread() {
         (host
             .requests::<Ask<::conversations::Conversations>>()
             .iter())
-        .any(|query| matches!(query, conversations::Query::MessagesAround { .. }))
+        .any(|query| matches!(query, conversations::Query::MessagesAroundAt { .. }))
     };
     let mut asked = 0;
     while !reading(&host) {

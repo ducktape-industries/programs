@@ -61,32 +61,6 @@ pub(crate) fn seen() -> Op {
     Op::Seen { page: 7, seq: 12 }
 }
 
-pub(crate) fn comment() -> Op {
-    Op::Comment {
-        page: 7,
-        block: 11,
-        text: "@tech can this say more?".into(),
-        marks: mention_of_tech(),
-    }
-}
-
-pub(crate) fn resolve() -> Op {
-    Op::Resolve {
-        page: 7,
-        thread: 1,
-        resolved: true,
-    }
-}
-
-pub(crate) fn reply() -> Op {
-    Op::Reply {
-        page: 7,
-        thread: 1,
-        text: "Done: see the block.".into(),
-        marks: Vec::new(),
-    }
-}
-
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews(::store::labels::LinkPreviews {
         paths: vec![vec!["7".into()], vec!["7".into(), "12".into()]],
@@ -165,14 +139,6 @@ pub(crate) fn behind() -> Query {
     }
 }
 
-pub(crate) fn threads() -> Query {
-    Query::Threads {
-        page: 7,
-        block: None,
-        list: PageRequest::first(20),
-    }
-}
-
 pub(crate) fn editing() -> Query {
     Query::Editing {
         page: 7,
@@ -208,14 +174,6 @@ pub(crate) fn cursor() -> Query {
     }
 }
 
-pub(crate) fn notes() -> Query {
-    Query::Notes {
-        page: 7,
-        thread: 1,
-        list: PageRequest::first(20),
-    }
-}
-
 pub(crate) fn move_page() -> Op {
     Op::MovePage {
         page: 7,
@@ -230,18 +188,6 @@ pub(crate) fn index_tree() -> Op {
     }
 }
 
-pub(crate) fn move_threads() -> Op {
-    Op::MoveThreads {
-        list: PageRequest::first(50),
-    }
-}
-
-pub(crate) fn move_notes() -> Op {
-    Op::MoveNotes {
-        list: PageRequest::first(50),
-    }
-}
-
 pub(crate) fn tree() -> Query {
     Query::Tree {
         place: Place::Shared,
@@ -249,9 +195,42 @@ pub(crate) fn tree() -> Query {
     }
 }
 
-pub(crate) fn followers() -> Query {
-    Query::Followers {
-        page: 7,
-        list: PageRequest::first(20),
+pub(crate) fn discuss() -> Op {
+    Op::Discuss
+}
+
+pub(crate) fn handed() -> Op {
+    Op::Handed { through: vec![] }
+}
+
+pub(crate) fn discussable() -> Query {
+    Query::Discussable {
+        kind: "page".into(),
+        id: "7".into(),
+    }
+}
+
+pub(crate) fn may_post() -> Query {
+    Query::MayPost {
+        kind: "page".into(),
+        id: "7".into(),
+        sender: ::program::Principal::Account(2),
+    }
+}
+
+pub(crate) fn label() -> Query {
+    Query::Label {
+        kind: "page".into(),
+        id: "7".into(),
+    }
+}
+
+pub(crate) fn held() -> Query {
+    Query::Held { limit: 100 }
+}
+
+pub(crate) fn holds() -> Query {
+    Query::Holds {
+        message_id: "pages-7-1-0".into(),
     }
 }

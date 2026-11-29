@@ -4,10 +4,11 @@ use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
+use crate::discussed::{discuss, discussable, follow, label, may_post, retell};
+use crate::held::{handed, held, holds};
 use crate::history::{
     authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
 };
-use crate::notes::{comment, followers, move_notes, move_threads, notes, reply, resolve, threads};
 use crate::rules::{blocks, create_page, edit, link_label, page, pages, remove_page, since};
 use crate::seen::{behind, cursor, seen};
 use crate::tree::{index_tree, move_page, tree};
@@ -27,6 +28,10 @@ impl Program for Pages {
         Tools::of::<Op, Query>()
     }
 
+    fn init(ctx: &ExecCtx, _params: &[u8]) -> Result<(), Error> {
+        crate::discussed::register(ctx)
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::CreatePage {
@@ -34,28 +39,19 @@ impl Program for Pages {
                 place,
                 parent,
                 title,
-            } => create_page(ctx, page, place, parent, title),
+            } => {
+                create_page(ctx, page, place, parent, title)?;
+                follow(ctx, page, ctx.sender_account()?);
+                Ok(())
+            }
             Op::Edit { page, tag, edits } => edit(ctx, page, tag, edits),
             Op::Freeze { page, note, marks } => freeze(ctx, page, note, marks),
             Op::Seen { page, seq } => seen(ctx, page, seq),
-            Op::Comment {
-                page,
-                block,
-                text,
-                marks,
-            } => comment(ctx, page, block, text, marks),
-            Op::Reply {
-                page,
-                thread,
-                text,
-                marks,
-            } => reply(ctx, page, thread, text, marks),
-            Op::Resolve {
-                page,
-                thread,
-                resolved,
-            } => resolve(ctx, page, thread, resolved),
-            Op::RemovePage { page } => remove_page(ctx, page),
+            Op::RemovePage { page } => {
+                remove_page(ctx, page)?;
+                retell(ctx, page);
+                Ok(())
+            }
             Op::IndexHistory { list } => index_history(ctx, list),
             Op::MovePage {
                 page,
@@ -63,8 +59,8 @@ impl Program for Pages {
                 after,
             } => move_page(ctx, page, parent, after),
             Op::IndexTree { list } => index_tree(ctx, list),
-            Op::MoveThreads { list } => move_threads(ctx, list),
-            Op::MoveNotes { list } => move_notes(ctx, list),
+            Op::Discuss => discuss(ctx),
+            Op::Handed { through } => handed(ctx, through),
         }
     }
 
@@ -88,10 +84,6 @@ impl Program for Pages {
                 place,
                 list,
             } => Reply::Unread(behind(ctx, account, &place, &list)?),
-            Query::Threads { page, block, list } => {
-                Reply::Threads(threads(ctx, page, block, &list)?)
-            }
-            Query::Notes { page, thread, list } => Reply::Notes(notes(ctx, page, thread, &list)?),
             Query::Editing { page, list } => Reply::Editing(editing(ctx, page, &list)?),
             Query::BlockRuns { page, block, list } => {
                 Reply::BlockRuns(block_runs(ctx, page, block, &list)?)
@@ -99,12 +91,18 @@ impl Program for Pages {
             Query::Authors { page, list } => Reply::Authors(authors(ctx, page, &list)?),
             Query::Cursor { account, page } => Reply::Cursor(cursor(ctx, account, page)?),
             Query::Tree { place, list } => Reply::Pages(tree(ctx, &place, &list)?),
-            Query::Followers { page, list } => Reply::Followers(followers(ctx, page, &list)?),
             Query::LinkPreviews(ask) => {
                 Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
                     link_label(ctx, path)
                 })?)
             }
+            Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
+            Query::MayPost { kind, id, sender } => {
+                Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
+            }
+            Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
+            Query::Held { limit } => Reply::Held(held(ctx, limit)?),
+            Query::Holds { message_id } => Reply::Holds(holds(ctx, &message_id)?),
         })
     }
 }

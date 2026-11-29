@@ -428,7 +428,7 @@ pub(crate) fn resource_places(
     rooms: &[(String, ReadPosition)],
 ) -> Vec<(conversations::Resource, ReadPosition)> {
     (rooms.iter())
-        .map(|(room, at)| (chat::room(room), at.clone()))
+        .map(|(room, at)| (crate::place::resource(room), at.clone()))
         .collect()
 }
 

@@ -1,22 +1,28 @@
-//! A conversation's room as harness keys it: a chat room by its id, any other resource by '/' and
-//! its key (a chat room's id holds no '/'), so harness hears, routes and posts every resource's
-//! conversation as it does a chat room's.
-use conversations::{MsgRow, Resource};
+//! A conversation's room as harness keys it: chat's place for the row's address (a chat room by
+//! its id, any other place by '/' and its root key), so harness hears, routes and posts at a
+//! resource's part as it does at a chat room.
+use conversations::{Address, MsgRow, Part};
 
 pub(crate) fn room(row: &MsgRow) -> String {
-    of(&resource(row))
+    chat::place(&address(row))
 }
 
-pub(crate) fn resource(row: &MsgRow) -> Resource {
-    Resource::of_key(&row.root_key).unwrap_or_else(|| chat::room(&row.root_key))
+pub(crate) fn address(row: &MsgRow) -> Address {
+    chat::address_of_root_key(&row.root_key)
 }
 
-pub(crate) fn of(resource: &Resource) -> String {
-    chat::room_of(&resource.key()).unwrap_or_else(|| format!("/{}", resource.key()))
+pub(crate) fn of(at: &Address) -> String {
+    chat::place(at)
 }
 
-pub(crate) fn resource_of(room: &str) -> Resource {
-    room.strip_prefix('/')
-        .and_then(Resource::of_key)
-        .unwrap_or_else(|| chat::room(room))
+pub(crate) fn address_of(room: &str) -> Address {
+    chat::address_of_place(room)
+}
+
+pub(crate) fn thread_at(mut at: Address, root: Option<u64>) -> Address {
+    if let Some(root) = root {
+        let part = Part::new(conversations::address::MESSAGE, &root.to_string());
+        at.anchor.push(part);
+    }
+    at
 }

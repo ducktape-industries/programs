@@ -302,15 +302,20 @@ fn message(
     let seq = row.seq;
     match row.thread {
         Some(root) => {
-            REPLIES.insert(ctx, &(root_key.clone(), root, seq));
-            let taking_part = (root_key.clone(), root, row.author.clone());
+            let thread_key = crate::state::seq_key(&root_key);
+            REPLIES.insert(ctx, &(thread_key.clone(), root, seq));
+            let taking_part = (thread_key, root, row.author.clone());
             if !PARTICIPANTS.has(ctx, &taking_part) {
                 PARTICIPANTS.put(ctx, &taking_part, &seq);
             }
         }
         None => {
             if let Some(last) = row.last_reply_seq {
-                let answered = (root_key.clone(), row.author.clone(), newest_first(last));
+                let answered = (
+                    crate::state::seq_key(&root_key),
+                    row.author.clone(),
+                    newest_first(last),
+                );
                 ANSWERED.put(ctx, &answered, &seq);
             }
         }
@@ -318,15 +323,17 @@ fn message(
     if row.thread.is_none() || in_timeline {
         ROOTS.insert(ctx, &(root_key.clone(), newest_first(seq)));
     }
+    crate::state::note_part(ctx, &root_key, seq, row.thread.is_none() || in_timeline)?;
     put_message(ctx, &row)?;
     if let Some(client) = client {
-        CLIENTS.put(ctx, &(root_key.clone(), seq), &client);
+        CLIENTS.put(ctx, &(crate::state::seq_key(&root_key), seq), &client);
     }
     let key = MESSAGE_IDS.key(&row.message_id);
     ctx.set(key.clone(), abi::encode(&(root_key.clone(), seq)));
     taken.push((key.clone(), key));
-    if HEADS.get(ctx, &root_key)?.unwrap_or(0) < seq {
-        HEADS.put(ctx, &root_key, &seq);
+    let head = crate::state::seq_key(&root_key);
+    if HEADS.get(ctx, &head)?.unwrap_or(0) < seq {
+        HEADS.put(ctx, &head, &seq);
     }
     if !row.deleted {
         crate::listen::note(ctx, &row);

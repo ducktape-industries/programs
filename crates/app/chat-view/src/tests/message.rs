@@ -244,8 +244,12 @@ fn landed_rows_read_who_reacted_and_a_block_reads_them_again() {
                     }];
                     Answer::Talk(conversations::Reply::Roots(page(vec![row])))
                 }
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     ..
                 }) if channel_id == "general" => {
                     let mut row = row(1, 7, "hello");

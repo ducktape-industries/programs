@@ -208,6 +208,7 @@ summary = "a board to draw and lay things out on"
 id = "ducktape-industries/pages"
 title = "Pages"
 summary = "pages of blocks, edited together"
+needs = ["ducktape-industries/conversations"]
 
 [[programs]]
 id = "ducktape-industries/browser"

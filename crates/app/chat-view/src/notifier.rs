@@ -458,7 +458,7 @@ impl ChatNotices {
             for (room, was, head) in grown {
                 let accounts = host
                     .query_all(|cursor| conversations::ask::Concerned {
-                        resource: chat::room(&room),
+                        resource: crate::place::resource(&room),
                         after: was,
                         page: PageRequest {
                             after: cursor,
@@ -1129,8 +1129,8 @@ async fn unread_rows(
     me: u64,
 ) -> Result<(Vec<MsgRow>, Followed), Error> {
     let rows = host
-        .query(conversations::ask::MessagesAround {
-            resource: chat::room(&channel_id),
+        .query(conversations::ask::MessagesAroundAt {
+            at: crate::place::address(&channel_id),
             seq: head,
             viewer: Principal::writer(Some(me)).into_iter().collect(),
             page: PageRequest {
@@ -1146,7 +1146,7 @@ async fn unread_rows(
         .collect();
     let followed = host
         .query(conversations::ask::Followed {
-            resource: chat::room(&channel_id),
+            resource: crate::place::resource(&channel_id),
             account: me,
             roots: roots.into_iter().collect(),
         })
@@ -1244,11 +1244,11 @@ impl Choice {
     pub(crate) fn op(self, channel_id: String) -> conversations::Op {
         match self.listening_and_cut() {
             (true, _) => conversations::Op::Listen {
-                resource: chat::room(&channel_id),
+                resource: crate::place::resource(&channel_id),
                 listening: true,
             },
             (false, notices) => conversations::Op::SetNotices {
-                resource: chat::room(&channel_id),
+                resource: crate::place::resource(&channel_id),
                 notices,
             },
         }
@@ -1258,7 +1258,7 @@ impl Choice {
         let (listening, notices) = self.listening_and_cut();
         conversations::Op::ChooseForMany {
             accounts,
-            resource: chat::room(&channel_id),
+            resource: crate::place::resource(&channel_id),
             listening,
             notices,
         }
@@ -1389,7 +1389,10 @@ async fn heads_of(
     host: &Host,
     rooms: impl IntoIterator<Item = &String>,
 ) -> Result<BTreeMap<String, u64>, Error> {
-    let resources: Vec<_> = rooms.into_iter().map(|room| chat::room(room)).collect();
+    let resources: Vec<_> = rooms
+        .into_iter()
+        .map(|room| crate::place::resource(room))
+        .collect();
     if resources.is_empty() {
         return Ok(BTreeMap::new());
     }

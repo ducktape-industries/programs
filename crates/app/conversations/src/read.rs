@@ -139,7 +139,7 @@ struct Unread {
 }
 
 fn head_of(ctx: &QueryCtx, root_key: &str, position: &ReadPosition) -> Result<u64, Error> {
-    let head = HEADS.get(ctx, &root_key.to_owned())?;
+    let head = HEADS.get(ctx, &crate::state::seq_key(root_key))?;
     Ok(head.unwrap_or(position.since).max(position.since))
 }
 

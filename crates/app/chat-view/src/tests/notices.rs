@@ -36,7 +36,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
                 Asked::Chat(Query::Members { .. }) => {
                     Answer::Chat(Reply::Members(page(Vec::new())))
                 }
-                query @ Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
                     chat_reply(query)
                 }
                 Asked::Chat(Query::Seated { channel_ids, .. }) => {
@@ -104,7 +104,7 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
                 Asked::Chat(Query::Members { .. }) => {
                     Answer::Chat(Reply::Members(page(Vec::new())))
                 }
-                query @ Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                query @ Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
                     chat_reply(query)
                 }
                 Asked::Chat(Query::Seated { channel_ids, .. }) => {

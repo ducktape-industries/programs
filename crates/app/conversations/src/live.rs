@@ -37,7 +37,7 @@ fn grant(access: &Access, sealed: bool, member: bool, account: Option<AccountNum
 }
 
 fn put_member(ctx: &ExecCtx, root_key: &str, access: &Access, account: AccountNumber) {
-    let member = FOLLOWING.has(ctx, &(root_key.to_owned(), account));
+    let member = crate::opened::follows(ctx, root_key, account);
     let sealed = crate::sealed::is_sealed(ctx, root_key);
     live::grant(
         ctx,
@@ -85,7 +85,8 @@ pub(crate) fn refresh(ctx: &ExecCtx, root_key: &str) -> Result<(), Error> {
         None,
         grant(&access, sealed, false, None),
     );
-    for (_, account) in FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&root_key.to_owned()))? {
+    let resource_key = crate::address::resource_key(root_key).to_owned();
+    for (_, account) in FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&resource_key))? {
         put_member(ctx, root_key, &access, account);
     }
     Ok(())

@@ -1251,7 +1251,7 @@ mod tests {
     }
 
     fn tree(text: &str) -> Tree {
-        let block = |id, kind, text: &str, pos| pages::Block {
+        let block = |id, kind, text: &str, pos| pages::PageBlock {
             id,
             parent: None,
             pos: vec![pos],

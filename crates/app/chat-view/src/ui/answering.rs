@@ -135,7 +135,7 @@ pub(crate) fn hold(
         let channel_id = channel_id.clone();
         chat.submit(
             conversations::Op::Break {
-                resource: chat::room(&channel_id),
+                resource: crate::place::resource(&channel_id),
                 thread,
             },
             cx,

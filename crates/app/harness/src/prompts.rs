@@ -248,8 +248,8 @@ fn source_message(
     by: AccountNumber,
     source: &PromptSource,
 ) -> Result<conversations::MsgRow, Error> {
-    let asked = conversations::Query::MessagesAround {
-        resource: chat::room(&source.channel),
+    let asked = conversations::Query::MessagesAroundAt {
+        at: conversations::Address::of(chat::room(&source.channel)),
         seq: source.seq,
         page: store::PageRequest {
             after: None,

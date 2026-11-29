@@ -195,17 +195,21 @@ pub(crate) fn notices_cut(
 
 pub(crate) fn note(ctx: &ExecCtx, row: &MsgRow) {
     let Some(root) = row.thread else {
-        let posted = (row.root_key.clone(), row.author.clone());
+        let posted = (crate::state::seq_key(&row.root_key), row.author.clone());
         if !POSTED.has(ctx, &posted) {
             POSTED.put(ctx, &posted, &row.seq);
         }
         if let Principal::Account(account) = row.author {
-            crate::order::note_posted_in(ctx, account, &row.root_key);
+            crate::order::note_posted_in(ctx, account, &crate::state::seq_key(&row.root_key));
         }
         return;
     };
     for number in mentioned(&row.blocks) {
-        let key = (row.root_key.clone(), root, Principal::Account(number));
+        let key = (
+            crate::state::seq_key(&row.root_key),
+            root,
+            Principal::Account(number),
+        );
         if !MENTIONED.has(ctx, &key) {
             MENTIONED.put(ctx, &key, &row.seq);
         }
@@ -245,7 +249,8 @@ pub(crate) fn followed(
 }
 
 pub(crate) fn listeners(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
-    let listening = LISTENERS.scan(ctx, LISTENERS.prefix_of(&row.root_key))?;
+    let resource_key = crate::address::resource_key(&row.root_key).to_owned();
+    let listening = LISTENERS.scan(ctx, LISTENERS.prefix_of(&resource_key))?;
     Ok(listening
         .into_iter()
         .filter(|(_, since)| *since <= row.height)
@@ -254,7 +259,7 @@ pub(crate) fn listeners(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumbe
 }
 
 pub(crate) fn room_agents(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
-    let id = row.root_key.clone();
+    let id = crate::address::resource_key(&row.root_key).to_owned();
     let mut in_room: BTreeSet<AccountNumber> = listeners(ctx, row)?.into_iter().collect();
     for (_, who) in FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&id))? {
         in_room.insert(who);
@@ -269,7 +274,8 @@ pub(crate) fn room_agents(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNum
 }
 
 pub(crate) fn watchers(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
-    let watching = WATCHERS.scan(ctx, WATCHERS.prefix_of(&row.root_key))?;
+    let resource_key = crate::address::resource_key(&row.root_key).to_owned();
+    let watching = WATCHERS.scan(ctx, WATCHERS.prefix_of(&resource_key))?;
     Ok(watching
         .into_iter()
         .filter(|(_, since)| *since <= row.height)

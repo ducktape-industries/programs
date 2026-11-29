@@ -2587,6 +2587,29 @@
       }
     ],
     [
+      "PageResponse<PartHead>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<PartHead>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Resource>",
       {
         "struct": {
@@ -2691,6 +2714,29 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PartHead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "anchor",
+                "Vec<Part>"
+              ],
+              [
+                "count",
+                "u64"
+              ],
+              [
+                "head",
+                "u64"
               ]
             ]
           }
@@ -3116,6 +3162,21 @@
               44,
               "Label",
               "Query__Label"
+            ],
+            [
+              45,
+              "Parts",
+              "Query__Parts"
+            ],
+            [
+              46,
+              "MessagesAroundAt",
+              "Query__MessagesAroundAt"
+            ],
+            [
+              47,
+              "InTimelineAt",
+              "Query__InTimelineAt"
             ]
           ]
         }
@@ -3438,6 +3499,25 @@
       }
     ],
     [
+      "Query__InTimelineAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seqs",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__KeyPackages",
       {
         "struct": {
@@ -3564,6 +3644,33 @@
       }
     ],
     [
+      "Query__MessagesAroundAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "viewer",
+                "Vec<Principal>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__MlsSealed",
       {
         "struct": {
@@ -3595,6 +3702,25 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Parts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
               ],
               [
                 "page",
@@ -4371,6 +4497,11 @@
               43,
               "Label",
               "Reply__Label"
+            ],
+            [
+              44,
+              "Parts",
+              "Reply__Parts"
             ]
           ]
         }
@@ -4678,6 +4809,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Resource, Notices)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Parts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<PartHead>"
             ]
           }
         }
@@ -5423,6 +5566,14 @@
               [
                 "saved-at/",
                 "u64"
+              ],
+              [
+                "part-head/",
+                "(u64, u64)"
+              ],
+              [
+                "seq-place/",
+                "String"
               ]
             ]
           }
@@ -5779,6 +5930,19 @@
       {
         "sequence": {
           "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PartHead>",
+      {
+        "sequence": {
+          "elements": "PartHead",
           "length_range": {
             "end": 4294967295,
             "start": 0

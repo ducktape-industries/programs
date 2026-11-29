@@ -22,20 +22,24 @@ fn key(resource: &Resource) -> Result<String, Error> {
 
 fn place(at: &Address) -> Result<(String, Option<u64>), Error> {
     at.check()?;
-    let thread = match at.anchor.as_slice() {
-        [] => None,
-        [part] if part.kind == crate::address::MESSAGE => Some(
+    let message_inside_the_timeline = at
+        .timeline()
+        .iter()
+        .any(|part| part.kind == crate::address::MESSAGE);
+    if message_inside_the_timeline {
+        return Err(invalid(
+            "an address sits at its resource or a part of it, or at one message's thread there",
+        ));
+    }
+    let thread = match at.anchor.last() {
+        Some(part) if part.kind == crate::address::MESSAGE => Some(
             part.id
                 .parse::<u64>()
                 .map_err(|_| invalid(format!("a message part's id is a seq, not {}", part.id)))?,
         ),
-        _ => {
-            return Err(invalid(
-                "an address sits at its resource or at one message's thread",
-            ));
-        }
+        _ => None,
     };
-    Ok((at.resource.key(), thread))
+    Ok((at.root_key(), thread))
 }
 
 impl Program for Conversations {
@@ -300,7 +304,17 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             viewer,
             page,
         } => {
-            let root_key = key(&resource)?;
+            let (root_key, _) = place(&crate::Address::of(resource))?;
+            reader.room(ctx, &root_key)?;
+            (Reply::Messages(around(ctx, root_key, seq, &page)?), viewer)
+        }
+        Query::MessagesAroundAt {
+            at,
+            seq,
+            viewer,
+            page,
+        } => {
+            let (root_key, _) = place(&at)?;
             reader.room(ctx, &root_key)?;
             (Reply::Messages(around(ctx, root_key, seq, &page)?), viewer)
         }
@@ -464,7 +478,15 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             )
         }
         Query::InTimeline { resource, seqs } => {
-            let root_key = key(&resource)?;
+            let (root_key, _) = place(&crate::Address::of(resource))?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::InTimeline(crate::queries::in_timeline(ctx, &root_key, &seqs)),
+                vec![],
+            )
+        }
+        Query::InTimelineAt { at, seqs } => {
+            let (root_key, _) = place(&at)?;
             reader.room(ctx, &root_key)?;
             (
                 Reply::InTimeline(crate::queries::in_timeline(ctx, &root_key, &seqs)),
@@ -539,6 +561,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
         }
         Query::Label { resource } => (Reply::Label(crate::opened::label(ctx, &resource)?), vec![]),
+        Query::Parts { resource, page } => {
+            let root_key = key(&resource)?;
+            reader.room(ctx, &root_key)?;
+            (
+                Reply::Parts(crate::queries::parts(ctx, &root_key, &page)?),
+                vec![],
+            )
+        }
         Query::Heads { resources } => {
             let mut heads = Vec::new();
             for resource in resources {

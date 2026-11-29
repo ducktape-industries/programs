@@ -68,6 +68,7 @@ mod notifier;
 mod origins;
 #[cfg(not(feature = "notifier"))]
 mod peek;
+mod place;
 #[cfg(not(feature = "notifier"))]
 mod policies;
 #[cfg(not(feature = "notifier"))]

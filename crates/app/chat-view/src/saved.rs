@@ -22,7 +22,7 @@ impl Chat {
         let read = async move {
             let page = |after| conversations::ask::SavedIn {
                 account: me,
-                resource: chat::room(&asked),
+                resource: crate::place::resource(&asked),
                 page: PageRequest {
                     after,
                     limit: Some(SAVED_PAGE),
@@ -72,7 +72,7 @@ impl Chat {
             return;
         }
         let op = conversations::Op::Save {
-            resource: chat::room(&channel_id),
+            resource: crate::place::resource(&channel_id),
             seq,
             saved: !self.is_saved(seq),
         };

@@ -181,9 +181,9 @@ impl Pages {
             }
             Act::Comment => {
                 self.menu = None;
-                return self.open_comments(id, window, cx);
+                return self.open_comments(id, cx);
             }
-            Act::Escape if self.talk.open.contains_key(&id) => return self.close_box(id, cx),
+            Act::Escape if self.talk.started == Some(id) => return self.close_card(id, cx),
             Act::Escape => {
                 self.menu = None;
                 self.selected = Selection::new(id, id, vec![id]);
@@ -468,11 +468,6 @@ impl Pages {
         self.pointer = pointer;
         if let Some((from, to)) = span {
             self.select_span(from, to, window, cx);
-        }
-        let discussed =
-            (row.filter(|_| !shift)).filter(|block| self.discussion_of(*block).is_some());
-        if let Some(block) = discussed {
-            self.open_box(block, cx);
         }
     }
 

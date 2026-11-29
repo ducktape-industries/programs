@@ -101,7 +101,7 @@ fn a_session_of_rooms_measured() {
                         },
                     })
                 }
-                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
                     Answer::Talk(conversations::Reply::Messages(Vec::new()))
                 }
                 query => chat_reply(query),

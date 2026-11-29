@@ -13,7 +13,7 @@ use crate::state::{LEASES, Lease, PLACE_WATCHERS, rooted};
 use crate::{Holder, Holding, PageRequest, PageResponse, PlaceEvent, Principal};
 
 fn place(root_key: &str, thread: Option<u64>) -> (String, Option<u64>) {
-    (root_key.to_owned(), thread)
+    (crate::state::seq_key(root_key), thread)
 }
 
 pub(crate) fn take(
@@ -85,7 +85,7 @@ pub(crate) fn break_place(
 }
 
 pub(crate) fn vacate(ctx: &ExecCtx, root_key: &str, who: Option<&Principal>) -> Result<(), Error> {
-    let room = root_key.to_owned();
+    let room = crate::state::seq_key(root_key);
     let theirs = |principal: &Principal| who.is_none_or(|who| who == principal);
     let mut places = BTreeSet::new();
     for (key, lease) in LEASES.scan(ctx, LEASES.prefix_of(&room))? {

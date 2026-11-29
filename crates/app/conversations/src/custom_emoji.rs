@@ -69,7 +69,7 @@ pub(crate) fn taken(
     seq: u64,
     emoji: String,
 ) -> Result<String, Error> {
-    let held = (root_key.to_owned(), seq, emoji, sender.clone());
+    let held = (crate::state::seq_key(root_key), seq, emoji, sender.clone());
     if REACTIONS.has(ctx, &held) {
         return Ok(held.2);
     }

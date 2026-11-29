@@ -105,7 +105,9 @@ pub(crate) fn origin(
         Some(harness::Place::Thread { channel, .. }) => {
             format!("{} thread", room_label(channel, author, names, rooms))
         }
-        Some(place @ harness::Place::Resource { .. }) => place.words(),
+        Some(place @ (harness::Place::Resource { .. } | harness::Place::Part { .. })) => {
+            place.words()
+        }
         None => conversation.clone(),
     };
     let tooltip = match &facts.topic {

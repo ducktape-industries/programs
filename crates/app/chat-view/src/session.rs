@@ -359,7 +359,7 @@ async fn managed_choices(
         return Ok(Vec::new());
     }
     let asked = conversations::ask::ChosenBy {
-        resource: chat::room(&room),
+        resource: crate::place::resource(&room),
         accounts,
     };
     let chosen = host.query(asked).await?;

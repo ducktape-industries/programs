@@ -22,16 +22,7 @@ pub(crate) const COMMENTS: &str = "Comments";
 pub(crate) const CLOSE: &str = "Close";
 pub(crate) const REMOVED: &str = "Removed";
 pub(crate) const ADDED: &str = "Added";
-pub(crate) const MENTION_HINT: &str = "Comment on this block, @name to call someone";
 pub(crate) const COMMENT: &str = "Comment";
-pub(crate) const COMMENT_ON: &str = "Add a comment";
-pub(crate) const COPY_LINK: &str = "Copy a link to this block";
-pub(crate) const RESOLVE: &str = "Resolve";
-pub(crate) const REOPEN: &str = "Reopen";
-pub(crate) const RESOLVED: &str = "Resolved";
-pub(crate) const SENDING: &str = "Sending…";
-pub(crate) const COMMENT_REFUSED: &str = "The comment was refused: it is back in the box";
-pub(crate) const COMMENT_LAPSED: &str = "No block took the comment: it is back in the box";
 pub(crate) const HISTORY: &str = "History";
 pub(crate) const NO_HISTORY: &str = "No edits yet";
 pub(crate) const FREEZE_NOTE: &str = "What this version is, @name to tell someone";
@@ -132,39 +123,8 @@ pub(crate) fn place_line(program: &str) -> String {
     format!("program · {program}")
 }
 
-pub(crate) const TELLS_NO_ONE: &str = "Notifies no one: @name someone";
-
-pub(crate) fn tells(names: &str) -> String {
-    format!("Notifies {names}")
-}
-
 pub(crate) const DISCUSSION: &str = "Discussion";
-pub(crate) const COMMENT_ON_PAGE: &str = "Comment on the page";
-pub(crate) const ON: &str = "on";
+pub(crate) const PAGE_DISCUSSION: &str = "The page's discussion";
+pub(crate) const COMMENTS_BESIDE: &str = "Comments beside blocks";
+pub(crate) const RESIZE_SIDE: &str = "Resize the side panel";
 pub(crate) const REMOVED_BLOCK: &str = "a removed block";
-pub(crate) const NOTHING_SAID: &str = "Nothing said here yet";
-pub(crate) const PAGE_HINT: &str = "Write to this page, @name to call someone";
-
-pub(crate) fn replies(n: u64) -> String {
-    match n {
-        0 => "Reply".to_owned(),
-        1 => "1 reply".to_owned(),
-        n => format!("{n} replies"),
-    }
-}
-
-pub(crate) fn at_time(millis: u64) -> String {
-    format!(
-        "{} {}",
-        view::design::day(millis),
-        view::design::clock(millis)
-    )
-}
-
-pub(crate) fn at_block(height: u64) -> String {
-    format!("block {height}")
-}
-
-pub(crate) fn at_time_on_block(millis: u64, height: u64) -> String {
-    format!("{} · {}", at_time(millis), at_block(height))
-}

@@ -85,6 +85,9 @@ impl Chat {
 
     pub(crate) fn stand_members(&mut self, relied: bool, cx: &mut Context<Self>) {
         let Some(room) = &self.room else { return };
+        if !crate::place::is_room(&room.id) {
+            return;
+        }
         let id = room.id.clone();
         let members = ask::Members {
             channel_id: id.clone(),
@@ -146,7 +149,7 @@ impl Chat {
         let question = match asked {
             RowsAsked::Tail { limit, .. } => {
                 let roots = || conversations::ask::Roots {
-                    at: conversations::Address::of(chat::room(&id)),
+                    at: crate::place::address(&id),
                     viewer: viewer.clone(),
                     page: PageRequest {
                         after: None,
@@ -167,8 +170,8 @@ impl Chat {
                 )
             }
             RowsAsked::Span(first, last) => {
-                let around = || conversations::ask::MessagesAround {
-                    resource: chat::room(&id),
+                let around = || conversations::ask::MessagesAroundAt {
+                    at: crate::place::address(&id),
                     seq: first.midpoint(last),
                     viewer: viewer.clone(),
                     page: PageRequest {
@@ -257,7 +260,7 @@ impl Chat {
         }
         let id = room.id.clone();
         let replies_of = || conversations::ask::Thread {
-            resource: chat::room(&id),
+            resource: crate::place::resource(&id),
             root_seq: root,
             viewer: viewer.clone(),
             page: every(),
@@ -320,7 +323,7 @@ impl Chat {
         }
         let id = room.id.clone();
         let chosen = || conversations::ask::Reactors {
-            resource: chat::room(&id),
+            resource: crate::place::resource(&id),
             seqs: seqs.clone(),
         };
         let held = room.reactors_question.as_ref();

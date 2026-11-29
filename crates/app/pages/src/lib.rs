@@ -1,6 +1,8 @@
 //! The `ducktape-industries/pages` program: each page as rows of blocks, every edit a small op on
 //! one block id, and a text edit read at an older revision carried over what landed since.
+pub mod discussed;
 mod examples;
+mod held;
 mod history;
 mod notes;
 pub mod order;
@@ -11,6 +13,8 @@ mod state;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_held;
+#[cfg(test)]
 mod tests_history;
 #[cfg(test)]
 mod tests_labels;
@@ -20,7 +24,7 @@ pub mod text;
 mod tree;
 
 pub use ::program::AccountNumber;
-pub use notes::{Previous, Told, mentioned_in_order, said_to, thread_key, told_of_note};
+pub use notes::mentioned_in_order;
 pub use program::Pages;
 pub use store::{PageRequest, PageResponse};
 pub use text::{Marked, Splice, Style};
@@ -28,11 +32,6 @@ pub use text::{Marked, Splice, Style};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "ducktape-industries/pages";
-
-pub mod attributed {
-    pub const ANSWER: &str = "answer";
-    pub const FOLLOW: &str = "follow";
-}
 
 pub type PageId = u64;
 pub type BlockId = u64;
@@ -109,7 +108,7 @@ pub struct Page {
 
 /// A block as it stands: its place among its siblings, what it is and says, and its revision.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Block {
+pub struct PageBlock {
     pub id: BlockId,
     pub parent: Option<BlockId>,
     pub pos: Vec<u8>,
@@ -166,7 +165,7 @@ pub enum BlockEdit {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Change {
     /// A new block.
-    Inserted(Block),
+    Inserted(PageBlock),
     /// The text's splices as they were applied, making `rev`.
     Text {
         block: BlockId,
@@ -245,7 +244,7 @@ pub struct Shape {
 }
 
 impl Shape {
-    pub fn of(block: &Block) -> Shape {
+    pub fn of(block: &PageBlock) -> Shape {
         Shape {
             parent: block.parent,
             pos: block.pos.clone(),
@@ -410,57 +409,37 @@ pub enum Op {
         place: Place,
         parent: Option<PageId>,
         title: String,
-    },
+    } = 0,
     #[tool_op(description = "Apply edits to one page's blocks, in order and all or none: insert a block (a client-chosen id), splice its text (UTF-8 bytes, as of a revision: an older one is carried over the edits since, refused stale once the log has let one go), set or cut a style over its text, move it, remove it with its children, set its kind, check a to-do. tag is the caller's own, given back on the page's feed. The edit extends its author's run of edits when it stays in the run's blocks, and otherwise closes it and opens another; it closes another author's run on a block it touches. Text never splits a mention: what is typed inside one lands at its end, and a delete that reaches into one takes it whole. A Mention mark of <@N> an edit adds to a block tells account N through attribution (object block <page>.<block>), once while it stays. Answers each edit's block revision after it. Anyone may edit a shared page; a home page only its account.", returns = Vec<u64>, example = crate::examples::edit)]
     Edit {
         page: PageId,
         tag: u64,
         edits: Vec<BlockEdit>,
-    },
+    } = 1,
     #[tool_op(description = "Freeze a page as its next version: close every open run on it and keep each block's shape under the version, with a note (a Mention mark of <@N> tells account N through attribution). Answers the version's number. Anyone who may edit the page.", returns = u64, example = crate::examples::freeze)]
     Freeze {
         page: PageId,
         note: String,
         marks: Vec<Marked>,
-    },
+    } = 2,
     #[tool_op(description = "Move your own read cursor on a page to seq, the page seq you have read through: a lower seq leaves it where it is, one past the page's seq is refused. Any account, for its own cursor.", example = crate::examples::seen)]
-    Seen { page: PageId, seq: u64 },
-    #[tool_op(description = "Comment on a block of a page, text and marks as a block's: the note joins the page's followers to its writer and whom it mentions, and tells through attribution (object note <page>.<thread>.<n>, detail a Placed of place <page>.<thread> and its mentions in order) each account it mentions (Mention), else whom it answers (Defined answer: the previous note's writer, or for the first note the page's creator), and every other follower and the creator (Defined follow), never its writer: the note joins the block's discussion, opening one if the block has none and opening it again if it was resolved. The note keeps its block's height and time. Refused on a page whose threads MoveThreads or whose notes MoveNotes has not moved yet. Answers the discussion's thread number. Anyone who may edit the page.", returns = u64, example = crate::examples::comment)]
-    Comment {
-        page: PageId,
-        block: BlockId,
-        text: String,
-        marks: Vec<Marked>,
-    },
-    #[tool_op(description = "Add a note to a comment thread, text and marks as a block's, told as a comment's note is (its mentions, else whom it answers, else the page's followers and creator), opening it again if it was resolved. Refused on a page whose threads MoveThreads or whose notes MoveNotes has not moved yet. Answers the note's number. Anyone who may edit the page.", returns = u64, example = crate::examples::reply)]
-    Reply {
-        page: PageId,
-        thread: u64,
-        text: String,
-        marks: Vec<Marked>,
-    },
-    #[tool_op(description = "Mark a comment thread resolved, or open it again. Refused on a page whose threads MoveThreads has not moved yet. Anyone who may edit the page.", example = crate::examples::resolve)]
-    Resolve {
-        page: PageId,
-        thread: u64,
-        resolved: bool,
-    } = 6,
+    Seen { page: PageId, seq: u64 } = 3,
     #[tool_op(description = "Remove a page with every page under it: it leaves placed and behind, page answers null for it, and edits, comments, replies, resolves and freezes on it are refused. Nothing is erased: what was written stays readable in the chain's history, and its blocks and threads still read. A shared page only its maker may remove; a home page only its account.", example = crate::examples::remove_page)]
     RemovePage { page: PageId } = 7,
     #[tool_op(description = "Index the runs kept before each block kept its own history: a walk over every page's runs, list.limit runs a call (20 when null), each run's blocks noted in block_runs and its author in authors, a block an edit has noted since left as that edit wrote it. Answers the cursor to pass as list.after for the next call, null once every run is indexed. Anyone: it writes only what the runs already say.", returns = Option<Vec<u8>>, example = crate::examples::index_history)]
-    IndexHistory { list: PageRequest },
+    IndexHistory { list: PageRequest } = 8,
     #[tool_op(description = "Move a page under parent (null: the top of its place), right after page after among parent's pages (null: first), with every page under it. The parent is a page of the same place, never the page itself or a page under it; after is another page under that parent. Links to the page in other pages stay as they are. Anyone who may edit the page.", example = crate::examples::move_page)]
     MovePage {
         page: PageId,
         parent: Option<PageId>,
         after: Option<PageId>,
-    },
+    } = 9,
     #[tool_op(description = "Place the pages made before pages kept an order among siblings: a walk over every page in id order, list.limit pages a call (20 when null), each one with no place put last among its siblings. Answers the cursor to pass as list.after for the next call, null once every page is placed. Anyone: it places only pages that have no place.", returns = Option<Vec<u8>>, example = crate::examples::index_tree)]
-    IndexTree { list: PageRequest },
-    #[tool_op(description = "Move the comment threads kept in the old rows into the threads table: a walk over the old rows in key order, list.limit threads a call (20 when null), each kept with its block, opener, height and note count, its resolved mark kept beside it, and taken out of the old table. Until a page's threads are moved, comments and replies on it are refused. Answers the cursor to pass as list.after for the next call, null once every thread is moved. Anyone: it moves only rows still in the old table.", returns = Option<Vec<u8>>, example = crate::examples::move_threads)]
-    MoveThreads { list: PageRequest },
-    #[tool_op(description = "Move the comment notes kept in the old rows, from before each note kept its block's time, into the notes table: a walk over the old rows in key order, list.limit notes a call (20 when null), each kept with its writer, height, text and marks and no time, and taken out of the old table. Until a page's notes are moved, comments and replies on it are refused. Answers the cursor to pass as list.after for the next call, null once every note is moved. Anyone: it moves only rows still in the old table.", returns = Option<Vec<u8>>, example = crate::examples::move_notes)]
-    MoveNotes { list: PageRequest },
+    IndexTree { list: PageRequest } = 10,
+    #[tool_op(description = "Tell conversations, as pages, the hooks it asks pages by about its pages, and, while pages still holds comment notes from before conversations, offer conversations the records of the keys it takes with them (ownership Offer). Anyone may.", example = crate::examples::discuss)]
+    Discuss = 13,
+    #[tool_op(description = "From conversations: it took over the page of pages' comment notes that through names, so pages lets that page go, has conversations follow each page for whom its discussions told, and retells each page whose notes all moved; an empty through says it took everything, and pages withdraws its offer of records.", example = crate::examples::handed)]
+    Handed { through: Vec<u8> } = 14,
 }
 
 #[derive(
@@ -475,15 +454,17 @@ pub enum Op {
     ::program::Described,
 )]
 #[ask(Pages)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Page(Option<crate::Page>))]
     #[reads(state::PAGES, state::REMOVED)]
     #[tool_query(description = "One page: its place, parent, maker and the seq of its latest edit; null for none or for a removed page.", example = crate::examples::page)]
-    Page { page: PageId },
-    #[ask(Reply::Blocks(PageResponse<Block>))]
+    Page { page: PageId } = 0,
+    #[ask(Reply::Blocks(PageResponse<PageBlock>))]
     #[reads(state::BLOCKS)]
     #[tool_query(description = "A page of one page's blocks in id order, each with its parent, position, kind, text, marks (mentions among them) and revision.", example = crate::examples::blocks)]
-    Blocks { page: PageId, list: PageRequest },
+    Blocks { page: PageId, list: PageRequest } = 1,
     #[ask(Reply::Since(crate::Since))]
     #[reads(state::FEED)]
     #[tool_query(description = "What landed on a page after seq, at most limit events (20 when null), oldest first; behind when the feed has let the next one go, so the page is read again.", example = crate::examples::since)]
@@ -491,19 +472,19 @@ pub enum Query {
         page: PageId,
         after: u64,
         limit: Option<u64>,
-    },
+    } = 2,
     #[ask(Reply::Pages(PageResponse<Listed>))]
     #[reads(state::PLACED, state::PAGES, state::BLOCKS, state::REMOVED)]
     #[tool_query(description = "A page of the pages of a place in id order, each with the page it is under and its title; a page under a removed one is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::placed)]
-    Placed { place: Place, list: PageRequest },
+    Placed { place: Place, list: PageRequest } = 3,
     #[ask(Reply::Runs(PageResponse<crate::Run>))]
     #[reads(state::LATEST, state::RUNS)]
     #[tool_query(description = "A page of one page's runs, the one edited last first: each is one author's edits over a set of blocks from one seq to another, with each block's shape hash before (new: the run made it) and after (open: still being edited, so read it from blocks; removed).", example = crate::examples::runs)]
-    Runs { page: PageId, list: PageRequest },
+    Runs { page: PageId, list: PageRequest } = 4,
     #[ask(Reply::Versions(PageResponse<crate::Version>))]
     #[reads(state::FROZEN)]
     #[tool_query(description = "A page of one page's frozen versions, newest first: each with its number, the page seq it froze at, who froze it and its note.", example = crate::examples::versions)]
-    Versions { page: PageId, list: PageRequest },
+    Versions { page: PageId, list: PageRequest } = 5,
     #[ask(Reply::Frozen(PageResponse<crate::FrozenBlock>))]
     #[reads(state::FROZEN_BLOCKS)]
     #[tool_query(description = "A page of version n's blocks in id order, each with its shape's hash (read the shapes with shapes).", example = crate::examples::frozen)]
@@ -511,14 +492,14 @@ pub enum Query {
         page: PageId,
         n: u64,
         list: PageRequest,
-    },
+    } = 6,
     #[ask(Reply::Shapes(PageResponse<crate::KeptShape>))]
     #[reads(state::SHAPES)]
-    #[tool_query(description = "Block shapes by hash, as runs and versions name them, a page of the hashes asked at a time: each block's parent, position, kind, text, marks and to-do state; null for a hash with none.", example = crate::examples::shapes)]
+    #[tool_query(description = "PageBlock shapes by hash, as runs and versions name them, a page of the hashes asked at a time: each block's parent, position, kind, text, marks and to-do state; null for a hash with none.", example = crate::examples::shapes)]
     Shapes {
         hashes: Vec<Hash>,
         list: PageRequest,
-    },
+    } = 7,
     #[ask(Reply::Unseen(PageResponse<crate::Run>))]
     #[reads(state::SEEN, state::LATEST, state::RUNS)]
     #[tool_query(description = "A page of the runs on a page edited past an account's read cursor, the one edited last first, open ones among them; what changed since it last read the page.", example = crate::examples::unseen)]
@@ -526,7 +507,7 @@ pub enum Query {
         account: AccountNumber,
         page: PageId,
         list: PageRequest,
-    },
+    } = 8,
     #[ask(Reply::Unread(PageResponse<crate::Unread>))]
     #[reads(
         state::PLACED,
@@ -540,27 +521,11 @@ pub enum Query {
         account: AccountNumber,
         place: Place,
         list: PageRequest,
-    },
-    #[ask(Reply::Threads(PageResponse<crate::Threaded>))]
-    #[reads(state::THREADS, state::ON_BLOCK, state::NOTES)]
-    #[tool_query(description = "A page of a page's comment threads, newest first, or of one block's when block is given: each with its block, how many notes it holds and its opening note. Refused on a page whose notes MoveNotes has not moved yet.", example = crate::examples::threads)]
-    Threads {
-        page: PageId,
-        block: Option<BlockId>,
-        list: PageRequest,
-    },
-    #[ask(Reply::Notes(PageResponse<crate::Note>))]
-    #[reads(state::NOTES)]
-    #[tool_query(description = "A page of one comment thread's notes in order: who wrote each, its block's height and time (null for a note kept before notes kept it), and its text and marks. Refused on a page whose notes MoveNotes has not moved yet.", example = crate::examples::notes)]
-    Notes {
-        page: PageId,
-        thread: u64,
-        list: PageRequest,
-    },
+    } = 9,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
     #[reads(state::OPEN_BLOCK)]
     #[tool_query(description = "A page of the blocks of a page someone is editing now, in block order: each with the author whose open run of edits holds it, until another author edits the block, the author moves to other blocks, or the page is frozen.", example = crate::examples::editing)]
-    Editing { page: PageId, list: PageRequest },
+    Editing { page: PageId, list: PageRequest } = 12,
     #[ask(Reply::BlockRuns(PageResponse<crate::BlockRun>))]
     #[reads(state::BLOCK_RUNS, state::RUNS)]
     #[tool_query(description = "A page of the runs that edited one block, the one opened last first: each with its author, the seq it opened at, the seq of its last edit to this block, whether it is open, and this block's shape hash before it (new: the run made it) and after it (open: still being edited, so read it from blocks; removed).", example = crate::examples::block_runs)]
@@ -568,52 +533,74 @@ pub enum Query {
         page: PageId,
         block: BlockId,
         list: PageRequest,
-    },
+    } = 13,
     #[ask(Reply::Authors(PageResponse<crate::Author>))]
     #[reads(state::AUTHORS)]
     #[tool_query(description = "A page of who edited each block of a page, in block order and by account within a block: each with the seq of that account's last edit to the block and the run it was in.", example = crate::examples::authors)]
-    Authors { page: PageId, list: PageRequest },
+    Authors { page: PageId, list: PageRequest } = 14,
     #[ask(Reply::Cursor(u64))]
     #[reads(state::SEEN)]
     #[tool_query(description = "An account's read cursor on a page: the page seq it has read through, 0 when it never read the page.", example = crate::examples::cursor)]
     Cursor {
         account: AccountNumber,
         page: PageId,
-    },
+    } = 15,
     #[ask(Reply::Pages(PageResponse<Listed>))]
     #[reads(state::TREE, state::PAGES, state::BLOCKS, state::REMOVED)]
     #[tool_query(description = "A page of the pages of a place in tree order: grouped by the page they are under, and under each in the order they stand (a page made goes last, a moved one where it was put), each with its parent and title. A page under a removed one is left out, so a page of answers may hold fewer than its limit and still go on.", example = crate::examples::tree)]
-    Tree { place: Place, list: PageRequest },
-    #[ask(Reply::Followers(PageResponse<AccountNumber>))]
-    #[reads(state::FOLLOWERS)]
-    #[tool_query(description = "A page of the accounts that follow a page's discussions, by account: each one that wrote a note on it or was mentioned in one. The page's creator follows it too, and is not listed. Each new note tells every follower but its writer.", example = crate::examples::followers)]
-    Followers { page: PageId, list: PageRequest },
+    Tree { place: Place, list: PageRequest } = 16,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[reads(state::PAGES, state::BLOCKS, state::REMOVED)]
     #[tool_query(description = "Labels of pages links, sorted and deduplicated, a page at a time: a page link [page], a block link [page, block] and a version link [page, v, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
-    LinkPreviews(::store::labels::LinkPreviews),
+    LinkPreviews(::store::labels::LinkPreviews) = 18,
+    #[ask(Reply::Discussable(Option<conversations::Access>))]
+    #[reads(state::PAGES, state::REMOVED, state::NOTES)]
+    #[tool_query(description = "For conversations: a page's access, or none where pages has no such page.", example = crate::examples::discussable)]
+    Discussable { kind: String, id: String } = 19,
+    #[ask(Reply::MayPost(bool))]
+    #[reads(state::PAGES, state::REMOVED)]
+    #[tool_query(description = "For conversations: whether a sender may post on a page kept to its owner, which is whoever may edit it.", example = crate::examples::may_post)]
+    MayPost {
+        kind: String,
+        id: String,
+        sender: ::program::Principal,
+    } = 20,
+    #[ask(Reply::Label(Option<conversations::Label>))]
+    #[reads(state::PAGES, state::REMOVED, state::BLOCKS)]
+    #[tool_query(description = "For conversations: a page's title and its link path, [page].", example = crate::examples::label)]
+    Label { kind: String, id: String } = 21,
+    #[ask(Reply::Held(conversations::Held))]
+    #[tool_query(description = "For conversations alone: the next limit rows of the comment notes pages kept before conversations, every note as a message under its block, then whom each page told, then the thread rows they leave.", example = crate::examples::held)]
+    Held { limit: u32 } = 22,
+    #[ask(Reply::Holds(bool))]
+    #[tool_query(description = "For conversations: whether pages still holds a comment note by this message id from before conversations, so no new post takes it while the notes move.", example = crate::examples::holds)]
+    Holds { message_id: String } = 23,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
-    Page(Option<Page>),
-    Blocks(PageResponse<Block>),
-    Since(Since),
-    Pages(PageResponse<Listed>),
-    Runs(PageResponse<Run>),
-    Versions(PageResponse<Version>),
-    Frozen(PageResponse<FrozenBlock>),
-    Shapes(PageResponse<KeptShape>),
-    Unseen(PageResponse<Run>),
-    Unread(PageResponse<Unread>),
-    Threads(PageResponse<Threaded>),
-    Notes(PageResponse<Note>),
-    Editing(PageResponse<Editor>),
-    BlockRuns(PageResponse<BlockRun>),
-    Authors(PageResponse<Author>),
-    Cursor(u64),
-    Followers(PageResponse<AccountNumber>),
-    LinkPreviews(::store::labels::Labels),
+    Page(Option<Page>) = 0,
+    Blocks(PageResponse<PageBlock>) = 1,
+    Since(Since) = 2,
+    Pages(PageResponse<Listed>) = 3,
+    Runs(PageResponse<Run>) = 4,
+    Versions(PageResponse<Version>) = 5,
+    Frozen(PageResponse<FrozenBlock>) = 6,
+    Shapes(PageResponse<KeptShape>) = 7,
+    Unseen(PageResponse<Run>) = 8,
+    Unread(PageResponse<Unread>) = 9,
+    Editing(PageResponse<Editor>) = 12,
+    BlockRuns(PageResponse<BlockRun>) = 13,
+    Authors(PageResponse<Author>) = 14,
+    Cursor(u64) = 15,
+    LinkPreviews(::store::labels::Labels) = 17,
+    Discussable(Option<conversations::Access>) = 18,
+    MayPost(bool) = 19,
+    Label(Option<conversations::Label>) = 20,
+    Held(conversations::Held) = 21,
+    Holds(bool) = 22,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -641,21 +628,18 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Freeze { page, note, .. } => (format!("Freeze: {note}"), vec![page_field(page)]),
         Op::Seen { page, seq } => (format!("Read through edit {seq}"), vec![page_field(page)]),
-        Op::Comment { page, text, .. } => (format!("Comment: {text}"), vec![page_field(page)]),
-        Op::Reply { page, text, .. } => (format!("Reply: {text}"), vec![page_field(page)]),
-        Op::Resolve { page, resolved, .. } => {
-            let title = match resolved {
-                true => "Resolve a comment",
-                false => "Open a comment again",
-            };
-            (title.to_owned(), vec![page_field(page)])
-        }
         Op::RemovePage { page } => ("Remove a page".to_owned(), vec![page_field(page)]),
         Op::IndexHistory { .. } => ("Index each block's history".to_owned(), Vec::new()),
         Op::MovePage { page, .. } => ("Move a page".to_owned(), vec![page_field(page)]),
         Op::IndexTree { .. } => ("Place each page in its tree".to_owned(), Vec::new()),
-        Op::MoveThreads { .. } => ("Move each comment thread".to_owned(), Vec::new()),
-        Op::MoveNotes { .. } => ("Move each comment note".to_owned(), Vec::new()),
+        Op::Discuss => (
+            "Hand pages' discussions to conversations".to_owned(),
+            Vec::new(),
+        ),
+        Op::Handed { .. } => (
+            "Let go of the notes conversations took".to_owned(),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -671,15 +655,17 @@ fn op_variants_only_append() {
             "Edit",
             "Freeze",
             "Seen",
-            "Comment",
-            "Reply",
-            "Resolve",
+            "-",
+            "-",
+            "-",
             "RemovePage",
             "IndexHistory",
             "MovePage",
             "IndexTree",
-            "MoveThreads",
-            "MoveNotes"
+            "-",
+            "-",
+            "Discuss",
+            "Handed"
         ]
     );
 }
@@ -699,15 +685,20 @@ fn query_variants_only_append() {
             "Shapes",
             "Unseen",
             "Behind",
-            "Threads",
-            "Notes",
+            "-",
+            "-",
             "Editing",
             "BlockRuns",
             "Authors",
             "Cursor",
             "Tree",
-            "Followers",
-            "LinkPreviews"
+            "-",
+            "LinkPreviews",
+            "Discussable",
+            "MayPost",
+            "Label",
+            "Held",
+            "Holds"
         ]
     );
 }
@@ -727,14 +718,19 @@ fn reply_variants_only_append() {
             "Shapes",
             "Unseen",
             "Unread",
-            "Threads",
-            "Notes",
+            "-",
+            "-",
             "Editing",
             "BlockRuns",
             "Authors",
             "Cursor",
-            "Followers",
-            "LinkPreviews"
+            "-",
+            "LinkPreviews",
+            "Discussable",
+            "MayPost",
+            "Label",
+            "Held",
+            "Holds"
         ]
     );
 }

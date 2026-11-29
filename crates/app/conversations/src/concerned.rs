@@ -33,7 +33,7 @@ fn accounts(ctx: &QueryCtx, root_key: &str, after: u64) -> Result<BTreeSet<Accou
         return Ok(accounts);
     }
     let id = root_key.to_owned();
-    let head = HEADS.get(ctx, &id)?.unwrap_or(0);
+    let head = HEADS.get(ctx, &crate::state::seq_key(&id))?.unwrap_or(0);
     if head <= after {
         return Ok(accounts);
     }
@@ -66,11 +66,12 @@ fn accounts(ctx: &QueryCtx, root_key: &str, after: u64) -> Result<BTreeSet<Accou
             accounts.extend(account_of(&who));
         }
     }
-    for ((_, account), _) in LISTENERS.scan(ctx, LISTENERS.prefix_of(&id))? {
+    let resource_key = crate::address::resource_key(root_key).to_owned();
+    for ((_, account), _) in LISTENERS.scan(ctx, LISTENERS.prefix_of(&resource_key))? {
         accounts.insert(account);
     }
     if calls_the_room {
-        for (_, who) in FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&id))? {
+        for (_, who) in FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&resource_key))? {
             accounts.insert(who);
         }
     }

@@ -106,7 +106,8 @@ fn readers(ctx: &QueryCtx, root_key: &str) -> Result<Vec<AccountNumber>, Error> 
             "{root_key} is open to every poster, so its readers are anyone: only a peers-only conversation or one its program keeps to members is sealed"
         )));
     }
-    let followers = FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&root_key.to_owned()))?;
+    let resource_key = crate::address::resource_key(root_key).to_owned();
+    let followers = FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&resource_key))?;
     Ok(followers.into_iter().map(|(_, account)| account).collect())
 }
 

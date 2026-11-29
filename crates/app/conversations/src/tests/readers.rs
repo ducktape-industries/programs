@@ -79,6 +79,12 @@ fn reads_of(id: &str) -> Vec<Query> {
             viewer: vec![],
             page: PageRequest::every(),
         },
+        Query::MessagesAroundAt {
+            at: crate::Address::of(room(id)),
+            seq: 1,
+            viewer: vec![],
+            page: PageRequest::every(),
+        },
         Query::Thread {
             resource: room(id),
             root_seq: 1,
@@ -99,6 +105,10 @@ fn reads_of(id: &str) -> Vec<Query> {
         },
         Query::InTimeline {
             resource: room(id),
+            seqs: vec![1],
+        },
+        Query::InTimelineAt {
+            at: crate::Address::of(room(id)),
             seqs: vec![1],
         },
         Query::Repliers {

@@ -325,6 +325,15 @@ pub(crate) fn around() -> Query {
     }
 }
 
+pub(crate) fn around_at() -> Query {
+    Query::MessagesAroundAt {
+        at: crate::Address::of(room()),
+        seq: 42,
+        viewer: me(),
+        page: twenty(),
+    }
+}
+
 pub(crate) fn thread_page() -> Query {
     Query::Thread {
         resource: room(),
@@ -486,6 +495,13 @@ pub(crate) fn in_timeline() -> Query {
     }
 }
 
+pub(crate) fn in_timeline_at() -> Query {
+    Query::InTimelineAt {
+        at: crate::Address::of(room()),
+        seqs: vec![4, 5],
+    }
+}
+
 pub(crate) fn quotes() -> Query {
     Query::Quotes {
         sources: vec![(room(), 4)],
@@ -568,6 +584,13 @@ pub(crate) fn sealing() -> Query {
 pub(crate) fn heads() -> Query {
     Query::Heads {
         resources: vec![room(), sealed_room()],
+    }
+}
+
+pub(crate) fn parts() -> Query {
+    Query::Parts {
+        resource: room(),
+        page: twenty(),
     }
 }
 

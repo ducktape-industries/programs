@@ -300,6 +300,6 @@ impl Chat {
 
 fn quoted(wanted: &[(String, u64)]) -> Vec<(conversations::Resource, u64)> {
     (wanted.iter())
-        .map(|(room, seq)| (chat::room(room), *seq))
+        .map(|(room, seq)| (crate::place::resource(room), *seq))
         .collect()
 }

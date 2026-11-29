@@ -50,6 +50,8 @@ pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], RootKey, Seq), BlobId> = Map::new("attached/");
 pub const SAVED: Set<(AccountNumber, u64, RootKey, Seq)> = Set::new("saved/");
 pub const SAVED_AT: Map<(AccountNumber, RootKey, Seq), u64> = Map::new("saved-at/");
+pub const PART_HEADS: Map<(RootKey, String), (u64, Seq)> = Map::new("part-head/");
+pub const SEQ_PLACES: Map<(RootKey, Seq), String> = Map::new("seq-place/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACCESS.table(),
@@ -82,6 +84,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     EMOJIS.table(),
     ATTACHED.table(),
     SAVED_AT.table(),
+    PART_HEADS.table(),
+    SEQ_PLACES.table(),
 ];
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -139,6 +143,20 @@ pub(crate) fn newest_first(n: u64) -> u64 {
     u64::MAX - n
 }
 
+pub(crate) fn note_part(ctx: &ExecCtx, root_key: &str, seq: Seq, shown: bool) -> Result<(), Error> {
+    let Some((resource, anchor)) = crate::address::part_key(root_key) else {
+        return Ok(());
+    };
+    let key = (resource.to_owned(), anchor.to_owned());
+    let (count, head) = PART_HEADS.get(ctx, &key)?.unwrap_or((0, 0));
+    PART_HEADS.put(ctx, &key, &(count + u64::from(shown), head.max(seq)));
+    Ok(())
+}
+
+pub(crate) fn seq_key(root_key: &str) -> RootKey {
+    crate::address::resource_key(root_key).to_owned()
+}
+
 pub(crate) fn message(ctx: &QueryCtx, root_key: &str, seq: Seq) -> Result<MsgRow, Error> {
     stored(ctx, &(root_key.to_owned(), seq))?
         .map(Stored::row)
@@ -166,12 +184,23 @@ pub(crate) fn messages(
         .collect()
 }
 
+pub(crate) fn place_of(ctx: &QueryCtx, root_key: &str, seq: Seq) -> Result<RootKey, Error> {
+    let resource = seq_key(root_key);
+    Ok(match SEQ_PLACES.get(ctx, &(resource.clone(), seq))? {
+        Some(anchor) => crate::address::part_root_key(&resource, &anchor),
+        None => resource,
+    })
+}
+
 pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let key = (row.root_key.clone(), row.seq);
     let before = MESSAGES.get(ctx, &key)?.map(|kept| kept.blocks);
     crate::attached::rewrite(ctx, before.as_deref(), row)?;
     crate::index::rewrite(ctx, before, row)?;
     MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
+    if let Some((resource, anchor)) = crate::address::part_key(&row.root_key) {
+        SEQ_PLACES.put(ctx, &(resource.to_owned(), row.seq), &anchor.to_owned());
+    }
     Ok(())
 }
 
@@ -221,7 +250,7 @@ impl From<MsgRow> for Stored {
 }
 
 pub(crate) fn stored(ctx: &QueryCtx, key: &(RootKey, Seq)) -> Result<Option<Stored>, Error> {
-    MESSAGES.get(ctx, key)
+    MESSAGES.get(ctx, &(place_of(ctx, &key.0, key.1)?, key.1))
 }
 
 pub(crate) fn stored_between(
@@ -230,10 +259,37 @@ pub(crate) fn stored_between(
     lo: Seq,
     hi: Seq,
 ) -> Result<Vec<Stored>, Error> {
-    let at = |seq: Seq| (root_key.to_owned(), seq);
-    let range = Range::new(MESSAGES.key(&at(lo)), Some(MESSAGES.key(&at(hi))));
-    let rows = MESSAGES.scan(ctx, range)?.into_iter();
-    Ok(rows.map(|(_, row)| row).collect())
+    let resource = seq_key(root_key);
+    let at = |seq: Seq| MESSAGES.key(&(resource.clone(), seq));
+    let own = MESSAGES.scan(ctx, Range::new(at(lo), Some(at(hi))))?;
+    let mut rows: Vec<Stored> = own.into_iter().map(|(_, row)| row).collect();
+    let placed = |seq: Seq| SEQ_PLACES.key(&(resource.clone(), seq));
+    for ((_, seq), anchor) in SEQ_PLACES.scan(ctx, Range::new(placed(lo), Some(placed(hi))))? {
+        let place = crate::address::part_root_key(&resource, &anchor);
+        rows.extend(MESSAGES.get(ctx, &(place, seq))?);
+    }
+    rows.sort_by_key(|row| row.seq);
+    Ok(rows)
+}
+
+pub(crate) fn around_place(
+    ctx: &QueryCtx,
+    place: &str,
+    seq: Seq,
+    limit: u64,
+) -> Result<Vec<Stored>, Error> {
+    let half = limit / 2;
+    let all = MESSAGES.prefix_of(&place.to_owned());
+    let at = MESSAGES.key(&(place.to_owned(), seq));
+    let before = Range::new(all.start.clone(), Some(at.clone()))
+        .reverse()
+        .limit(half);
+    let from = Range::new(at, all.end).limit(limit - half);
+    let mut rows: Vec<Stored> = (MESSAGES.scan(ctx, before)?.into_iter().rev())
+        .map(|(_, row)| row)
+        .collect();
+    rows.extend(MESSAGES.scan(ctx, from)?.into_iter().map(|(_, row)| row));
+    Ok(rows)
 }
 
 pub(crate) fn toggle<K: store::KeyCodec>(ctx: &ExecCtx, set: &Set<K>, key: &K, on: bool) {

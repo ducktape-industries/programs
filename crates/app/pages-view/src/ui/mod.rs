@@ -1,6 +1,6 @@
 //! Pages under a pointer: with no page open, the search and the Shared and Mine trees; else the
-//! open page with its state and actions, and beside it its history or discussions (`blocks.rs`,
-//! `contents.rs`, `history.rs`, `discussion.rs`, `talk.rs`, `phone.rs`, `tree.rs`).
+//! open page with its state and actions, and beside it its history or its discussion (`blocks.rs`,
+//! `contents.rs`, `history.rs`, `discussion.rs`, `phone.rs`, `tree.rs`).
 use view::design::{self, space};
 use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
@@ -13,15 +13,18 @@ pub(crate) mod contents;
 pub(crate) mod discussion;
 pub(crate) mod history;
 pub(crate) mod phone;
-pub(crate) mod talk;
 pub(crate) mod tree;
 
 const SIDE_W: f32 = 340.;
 
+pub(crate) fn side_w(view: &Pages) -> f32 {
+    view.side_w.clamp(SIDE_W, (view.width - SIDE_W).max(SIDE_W))
+}
+
 pub(crate) fn pane_width(view: &Pages) -> f32 {
     let side = match view.side {
         Side::None => 0.,
-        _ => SIDE_W,
+        _ => side_w(view),
     };
     view.width - side
 }
@@ -361,24 +364,34 @@ fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
 }
 
 fn side(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    let theme = k.theme;
     view.doc.as_ref()?;
+    let panel = match view.side {
+        Side::None => return None,
+        Side::History => history::panel(view, cx, k).into_any_element(),
+        Side::Discussion => discussion::panel(view, cx, k).into_any_element(),
+    };
     let aside = div()
         .id("pages-side")
         .flex_none()
-        .w(px(SIDE_W))
+        .w(px(side_w(view)))
         .h_full()
-        .border_l_1()
-        .border_color(theme.border)
         .flex()
-        .flex_col();
-    match view.side {
-        Side::None => None,
-        Side::History => Some(aside.child(history::panel(view, cx, k)).into_any_element()),
-        Side::Discussion => Some(
-            aside
-                .child(discussion::panel(view, cx, k))
-                .into_any_element(),
-        ),
-    }
+        .flex_col()
+        .child(panel);
+    let divider = design::divider(
+        "pages-side-resize",
+        words::RESIZE_SIDE,
+        &k.theme,
+        cx,
+        |view: &mut Pages, dx| view.drag_side(dx),
+    );
+    Some(
+        div()
+            .flex_none()
+            .h_full()
+            .flex()
+            .child(divider)
+            .child(aside)
+            .into_any_element(),
+    )
 }

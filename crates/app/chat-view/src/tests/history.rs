@@ -52,8 +52,12 @@ fn paged_with(
                         next: (limit < top).then(|| conversations::roots_below("general", oldest)),
                     }))
                 }
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     seq,
                     page: asked,
                     ..
@@ -191,7 +195,7 @@ fn a_block_reads_again_only_the_rows_it_wrote_and_a_new_root_one_page() {
     let since = &asked(&cx)[before..];
     let roots = |query: &conversations::Query| matches!(query, conversations::Query::Roots { .. });
     assert!(!since.iter().any(roots), "no page of roots: {since:?}");
-    let around = |query: &conversations::Query| matches!(query, conversations::Query::MessagesAround { seq: 595, page, .. } if page.limit == Some(1));
+    let around = |query: &conversations::Query| matches!(query, conversations::Query::MessagesAroundAt { seq: 595, page, .. } if page.limit == Some(1));
     assert!(
         since.iter().any(around),
         "the row it wrote, alone: {since:?}"
@@ -237,7 +241,10 @@ fn a_room_opened_again_shows_at_once_and_reads_only_what_was_written_since() {
         "nothing read again whole: {since:?}"
     );
     let around = |query: &conversations::Query| {
-        matches!(query, conversations::Query::MessagesAround { seq: 597, .. })
+        matches!(
+            query,
+            conversations::Query::MessagesAroundAt { seq: 597, .. }
+        )
     };
     assert!(since.iter().any(around), "the row written since: {since:?}");
 }
@@ -337,7 +344,7 @@ fn refusing_rows(cx: &mut TestAppContext) -> Rc<Cell<bool>> {
     answer_both(
         &cx.host(),
         rooms_alone(move |query| match query {
-            Asked::Talk(conversations::Query::MessagesAround { .. }) if refuses.get() => {
+            Asked::Talk(conversations::Query::MessagesAroundAt { .. }) if refuses.get() => {
                 Err(view::host::Error::new("node_failed", "the node went away"))
             }
             query => Ok(chat_reply(query)),
@@ -349,8 +356,12 @@ fn refusing_rows(cx: &mut TestAppContext) -> Rc<Cell<bool>> {
 fn asked_row(cx: &TestAppContext, seq: u64) -> usize {
     let asks = cx.host().requests::<Ask<::conversations::Conversations>>();
     let covers = |query: &&conversations::Query| match query {
-        conversations::Query::MessagesAround {
-            resource: conversations::Resource { id: channel_id, .. },
+        conversations::Query::MessagesAroundAt {
+            at:
+                conversations::Address {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    ..
+                },
             seq: at,
             page,
             ..
@@ -426,8 +437,12 @@ fn a_catch_up_read_answered_late_never_lands_over_a_newer_one() {
         &cx.host(),
         rooms_alone(move |query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     ..
                 }) if channel_id == "general" => {
                     Answer::Talk(conversations::Reply::Messages(vec![row(2, 8, says.get())]))
@@ -468,8 +483,12 @@ fn a_catch_up_read_of_an_ended_visit_never_lands_over_the_new_visits() {
         &cx.host(),
         rooms_alone(move |query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     ..
                 }) if channel_id == "general" => {
                     Answer::Talk(conversations::Reply::Messages(vec![row(2, 8, says.get())]))

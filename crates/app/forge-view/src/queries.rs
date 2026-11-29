@@ -165,9 +165,15 @@ pub(crate) async fn conversation(
     };
     let room = host.query(asked).await?;
     let roots = move |ask| host.query(ask);
-    let (rows, _) =
-        conversations::view::roots(roots, chat::room(&room), viewer, None, usize::MAX, u64::MAX)
-            .await?;
+    let (rows, _) = conversations::view::roots(
+        roots,
+        chat::address_of_place(&room),
+        viewer,
+        None,
+        usize::MAX,
+        u64::MAX,
+    )
+    .await?;
     Ok(Conversation { room, rows })
 }
 

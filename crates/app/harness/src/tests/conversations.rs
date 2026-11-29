@@ -1442,12 +1442,16 @@ fn a_branch_counts_only_what_it_spent_and_the_index_splits_one_made_before() {
 #[test]
 fn a_place_is_a_chat_room_or_a_resource_and_reads_back_from_its_key() {
     let pages = ::conversations::Resource::new("ducktape-industries/pages", "page", "17");
+    let block = ::conversations::Part::new("block", "5");
+    let at_block = ::conversations::Address::at(pages.clone(), vec![block]);
+    let of = ::conversations::Address::of;
     let places = [
-        Place::of(chat::room("j-a"), None),
-        Place::of(chat::room("j-a"), Some(4)),
-        Place::of(pages.clone(), None),
-        Place::of(pages.clone(), Some(4)),
-        Place::of(chat::room("a b c"), None),
+        Place::of(of(chat::room("j-a")), None),
+        Place::of(of(chat::room("j-a")), Some(4)),
+        Place::of(of(pages.clone()), None),
+        Place::of(of(pages.clone()), Some(4)),
+        Place::of(of(chat::room("a b c")), None),
+        Place::of(at_block.clone(), Some(4)),
     ];
     assert_eq!(places[0], in_room("j-a"));
     assert_eq!(
@@ -1467,6 +1471,23 @@ fn a_place_is_a_chat_room_or_a_resource_and_reads_back_from_its_key() {
         "the thread of message 4 in the conversation of ducktape-industries/pages's page 17"
     );
     assert_eq!(places[4].resource(), chat::room("a b c"));
+    assert_eq!(places[5].room(), format!("/{}", at_block.root_key()));
+    assert_eq!(
+        places[5].words(),
+        "the thread of message 4 in the conversation at block 5 of ducktape-industries/pages's page 17"
+    );
+    let row = ::conversations::MsgRow {
+        root_key: at_block.root_key(),
+        seq: 9,
+        ..::conversations::MsgRow::by(::program::Principal::Account(15))
+    };
+    assert_eq!(crate::rooms::address(&row), at_block);
+    assert_eq!(crate::rooms::room(&row), places[5].room());
+    assert_eq!(
+        places[5].thread_address(Some(4)).root_key(),
+        at_block.root_key()
+    );
+    assert_eq!(places[5].thread_address(Some(4)).thread(), Some(4));
 }
 
 #[test]

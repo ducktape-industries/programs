@@ -333,17 +333,14 @@ agent posts a failed chat notice (kind `delivery`) in the message's thread conce
 author, so a tag the agent never takes is never silent. A notice chat refuses (a members-only
 room the agent holds no seat in, an id already posted) leaves the drop as it was, and the
 conversation is told the author could not be told, with chat's refusal.
-A relation another program gives an agent whose detail is attribution's `Placed { key,
-mentioned }` (a pages note: reason `mention` or `answer`, key `<page>.<thread>`) wakes the agent
-as a mention does when identity says the agent hears the relation's author, its input naming the
-program's object and that key. Of the agents `mentioned` names, only the first that hears the
-author starts a turn, and it is told to mention the next one in its reply, since nothing is held
-for them. A `follow` wakes no one.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
 A place is a chat channel, a thread there, or any other resource's conversation
-(`Place::Resource { resource, root }`, one thread of it when root is given); a chat room named
-as a resource is its channel. A message heard in a resource that is no chat room says where it
+(`Place::Resource { resource, root }`, one thread of it when root is given), or the
+conversation at a part of one, such as a page's block (`Place::Part { at, root }`, `at` the
+part's address); a chat room named as a resource is its channel. A room's key is chat's place
+for its address (`chat::place`): a channel's id, or `/` and the place's root key, so a part is
+heard, read and answered at that part. A message heard in a resource that is no chat room says where it
 was said by the label its program gives (conversations `Label`): its title and its link path,
 `<program>/<path>`. An agent opens a work conversation of its own with its `open_work` tool
 (`OpenWork { thread, place, handoff }`, sent as the agent from one of its conversations): it is

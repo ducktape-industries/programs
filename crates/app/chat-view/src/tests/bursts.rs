@@ -274,7 +274,7 @@ fn the_original_message_link_reveals_the_exact_middle_target() {
         &cx.host(),
         rooms_alone(move |query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
                     Answer::Talk(conversations::Reply::Messages(rows.clone()))
                 }
                 query => chat_reply(query),

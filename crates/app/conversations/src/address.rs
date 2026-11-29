@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use ::program::{Error, invalid};
 
 pub const MESSAGE: &str = "message";
+const PARTS: char = '\0';
 
 #[derive(
     BorshSerialize,
@@ -80,7 +81,7 @@ impl Resource {
     }
 
     pub fn of_key(key: &str) -> Option<Resource> {
-        let mut parts = key.splitn(3, ' ');
+        let mut parts = resource_key(key).splitn(3, ' ');
         let program = parts.next()?;
         let kind = parts.next()?;
         let id = parts.next()?;
@@ -113,10 +114,11 @@ impl Part {
     }
 
     pub fn check(&self) -> Result<(), Error> {
-        match is_kind(&self.kind) && !self.id.is_empty() && !self.id.contains('\0') {
+        let id_holds_a_separator = self.id.contains(['\0', '\u{1f}', '/']);
+        match is_kind(&self.kind) && !self.id.is_empty() && !id_holds_a_separator {
             true => Ok(()),
             false => Err(invalid(format!(
-                "part {}:{} needs a lowercase kind and an id with no NUL",
+                "part {}:{} needs a lowercase kind and an id with no NUL, U+001F or '/'",
                 self.kind, self.id
             ))),
         }
@@ -143,10 +145,42 @@ impl Address {
     }
 
     pub fn thread(&self) -> Option<u64> {
-        match self.anchor.as_slice() {
-            [part, ..] if part.kind == MESSAGE => part.id.parse().ok(),
+        match self.anchor.last() {
+            Some(part) if part.kind == MESSAGE => part.id.parse().ok(),
             _ => None,
         }
+    }
+
+    pub fn timeline(&self) -> &[Part] {
+        match self.anchor.split_last() {
+            Some((last, parts)) if last.kind == MESSAGE => parts,
+            _ => &self.anchor,
+        }
+    }
+
+    pub fn root_key(&self) -> String {
+        let resource = self.resource.key();
+        match self.timeline() {
+            [] => resource,
+            parts => part_root_key(&resource, &anchor_key(parts)),
+        }
+    }
+
+    pub fn of_root_key(key: &str) -> Option<Address> {
+        let resource = Resource::of_key(key)?;
+        let anchor = match part_key(key) {
+            None => Vec::new(),
+            Some((_, parts)) => anchor_of(parts)?,
+        };
+        Some(Address::at(resource, anchor))
+    }
+
+    pub fn place_key(&self) -> String {
+        format!("/{}", self.root_key())
+    }
+
+    pub fn of_place_key(place: &str) -> Option<Address> {
+        Address::of_root_key(place.strip_prefix('/')?)
     }
 
     pub fn check(&self) -> Result<(), Error> {
@@ -157,6 +191,26 @@ impl Address {
     pub fn anchor_key(&self) -> String {
         anchor_key(&self.anchor)
     }
+}
+
+pub fn resource_key(root_key: &str) -> &str {
+    root_key
+        .split_once(PARTS)
+        .map_or(root_key, |(resource, _)| resource)
+}
+
+pub fn part_root_key(resource_key: &str, anchor_key: &str) -> String {
+    format!("{resource_key}{PARTS}{anchor_key}")
+}
+
+pub fn part_key(root_key: &str) -> Option<(&str, &str)> {
+    root_key.split_once(PARTS)
+}
+
+pub fn anchor_of(anchor_key: &str) -> Option<Vec<Part>> {
+    (anchor_key.split('\u{1f}'))
+        .map(|part| part.split_once(':').map(|(kind, id)| Part::new(kind, id)))
+        .collect()
 }
 
 pub fn anchor_key(anchor: &[Part]) -> String {

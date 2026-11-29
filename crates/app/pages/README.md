@@ -5,8 +5,9 @@ page write different rows, or the same block's row in turn: neither re-sends the
 edit made against an older revision of a block is carried over the edits that landed since
 (consensus orders every op, so the program is the one place edits are transformed; no CRDT).
 
-Each page also keeps its history (runs of edits and frozen versions), each account's read cursor
-on it, and comment threads on its blocks. What lasts is kept by block: a block's id and its whole
+Each page also keeps its history (runs of edits and frozen versions) and each account's read cursor
+on it. Its discussion, and the comments on each of its blocks, are the page's conversation in the
+conversations program: resource `page` `<id>`, a block's comments at the part `block:<id>`. What lasts is kept by block: a block's id and its whole
 shape. Positions inside a block's text move with every edit, so only the live log and feed hold
 them, and only for the anchor window.
 
@@ -41,15 +42,11 @@ Every table is keyed by page first, so one page's rows are one prefix (`seen/` b
 - `frozen/`, `frozenblock/` — each version, newest first, and each version's blocks with their
   shapes' hashes.
 - `seen/` — each account's read cursor on a page: the page seq it has read through.
-- `threads/`, `onblock/`, `notes/` — each page's comment threads newest first, each block's
-  threads, and each thread's notes in order, each note with its block's height and time.
-  `resolved/` holds each resolved thread. `thread/` holds the threads kept in the old rows, each
-  with its resolved mark inside, until `MoveThreads` moves each to `threads/`. `note/` holds the
-  notes kept before notes kept their block's time, until `MoveNotes` moves each to `notes/` with no
-  time.
-- `follower/` — each page's followers by account: each account that wrote a note on it or was
-  mentioned in one.
-- `answered/` — each thread's last note's addressees: whom it was said to (`said_to`).
+- `threads/`, `onblock/`, `notes/`, `resolved/`, `follower/`, `answered/` — the comment threads,
+  notes and followers pages kept before its discussions were conversations. The hand stream
+  (`Held`, `Handed`) gives each note to conversations as a message under its block's part and each
+  follower as a conversations follower, and then these rows go. `thread/` and `note/`, the rows
+  older still, must be empty before the stream starts.
 
 The log and the feed keep an entry for 256 blocks after it lands (`KEPT_FOR_THE_FRAME_ANCHOR_WINDOW`),
 the anchor window a frame lands within (core `crates/kernel/host` `ANCHOR_WINDOW`). Each write
@@ -121,19 +118,10 @@ this one.
 - `Freeze { page, note, marks }` — whoever may edit the page. Answers the version's number.
 - `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
   page's seq is refused.
-- `Comment { page, block, text, marks }`, `Reply { page, thread, text, marks }` — whoever may
-  edit the page. A block has one discussion: a comment on an existing block adds its note to the
-  block's newest thread, opening one when it has none, and answers that thread's number; a reply
-  answers its note's number. A note keeps the height and time of the block it lands in, and opens
-  its thread again if it was resolved. Both are refused on a page with a thread still in `thread/`
-  or a note still in `note/`. A
-  thread keeps its block id when the block is removed. Threads opened
-  on one block before this rule stay as they are, each with its notes.
-- `Resolve { page, thread, resolved }` — whoever may edit the page. Writes or takes out the
-  thread's `resolved/` row. Refused on a page with a thread still in `thread/`.
 - `RemovePage { page }` — a `Shared` page's maker; a `Home(a)` page, only `a`. It writes one
-  `removed` row and nothing else; the page and every page under it leave `Placed` and `Behind`, `Page` answers null for them, and `Edit`, `Freeze`,
-  `Comment`, `Reply` and `Resolve` on them are refused, as is a page made under one. There is no
+  `removed` row and nothing else; the page and every page under it leave `Placed` and `Behind`, `Page` answers null for them, `Edit` and `Freeze` on them are
+  refused, as is a page made under one, and conversations is told to read the page's access again,
+  which closes its conversation to posts. There is no
   restore, and nothing is erased: blocks, threads and history still read, and the chain keeps
   every write.
 - `IndexHistory { list }` — anyone. Walks every page's runs (`latest/` from its last key, so a
@@ -149,30 +137,20 @@ this one.
 - `IndexTree { list }` — anyone. Walks `page/` in id order, `list.limit` a call, and puts each
   page with no `spot/` row last among its siblings, so the pages made before the tree keep their
   id order. Answers the cursor for `list.after`, null once the walk is done.
-- `MoveThreads { list }` — anyone. Walks `thread/` in key order, `list.limit` a call, and moves
-  each thread there to `threads/`, writing its `resolved/` row when it was resolved. Answers the
-  cursor for `list.after`, null once every thread is moved.
-- `MoveNotes { list }` — anyone. Walks `note/` in key order, `list.limit` a call, and moves each
-  note there to `notes/` with no time. Answers the cursor for `list.after`, null once every note is
-  moved.
+- `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
+  there (its hooks: `Discussable`, `MayPost`, `Label`, and the hand stream while pages holds notes
+  from before), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
+  it); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
+  access there: anyone reads; anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
+  (only `a`), and a removed page is closed. `CreatePage` makes its maker a follower of the page's
+  conversation.
+- `Handed { through }` — conversations alone. Lets go of the rows conversations took from `Held`
+  up to `through`, sends each follower it passes as a conversations `Follow`, and has
+  conversations read a page's access again once its last note is handed.
 
-A note is told to attribution as one `Attribute` (object `note` `<page>.<thread>.<n>`), the
-sender left out, with one relation for each account it tells (`told_of_note`, which the view also
-reads to show a draft's recipients):
-
-- reason `mention` to each account its `Style::Mention("<@N>")` marks name, in the order they
-  stand;
-- reason `answer` (`attributed::ANSWER`) to whom it is said to when it mentions no one else
-  (`said_to`): the previous note's writer when that is someone else, else whom that note was said
-  to, and the page's creator for a thread's first note;
-- reason `follow` (`attributed::FOLLOW`) to the page's creator and each follower it tells nothing
-  else.
-
-Each relation's detail is attribution's `Placed { key, mentioned }`: the thread's key
-`<page>.<thread>` (`thread_key`) and the accounts mentioned in order. Harness hands a `mention` or
-an `answer` to an agent as a turn at that place, and a `follow` to no one. A version's
-`Style::Mention` marks are told the same way with reason `mention` (object `version`
-`<page>.v<n>`); a version that mentions no one tells no one.
+A version's `Style::Mention` marks are told to attribution as one `Attribute` (object `version`
+`<page>.v<n>`, the sender left out) with reason `mention` for each account they name, in the order
+they stand; a version that mentions no one tells no one.
 
 An `Edit` that changes the set of accounts a block's marks mention (each block it names, and every
 block under a removed one) tells attribution that block's whole set as one `Attribute` (object
@@ -196,11 +174,10 @@ Every listing takes a `PageRequest` (limit, 20 when null, and a cursor).
 - `Unseen { account, page, list }` (the runs edited past the account's cursor),
   `Behind { account, place, list }` (a place's pages edited past it; a page of the place is read
   at a time, so a page of answers may hold fewer than its limit and still go on).
-- `Threads { page, block, list }` (newest first, each with whether it is resolved and its opening
-  note; one block's when
-  given), `Notes { page, thread, list }`, `Followers { page, list }` (by account; the creator
-  follows too and is not listed). Threads and Notes are refused on a page whose notes
-  `MoveNotes` has not moved yet.
+- For conversations: `Discussable { kind, id }` (a page's access, null for no such page),
+  `MayPost { kind, id, sender }`, `Label { kind, id }` (the page's title and its link path,
+  `[page]`), `Held { limit }` (the next rows of the hand stream) and `Holds { message_id }`
+  (whether a note by that message id has not been handed yet).
 - `Editing { page, list }` (in block order, each block an open run holds with that run's
   author: who is editing which block now, as History's runs say).
 - `BlockRuns { page, block, list }` (the runs that edited one block, the one opened last first,

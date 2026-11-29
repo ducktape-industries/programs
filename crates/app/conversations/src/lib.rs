@@ -270,7 +270,7 @@ pub enum Query {
     } = 2,
     #[ask(Reply::Messages(Vec<MsgRow>))]
     #[reads(state::MESSAGES, state::REACTIONS)]
-    #[tool_query(description = "The messages of a resource's timeline around seq, a page each way.", example = examples::around)]
+    #[tool_query(description = "The messages of a resource's own timeline around seq: half a page before seq and the rest from it on, in seq order. MessagesAroundAt reads a part's.", example = examples::around)]
     MessagesAround {
         resource: Resource,
         seq: u64,
@@ -498,7 +498,7 @@ pub enum Query {
     Repliers { resource: Resource, roots: Vec<u64> } = 23,
     #[ask(Reply::InTimeline(Vec<u64>))]
     #[reads(state::ROOTS)]
-    #[tool_query(description = "Which of seqs in a resource show in its timeline.", example = examples::in_timeline)]
+    #[tool_query(description = "Which of seqs in a resource show in its own timeline. InTimelineAt asks at a part.", example = examples::in_timeline)]
     InTimeline { resource: Resource, seqs: Vec<u64> } = 24,
     #[ask(Reply::Quoted(PageResponse<((Resource, u64), Option<MsgRow>)>))]
     #[reads(state::MESSAGES, state::ACCESS, state::FOLLOWING)]
@@ -600,6 +600,26 @@ pub enum Query {
     #[reads(state::HOOKS)]
     #[tool_query(description = "What a resource is called and the path of its link, as its program names it (its label hook); null where it names none.", example = examples::label)]
     Label { resource: Resource } = 44,
+    #[ask(Reply::Parts(PageResponse<PartHead>))]
+    #[reads(state::PART_HEADS)]
+    #[tool_query(description = "Each part of a resource that holds a message: its anchor, how many messages show in its timeline and its newest seq, replies counted, at most page.limit.", example = examples::parts)]
+    Parts {
+        resource: Resource,
+        page: PageRequest,
+    } = 45,
+    #[ask(Reply::Messages(Vec<MsgRow>))]
+    #[reads(state::MESSAGES, state::REACTIONS)]
+    #[tool_query(description = "The messages at a place (a resource's own timeline or one of its parts) around seq: half a page before seq and the rest from it on, in seq order.", example = examples::around_at)]
+    MessagesAroundAt {
+        at: Address,
+        seq: u64,
+        viewer: Vec<Principal>,
+        page: PageRequest,
+    } = 46,
+    #[ask(Reply::InTimeline(Vec<u64>))]
+    #[reads(state::ROOTS)]
+    #[tool_query(description = "Which of seqs show in the timeline at a place: a resource's own (anchor []) or one of its parts.", example = examples::in_timeline_at)]
+    InTimelineAt { at: Address, seqs: Vec<u64> } = 47,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -659,6 +679,7 @@ pub enum Reply {
     } = 41,
     Heads(Vec<(Resource, u64)>) = 42,
     Label(Option<Label>) = 43,
+    Parts(PageResponse<PartHead>) = 44,
 }
 
 #[derive(
@@ -838,6 +859,23 @@ pub struct ReactedBy {
     pub seq: u64,
     pub emoji: String,
     pub by: Vec<Principal>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct PartHead {
+    pub anchor: Vec<Part>,
+    pub count: u64,
+    pub head: u64,
 }
 
 #[derive(

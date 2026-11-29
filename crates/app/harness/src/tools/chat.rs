@@ -516,7 +516,7 @@ fn post(message_id: String, placed: &Placed) -> Write {
 
 fn edit(row: &MsgRow, placed: &Placed) -> Write {
     let op = conversations::Op::Edit {
-        resource: crate::rooms::resource(row),
+        resource: crate::rooms::address(row).resource,
         seq: row.seq,
         blocks: placed.blocks.clone(),
         base_rev: None,
@@ -530,7 +530,7 @@ fn edit(row: &MsgRow, placed: &Placed) -> Write {
 
 fn delete(row: &MsgRow) -> Write {
     let op = conversations::Op::Delete {
-        resource: crate::rooms::resource(row),
+        resource: crate::rooms::address(row).resource,
         seq: row.seq,
     };
     Write {

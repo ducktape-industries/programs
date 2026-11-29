@@ -57,6 +57,7 @@ mod origins;
 mod peek;
 mod phone;
 mod placeholders;
+mod places;
 mod policies;
 mod post_debug;
 mod previews;
@@ -617,8 +618,12 @@ fn chat_reply(query: Asked) -> Answer {
                 Vec::new()
             },
         ))),
-        Asked::Talk(conversations::Query::MessagesAround {
-            resource: conversations::Resource { id: channel_id, .. },
+        Asked::Talk(conversations::Query::MessagesAroundAt {
+            at:
+                conversations::Address {
+                    resource: conversations::Resource { id: channel_id, .. },
+                    ..
+                },
             seq,
             ..
         }) => Answer::Talk(conversations::Reply::Messages(vec![MsgRow {
@@ -648,7 +653,7 @@ fn chat_reply(query: Asked) -> Answer {
                 roots.into_iter().map(|root| (root, Vec::new())).collect(),
             ))
         }
-        Asked::Talk(conversations::Query::InTimeline { .. }) => {
+        Asked::Talk(conversations::Query::InTimelineAt { .. }) => {
             Answer::Talk(conversations::Reply::InTimeline(Vec::new()))
         }
         Asked::Talk(conversations::Query::Listening { .. }) => {
@@ -735,7 +740,7 @@ fn threaded_shown(
                 Asked::Chat(Query::Channels { .. }) => {
                     Answer::Rooms(page(vec![channel("general", "General", head)]))
                 }
-                Asked::Talk(conversations::Query::MessagesAround { seq, page, .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { seq, page, .. }) => {
                     let half = page.limit() / 2;
                     let lo = seq.saturating_sub(half).max(1);
                     let hi = seq.saturating_add(half).min(head);
@@ -775,7 +780,7 @@ fn threaded_shown(
                 Asked::Chat(Query::Members { .. }) => {
                     Answer::Chat(Reply::Members(page(Vec::new())))
                 }
-                Asked::Talk(conversations::Query::InTimeline { seqs, .. }) => {
+                Asked::Talk(conversations::Query::InTimelineAt { seqs, .. }) => {
                     Answer::Talk(conversations::Reply::InTimeline(
                         seqs.into_iter().filter(|seq| in_timeline(*seq)).collect(),
                     ))

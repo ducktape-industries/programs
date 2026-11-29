@@ -77,8 +77,8 @@ pub(crate) fn reacted(
     channel: &str,
     seq: u64,
 ) -> Result<(), Error> {
-    let asked = conversations::Query::MessagesAround {
-        resource: crate::rooms::resource_of(channel),
+    let asked = conversations::Query::MessagesAroundAt {
+        at: crate::rooms::address_of(channel),
         seq,
         viewer: Vec::new(),
         page: store::PageRequest {

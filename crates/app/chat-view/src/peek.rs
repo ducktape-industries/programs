@@ -200,7 +200,7 @@ async fn read_message(
 ) -> Option<Vec<conversations::Block>> {
     let quoted = host
         .query(conversations::ask::Quotes {
-            sources: vec![(chat::room(&source.0), source.1)],
+            sources: vec![(crate::place::resource(&source.0), source.1)],
             page: chat::PageRequest::first(1),
         })
         .await

@@ -268,7 +268,7 @@ impl Tool for Work {
         };
         let work = Op::OpenWork {
             thread: seat.thread,
-            place: Place::of(resource, args.root),
+            place: Place::of(::conversations::Address::of(resource), args.root),
             handoff: args.handoff,
         };
         Ok(write(ctx.env().program.clone(), abi::encode(&work)))

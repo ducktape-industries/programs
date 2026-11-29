@@ -93,49 +93,6 @@ fn a_persons_top_level_call_to_agents_wakes_every_agent_it_reaches_and_an_agents
     }
 }
 
-fn placed(mentioned: &[AccountNumber]) -> attribution::Placed {
-    attribution::Placed {
-        key: "7.1".into(),
-        mentioned: mentioned.to_vec(),
-    }
-}
-
-#[test]
-fn a_placed_note_wakes_its_first_mentioned_agent_or_the_agent_a_person_answers() {
-    let wakes = |hearing: Hearing| hearing.wake;
-    let first = placed_hearing(
-        &placed(&[ME, CHIEF]),
-        Heard::Mention,
-        ME,
-        vec![ME, CHIEF],
-        false,
-    );
-    assert_eq!(first.wake, Wake::Now);
-    assert_eq!(first.also_tagged, vec![CHIEF]);
-    let second = placed_hearing(
-        &placed(&[CHIEF, ME]),
-        Heard::Mention,
-        ME,
-        vec![CHIEF, ME],
-        false,
-    );
-    assert_eq!(wakes(second), Wake::Not);
-    let by_agent = placed_hearing(&placed(&[ME]), Heard::Mention, ME, vec![ME], false);
-    assert_eq!(wakes(by_agent), Wake::Now);
-    let answered_by_person = placed_hearing(&placed(&[]), Heard::Thread, ME, Vec::new(), true);
-    assert_eq!(wakes(answered_by_person), Wake::Now);
-    let answered_by_agent = placed_hearing(&placed(&[]), Heard::Thread, ME, Vec::new(), false);
-    assert_eq!(wakes(answered_by_agent), Wake::Not);
-    let answered_past_a_mention = placed_hearing(
-        &placed(&[EDDY, CHIEF]),
-        Heard::Thread,
-        ME,
-        vec![CHIEF],
-        false,
-    );
-    assert_eq!(wakes(answered_past_a_mention), Wake::Not);
-}
-
 fn reply(seq: u64, author: AccountNumber, text: &str) -> MsgRow {
     MsgRow {
         seq,

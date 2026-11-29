@@ -9,6 +9,10 @@ use ::program::{
 use crate::state::{ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS};
 use crate::{Access, AccountNumber, Hooks, Posting, Resource, Tags, Told};
 
+fn access_key(root_key: &str) -> String {
+    crate::address::resource_key(root_key).to_owned()
+}
+
 fn program_of(ctx: &ExecCtx) -> Option<ProgramId> {
     match &ctx.env().origin {
         Origin::Program(program) => Some(program.clone()),
@@ -98,7 +102,7 @@ fn discussable(ctx: &QueryCtx, resource: &Resource) -> Result<Option<Access>, Er
 }
 
 pub(crate) fn opened(ctx: &ExecCtx, root_key: &str) -> Result<Access, Error> {
-    if let Some(access) = ACCESS.get(ctx, &root_key.to_owned())? {
+    if let Some(access) = ACCESS.get(ctx, &access_key(root_key))? {
         return Ok(access);
     }
     let resource = Resource::of_key(root_key)
@@ -109,7 +113,7 @@ pub(crate) fn opened(ctx: &ExecCtx, root_key: &str) -> Result<Access, Error> {
             resource.program, resource.kind, resource.id
         )));
     };
-    ACCESS.put(ctx, &root_key.to_owned(), &access);
+    ACCESS.put(ctx, &access_key(root_key), &access);
     Ok(access)
 }
 
@@ -130,7 +134,7 @@ pub(crate) fn linked(
 }
 
 pub(crate) fn told(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, Error> {
-    ACCESS.get(ctx, &root_key.to_owned())
+    ACCESS.get(ctx, &access_key(root_key))
 }
 
 pub(crate) fn access(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, Error> {
@@ -178,7 +182,7 @@ pub(crate) fn may_post(ctx: &ExecCtx, root_key: &str, sender: &Principal) -> Res
 }
 
 pub(crate) fn admits(ctx: &QueryCtx, root_key: &str, sender: &Principal) -> Result<(), Error> {
-    let Some(access) = ACCESS.get(ctx, &root_key.to_owned())? else {
+    let Some(access) = ACCESS.get(ctx, &access_key(root_key))? else {
         return Err(not_found(format!("{root_key} has no conversation yet")));
     };
     if access.moving {
@@ -215,7 +219,7 @@ pub(crate) fn admits(ctx: &QueryCtx, root_key: &str, sender: &Principal) -> Resu
 }
 
 pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, told: Told) -> Result<(), Error> {
-    let Some(access) = ACCESS.get(ctx, &root_key.to_owned())? else {
+    let Some(access) = ACCESS.get(ctx, &access_key(root_key))? else {
         return Ok(());
     };
     if !access.hears_posts {
@@ -271,13 +275,13 @@ pub(crate) fn follow(
 }
 
 pub(crate) fn followed_by(ctx: &ExecCtx, root_key: &str, account: AccountNumber) {
-    FOLLOWING.insert(ctx, &(root_key.to_owned(), account));
-    FOLLOWED.insert(ctx, &(account, root_key.to_owned()));
+    FOLLOWING.insert(ctx, &(access_key(root_key), account));
+    FOLLOWED.insert(ctx, &(account, access_key(root_key)));
 }
 
 pub(crate) fn peers(ctx: &QueryCtx, root_key: &str) -> Result<Option<Vec<AccountNumber>>, Error> {
     Ok(ACCESS
-        .get(ctx, &root_key.to_owned())?
+        .get(ctx, &access_key(root_key))?
         .and_then(|access| match access.readers {
             crate::Readers::Peers(peers) => Some(peers),
             crate::Readers::Anyone => None,
@@ -285,7 +289,7 @@ pub(crate) fn peers(ctx: &QueryCtx, root_key: &str) -> Result<Option<Vec<Account
 }
 
 pub(crate) fn follows(ctx: &QueryCtx, root_key: &str, account: AccountNumber) -> bool {
-    FOLLOWING.has(ctx, &(root_key.to_owned(), account))
+    FOLLOWING.has(ctx, &(access_key(root_key), account))
 }
 
 pub(crate) fn label(ctx: &QueryCtx, resource: &Resource) -> Result<Option<crate::Label>, Error> {

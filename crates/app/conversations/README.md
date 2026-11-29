@@ -69,6 +69,25 @@ Details where it is drawn. Mentions, tags, links, quoted messages, citations and
 the blocks a fold holds as they read the rest (`every_block`), and a message's citation sources
 stay its last block. It is optional: a message without one reads as before.
 
+## Parts
+
+An address's anchor may name a part of its resource ahead of any message, like
+`[{kind: block, id: 5}]`: the part's own timeline. A post there lists in `Roots` at that part
+alone, and a reply under one of its messages sits at `[part, {kind: message, id: <root seq>}]`.
+A part has no access, followers, listeners or watchers of its own; its resource's serve it. Its
+root key is the resource's key, `\0`, then the part (`Address::root_key`), and a message row's
+`root_key` names the part it sits at. A resource numbers its messages with one seq across all its
+parts, so every op and query that names a message by resource and seq (`React`, `Edit`,
+`Delete`, `Save`, `Reactors` and the rest) reaches a message at any part, and a
+resource's head and unread counts cover every part. A thread is its root's, so `Thread`, `Busy`
+and `Holders` take the resource and the root's seq wherever the root sits, and a hold on a part's
+timeline is the resource's. Rows are kept by place, and `SEQ_PLACES` names the part a part row's
+seq sits at, so a read by resource and seq finds it. `Roots`, `MessagesAroundAt` and
+`InTimelineAt` read the one place `at` names; `MessagesAround` and `InTimeline`, by resource, read
+its own place. A message ahead of a part in
+an anchor is refused. `Parts` pages a resource's parts that hold a message, each with its anchor,
+how many messages show in its timeline and its newest seq, replies counted.
+
 ## Threads
 
 A reply's thread is its thread's root, its address's anchor `[{kind: message, id: <root seq>}]`.
@@ -80,7 +99,7 @@ it once. The queries (`Thread`, `Busy`, `Holders`) take the root's seq.
 timeline shows too: one message, under its root in `Thread` and at its own seq in `Roots`, so an
 edit, a delete or a reaction is the same in both. `PostMlsAlsoInChannel` is its sealed room's
 twin. Anyone who may post in the room may send either. A row's `thread` alone does not say where it
-is shown, so `InTimeline { resource, seqs }` answers which of `seqs` the timeline shows (its roots
+is shown, so `InTimelineAt { at, seqs }` answers which of `seqs` the timeline at `at` shows (its roots
 and these replies), for a reader holding rows `MessagesAround` served.
 
 ## Clients
@@ -106,8 +125,8 @@ trusted `As` proxies. References never grant access, and quote composition never
 ## Who reads
 
 A direct room (`dm-<a>-<b>`) reads only for its two peers:
-`MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `Thread`, `Members`, `Reactors`,
-`Clients`, `InTimeline`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
+`MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `MessagesAroundAt`, `Thread`, `Members`, `Reactors`,
+`Clients`, `InTimeline`, `InTimelineAt`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. Chat judges the query's origin, never a field the caller

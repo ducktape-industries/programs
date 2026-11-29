@@ -62,7 +62,10 @@ pub(crate) fn unread(
 ) -> Result<Vec<UnreadCount>, Error> {
     let mut counted = Vec::new();
     for (root_key, since) in rooms {
-        let head = HEADS.get(ctx, root_key)?.unwrap_or(0).max(*since);
+        let head = HEADS
+            .get(ctx, &crate::state::seq_key(root_key))?
+            .unwrap_or(0)
+            .max(*since);
         let rows: Vec<MsgRow> = match head > *since {
             true => stored_between(ctx, root_key, since + 1, head + 1)?
                 .into_iter()

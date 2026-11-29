@@ -538,13 +538,16 @@ pub(crate) fn in_place(
     places.extend(also(ctx, row.id)?);
     let mut also: Option<Vec<String>> = None;
     for write in writes {
-        let Some((channel, thread, posting)) = written_in(ctx, write) else {
+        let Some((channel, thread, posting)) = written_in(ctx, row.agent, write) else {
             continue;
         };
         if posting {
             held_elsewhere(ctx, row, &channel, thread)?;
         }
         if places.is_empty() || places.iter().any(|place| place.room() == channel) {
+            continue;
+        }
+        if !posting && whole_of(&places, &channel) {
             continue;
         }
         if posting {
@@ -602,7 +605,7 @@ fn held_elsewhere(
 
 fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> u64 {
     let asked = conversations::Query::Thread {
-        resource: crate::rooms::resource_of(channel),
+        resource: crate::rooms::address_of(channel).resource,
         root_seq: seq,
         viewer: vec![Principal::Account(agent)],
         page: PageRequest::first(1),
@@ -621,9 +624,18 @@ fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Er
     })
 }
 
-fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<(String, Option<u64>, bool)> {
+fn whole_of(places: &[Place], room: &str) -> bool {
+    let at = crate::rooms::address_of(room);
+    at.anchor.is_empty() && places.iter().any(|place| place.resource() == at.resource)
+}
+
+fn written_in(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    write: &crate::tools::Write,
+) -> Option<(String, Option<u64>, bool)> {
     if write.target == conversations::PROGRAM {
-        return room_written(&write.payload);
+        return room_written(ctx, agent, &write.payload);
     }
     if write.target != ctx.env().program {
         return None;
@@ -635,31 +647,61 @@ fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<(String, Op
         } => Some((channel, None, false)),
         crate::Op::Book {
             target, payload, ..
-        } if target == conversations::PROGRAM => room_written(&payload),
+        } if target == conversations::PROGRAM => room_written(ctx, agent, &payload),
         _ => None,
     }
 }
 
-fn room_written(payload: &[u8]) -> Option<(String, Option<u64>, bool)> {
+fn said_at(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    resource: conversations::Resource,
+    seq: u64,
+) -> conversations::Address {
+    let asked = conversations::Query::Quotes {
+        sources: vec![(resource.clone(), seq)],
+        page: PageRequest::first(1),
+    };
+    let said = match crate::reading::said_for(ctx, agent, &asked) {
+        Ok(conversations::Reply::Quoted(found)) => found.items.into_iter().find_map(|(_, row)| row),
+        _ => None,
+    };
+    match said {
+        Some(row) => crate::rooms::address(&row),
+        None => conversations::Address::of(resource),
+    }
+}
+
+fn room_written(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    payload: &[u8],
+) -> Option<(String, Option<u64>, bool)> {
     let op: conversations::Op = abi::decode(payload).ok()?;
-    let (resource, thread, posts) = match op {
+    let (at, thread, posts) = match op {
         conversations::Op::Post { at, .. }
         | conversations::Op::PostText { at, .. }
         | conversations::Op::PostMls { at, .. } => {
             let thread = at.thread();
-            (at.resource, thread, true)
+            (at, thread, true)
         }
         conversations::Op::Edit { resource, seq, .. }
-        | conversations::Op::Delete { resource, seq } => (resource, Some(seq), true),
-        conversations::Op::Notify { at, .. } => (at.resource, None, false),
-        conversations::Op::React { resource, .. }
-        | conversations::Op::Listen { resource, .. }
+        | conversations::Op::Delete { resource, seq } => {
+            (said_at(ctx, agent, resource, seq), Some(seq), true)
+        }
+        conversations::Op::Notify { at, .. } => (at, None, false),
+        conversations::Op::React { resource, seq, .. } => {
+            (said_at(ctx, agent, resource, seq), None, false)
+        }
+        conversations::Op::Listen { resource, .. }
         | conversations::Op::SetNotices { resource, .. }
         | conversations::Op::ChooseForMany { resource, .. }
-        | conversations::Op::Watch { resource, .. } => (resource, None, false),
+        | conversations::Op::Watch { resource, .. } => {
+            (conversations::Address::of(resource), None, false)
+        }
         _ => return None,
     };
-    Some((crate::rooms::of(&resource), thread, posts))
+    Some((crate::rooms::of(&at), thread, posts))
 }
 
 fn single(ctx: &QueryCtx, agent: &Agent, what: &str) -> Result<(), Error> {
@@ -691,7 +733,7 @@ fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {
                 return Err(not_found(format!("there is no chat channel {channel}")));
             }
         }
-        Place::Resource { .. } => {
+        Place::Resource { .. } | Place::Part { .. } => {
             let asked = conversations::Query::Access {
                 resource: resource.clone(),
             };

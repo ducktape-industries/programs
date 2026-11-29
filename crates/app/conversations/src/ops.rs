@@ -97,7 +97,7 @@ pub(crate) fn notify_with(
         return Err(wrong_state(format!("notice {message_id} was not written")));
     };
     let root = message(ctx, &root_key, seq)?.thread.unwrap_or(seq);
-    let following = (root_key, root, by);
+    let following = (crate::state::seq_key(&root_key), root, by);
     if !PARTICIPANTS.has(ctx, &following) {
         PARTICIPANTS.put(ctx, &following, &seq);
     }
@@ -280,7 +280,10 @@ pub(crate) fn place(
     in_timeline: bool,
 ) -> Result<MsgRow, Error> {
     crate::opened::unclaimed(ctx, &message_id)?;
-    let seq = HEADS.get(ctx, &root_key)?.unwrap_or(0) + 1;
+    let seq = HEADS
+        .get(ctx, &crate::state::seq_key(&root_key))?
+        .unwrap_or(0)
+        + 1;
     let row = MsgRow {
         root_key: root_key.clone(),
         seq,
@@ -297,12 +300,13 @@ pub(crate) fn place(
     if thread.is_none() || in_timeline {
         ROOTS.insert(ctx, &(root_key.clone(), newest_first(seq)));
     }
+    crate::state::note_part(ctx, &root_key, seq, thread.is_none() || in_timeline)?;
     put_message(ctx, &row)?;
     if let Some(client) = ctx.client() {
-        crate::state::CLIENTS.put(ctx, &(root_key.clone(), seq), &client);
+        crate::state::CLIENTS.put(ctx, &(crate::state::seq_key(&root_key), seq), &client);
     }
     MESSAGE_IDS.put(ctx, &message_id, &(root_key.clone(), seq));
-    HEADS.put(ctx, &root_key, &seq);
+    HEADS.put(ctx, &crate::state::seq_key(&root_key), &seq);
     Ok(row)
 }
 
@@ -315,7 +319,7 @@ fn answer(
 ) -> Result<(), Error> {
     let mut row = message(ctx, root_key, root)?;
     forget_answer(ctx, &row);
-    let root_key = root_key.to_owned();
+    let root_key = crate::state::seq_key(root_key);
     let answered = (root_key.clone(), row.author.clone(), newest_first(seq));
     ANSWERED.put(ctx, &answered, &root);
     REPLIES.insert(ctx, &(root_key.clone(), root, seq));
@@ -332,7 +336,7 @@ fn answer(
 fn forget_answer(ctx: &ExecCtx, root: &MsgRow) {
     if let Some(last) = root.last_reply_seq {
         let key = (
-            root.root_key.clone(),
+            crate::state::seq_key(&root.root_key),
             root.author.clone(),
             newest_first(last),
         );
@@ -409,7 +413,10 @@ pub(crate) fn delete(
             })?;
         }
     }
-    let reacted = REACTIONS.scan(ctx, REACTIONS.prefix_of(&(root_key.to_owned(), seq)))?;
+    let reacted = REACTIONS.scan(
+        ctx,
+        REACTIONS.prefix_of(&(crate::state::seq_key(root_key), seq)),
+    )?;
     let mut withdrawn = Vec::new();
     for key in reacted {
         let (_, _, emoji, reactor) = &key;
@@ -425,8 +432,9 @@ pub(crate) fn delete(
         deleted: true,
         ..old.clone()
     };
-    crate::state::SEALED_BODIES.remove(ctx, &(root_key.to_owned(), seq));
-    crate::state::MLS_BODIES.remove(ctx, &(root_key.to_owned(), seq));
+    let kept = (crate::state::seq_key(root_key), seq);
+    crate::state::SEALED_BODIES.remove(ctx, &kept);
+    crate::state::MLS_BODIES.remove(ctx, &kept);
     put_message(ctx, &tombstone)?;
     if let Some(root) = old.thread {
         let mut root = message(ctx, root_key, root)?;
@@ -451,7 +459,12 @@ pub(crate) fn react(
     if row.deleted {
         return Err(wrong_state("the message is deleted"));
     }
-    let key = (root_key.to_owned(), seq, emoji.to_owned(), sender.clone());
+    let key = (
+        crate::state::seq_key(root_key),
+        seq,
+        emoji.to_owned(),
+        sender.clone(),
+    );
     if REACTIONS.has(ctx, &key) == on {
         return Ok(());
     }

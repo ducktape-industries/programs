@@ -1,5 +1,5 @@
 //! A page's blocks as the editor draws them, under a pointer and a finger: each block's styled
-//! field, its lead, its comments' pin, who is in it, a heading's section's editors and unread
+//! field, its lead, its comments' count or card, who is in it, a heading's section's editors and unread
 //! count, the blocks changed since read tinted with their words' changes, its mark when changed
 //! since a version, its menu and its words' toolbar.
 use std::collections::BTreeMap;
@@ -12,7 +12,6 @@ use view::{
     Anchor, Div, FontWeight, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Stateful, Textarea,
 };
 
-use super::talk::GUTTER;
 use crate::doc::{Row, cell_id, field_id};
 use crate::edit::Choice;
 use crate::history::{Change, word_diff};
@@ -20,20 +19,13 @@ use crate::md::Kind;
 use crate::sections::Section;
 use crate::{Cx, Kit, MenuKind, Pages, words};
 
-/// What the page draws beside its blocks: each block's discussion and each heading's section.
 struct Marks {
-    comments: BTreeMap<u64, Discussed>,
+    comments: BTreeMap<u64, usize>,
     sections: BTreeMap<u64, Section>,
 }
 
-/// A block's discussion: how many notes its threads hold and whether one of them is open.
-#[derive(Clone, Copy, Default)]
-struct Discussed {
-    notes: usize,
-    open: bool,
-}
-
 pub(crate) const LANE_ROOM: f32 = 72.;
+const GUTTER: f32 = 12.;
 
 pub(crate) fn column_w(view: &Pages) -> f32 {
     match view.wide {
@@ -51,7 +43,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         return div().id("pages-paper");
     };
     let marks = Marks {
-        comments: discussed(view),
+        comments: view.discussed_blocks(),
         sections: view.sections(),
     };
     let mut column = div()
@@ -113,16 +105,6 @@ fn below() -> Div {
     div().absolute().top_full().left_0().mt(space::XS)
 }
 
-fn discussed(view: &Pages) -> BTreeMap<u64, Discussed> {
-    let mut discussed: BTreeMap<u64, Discussed> = BTreeMap::new();
-    for threaded in view.talk.threads.ready().into_iter().flatten() {
-        let block = discussed.entry(threaded.thread.block).or_default();
-        block.notes += threaded.thread.notes as usize;
-        block.open |= !threaded.resolved;
-    }
-    discussed
-}
-
 fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
     if view.selected.is_empty() {
         return;
@@ -135,7 +117,7 @@ fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx
         ("backspace" | "delete", false, _) => view.delete_selected(window, cx),
         ("up", true, true) => view.move_selected(false, cx),
         ("down", true, true) => view.move_selected(true, cx),
-        ("m", true, true) => view.comment_selected(window, cx),
+        ("m", true, true) => view.comment_selected(cx),
         ("up", false, true) => view.select_more(false, window, cx),
         ("down", false, true) => view.select_more(true, window, cx),
         ("escape", _, _) => {
@@ -150,8 +132,14 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     let id = row.id;
     let theme = k.theme;
     let selected = view.selected.contains(&id);
-    let discussed = marks.comments.get(&id).copied().unwrap_or_default();
-    let count = discussed.notes;
+    let count = marks.comments.get(&id).copied().unwrap_or_default();
+    let card = (view.beside() & ((count > 0) | (view.talk.started == Some(id))))
+        .then(|| super::discussion::card(view, id, k))
+        .flatten();
+    let bubble = match card.is_some() {
+        true => 0,
+        false => count,
+    };
     let section = marks.sections.get(&id);
     let tinted = view.history.tinted.contains_key(&id);
     let indent = row.block.kind.indent() as usize + depth;
@@ -183,10 +171,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(up)
         .on_mouse_move(moved)
-        .when(discussed.notes > 0, |line| match discussed.open {
-            true => line.bg(theme.warning_soft),
-            false => line.bg(theme.surface_raised),
-        })
+        .when(count > 0, |line| line.bg(theme.surface_raised))
         .when(tinted, |line| line.bg(theme.accent_soft))
         .when(selected, |line| line.bg(theme.accent_soft));
     if let Some(lead) = lead(view, row, cx, k) {
@@ -194,7 +179,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
     }
     line = line.child(kept_words(view, row, cx, k));
     match lane_shown(view) {
-        true => line = line.children(lane(view, id, count, section, cx, k)),
+        true => line = line.children(lane(view, id, bubble, section, cx, k)),
         false => {
             let drawn = section.and_then(|section| section_marks(view, id, section, cx, k));
             line = line.children(drawn);
@@ -260,11 +245,20 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
-    let card = super::talk::boxed(view, id, cx, k);
+    let line = match card {
+        Some(card) => div()
+            .flex()
+            .items_start()
+            .gap(px(LANE_ROOM))
+            .child(line.flex_1().min_w_0())
+            .child(card)
+            .into_any_element(),
+        None => line.into_any_element(),
+    };
     let changes = (view.history.tinted.get(&id))
         .filter(|_| focused)
         .map(|before| changed_words(id, before.as_deref(), &row.field.text(), k));
-    let stacked = (open & !row.children.is_empty()) | changes.is_some() | card.is_some();
+    let stacked = (open & !row.children.is_empty()) | changes.is_some();
     let drawn = match stacked {
         true => div()
             .flex()
@@ -272,7 +266,6 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .gap(space::XS)
             .child(line)
             .children(changes)
-            .children(card)
             .children(
                 (row.children.iter())
                     .filter(|_| open)
@@ -401,9 +394,8 @@ fn lane(
             .aria_label(label)
             .child(design::avatar(&name, k.ladder.avatar, &theme))
     });
-    let open = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
-        view.open_comments(id, window, cx)
-    });
+    let open =
+        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(id, cx));
     let bubble = (count > 0).then(|| {
         div()
             .id(ElementId::Name(format!("pages-row-{id}-comments").into()))
@@ -769,8 +761,7 @@ fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
     };
     let turn = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.turn_into_menu(cx));
-    let comment =
-        cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.start_comment(window, cx));
+    let comment = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.start_comment(cx));
     let rule = || div().w(px(1.)).h(rem(18.)).bg(theme.border);
     let frame = div()
         .id("pages-format")
@@ -977,7 +968,7 @@ mod row_tests {
     }
 
     fn tree() -> Tree {
-        let block = |id, kind, text: &str, pos, by| pages::Block {
+        let block = |id, kind, text: &str, pos, by| pages::PageBlock {
             id,
             parent: None,
             pos: vec![pos],
@@ -1019,9 +1010,9 @@ mod row_tests {
                     true => [(5, Some(17))].into(),
                     false => Default::default(),
                 };
-                view.talk.open = ((state == 4).then(|| (5, Default::default())))
-                    .into_iter()
-                    .collect();
+                view.chain = CHAIN.into();
+                view.beside = state == 4;
+                view.talk.started = (state == 4).then_some(5);
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1029,7 +1020,7 @@ mod row_tests {
             match state {
                 0 | 1 => assert!(cx.find("pages-row-5-lane").is_none(), "state {state}"),
                 2 => assert!(cx.find("pages-row-5-lane").is_some(), "state {state}"),
-                4 => assert!(cx.find("pages-talk-5").is_some(), "state {state}"),
+                4 => assert!(cx.find("pages-card-5").is_some(), "state {state}"),
                 _ => {}
             }
         }
@@ -1037,7 +1028,7 @@ mod row_tests {
     }
 
     fn linked() -> Tree {
-        let block = |id, kind, text: &str, marks, pos| pages::Block {
+        let block = |id, kind, text: &str, marks, pos| pages::PageBlock {
             id,
             parent: None,
             pos: vec![pos],
@@ -1128,7 +1119,7 @@ mod row_tests {
     }
 
     #[test]
-    fn the_header_draws_history_and_the_draft_says_whom_it_notifies() {
+    fn the_header_draws_history_under_a_pointer_and_a_finger() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -1136,20 +1127,15 @@ mod row_tests {
         host.never::<view::methods::Query<chat::Chat>>();
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
-        for (me, told) in [
-            (17, "Notifies orthory"),
-            (15, "Notifies no one: @name someone"),
-        ] {
+        for me in [17, 15] {
             cx.update(&pages, |view, _, cx| {
                 view.me = Some(me);
                 view.names = [(15, "orthory".to_owned())].into();
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree()), 100));
-                view.talk.open = [(5, Default::default())].into();
                 cx.notify();
             });
             cx.run_until_parked();
             assert!(cx.find("pages-history").is_some(), "{me}");
-            assert!(cx.texts().iter().any(|text| text == told), "{me}");
         }
         cx.simulate_touch(true);
         cx.simulate_resize(390., 844.);
@@ -1158,7 +1144,7 @@ mod row_tests {
     }
 
     fn table() -> Tree {
-        let block = |id, parent, kind, text: &str, pos| pages::Block {
+        let block = |id, parent, kind, text: &str, pos| pages::PageBlock {
             id,
             parent,
             pos: vec![pos],
@@ -1219,7 +1205,7 @@ mod row_tests {
     }
 
     fn two_blocks() -> Tree {
-        let block = |id, kind, text: &str, pos| pages::Block {
+        let block = |id, kind, text: &str, pos| pages::PageBlock {
             id,
             parent: None,
             pos: vec![pos],
@@ -1337,160 +1323,6 @@ mod row_tests {
     }
 
     #[test]
-    fn with_a_discussion_open_under_its_block_every_blocks_lane_stays_drawn() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        let pages = cx.open::<Pages>();
-        cx.simulate_resize(2000., 1000.);
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            view.editing = Loadable::Ready(vec![
-                pages::Editor { block: 5, by: 17 },
-                pages::Editor { block: 6, by: 17 },
-            ]);
-            view.talk.open = [(5, Default::default())].into();
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert_eq!(
-            drawn_deferred(cx.root(), false, "pages-talk-5"),
-            Some(false)
-        );
-        assert!(cx.interactivity("pages-talk-5").occlude);
-        assert!(cx.find("pages-row-5-lane").is_some());
-        assert!(cx.find("pages-row-6-lane").is_some());
-    }
-
-    const NAV: f32 = 240.;
-
-    #[test]
-    fn boxes_open_under_their_blocks_stay_open_together_and_each_closes_on_its_own() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        let pages = cx.open::<Pages>();
-        cx.simulate_resize(2000., 1000.);
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            cx.notify();
-        });
-        cx.run_until_parked();
-        cx.update(&pages, |view, _, cx| {
-            view.open_box(5, cx);
-            view.open_box(6, cx);
-        });
-        cx.run_until_parked();
-        assert!(cx.find("pages-talk-5-head").is_some());
-        assert!(cx.find("pages-talk-6-head").is_some());
-        assert_eq!(
-            drawn_deferred(cx.root(), false, "pages-talk-5"),
-            Some(false)
-        );
-        cx.update(&pages, |view, _, cx| view.close_box(5, cx));
-        cx.run_until_parked();
-        assert!(cx.find("pages-talk-5-head").is_none());
-        assert!(cx.find("pages-talk-6-head").is_some());
-        cx.update(&pages, |view, _, cx| {
-            view.close_box(6, cx);
-            assert_eq!(view.pending_focus, Some(6));
-            view.open_box(5, cx);
-            view.open_box(6, cx);
-            view.show_side(crate::Side::Discussion, cx);
-        });
-        cx.run_until_parked();
-        assert!(cx.find("pages-talk-5-head").is_some());
-        assert!(cx.find("pages-talk-6-head").is_some());
-    }
-
-    #[test]
-    fn a_box_whose_note_is_still_landing_offers_no_close_and_stays_open_until_it_settles() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        let pages = cx.open::<Pages>();
-        cx.simulate_resize(2000., 1000.);
-        let pending = crate::Pending {
-            sent: 1,
-            text: "why".into(),
-            marks: Vec::new(),
-            typed: "why".into(),
-            tokens: Vec::new(),
-            frame: None,
-            known: 0,
-        };
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            let opened = crate::Opened {
-                pending: Some(pending),
-                ..Default::default()
-            };
-            view.talk.open = [(5, opened)].into();
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert!(cx.find("pages-talk-5-close").is_none());
-        cx.update(&pages, |view, _, cx| view.close_box(5, cx));
-        cx.run_until_parked();
-        assert!(cx.find("pages-talk-5").is_some());
-        cx.update(&pages, |view, _, cx| {
-            if let Some(opened) = view.talk.open.get_mut(&5) {
-                opened.pending = None;
-            }
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert!(cx.find("pages-talk-5-close").is_some());
-        cx.update(&pages, |view, _, cx| view.close_box(5, cx));
-        cx.run_until_parked();
-        assert!(cx.find("pages-talk-5").is_none());
-    }
-
-    #[test]
-    fn opening_and_closing_a_box_keeps_every_other_blocks_words_as_they_were_drawn() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        let pages = cx.open::<Pages>();
-        cx.simulate_resize(2000., 1000.);
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            cx.notify();
-        });
-        cx.run_until_parked();
-        for open in [true, false] {
-            cx.update(&pages, |view, _, cx| match open {
-                true => view.open_box(5, cx),
-                false => view.close_box(5, cx),
-            });
-            cx.run_until_parked();
-            assert_eq!(cx.find("pages-talk-5").is_some(), open);
-            let anew = cx.memos_lowered();
-            assert!(
-                !anew.iter().any(|memo| memo == "pages-row-6-words"),
-                "open {open}: {anew:?}"
-            );
-            let kept = cx.memos_kept();
-            assert!(
-                kept.iter().any(|memo| memo == "pages-row-6-words"),
-                "open {open}: {kept:?}"
-            );
-        }
-    }
-
-    #[test]
     fn a_field_the_host_echoes_at_a_newer_revision_draws_its_words_again_before_they_are_kept() {
         let mut cx = TestAppContext::new();
         let host = cx.host();
@@ -1511,9 +1343,13 @@ mod row_tests {
         });
         cx.simulate_input(&crate::doc::field_id(6), &text);
         cx.run_until_parked();
-        cx.update(&pages, |view, _, cx| view.open_box(5, cx));
+        cx.update(&pages, |view, _, cx| {
+            view.chain = CHAIN.into();
+            view.beside = true;
+            view.open_comments(5, cx)
+        });
         cx.run_until_parked();
-        assert!(cx.find("pages-talk-5").is_some());
+        assert!(cx.find("pages-card-5").is_some());
         let kept = cx.memos_kept();
         assert!(
             kept.iter().any(|memo| memo == "pages-row-6-words"),
@@ -1521,136 +1357,8 @@ mod row_tests {
         );
     }
 
-    fn talk_at(width: f32, wide: bool, tree: Tree, on: Option<u64>) -> TestAppContext {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        let pages = cx.open::<Pages>();
-        cx.simulate_resize(width, 1000.);
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(15);
-            view.wide = wide;
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
-            view.talk.open = on
-                .into_iter()
-                .map(|block| (block, Default::default()))
-                .collect();
-            cx.notify();
-        });
-        cx.run_until_parked();
-        cx
-    }
-
-    #[test]
-    fn a_click_on_a_highlighted_block_opens_its_box_and_a_click_elsewhere_leaves_it_open() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        let pages = cx.open::<Pages>();
-        cx.simulate_resize(2000., 1000.);
-        let opening = pages::Note {
-            n: 0,
-            by: 17,
-            height: 1,
-            time: None,
-            text: "why".into(),
-            marks: Vec::new(),
-        };
-        let thread = pages::Thread {
-            thread: 1,
-            block: 5,
-            by: 17,
-            height: 1,
-            notes: 1,
-        };
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            view.talk.threads = Loadable::Ready(vec![pages::Threaded {
-                thread,
-                resolved: false,
-                opening,
-            }]);
-            cx.notify();
-        });
-        cx.run_until_parked();
-        cx.simulate_mouse_down("pages-row-5", view::MouseDownEvent::default());
-        cx.run_until_parked();
-        let open = |view: &Pages| view.talk.open.keys().copied().collect::<Vec<_>>();
-        cx.update(&pages, |view, _, _| assert_eq!(open(view), [5]));
-        cx.simulate_mouse_down("pages-row-6", view::MouseDownEvent::default());
-        cx.run_until_parked();
-        cx.update(&pages, |view, _, _| assert_eq!(open(view), [5]));
-    }
-
-    #[test]
-    fn a_resolved_thread_leaves_its_block_a_faint_wash_and_its_box_still_opens_from_the_block() {
-        let mut cx = TestAppContext::new();
-        let host = cx.host();
-        host.never::<view::methods::Query<pages::Pages>>();
-        host.never::<view::methods::Query<identity::Identity>>();
-        host.never::<view::methods::Query<chat::Chat>>();
-        let pages = cx.open::<Pages>();
-        cx.simulate_resize(2000., 1000.);
-        let on = |thread: u64, block: u64, resolved: bool| pages::Threaded {
-            thread: pages::Thread {
-                thread,
-                block,
-                by: 17,
-                height: 1,
-                notes: 2,
-            },
-            resolved,
-            opening: pages::Note {
-                n: 0,
-                by: 17,
-                height: 1,
-                time: None,
-                text: "why".into(),
-                marks: Vec::new(),
-            },
-        };
-        cx.update(&pages, |view, _, cx| {
-            view.me = Some(15);
-            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
-            view.talk.threads = Loadable::Ready(vec![on(1, 5, true), on(2, 6, false)]);
-            cx.notify();
-        });
-        cx.run_until_parked();
-        let resolved = cx.style("pages-row-5").background.clone();
-        let open = cx.style("pages-row-6").background.clone();
-        assert!(resolved.is_some());
-        assert!(open.is_some());
-        assert_ne!(format!("{resolved:?}"), format!("{open:?}"));
-        assert!(cx.find("pages-row-5-comments").is_some());
-        assert!(cx.find("pages-row-6-comments").is_some());
-        cx.simulate_mouse_down("pages-row-5", view::MouseDownEvent::default());
-        cx.run_until_parked();
-        cx.update(&pages, |view, _, _| {
-            assert!(view.talk.open.contains_key(&5))
-        });
-    }
-
-    #[test]
-    fn an_open_box_sits_in_the_page_under_its_block_and_the_page_stays_centred() {
-        for (width, wide) in [(NAV + 720., false), (2000., false), (2000., true)] {
-            let cx = talk_at(width, wide, two_blocks(), Some(5));
-            assert!(cx.find("pages-talk-5").is_some(), "{width}");
-            let absolute = StyleRefinement::default().absolute().position;
-            assert_ne!(cx.style("pages-talk-5").position, absolute, "{width}");
-            let left = cx.style("pages-margin-left");
-            let right = cx.style("pages-margin-right");
-            assert_eq!(left.flex_grow, right.flex_grow, "{width}");
-            assert_eq!(right.min_size.width, None, "{width}");
-        }
-    }
-
     fn folded() -> Tree {
-        let block = |id, parent, kind, text: &str, pos| pages::Block {
+        let block = |id, parent, kind, text: &str, pos| pages::PageBlock {
             id,
             parent,
             pos: vec![pos],
@@ -1680,12 +1388,129 @@ mod row_tests {
         ])
     }
 
+    const CHAIN: &str = "dognet#b5b6ea90";
+
+    fn heard(block: u64, count: u64) -> conversations::PartHead {
+        conversations::PartHead {
+            anchor: vec![conversations::Part::new(
+                pages::discussed::BLOCK,
+                &block.to_string(),
+            )],
+            count,
+            head: count,
+        }
+    }
+
+    fn discussed(width: f32, set: impl FnOnce(&mut Pages)) -> TestAppContext {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<conversations::Conversations>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(width, 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.chain = CHAIN.into();
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            view.editing = Loadable::Ready(vec![
+                pages::Editor { block: 5, by: 17 },
+                pages::Editor { block: 6, by: 17 },
+            ]);
+            set(view);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx
+    }
+
+    fn conversation(block: u64) -> Option<String> {
+        let at = pages::discussed::block_address(1, block);
+        let path = chat::conversation_path(&at, 0);
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        ducklink::mint(CHAIN, chat::PROGRAM, &path)
+    }
+
+    fn framed(cx: &mut TestAppContext, key: &str) -> Option<String> {
+        cx.find(key)?;
+        match cx.node(key).clone() {
+            Node::Embed { link, .. } => Some(link),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_blocks_count_opens_its_conversation_in_the_panel() {
+        let mut cx = discussed(2000., |view| {
+            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+        });
+        assert!(cx.find("pages-row-6-comments").is_none());
+        assert!(cx.find("pages-discussion-frame").is_none());
+        cx.simulate_click("pages-row-5-comments");
+        cx.run_until_parked();
+        assert!(conversation(5).is_some());
+        assert_eq!(framed(&mut cx, "pages-discussion-frame"), conversation(5));
+        assert!(cx.find("pages-discussion-page").is_some());
+        cx.simulate_click("pages-discussion-page");
+        cx.run_until_parked();
+        assert_eq!(
+            framed(&mut cx, "pages-discussion-frame"),
+            conversation(pages::TITLE)
+        );
+        assert!(cx.find("pages-discussion-page").is_none());
+    }
+
+    #[test]
+    fn the_pages_own_conversation_is_its_resources_with_no_block_in_its_address() {
+        assert_eq!(
+            pages::discussed::block_address(1, pages::TITLE),
+            conversations::Address::of(pages::discussed::resource(1))
+        );
+        let mut cx = discussed(2000., |view| view.side = crate::Side::Discussion);
+        assert_eq!(
+            framed(&mut cx, "pages-discussion-frame"),
+            conversation(pages::TITLE)
+        );
+    }
+
+    #[test]
+    fn with_comments_beside_their_blocks_each_commented_block_carries_its_conversation() {
+        let mut cx = discussed(2000., |view| {
+            view.beside = true;
+            view.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
+        });
+        assert_eq!(framed(&mut cx, "pages-card-5-frame"), conversation(5));
+        assert!(cx.find("pages-card-6").is_none());
+        assert!(cx.find("pages-row-5-comments").is_none());
+        assert!(cx.find("pages-row-5-lane").is_some());
+        assert!(cx.find("pages-row-6-lane").is_some());
+        let absolute = StyleRefinement::default().absolute().position;
+        assert_ne!(cx.style("pages-card-5").position, absolute);
+    }
+
+    #[test]
+    fn under_a_finger_no_block_carries_a_card() {
+        let mut cx = discussed(2000., |view| {
+            view.beside = true;
+            view.talk.parts = Loadable::Ready(vec![heard(5, 1)]);
+        });
+        assert!(cx.find("pages-card-5").is_some());
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+        assert!(cx.find("pages-card-5").is_none());
+    }
+
     #[test]
     fn a_card_whose_block_is_not_drawn_leaves_the_page_centred() {
-        let width = 2000.;
         for (tree, on) in [(two_blocks(), 9), (folded(), 6)] {
-            let cx = talk_at(width, false, tree, Some(on));
-            assert!(cx.find(&format!("pages-talk-{on}")).is_none(), "{on}");
+            let cx = discussed(2000., |view| {
+                view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
+                view.beside = true;
+                view.talk.started = Some(on);
+            });
+            assert!(cx.find(&format!("pages-card-{on}")).is_none(), "{on}");
             assert_eq!(cx.style("pages-margin-right").min_size.width, None, "{on}");
         }
     }

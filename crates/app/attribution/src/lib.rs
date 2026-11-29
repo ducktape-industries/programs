@@ -61,13 +61,6 @@ pub struct Relation {
     pub detail: Vec<u8>,
 }
 
-/// A relation's detail naming the place its object was said in and the accounts it mentions, in the order it mentions them.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Placed {
-    pub key: String,
-    pub mentioned: Vec<AccountNumber>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Transfer {
     pub reason: Reason,

@@ -275,8 +275,8 @@ pub(crate) async fn newest(
     viewer: Vec<Principal>,
 ) -> Result<Option<u64>, Error> {
     let rows = host
-        .query(conversations::ask::MessagesAround {
-            resource: chat::room(&channel_id),
+        .query(conversations::ask::MessagesAroundAt {
+            at: crate::place::address(&channel_id),
             seq,
             viewer,
             page: PageRequest {

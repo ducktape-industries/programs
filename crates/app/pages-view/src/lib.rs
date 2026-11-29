@@ -1,8 +1,8 @@
 //! Pages: the program's pages, edited block by block, each edit sent as it is made and others' heard
-//! as they land, with history, versions and block comments. Model `doc.rs`, sync `sync.rs`/`blocks.rs`,
-//! the program `page.rs`/`store.rs`, history `history.rs`, comments `comments.rs`, tree `tree.rs`.
+//! as they land, with history, versions and conversations. Model `doc.rs`, sync `sync.rs`/`blocks.rs`,
+//! the program `page.rs`/`store.rs`, history `history.rs`, discussion `discussion.rs`, tree `tree.rs`.
 mod blocks;
-mod comments;
+mod discussion;
 mod doc;
 mod edit;
 mod history;
@@ -59,7 +59,7 @@ pub(crate) enum Side {
     None,
     /// The page's runs and versions.
     History,
-    /// The page's discussion as a chat room, each block's thread a message in it.
+    /// The page's conversation, or one block's, as chat-view draws it.
     Discussion,
 }
 
@@ -78,35 +78,6 @@ pub(crate) struct Menu {
     pub(crate) kind: MenuKind,
     pub(crate) from: usize,
     pub(crate) active: usize,
-}
-
-#[derive(Default)]
-pub(crate) struct Talk {
-    pub(crate) threads: Loadable<Vec<pages::Threaded>>,
-    pub(crate) followers: Loadable<Vec<pages::AccountNumber>>,
-    pub(crate) open: std::collections::BTreeMap<pages::BlockId, Opened>,
-    pub(crate) feed: crate::comments::Feed,
-}
-
-#[derive(Default)]
-pub(crate) struct Opened {
-    pub(crate) notes: Loadable<Vec<pages::Note>>,
-    pub(crate) draft: TextField,
-    pub(crate) pending: Option<Pending>,
-    pub(crate) refused: Option<String>,
-    pub(crate) menu_active: usize,
-    pub(crate) menu_closed: bool,
-    pub(crate) list: view::ScrollHandle,
-}
-
-pub(crate) struct Pending {
-    pub(crate) sent: u64,
-    pub(crate) text: String,
-    pub(crate) marks: Vec<pages::Marked>,
-    pub(crate) typed: String,
-    pub(crate) tokens: Vec<view::wire::TextToken>,
-    pub(crate) frame: Option<([u8; 32], u64)>,
-    pub(crate) known: usize,
 }
 
 /// A page asked to be made: its frame settles on the chain's heads before it opens.
@@ -172,7 +143,11 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) side: Side,
     #[serde(skip)]
-    pub(crate) talk: Talk,
+    pub(crate) talk: discussion::Talk,
+    #[serde(skip)]
+    pub(crate) beside: bool,
+    #[serde(default)]
+    pub(crate) side_w: f32,
     #[serde(skip)]
     pub(crate) history: History,
     #[serde(skip)]
@@ -183,8 +158,6 @@ pub struct Pages {
     pub(crate) reveals: u64,
     #[serde(skip)]
     pub(crate) contents: sections::Contents,
-    #[serde(skip)]
-    pub(crate) sends: u64,
     #[serde(skip)]
     pub(crate) pictures: std::collections::BTreeMap<String, Loadable<Option<Arc<Image>>>>,
     #[serde(skip)]
@@ -235,13 +208,14 @@ impl Default for Pages {
             drawn_rows: BTreeMap::new(),
             menu: None,
             side: Side::None,
-            talk: Talk::default(),
+            talk: discussion::Talk::default(),
+            beside: false,
+            side_w: 0.,
             history: History::default(),
             landing: None,
             reveal: None,
             reveals: 0,
             contents: sections::Contents::default(),
-            sends: 0,
             pictures: Default::default(),
             note: None,
             link_under: None,
@@ -277,6 +251,7 @@ impl View for Pages {
         self.watch(cx);
         self.read_tree(cx);
         self.read_names(cx);
+        self.load_beside(cx);
         if let Some(page) = self.kept {
             self.visit(page, cx);
         }

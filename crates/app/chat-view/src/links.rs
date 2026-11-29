@@ -57,10 +57,20 @@ pub fn block_link(height: u64) -> String {
 /// The room and message a route handed to this view names:
 /// `<channel>[/<seq>]`, delivered decoded, the seq 0 when there is none.
 pub fn route_target(route: &str) -> Option<(String, u64)> {
+    let path: Vec<&str> = route.split('/').collect();
+    if let Some((at, seq)) = ::chat::conversation_of(&path) {
+        return Some((crate::place::of_root_key(&at.root_key()), seq));
+    }
     let mut parts = route.splitn(2, '/');
     let channel = parts.next()?.to_owned();
     let seq = parts.next().and_then(|seq| seq.parse().ok()).unwrap_or(0);
     (!channel.is_empty()).then_some((channel, seq))
+}
+
+pub fn place_link(chain: &str, at: &conversations::Address, seq: u64) -> Option<String> {
+    let path = ::chat::conversation_path(at, seq);
+    let tail: Vec<&str> = path.iter().map(String::as_str).collect();
+    ducklink::mint(chain, ::chat::PROGRAM, &tail)
 }
 
 pub fn room_route(chain: &str, url: &str) -> Option<(String, u64)> {
@@ -237,6 +247,29 @@ pub(crate) fn quoted_reference(chain: &str, block: &Block) -> Option<(String, (S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_place_route_names_its_root_key_and_seq_and_a_room_called_at_stays_a_room() {
+        let key = "ducktape-industries/pages page 7\0block:5";
+        let route = "at/@ducktape-industries/pages/page/7/block:5/3";
+        assert_eq!(
+            route_target(route),
+            Some((crate::place::of_root_key(key), 3))
+        );
+        let unspaced = "at/forge/change/12/3";
+        assert_eq!(
+            route_target(unspaced),
+            Some((crate::place::of_root_key("forge change 12"), 3))
+        );
+        assert_eq!(route_target("at/12"), Some(("at".to_owned(), 12)));
+        assert_eq!(route_target("at"), Some(("at".to_owned(), 0)));
+        let at = conversations::Address::of_root_key(key).unwrap();
+        let link = place_link("testnet#0a1b2c3d", &at, 3).unwrap();
+        assert_eq!(
+            room_route("testnet#0a1b2c3d", &link),
+            Some((crate::place::of_root_key(key), 3))
+        );
+    }
 
     #[test]
     fn links_keep_their_shapes() {

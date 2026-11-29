@@ -349,21 +349,36 @@ pub enum Place {
         resource: ::conversations::Resource,
         root: Option<u64>,
     },
+    Part {
+        at: ::conversations::Address,
+        root: Option<u64>,
+    },
 }
 
 const THREAD_ROOT: char = '\u{1f}';
 
 impl Place {
-    pub fn of(resource: ::conversations::Resource, root: Option<u64>) -> Place {
-        match (chat::room_of(&resource.key()), root) {
+    pub fn of(at: ::conversations::Address, root: Option<u64>) -> Place {
+        let anchor = at.timeline().to_vec();
+        let channel = (anchor.is_empty())
+            .then(|| chat::room_of(&at.resource.key()))
+            .flatten();
+        match (channel, root) {
             (Some(channel), Some(root)) => Place::Thread { channel, root },
             (Some(channel), None) => Place::Channel { channel },
-            (None, root) => Place::Resource { resource, root },
+            (None, root) if anchor.is_empty() => Place::Resource {
+                resource: at.resource,
+                root,
+            },
+            (None, root) => Place::Part {
+                at: ::conversations::Address::at(at.resource, anchor),
+                root,
+            },
         }
     }
 
     pub fn at(room: &str, root: Option<u64>) -> Place {
-        Place::of(crate::rooms::resource_of(room), root)
+        Place::of(crate::rooms::address_of(room), root)
     }
 
     pub fn of_key(key: &str) -> Option<Place> {
@@ -384,14 +399,11 @@ impl Place {
                 },
             });
         }
-        let (resource, root) = match key.rsplit_once(THREAD_ROOT) {
-            Some((resource, root)) => (resource, Some(root.parse().ok()?)),
-            None => (key, None),
+        let (at, root) = match key.rsplit_once(THREAD_ROOT) {
+            Some((at, root)) if root.parse::<u64>().is_ok() => (at, root.parse().ok()),
+            _ => (key, None),
         };
-        Some(Place::of(
-            ::conversations::Resource::of_key(resource)?,
-            root,
-        ))
+        Some(Place::of(::conversations::Address::of_root_key(at)?, root))
     }
 
     pub fn key(&self) -> String {
@@ -406,13 +418,21 @@ impl Place {
                 resource,
                 root: Some(root),
             } => format!("{}{THREAD_ROOT}{root}", resource.key()),
+            Place::Part { at, root: None } => at.root_key(),
+            Place::Part {
+                at,
+                root: Some(root),
+            } => format!("{}{THREAD_ROOT}{root}", at.root_key()),
         }
     }
 
     pub fn room(&self) -> String {
         match self {
             Place::Channel { channel } | Place::Thread { channel, .. } => channel.clone(),
-            Place::Resource { resource, .. } => crate::rooms::of(resource),
+            Place::Resource { resource, .. } => {
+                crate::rooms::of(&::conversations::Address::of(resource.clone()))
+            }
+            Place::Part { at, .. } => crate::rooms::of(at),
         }
     }
 
@@ -420,7 +440,7 @@ impl Place {
         match self {
             Place::Channel { .. } => None,
             Place::Thread { root, .. } => Some(*root),
-            Place::Resource { root, .. } => *root,
+            Place::Resource { root, .. } | Place::Part { root, .. } => *root,
         }
     }
 
@@ -428,7 +448,19 @@ impl Place {
         match self {
             Place::Channel { channel } | Place::Thread { channel, .. } => chat::room(channel),
             Place::Resource { resource, .. } => resource.clone(),
+            Place::Part { at, .. } => at.resource.clone(),
         }
+    }
+
+    pub fn address(&self) -> ::conversations::Address {
+        match self {
+            Place::Part { at, .. } => at.clone(),
+            _ => ::conversations::Address::of(self.resource()),
+        }
+    }
+
+    pub fn thread_address(&self, thread: Option<u64>) -> ::conversations::Address {
+        crate::rooms::thread_at(self.address(), thread)
     }
 
     pub fn words(&self) -> String {
@@ -441,6 +473,23 @@ impl Place {
                 let whole = format!(
                     "the conversation of {}'s {} {}",
                     resource.program, resource.kind, resource.id
+                );
+                match root {
+                    Some(root) => format!("the thread of message {root} in {whole}"),
+                    None => whole,
+                }
+            }
+            Place::Part { at, root } => {
+                let parts: Vec<String> = (at.anchor.iter())
+                    .map(|part| format!("{} {}", part.kind, part.id))
+                    .collect();
+                let resource = &at.resource;
+                let whole = format!(
+                    "the conversation at {} of {}'s {} {}",
+                    parts.join(", "),
+                    resource.program,
+                    resource.kind,
+                    resource.id
                 );
                 match root {
                     Some(root) => format!("the thread of message {root} in {whole}"),

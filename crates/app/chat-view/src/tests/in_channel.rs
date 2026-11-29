@@ -36,7 +36,7 @@ fn serve(cx: &TestAppContext) {
                         root(),
                     ])))
                 }
-                Asked::Talk(conversations::Query::InTimeline { seqs, .. }) => {
+                Asked::Talk(conversations::Query::InTimelineAt { seqs, .. }) => {
                     Answer::Talk(conversations::Reply::InTimeline(
                         seqs.into_iter().filter(|seq| *seq == 3).collect(),
                     ))
@@ -78,7 +78,7 @@ fn placements(cx: &TestAppContext) -> Vec<Vec<u64>> {
         .into_iter();
     asked
         .filter_map(|query| match query {
-            conversations::Query::InTimeline { seqs, .. } => Some(seqs),
+            conversations::Query::InTimelineAt { seqs, .. } => Some(seqs),
             _ => None,
         })
         .collect()

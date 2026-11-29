@@ -593,8 +593,12 @@ fn a_landed_room_rereads_its_window() {
         &cx.host(),
         rooms_alone(|query| {
             Ok(match query {
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     seq,
                     page,
                     ..

@@ -67,7 +67,7 @@ fn shared_page(host: &MockHost) {
     run(host, ADA, 1, made).unwrap();
 }
 
-fn blocks(host: &MockHost) -> Vec<Block> {
+fn blocks(host: &MockHost) -> Vec<PageBlock> {
     let Reply::Blocks(page) = ask(
         host,
         Query::Blocks {
@@ -80,7 +80,7 @@ fn blocks(host: &MockHost) -> Vec<Block> {
     page.items
 }
 
-fn block(host: &MockHost, id: BlockId) -> Block {
+fn block(host: &MockHost, id: BlockId) -> PageBlock {
     blocks(host)
         .into_iter()
         .find(|block| block.id == id)
@@ -88,7 +88,7 @@ fn block(host: &MockHost, id: BlockId) -> Block {
 }
 
 fn top_level(host: &MockHost) -> Vec<BlockId> {
-    let mut rows: Vec<Block> = blocks(host)
+    let mut rows: Vec<PageBlock> = blocks(host)
         .into_iter()
         .filter(|block| (block.parent.is_none()) & (block.id != TITLE))
         .collect();
@@ -562,17 +562,7 @@ fn a_removed_page_leaves_its_place_with_the_pages_under_it_and_takes_no_more_wri
         edits: vec![paragraph(1, None, "late")],
     };
     assert_eq!(run(&host, BO, 5, late).unwrap_err().code, code::NOT_FOUND);
-    let comment = Op::Comment {
-        page: PAGE,
-        block: TITLE,
-        text: "late".into(),
-        marks: Vec::new(),
-    };
-    assert_eq!(
-        run(&host, ADA, 6, comment).unwrap_err().code,
-        code::NOT_FOUND
-    );
-    let again = run(&host, ADA, 7, Op::RemovePage { page: PAGE }).unwrap_err();
+    let again = run(&host, ADA, 6, Op::RemovePage { page: PAGE }).unwrap_err();
     assert_eq!(again.code, code::NOT_FOUND);
     let beneath = Op::CreatePage {
         page: 9,
@@ -581,7 +571,7 @@ fn a_removed_page_leaves_its_place_with_the_pages_under_it_and_takes_no_more_wri
         title: "Beneath".into(),
     };
     assert_eq!(
-        run(&host, BO, 8, beneath).unwrap_err().code,
+        run(&host, BO, 7, beneath).unwrap_err().code,
         code::NOT_FOUND
     );
     assert_eq!(blocks(&host).len(), 1);

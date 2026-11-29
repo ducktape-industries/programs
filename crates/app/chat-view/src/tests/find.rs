@@ -38,7 +38,7 @@ fn around(cx: &TestAppContext) -> Vec<u64> {
         .requests::<Ask<::conversations::Conversations>>()
         .into_iter()
         .filter_map(|query| match query {
-            conversations::Query::MessagesAround { seq, .. } => Some(seq),
+            conversations::Query::MessagesAroundAt { seq, .. } => Some(seq),
             _ => None,
         })
         .collect()
@@ -132,8 +132,12 @@ fn far_room(cx: &TestAppContext) {
                         }
                     }
                 }
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     seq,
                     ..
                 }) => Answer::Talk(conversations::Reply::Messages(vec![MsgRow {

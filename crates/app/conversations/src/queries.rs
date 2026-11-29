@@ -9,7 +9,7 @@ use crate::index::{Lists, Place, Wanted};
 use crate::reader::Reader;
 use crate::state::{
     ANSWERED, MESSAGE_IDS, REACTIONS, REPLIES, ROOTS, Stored, message, messages, newest_first,
-    stored, stored_between,
+    stored,
 };
 use crate::text::{fold, search_terms, tag_label};
 use crate::{MsgRow, Principal, ReactedBy, Reply, plain_text, tags};
@@ -38,7 +38,7 @@ pub fn roots_below(root_key: &str, seq: u64) -> Vec<u8> {
 }
 
 pub fn replies_after(root_key: &str, root: u64, seq: u64) -> Vec<u8> {
-    let root_key = root_key.to_owned();
+    let root_key = crate::state::seq_key(root_key);
     abi::encode(&store::Cursor {
         height: 0,
         scope: REPLIES.key(&(root_key.clone(), root)),
@@ -73,7 +73,7 @@ pub(crate) fn attention(
     root_key: &str,
     author: Principal,
 ) -> Result<Option<MsgRow>, Error> {
-    let root_key = root_key.to_owned();
+    let root_key = crate::state::seq_key(root_key);
     let mut newest = ANSWERED.prefix_of(&(root_key.clone(), author)).limit(1);
     while let Some((key, root)) = ANSWERED.scan(ctx, newest.clone())?.into_iter().next() {
         let row = message(ctx, &root_key, root)?;
@@ -103,7 +103,7 @@ pub(crate) fn thread(
     root: u64,
     page: &PageRequest,
 ) -> Result<Reply, Error> {
-    let keys = REPLIES.range_of(ctx, &(root_key.clone(), root), page)?;
+    let keys = REPLIES.range_of(ctx, &(crate::state::seq_key(&root_key), root), page)?;
     Ok(Reply::Thread {
         root: stored(ctx, &(root_key, root))?.map(Stored::row),
         replies: rows_at(ctx, keys.map(|(root_key, _, reply)| (root_key, reply)))?,
@@ -116,9 +116,7 @@ pub(crate) fn around(
     seq: u64,
     page: &PageRequest,
 ) -> Result<Vec<MsgRow>, Error> {
-    let half = page.limit() / 2;
-    let (lo, hi) = (seq.saturating_sub(half), seq.saturating_add(half + 1));
-    let rows = stored_between(ctx, &root_key, lo, hi)?;
+    let rows = crate::state::around_place(ctx, &root_key, seq, page.limit())?;
     Ok(rows.into_iter().map(Stored::row).collect())
 }
 
@@ -214,7 +212,10 @@ pub(crate) fn reactors(
 ) -> Result<Vec<ReactedBy>, Error> {
     let mut reactors: Vec<ReactedBy> = Vec::new();
     for seq in seqs.iter().copied().collect::<BTreeSet<_>>() {
-        let chosen = REACTIONS.scan(ctx, REACTIONS.prefix_of(&(root_key.clone(), seq)))?;
+        let chosen = REACTIONS.scan(
+            ctx,
+            REACTIONS.prefix_of(&(crate::state::seq_key(&root_key), seq)),
+        )?;
         for (_, _, emoji, principal) in chosen {
             match reactors.last_mut() {
                 Some(last) if last.seq == seq && last.emoji == emoji => last.by.push(principal),
@@ -236,7 +237,7 @@ pub(crate) fn clients(
 ) -> Result<Vec<(u64, Option<String>)>, Error> {
     seqs.iter()
         .map(|&seq| {
-            let client = crate::state::CLIENTS.get(ctx, &(root_key.to_owned(), seq))?;
+            let client = crate::state::CLIENTS.get(ctx, &(crate::state::seq_key(root_key), seq))?;
             Ok((seq, client))
         })
         .collect()
@@ -280,6 +281,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Sealing(_)
         | Reply::Heads(_)
         | Reply::Label(_)
+        | Reply::Parts(_)
         | Reply::Wraps(_)
         | Reply::Sealed(_)
         | Reply::Group(_)
@@ -303,7 +305,7 @@ fn mark_reacted(ctx: &QueryCtx, viewer: &[Principal], row: &mut MsgRow) {
     for reaction in &mut row.reactions {
         reaction.reacted_by_me = viewer.iter().any(|principal| {
             let key = (
-                row.root_key.clone(),
+                crate::state::seq_key(&row.root_key),
                 row.seq,
                 reaction.emoji.clone(),
                 principal.clone(),
@@ -322,7 +324,7 @@ pub(crate) fn repliers(
     roots
         .into_iter()
         .map(|root| {
-            let thread = REPLIES.range_of(ctx, &(root_key.to_owned(), root), &every)?;
+            let thread = REPLIES.range_of(ctx, &(crate::state::seq_key(root_key), root), &every)?;
             let at = thread
                 .items
                 .into_iter()
@@ -377,4 +379,27 @@ pub(crate) fn quotes(
         rows.push((key, (source, row)));
     }
     Ok(listing.reply(rows))
+}
+
+pub(crate) fn parts(
+    ctx: &QueryCtx,
+    root_key: &str,
+    page: &PageRequest,
+) -> Result<PageResponse<crate::PartHead>, Error> {
+    let heads = crate::state::PART_HEADS.range_of(ctx, &root_key.to_owned(), page)?;
+    let items = (heads.items.into_iter())
+        .filter_map(|((_, anchor), (count, head))| {
+            let anchor = crate::address::anchor_of(&anchor)?;
+            Some(crate::PartHead {
+                anchor,
+                count,
+                head,
+            })
+        })
+        .collect();
+    Ok(PageResponse {
+        height: heads.height,
+        items,
+        next: heads.next,
+    })
 }

@@ -436,6 +436,25 @@
       }
     ],
     [
+      "Address",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "AgentCard",
       {
         "struct": {
@@ -6152,6 +6171,25 @@
       }
     ],
     [
+      "Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Partial",
       {
         "struct": {
@@ -6396,6 +6434,11 @@
               2,
               "Resource",
               "Place__Resource"
+            ],
+            [
+              3,
+              "Part",
+              "Place__Part"
             ]
           ]
         }
@@ -6410,6 +6453,25 @@
               [
                 "channel",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Place__Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "Address"
+              ],
+              [
+                "root",
+                "Option<u64>"
               ]
             ]
           }
@@ -13334,6 +13396,19 @@
       {
         "sequence": {
           "elements": "MeterRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
           "length_range": {
             "end": 4294967295,
             "start": 0

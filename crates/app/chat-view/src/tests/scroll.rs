@@ -81,7 +81,7 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Asked::Talk(conversations::Query::Listening { .. }) => {
                     Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
                 }
-                Asked::Talk(conversations::Query::InTimeline { .. }) => {
+                Asked::Talk(conversations::Query::InTimelineAt { .. }) => {
                     Answer::Talk(conversations::Reply::InTimeline(Vec::new()))
                 }
                 Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),
@@ -319,7 +319,7 @@ fn long_room(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Asked::Chat(Query::Channels { .. }) => {
                     Answer::Rooms(page(vec![channel("general", "General", head)]))
                 }
-                Asked::Talk(conversations::Query::MessagesAround { seq, page, .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { seq, page, .. }) => {
                     let half = page.limit() / 2;
                     let lo = seq.saturating_sub(half).max(1);
                     let hi = seq.saturating_add(half).min(head);
@@ -469,7 +469,7 @@ fn message_reads(cx: &TestAppContext) -> Vec<conversations::Query> {
             matches!(
                 query,
                 conversations::Query::Roots { .. }
-                    | conversations::Query::MessagesAround { .. }
+                    | conversations::Query::MessagesAroundAt { .. }
                     | conversations::Query::Thread { .. }
             )
         })
@@ -485,7 +485,7 @@ fn latest_in_a_landed_room_reads_only_the_rows_past_the_newest_it_holds() {
     cx.simulate_click("chat-jump-latest-button");
     cx.run_until_parked();
     let asked = message_reads(&cx).split_off(before);
-    let [conversations::Query::MessagesAround { seq, page, .. }] = asked.as_slice() else {
+    let [conversations::Query::MessagesAroundAt { seq, page, .. }] = asked.as_slice() else {
         panic!("one read of the rows past 564, not the room again: {asked:?}")
     };
     let half = page.limit() / 2;
@@ -518,7 +518,7 @@ fn latest_past_more_than_a_screenful_reads_the_newest_screenful_alone_and_lands_
     cx.simulate_click("chat-jump-latest-button");
     cx.run_until_parked();
     let asked = message_reads(&cx).split_off(before);
-    let [conversations::Query::MessagesAround { page, .. }] = asked.as_slice() else {
+    let [conversations::Query::MessagesAroundAt { page, .. }] = asked.as_slice() else {
         panic!("one read: {asked:?}")
     };
     assert!(
@@ -595,7 +595,7 @@ fn seeded_room(listed: Option<u64>) -> (TestAppContext, Entity<Chat>) {
                     };
                     Answer::Rooms(page(vec![channel("general", "General", head)]))
                 }
-                Asked::Talk(conversations::Query::MessagesAround { seq, page, .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { seq, page, .. }) => {
                     let half = page.limit() / 2;
                     let lo = seq.saturating_sub(half).max(1);
                     let hi = seq.saturating_add(half).min(SEEDED_HEAD);
@@ -625,7 +625,7 @@ fn seeded_room(listed: Option<u64>) -> (TestAppContext, Entity<Chat>) {
                 Asked::Talk(conversations::Query::Listening { .. }) => {
                     Answer::Talk(conversations::Reply::Listening(page(Vec::new())))
                 }
-                Asked::Talk(conversations::Query::InTimeline { .. }) => {
+                Asked::Talk(conversations::Query::InTimelineAt { .. }) => {
                     Answer::Talk(conversations::Reply::InTimeline(Vec::new()))
                 }
                 Asked::Chat(Query::Peer { .. }) => Answer::Chat(Reply::Peer(None)),

@@ -120,8 +120,10 @@ impl Chat {
         let Some(room) = &self.room else { return };
         let Some(filter) = &room.filter else { return };
         let wrote = heard.whole()
-            || conversations::view::messages_written(heard.talk_keys(), &chat::room(&room.id))
-                != Written::default();
+            || conversations::view::messages_written(
+                heard.talk_keys(),
+                &crate::place::address(&room.id),
+            ) != Written::default();
         if wrote {
             filter.pages.update(cx, |pages, cx| pages.reread(cx));
         }

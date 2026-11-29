@@ -31,6 +31,37 @@
       }
     ],
     [
+      "Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "readers",
+                "Readers"
+              ],
+              [
+                "group",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "posting",
+                "Posting"
+              ],
+              [
+                "hears_posts",
+                "bool"
+              ],
+              [
+                "moving",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "After",
       {
         "enum": {
@@ -78,6 +109,37 @@
           "fields": {
             "unnamed_fields": [
               "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Attachment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "size",
+                "u64"
+              ],
+              [
+                "content_type",
+                "String"
+              ]
             ]
           }
         }
@@ -170,49 +232,96 @@
       }
     ],
     [
-      "Block",
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
       {
         "struct": {
           "fields": {
-            "named_fields": [
-              [
-                "id",
-                "u64"
-              ],
-              [
-                "parent",
-                "Option<u64>"
-              ],
-              [
-                "pos",
-                "Vec<u8>"
-              ],
-              [
-                "kind",
-                "Kind"
-              ],
-              [
-                "text",
-                "String"
-              ],
-              [
-                "marks",
-                "Vec<Marked>"
-              ],
-              [
-                "checked",
-                "bool"
-              ],
-              [
-                "rev",
-                "u64"
-              ],
-              [
-                "by",
-                "u64"
-              ]
+            "unnamed_fields": [
+              "[u8; 20]"
             ]
           }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Paragraph",
+              "Block__Paragraph"
+            ],
+            [
+              1,
+              "Code",
+              "Block__Code"
+            ],
+            [
+              2,
+              "Quote",
+              "Block__Quote"
+            ],
+            [
+              3,
+              "Divider",
+              "Block__Divider"
+            ],
+            [
+              4,
+              "Attachment",
+              "Block__Attachment"
+            ],
+            [
+              5,
+              "Notice",
+              "Block__Notice"
+            ],
+            [
+              6,
+              "Citations",
+              "Block__Citations"
+            ],
+            [
+              7,
+              "Details",
+              "Block__Details"
+            ]
+          ]
         }
       }
     ],
@@ -474,6 +583,112 @@
       }
     ],
     [
+      "Block__Attachment",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Attachment"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Citations",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Citation>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "lang",
+                "Option<String>"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Details",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "summary",
+                "Vec<Span>"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Divider",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Block__Notice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Notice"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Paragraph",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Span>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Quote",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Span>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Change",
       {
         "enum": {
@@ -547,7 +762,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Block"
+              "PageBlock"
             ]
           }
         }
@@ -677,6 +892,44 @@
       }
     ],
     [
+      "Citation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reference",
+                "String"
+              ],
+              [
+                "source",
+                "Option<CitationSource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CitationSource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "url",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Editor",
       {
         "struct": {
@@ -688,6 +941,33 @@
               ],
               [
                 "by",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Emoji",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "image",
+                "BlobId"
+              ],
+              [
+                "added_by",
+                "Principal"
+              ],
+              [
+                "added_at",
                 "u64"
               ]
             ]
@@ -746,30 +1026,68 @@
       }
     ],
     [
-      "KeptNote",
+      "Group",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "n",
+                "group_id",
+                "Vec<u8>"
+              ],
+              [
+                "epoch",
                 "u64"
               ],
               [
-                "by",
-                "u64"
+                "leaves",
+                "Vec<Option<Leaf>>"
               ],
               [
-                "height",
-                "u64"
+                "behind",
+                "bool"
               ],
               [
-                "text",
-                "String"
+                "seated",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HandedThrough",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "stage",
+                "u8"
               ],
               [
-                "marks",
-                "Vec<Marked>"
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rows",
+                "Vec<Moved>"
+              ],
+              [
+                "through",
+                "Vec<u8>"
               ]
             ]
           }
@@ -1075,6 +1393,56 @@
       }
     ],
     [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Leaf",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "mls_signature_key",
+                "[u8; 32]"
+              ],
+              [
+                "added",
+                "u64"
+              ],
+              [
+                "rejoining",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkPreviews",
       {
         "struct": {
@@ -1132,6 +1500,123 @@
       }
     ],
     [
+      "Mark",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Bold",
+              "Mark__Bold"
+            ],
+            [
+              1,
+              "Italic",
+              "Mark__Italic"
+            ],
+            [
+              2,
+              "Link",
+              "Mark__Link"
+            ],
+            [
+              3,
+              "Mention",
+              "Mark__Mention"
+            ],
+            [
+              4,
+              "Code",
+              "Mark__Code"
+            ],
+            [
+              5,
+              "Citation",
+              "Mark__Citation"
+            ],
+            [
+              6,
+              "RoomMention",
+              "Mark__RoomMention"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Mark__Bold",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mark__Citation",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mark__Code",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mark__Italic",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mark__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mark__Mention",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Principal"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mark__RoomMention",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "RoomMention"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Marked",
       {
         "struct": {
@@ -1148,6 +1633,575 @@
               [
                 "style",
                 "Style"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Message",
+              "Moved__Message"
+            ],
+            [
+              1,
+              "Reaction",
+              "Moved__Reaction"
+            ],
+            [
+              2,
+              "Listener",
+              "Moved__Listener"
+            ],
+            [
+              3,
+              "Watcher",
+              "Moved__Watcher"
+            ],
+            [
+              4,
+              "Notices",
+              "Moved__Notices"
+            ],
+            [
+              5,
+              "Saved",
+              "Moved__Saved"
+            ],
+            [
+              6,
+              "Epoch",
+              "Moved__Epoch"
+            ],
+            [
+              7,
+              "Wrap",
+              "Moved__Wrap"
+            ],
+            [
+              8,
+              "SealedBody",
+              "Moved__SealedBody"
+            ],
+            [
+              9,
+              "SealedReader",
+              "Moved__SealedReader"
+            ],
+            [
+              10,
+              "MlsBody",
+              "Moved__MlsBody"
+            ],
+            [
+              11,
+              "Group",
+              "Moved__Group"
+            ],
+            [
+              12,
+              "DeviceGroup",
+              "Moved__DeviceGroup"
+            ],
+            [
+              13,
+              "KeyPackage",
+              "Moved__KeyPackage"
+            ],
+            [
+              14,
+              "Commit",
+              "Moved__Commit"
+            ],
+            [
+              15,
+              "Welcome",
+              "Moved__Welcome"
+            ],
+            [
+              16,
+              "Emoji",
+              "Moved__Emoji"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Moved__Commit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "commit",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__DeviceGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "resource",
+                "Resource"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Emoji",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "emoji",
+                "Emoji"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Epoch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "epoch",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "group",
+                "Group"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__KeyPackage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "device",
+                "Vec<u8>"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ],
+              [
+                "last_resort",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Listener",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Message",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "row",
+                "MsgRow"
+              ],
+              [
+                "in_timeline",
+                "bool"
+              ],
+              [
+                "client",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__MlsBody",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Notices",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "notices",
+                "Notices"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Reaction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "emoji",
+                "String"
+              ],
+              [
+                "by",
+                "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Saved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__SealedBody",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "nonce",
+                "[u8; 24]"
+              ],
+              [
+                "ct",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__SealedReader",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Watcher",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Welcome",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "welcome",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Moved__Wrap",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "device",
+                "[u8; 32]"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "wrapped",
+                "Vec<u8>"
+              ],
+              [
+                "unopenable",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MsgRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root_key",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "deleted",
+                "bool"
+              ],
+              [
+                "edited",
+                "bool"
+              ],
+              [
+                "rev",
+                "u32"
+              ],
+              [
+                "edited_at",
+                "Option<u64>"
+              ],
+              [
+                "base_rev",
+                "Option<u32>"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "reply_count",
+                "u64"
+              ],
+              [
+                "last_reply_seq",
+                "Option<u64>"
+              ],
+              [
+                "reactions",
+                "Vec<Reaction>"
+              ],
+              [
+                "tags",
+                "Vec<String>"
               ]
             ]
           }
@@ -1190,6 +2244,81 @@
       }
     ],
     [
+      "Notice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "group",
+                "String"
+              ],
+              [
+                "subject",
+                "String"
+              ],
+              [
+                "link",
+                "Option<String>"
+              ],
+              [
+                "status",
+                "Status"
+              ],
+              [
+                "detail",
+                "String"
+              ],
+              [
+                "concerns",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Notices",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Mentions",
+              "Notices__Mentions"
+            ],
+            [
+              1,
+              "Off",
+              "Notices__Off"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Notices__Mentions",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Notices__Off",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -1216,21 +2345,6 @@
               "Op__Seen"
             ],
             [
-              4,
-              "Comment",
-              "Op__Comment"
-            ],
-            [
-              5,
-              "Reply",
-              "Op__Reply"
-            ],
-            [
-              6,
-              "Resolve",
-              "Op__Resolve"
-            ],
-            [
               7,
               "RemovePage",
               "Op__RemovePage"
@@ -1251,43 +2365,16 @@
               "Op__IndexTree"
             ],
             [
-              11,
-              "MoveThreads",
-              "Op__MoveThreads"
+              13,
+              "Discuss",
+              "Op__Discuss"
             ],
             [
-              12,
-              "MoveNotes",
-              "Op__MoveNotes"
+              14,
+              "Handed",
+              "Op__Handed"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__Comment",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "u64"
-              ],
-              [
-                "block",
-                "u64"
-              ],
-              [
-                "text",
-                "String"
-              ],
-              [
-                "marks",
-                "Vec<Marked>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -1315,6 +2402,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Discuss",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1365,6 +2460,21 @@
       }
     ],
     [
+      "Op__Handed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "through",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__IndexHistory",
       {
         "struct": {
@@ -1381,21 +2491,6 @@
     ],
     [
       "Op__IndexTree",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__MoveNotes",
       {
         "struct": {
           "fields": {
@@ -1433,21 +2528,6 @@
       }
     ],
     [
-      "Op__MoveThreads",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__RemovePage",
       {
         "struct": {
@@ -1456,56 +2536,6 @@
               [
                 "page",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Reply",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "u64"
-              ],
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "text",
-                "String"
-              ],
-              [
-                "marks",
-                "Vec<Marked>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Resolve",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "u64"
-              ],
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "resolved",
-                "bool"
               ]
             ]
           }
@@ -1547,6 +2577,86 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<Access>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Access"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<CitationSource>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "CitationSource"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Label>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Label"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Leaf>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Leaf"
+            ]
+          ]
         }
       }
     ],
@@ -1631,6 +2741,26 @@
       }
     ],
     [
+      "Option<u32>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u32"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<u64>",
       {
         "enum": {
@@ -1678,6 +2808,53 @@
               ],
               [
                 "seq",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageBlock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "parent",
+                "Option<u64>"
+              ],
+              [
+                "pos",
+                "Vec<u8>"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ],
+              [
+                "checked",
+                "bool"
+              ],
+              [
+                "rev",
+                "u64"
+              ],
+              [
+                "by",
                 "u64"
               ]
             ]
@@ -1740,29 +2917,6 @@
               [
                 "items",
                 "Vec<Author>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<Block>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Block>"
               ],
               [
                 "next",
@@ -1889,7 +3043,7 @@
       }
     ],
     [
-      "PageResponse<Note>",
+      "PageResponse<PageBlock>",
       {
         "struct": {
           "fields": {
@@ -1900,7 +3054,7 @@
               ],
               [
                 "items",
-                "Vec<Note>"
+                "Vec<PageBlock>"
               ],
               [
                 "next",
@@ -1924,29 +3078,6 @@
               [
                 "items",
                 "Vec<Run>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "PageResponse<Threaded>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<Threaded>"
               ],
               [
                 "next",
@@ -2004,29 +3135,6 @@
       }
     ],
     [
-      "PageResponse<u64>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<u64>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Place",
       {
         "enum": {
@@ -2060,6 +3168,95 @@
     ],
     [
       "Place__Shared",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Posting__Anyone"
+            ],
+            [
+              1,
+              "Asked",
+              "Posting__Asked"
+            ],
+            [
+              2,
+              "Closed",
+              "Posting__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Posting__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Principal",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Principal__Account"
+            ],
+            [
+              1,
+              "Root",
+              "Principal__Root"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Principal__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Principal__Root",
       {
         "struct": {
           "fields": "empty"
@@ -2123,16 +3320,6 @@
               "Query__Behind"
             ],
             [
-              10,
-              "Threads",
-              "Query__Threads"
-            ],
-            [
-              11,
-              "Notes",
-              "Query__Notes"
-            ],
-            [
               12,
               "Editing",
               "Query__Editing"
@@ -2158,14 +3345,34 @@
               "Query__Tree"
             ],
             [
-              17,
-              "Followers",
-              "Query__Followers"
-            ],
-            [
               18,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              19,
+              "Discussable",
+              "Query__Discussable"
+            ],
+            [
+              20,
+              "MayPost",
+              "Query__MayPost"
+            ],
+            [
+              21,
+              "Label",
+              "Query__Label"
+            ],
+            [
+              22,
+              "Held",
+              "Query__Held"
+            ],
+            [
+              23,
+              "Holds",
+              "Query__Holds"
             ]
           ]
         }
@@ -2275,18 +3482,18 @@
       }
     ],
     [
-      "Query__Editing",
+      "Query__Discussable",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "page",
-                "u64"
+                "kind",
+                "String"
               ],
               [
-                "list",
-                "PageRequest"
+                "id",
+                "String"
               ]
             ]
           }
@@ -2294,7 +3501,7 @@
       }
     ],
     [
-      "Query__Followers",
+      "Query__Editing",
       {
         "struct": {
           "fields": {
@@ -2336,6 +3543,55 @@
       }
     ],
     [
+      "Query__Held",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Holds",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message_id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkPreviews",
       {
         "struct": {
@@ -2348,22 +3604,22 @@
       }
     ],
     [
-      "Query__Notes",
+      "Query__MayPost",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "page",
-                "u64"
+                "kind",
+                "String"
               ],
               [
-                "thread",
-                "u64"
+                "id",
+                "String"
               ],
               [
-                "list",
-                "PageRequest"
+                "sender",
+                "Principal"
               ]
             ]
           }
@@ -2466,29 +3722,6 @@
       }
     ],
     [
-      "Query__Threads",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "page",
-                "u64"
-              ],
-              [
-                "block",
-                "Option<u64>"
-              ],
-              [
-                "list",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Tree",
       {
         "struct": {
@@ -2544,6 +3777,69 @@
                 "list",
                 "PageRequest"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reaction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "emoji",
+                "String"
+              ],
+              [
+                "count",
+                "u64"
+              ],
+              [
+                "reacted_by_me",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Readers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Readers__Anyone"
+            ],
+            [
+              1,
+              "Peers",
+              "Readers__Peers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Readers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Readers__Peers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -2625,16 +3921,6 @@
               "Reply__Unread"
             ],
             [
-              10,
-              "Threads",
-              "Reply__Threads"
-            ],
-            [
-              11,
-              "Notes",
-              "Reply__Notes"
-            ],
-            [
               12,
               "Editing",
               "Reply__Editing"
@@ -2655,14 +3941,34 @@
               "Reply__Cursor"
             ],
             [
-              16,
-              "Followers",
-              "Reply__Followers"
-            ],
-            [
               17,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              18,
+              "Discussable",
+              "Reply__Discussable"
+            ],
+            [
+              19,
+              "MayPost",
+              "Reply__MayPost"
+            ],
+            [
+              20,
+              "Label",
+              "Reply__Label"
+            ],
+            [
+              21,
+              "Held",
+              "Reply__Held"
+            ],
+            [
+              22,
+              "Holds",
+              "Reply__Holds"
             ]
           ]
         }
@@ -2698,7 +4004,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Block>"
+              "PageResponse<PageBlock>"
             ]
           }
         }
@@ -2717,24 +4023,24 @@
       }
     ],
     [
-      "Reply__Editing",
+      "Reply__Discussable",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Editor>"
+              "Option<Access>"
             ]
           }
         }
       }
     ],
     [
-      "Reply__Followers",
+      "Reply__Editing",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<u64>"
+              "PageResponse<Editor>"
             ]
           }
         }
@@ -2753,6 +4059,42 @@
       }
     ],
     [
+      "Reply__Held",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Held"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Holds",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Label",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Label>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkPreviews",
       {
         "struct": {
@@ -2765,12 +4107,12 @@
       }
     ],
     [
-      "Reply__Notes",
+      "Reply__MayPost",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Note>"
+              "bool"
             ]
           }
         }
@@ -2837,18 +4179,6 @@
       }
     ],
     [
-      "Reply__Threads",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<Threaded>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Unread",
       {
         "struct": {
@@ -2885,34 +4215,22 @@
       }
     ],
     [
-      "ResolvableThread",
+      "Resource",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "thread",
-                "u64"
+                "program",
+                "String"
               ],
               [
-                "block",
-                "u64"
+                "kind",
+                "String"
               ],
               [
-                "by",
-                "u64"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "resolved",
-                "bool"
-              ],
-              [
-                "notes",
-                "u64"
+                "id",
+                "String"
               ]
             ]
           }
@@ -2934,31 +4252,77 @@
                 "u64"
               ],
               [
-                "Comment",
-                "u64"
-              ],
-              [
-                "Reply",
-                "u64"
-              ],
-              [
                 "IndexHistory",
                 "Option<Vec<u8>>"
               ],
               [
                 "IndexTree",
                 "Option<Vec<u8>>"
-              ],
-              [
-                "MoveThreads",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "MoveNotes",
-                "Option<Vec<u8>>"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "RoomMention",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Channel",
+              "RoomMention__Channel"
+            ],
+            [
+              1,
+              "All",
+              "RoomMention__All"
+            ],
+            [
+              2,
+              "Here",
+              "RoomMention__Here"
+            ],
+            [
+              3,
+              "Agents",
+              "RoomMention__Agents"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "RoomMention__Agents",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__Channel",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__Here",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3158,6 +4522,25 @@
       }
     ],
     [
+      "Span",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Mark>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Splice",
       {
         "struct": {
@@ -3208,6 +4591,68 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Status",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Note",
+              "Status__Note"
+            ],
+            [
+              1,
+              "Running",
+              "Status__Running"
+            ],
+            [
+              2,
+              "Passed",
+              "Status__Passed"
+            ],
+            [
+              3,
+              "Failed",
+              "Status__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Status__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Note",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Passed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Running",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3332,7 +4777,7 @@
               ],
               [
                 "block/",
-                "Block"
+                "PageBlock"
               ],
               [
                 "order/",
@@ -3383,10 +4828,6 @@
                 "u64"
               ],
               [
-                "thread/",
-                "ResolvableThread"
-              ],
-              [
                 "threads/",
                 "Thread"
               ],
@@ -3397,10 +4838,6 @@
               [
                 "onblock/",
                 "()"
-              ],
-              [
-                "note/",
-                "KeptNote"
               ],
               [
                 "notes/",
@@ -3433,6 +4870,10 @@
               [
                 "answered/",
                 "Vec<u64>"
+              ],
+              [
+                "handed-through",
+                "HandedThrough"
               ]
             ]
           }
@@ -3464,29 +4905,6 @@
               [
                 "notes",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Threaded",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "Thread"
-              ],
-              [
-                "resolved",
-                "bool"
-              ],
-              [
-                "opening",
-                "Note"
               ]
             ]
           }
@@ -3608,6 +5026,19 @@
       }
     ],
     [
+      "Vec<Citation>",
+      {
+        "sequence": {
+          "elements": "Citation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Editor>",
       {
         "sequence": {
@@ -3673,6 +5104,19 @@
       }
     ],
     [
+      "Vec<Mark>",
+      {
+        "sequence": {
+          "elements": "Mark",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Marked>",
       {
         "sequence": {
@@ -3686,10 +5130,49 @@
       }
     ],
     [
-      "Vec<Note>",
+      "Vec<Moved>",
       {
         "sequence": {
-          "elements": "Note",
+          "elements": "Moved",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Option<Leaf>>",
+      {
+        "sequence": {
+          "elements": "Option<Leaf>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PageBlock>",
+      {
+        "sequence": {
+          "elements": "PageBlock",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Reaction>",
+      {
+        "sequence": {
+          "elements": "Reaction",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3703,6 +5186,19 @@
       {
         "sequence": {
           "elements": "Run",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Span>",
+      {
+        "sequence": {
+          "elements": "Span",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3729,19 +5225,6 @@
       {
         "sequence": {
           "elements": "String",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Threaded>",
-      {
-        "sequence": {
-          "elements": "Threaded",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3860,6 +5343,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 24]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 24,
+            "start": 24
+          },
+          "length_width": 0
         }
       }
     ],

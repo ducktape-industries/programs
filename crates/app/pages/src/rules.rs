@@ -13,15 +13,15 @@ use crate::state::{AUTHORS, BLOCKS, FEED, LOG, Logged, ORDER, PAGES, PLACED, REM
 use crate::text::{self, Misfit};
 use crate::tree;
 use crate::{
-    Block, BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed,
-    Marked, Page, PageId, Place, Since, Splice, Style, TITLE, notes, order,
+    BlockEdit, BlockId, Change, Event, KEPT_FOR_THE_FRAME_ANCHOR_WINDOW, Kind, Listed, Marked,
+    Page, PageBlock, PageId, Place, Since, Splice, Style, TITLE, notes, order,
 };
 
 pub(crate) fn misfit(misfit: Misfit) -> Error {
     invalid(misfit.to_string())
 }
 
-fn may_edit(sender: AccountNumber, place: &Place) -> Result<(), Error> {
+pub(crate) fn may_edit(sender: AccountNumber, place: &Place) -> Result<(), Error> {
     match place {
         Place::Shared => Ok(()),
         Place::Home(owner) if *owner == sender => Ok(()),
@@ -93,7 +93,7 @@ pub(crate) fn create_page(
         seq: 0,
     };
     PAGES.put(ctx, &page, &row);
-    let title = Block {
+    let title = PageBlock {
         id: TITLE,
         parent: None,
         pos: Vec::new(),
@@ -232,7 +232,7 @@ impl Editing<'_> {
         }
     }
 
-    fn block(&self, block: BlockId) -> Result<Block, Error> {
+    fn block(&self, block: BlockId) -> Result<PageBlock, Error> {
         BLOCKS
             .get(self.ctx, &(self.page, block))?
             .ok_or_else(|| not_found(format!("page {} has no block {block}", self.page)))
@@ -247,7 +247,7 @@ impl Editing<'_> {
         }
     }
 
-    fn holds_children(&self, parent: Option<BlockId>) -> Result<Option<Block>, Error> {
+    fn holds_children(&self, parent: Option<BlockId>) -> Result<Option<PageBlock>, Error> {
         let Some(parent) = parent else {
             return Ok(None);
         };
@@ -309,7 +309,7 @@ impl Editing<'_> {
         self.holds_children(parent)?;
         text::marks_fit(&text, &marks).map_err(misfit)?;
         let pos = self.place_after(parent, after, None)?;
-        let row = Block {
+        let row = PageBlock {
             id: block,
             parent,
             pos: pos.clone(),
@@ -325,7 +325,7 @@ impl Editing<'_> {
         Ok((Change::Inserted(row), 0))
     }
 
-    fn landed_since(&self, row: &Block, rev: u64) -> Result<Vec<Vec<Splice>>, Error> {
+    fn landed_since(&self, row: &PageBlock, rev: u64) -> Result<Vec<Vec<Splice>>, Error> {
         if rev > row.rev {
             return Err(invalid(format!(
                 "block {} is at revision {}, not yet {rev}",
@@ -351,7 +351,7 @@ impl Editing<'_> {
             .collect())
     }
 
-    fn logged(&self, row: &mut Block, edits: Vec<Splice>) -> Result<u64, Error> {
+    fn logged(&self, row: &mut PageBlock, edits: Vec<Splice>) -> Result<u64, Error> {
         row.rev += 1;
         let logged = Logged {
             height: self.height,
@@ -418,7 +418,7 @@ impl Editing<'_> {
         Ok((change, rev))
     }
 
-    fn not_inside(&self, block: BlockId, parent: Option<Block>) -> Result<(), Error> {
+    fn not_inside(&self, block: BlockId, parent: Option<PageBlock>) -> Result<(), Error> {
         let mut above = parent;
         while let Some(row) = above {
             if row.id == block {
@@ -557,7 +557,7 @@ pub(crate) fn blocks(
     ctx: &QueryCtx,
     page: PageId,
     list: &PageRequest,
-) -> Result<PageResponse<Block>, Error> {
+) -> Result<PageResponse<PageBlock>, Error> {
     Ok(BLOCKS.range_of(ctx, &page, list)?.map(|(_, block)| block))
 }
 

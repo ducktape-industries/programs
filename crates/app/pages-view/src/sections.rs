@@ -235,7 +235,7 @@ mod tests {
         let blocks = kinds
             .iter()
             .enumerate()
-            .map(|(at, (id, kind))| pages::Block {
+            .map(|(at, (id, kind))| pages::PageBlock {
                 id: *id,
                 parent: None,
                 pos: vec![at as u8 + 1],

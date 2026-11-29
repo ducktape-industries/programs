@@ -84,7 +84,7 @@ impl Chat {
             return;
         };
         let asked = conversations::ask::Busy {
-            resource: chat::room(&room.id),
+            resource: crate::place::resource(&room.id),
             thread: None,
             for_account: me,
         };
@@ -105,7 +105,7 @@ impl Chat {
             return;
         }
         let asked = conversations::ask::Busy {
-            resource: chat::room(&room.id),
+            resource: crate::place::resource(&room.id),
             thread: Some(root),
             for_account: me,
         };
@@ -676,8 +676,9 @@ impl Chat {
         let Some(room) = &self.room else { return };
         let id = room.id.clone();
         let landed = room.landed;
-        let written = (!heard.whole())
-            .then(|| conversations::view::messages_written(heard.talk_keys(), &chat::room(&id)));
+        let written = (!heard.whole()).then(|| {
+            conversations::view::messages_written(heard.talk_keys(), &crate::place::address(&id))
+        });
         let told = !heard.whole();
         let rows_answered = told && room.rows_relied_on();
         let threads_answered: BTreeSet<u64> = (room.threads.values())
@@ -697,8 +698,8 @@ impl Chat {
                 .ready()
                 .and_then(|rows| Some((rows.first()?.seq, rows.last()?.seq)))
                 .filter(|(first, last)| {
-                    touched(&conversations::ask::MessagesAround {
-                        resource: chat::room(&id),
+                    touched(&conversations::ask::MessagesAroundAt {
+                        at: crate::place::address(&id),
                         seq: first.midpoint(*last),
                         viewer: viewer.clone(),
                         page: page.clone(),
@@ -706,7 +707,7 @@ impl Chat {
                 })
                 .map(|_| Reread::Span),
             false => touched(&conversations::ask::Roots {
-                at: conversations::Address::of(chat::room(&id)),
+                at: crate::place::address(&id),
                 viewer: viewer.clone(),
                 page: page.clone(),
             })
@@ -741,8 +742,9 @@ impl Chat {
         if group_seats_moved {
             self.read_seal(id.clone(), cx);
         }
-        let saved = (self.my_account())
-            .map(|me| conversations::tables::SAVED_AT.key(&(me, chat::room(&id).key())));
+        let saved = (self.my_account()).map(|me| {
+            conversations::tables::SAVED_AT.key(&(me, crate::place::resource(&id).key()))
+        });
         let saved_again = saved.is_some_and(|saved| {
             heard.whole() || heard.talk_keys().iter().any(|key| key.starts_with(&saved))
         });
@@ -764,7 +766,7 @@ impl Chat {
         }
         let busy_moved = self.my_account().is_some_and(|me| {
             touched(&conversations::ask::Busy {
-                resource: chat::room(&id),
+                resource: crate::place::resource(&id),
                 thread: None,
                 for_account: me,
             })
@@ -791,7 +793,7 @@ impl Chat {
                 _ => true,
             };
             let asked = conversations::ask::Thread {
-                resource: chat::room(&id),
+                resource: crate::place::resource(&id),
                 root_seq: root,
                 viewer: viewer.clone(),
                 page: page.clone(),
@@ -977,7 +979,8 @@ impl Chat {
     fn active_heard(&mut self, heard: Heard<'_>) {
         let Heard::Talk(change) = heard else { return };
         for info in self.channels.ready().into_iter().flatten() {
-            let head = conversations::tables::HEADS.key(&chat::room(&info.channel.id).key());
+            let head =
+                conversations::tables::HEADS.key(&crate::place::resource(&info.channel.id).key());
             if change.keys.contains(&head) {
                 self.active.insert(info.channel.id.clone(), change.height);
             }
@@ -992,7 +995,10 @@ impl Chat {
             return;
         }
         for (id, visited) in &mut self.visited {
-            let written = conversations::view::messages_written(heard.talk_keys(), &chat::room(id));
+            let written = conversations::view::messages_written(
+                heard.talk_keys(),
+                &crate::place::address(id),
+            );
             visited.written.merge(written);
             let roster = chat::tables::MEMBERS.key(id);
             visited.members_moved |= heard.chat_keys().iter().any(|key| key.starts_with(&roster));

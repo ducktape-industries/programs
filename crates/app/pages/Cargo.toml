@@ -20,6 +20,10 @@ abi = { workspace = true }
 # each account a note or a version mentions is told through attribution
 attribution = { path = "../attribution" }
 borsh = { workspace = true }
+# a page's comments are its conversation: pages registers, answers its hooks and hands its notes
+conversations = { path = "../conversations" }
+# the records of the keys conversations takes over as the notes move (ownership Offer)
+ownership = { path = "../../system/ownership" }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }

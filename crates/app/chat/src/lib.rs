@@ -6,7 +6,9 @@ mod arrivals;
 pub use arrivals::{JOINED, joined_by};
 mod description;
 mod discussed;
-pub use discussed::{ROOM, resource as room, room_of};
+pub use discussed::{
+    ROOM, address_of_place, address_of_root_key, place, resource as room, room_of,
+};
 mod examples;
 mod gate;
 mod held;
@@ -46,6 +48,45 @@ pub mod tables {
 }
 
 pub const PROGRAM: &str = "chat";
+
+pub const CONVERSATION_AT: &str = "at";
+
+pub fn conversation_path(at: &conversations::Address, seq: u64) -> Vec<String> {
+    let mut path = vec![CONVERSATION_AT.to_owned()];
+    match at.resource.program.split_once('/') {
+        Some((owner, name)) => path.extend([format!("@{owner}"), name.to_owned()]),
+        None => path.push(at.resource.program.clone()),
+    }
+    path.extend([at.resource.kind.clone(), at.resource.id.clone()]);
+    path.extend((at.anchor.iter()).map(|part| format!("{}:{}", part.kind, part.id)));
+    path.push(seq.to_string());
+    path
+}
+
+pub fn conversation_of(path: &[&str]) -> Option<(conversations::Address, u64)> {
+    let (first, rest) = path.split_first()?;
+    if *first != CONVERSATION_AT {
+        return None;
+    }
+    let (program, rest) = match rest {
+        [owner, name, rest @ ..] if owner.starts_with('@') => {
+            (format!("{}/{name}", &owner[1..]), rest)
+        }
+        [name, rest @ ..] => (name.to_string(), rest),
+        [] => return None,
+    };
+    let [kind, id, parts @ .., seq] = rest else {
+        return None;
+    };
+    let seq = seq.parse().ok()?;
+    let part = |part: &&str| {
+        let (kind, id) = part.split_once(':')?;
+        Some(conversations::Part::new(kind, id))
+    };
+    let anchor = parts.iter().map(part).collect::<Option<Vec<_>>>()?;
+    let resource = conversations::Resource::new(&program, kind, id);
+    Some((conversations::Address::at(resource, anchor), seq))
+}
 
 pub const ROLE: &str = "chat";
 

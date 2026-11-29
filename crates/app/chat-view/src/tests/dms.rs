@@ -19,8 +19,12 @@ fn answer(cx: &TestAppContext, rooms: Vec<ChannelInfo>, newest: Vec<(u64, u64)>)
         rooms_alone(move |query| {
             Ok(match query {
                 Asked::Chat(Query::Channels { .. }) => Answer::Rooms(page(rooms.clone())),
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     seq,
                     ..
                 }) => {
@@ -67,7 +71,7 @@ fn asked_heads(cx: &TestAppContext) -> usize {
     cx.host()
         .requests::<Ask<::conversations::Conversations>>()
         .iter()
-        .filter(|query| matches!(query, conversations::Query::MessagesAround { .. }))
+        .filter(|query| matches!(query, conversations::Query::MessagesAroundAt { .. }))
         .count()
 }
 

@@ -31,9 +31,13 @@ impl Pages {
             Err(refusal) => cx.log_refused("the pages' live heads", &refusal),
         })
         .detach();
+        cx.follow::<Changes<conversations::Conversations>>((), |view, change, cx| match change {
+            Ok(_) => view.read_parts(cx),
+            Err(refusal) => cx.log_refused("the conversations' live heads", &refusal),
+        })
+        .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
             Ok(head) => {
-                view.comment_head(head.height, cx);
                 view.make_head(head.height, cx);
                 view.head(head.height, cx)
             }
@@ -58,7 +62,7 @@ impl Pages {
             .detach();
         }
         self.read_tree(cx);
-        self.read_threads(cx);
+        self.read_discussion(cx);
         self.read_cursor(cx);
         cx.notify();
     }
@@ -140,12 +144,6 @@ impl Pages {
             }
         }
         links.extend(self.link_under.iter().map(|(_, url)| url.clone()));
-        for opened in self.talk.open.values() {
-            for note in opened.notes.ready().into_iter().flatten() {
-                let noted = crate::ui::talk::note_links(&note.text, &note.marks);
-                links.extend(noted.into_iter().map(|(_, url)| url));
-            }
-        }
         let chain = self.chain.clone();
         let one_read_for_every_link = links.len() as u64;
         self.labels.show(
@@ -245,7 +243,7 @@ impl Pages {
         self.focus = doc.rows.first().map(|row| row.id);
         self.doc = Some(doc);
         self.saving = Saving::Saved;
-        self.read_threads(cx);
+        self.read_discussion(cx);
         self.read_cursor(cx);
         if self.side == crate::Side::History {
             self.read_history(cx);
@@ -470,7 +468,7 @@ impl Pages {
 
     pub(crate) fn pages_moved(&mut self, cx: &mut Context<Self>) {
         if self.doc.is_some() {
-            self.read_threads(cx);
+            self.read_editing(cx);
             self.read_cursor(cx);
             let follows_history =
                 (self.side == crate::Side::History) | self.history.since.is_some();
@@ -632,8 +630,8 @@ mod tests {
     const FRAME: [u8; 32] = [9; 32];
     const UNTIL: u64 = 50;
 
-    fn title() -> pages::Block {
-        pages::Block {
+    fn title() -> pages::PageBlock {
+        pages::PageBlock {
             id: pages::TITLE,
             parent: None,
             pos: vec![1],
@@ -697,6 +695,7 @@ mod tests {
         let host = cx.host();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<conversations::Conversations>>();
         host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
         host.handle::<Submit<pages::Pages>>(|_| {
             Ok(Submitted::Applied {
@@ -765,20 +764,19 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_leaves_open_boxes_open_and_opening_another_page_closes_every_box() {
+    fn opening_another_page_lets_go_of_the_block_its_discussion_was_at() {
         let mut cx = TestAppContext::new();
         answer(&cx, Rc::new(Cell::new(true)));
         let pages = cx.open::<Pages>();
         cx.run_until_parked();
         let seen = cx.update(&pages, |view, _, cx| {
-            view.open_box(5, cx);
-            view.open_box(pages::TITLE, cx);
+            view.talk.at = Some(5);
+            view.talk.started = Some(6);
             view.show_side(Side::Discussion, cx);
-            let kept = view.talk.open.len();
             view.open(7, cx);
-            (kept, view.talk.open.len())
+            (view.side, view.talk.at, view.talk.started)
         });
-        assert_eq!(seen, (2, 0));
+        assert_eq!(seen, (Side::Discussion, None, None));
     }
 
     fn link_to(page: PageId) -> String {

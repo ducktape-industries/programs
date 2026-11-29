@@ -17,6 +17,29 @@ pub(super) fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    if !crate::place::is_room(&room.id) {
+        let post = Target::Post {
+            channel: room.id.clone(),
+            thread: None,
+        };
+        let hint = chat.composer_hint(room);
+        return div()
+            .id("chat-room-place")
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
+            .child(composer::band(
+                chat,
+                Pane::Timeline,
+                post,
+                &hint,
+                cx,
+                theme,
+                ladder,
+            ))
+            .into_any_element();
+    }
     let page = design::page(
         "chat-room-page",
         chat.room_name(&room.id),

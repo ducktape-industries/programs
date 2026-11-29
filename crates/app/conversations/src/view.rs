@@ -50,7 +50,7 @@ where
 
 pub async fn roots<F: Future<Output = Result<PageResponse<MsgRow>, Error>>>(
     ask: impl Fn(ask::Roots) -> F,
-    resource: Resource,
+    at: Address,
     viewer: Vec<Principal>,
     mut below: Option<Vec<u8>>,
     want: usize,
@@ -59,7 +59,7 @@ pub async fn roots<F: Future<Output = Result<PageResponse<MsgRow>, Error>>>(
     let mut rows = Vec::new();
     loop {
         let page = ask(ask::Roots {
-            at: Address::of(resource.clone()),
+            at: at.clone(),
             viewer: viewer.clone(),
             page: PageRequest {
                 after: below,
@@ -289,11 +289,11 @@ impl Written {
 
 pub fn messages_written<'a>(
     keys: impl IntoIterator<Item = &'a Vec<u8>>,
-    resource: &Resource,
+    at: &crate::Address,
 ) -> Written {
-    let channel = resource.key();
-    let rows = [MESSAGES.key(&channel), REACTIONS.key(&channel)];
-    let (roots, replies) = (ROOTS.key(&channel), REPLIES.key(&channel));
+    let (place, resource) = (at.root_key(), at.resource.key());
+    let rows = [MESSAGES.key(&place), REACTIONS.key(&resource)];
+    let (roots, replies) = (ROOTS.key(&place), REPLIES.key(&resource));
     let mut written = Written::default();
     for key in keys {
         let row = rows

@@ -109,8 +109,12 @@ fn posted_then_left(others: bool) -> (TestAppContext, Entity<Chat>) {
                     channel("dm-7-8", "dm", 1),
                     channel("forge:web:3", "Review web#3", 2),
                 ])),
-                Asked::Talk(conversations::Query::MessagesAround {
-                    resource: conversations::Resource { id: channel_id, .. },
+                Asked::Talk(conversations::Query::MessagesAroundAt {
+                    at:
+                        conversations::Address {
+                            resource: conversations::Resource { id: channel_id, .. },
+                            ..
+                        },
                     ..
                 }) if channel_id == "general" => {
                     let mine = MsgRow {
@@ -308,7 +312,7 @@ fn a_window_opened_around_a_hit_settles_a_post_it_serves() {
                 Asked::Talk(conversations::Query::TextSearch { .. }) => Answer::Talk(
                     conversations::Reply::TextHits(page(vec![row(1, 7, "hello")])),
                 ),
-                Asked::Talk(conversations::Query::MessagesAround { .. }) => {
+                Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
                     Answer::Talk(conversations::Reply::Messages(vec![
                         row(1, 7, "hello"),
                         row(2, 8, "**hi** there"),

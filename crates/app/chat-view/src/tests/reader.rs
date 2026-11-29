@@ -130,8 +130,12 @@ fn a_key_switched_while_connected_reads_the_open_room_for_the_new_viewer() {
                 viewer,
                 ..
             }
-            | conversations::Query::MessagesAround {
-                resource: conversations::Resource { id: channel_id, .. },
+            | conversations::Query::MessagesAroundAt {
+                at:
+                    conversations::Address {
+                        resource: conversations::Resource { id: channel_id, .. },
+                        ..
+                    },
                 viewer,
                 ..
             } => channel_id == "general" && *viewer == ada,
