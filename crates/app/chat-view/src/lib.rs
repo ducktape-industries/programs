@@ -118,6 +118,8 @@ mod state;
 #[cfg(not(feature = "notifier"))]
 mod threads_open;
 #[cfg(not(feature = "notifier"))]
+mod trail;
+#[cfg(not(feature = "notifier"))]
 mod typing;
 #[cfg(not(feature = "notifier"))]
 mod ui;

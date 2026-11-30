@@ -62,6 +62,15 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   `text_search` for this room a screenful at a time, following its cursor,
   and lands on the hit as a link does (`open_at`). Another room opens
   without it.
+- Back (`trail.rs`): a route that opens another place in chat (a followed
+  chat link, a notice, another view's link) puts the place it left on the
+  trail: its room, the row atop its timeline and its open threads; the same
+  route again adds nothing. While the trail holds a place, the desktop room
+  header starts with the SDK's Back (`design::back_button`) and the phone's
+  Back returns there before it leaves the room for the list. Another room
+  comes back as it stood (`open`); the same room lands on that row again and
+  reopens its threads. A room picked from the list, a search hit or the
+  inbox, or the room closed, starts the trail over; it lasts the session.
 - Custom emoji (`custom.rs`, `ui/emoji_add.rs`): conversations' `Emojis`, read on
   attach and again for any block that writes them. A `:name:` with a picture
   draws as it at the height of the text around it: in a reaction, in the

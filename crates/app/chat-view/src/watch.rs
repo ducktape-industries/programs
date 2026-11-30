@@ -69,8 +69,7 @@ impl Chat {
                     chat.open_exit(at, cx);
                     cx.notify();
                 } else if let Some((channel, seq)) = links::route_target(&route) {
-                    chat.search_clear();
-                    chat.open_at(channel, seq, cx);
+                    chat.follow_route(channel, seq, cx);
                     cx.notify();
                 }
             }

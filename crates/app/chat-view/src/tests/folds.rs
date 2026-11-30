@@ -104,7 +104,7 @@ fn the_phone_has_the_gear_on_its_rooms_page() {
     );
     assert!(cx.find("chat-settings-fold-switch").is_some());
     cx.update(&view, |chat, _, cx| {
-        chat.back();
+        chat.back(cx);
         cx.notify();
     });
     cx.run_until_parked();

@@ -233,6 +233,13 @@ fn header(
     let direct = chat::is_direct(&room.id);
     let peer = chat.dm_peer();
     let mut title = div().flex().items_center().gap(design::space::SM);
+    if !chat.trail.is_empty() {
+        let back = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+            chat.go_back(cx);
+            cx.notify();
+        });
+        title = title.child(design::back_button("chat-room", back, ladder, theme));
+    }
     let picture = chat.dm_peer_picture(cx);
     if direct {
         let (name, agent) = peer.clone().unwrap_or((name.clone(), false));

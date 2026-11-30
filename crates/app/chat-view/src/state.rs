@@ -276,6 +276,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) visited: BTreeMap<String, Visited>,
     #[serde(skip)]
+    pub(crate) trail: Vec<crate::trail::Waypoint>,
+    #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     // the widgets the open room names, what they show and what they read
     #[serde(skip)]
@@ -391,7 +393,7 @@ impl Chat {
     }
 
     /// The phone's Back: a dialog closes first, then the top page.
-    pub(crate) fn back(&mut self) {
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
         if self.enlarged.take().is_some() {
             return;
         }
@@ -426,7 +428,8 @@ impl Chat {
         match self.pages().top() {
             Page::Details => self.details = None,
             Page::Thread => self.close_thread_beside(),
-            Page::Room => self.close_room(),
+            Page::Room if self.trail.is_empty() => self.close_room(),
+            Page::Room => self.go_back(cx),
             Page::Search => self.search_clear(),
             Page::Inbox => self.inbox_open = false,
             Page::Exit => self.close_exit(),
@@ -439,6 +442,7 @@ impl Chat {
     /// `drafts`; its reads were saved when it was chosen.
     pub(crate) fn close_room(&mut self) {
         self.keep_room();
+        self.trail.clear();
         self.details = None;
         self.menu = None;
         self.copy = None;

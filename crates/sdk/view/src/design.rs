@@ -47,7 +47,7 @@ pub use chart::{
 };
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, clock, date, day, grouped, initial, local, plural};
-pub use pages::{CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, page, page_header};
+pub use pages::{CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, back_button, page, page_header};
 pub use parts::{Figure, Meter, Tone, figure, meter, status};
 pub use words::{failure, sentence};
 

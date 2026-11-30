@@ -58,7 +58,7 @@ fn the_preview_opens_its_link_in_a_new_pane_and_closes_on_back() {
     cx.run_until_parked();
     assert!(cx.find("chat-peek").is_some());
     cx.update(&view, |chat, _, cx| {
-        chat.back();
+        chat.back(cx);
         cx.notify();
     });
     cx.run_until_parked();

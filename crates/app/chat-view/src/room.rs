@@ -168,6 +168,7 @@ impl Chat {
     pub(crate) fn choose(&mut self, id: String, cx: &mut Context<Self>) {
         self.publish_at_press(cx);
         self.create = None;
+        self.trail.clear();
         self.search_clear();
         self.open(id, cx);
         // read to the head this view knows now, not at the next list: a
@@ -290,6 +291,23 @@ impl Chat {
 
     /// The room at its live tail (`land` 0) or around a landing seq.
     pub(crate) fn open_at(&mut self, id: String, land: u64, cx: &mut Context<Self>) {
+        let landing = match land {
+            0 => Landing::Stood,
+            seq => Landing::Link(seq),
+        };
+        self.enter(id, landing, cx);
+    }
+
+    pub(crate) fn restore(&mut self, waypoint: crate::trail::Waypoint, cx: &mut Context<Self>) {
+        self.enter(waypoint.room, Landing::At(waypoint.anchor), cx);
+        for root in waypoint.threads {
+            self.open_thread(root, cx);
+        }
+    }
+
+    fn enter(&mut self, id: String, landing: Landing, cx: &mut Context<Self>) {
+        let land = landing.seq();
+        let link = matches!(landing, Landing::Link(_));
         self.inbox_open = false;
         let viewer = self.viewer();
         let first = self.screenful();
@@ -313,7 +331,7 @@ impl Chat {
         }
         // a link names one message: a thread or the details over the room
         // are not it, and a reply's own thread opens once its rows land
-        if land > 0 {
+        if !matches!(landing, Landing::Stood) {
             self.close_threads();
             self.details = None;
             self.menu = None;
@@ -322,8 +340,8 @@ impl Chat {
         }
         // a room opened this session shows what it showed at once; a link
         // lands afresh
-        let kept = match (same, land) {
-            (false, 0) => self.visited.remove(&id),
+        let kept = match (same, &landing) {
+            (false, Landing::Stood) => self.visited.remove(&id),
             _ => None,
         };
         if let Some(seq) = kept.as_ref().and_then(Visited::landing) {
@@ -374,6 +392,10 @@ impl Chat {
         room.members_question = None;
         cx.notify();
         *self.timeline_drawn.borrow_mut() = Drawn::default();
+        if let Landing::At(Some(anchor)) = &landing {
+            self.timeline_drawn.borrow_mut().aim =
+                Some(crate::Aim::Anchor(anchor.id.clone(), anchor.offset));
+        }
         if land > 0 {
             let rows = queries::around(cx.host(), id.clone(), land, viewer, first);
             room.messages = Loadable::Loading(cx.land(rows, move |chat, read, cx| {
@@ -381,7 +403,9 @@ impl Chat {
                 let result = read;
                 // a reply opens in its thread, on it, and the room lands on
                 // its root: around the root when the reply's rows lack it
-                let reply = result.as_ref().ok().and_then(|rows| reply_root(rows, land));
+                let reply = (result.as_ref().ok())
+                    .filter(|_| link)
+                    .and_then(|rows| reply_root(rows, land));
                 match reply {
                     Some((root, false)) => {
                         chat.open_at(id, root, cx);
@@ -399,14 +423,16 @@ impl Chat {
                         Some((root, _)) => Pane::Thread(root),
                         None => Pane::Timeline,
                     };
-                    if room.focused.is_none() {
+                    if link && room.focused.is_none() {
                         room.focused = Some((pane, land));
                     }
                 }
                 room.messages = result.map(Stamped::from).into();
                 room.settle();
                 room.read_marks(cx);
-                chat.reveal_burst(Pane::Timeline, land);
+                if link {
+                    chat.reveal_burst(Pane::Timeline, land);
+                }
                 if let Some((root, _)) = reply {
                     chat.seek(root, cx);
                     chat.reveal_burst(Pane::Thread(root), land);
@@ -453,7 +479,8 @@ impl Chat {
             }
         } else {
             let rows = queries::roots(cx.host(), id.clone(), viewer, None, first);
-            let stored = stood.then(|| view::scroll::get(&cx.host(), &id));
+            let stored = (stood && matches!(landing, Landing::Stood))
+                .then(|| view::scroll::get(&cx.host(), &id));
             let read = async move {
                 let stored = match stored {
                     Some(stored) => stored.await,
@@ -1081,7 +1108,7 @@ impl Chat {
         })
     }
 
-    fn anchor(&self, pane: Pane) -> Option<Anchor> {
+    pub(crate) fn anchor(&self, pane: Pane) -> Option<Anchor> {
         let drawn = self.drawn(pane).borrow();
         let (_, state) = drawn.list.as_ref()?;
         if state.is_following_tail() {
@@ -2268,5 +2295,21 @@ pub(crate) fn thread_of(chat: &mut Chat, root: u64) -> &mut Thread {
     {
         Some(thread) => thread,
         None => &mut chat.answers_after_a_thread_closed,
+    }
+}
+
+enum Landing {
+    Stood,
+    Link(u64),
+    At(Option<Anchor>),
+}
+
+impl Landing {
+    fn seq(&self) -> u64 {
+        match self {
+            Landing::Stood | Landing::At(None) => 0,
+            Landing::Link(seq) => *seq,
+            Landing::At(Some(anchor)) => anchor.seq,
+        }
     }
 }

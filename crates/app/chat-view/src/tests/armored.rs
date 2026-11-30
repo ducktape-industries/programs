@@ -219,9 +219,9 @@ fn back_leaves_an_armoring_that_is_sealing_open() {
     let (mut cx, view) = served(vec![row(1, 7, "hello")], keys, false);
     cx.simulate_click("draft-general/armor");
     cx.run_until_parked();
-    cx.update(&view, |chat, _, _| {
+    cx.update(&view, |chat, _, cx| {
         chat.armor.ask.as_mut().unwrap().busy = true;
-        chat.back();
+        chat.back(cx);
     });
     view.read(|chat| {
         assert!(
@@ -229,9 +229,9 @@ fn back_leaves_an_armoring_that_is_sealing_open() {
             "a sealing ask stays until it lands"
         )
     });
-    cx.update(&view, |chat, _, _| {
+    cx.update(&view, |chat, _, cx| {
         chat.armor.ask.as_mut().unwrap().busy = false;
-        chat.back();
+        chat.back(cx);
     });
     view.read(|chat| assert!(chat.armor.ask.is_none(), "an idle ask closes"));
 }

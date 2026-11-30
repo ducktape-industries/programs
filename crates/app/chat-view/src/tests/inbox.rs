@@ -53,7 +53,7 @@ fn the_phone_stacks_the_inbox_over_the_rooms_and_back_closes_it() {
     cx.update(&view, |chat, _, cx| {
         chat.open_inbox(cx);
         assert_eq!(*chat.pages().top(), Page::Inbox);
-        chat.back();
+        chat.back(cx);
         assert!(!chat.inbox_open);
         assert_eq!(*chat.pages().top(), Page::Rooms);
     });

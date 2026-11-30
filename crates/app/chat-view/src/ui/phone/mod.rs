@@ -41,7 +41,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
     let own_back = !matches!(page, Page::Rooms | Page::Inbox);
     let back = (own_back || sheet.is_some() || confirm.is_some()).then(|| {
         cx.listener(|chat, _: &BackEvent, _window, cx| {
-            chat.back();
+            chat.back(cx);
             cx.notify();
         })
     });
@@ -94,7 +94,7 @@ fn screen(
     ladder: &Ladder,
 ) -> AnyElement {
     let back = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.back();
+        chat.back(cx);
         cx.notify();
     });
     match (page, &chat.room) {
