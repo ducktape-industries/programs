@@ -66,7 +66,11 @@ pub(crate) fn card(
         Read::Reading => vec![quiet(words::READING_PROPOSAL.to_owned(), theme, ladder)],
         Read::Unread(why) => vec![quiet(why.clone(), theme, ladder)],
         Read::Op {
-            program, said, why, ..
+            program,
+            role,
+            said,
+            why,
+            ..
         } => {
             let title = div()
                 .text_type(ladder.label)
@@ -77,6 +81,8 @@ pub(crate) fn card(
                 title.into_any_element(),
                 fact(words::PROGRAM, program.clone(), theme, ladder),
             ];
+            let vote = role.as_deref().map(words::as_vote);
+            lines.extend(vote.map(|said| quiet(said, theme, ladder)));
             lines.extend(
                 (said.fields.iter())
                     .map(|field| fact(&field.label, value(&field.value, names), theme, ladder)),

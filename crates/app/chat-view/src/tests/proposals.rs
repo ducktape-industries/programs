@@ -9,10 +9,24 @@ const SNAPSHOT: [u8; 32] = [5; 32];
 const OBJECT: [u8; 32] = [6; 32];
 const CHUNK: [u8; 32] = [9; 32];
 const CODE: [u8; 32] = [41; 32];
+const VALSET_CODE: [u8; 32] = [42; 32];
 const APPROVE: &str = "chat-message-m3-proposal-approve";
 const DECLINE: &str = "chat-message-m3-proposal-decline";
 const POST: &str = "chat-message-m3-proposal-post";
 const ARCHIVE: &str = r#"{"program":"chat","op":{"set_channel_archived":{"channel_id":"design","archived":true}},"why":"the design room is done"}"#;
+const VOTE: &str = r#"{"role":"chat","op":{"set_channel_archived":{"channel_id":"design","archived":true}},"why":"the design room is done"}"#;
+
+fn archive_op() -> Op {
+    Op::SetChannelArchived {
+        channel_id: "design".into(),
+        archived: true,
+    }
+}
+
+fn roles() -> abi::Roles {
+    let filled = [(abi::role::VALIDATORS, "valset"), ("chat", "chat")];
+    abi::Roles::declared(filled).unwrap()
+}
 
 type Replies = Rc<RefCell<Vec<MsgRow>>>;
 
@@ -51,13 +65,19 @@ fn reply(seq: u64, author: u64, text: &str) -> MsgRow {
 fn serve(cx: &mut TestAppContext, text: &'static str, to: u64, replies: Replies, describes: bool) {
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host().handle::<Ask<programs::Programs>>(|query| {
-        let programs::Query::Program(name) = query else {
-            panic!("program lookup")
+        let name = match query {
+            programs::Query::Program(name) => name,
+            programs::Query::Roles => return Ok(programs::Reply::Roles(roles())),
+            _ => panic!("program lookup"),
+        };
+        let code = match name.as_str() {
+            "valset" => VALSET_CODE,
+            _ => CODE,
         };
         Ok(programs::Reply::Program {
             height: 1,
             entry: Some(programs::Entry {
-                code: abi::BlobId::Sha256(CODE),
+                code: abi::BlobId::Sha256(code),
                 program: name,
                 params: vec![],
             }),
@@ -65,8 +85,10 @@ fn serve(cx: &mut TestAppContext, text: &'static str, to: u64, replies: Replies,
     });
     let schema = borsh::to_vec(&::program::schema::interface::<::chat::Chat>()).unwrap();
     let module = widget::module_with(::program::schema::SECTION, &schema);
+    let valset = borsh::to_vec(&::program::schema::interface::<::valset::Valset>()).unwrap();
+    let valset = widget::module_with(::program::schema::SECTION, &valset);
     let named = |digest: [u8; 32]| format!("sha256:{}", abi::hex(&digest[..]));
-    let (object_id, chunk_id) = (named(OBJECT), named(CHUNK));
+    let (object_id, chunk_id, valset_id) = (named(OBJECT), named(CHUNK), named(VALSET_CODE));
     cx.host().handle::<BlobGet>(move |id| {
         let object = files::FileObj {
             size: text.len() as u64,
@@ -76,18 +98,22 @@ fn serve(cx: &mut TestAppContext, text: &'static str, to: u64, replies: Replies,
         Ok(Some(match id {
             id if id == object_id => abi::encode(&object),
             id if id == chunk_id => text.as_bytes().to_vec(),
+            id if id == valset_id => valset.clone(),
             _ => module.clone(),
         }))
     });
-    cx.host().handle::<ProgramDescribe>(move |(program, _)| {
-        Ok(describes.then(|| Description {
-            title: format!("Archive #design on {program}"),
-            fields: vec![Field {
-                label: "Archived by".into(),
-                value: Value::Account(7),
-            }],
-        }))
-    });
+    let archive = abi::encode(&archive_op());
+    cx.host()
+        .handle::<ProgramDescribe>(move |(program, bytes)| {
+            let known = describes && program == "chat" && bytes == archive;
+            Ok(known.then(|| Description {
+                title: format!("Archive #design on {program}"),
+                fields: vec![Field {
+                    label: "Archived by".into(),
+                    value: Value::Account(7),
+                }],
+            }))
+        });
     let rest = rooms_alone(move |query| {
         Ok(match query {
             Asked::Talk(conversations::Query::Roots { .. }) => {
@@ -185,6 +211,62 @@ fn approve_sends_the_op_as_the_reader_and_posts_what_it_did_in_the_thread() {
         assert!(cx.find(APPROVE).is_none(), "the proposal is answered");
         assert!(cx.find(DECLINE).is_none(), "the proposal is answered");
     }
+}
+
+#[test]
+fn a_proposal_naming_a_role_is_approved_as_the_validators_vote_carrying_its_op() {
+    let mut cx = proposed(VOTE, 7, false);
+    assert!(shows(&cx, "Archive #design on chat"), "{:?}", cx.texts());
+    assert!(shows(&cx, "vote for the chat role"), "{:?}", cx.texts());
+    (cx.host()).handle::<Submit<::valset::Valset>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.simulate_click(APPROVE);
+    cx.run_until_parked();
+    let vote = ::valset::Op::Vote(::valset::Motion::Role {
+        role: "chat".into(),
+        op: abi::encode(&archive_op()),
+    });
+    let voted = cx.host().requests::<Submit<::valset::Valset>>();
+    assert_eq!(voted, vec![vote]);
+    assert_eq!(archived(&cx), 0);
+    let posted = in_thread(&cx);
+    assert!(posted[0].starts_with("Approved: applied"), "{posted:?}");
+}
+
+#[test]
+fn a_role_proposal_whose_op_its_program_does_not_read_offers_no_approve() {
+    let cx = proposed(
+        r#"{"program":"chat","op":{"no_such_op":{}},"role":"chat","why":"x"}"#,
+        7,
+        false,
+    );
+    assert!(cx.find(APPROVE).is_none());
+    assert!(cx.find(DECLINE).is_some());
+}
+
+#[test]
+fn a_role_proposal_naming_another_program_than_fills_it_says_so_and_offers_no_approve() {
+    let cx = proposed(
+        r#"{"program":"halo","role":"chat","op":{"set_channel_archived":{"channel_id":"design","archived":true}},"why":"x"}"#,
+        7,
+        false,
+    );
+    assert!(cx.find(APPROVE).is_none());
+    assert!(
+        shows(&cx, "The chat role is filled by chat"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_role_no_program_fills_says_so_and_offers_no_approve() {
+    let cx = proposed(r#"{"role":"nobody","op":{"x":{}},"why":"x"}"#, 7, false);
+    assert!(cx.find(APPROVE).is_none());
+    assert!(
+        shows(&cx, "No program fills the nobody role"),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]

@@ -24,6 +24,19 @@ pub(crate) const PROGRAM: &str = "Program";
 pub(crate) const READING_PROPOSAL: &str = "Reading the proposed op…";
 pub(crate) const PROPOSAL_ABSENT: &str = "The proposal's file is not in files.";
 pub(crate) const PROPOSAL_NOT_TEXT: &str = "The proposal's file does not read as text.";
+pub(crate) const PROPOSAL_NO_PROGRAM: &str = "The proposal names no program and no role.";
+
+pub(crate) fn as_vote(role: &str) -> String {
+    format!("Sent as the validators' vote for the {role} role")
+}
+
+pub(crate) fn role_unbound(role: &str) -> String {
+    format!("No program fills the {role} role on this network.")
+}
+
+pub(crate) fn role_fills(role: &str, program: &str) -> String {
+    format!("The {role} role is filled by {program}, not the program the proposal names.")
+}
 
 pub(crate) fn proposal_not_json(why: &str) -> String {
     format!("The proposal is not {{program, op, why}} JSON: {why}")

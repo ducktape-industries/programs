@@ -74,6 +74,8 @@ view = { path = "../../sdk/view", features = ["rig"] }
 # the sealed-room tests seat the real chat program on the rig
 chat = { path = "../chat", features = ["program"] }
 conversations = { path = "../conversations", features = ["document", "program"] }
+# a proposal naming a role: the vote it sends, read back by valset's own types
+valset = { path = "../../system/valset" }
 
 [[bench]]
 name = "timeline"

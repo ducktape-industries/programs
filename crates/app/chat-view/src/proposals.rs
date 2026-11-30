@@ -1,6 +1,6 @@
 //! An op a message proposes: the `application/vnd.ducktape.op+json` file it carries, `{program, op,
-//! why}`, read by its program's schema and told in its own words. Approve sends it as the reader
-//! and Decline declines it, each answering in the message's thread, which keeps who answered.
+//! why}` (with `role`, sent as the validators' vote for that role), read by its program's schema and
+//! told in its own words. Approve sends it as the reader, Decline declines; each answers in the thread.
 use std::collections::BTreeMap;
 
 use borsh_json::Interface;
@@ -25,8 +25,11 @@ pub(crate) const OP_FILE: &str = "application/vnd.ducktape.op+json";
 
 #[derive(Deserialize)]
 struct Proposed {
-    program: String,
+    #[serde(default)]
+    program: Option<String>,
     op: serde_json::Value,
+    #[serde(default)]
+    role: Option<String>,
     #[serde(default)]
     why: String,
 }
@@ -36,9 +39,12 @@ struct Proposed {
 pub(crate) enum Read {
     /// the file, its program's schema or its words are being read
     Reading,
-    /// the op's bytes, what its program says they do, and the proposer's reason
+    /// the op's program, the role whose vote carries it, what Approve sends to which target, its
+    /// program's words and the proposer's reason
     Op {
         program: String,
+        role: Option<String>,
+        target: String,
         bytes: Vec<u8>,
         said: Description,
         why: String,
@@ -362,7 +368,7 @@ impl Chat {
         let Some(card) = self.card_at(pane, seq) else {
             return;
         };
-        let Read::Op { program, bytes, .. } = card.read else {
+        let Read::Op { target, bytes, .. } = card.read else {
             return;
         };
         if card.offer != (Offer::Open { sending: false }) {
@@ -371,7 +377,7 @@ impl Chat {
         let place = (self.room_id(), seq);
         self.set_mine(&place, Mine::Sending);
         let call = Call {
-            target: program,
+            target,
             body: bytes,
         };
         let ask = cx.host().ask::<NamedSubmit>(call);
@@ -462,28 +468,75 @@ impl Chat {
 }
 
 async fn read_op(host: &Host, proposed: Proposed, schemas: &Schemas) -> Read {
-    let Proposed { program, op, why } = proposed;
-    let interface = match crate::program_schema::read(host, &program, schemas).await {
-        Ok(interface) => interface,
-        Err(why) => return Read::Unread(why),
-    };
-    let bytes = match interface.encode_op(&op) {
-        Ok(bytes) => bytes,
-        Err(fault) => return Read::Unread(fault.to_string()),
-    };
-    let described = host.ask::<ProgramDescribe>((program.clone(), bytes.clone()));
-    let said = match described.await.ok().flatten() {
-        Some(said) => said,
-        None => match schema_read(&program, &interface, &bytes) {
-            Ok(said) => said,
-            Err(why) => return Read::Unread(why),
-        },
-    };
-    Read::Op {
+    proposal(host, proposed, schemas)
+        .await
+        .unwrap_or_else(Read::Unread)
+}
+
+async fn proposal(host: &Host, proposed: Proposed, schemas: &Schemas) -> Result<Read, String> {
+    let Proposed {
         program,
+        op,
+        role,
+        why,
+    } = proposed;
+    let (program, vote) = match role {
+        None => {
+            let program = program.ok_or_else(|| words::PROPOSAL_NO_PROGRAM.to_owned())?;
+            (program, None)
+        }
+        Some(role) => {
+            let (bound, voter) = voters(host, &role).await?;
+            if program.as_ref().is_some_and(|named| *named != bound) {
+                return Err(words::role_fills(&role, &bound));
+            }
+            (bound, Some((role, voter)))
+        }
+    };
+    let interface = crate::program_schema::read(host, &program, schemas).await?;
+    let bytes = interface
+        .encode_op(&op)
+        .map_err(|fault| fault.to_string())?;
+    let said = described(host, &program, &interface, &bytes).await?;
+    let (role, target, bytes) = match vote {
+        None => (None, program.clone(), bytes),
+        Some((role, voter)) => {
+            let carried = serde_json::json!({ "role": role, "op": abi::hex(&bytes) });
+            let vote = serde_json::json!({ "vote": { "role": carried } });
+            let interface = crate::program_schema::read(host, &voter, schemas).await?;
+            let vote = interface
+                .encode_op(&vote)
+                .map_err(|fault| fault.to_string())?;
+            (Some(role), voter, vote)
+        }
+    };
+    Ok(Read::Op {
+        program,
+        role,
+        target,
         bytes,
         said,
         why,
+    })
+}
+
+async fn voters(host: &Host, role: &str) -> Result<(String, String), String> {
+    let roles = host.query(programs::ask::Roles).await;
+    let roles = roles.map_err(|refusal| design::sentence(&refusal))?;
+    let bound = |role: &str| (roles.get(role).cloned()).ok_or_else(|| words::role_unbound(role));
+    Ok((bound(role)?, bound(abi::role::VALIDATORS)?))
+}
+
+async fn described(
+    host: &Host,
+    program: &str,
+    interface: &Interface,
+    bytes: &[u8],
+) -> Result<Description, String> {
+    let asked = host.ask::<ProgramDescribe>((program.to_owned(), bytes.to_vec()));
+    match asked.await.ok().flatten() {
+        Some(said) => Ok(said),
+        None => schema_read(program, interface, bytes),
     }
 }
 
