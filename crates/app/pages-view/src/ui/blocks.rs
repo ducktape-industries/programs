@@ -569,6 +569,7 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                 Kind::Code { lang } => area
                     .font_family(design::fonts::FAMILY_MONO)
                     .text_size(design::text::MONO)
+                    .whitespace_nowrap()
                     .language(lang.clone()),
                 Kind::Raw => area
                     .font_family(design::fonts::FAMILY_MONO)
@@ -1022,6 +1023,55 @@ mod row_tests {
             }
         }
         assert!(words.windows(2).all(|pair| pair[0] == pair[1]));
+    }
+
+    #[test]
+    fn a_code_blocks_lines_keep_whole_and_every_other_block_wraps() {
+        let block = |id, kind, text: &str, pos| pages::PageBlock {
+            id,
+            parent: None,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        let code = pages::Kind::Code {
+            lang: String::new(),
+        };
+        let blocks = Tree::of(vec![
+            block(pages::TITLE, pages::Kind::Title, "T", 1),
+            block(5, pages::Kind::Paragraph, "words that wrap", 2),
+            block(
+                6,
+                code,
+                "+--------+     +--------+\n| a wide |---->| diagram|",
+                3,
+            ),
+        ]);
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        for (touch, width, height) in [(false, 1800., 1000.), (true, 390., 844.)] {
+            cx.simulate_touch(touch);
+            cx.simulate_resize(width, height);
+            cx.update(&pages, |view, _, cx| {
+                view.me = Some(15);
+                view.doc = Some(Doc::of(page(), Sync::of(1, 0, blocks.clone()), 100));
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let nowrap = Some(view::wire::gpui::WhiteSpace::Nowrap);
+            let code = cx.style("pages-block-6").text.white_space;
+            let words = cx.style("pages-block-5").text.white_space;
+            assert_eq!(code, nowrap, "touch {touch}");
+            assert_ne!(words, nowrap, "touch {touch}");
+        }
     }
 
     fn linked() -> Tree {
