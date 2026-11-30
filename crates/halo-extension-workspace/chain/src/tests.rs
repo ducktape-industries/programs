@@ -113,7 +113,6 @@ fn world() -> World {
         node: NODE.to_vec(),
         program: PROGRAM.into(),
         folder: None,
-        listen: Vec::new(),
     };
     chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
     World { chain, owner }

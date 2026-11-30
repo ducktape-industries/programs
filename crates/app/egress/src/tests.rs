@@ -255,7 +255,6 @@ fn place(chain: &MockChain, node: [u8; 32], code: BlobId, grants: Vec<crate::Cap
         node: node.to_vec(),
         program: PROGRAM.into(),
         folder: None,
-        listen: Vec::new(),
     };
     chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
 }

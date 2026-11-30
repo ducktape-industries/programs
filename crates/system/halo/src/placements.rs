@@ -1,6 +1,6 @@
 //! Nodes and slots: a halo lists itself and tells the grants its computer accepts; the placement
-//! ACL or the vote places a program's approved code on it within those grants, with the folder and
-//! ports it names, rules its terms and takes it away; a slot runs whatever code the vote approves.
+//! ACL or the vote places a program's approved code on it within those grants, in the folder it
+//! names, rules its terms and takes it away; a slot runs whatever code the vote approves.
 
 use ::program::kernel::error_from;
 use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state};
@@ -9,8 +9,7 @@ use identity_contract::AccountNumber;
 use store::{Item, Map};
 
 use crate::{
-    Capability, Code, MAX_PAGE, Migrated, Moved, Node, Placement, PlacementId, Port, Proto, Slot,
-    Terms,
+    Capability, Code, MAX_PAGE, Migrated, Moved, Node, Placement, PlacementId, Slot, Terms,
 };
 
 pub const NODES: Map<Vec<u8>, Node> = Map::new("n/");
@@ -22,11 +21,12 @@ pub(crate) const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/")
 const PLACED_FOR: Map<(String, Vec<u8>), PlacementId> = Map::new("g/");
 const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
 const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
+pub(crate) const ACCEPTS_AS_WRITTEN: Map<Vec<u8>, Vec<u8>> = Map::new("m/");
+const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
+const LISTEN_AS_WRITTEN: u8 = 7;
 const TERMS: Map<PlacementId, Terms> = Map::new("t/");
 const PLACERS_KEY: &str = "placers";
 const PLACERS: Item<u64> = Item::new(PLACERS_KEY);
-const LISTENING: Map<PlacementId, Vec<Port>> = Map::new(abi::role::halo::LISTENING);
-const LISTENED: Map<(Vec<u8>, u8, u16), PlacementId> = Map::new("w/");
 const NEXT_PLACEMENT: Item<PlacementId> = Item::new("np");
 
 pub(crate) fn seed(ctx: &ExecCtx, codes: Vec<(String, Code)>) -> Result<(), Error> {
@@ -245,7 +245,6 @@ pub(crate) fn place_on(
     node: Vec<u8>,
     program: String,
     folder: Option<String>,
-    mut listen: Vec<Port>,
 ) -> Result<(), Error> {
     let by = placer(ctx)?;
     listed_node(ctx, &node)?;
@@ -266,27 +265,7 @@ pub(crate) fn place_on(
             names(&missing)
         )));
     }
-    listen.sort();
-    listen.dedup();
-    let ungranted = !listen.is_empty() && !code.grants.contains(&Capability::Listen);
-    if ungranted {
-        return Err(invalid(
-            "a slot binds ports only where its program's approved code grants listen",
-        ));
-    }
     let held = PLACED_AS.get(ctx, &(node.clone(), program.clone()))?;
-    if let Some(id) = held {
-        release_ports(ctx, &node, id)?;
-    }
-    for port in &listen {
-        if let Some(holder) = LISTENED.get(ctx, &listened(&node, port))? {
-            return Err(wrong_state(format!(
-                "placement {holder} binds {} port {} on this node",
-                proto_name(port.proto),
-                port.port
-            )));
-        }
-    }
     let id = match held {
         Some(id) => {
             PLACED.remove(ctx, &(node.clone(), id));
@@ -306,7 +285,6 @@ pub(crate) fn place_on(
         by,
         since: ctx.env().height,
     };
-    hold_ports(ctx, &slot.node, id, listen);
     NODE_OF.put(ctx, &id, &slot.node);
     PLACED_AS.put(ctx, &(slot.node.clone(), slot.program.clone()), &id);
     PLACED_FOR.put(ctx, &(slot.program.clone(), slot.node.clone()), &id);
@@ -359,6 +337,7 @@ pub(crate) fn machine(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Vec<Capabilit
 pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
     let size = u64::from(page_size(Some(limit)));
     let rows = PLACED.scan(ctx, Range::prefix(PLACED.prefix()).limit(size))?;
+    let placed_all = (rows.len() as u64) < size;
     let mut migrated = Vec::with_capacity(rows.len());
     for (_, placed) in rows {
         let moved = moved(ctx, &placed)?;
@@ -385,7 +364,32 @@ pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
             moved,
         });
     }
+    if placed_all {
+        accepts_without_listen(ctx, size)?;
+    }
     ctx.set_return_data(abi::encode(&migrated));
+    Ok(())
+}
+
+fn accepts_without_listen(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
+    let mut range = Range::prefix(ACCEPTS_AS_WRITTEN.prefix());
+    if let Some(after) = ACCEPTS_MIGRATED.get(ctx)? {
+        range = range.after(ACCEPTS_AS_WRITTEN.key(&after));
+    }
+    let rows = ACCEPTS_AS_WRITTEN.scan(ctx, range.limit(size))?;
+    let last = rows.last().map(|(node, _)| node.clone());
+    for (node, written) in rows {
+        if !written.contains(&LISTEN_AS_WRITTEN) {
+            continue;
+        }
+        let kept: Vec<Capability> = (written.iter())
+            .filter_map(|told| Capability::ALL.get(usize::from(*told)).copied())
+            .collect();
+        ACCEPTS.put(ctx, &node, &kept);
+    }
+    if let Some(last) = last {
+        ACCEPTS_MIGRATED.put(ctx, &last);
+    }
     Ok(())
 }
 
@@ -420,7 +424,6 @@ fn unmoved(ctx: &QueryCtx) -> Result<bool, Error> {
 }
 
 fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<(), Error> {
-    release_ports(ctx, node, id)?;
     PLACED_AS.remove(ctx, &(node.to_vec(), program.to_owned()));
     PLACED_FOR.remove(ctx, &(program.to_owned(), node.to_vec()));
     TERMS.remove(ctx, &id);
@@ -428,46 +431,6 @@ fn remove(ctx: &ExecCtx, node: &[u8], id: PlacementId, program: &str) -> Result<
     SLOTS.remove(ctx, &(node.to_vec(), id));
     PLACED.remove(ctx, &(node.to_vec(), id));
     Ok(())
-}
-
-fn listened(node: &[u8], port: &Port) -> (Vec<u8>, u8, u16) {
-    let proto = match port.proto {
-        Proto::Tcp => 0,
-        Proto::Udp => 1,
-    };
-    (node.to_vec(), proto, port.port)
-}
-
-fn proto_name(proto: Proto) -> &'static str {
-    match proto {
-        Proto::Tcp => "tcp",
-        Proto::Udp => "udp",
-    }
-}
-
-fn hold_ports(ctx: &ExecCtx, node: &[u8], id: PlacementId, listen: Vec<Port>) {
-    if listen.is_empty() {
-        return;
-    }
-    for port in &listen {
-        LISTENED.put(ctx, &listened(node, port), &id);
-    }
-    LISTENING.put(ctx, &id, &listen);
-}
-
-fn release_ports(ctx: &ExecCtx, node: &[u8], id: PlacementId) -> Result<(), Error> {
-    let Some(ports) = LISTENING.get(ctx, &id)? else {
-        return Ok(());
-    };
-    for port in &ports {
-        LISTENED.remove(ctx, &listened(node, port));
-    }
-    LISTENING.remove(ctx, &id);
-    Ok(())
-}
-
-pub(crate) fn listening(ctx: &QueryCtx, id: PlacementId) -> Result<Vec<Port>, Error> {
-    Ok(LISTENING.get(ctx, &id)?.unwrap_or_default())
 }
 
 pub(crate) fn unplace(ctx: &ExecCtx, id: PlacementId) -> Result<(), Error> {

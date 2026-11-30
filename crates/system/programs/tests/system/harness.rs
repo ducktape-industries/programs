@@ -443,7 +443,6 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         node: public(NODE),
         program: model::PROGRAM.into(),
         folder: None,
-        listen: Vec::new(),
     };
     let motion = valset::Motion::Role {
         role: abi::role::HALO.into(),
@@ -771,7 +770,10 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         let snapshot: Value = serde_json::from_str(result).unwrap();
         let snapshot = snapshot["snapshot"].as_str().unwrap().to_owned();
         let told = net.joined(&next).await["messages"].to_string();
-        assert!(told.contains(&snapshot), "the ask reads the write's result: {told}");
+        assert!(
+            told.contains(&snapshot),
+            "the ask reads the write's result: {told}"
+        );
         assert_eq!(
             next.delivery,
             egress::Delivery::Batches {

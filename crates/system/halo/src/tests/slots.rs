@@ -6,11 +6,11 @@ use abi::carrier::{self, halo};
 
 use super::{
     PLACER, STRANGER, as_key, asking, chain, claimed, enacted, founded_code, key, listed,
-    listening, placements_on, registered, tcp, udp,
+    placements_on, registered,
 };
 use crate::{
-    Capability, Code, Halo, Migrated, Moved, Op, PROGRAM, Placement, PlacementId, Port, Query,
-    Reply, Terms,
+    Capability, Code, Halo, Migrated, Moved, Op, PROGRAM, Placement, PlacementId, Query, Reply,
+    Terms,
 };
 
 const DEPLOYER: u8 = 30;
@@ -46,8 +46,8 @@ fn placed() -> MockChain {
     )
     .unwrap();
     let codes = [
-        ("egress", vec![Capability::Http, Capability::Listen]),
-        ("model", vec![Capability::Listen, Capability::Submit]),
+        ("egress", vec![Capability::Http, Capability::Lane]),
+        ("model", vec![Capability::Lane, Capability::Submit]),
     ];
     for (program, grants) in codes {
         let code = Op::Code {
@@ -59,18 +59,11 @@ fn placed() -> MockChain {
     chain
 }
 
-fn place(
-    chain: &MockChain,
-    by: u8,
-    node: u8,
-    program: &str,
-    listen: Vec<Port>,
-) -> Result<(), Error> {
+fn place(chain: &MockChain, by: u8, node: u8, program: &str) -> Result<(), Error> {
     let op = Op::PlaceOn {
         node: key(node),
         program: program.into(),
         folder: None,
-        listen,
     };
     chain.submit(as_key(by), PROGRAM, &op).map(drop)
 }
@@ -134,7 +127,7 @@ fn rule(chain: &MockChain, by: u8, id: PlacementId, terms: Option<Terms>) -> Res
 fn a_slot_runs_its_programs_approved_code_and_follows_each_code_vote() {
     let chain = placed();
     registered(&chain, 20);
-    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
     let running = placement(&chain, 0).unwrap();
     assert_eq!(running.code, founded_code().code);
     assert_eq!(running.grants, founded_code().grants);
@@ -150,7 +143,7 @@ fn a_slot_runs_its_programs_approved_code_and_follows_each_code_vote() {
         (running.id, running.code, running.grants),
         (0, next.code, next.grants)
     );
-    let unapproved = place(&chain, DEPLOYER, 20, "files", vec![]).unwrap_err();
+    let unapproved = place(&chain, DEPLOYER, 20, "files").unwrap_err();
     assert_eq!(unapproved.code, code::NOT_FOUND);
 }
 
@@ -158,16 +151,15 @@ fn a_slot_runs_its_programs_approved_code_and_follows_each_code_vote() {
 fn only_the_placement_acl_or_the_vote_places_and_unplaces_and_the_node_unplaces_its_own() {
     let chain = placed();
     registered(&chain, 20);
-    let stranger = place(&chain, OUTSIDER, 20, "compute", vec![]).unwrap_err();
+    let stranger = place(&chain, OUTSIDER, 20, "compute").unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
     let voted = Op::PlaceOn {
         node: key(20),
         program: "egress".into(),
         folder: Some("vps1".into()),
-        listen: vec![],
     };
     enacted(&chain, &voted).unwrap();
-    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
     assert_eq!(
         placement(&chain, 0).unwrap().folder.as_deref(),
         Some("vps1")
@@ -177,7 +169,6 @@ fn only_the_placement_acl_or_the_vote_places_and_unplaces_and_the_node_unplaces_
             node: key(20),
             program: "compute".into(),
             folder: Some(folder.into()),
-            listen: vec![],
         };
         let refused = chain.submit(as_key(DEPLOYER), PROGRAM, &named).unwrap_err();
         assert_eq!(refused.code, code::INVALID_INPUT, "{folder}");
@@ -192,7 +183,7 @@ fn only_the_placement_acl_or_the_vote_places_and_unplaces_and_the_node_unplaces_
     as_node(&chain, 20, halo::Act::Unplace { id: 1 }).unwrap();
     assert_eq!(placements_on(&chain, 20, None, 10), (vec![], None));
     enacted(&chain, &Op::Placers { policy: None }).unwrap();
-    let unnamed = place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap_err();
+    let unnamed = place(&chain, DEPLOYER, 20, "compute").unwrap_err();
     assert_eq!(unnamed.code, code::UNAUTHORIZED);
     let set_by_a_key = chain.submit(as_key(DEPLOYER), PROGRAM, &Op::Placers { policy: Some(1) });
     assert_eq!(set_by_a_key.unwrap_err().code, code::UNAUTHORIZED);
@@ -217,9 +208,9 @@ fn a_computer_runs_only_the_grants_it_accepts_and_a_narrowing_takes_away_what_it
         machine(&chain, 20),
         Some(vec![Capability::Process, Capability::Workdir])
     );
-    let unaccepted = place(&chain, DEPLOYER, 20, "egress", vec![]).unwrap_err();
+    let unaccepted = place(&chain, DEPLOYER, 20, "egress").unwrap_err();
     assert_eq!(unaccepted.code, code::INVALID_INPUT);
-    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
     let shell = approved(vec![Capability::Process, Capability::Shell]);
     let widened = Op::Code {
         program: "compute".into(),
@@ -251,7 +242,7 @@ fn a_computer_runs_only_the_grants_it_accepts_and_a_narrowing_takes_away_what_it
 fn the_placement_acl_rules_a_slots_terms_and_a_second_place_keeps_its_id_and_terms() {
     let chain = placed();
     registered(&chain, 20);
-    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
     let ruled = Terms {
         labels: vec!["trusted".into(), "host=a".into(), "trusted".into()],
         reserved: true,
@@ -279,7 +270,7 @@ fn the_placement_acl_rules_a_slots_terms_and_a_second_place_keeps_its_id_and_ter
         rule(&chain, DEPLOYER, 7, None).unwrap_err().code,
         code::NOT_FOUND
     );
-    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
     assert_eq!(placements_on(&chain, 20, None, 10).0.len(), 1);
     assert_eq!(terms(&chain, 0), Some(kept));
     rule(&chain, DEPLOYER, 0, None).unwrap();
@@ -287,40 +278,37 @@ fn the_placement_acl_rules_a_slots_terms_and_a_second_place_keeps_its_id_and_ter
 }
 
 #[test]
-fn a_port_binds_only_under_an_approved_listen_and_once_a_node_until_its_slot_goes() {
+fn migrate_takes_listen_out_of_what_a_computer_told_it_accepts_a_page_at_a_time() {
     let chain = placed();
     registered(&chain, 20);
     registered(&chain, 21);
-    let unlistened = place(&chain, DEPLOYER, 20, "compute", vec![tcp(443)]).unwrap_err();
-    assert_eq!(unlistened.code, code::INVALID_INPUT);
-    place(
-        &chain,
-        DEPLOYER,
-        20,
-        "egress",
-        vec![udp(443), tcp(443), tcp(443)],
-    )
-    .unwrap();
-    assert_eq!(listening(&chain, 0), [tcp(443), udp(443)]);
-    let taken = place(&chain, DEPLOYER, 20, "model", vec![tcp(443)]).unwrap_err();
-    assert_eq!(taken.code, code::WRONG_STATE);
-    place(&chain, DEPLOYER, 21, "model", vec![tcp(443)]).unwrap();
-    place(&chain, DEPLOYER, 20, "egress", vec![tcp(443), tcp(8443)]).unwrap();
-    assert_eq!(listening(&chain, 0), [tcp(443), tcp(8443)]);
-    place(&chain, DEPLOYER, 20, "model", vec![udp(443)]).unwrap();
-    chain
-        .submit(as_key(DEPLOYER), PROGRAM, &Op::Unplace { id: 0 })
+    let store = chain.host(PROGRAM);
+    store
+        .attempt(|| {
+            let ctx = store.exec(MockHost::env(PROGRAM));
+            let written = crate::placements::ACCEPTS_AS_WRITTEN;
+            written.put(&ctx, &key(20), &vec![0, 4, 7]);
+            written.put(&ctx, &key(21), &vec![7, 2]);
+            Ok::<(), Error>(())
+        })
         .unwrap();
-    assert_eq!(listening(&chain, 0), []);
-    place(&chain, DEPLOYER, 20, "egress", vec![tcp(443)]).unwrap();
+    let migrate = Op::Migrate { limit: 1 };
+    for _ in 0..3 {
+        chain.submit(as_key(OUTSIDER), PROGRAM, &migrate).unwrap();
+    }
+    assert_eq!(
+        machine(&chain, 20),
+        Some(vec![Capability::Http, Capability::Submit])
+    );
+    assert_eq!(machine(&chain, 21), Some(vec![Capability::Process]));
 }
 
 #[test]
-fn a_leaving_node_takes_its_slots_ports_terms_and_accepts_with_it_and_a_claim_keeps_them() {
+fn a_leaving_node_takes_its_slots_terms_and_accepts_with_it_and_a_claim_keeps_them() {
     let chain = placed();
     registered(&chain, 20);
-    place(&chain, DEPLOYER, 20, "egress", vec![tcp(443)]).unwrap();
-    place(&chain, DEPLOYER, 20, "compute", vec![]).unwrap();
+    place(&chain, DEPLOYER, 20, "egress").unwrap();
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
     rule(&chain, DEPLOYER, 1, Some(Terms::default())).unwrap();
     asking(&chain, 20, STRANGER);
     claimed(&chain, 20, STRANGER).unwrap();
@@ -331,19 +319,19 @@ fn a_leaving_node_takes_its_slots_ports_terms_and_accepts_with_it_and_a_claim_ke
         20,
         vec![
             Capability::Http,
-            Capability::Listen,
             Capability::Process,
             Capability::Workdir,
+            Capability::Lane,
         ],
     )
     .unwrap();
     chain.submit(as_key(20), PROGRAM, &Op::Leave).unwrap();
     assert_eq!(listed(&chain, 20), None);
     assert_eq!((placement(&chain, 0), placement(&chain, 1)), (None, None));
-    assert_eq!((listening(&chain, 0), terms(&chain, 1)), (vec![], None));
+    assert_eq!(terms(&chain, 1), None);
     assert_eq!(machine(&chain, 20), None);
     registered(&chain, 20);
-    place(&chain, DEPLOYER, 20, "egress", vec![tcp(443)]).unwrap();
+    place(&chain, DEPLOYER, 20, "egress").unwrap();
 }
 
 fn old(
@@ -459,13 +447,10 @@ fn until_migrate_moves_it_an_old_placement_reads_and_is_ruled_as_the_slot_it_was
     };
     rule(&chain, DEPLOYER, 4, Some(edge.clone())).unwrap();
     assert_eq!(terms(&chain, 4), Some(edge));
-    place(&chain, DEPLOYER, 21, "model", vec![]).unwrap();
+    place(&chain, DEPLOYER, 21, "model").unwrap();
     let replaced = placement(&chain, 5).unwrap();
     assert_eq!((replaced.id, replaced.by), (5, PLACER));
-    assert_eq!(
-        replaced.grants,
-        vec![Capability::Submit, Capability::Listen]
-    );
+    assert_eq!(replaced.grants, vec![Capability::Submit, Capability::Lane]);
     chain.submit(as_key(22), PROGRAM, &Op::Leave).unwrap();
     assert_eq!((listed(&chain, 22), placement(&chain, 7)), (None, None));
     assert_eq!(running_on(&chain, 20).unwrap_err().code, code::WRONG_STATE);
@@ -489,7 +474,7 @@ fn until_migrate_moves_it_an_old_placement_reads_and_is_ruled_as_the_slot_it_was
         .collect();
     assert_eq!(moved[0], (3, Moved::Same));
     assert!(
-        matches!(&moved[1], (4, Moved::Unplaced { why }) if why.contains("listen")),
+        matches!(&moved[1], (4, Moved::Unplaced { why }) if why.contains("lane")),
         "{moved:?}"
     );
     let recoded = Moved::Recoded {
@@ -522,7 +507,7 @@ fn a_node_registers_describes_reads_its_running_slots_and_unplaces_through_the_c
         }))
     );
     describe(&chain, 3, Capability::ALL.to_vec()).unwrap();
-    place(&chain, DEPLOYER, 3, "compute", vec![]).unwrap();
+    place(&chain, DEPLOYER, 3, "compute").unwrap();
     let running = |after| {
         let asked = halo::Read::Running {
             node: key(3),

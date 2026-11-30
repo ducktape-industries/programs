@@ -163,11 +163,6 @@
               6,
               "Shell",
               "Capability__Shell"
-            ],
-            [
-              7,
-              "Listen",
-              "Capability__Listen"
             ]
           ]
         }
@@ -183,14 +178,6 @@
     ],
     [
       "Capability__Lane",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Capability__Listen",
       {
         "struct": {
           "fields": "empty"

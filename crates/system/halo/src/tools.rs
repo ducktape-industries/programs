@@ -106,12 +106,11 @@ impl Described for Ops {
             ),
             op(
                 "PlaceOn",
-                "Run a program's approved halo code on a listed node: the placement ACL or the validators' vote. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none), and, where its code grants listen, the ports its residents bind (each tcp or udp, none held by another slot on that node). Refused when no code is approved for the program, or when the node's computer accepts none of a grant that code needs. A second PlaceOn of the same program on that node keeps its id and terms.",
+                "Run a program's approved halo code on a listed node: the placement ACL or the validators' vote. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when no code is approved for the program, or when the node's computer accepts none of a grant that code needs. A second PlaceOn of the same program on that node keeps its id and terms.",
                 Op::PlaceOn {
                     node: node_key(),
                     program: "compute".into(),
                     folder: None,
-                    listen: vec![],
                 },
             ),
             op(
@@ -206,11 +205,6 @@ impl Described for Queries {
                 Query::Code {
                     program: "compute".into(),
                 },
-            ),
-            query(
-                "Listening",
-                "The ports a placement binds, as its Place granted them; none where it grants no listen.",
-                Query::Listening { id: 0 },
             ),
         ]
     }

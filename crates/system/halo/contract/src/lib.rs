@@ -1,8 +1,7 @@
 //! The halo program's interface: its lanes, the nodes that list themselves, the grants each one's
 //! computer accepts and the slots the network places on them, as its callers speak to it.
 pub use abi::role::halo::{
-    Capability, Class, Code, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Port, Proto,
-    Slot,
+    Capability, Class, Code, Lane, LaneId, MAX_NAME, MAX_PAGE, Placement, PlacementId, Slot,
 };
 
 use abi::{AccountNumber, BlobId};
@@ -66,7 +65,6 @@ pub enum Op {
         node: Vec<u8>,
         program: String,
         folder: Option<String>,
-        listen: Vec<Port>,
     } = 9,
     Placers {
         policy: Option<u64>,
@@ -139,9 +137,6 @@ pub enum Query {
     },
     #[ask(Reply::Code(Option<Code>))]
     Code { program: String },
-    /// The ports a placement listens on, as its Place granted them.
-    #[ask(Reply::Listening(Vec<Port>))]
-    Listening { id: PlacementId },
     #[ask(Reply::Terms(Option<Terms>))]
     Terms { id: PlacementId },
     #[ask(Reply::Machine(Option<Vec<Capability>>))]
@@ -165,7 +160,6 @@ pub enum Reply {
     },
     Placement(Option<Placement>),
     Code(Option<Code>),
-    Listening(Vec<Port>),
     Terms(Option<Terms>),
     Machine(Option<Vec<Capability>>),
 }

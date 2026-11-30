@@ -173,7 +173,6 @@ fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
         node: node.to_vec(),
         program: WORKER.into(),
         folder: None,
-        listen: Vec::new(),
     };
     chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
 }

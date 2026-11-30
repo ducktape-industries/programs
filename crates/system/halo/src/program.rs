@@ -5,8 +5,8 @@ use ::program::{Error, ExecCtx, Need, Program, QueryCtx, decoded};
 use abi::carrier;
 
 use crate::placements::{
-    claim, code, describe, leave, listening, machine, migrate, node, nodes, nodes_of, place_on,
-    placement, placements, register, running, set_code, set_placers, set_terms, terms, unplace,
+    claim, code, describe, leave, machine, migrate, node, nodes, nodes_of, place_on, placement,
+    placements, register, running, set_code, set_placers, set_terms, terms, unplace,
 };
 use crate::rules::{admit_lane_writer, close, init, lane, lanes, open, set};
 use crate::{Genesis, Op, PROGRAM, Query, Reply};
@@ -53,8 +53,7 @@ impl Program for Halo {
                 node,
                 program,
                 folder,
-                listen,
-            } => place_on(ctx, node, program, folder, listen),
+            } => place_on(ctx, node, program, folder),
             Op::Placers { policy } => set_placers(ctx, policy),
             Op::Terms { id, terms } => set_terms(ctx, id, terms),
             Op::Migrate { limit } => migrate(ctx, limit),
@@ -135,7 +134,6 @@ impl Program for Halo {
                 }
             }
             Query::Code { program } => Reply::Code(code(ctx, &program)?),
-            Query::Listening { id } => Reply::Listening(listening(ctx, id)?),
             Query::Terms { id } => Reply::Terms(terms(ctx, id)?),
             Query::Machine { key } => Reply::Machine(machine(ctx, &key)?),
         })

@@ -6,7 +6,7 @@ use valset::{Member, Motion, Valset, Voted};
 
 use crate::{
     Capability, Class, Code, Founded, Genesis, Halo, Lane, LaneId, MAX_NAME, Node, Op, PROGRAM,
-    Placement, PlacementId, Port, Proto, Query, Reply,
+    Placement, PlacementId, Query, Reply,
 };
 
 const VALIDATORS: [u8; 2] = [1, 2];
@@ -404,26 +404,6 @@ fn registered(chain: &MockChain, n: u8) {
     owned_by(chain, n, PLACER);
 }
 
-fn tcp(port: u16) -> Port {
-    Port {
-        port,
-        proto: Proto::Tcp,
-    }
-}
-
-fn udp(port: u16) -> Port {
-    Port {
-        port,
-        proto: Proto::Udp,
-    }
-}
-
-fn listening(chain: &MockChain, id: PlacementId) -> Vec<Port> {
-    match chain.query(PROGRAM, &Query::Listening { id }).unwrap() {
-        Reply::Listening(ports) => ports,
-        other => panic!("{other:?}"),
-    }
-}
 fn placements_on(
     chain: &MockChain,
     node: u8,
