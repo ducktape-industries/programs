@@ -147,3 +147,41 @@ fn a_call_with_nothing_heard_before_it_sets_the_floor_as_any_message_does() {
     let untagged = reply(3, EDDY, "are you there?");
     assert_eq!(floor_after(Some(&floor), &untagged, None).0, vec![ME]);
 }
+
+#[test]
+fn a_listened_message_is_kept_at_the_top_level_whatever_was_chosen_there() {
+    use conversations::Notices;
+    for chosen in [
+        (false, None),
+        (true, None),
+        (false, Some(Notices::Mentions)),
+    ] {
+        assert_eq!(admitted(Heard::Listen, false, chosen), Some(Heard::Listen));
+        assert_eq!(admitted(Heard::Listen, true, chosen), None);
+    }
+}
+
+#[test]
+fn every_other_relation_follows_what_was_chosen_there() {
+    use conversations::Notices;
+    assert_eq!(
+        admitted(Heard::Thread, true, (false, None)),
+        Some(Heard::Thread)
+    );
+    assert_eq!(
+        admitted(Heard::Thread, true, (false, Some(Notices::Mentions))),
+        None
+    );
+    assert_eq!(
+        admitted(Heard::Mention, false, (false, Some(Notices::Mentions))),
+        Some(Heard::Mention)
+    );
+    assert_eq!(
+        admitted(Heard::Mention, false, (false, Some(Notices::Off))),
+        None
+    );
+    assert_eq!(
+        admitted(Heard::Thread, true, (true, Some(Notices::Off))),
+        Some(Heard::Thread)
+    );
+}

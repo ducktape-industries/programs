@@ -431,7 +431,8 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
     )
 }
 
-const CHAT_AT: &str = "{\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}";
+const CHAT_AT: &str =
+    "{\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}";
 
 fn post_text_at(place: &conversations::Address, root: Option<u64>) -> String {
     let at = serde_json::to_string(place).unwrap_or_default();
@@ -1106,30 +1107,8 @@ fn chooses(
     if chat::is_direct(&crate::rooms::room(&row)) {
         return Ok(Some(why));
     }
-    Ok(
-        match chosen(ctx, agent.number, &crate::rooms::room(&row))? {
-            (true, _) => match why {
-                Heard::Listen if row.thread.is_some() => None,
-                other => Some(other),
-            },
-            (false, None) => matches!(
-                why,
-                Heard::Mention
-                    | Heard::Direct
-                    | Heard::Thread
-                    | Heard::Notice
-                    | Heard::Reaction
-                    | Heard::Agents
-            )
-            .then_some(why),
-            (false, Some(conversations::Notices::Mentions)) => matches!(
-                why,
-                Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction | Heard::Agents
-            )
-            .then_some(why),
-            (false, Some(conversations::Notices::Off)) => None,
-        },
-    )
+    let chosen = chosen(ctx, agent.number, &crate::rooms::room(&row))?;
+    Ok(crate::hearing::admitted(why, row.thread.is_some(), chosen))
 }
 
 // the first of the agent's message waits a chat message matches (its channel, its author if the

@@ -93,6 +93,35 @@ pub(crate) fn decide(heard: Heard, facts: &Facts, recipient: AccountNumber) -> W
     }
 }
 
+pub(crate) fn admitted(
+    why: Heard,
+    reply: bool,
+    chosen: (bool, Option<conversations::Notices>),
+) -> Option<Heard> {
+    if why == Heard::Listen {
+        return (!reply).then_some(why);
+    }
+    match chosen {
+        (true, _) => Some(why),
+        (false, None) => matches!(
+            why,
+            Heard::Mention
+                | Heard::Direct
+                | Heard::Thread
+                | Heard::Notice
+                | Heard::Reaction
+                | Heard::Agents
+        )
+        .then_some(why),
+        (false, Some(conversations::Notices::Mentions)) => matches!(
+            why,
+            Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction | Heard::Agents
+        )
+        .then_some(why),
+        (false, Some(conversations::Notices::Off)) => None,
+    }
+}
+
 fn is_chat_talk(heard: Heard) -> bool {
     matches!(
         heard,
