@@ -563,23 +563,10 @@ fn folder_row(
             )
             .text_color(theme.faint),
         );
-    let row = div()
-        .id(id.clone())
-        .flex()
-        .w_full()
-        .items_center()
-        .gap(design::space::SM)
-        .min_h(ladder.row)
+    let raised = selected || active;
+    let row = design::sidebar_row(id.clone(), raised, ladder, theme)
         .mt(design::space::SM)
-        .px(design::space::SM)
-        .bg(if selected {
-            theme.sidebar_raised
-        } else {
-            theme.sidebar
-        })
         .cursor_pointer()
-        .hover(|s| s.bg(theme.sidebar_raised))
-        .when(active && !selected, |row| row.bg(theme.sidebar_raised))
         .aria_selected(selected)
         .when_some(landing, |row, after| lands(row, after, theme));
     let (row, glyph) = match own {
@@ -633,22 +620,11 @@ fn folder_row(
         row = row.child(design::icon("lock", ladder.icon_row).text_color(theme.sidebar_muted));
     }
     if folder.unread > 0 {
-        row = row.child(
-            div()
-                .id(format!("{id}-count"))
-                .text_size(design::text::CAPTION)
-                .text_color(theme.sidebar_muted)
-                .child(folder.unread.to_string()),
-        );
+        let count = Some(folder.unread.to_string());
+        row = row.child(design::sidebar_mark(format!("{id}-count"), count, theme));
     }
     if unread {
-        row = row.child(
-            div()
-                .id(format!("{id}-unread"))
-                .size_2()
-                .rounded_full()
-                .bg(theme.accent),
-        );
+        row = row.child(design::sidebar_mark(format!("{id}-unread"), None, theme));
     }
     let row = placed(
         row,
@@ -701,28 +677,17 @@ fn indent(depth: usize) -> Rems {
 fn inbox_row(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let selected = chat.inbox_open;
     let click = cx.listener(|chat, _: &ClickEvent, _, cx| chat.open_inbox(cx));
-    div()
-        .id("chat-sidebar-inbox")
-        .flex()
-        .w_full()
-        .items_center()
-        .gap(design::space::SM)
-        .min_h(ladder.row)
-        .px(design::space::SM)
-        .bg(if selected {
-            theme.sidebar_raised
-        } else {
-            theme.sidebar
-        })
+    design::sidebar_row("chat-sidebar-inbox", selected, ladder, theme)
         .cursor_pointer()
-        .hover(|s| s.bg(theme.sidebar_raised))
         .role(Role::Button)
         .aria_label(words::INBOX)
         .focusable()
         .on_click(click)
         .consumes_click()
-        .child(design::lead(
-            design::icon("inbox", ladder.icon_row).text_color(theme.sidebar_muted),
+        .child(design::sidebar_lead(
+            design::icon("inbox", ladder.icon_row),
+            true,
+            theme,
         ))
         .child(
             div()
@@ -759,74 +724,33 @@ fn channel_button(
     let named = div()
         .flex()
         .flex_col()
-        .child(
-            div()
-                .truncate()
-                .when(strong, |name| name.font_weight(theme.strong))
-                .child(name.to_owned()),
-        )
+        .child(design::sidebar_title(name.to_owned(), strong, theme))
         .when(!about.is_empty(), |named| {
-            named.child(
-                div()
-                    .truncate()
-                    .text_size(design::text::CAPTION)
-                    .text_color(theme.sidebar_muted)
-                    .child(about.to_owned()),
-            )
+            named.child(design::sidebar_caption(about.to_owned(), theme))
         });
-    let mut row = div()
-        .id(format!("chat-sidebar-channel-{}", info.channel.id))
-        .flex()
-        .w_full()
-        .items_center()
-        .gap(design::space::SM)
-        .min_h(ladder.row)
-        .px(design::space::SM)
-        .bg(if selected {
-            theme.sidebar_raised
-        } else {
-            theme.sidebar
-        })
+    let raised = selected || active;
+    let row_id = format!("chat-sidebar-channel-{}", info.channel.id);
+    let mut row = design::sidebar_row(row_id, raised, ladder, theme)
         .cursor_pointer()
-        .hover(|s| s.bg(theme.sidebar_raised))
-        .when(active && !selected, |row| row.bg(theme.sidebar_raised))
         .aria_selected(selected)
         .on_click(click)
         .consumes_click()
         .when_some(landing, |row, after| lands(row, after, theme))
         .pl(indent(depth))
-        .child(design::lead(
-            design::icon("hash", ladder.icon_row).text_color(if strong {
-                theme.sidebar_muted
-            } else {
-                theme.faint
-            }),
+        .child(design::sidebar_lead(
+            design::icon("hash", ladder.icon_row),
+            strong,
+            theme,
         ))
-        .child(
-            div()
-                .flex_1()
-                .truncate()
-                .text_color(if strong {
-                    theme.sidebar_foreground
-                } else {
-                    theme.sidebar_muted
-                })
-                .child(named),
-        );
+        .child(div().flex_1().truncate().child(named));
     if info.channel.members_only() {
         row = row
             .aria_description(words::MEMBERS_ONLY)
             .child(design::icon("lock", design::POINTER.icon_row).text_color(theme.sidebar_muted));
     }
     if unread {
-        let mark = div().id(format!("chat-sidebar-channel-{}-unread", info.channel.id));
-        row = row.child(match chat.unread_count(info) {
-            Some(count) => mark
-                .text_size(design::text::CAPTION)
-                .text_color(theme.sidebar_muted)
-                .child(count),
-            None => mark.size_2().rounded_full().bg(theme.accent),
-        });
+        let mark = format!("chat-sidebar-channel-{}-unread", info.channel.id);
+        row = row.child(design::sidebar_mark(mark, chat.unread_count(info), theme));
     }
     if chat.huddles.live.contains(&info.channel.id) {
         row = row.child(
@@ -873,21 +797,10 @@ fn dm_button(
         chat.choose(id.clone(), cx)
     });
     let picture = (peer.account()).and_then(|account| chat.faces.of(account, cx));
-    let mut row = div()
-        .id(format!("chat-sidebar-dm-{key}"))
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .min_h(ladder.row)
-        .px(design::space::SM)
-        .bg(if selected {
-            theme.sidebar_raised
-        } else {
-            theme.sidebar
-        })
+    let raised = selected || active;
+    let row_id = format!("chat-sidebar-dm-{key}");
+    let mut row = design::sidebar_row(row_id, raised, ladder, theme)
         .cursor_pointer()
-        .hover(|s| s.bg(theme.sidebar_raised))
-        .when(active && !selected, |row| row.bg(theme.sidebar_raised))
         // the peer's name, not the avatar's initial drawn before it
         .aria_label(name.clone())
         .when(agent, |row| row.aria_description(words::AGENT))
@@ -901,18 +814,7 @@ fn dm_button(
             theme.sidebar_raised,
             theme,
         ))
-        .child(
-            div()
-                .flex_1()
-                .truncate()
-                .when(unread || selected, |name| name.font_weight(theme.strong))
-                .text_color(if unread || selected {
-                    theme.sidebar_foreground
-                } else {
-                    theme.sidebar_muted
-                })
-                .child(name),
-        );
+        .child(design::sidebar_title(name, unread || selected, theme).flex_1());
     if agent {
         row = row.child(super::badge(
             format!("chat-sidebar-dm-{key}-agent"),
@@ -923,14 +825,8 @@ fn dm_button(
         ));
     }
     if unread {
-        let mark = div().id(format!("chat-sidebar-dm-{key}-unread"));
-        row = row.child(match chat.unread_count(info) {
-            Some(count) => mark
-                .text_size(design::text::CAPTION)
-                .text_color(theme.sidebar_muted)
-                .child(count),
-            None => mark.size_2().rounded_full().bg(theme.accent),
-        });
+        let mark = format!("chat-sidebar-dm-{key}-unread");
+        row = row.child(design::sidebar_mark(mark, chat.unread_count(info), theme));
     }
     let row = super::room_menu::row(row, &room, chat, cx);
     design::item(row, Role::ListBoxOption, active)

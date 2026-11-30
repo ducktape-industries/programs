@@ -757,8 +757,8 @@ impl Render for Sidebar {
             .flex_col()
             .size_full()
             .overflow_y_scroll()
-            .bg(theme.background)
-            .text_color(theme.foreground);
+            .bg(theme.sidebar)
+            .text_color(theme.sidebar_foreground);
         if !starred.is_empty() {
             column = column.child(design::section_head("starred", "Starred", ladder, &theme));
             for (key, item) in &starred {
@@ -813,9 +813,20 @@ impl Sidebar {
             .absolute()
             .inset_0()
             .on_bounds(heard);
-        let mut row = design::row(SharedString::from(format!("row-{key}")), ladder, &theme)
+        let strong = is_front || item.pushed;
+        let row_id = SharedString::from(format!("row-{key}"));
+        let mut row = design::sidebar_row(row_id, is_front, ladder, &theme)
             .relative()
             .child(placed);
+        let mut opens = div()
+            .id(SharedString::from(format!("open-{key}")))
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .cursor_pointer()
+            .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)));
         if let Some(Icon::Drawn(icon)) = self.icons.get(&item.program) {
             let names_an_icon = !icon.is_empty();
             if names_an_icon {
@@ -823,39 +834,25 @@ impl Sidebar {
                     .path(icon.clone())
                     .size(ladder.icon_row)
                     .flex_none();
-                row = row.child(drawn);
+                opens = opens.child(design::sidebar_lead(drawn, strong, &theme));
             }
         }
-        let opens = div()
-            .id(SharedString::from(format!("open-{key}")))
-            .flex_1()
-            .min_w_0()
-            .cursor_pointer()
-            .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
-            .child(design::row_words(design::row_title(
-                title.clone(),
-                ladder,
-                &theme,
-            )));
-        row = row.child(pressable(opens, title));
-        if is_front {
-            row = row.bg(theme.foreground.opacity(0.06));
+        opens = opens.child(
+            design::sidebar_title(title.clone(), strong, &theme)
+                .flex_1()
+                .min_w_0(),
+        );
+        if item.pushed {
+            let mark = SharedString::from(format!("pushed-{key}"));
+            opens = opens.child(design::sidebar_mark(mark, None, &theme));
         }
+        row = row.child(pressable(opens, title));
         if let Some(after) = self.landing(key) {
             let edged = match after {
                 true => row.border_b_2(),
                 false => row.border_t_2(),
             };
             row = edged.border_color(theme.accent);
-        }
-        if item.pushed {
-            row = row.child(design::badge(
-                SharedString::from(format!("pushed-{key}")),
-                "@",
-                ladder,
-                theme.background,
-                theme.foreground,
-            ));
         }
         let stars = div()
             .id(SharedString::from(format!("star-{key}")))
@@ -1038,19 +1035,16 @@ impl Sidebar {
         let theme = *cx.global::<Theme>();
         let ladder = &design::POINTER;
         let link = self.listed_link(program, &listed.item);
-        let opens = design::row(
+        let opens = design::sidebar_row(
             SharedString::from(format!("entry-{}-{at}", level_id(program, folder))),
+            false,
             ladder,
             &theme,
         )
         .pl(indent(depth))
         .cursor_pointer()
         .on_click(cx.listener(move |view, _, _, cx| view.open(link.clone(), cx)))
-        .child(design::row_words(design::row_title(
-            listed.title.clone(),
-            ladder,
-            &theme,
-        )));
+        .child(design::sidebar_title(listed.title.clone(), false, &theme).flex_1());
         pressable(opens, listed.title.clone())
     }
 }

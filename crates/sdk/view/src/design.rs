@@ -974,6 +974,73 @@ pub fn chevron(ladder: &Ladder, theme: &Theme) -> crate::Svg {
     icon("chevron-right", ladder.icon_row).text_color(theme.faint)
 }
 
+pub fn sidebar_row(
+    id: impl Into<ElementId>,
+    raised: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let fill = match raised {
+        true => theme.sidebar_raised,
+        false => theme.sidebar,
+    };
+    let hovered = theme.sidebar_raised;
+    div()
+        .id(id)
+        .flex()
+        .w_full()
+        .items_center()
+        .gap(space::SM)
+        .min_h(ladder.row)
+        .px(space::SM)
+        .bg(fill)
+        .hover(move |style| style.bg(hovered))
+}
+
+pub fn sidebar_lead(icon: crate::Svg, strong: bool, theme: &Theme) -> Div {
+    let tint = match strong {
+        true => theme.sidebar_muted,
+        false => theme.faint,
+    };
+    lead(icon.text_color(tint))
+}
+
+pub fn sidebar_title(words: impl Into<SharedString>, strong: bool, theme: &Theme) -> Div {
+    let tint = match strong {
+        true => theme.sidebar_foreground,
+        false => theme.sidebar_muted,
+    };
+    div()
+        .truncate()
+        .text_size(text::BODY)
+        .text_color(tint)
+        .when(strong, |title| title.font_weight(theme.strong))
+        .child(words.into())
+}
+
+pub fn sidebar_caption(words: impl Into<SharedString>, theme: &Theme) -> Div {
+    div()
+        .truncate()
+        .text_size(text::CAPTION)
+        .text_color(theme.sidebar_muted)
+        .child(words.into())
+}
+
+pub fn sidebar_mark(
+    id: impl Into<ElementId>,
+    count: Option<String>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let mark = div().id(id);
+    match count {
+        Some(count) => mark
+            .text_size(text::CAPTION)
+            .text_color(theme.sidebar_muted)
+            .child(count),
+        None => mark.size_2().rounded_full().bg(theme.accent),
+    }
+}
+
 const SECTION_HEAD: Rems = rem(40.);
 
 /// A list's section head (the Expo kit's `SectionHead`, `Row.tsx:80-107`):

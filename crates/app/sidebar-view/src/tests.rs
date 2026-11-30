@@ -881,3 +881,80 @@ fn a_host_without_titles_is_asked_none_and_a_row_keeps_the_title_it_holds() {
     assert!(titles_asked(&cx).is_empty());
     assert!(cx.has_text("Spec"));
 }
+
+fn fill(cx: &TestAppContext, key: &str) -> Option<view::Hsla> {
+    (cx.style(key).background.as_ref())
+        .and_then(|fill| fill.color())
+        .and_then(|color| color.as_solid())
+}
+
+#[test]
+fn a_room_row_draws_the_chat_lists_sidebar_row_and_a_folder_row_keeps_the_list_row() {
+    use view::Styled;
+    use view::design::{self, POINTER};
+    use view::methods::{SlotFolderList, WatchSlotFolderListed, WatchSlotListed};
+    use view::methods::{WatchSlotNotices, WatchSlotWindows};
+    let theme = view::Theme::default();
+    let mut shared = design::sidebar_row("shared", false, &POINTER, &theme);
+    let shared = shared.style().clone();
+    let mut listed_row = design::row("listed", &POINTER, &theme);
+    let listed_row = listed_row.style().clone();
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let openings = cx.host().stream::<WatchSlotOpened>();
+    let windows_told = cx.host().stream::<WatchSlotWindows>();
+    let notices_told = cx.host().stream::<WatchSlotNotices>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(chat_on_the_rail());
+    listed.send(chat_listed());
+    by_level.send(chat_listed());
+    openings.send(opened(0, "chat", "general", "#general"));
+    cx.run_until_parked();
+    cx.simulate_click("fold-chat");
+    cx.run_until_parked();
+    levels.send(chat_top());
+    cx.run_until_parked();
+
+    let opened_row = format!("row-{}", open_key("chat", "general"));
+    for row in [opened_row.as_str(), "entry-chat-2"] {
+        let drawn = cx.style(row);
+        assert_eq!(fill(&cx, row), Some(theme.sidebar), "{row}");
+        assert_eq!(drawn.gap.width, shared.gap.width, "{row}");
+        assert_eq!(drawn.min_size.height, shared.min_size.height, "{row}");
+        assert_eq!(
+            drawn.border_widths.bottom, shared.border_widths.bottom,
+            "{row}"
+        );
+    }
+    let drawn = cx.style(&opened_row);
+    assert_eq!(drawn.padding.left, shared.padding.left);
+    assert_eq!(drawn.padding.right, shared.padding.right);
+    let folder = cx.style("folder-chat/jobs");
+    assert_eq!(folder.border_widths.bottom, listed_row.border_widths.bottom);
+    assert_eq!(folder.padding.right, listed_row.padding.right);
+    assert_eq!(
+        fill(&cx, "folder-chat/jobs"),
+        None,
+        "a folder row keeps the list row"
+    );
+
+    windows_told.send(windows(0, 0, &[(0, "chat", "general")]));
+    notices_told.send(notices(&[("chat", "random", 12)]));
+    cx.run_until_parked();
+    assert_eq!(
+        fill(&cx, &opened_row),
+        Some(theme.sidebar_raised),
+        "the front item is raised as chat's chosen room"
+    );
+    let pushed = format!("pushed-{}", open_key("chat", "random"));
+    assert_eq!(
+        fill(&cx, &pushed),
+        Some(theme.accent),
+        "a pushed item lights its mark in the accent"
+    );
+}
