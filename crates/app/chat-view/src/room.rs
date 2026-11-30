@@ -46,7 +46,7 @@ impl Chat {
             return false;
         };
         let shown = !(self.inbox_open && self.inbox.is_some());
-        shown && !crate::place::threads(&room.id)
+        shown && self.framed && !crate::place::threads(&room.id)
     }
 
     pub(crate) fn answering(&self, pane: Pane) -> Vec<crate::typing::Typist> {
@@ -385,6 +385,7 @@ impl Chat {
         if !same {
             self.stand_foot_busy(cx);
             self.read_seal(id.clone(), cx);
+            self.read_place_title(&id, cx);
         }
         let reader = self.my_account();
         let room = self.room.get_or_insert_default();

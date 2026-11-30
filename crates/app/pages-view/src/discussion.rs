@@ -119,10 +119,10 @@ impl Pages {
             .map(|editor| editor.by)
     }
 
-    pub(crate) fn conversation_link(&self, block: Option<BlockId>) -> Option<String> {
+    pub(crate) fn embedded_conversation_link(&self, block: Option<BlockId>) -> Option<String> {
         let page = self.doc.as_ref()?.page.id;
         let at = pages::discussed::block_address(page, block.unwrap_or(TITLE));
-        let path = chat::conversation_path(&at, 0);
+        let path = chat::embedded_path(&at, 0);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         ducklink::mint(&self.chain, chat::PROGRAM, &path)
     }

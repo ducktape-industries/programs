@@ -67,6 +67,33 @@ pub fn route_target(route: &str) -> Option<(String, u64)> {
     (!channel.is_empty()).then_some((channel, seq))
 }
 
+/// A route the host handed: the place it opens, the seq it lands on, and whether a frame embeds it.
+#[cfg(not(feature = "notifier"))]
+pub struct Opened {
+    pub place: String,
+    pub seq: u64,
+    pub framed: bool,
+}
+
+#[cfg(not(feature = "notifier"))]
+pub fn opened(route: &str) -> Option<Opened> {
+    let path: Vec<&str> = route.split('/').collect();
+    if let Some((at, seq)) = ::chat::embedded_of(&path) {
+        let place = crate::place::of_root_key(&at.root_key());
+        return Some(Opened {
+            place,
+            seq,
+            framed: true,
+        });
+    }
+    let (place, seq) = route_target(route)?;
+    Some(Opened {
+        place,
+        seq,
+        framed: false,
+    })
+}
+
 pub fn place_link(chain: &str, at: &conversations::Address, seq: u64) -> Option<String> {
     let path = ::chat::conversation_path(at, seq);
     let tail: Vec<&str> = path.iter().map(String::as_str).collect();
@@ -269,6 +296,30 @@ mod tests {
             room_route("testnet#0a1b2c3d", &link),
             Some((crate::place::of_root_key(key), 3))
         );
+    }
+
+    #[test]
+    fn an_embedded_route_opens_its_place_framed_and_its_chat_link_unframed() {
+        let key = "ducktape-industries/pages page 7\0block:5";
+        let at = conversations::Address::of_root_key(key).unwrap();
+        let embedded = ::chat::embedded_path(&at, 3).join("/");
+        let in_chat = ::chat::conversation_path(&at, 3).join("/");
+        assert_eq!(
+            embedded,
+            "embed/@ducktape-industries/pages/page/7/block:5/3"
+        );
+        let framed = opened(&embedded).unwrap();
+        assert_eq!(framed.place, crate::place::of_root_key(key));
+        assert_eq!((framed.seq, framed.framed), (3, true));
+        let unframed = opened(&in_chat).unwrap();
+        assert_eq!(unframed.place, crate::place::of_root_key(key));
+        assert_eq!((unframed.seq, unframed.framed), (3, false));
+        let room = opened("embed/12").unwrap();
+        assert_eq!(
+            (room.place.as_str(), room.seq, room.framed),
+            ("embed", 12, false)
+        );
+        assert!(::chat::conversation_of(&embedded.split('/').collect::<Vec<_>>()).is_none());
     }
 
     #[test]

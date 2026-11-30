@@ -44,9 +44,14 @@ pub fn render(
         true => in_flow(compose, cx),
         false => compose,
     };
+    let is_room = crate::place::is_room(&room.id);
+    let place_in_chat_s_pane = !is_room && !chat.framed;
     let pane = pane
-        .when(crate::place::is_room(&room.id), |pane| {
+        .when(is_room, |pane| {
             pane.child(header(chat, room, cx, theme, ladder))
+        })
+        .when(place_in_chat_s_pane, |pane| {
+            pane.child(place_header(chat, room, cx, theme, ladder))
         })
         .children(super::find::bar(chat, cx, theme, ladder))
         .children(names_unread(chat, theme))
@@ -385,6 +390,40 @@ fn header(
     design::section(theme)
         .id("chat-room-header")
         .child(design::section_bar(named, buttons))
+}
+
+fn place_header(
+    chat: &Chat,
+    room: &Room,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement {
+    let back = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        chat.back_from_room(cx);
+        cx.notify();
+    });
+    let to = chat.back_label();
+    let title = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .child(design::back_button("chat-room", to, back, ladder, theme))
+        .child(
+            div()
+                .id("chat-room-title")
+                .min_w_0()
+                .truncate()
+                .text_type(ladder.body)
+                .font_weight(view::FontWeight::MEDIUM)
+                .role(Role::Heading)
+                .aria_level(2)
+                .child(chat.room_name(&room.id)),
+        );
+    let named = div().flex_1().min_w_0().flex().flex_col().child(title);
+    design::section(theme)
+        .id("chat-room-header")
+        .child(design::section_bar(named, div()))
 }
 
 pub(crate) fn search_results(

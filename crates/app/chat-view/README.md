@@ -72,6 +72,15 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   comes back as it stood (`open`); the same room lands on that row again and
   reopens its threads. A room picked from the list, a search hit or the
   inbox, or the room closed, starts the trail over; it lasts the session.
+- Another resource's conversation (`place.rs`, `titles.rs`), such as a page
+  block's comments. Its chat link (`chat/at/<program>/<kind>/<id>/<parts>/<seq>`,
+  `chat::conversation_path`) opens it in chat's own pane under a header with
+  Back and the title its program gives the resource (conversations `Label`,
+  read once a session per resource; "Comments" until it lands or where the
+  program names none); Back elsewhere names it by that title. A view that
+  frames it in its own context embeds `chat/embed/...` (`chat::embedded_path`,
+  pages' comment bubble): no header, as tall as its notes. Copy link on one of
+  its notes copies its `chat/at` link.
 - Custom emoji (`custom.rs`, `ui/emoji_add.rs`): conversations' `Emojis`, read on
   attach and again for any block that writes them. A `:name:` with a picture
   draws as it at the height of the text around it: in a reaction, in the

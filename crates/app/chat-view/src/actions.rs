@@ -716,7 +716,12 @@ impl Chat {
 
     /// None before the session names a chain: Copy link is not offered.
     pub(crate) fn message_link(&self, seq: u64) -> Option<String> {
-        links::channel_link(&self.session.chain_id, &self.room_id(), Some(seq))
+        let id = self.room_id();
+        let chain = &self.session.chain_id;
+        match crate::place::is_room(&id) {
+            true => links::channel_link(chain, &id, Some(seq)),
+            false => links::place_link(chain, &crate::place::address(&id), seq),
+        }
     }
 
     /// Where the program the agent `author`'s script calls shows its work

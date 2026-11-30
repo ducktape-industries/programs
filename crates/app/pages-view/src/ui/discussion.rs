@@ -11,7 +11,7 @@ use crate::{Cx, Kit, Pages, Side, words};
 const FRAME_MAX_H: f64 = 440.;
 
 pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    let link = view.conversation_link(Some(block))?;
+    let link = view.embedded_conversation_link(Some(block))?;
     let theme = k.theme;
     let id = |part: &str| ElementId::Name(format!("pages-bubble-{block}{part}").into());
     let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.close_comments(cx));
@@ -66,7 +66,7 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         cx.notify();
     });
     let cap = view.talk.panel_h;
-    let frame = (view.conversation_link(None)).map(|link| {
+    let frame = (view.embedded_conversation_link(None)).map(|link| {
         let frame = view::embed("pages-discussion-frame", link)
             .flex_1()
             .min_h_0()

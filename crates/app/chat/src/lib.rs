@@ -51,8 +51,18 @@ pub const PROGRAM: &str = "chat";
 
 pub const CONVERSATION_AT: &str = "at";
 
+pub const CONVERSATION_EMBEDDED: &str = "embed";
+
 pub fn conversation_path(at: &conversations::Address, seq: u64) -> Vec<String> {
-    let mut path = vec![CONVERSATION_AT.to_owned()];
+    path_under(CONVERSATION_AT, at, seq)
+}
+
+pub fn embedded_path(at: &conversations::Address, seq: u64) -> Vec<String> {
+    path_under(CONVERSATION_EMBEDDED, at, seq)
+}
+
+fn path_under(form: &str, at: &conversations::Address, seq: u64) -> Vec<String> {
+    let mut path = vec![form.to_owned()];
     match at.resource.program.split_once('/') {
         Some((owner, name)) => path.extend([format!("@{owner}"), name.to_owned()]),
         None => path.push(at.resource.program.clone()),
@@ -64,8 +74,16 @@ pub fn conversation_path(at: &conversations::Address, seq: u64) -> Vec<String> {
 }
 
 pub fn conversation_of(path: &[&str]) -> Option<(conversations::Address, u64)> {
+    address_under(CONVERSATION_AT, path)
+}
+
+pub fn embedded_of(path: &[&str]) -> Option<(conversations::Address, u64)> {
+    address_under(CONVERSATION_EMBEDDED, path)
+}
+
+fn address_under(form: &str, path: &[&str]) -> Option<(conversations::Address, u64)> {
     let (first, rest) = path.split_first()?;
-    if *first != CONVERSATION_AT {
+    if *first != form {
         return None;
     }
     let (program, rest) = match rest {

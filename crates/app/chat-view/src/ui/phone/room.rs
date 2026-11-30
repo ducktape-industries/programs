@@ -27,7 +27,7 @@ pub(super) fn screen(
         let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
         let placed = crate::ui::room::composer_placed(cx);
         let band = sensor("chat-room-composer", band).on_bounds(placed);
-        return div()
+        let place = div()
             .id("chat-room-place")
             .flex()
             .flex_col()
@@ -36,6 +36,18 @@ pub(super) fn screen(
             .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
             .child(band)
             .into_any_element();
+        if chat.framed {
+            return place;
+        }
+        return design::page(
+            "chat-room-page",
+            chat.room_name(&room.id),
+            design::Nav::back_to(chat.pages().depth(), chat.back_label(), back),
+            ladder,
+            theme,
+        )
+        .child(place)
+        .into_any_element();
     }
     let page = design::page(
         "chat-room-page",

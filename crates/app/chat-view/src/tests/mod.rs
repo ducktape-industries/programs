@@ -681,6 +681,12 @@ fn chat_reply(query: Asked) -> Answer {
                     .collect(),
             ))
         }
+        Asked::Talk(conversations::Query::Label { resource }) => {
+            Answer::Talk(conversations::Reply::Label(Some(conversations::Label {
+                title: format!("Page {}", resource.id),
+                path: vec![resource.id],
+            })))
+        }
         Asked::Chat(Query::LinkPreviews(_)) => Answer::Chat(Reply::LinkPreviews(page(Vec::new()))),
         Asked::Talk(conversations::Query::Attached { .. }) => {
             Answer::Talk(conversations::Reply::Attached(None))

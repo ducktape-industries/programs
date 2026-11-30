@@ -124,6 +124,9 @@ impl crate::Chat {
     }
 
     pub(crate) fn room_name(&self, id: &str) -> String {
+        if !crate::place::is_room(id) {
+            return self.place_title(id);
+        }
         let peer = (self.names.ready())
             .zip(self.my_account())
             .and_then(|(names, me)| Some(names.member(&direct_peer_of(names, me, id)?)));

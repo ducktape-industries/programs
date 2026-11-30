@@ -275,6 +275,10 @@ pub struct Chat {
     pub(crate) visited: BTreeMap<String, Visited>,
     #[serde(skip)]
     pub(crate) trail: Vec<crate::trail::Waypoint>,
+    #[serde(default)]
+    pub(crate) framed: bool,
+    #[serde(skip)]
+    pub(crate) titles: crate::titles::Titles,
     #[serde(skip)]
     pub(crate) standing: view::scroll::Keeper,
     // the widgets the open room names, what they show and what they read

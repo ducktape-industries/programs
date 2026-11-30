@@ -5,8 +5,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 const PART: &str = "ducktape-industries/pages page 7\u{0}block:5";
+const FRAMED: &str = "embed/@ducktape-industries/pages/page/7/block:5/0";
+const IN_CHAT: &str = "at/@ducktape-industries/pages/page/7/block:5/0";
 
 fn opened_at_the_part(touch: bool) -> (TestAppContext, Entity<Chat>) {
+    opened_by(FRAMED, touch)
+}
+
+fn opened_by(route: &str, touch: bool) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     threaded(&cx, 3, |_| None);
@@ -19,7 +25,7 @@ fn opened_at_the_part(touch: bool) -> (TestAppContext, Entity<Chat>) {
     seat(&mut cx);
     cx.host()
         .stream::<view::methods::HostRoute>()
-        .send("at/@ducktape-industries/pages/page/7/block:5/0".to_owned());
+        .send(route.to_owned());
     cx.run_until_parked();
     (cx, view)
 }
@@ -62,6 +68,7 @@ fn a_part_of_another_resource_opens_its_own_timeline_without_chat_s_room_parts()
             }
             false => assert!(cx.find("chat-room-header").is_none()),
         }
+        assert_eq!(labels_asked(&cx), Vec::new(), "a frame draws no title");
     }
 }
 
@@ -111,7 +118,7 @@ fn opened_growing(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
     seat(&mut cx);
     cx.host()
         .stream::<view::methods::HostRoute>()
-        .send("at/@ducktape-industries/pages/page/7/block:5/0".to_owned());
+        .send(FRAMED.to_owned());
     cx.run_until_parked();
     (cx, view)
 }
@@ -269,7 +276,7 @@ fn a_note_sent_as_the_panel_closes_goes_out_once_and_leaves_no_error_or_draft() 
     assert!(posts[0].1.contains("closing as it sends"), "{posts:?}");
     cx.host()
         .stream::<view::methods::HostRoute>()
-        .send("at/@ducktape-industries/pages/page/7/block:5/0".to_owned());
+        .send(FRAMED.to_owned());
     cx.run_until_parked();
     assert_eq!(posts_at(&cx).len(), 1, "reopening sends nothing again");
     let id = view.read(|chat| chat.room.as_ref().unwrap().id.clone());
@@ -375,4 +382,80 @@ fn a_flat_place_framed_down_its_window_has_the_whole_body_it_was_given() {
         Some(px(800. - 96.)),
         "its notes fill the body above the composer"
     );
+}
+
+fn labels_asked(cx: &TestAppContext) -> Vec<conversations::Resource> {
+    cx.host()
+        .requests::<Ask<::conversations::Conversations>>()
+        .into_iter()
+        .filter_map(|query| match query {
+            conversations::Query::Label { resource } => Some(resource),
+            _ => None,
+        })
+        .collect()
+}
+
+fn back_to(cx: &TestAppContext, touch: bool) -> Option<String> {
+    let key = match touch {
+        true => "chat-room-page-back",
+        false => "chat-room-back",
+    };
+    cx.find(key)?;
+    let to = cx.interactivity(key).aria.description.as_ref();
+    to.map(|to| to.to_string())
+}
+
+#[test]
+fn a_part_opened_by_its_chat_link_fills_chat_s_pane_under_its_resource_s_title_and_back() {
+    for touch in [false, true] {
+        let (cx, view) = opened_by(IN_CHAT, touch);
+        let page = conversations::Resource::new("ducktape-industries/pages", "page", "7");
+        assert_eq!(
+            labels_asked(&cx),
+            vec![page],
+            "its title is asked once, of its resource"
+        );
+        assert!(cx.has_text("Page 7"), "{:?}", cx.texts());
+        assert!(cx.has_text("row 3"), "{:?}", cx.texts());
+        let channels = Some(crate::words::CHANNELS.to_owned());
+        assert_eq!(
+            back_to(&cx, touch),
+            channels,
+            "with no trail Back goes to the list"
+        );
+        assert!(
+            !view.read(|chat| chat.fits_content()),
+            "it fills chat's pane"
+        );
+        match touch {
+            true => assert!(cx.find("chat-room-page").is_some()),
+            false => assert!(cx.find("chat-room-header").is_some()),
+        }
+    }
+}
+
+#[test]
+fn back_from_a_room_names_the_part_it_left_by_its_resource_s_title() {
+    for touch in [false, true] {
+        let (mut cx, view) = opened_by(IN_CHAT, touch);
+        cx.host()
+            .stream::<view::methods::HostRoute>()
+            .send("general/1".to_owned());
+        cx.run_until_parked();
+        let shown = view.read(|chat| chat.room.as_ref().map(|room| room.id.clone()));
+        assert_eq!(shown.as_deref(), Some("general"));
+        assert_eq!(back_to(&cx, touch).as_deref(), Some("Page 7"));
+    }
+}
+
+#[test]
+fn copy_link_on_a_part_s_note_copies_the_chat_link_that_opens_the_part() {
+    let (_cx, view) = opened_at_the_part(false);
+    let (link, chain, id) = view.read(|chat| {
+        let chain = chat.session.chain_id.clone();
+        (chat.message_link(3), chain, chat.room_id())
+    });
+    let link = link.expect("a part's note has a link");
+    assert!(link.contains("/chat/at/"), "{link}");
+    assert_eq!(crate::links::room_route(&chain, &link), Some((id, 3)));
 }

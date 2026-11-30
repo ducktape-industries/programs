@@ -1424,7 +1424,7 @@ mod row_tests {
 
     fn conversation(block: u64) -> Option<String> {
         let at = pages::discussed::block_address(1, block);
-        let path = chat::conversation_path(&at, 0);
+        let path = chat::embedded_path(&at, 0);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
         ducklink::mint(CHAIN, chat::PROGRAM, &path)
     }

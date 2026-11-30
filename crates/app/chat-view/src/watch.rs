@@ -65,8 +65,9 @@ impl Chat {
         .detach();
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
-                if let Some((channel, seq)) = links::route_target(&route) {
-                    chat.follow_route(channel, seq, cx);
+                if let Some(opened) = links::opened(&route) {
+                    chat.framed = opened.framed;
+                    chat.follow_route(opened.place, opened.seq, cx);
                     cx.notify();
                 }
             }
