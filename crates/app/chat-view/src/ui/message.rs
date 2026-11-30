@@ -46,6 +46,7 @@ pub(crate) struct Seen {
     files: Vec<FileSeen>,
     answering: Vec<String>,
     armored: Option<crate::armored::Card>,
+    proposal: Option<crate::proposals::Card>,
     working: Option<String>,
     current_find: bool,
     diagnostics: Option<String>,
@@ -130,6 +131,7 @@ impl Seen {
                 .collect(),
             answering: answering_under(chat, pane, seq),
             armored: chat.armor_card(message),
+            proposal: chat.proposal(message),
             working: crate::activity::under(chat, pane, message),
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
@@ -638,6 +640,7 @@ fn content(
             vec![crate::folds::body(chat, pane, &message, blocks, column, cx)]
         }
     };
+    let proposal = proposal_controls(chat, &message, pane, cells, cx, theme, ladder);
     let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
     let working = crate::activity::draw_under(chat, pane, &message, theme, ladder);
@@ -657,6 +660,7 @@ fn content(
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(blocks)
+        .children(proposal)
         .children(link_cards)
         .children(fold)
         .children(edited_mark(&message, theme))
@@ -665,6 +669,34 @@ fn content(
         .children(reactions)
         .children(replies)
         .into_any_element()
+}
+
+fn proposal_controls(
+    chat: &Chat,
+    message: &ChatMessage,
+    pane: Pane,
+    cells: &mut Cells,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let card = chat.proposal(message)?;
+    let id = format!("chat-message-{}-proposal", message.id);
+    let mut verbs = div().flex().flex_wrap().gap_1();
+    for verb in crate::ui::proposal::verbs(&card) {
+        let active = cells.push(verb.control.clone());
+        let pressed = format!("{id}-{}", verb.suffix);
+        let click = acts(pane, message.seq, message.rev, verb.control, cx);
+        let button = design::button(pressed.clone(), verb.said, ladder, theme, click)
+            .kind(verb.kind)
+            .small()
+            .busy(verb.busy)
+            .item(active);
+        verbs = verbs.child(cell(&pressed, !verb.busy, button));
+    }
+    let verbs = verbs.into_any_element();
+    let drawn = crate::ui::proposal::card(chat, &id, message, &card, verbs, theme, ladder);
+    Some(drawn)
 }
 
 fn fold_control(

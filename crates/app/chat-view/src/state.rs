@@ -73,6 +73,8 @@ pub struct Chat {
     pub(crate) armor: crate::armored::Armoring,
     #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
+    #[serde(skip)]
+    pub(crate) proposals: crate::proposals::Proposals,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"
@@ -982,6 +984,12 @@ pub enum Control {
     Save,
     /// a long message's Show more or Show less, by the message's id
     Fold(String),
+    /// a proposal's Approve: signs and sends its op as the reader
+    Approve,
+    /// a proposal's Decline
+    Decline,
+    /// a sent proposal's outcome, posted in its thread again
+    PostOutcome,
 }
 
 impl Chat {

@@ -6,6 +6,7 @@ use crate::{Chat, Mode, words};
 use conversations::MsgRow;
 use conversations::message::Attachment;
 use std::cmp::Reverse;
+use view::Host;
 use view::prelude::*;
 
 const JOB_FOLDERS: [&str; 2] = ["jobs", "draft"];
@@ -273,22 +274,7 @@ impl Chat {
         cx: &mut Context<Self>,
     ) {
         let me = self.me();
-        let open_dm = self.dm_to_open(&target);
-        let sealer = match &target {
-            Target::Post { channel, .. } => self.sealer(channel),
-            Target::Edit { .. } => None,
-        };
-        let sealed_edit =
-            matches!(&target, Target::Edit { channel, seq, .. } if self.sealed_at(channel, *seq));
-        let direct = match &target {
-            Target::Post { channel, .. } if sealer.is_none() => self.direct_peer(channel),
-            _ => None,
-        };
-        if direct.is_some() {
-            self.publish_at_press(cx);
-        }
-        let unsigned = self.seals.publication == crate::sealing::Publication::Unsupported;
-        let slot = self.seals.slot.clone();
+        let route = self.route(&target, cx);
         cx.spawn(async move |this, cx| {
             let host = cx.host();
             let filed = message.clone();
@@ -307,8 +293,9 @@ impl Chat {
                 .map(|(_, op)| op)
                 .zip(me)
                 .filter(|_| {
-                    sealer.is_none()
-                        && direct
+                    route.sealer.is_none()
+                        && route
+                            .direct
                             .as_ref()
                             .is_none_or(|(.., known)| *known == Some(false))
                 })
@@ -318,54 +305,15 @@ impl Chat {
             }
             // how the message went: landed, held until the room can seal, or
             // refused, each in every view's words
-            let sent = async {
-                let op = match minted {
-                    Ok((_, op)) => op,
-                    Err(refusal) => return Sent::of(design::failure(&Err(refusal))),
-                };
-                if let Some(open) = open_dm {
-                    let opened = host.ask::<Submit<::chat::Chat>>(open).await;
-                    // the DM did not open: the message was never sent
-                    if let Some(said) = design::failure(&opened) {
-                        return Sent::Refused(format!("{} · {said}", words::OPENING_DM));
-                    }
-                }
-                if sealed_edit {
-                    return Sent::Refused(words::SEALED_NO_EDIT.to_owned());
-                }
-                if let Some((seal, me)) = sealer {
-                    return Sent::of(crate::sealing::post(&host, seal, me, op).await);
-                }
-                if let Some((channel, me, peer, known)) = &direct {
-                    let person = match crate::sealing::person(&host, *peer, *known).await {
-                        Ok(person) => person,
-                        Err(refusal) => return Sent::of(design::failure(&Err(refusal))),
-                    };
-                    let sealed = match person {
-                        true if unsigned => return Sent::Refused(words::CANT_SEAL_YET.to_owned()),
-                        true => crate::sealing::sealed_for_post(&host, &slot, channel, *me).await,
-                        false => {
-                            let posted =
-                                host.ask::<Submit<::conversations::Conversations>>(op).await;
-                            return Sent::of(design::failure(&posted));
-                        }
-                    };
-                    return match sealed {
-                        Ok(seal) => Sent::of(crate::sealing::post(&host, seal, *me, op).await),
-                        Err(crate::sealing::Unsealed::Held(said)) => Sent::Held(said.to_owned()),
-                        Err(crate::sealing::Unsealed::Said(said)) => Sent::Refused(said),
-                    };
-                }
-                Sent::of(design::failure(
-                    &host.ask::<Submit<::conversations::Conversations>>(op).await,
-                ))
-            }
-            .await;
+            let sent = match minted {
+                Ok((_, op)) => deliver(&host, &route, op).await,
+                Err(refusal) => Sent::of(design::failure(&Err(refusal))),
+            };
             let _ = this.update(cx, |chat, cx| {
                 cx.notify();
                 // kept since the send, in flight; were it gone, a refused
                 // send still needs a draft to wait in
-                if let Some((channel, ..)) = &direct {
+                if let Some((channel, ..)) = &route.direct {
                     if matches!(sent, Sent::Held(_)) {
                         let draft = chat.drafts.entry(key.clone()).or_default();
                         draft.waits_for_seal = Some(target.clone());
@@ -520,7 +468,81 @@ impl Chat {
     }
 }
 
-enum Sent {
+/// How a post reaches its room: the DM it opens first, and the seal or person it posts through.
+pub(crate) struct Route {
+    open_dm: Option<chat::Op>,
+    sealed_edit: bool,
+    sealer: Option<(crate::sealing::Shared, u64)>,
+    direct: Option<(String, u64, u64, Option<bool>)>,
+    unsigned: bool,
+    slot: crate::sealing::Slot,
+}
+
+impl Chat {
+    pub(crate) fn route(&mut self, target: &Target, cx: &mut Context<Self>) -> Route {
+        let open_dm = self.dm_to_open(target);
+        let sealer = match target {
+            Target::Post { channel, .. } => self.sealer(channel),
+            Target::Edit { .. } => None,
+        };
+        let sealed_edit =
+            matches!(target, Target::Edit { channel, seq, .. } if self.sealed_at(channel, *seq));
+        let direct = match target {
+            Target::Post { channel, .. } if sealer.is_none() => self.direct_peer(channel),
+            _ => None,
+        };
+        if direct.is_some() {
+            self.publish_at_press(cx);
+        }
+        Route {
+            open_dm,
+            sealed_edit,
+            sealer,
+            direct,
+            unsigned: self.seals.publication == crate::sealing::Publication::Unsupported,
+            slot: self.seals.slot.clone(),
+        }
+    }
+}
+
+pub(crate) async fn deliver(host: &Host, route: &Route, op: conversations::Op) -> Sent {
+    if let Some(open) = &route.open_dm {
+        let opened = host.ask::<Submit<::chat::Chat>>(open.clone()).await;
+        if let Some(said) = design::failure(&opened) {
+            return Sent::Refused(format!("{} · {said}", words::OPENING_DM));
+        }
+    }
+    if route.sealed_edit {
+        return Sent::Refused(words::SEALED_NO_EDIT.to_owned());
+    }
+    if let Some((seal, me)) = &route.sealer {
+        return Sent::of(crate::sealing::post(host, seal.clone(), *me, op).await);
+    }
+    if let Some((channel, me, peer, known)) = &route.direct {
+        let person = match crate::sealing::person(host, *peer, *known).await {
+            Ok(person) => person,
+            Err(refusal) => return Sent::of(design::failure(&Err(refusal))),
+        };
+        let sealed = match person {
+            true if route.unsigned => return Sent::Refused(words::CANT_SEAL_YET.to_owned()),
+            true => crate::sealing::sealed_for_post(host, &route.slot, channel, *me).await,
+            false => {
+                let posted = host.ask::<Submit<::conversations::Conversations>>(op).await;
+                return Sent::of(design::failure(&posted));
+            }
+        };
+        return match sealed {
+            Ok(seal) => Sent::of(crate::sealing::post(host, seal, *me, op).await),
+            Err(crate::sealing::Unsealed::Held(said)) => Sent::Held(said.to_owned()),
+            Err(crate::sealing::Unsealed::Said(said)) => Sent::Refused(said),
+        };
+    }
+    Sent::of(design::failure(
+        &host.ask::<Submit<::conversations::Conversations>>(op).await,
+    ))
+}
+
+pub(crate) enum Sent {
     Landed,
     Held(String),
     Refused(String),

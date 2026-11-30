@@ -21,6 +21,7 @@ pub mod message;
 pub(crate) mod notices;
 pub(crate) mod phone;
 pub(crate) mod placeholders;
+pub(crate) mod proposal;
 pub mod room;
 pub mod room_menu;
 pub(crate) mod rules;

@@ -78,6 +78,7 @@ mod previews;
 #[cfg(not(feature = "notifier"))]
 mod program_schema;
 #[cfg(not(feature = "notifier"))]
+mod proposals;
 #[cfg(not(feature = "notifier"))]
 mod queries;
 #[cfg(not(feature = "notifier"))]
@@ -225,6 +226,7 @@ impl Render for Chat {
         self.settle_showing(cx);
         self.settle_dm_heads(cx);
         self.settle_files(cx);
+        self.settle_proposals(cx);
         self.settle_opening();
         self.settle_widgets(cx);
         self.settle_rules(cx);

@@ -61,6 +61,7 @@ mod places;
 mod policies;
 mod post_debug;
 mod previews;
+mod proposals;
 mod quotes;
 mod reader;
 mod revoked;
