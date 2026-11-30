@@ -197,7 +197,7 @@ fn mentions(
     let (sigil, partial) = draft.typed()?;
     let opening = opening(
         draft.placed?,
-        chat.layout.pane?,
+        chat.room_place()?,
         chat.layout.rem,
         ladder.row,
     )?;

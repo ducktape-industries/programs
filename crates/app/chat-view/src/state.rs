@@ -825,6 +825,17 @@ impl Layout {
         }
     }
 
+    pub(crate) fn room(&self, fits: bool) -> Option<Place> {
+        let pane = self.pane?;
+        Some(match fits {
+            true => Place {
+                height: (self.viewport.1 - pane.y).max(pane.height),
+                ..pane
+            },
+            false => pane,
+        })
+    }
+
     pub(crate) fn placed(&mut self, pane: Place) {
         self.tallest = self.tallest.max(pane.height);
         self.pane = Some(pane);

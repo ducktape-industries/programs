@@ -1490,6 +1490,27 @@ mod row_tests {
     }
 
     #[test]
+    fn a_conversations_frame_is_capped_in_the_bubble_and_the_panel_never_fixed() {
+        let mut cx = discussed(2000., |view| {
+            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+        });
+        cx.simulate_click("pages-row-5-comments");
+        cx.run_until_parked();
+        assert_eq!(cx.style("pages-bubble-5").size.height, None);
+        let frame = cx.style("pages-bubble-5-frame");
+        assert_eq!(frame.size.height, None);
+        assert!(frame.max_size.height.is_some());
+        cx.simulate_click("pages-bubble-5-panel");
+        cx.run_until_parked();
+        let cap = cx.style("pages-discussion-frame").max_size.height;
+        assert_eq!(cap, None);
+        cx.simulate_bounds("pages-discussion-room", (0., 0.), (360., 612.));
+        cx.run_until_parked();
+        let cap = cx.style("pages-discussion-frame").max_size.height;
+        assert_eq!(cap, Some(px(612.).into()));
+    }
+
+    #[test]
     fn the_pages_own_conversation_is_its_resources_with_no_block_in_its_address() {
         assert_eq!(
             pages::discussed::block_address(1, pages::TITLE),

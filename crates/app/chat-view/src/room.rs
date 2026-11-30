@@ -27,7 +27,26 @@ impl Chat {
     }
 
     pub(crate) fn composer_hint(&self, room: &Room) -> String {
-        format!("Message {}", self.room_name(&room.id))
+        match crate::place::is_room(&room.id) {
+            true => format!("Message {}", self.room_name(&room.id)),
+            false => "Add a comment".to_owned(),
+        }
+    }
+
+    pub(crate) fn room_place(&self) -> Option<crate::composer::Place> {
+        self.layout.room(self.fits_content())
+    }
+
+    pub(crate) fn room_height(&self) -> f32 {
+        (self.room_place()).map_or(self.layout.viewport.1, |room| room.height)
+    }
+
+    pub(crate) fn fits_content(&self) -> bool {
+        let Some(room) = &self.room else {
+            return false;
+        };
+        let shown = self.exit.is_none() && !(self.inbox_open && self.inbox.is_some());
+        shown && !crate::place::threads(&room.id)
     }
 
     pub(crate) fn answering(&self, pane: Pane) -> Vec<crate::typing::Typist> {
@@ -927,7 +946,7 @@ impl Chat {
     // is one; a list short of its pane reads the page before (`listing::edged`).
     pub(crate) fn screenful(&self) -> usize {
         let row = design::height::ROW as f32;
-        let placed = self.layout.pane.as_ref().map_or(0., |pane| pane.height);
+        let placed = self.room_place().map_or(0., |room| room.height);
         let height = match placed.max(self.layout.tallest) {
             height if height >= row => height,
             _ => self.layout.viewport.1,

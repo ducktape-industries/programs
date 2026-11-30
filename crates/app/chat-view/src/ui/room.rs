@@ -20,16 +20,17 @@ pub fn render(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
+    let fits = chat.fits_content();
     let pane = div()
         .id("chat-room")
         .flex_1()
         .min_w(px(0.))
-        .h_full()
+        .when(!fits, |pane| pane.h_full())
         .flex()
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground);
-    let over_the_timeline = chat.search.query.is_empty() && chat.write_gate().is_none();
+    let over_the_timeline = !fits && chat.search.query.is_empty() && chat.write_gate().is_none();
     let beneath = match over_the_timeline {
         true => px(chat.layout.composer),
         false => px(0.),
@@ -39,6 +40,10 @@ pub fn render(
         false => search_results(chat, cx, theme, ladder).into_any_element(),
     };
     let compose = compose(chat, room, cx, theme, ladder);
+    let compose = match fits {
+        true => in_flow(compose, cx),
+        false => compose,
+    };
     let pane = pane
         .when(crate::place::is_room(&room.id), |pane| {
             pane.child(header(chat, room, cx, theme, ladder))
@@ -68,16 +73,29 @@ pub fn render(
 }
 
 fn floating(compose: AnyElement, cx: &mut Context<Chat>) -> impl IntoElement {
-    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        chat.layout.composer = f32::from(bounds.size.height);
-        cx.notify();
-    });
+    let placed = composer_placed(cx);
     sensor("chat-room-composer", compose)
         .absolute()
         .left_0()
         .right(design::size::SCROLLBAR)
         .bottom_0()
         .on_bounds(placed)
+}
+
+fn in_flow(compose: AnyElement, cx: &Context<Chat>) -> AnyElement {
+    let placed = composer_placed(cx);
+    sensor("chat-room-composer", compose)
+        .on_bounds(placed)
+        .into_any_element()
+}
+
+pub(crate) fn composer_placed(
+    cx: &Context<Chat>,
+) -> impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static + use<> {
+    cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
+        chat.layout.composer = f32::from(bounds.size.height);
+        cx.notify();
+    })
 }
 
 fn names_unread(chat: &Chat, theme: &Theme) -> Option<impl IntoElement> {
@@ -646,7 +664,7 @@ pub fn composer(
         offers_channel,
         armors,
         &choices,
-        chat.layout.pane,
+        chat.room_place(),
         chat.layout.rem,
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),

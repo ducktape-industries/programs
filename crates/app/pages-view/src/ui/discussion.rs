@@ -9,7 +9,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::{Cx, Kit, Pages, Side, words};
 
 const BUBBLE_W: f32 = 420.;
-const BUBBLE_H: f64 = 440.;
+const FRAME_MAX_H: f64 = 440.;
 const MARGIN: f32 = 24.;
 
 pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -52,11 +52,12 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
             &theme,
             close,
         ));
-    let frame = view::embed(id("-frame"), link).flex_1().min_h_0().w_full();
+    let frame = view::embed(id("-frame"), link)
+        .w_full()
+        .max_h(rem(FRAME_MAX_H));
     let bubble = div()
         .id(id(""))
         .w(px((view.width - MARGIN).min(BUBBLE_W)))
-        .h(rem(BUBBLE_H))
         .flex()
         .flex_col()
         .bg(theme.surface_raised)
@@ -74,11 +75,24 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
 }
 
 pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
+    let heard = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
+        view.talk.panel_h = f32::from(bounds.size.height);
+        cx.notify();
+    });
+    let cap = view.talk.panel_h;
     let frame = (view.conversation_link(view.talk.at)).map(|link| {
-        view::embed("pages-discussion-frame", link)
+        let frame = view::embed("pages-discussion-frame", link)
             .flex_1()
             .min_h_0()
             .w_full()
+            .when(cap > 0., |frame| frame.max_h(px(cap)));
+        sensor("pages-discussion-room", frame)
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .flex()
+            .flex_col()
+            .on_bounds(heard)
     });
     let head = match view.talk.at {
         Some(block) => at_head(view, block, cx, k),

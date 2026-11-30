@@ -18,6 +18,7 @@ pub(crate) struct Talk {
     pub(crate) at: Option<BlockId>,
     pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
     pub(crate) open: Option<BlockId>,
+    pub(crate) panel_h: f32,
 }
 
 fn name_ends(byte: u8) -> bool {

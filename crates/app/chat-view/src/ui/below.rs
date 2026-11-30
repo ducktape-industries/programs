@@ -74,7 +74,7 @@ fn edge(room: String, root: u64, theme: &Theme, cx: &mut Context<Chat>) -> impl 
         theme,
         cx,
         move |chat: &mut Chat, dy| {
-            let pane = chat.layout.pane.as_ref().map_or(0., |pane| pane.height);
+            let pane = chat.room_place().map_or(0., |room| room.height);
             chat.threads_open.drag(&room, root, dy, pane);
         },
     )

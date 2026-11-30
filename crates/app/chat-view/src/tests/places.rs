@@ -293,3 +293,65 @@ fn a_part_of_another_resource_is_one_flat_thread_that_offers_no_thread_of_its_ow
         assert!(crate::place::threads("general"));
     }
 }
+
+#[test]
+fn a_flat_place_names_no_address_and_is_as_tall_as_its_notes_under_its_body() {
+    for (touch, high) in [(false, 800.), (true, 844.)] {
+        let (mut cx, view) = opened_at_the_part(touch);
+        assert!(cx.has_text("Add a comment"), "{:?}", cx.texts());
+        let named = (cx.texts().iter()).any(|text| text.contains("ducktape-industries"));
+        assert!(!named, "{:?}", cx.texts());
+        let root = if touch { "chat" } else { "chat-fit" };
+        assert_eq!(
+            cx.style(root).size.height,
+            None,
+            "its height is its content's"
+        );
+        let rows = cx.find("chat-timeline").and_then(list_in);
+        assert!(matches!(
+            rows,
+            Some(wire::Node::List {
+                sizing: wire::ListSizingBehavior::Infer,
+                ..
+            })
+        ));
+        cx.simulate_bounds("chat-room-composer", (0., 0.), (390., 96.));
+        cx.run_until_parked();
+        let cap = view.read(|chat| chat.list_cap(Pane::Timeline));
+        assert_eq!(
+            cap,
+            Some(px(high - 96.)),
+            "its notes stop above the composer"
+        );
+        cx.host()
+            .stream::<view::methods::HostRoute>()
+            .send("general".to_owned());
+        cx.run_until_parked();
+        let cap = view.read(|chat| chat.list_cap(Pane::Timeline));
+        assert_eq!(cap, None, "a room fills its frame");
+    }
+}
+
+#[test]
+fn the_mention_menu_of_a_short_flat_place_opens_in_the_body_it_was_given() {
+    let (mut cx, view) = opened_at_the_part(false);
+    let id = view.read(|chat| chat.room.as_ref().unwrap().id.clone());
+    cx.simulate_bounds("chat-pane", (0., 0.), (1280., 140.));
+    let draft = format!("draft-{id}");
+    cx.simulate_bounds(&draft, (16., 30.), (1248., 96.));
+    cx.run_until_parked();
+    let room = view.read(|chat| chat.room_place().map(|room| room.height));
+    assert_eq!(
+        room,
+        Some(800.),
+        "the room is the body, not the drawn notes"
+    );
+    let cap = view.read(|chat| chat.embed_cap());
+    assert_eq!(cap, 800. / 3., "an embed is capped by the body too");
+    cx.simulate_input(&format!("{draft}/editor"), "@");
+    assert!(
+        cx.find(&format!("{draft}/mentions")).is_some(),
+        "the @ menu has room: {:?}",
+        cx.texts()
+    );
+}

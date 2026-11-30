@@ -153,8 +153,7 @@ impl Chat {
     }
 
     pub(crate) fn embed_cap(&self) -> f32 {
-        let pane = self.layout.pane.as_ref().map(|pane| pane.height);
-        pane.unwrap_or(self.layout.viewport.1) / 3.
+        self.room_height() / 3.
     }
 }
 

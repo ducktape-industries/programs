@@ -23,21 +23,18 @@ pub(super) fn screen(
             thread: None,
         };
         let hint = chat.composer_hint(room);
+        let fits = chat.fits_content();
+        let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
+        let placed = crate::ui::room::composer_placed(cx);
+        let band = sensor("chat-room-composer", band).on_bounds(placed);
         return div()
             .id("chat-room-place")
             .flex()
             .flex_col()
-            .size_full()
+            .when(fits, |place| place.w_full())
+            .when(!fits, |place| place.size_full())
             .child(timeline::list(chat, Pane::Timeline, cx, theme, ladder))
-            .child(composer::band(
-                chat,
-                Pane::Timeline,
-                post,
-                &hint,
-                cx,
-                theme,
-                ladder,
-            ))
+            .child(band)
             .into_any_element();
     }
     let page = design::page(

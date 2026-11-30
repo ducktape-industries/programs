@@ -139,6 +139,9 @@ impl crate::Chat {
 
     pub(crate) fn intro(&self) -> Option<String> {
         let room = self.room.as_ref()?;
+        if !crate::place::is_room(&room.id) {
+            return None;
+        }
         Some(match self.dm_peer() {
             Some((peer, _)) => {
                 format!("This is the very beginning of your conversation with {peer}.")

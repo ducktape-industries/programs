@@ -69,11 +69,13 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
         chat.layout.placed(bounds.into());
         cx.notify();
     });
+    let fits = chat.fits_content();
     let screen = div()
         .id("chat-root")
         .relative()
         .flex()
-        .size_full()
+        .when(fits, |screen| screen.w_full())
+        .when(!fits, |screen| screen.size_full())
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
@@ -115,7 +117,15 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
     let screen = with_dm_pick(chat, screen, cx, &theme, ladder);
     let screen = with_browse(chat, screen, cx, &theme, ladder);
     let screen = with_adding(chat, screen, cx, &theme, ladder);
-    with_armor(chat, screen, cx, &theme, ladder)
+    let screen = with_armor(chat, screen, cx, &theme, ladder);
+    match fits {
+        true => div()
+            .id("chat-fit")
+            .w_full()
+            .child(screen)
+            .into_any_element(),
+        false => screen,
+    }
 }
 
 fn with_armor(

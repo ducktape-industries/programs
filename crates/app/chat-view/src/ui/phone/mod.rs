@@ -71,9 +71,11 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
         .into_any_element();
     let screen = actions::with_confirm(screen, confirm, cx, &theme);
     let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
+    let fits = matches!(page, Page::Room) && chat.fits_content();
     div()
         .id("chat")
-        .size_full()
+        .when(fits, |root| root.w_full())
+        .when(!fits, |root| root.size_full())
         .when_some(back, |root, back| root.on_back(back))
         .child(screen)
         .into_any_element()

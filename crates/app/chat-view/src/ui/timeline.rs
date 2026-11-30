@@ -28,14 +28,14 @@ pub fn list(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let messages = chat.messages(pane);
-    let below = pane != Pane::Timeline && chat.threads_open.below();
+    let fits = chat.drawn_to_content(pane);
     let content = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
             Pane::Thread(_) => "chat-thread-messages",
         })
-        .when(below, |el| el.flex_initial())
-        .when(!below, |el| el.flex_1())
+        .when(fits, |el| el.flex_initial())
+        .when(!fits, |el| el.flex_1())
         .min_h(px(0.))
         .flex()
         .flex_col();
@@ -71,8 +71,8 @@ pub fn list(
                     .relative()
                     .flex()
                     .flex_col()
-                    .when(below, |el| el.flex_initial())
-                    .when(!below, |el| el.flex_1())
+                    .when(fits, |el| el.flex_initial())
+                    .when(!fits, |el| el.flex_1())
                     .min_h(px(0.))
                     .child(rows(chat, pane, messages.clone(), inset, cx, theme, ladder))
                     .when_some(
@@ -249,8 +249,8 @@ fn rows(
     ladder: &Ladder,
 ) -> impl IntoElement {
     let ladder = *ladder;
-    let below = pane != Pane::Timeline && chat.threads_open.below();
-    let sizing = match below {
+    let fits = chat.drawn_to_content(pane);
+    let sizing = match fits {
         true => ListSizingBehavior::Infer,
         false => ListSizingBehavior::Auto,
     };
@@ -391,14 +391,14 @@ fn rows(
         }),
     )
     .with_sizing_behavior(sizing)
-    .when_some(chat.thread_cap(pane), |list, cap| list.max_h(cap))
-    .when(below, |list| list.flex_initial())
-    .when(!below, |list| list.flex_1())
+    .when_some(chat.list_cap(pane), |list, cap| list.max_h(cap))
+    .when(fits, |list| list.flex_initial())
+    .when(!fits, |list| list.flex_1())
     .min_h(px(0.))
     .w_full()
     .pb(inset);
     let grid = grid.flex().flex_col();
-    let grid = match below {
+    let grid = match fits {
         true => grid.flex_initial(),
         false => grid.flex_1(),
     };
