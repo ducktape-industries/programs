@@ -1,6 +1,6 @@
-//! A file's screen: its name over its path, its writes behind the title row's control, what it is
-//! and how big, then its picture, a markdown file drawn, its text, where a link points, or that it
-//! is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
+//! A file's screen: its name over its path, Save and its writes behind the title row's control,
+//! what it is and how big, then its picture, a markdown file drawn, its text, where a link points,
+//! or that it is neither; nearest Expo screen `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`.
 use files::Node;
 use view::design::space;
 

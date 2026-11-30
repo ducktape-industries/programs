@@ -13,7 +13,7 @@ use view::{Point, Styled, wire};
 
 use super::*;
 use crate::menu::MENU;
-use crate::state::Holds;
+use crate::state::{Holds, Note};
 use crate::words;
 
 fn place_of(cx: &TestAppContext, part: &str) -> usize {
@@ -1767,4 +1767,89 @@ fn a_video_that_failed_plays_again_on_a_press() {
         ),
         "the press plays it again"
     );
+}
+
+fn open_dot(cx: &mut TestAppContext) {
+    cx.simulate_click("files/place/shared");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/dot.png");
+    cx.run_until_parked();
+}
+
+#[test]
+fn save_hands_the_host_the_files_name_and_chunks_and_says_it_saved() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    let saved = Rc::new(RefCell::new(Vec::new()));
+    let held = saved.clone();
+    cx.host().handle::<methods::FileSave>(move |file| {
+        held.borrow_mut().push(file);
+        Ok(true)
+    });
+    open_dot(&mut cx);
+    cx.simulate_click("files/save");
+    cx.run_until_parked();
+    let saved = saved.borrow();
+    let [file] = &saved[..] else {
+        panic!("one save asked: {saved:?}");
+    };
+    assert_eq!(file.name, "dot.png");
+    assert_eq!(
+        file.blobs.len(),
+        1,
+        "the picture's one chunk, read by the host"
+    );
+    let said = words::note(&Note::Saved("dot.png".into()));
+    assert!(shows(&cx, &said), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_save_the_host_declines_notes_nothing() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.host().handle::<methods::FileSave>(|_| Ok(false));
+    open_dot(&mut cx);
+    cx.simulate_click("files/save");
+    cx.run_until_parked();
+    let said = words::note(&Note::Saved("dot.png".into()));
+    assert!(!shows(&cx, &said), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_refused_save_says_why() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.host()
+        .refuse::<methods::FileSave>("host_fault", "the disk is full");
+    open_dot(&mut cx);
+    cx.simulate_click("files/save");
+    cx.run_until_parked();
+    assert!(shows(&cx, "the disk is full"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_folder_offers_no_save_and_its_files_do() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    assert!(cx.find("files/save").is_none());
+    cx.simulate_click("files/entry/notes.txt");
+    cx.run_until_parked();
+    assert!(cx.find("files/save").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_file_the_reader_cannot_write_still_offers_save() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    cx.simulate_click("files/place/everything");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/home");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/ada");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/diary.txt");
+    cx.run_until_parked();
+    assert!(cx.find("files/begin/edit").is_none(), "ada's alone");
+    assert!(cx.find("files/save").is_some(), "{:?}", cx.texts());
 }

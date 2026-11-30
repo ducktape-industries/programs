@@ -1,6 +1,6 @@
-//! A file: the path as crumbs, its name over its kind and size, the writes the reader may make to
-//! it, then what it holds: its picture or video, a markdown file drawn, its text, where a link
-//! points, or how big it is. Split, the same without the crumbs, beside the folder it is in.
+//! A file: the path as crumbs, its name over its kind and size, Save and the writes the reader may
+//! make to it, then what it holds: its picture or video, a markdown file drawn, its text, where a
+//! link points, or how big it is. Split, the same without the crumbs, beside the folder it is in.
 use files::Node;
 
 use super::*;
@@ -47,7 +47,7 @@ pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         words::size(file.size())
     );
     page.child(title("files-file-title", name_of(path), Some(under), k))
-        .children(writes(view, cx, k))
+        .children(page_actions(view, cx, k))
         .children(crate::policies::row(view, cx, &k.ladder, &k.theme))
         .children(shown_as(view, path, cx, k))
         .child(body(view, file, &entry.node, cx, k))

@@ -101,6 +101,7 @@ pub const ACTIONS: &str = "Actions";
 pub const OPEN: &str = "Open";
 pub const COPY_LINK: &str = "Copy link";
 pub const LINK_COPIED: &str = "Link copied";
+pub const SAVE: &str = "Save";
 
 pub const SIZE: &str = "Size";
 pub const KIND: &str = "Kind";
@@ -367,6 +368,7 @@ pub fn note(note: &Note) -> String {
     match note {
         Note::Committed(message) => format!("Committed: {message}"),
         Note::Copied => LINK_COPIED.into(),
+        Note::Saved(name) => format!("Saved {name}"),
         Note::Refused(why) => why.clone(),
     }
 }

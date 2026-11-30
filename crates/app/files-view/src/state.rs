@@ -393,11 +393,13 @@ pub enum Note {
     /// a write that did not land, in every view's words
     /// (`design::failure`)
     Refused(String),
+    /// the host saved the open file: its name
+    Saved(String),
 }
 
 /// What is open over the page.
 pub enum Sheet {
-    /// the page's writes as a list: a phone has no room for their
+    /// the page's Save and writes as a list: a phone has no room for their
     /// buttons (a desktop draws them on the page and never opens this)
     Actions,
     /// a menu at the pointer, on a row or a folder's empty room: a
@@ -537,10 +539,14 @@ impl Files {
 
     pub(crate) fn sheet_shown(&self) -> Option<&Sheet> {
         match &self.sheet {
-            Some(Sheet::Actions) if self.offered().is_empty() => None,
+            Some(Sheet::Actions) if self.page_offers_nothing() => None,
             Some(Sheet::Menu(menu)) if self.items(&menu.on).is_empty() => None,
             sheet => sheet.as_ref(),
         }
+    }
+
+    pub(crate) fn page_offers_nothing(&self) -> bool {
+        self.offered().is_empty() && self.file_to_save().is_none()
     }
 
     pub(crate) fn form(&self) -> Option<&Form> {

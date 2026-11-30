@@ -1,6 +1,9 @@
 //! The phone's screens over the seeded network: each screen's states, the
 //! sheets and Back, a write committed from a sheet, and the sweep at the
 //! three phone widths.
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use files::DiffKind;
 use view::testing::sweep;
 
@@ -306,4 +309,22 @@ fn a_markdown_file_screen_draws_its_document() {
     assert!(cx.find("files-markdown-2-table").is_some());
     assert!(cx.find("files-markdown-5-quote").is_some());
     assert!(!cx.texts().iter().any(|text| text.contains("|---|")));
+}
+
+#[test]
+fn a_files_actions_sheet_saves_it_and_closes() {
+    let net = seeded();
+    let mut cx = phone(&net);
+    let saved = Rc::new(RefCell::new(Vec::new()));
+    let held = saved.clone();
+    cx.host().handle::<view::methods::FileSave>(move |file| {
+        held.borrow_mut().push(file.name);
+        Ok(true)
+    });
+    tap(&mut cx, "files/place/shared");
+    tap(&mut cx, "files/entry/dot.png");
+    tap(&mut cx, "files/actions");
+    tap(&mut cx, "files/save");
+    assert_eq!(*saved.borrow(), ["dot.png"]);
+    assert!(cx.find("files/actions-sheet").is_none(), "{:?}", cx.texts());
 }

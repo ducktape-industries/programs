@@ -46,7 +46,7 @@ fn listed(view: &Files, path: &str, listing: Listing, cx: Cx, k: &Kit) -> AnyEle
         .flex_col()
         .child(crumbs(listing.crumbs, cx, k));
     if let Some(folder) = view.folder_at(path) {
-        let writes = listing.writes.then(|| writes(view, cx, k)).flatten();
+        let writes = listing.writes.then(|| page_actions(view, cx, k)).flatten();
         let policy = listing
             .writes
             .then(|| crate::policies::row(view, cx, &k.ladder, &k.theme))

@@ -360,6 +360,10 @@ fn a_sealed_folder_searches_its_names_and_text_on_this_device_and_opens_what_it_
     assert!(cx.has_text(&words::found(1)), "{:?}", cx.texts());
     press(&mut cx, "files/found/0");
     assert!(cx.has_text("Q4: 12k"), "{:?}", cx.texts());
+    assert!(
+        cx.find("files/save").is_none(),
+        "a sealed file's chunks are ciphertext"
+    );
 
     press(&mut cx, "files/begin/edit");
     cx.simulate_input("files/write/text", "Q4: 15k");

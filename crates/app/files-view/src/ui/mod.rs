@@ -390,12 +390,16 @@ fn refused(name: &str, refusal: &Error, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
-fn writes(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
-    let offered = view.offered();
-    if offered.is_empty() {
+fn page_actions(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
+    if view.page_offers_nothing() {
         return None;
     }
-    let buttons = offered.into_iter().map(|write| {
+    let save = view.file_to_save().map(|_| {
+        let save = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| view.save(cx));
+        design::button("files/save", words::SAVE, &k.ladder, &k.theme, save)
+            .kind(design::Kind::Outline)
+    });
+    let buttons = view.offered().into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
         let label = words::verb(&write);
         let begin = cx
@@ -409,6 +413,7 @@ fn writes(view: &Files, cx: Cx, k: &Kit) -> Option<Div> {
             .gap_2()
             .px_5()
             .py_2()
+            .children(save)
             .children(buttons),
     )
 }
