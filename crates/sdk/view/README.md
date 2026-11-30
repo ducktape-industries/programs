@@ -634,7 +634,8 @@ answers and admits), `MIN_WINDOW_WIDTH` (the narrowest pointer window, in
 rems, at which every essential element is visible and nothing is clipped,
 default `Rems(30.)`: on a desk the app never lays it out narrower, never
 sizes a window holding it narrower unless the desk or screen itself is, and
-a narrower window scrolls it sideways; a touch screen seats the view at its
+a narrower window scrolls it sideways; a frame another view embeds it in
+lays it out at the frame's own width whatever this says; a touch screen seats the view at its
 own width whatever this says, so it is not lowered for phones),
 `WINDOW_WIDTH` and `WINDOW_HEIGHT` (the size, in rems, of the view's own
 area in a desk window or a pop-out as it opens, the app's title bar and
