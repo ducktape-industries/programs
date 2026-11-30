@@ -124,7 +124,4 @@ pub(crate) fn place_line(program: &str) -> String {
 }
 
 pub(crate) const DISCUSSION: &str = "Discussion";
-pub(crate) const IN_THE_PANEL: &str = "Open comments in the side panel";
-pub(crate) const ON_ITS_BLOCK: &str = "Open comments on their block";
 pub(crate) const RESIZE_SIDE: &str = "Resize the side panel";
-pub(crate) const REMOVED_BLOCK: &str = "a removed block";

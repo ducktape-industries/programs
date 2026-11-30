@@ -1,6 +1,6 @@
-//! A draft's files: each one picked, pasted or dropped, named in its
-//! message's folder (`/chat/<channel>/<message>/<name>`), put as chunk blobs
-//! and committed to files with the meta that says where it came from.
+//! A draft's files: each one picked, pasted or dropped, named in its message's folder (a room's
+//! `/chat/<channel>/<message>/<name>`, another place's `/chat/at/<its address>/<message>/<name>`),
+//! put as chunk blobs and committed to files with the meta that says where it came from.
 use std::collections::BTreeMap;
 
 use conversations::message::Attachment;
@@ -316,8 +316,17 @@ pub fn content_type(name: &str) -> &'static str {
     }
 }
 
+pub fn folder(channel: &str) -> String {
+    if crate::place::is_room(channel) {
+        return channel.to_owned();
+    }
+    let mut path = chat::conversation_path(&crate::place::address(channel), 0);
+    path.pop();
+    path.join("/")
+}
+
 pub fn path(channel: &str, message: &str, name: &str) -> String {
-    format!("/{}/{channel}/{message}/{name}", chat::PROGRAM)
+    format!("/{}/{}/{message}/{name}", chat::PROGRAM, folder(channel))
 }
 
 // What the file's put says of where it came from.
@@ -329,7 +338,7 @@ pub fn meta(
 ) -> BTreeMap<String, String> {
     let mut meta = BTreeMap::from([
         ("source.program".to_owned(), chat::PROGRAM.to_owned()),
-        ("source.channel".to_owned(), channel.to_owned()),
+        ("source.channel".to_owned(), folder(channel)),
         ("source.message".to_owned(), message.to_owned()),
         ("name".to_owned(), file.original.clone()),
         ("content-type".to_owned(), file.content_type.clone()),
@@ -380,6 +389,28 @@ mod tests {
             size: 3,
             file,
         }
+    }
+
+    #[test]
+    fn a_places_files_go_under_its_address_and_a_rooms_under_its_channel() {
+        let mut at = conversations::Address::of(conversations::Resource::new(
+            "ducktape-industries/pages",
+            "page",
+            "1",
+        ));
+        at.anchor.push(conversations::Part::new("block", "5"));
+        let place = chat::place(&at);
+        assert!(!crate::place::is_room(&place), "{place:?}");
+        let filed = path(&place, "message-1", "image.png");
+        assert_eq!(
+            filed,
+            "/chat/at/@ducktape-industries/pages/page/1/block:5/message-1/image.png"
+        );
+        assert!(!filed.contains('\0'));
+        assert_eq!(
+            path("general", "message-1", "image.png"),
+            "/chat/general/message-1/image.png"
+        );
     }
 
     #[test]

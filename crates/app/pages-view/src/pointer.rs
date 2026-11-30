@@ -104,7 +104,10 @@ mod tests {
         assert_eq!((shifted, span), (Pointer::Across { from: 2 }, Some((2, 5))));
         assert_eq!(Pointer::Up.press(Some(2), true, Some(2)).1, None);
         let off_rows = Pointer::Up.press(None, true, Some(2)).0;
-        assert!(matches!(off_rows, Pointer::Up | Pointer::Down { from: None }));
+        assert!(matches!(
+            off_rows,
+            Pointer::Up | Pointer::Down { from: None }
+        ));
         assert_eq!(Pointer::Up.moved(4, true), (Pointer::Up, None));
     }
 

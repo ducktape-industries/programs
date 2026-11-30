@@ -822,7 +822,7 @@ impl Layout {
         let pane = self.pane?;
         Some(match fits {
             true => Place {
-                height: (self.viewport.1 - pane.y).max(pane.height),
+                height: self.viewport.1.max(pane.height),
                 ..pane
             },
             false => pane,

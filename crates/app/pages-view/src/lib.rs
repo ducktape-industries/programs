@@ -144,8 +144,6 @@ pub struct Pages {
     pub(crate) side: Side,
     #[serde(skip)]
     pub(crate) talk: discussion::Talk,
-    #[serde(skip)]
-    pub(crate) comments_in_panel: bool,
     #[serde(default)]
     pub(crate) side_w: f32,
     #[serde(skip)]
@@ -209,7 +207,6 @@ impl Default for Pages {
             menu: None,
             side: Side::None,
             talk: discussion::Talk::default(),
-            comments_in_panel: false,
             side_w: 0.,
             history: History::default(),
             landing: None,
@@ -251,7 +248,6 @@ impl View for Pages {
         self.watch(cx);
         self.read_tree(cx);
         self.read_names(cx);
-        self.load_comments_in(cx);
         if let Some(page) = self.kept {
             self.visit(page, cx);
         }

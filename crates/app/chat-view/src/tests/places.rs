@@ -355,3 +355,24 @@ fn the_mention_menu_of_a_short_flat_place_opens_in_the_body_it_was_given() {
         cx.texts()
     );
 }
+
+#[test]
+fn a_flat_place_framed_down_its_window_has_the_whole_body_it_was_given() {
+    let (mut cx, view) = opened_at_the_part(false);
+    cx.simulate_bounds("chat-pane", (0., 300.), (1280., 140.));
+    cx.run_until_parked();
+    let room = view.read(|chat| chat.room_place().map(|room| room.height));
+    assert_eq!(
+        room,
+        Some(800.),
+        "the body, wherever its frame sits in the window"
+    );
+    cx.simulate_bounds("chat-room-composer", (0., 344.), (390., 96.));
+    cx.run_until_parked();
+    let cap = view.read(|chat| chat.list_cap(Pane::Timeline));
+    assert_eq!(
+        cap,
+        Some(px(800. - 96.)),
+        "its notes fill the body above the composer"
+    );
+}

@@ -1,21 +1,17 @@
 //! A page's discussion, kept by conversations: the page's own conversation and one at each block
-//! (`pages::discussed`), each drawn by chat-view: a block's in its bubble or in the side panel, as
-//! the reader keeps it, the page's in the panel; each block's count from `Parts`; `@name` marks.
+//! (`pages::discussed`), each drawn by chat-view: a block's in a box under the block, the page's
+//! in the side panel; each block's count from `Parts`; `@name` marks.
 use std::collections::BTreeMap;
 
 use mention_view::MentionChoice;
 use pages::{BlockId, Marked, PageId, Style, TITLE};
 use view::prelude::*;
-use view::store;
 
+use crate::Pages;
 use crate::inline::Names;
-use crate::{Pages, Side};
-
-const IN_PANEL: &str = "comments-in-panel";
 
 #[derive(Default)]
 pub(crate) struct Talk {
-    pub(crate) at: Option<BlockId>,
     pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
     pub(crate) open: Option<BlockId>,
     pub(crate) panel_h: f32,
@@ -131,67 +127,9 @@ impl Pages {
         ducklink::mint(&self.chain, chat::PROGRAM, &path)
     }
 
-    pub(crate) fn block_words(&self, block: BlockId) -> String {
-        let text = (self.doc.as_ref())
-            .and_then(|doc| doc.row(block))
-            .map(|row| row.block.inline.text.trim().to_owned());
-        match text {
-            Some(text) if !text.is_empty() => text,
-            Some(_) => crate::words::BLOCK.to_owned(),
-            None => crate::words::REMOVED_BLOCK.to_owned(),
-        }
-    }
-
     pub(crate) fn open_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
-        match self.comments_in_panel {
-            true => {
-                self.talk.open = None;
-                self.talk.at = (block != TITLE).then_some(block);
-                self.side = Side::Discussion;
-            }
-            false => self.talk.open = (self.talk.open != Some(block)).then_some(block),
-        }
+        self.talk.open = (self.talk.open != Some(block)).then_some(block);
         cx.notify();
-    }
-
-    pub(crate) fn show_list(&mut self, cx: &mut Context<Self>) {
-        self.talk.at = None;
-        cx.notify();
-    }
-
-    pub(crate) fn move_to_panel(&mut self, cx: &mut Context<Self>) {
-        let Some(block) = self.talk.open.take() else {
-            return;
-        };
-        self.talk.at = Some(block);
-        self.side = Side::Discussion;
-        self.keep_comments_in(true, cx);
-    }
-
-    pub(crate) fn move_to_bubble(&mut self, cx: &mut Context<Self>) {
-        let Some(block) = self.talk.at.take() else {
-            return;
-        };
-        self.talk.open = Some(block);
-        self.keep_comments_in(false, cx);
-    }
-
-    fn keep_comments_in(&mut self, panel: bool, cx: &mut Context<Self>) {
-        self.comments_in_panel = panel;
-        store::set(&cx.host(), IN_PANEL, Some(&panel));
-        cx.notify();
-    }
-
-    pub(crate) fn load_comments_in(&mut self, cx: &mut Context<Self>) {
-        let kept = store::get::<bool>(&cx.host(), IN_PANEL);
-        cx.land(kept, |view, kept, cx| match kept {
-            Ok(kept) => {
-                view.comments_in_panel = kept.unwrap_or_default();
-                cx.notify();
-            }
-            Err(refusal) => cx.log_refused("where comments open", &refusal),
-        })
-        .detach();
     }
 
     pub(crate) fn close_comments(&mut self, cx: &mut Context<Self>) {

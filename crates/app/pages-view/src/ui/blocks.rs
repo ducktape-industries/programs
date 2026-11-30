@@ -238,21 +238,13 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         line = line.child(super::popup(above(), Anchor::BottomLeft, chip));
     }
     let open = matches!(row.block.kind, Kind::Toggle { open: true });
-    let bubble = (view.talk.open == Some(id))
+    let card = (view.talk.open == Some(id))
         .then(|| super::discussion::bubble(view, id, cx, k))
         .flatten();
-    let line = match bubble {
-        Some(bubble) => div()
-            .relative()
-            .child(line)
-            .child(super::popup(below(), Anchor::TopLeft, bubble))
-            .into_any_element(),
-        None => line.into_any_element(),
-    };
     let changes = (view.history.tinted.get(&id))
         .filter(|_| focused)
         .map(|before| changed_words(id, before.as_deref(), &row.field.text(), k));
-    let stacked = (open & !row.children.is_empty()) | changes.is_some();
+    let stacked = (open & !row.children.is_empty()) | changes.is_some() | card.is_some();
     let drawn = match stacked {
         true => div()
             .flex()
@@ -260,6 +252,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
             .gap(space::XS)
             .child(line)
             .children(changes)
+            .children(card)
             .children(
                 (row.children.iter())
                     .filter(|_| open)
@@ -1461,37 +1454,27 @@ mod row_tests {
     }
 
     #[test]
-    fn with_comments_kept_in_the_panel_a_count_opens_its_conversation_there_and_moves_between() {
+    fn with_the_panel_open_a_count_opens_its_box_on_the_block_and_the_panel_keeps_the_pages_own() {
         let mut cx = discussed(2000., |view| {
-            view.comments_in_panel = true;
+            view.side = crate::Side::Discussion;
             view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
-        assert!(cx.find("pages-bubble-5").is_none());
-        assert_eq!(framed(&mut cx, "pages-discussion-frame"), conversation(5));
-        cx.simulate_click("pages-discussion-bubble");
-        cx.run_until_parked();
-        assert_eq!(
-            framed(&mut cx, "pages-discussion-frame"),
-            conversation(pages::TITLE)
-        );
         assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
-        cx.simulate_click("pages-bubble-5-panel");
-        cx.run_until_parked();
-        assert!(cx.find("pages-bubble-5").is_none());
-        assert_eq!(framed(&mut cx, "pages-discussion-frame"), conversation(5));
-        cx.simulate_click("pages-discussion-back");
-        cx.run_until_parked();
         assert_eq!(
             framed(&mut cx, "pages-discussion-frame"),
             conversation(pages::TITLE)
         );
+        assert!(cx.find("pages-bubble-5-panel").is_none());
+        assert!(cx.find("pages-discussion-back").is_none());
+        assert!(cx.find("pages-discussion-bubble").is_none());
     }
 
     #[test]
-    fn a_conversations_frame_is_capped_in_the_bubble_and_the_panel_never_fixed() {
+    fn a_conversations_frame_is_capped_in_the_box_and_the_panel_never_fixed() {
         let mut cx = discussed(2000., |view| {
+            view.side = crate::Side::Discussion;
             view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         cx.simulate_click("pages-row-5-comments");
@@ -1500,8 +1483,6 @@ mod row_tests {
         let frame = cx.style("pages-bubble-5-frame");
         assert_eq!(frame.size.height, None);
         assert!(frame.max_size.height.is_some());
-        cx.simulate_click("pages-bubble-5-panel");
-        cx.run_until_parked();
         let cap = cx.style("pages-discussion-frame").max_size.height;
         assert_eq!(cap, None);
         cx.simulate_bounds("pages-discussion-room", (0., 0.), (360., 612.));
@@ -1524,20 +1505,40 @@ mod row_tests {
     }
 
     #[test]
-    fn an_open_bubble_floats_over_the_page_and_leaves_its_body_centred() {
+    fn an_open_box_sits_in_the_page_under_its_block_and_the_page_stays_centred() {
+        let mut full = div().w_full();
+        let full = full.style().size.width;
+        let mut absolute = div().absolute();
+        let absolute = absolute.style().position;
         let cases = [
-            (two_blocks(), 5, true),
-            (two_blocks(), 9, false),
-            (folded(), 6, false),
+            (720., two_blocks(), 5, true),
+            (2000., two_blocks(), 5, true),
+            (2000., two_blocks(), 9, false),
+            (2000., folded(), 6, false),
         ];
-        for (tree, on, drawn) in cases {
-            let cx = discussed(2000., |view| {
+        for (width, tree, on, drawn) in cases {
+            let cx = discussed(width, |view| {
                 view.doc = Some(Doc::of(page(), Sync::of(1, 0, tree), 100));
                 view.talk.open = Some(on);
             });
             let bubble = format!("pages-bubble-{on}");
-            assert_eq!(cx.find(&bubble).is_some(), drawn, "{on}");
-            assert_eq!(cx.style("pages-margin-right").min_size.width, None, "{on}");
+            assert_eq!(cx.find(&bubble).is_some(), drawn, "{width} {on}");
+            if drawn {
+                let style = cx.style(&bubble);
+                assert_eq!(style.size.width, full, "the page's width: {width}");
+                assert_ne!(style.position, absolute, "in the page's flow: {width}");
+                assert!(
+                    !matches!(
+                        cx.node(&bubble),
+                        Node::Deferred { .. } | Node::Anchored { .. }
+                    ),
+                    "{width}"
+                );
+            }
+            let left = cx.style("pages-margin-left").flex_grow;
+            let right = cx.style("pages-margin-right");
+            assert_eq!(left, right.flex_grow, "{width} {on}");
+            assert_eq!(right.min_size.width, None, "{width} {on}");
         }
     }
 }
