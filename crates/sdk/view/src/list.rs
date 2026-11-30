@@ -154,6 +154,9 @@ impl ListState {
     pub fn logical_scroll_top(&self) -> ListOffset {
         self.0.inner.borrow().logical_scroll_top
     }
+    pub fn held(&self) -> Range<usize> {
+        self.0.inner.borrow().requested.clone()
+    }
     pub fn scroll_to(&self, scroll_top: ListOffset) {
         let mut inner = self.0.inner.borrow_mut();
         let offset = ListOffset {

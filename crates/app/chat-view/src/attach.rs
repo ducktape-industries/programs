@@ -515,19 +515,13 @@ impl Chat {
 
     pub(crate) fn settle_files(&mut self, cx: &mut Context<Self>) {
         let Some(room) = &self.room else {
+            self.shown_files.clear();
+            self.unread_files.clear();
             return;
         };
-        let replies = (room.threads.values())
-            .filter_map(|thread| thread.replies.ready())
-            .flatten();
-        let rows = room
-            .messages
-            .ready()
-            .into_iter()
-            .flatten()
-            .chain(replies)
-            .chain(&room.pending);
+        let rows = room.held_rows();
         let mut unread: Vec<Attachment> = Vec::new();
+        let mut held: std::collections::BTreeSet<FileKey> = std::collections::BTreeSet::new();
         for block in rows
             .filter(|row| !row.deleted)
             .flat_map(|row| conversations::every_block(&row.blocks))
@@ -541,7 +535,10 @@ impl Chat {
             if wanted {
                 unread.push(file.clone());
             }
+            held.insert(key);
         }
+        self.shown_files.retain(|key, _| held.contains(key));
+        self.unread_files.retain(|key, _| held.contains(key));
         for file in unread {
             self.read_file(file, cx);
         }

@@ -144,23 +144,7 @@ fn one_picture_in_two_messages(touch: bool) -> (TestAppContext, Entity<Chat>) {
         size: 3,
         content_type: "image/png".into(),
     };
-    cx.update(&view, |chat, _, cx| {
-        let shown = Shown {
-            chunks: Some(vec![[9; 32]]),
-            picture: Some(Picture {
-                blobs: vec![
-                    "sha256:0909090909090909090909090909090909090909090909090909090909090909"
-                        .into(),
-                ],
-                size: (1206, 2622),
-            }),
-            site: false,
-            text: None,
-        };
-        chat.shown_files
-            .insert((file.path.clone(), file.snapshot), shown);
-        cx.notify();
-    });
+    let key = (file.path.clone(), file.snapshot);
     answer_both(
         &cx.host(),
         rooms_alone(move |query| {
@@ -184,6 +168,23 @@ fn one_picture_in_two_messages(touch: bool) -> (TestAppContext, Entity<Chat>) {
     cx.host()
         .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
+    cx.run_until_parked();
+    cx.update(&view, |chat, _, cx| {
+        let shown = Shown {
+            chunks: Some(vec![[9; 32]]),
+            picture: Some(Picture {
+                blobs: vec![
+                    "sha256:0909090909090909090909090909090909090909090909090909090909090909"
+                        .into(),
+                ],
+                size: (1206, 2622),
+            }),
+            site: false,
+            text: None,
+        };
+        chat.shown_files.insert(key, shown);
+        cx.notify();
+    });
     cx.run_until_parked();
     (cx, view)
 }

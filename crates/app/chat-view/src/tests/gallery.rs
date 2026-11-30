@@ -19,17 +19,7 @@ pub(super) fn gallery_room(touch: bool, count: usize) -> (TestAppContext, Entity
         cx.simulate_resize(390., 844.);
     }
     let files: Vec<_> = (0..count).map(|index| file(index, true)).collect();
-    cx.update(&view, |chat, _, cx| {
-        for file in &files {
-            chat.shown_files.insert((file.path.clone(), file.snapshot), Shown {
-                chunks: Some(vec![[9; 32]]),
-                picture: Some(Picture { blobs: vec!["sha256:0909090909090909090909090909090909090909090909090909090909090909".into()], size: (1206, 2622) }),
-                site: false,
-                text: None,
-            });
-        }
-        cx.notify();
-    });
+    let shown = files.clone();
     answer_both(
         &cx.host(),
         rooms_alone(move |query| {
@@ -51,6 +41,18 @@ pub(super) fn gallery_room(touch: bool, count: usize) -> (TestAppContext, Entity
     cx.host()
         .stream::<Changes<::conversations::Conversations>>()
         .send(block(4, posted("general")));
+    cx.run_until_parked();
+    cx.update(&view, |chat, _, cx| {
+        for file in &shown {
+            chat.shown_files.insert((file.path.clone(), file.snapshot), Shown {
+                chunks: Some(vec![[9; 32]]),
+                picture: Some(Picture { blobs: vec!["sha256:0909090909090909090909090909090909090909090909090909090909090909".into()], size: (1206, 2622) }),
+                site: false,
+                text: None,
+            });
+        }
+        cx.notify();
+    });
     cx.run_until_parked();
     (cx, view)
 }

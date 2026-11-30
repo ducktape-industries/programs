@@ -1036,8 +1036,10 @@ impl Chat {
         let threads = self.keep_threads();
         let page = self.screenful();
         let anchor = self.anchor(Pane::Timeline);
-        let Some(room) = self.room.take() else { return };
-        let mut rows = match room.messages {
+        let Some(mut room) = self.room.take() else {
+            return;
+        };
+        let mut rows = match std::mem::take(&mut room.messages) {
             _ if room.rereading_all => return,
             Loadable::Ready(_) if room.landed && anchor.is_none() => return,
             Loadable::Ready(_) if room.landed => Vec::new(),
@@ -1046,14 +1048,13 @@ impl Chat {
         };
         let over = rows.len().saturating_sub(page);
         rows.drain(..over);
-        let closed_thread = room.kept_thread;
+        let closed_thread = room.kept_thread.take();
         let kept_threads = threads.iter().chain(closed_thread.iter());
         let replies = kept_threads.flat_map(|thread| &thread.replies);
         let kept: BTreeSet<u64> = rows.iter().chain(replies).map(|row| row.seq).collect();
-        let mut reactors = room.reactors;
-        reactors.retain(|seq, _| kept.contains(seq));
-        let mut in_channel = room.in_channel.into_inner();
-        in_channel.retain(|seq| kept.contains(seq));
+        room.keep_only(&kept);
+        let reactors = room.reactors;
+        let in_channel = room.in_channel.into_inner();
         let (members, members_moved) = match room.members {
             Loadable::Ready(members) => (members, false),
             _ => (Vec::new(), true),
@@ -1273,6 +1274,7 @@ impl Chat {
         cx: &mut Context<Self>,
     ) {
         let at_foot = event.visible_range.end >= event.count;
+        let page = self.screenful();
         let moved = self.drawn(pane).borrow().shown != event.visible_range;
         self.drawn(pane).borrow_mut().shown = event.visible_range.clone();
         if moved {
@@ -1291,6 +1293,17 @@ impl Chat {
                     cx.notify();
                 }
                 if room.older_failed.take().is_some() {
+                    cx.notify();
+                }
+                let drawn = self.timeline_drawn.borrow();
+                let measured_on_these_rows = event.count == drawn.keys.len();
+                let held = (drawn.list.as_ref())
+                    .filter(|_| measured_on_these_rows)
+                    .map(|(_, state)| state.held());
+                let let_go =
+                    held.is_some_and(|held| room.let_go_rows_above(&drawn.keys, held, page));
+                drop(drawn);
+                if let_go {
                     cx.notify();
                 }
                 if room.landed && at_foot {
@@ -1889,6 +1902,54 @@ impl Room {
         self.at_tail = true;
     }
 
+    pub(crate) fn let_go_rows_above(
+        &mut self,
+        keys: &[String],
+        drawn: std::ops::Range<usize>,
+        page: usize,
+    ) -> bool {
+        let within_two_pages = drawn.start <= 2 * page;
+        if within_two_pages {
+            return false;
+        }
+        let oldest_open_root = self.threads.keys().next().copied();
+        let Some(rows) = self.messages.ready_mut() else {
+            return false;
+        };
+        let oldest_drawn_kept = (keys.get(drawn.start - page..).unwrap_or_default().iter())
+            .find_map(|key| rows.iter().find(|row| row.message_id == *key))
+            .map(|row| row.seq);
+        let oldest_kept =
+            oldest_drawn_kept.map(|seq| oldest_open_root.map_or(seq, |root| seq.min(root)));
+        let let_go = oldest_kept.map_or(0, |seq| rows.partition_point(|row| row.seq < seq));
+        if let_go == 0 {
+            return false;
+        }
+        rows.drain(..let_go);
+        self.has_older = true;
+        let held: BTreeSet<u64> = self.held_rows().map(|row| row.seq).collect();
+        self.keep_only(&held);
+        true
+    }
+
+    pub(crate) fn held_rows(&self) -> impl Iterator<Item = &MsgRow> {
+        let filtered = self.filter.iter().flat_map(|filter| &filter.rows);
+        let replies = (self.threads.values())
+            .filter_map(|thread| thread.replies.ready())
+            .flatten();
+        (self.messages.ready().into_iter().flatten())
+            .chain(filtered)
+            .chain(replies)
+            .chain(self.pending.iter())
+    }
+
+    fn keep_only(&mut self, held: &BTreeSet<u64>) {
+        self.row_read_at.retain(|seq, _| held.contains(seq));
+        self.reactors.retain(|seq, _| held.contains(seq));
+        self.in_channel.retain(|seq| held.contains(seq));
+        self.placement_asked.retain(|seq| held.contains(seq));
+    }
+
     pub(crate) fn in_timeline(&self, row: &MsgRow) -> bool {
         row.thread.is_none() || self.in_channel.contains(&row.seq)
     }
@@ -1959,34 +2020,35 @@ impl Room {
             return;
         }
         self.tail_read_at = asked;
-        let shown: Vec<u64> = fresh.iter().map(|row| row.seq).collect();
-        let newest = self.newest_reads(fresh.clone(), asked);
-        let Some(rows) = self.messages.ready_mut() else {
-            return;
-        };
+        let row_read_at = &mut self.row_read_at;
+        let held = self.messages.ready_mut();
         let fresh: Vec<MsgRow> = fresh
             .into_iter()
-            .zip(shown)
-            .map(|(row, seq)| match newest.iter().any(|new| new.seq == seq) {
-                true => row,
-                false => rows
-                    .iter()
-                    .find(|held| held.seq == seq)
-                    .cloned()
-                    .unwrap_or(row),
+            .map(|row| {
+                let read_later = row_read_at.get(&row.seq).is_some_and(|at| *at > asked);
+                if !read_later {
+                    row_read_at.insert(row.seq, asked);
+                    return row;
+                }
+                (held.as_deref())
+                    .and_then(|rows| rows.iter().find(|kept| kept.seq == row.seq).cloned())
+                    .unwrap_or(row)
             })
             .collect();
+        let Some(rows) = held else {
+            return;
+        };
         let marks = marked(&fresh);
         let from = fresh.first().map_or(u64::MAX, |row| row.seq);
         let reaches = !has_older || rows.last().is_some_and(|row| row.seq >= from);
-        let mut merged: Vec<MsgRow> = match reaches {
-            true => rows.iter().filter(|row| row.seq < from).cloned().collect(),
-            false => Vec::new(),
+        let kept = match reaches {
+            true => rows.partition_point(|row| row.seq < from),
+            false => 0,
         };
-        merged.extend(fresh);
-        let moved = **rows != merged;
+        let moved = rows[kept..] != fresh[..];
         if moved {
-            **rows = merged;
+            rows.truncate(kept);
+            rows.extend(fresh);
         }
         let older = match (reaches, has_older) {
             (true, true) => self.has_older,

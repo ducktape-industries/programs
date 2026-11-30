@@ -106,6 +106,7 @@ fn tall(cx: &mut TestAppContext) {
 fn a_post_above_a_reader_scrolled_up_adds_its_row_alone() {
     let newest = Rc::new(Cell::new(ROOM_ROWS as u64));
     let (mut cx, _) = full_room(newest.clone());
+    tall(&mut cx);
     let changes_talk = cx
         .host()
         .stream::<Changes<::conversations::Conversations>>();
