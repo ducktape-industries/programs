@@ -40,7 +40,7 @@ pub(super) fn screen(
     let page = design::page(
         "chat-room-page",
         chat.room_name(&room.id),
-        design::Nav::back(chat.pages().depth(), back),
+        design::Nav::back_to(chat.pages().depth(), chat.back_label(), back),
         ladder,
         theme,
     )

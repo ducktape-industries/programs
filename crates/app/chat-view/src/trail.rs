@@ -2,7 +2,7 @@
 //! A room picked from chat's own lists, or the room closed, starts the trail over.
 use view::prelude::*;
 
-use crate::{Chat, Pane};
+use crate::{Chat, Pane, words};
 use view::scroll::Anchor;
 
 pub struct Waypoint {
@@ -22,7 +22,23 @@ impl Chat {
         self.open_at(channel, seq, cx);
     }
 
-    pub(crate) fn go_back(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn back_from_room(&mut self, cx: &mut Context<Self>) {
+        match self.trail.is_empty() {
+            true => self.close_room(),
+            false => self.go_back(cx),
+        }
+    }
+
+    pub(crate) fn back_label(&self) -> String {
+        let here = self.room.as_ref().map(|room| room.id.as_str());
+        match self.trail.last() {
+            Some(left) if Some(left.room.as_str()) == here => words::BACK_HERE.to_owned(),
+            Some(left) => self.room_name(&left.room),
+            None => words::CHANNELS.to_owned(),
+        }
+    }
+
+    fn go_back(&mut self, cx: &mut Context<Self>) {
         if let Some(waypoint) = self.trail.pop() {
             self.restore(waypoint, cx);
         }

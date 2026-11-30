@@ -73,7 +73,7 @@ impl Chat {
         let threads_below = store::get::<bool>(&cx.host(), THREADS_BELOW);
         cx.land(threads_below, |chat, below, cx| match below {
             Ok(below) => {
-                chat.threads_open.open = match below.unwrap_or(true) {
+                chat.threads_open.open = match below.unwrap_or(false) {
                     true => crate::threads_open::ThreadsOpen::BelowTheirMessage,
                     false => crate::threads_open::ThreadsOpen::BesideTheRoom,
                 };

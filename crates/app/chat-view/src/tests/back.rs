@@ -39,28 +39,42 @@ fn trail_len(view: &Entity<Chat>) -> usize {
     view.read(|chat| chat.trail.len())
 }
 
+fn back_to(cx: &TestAppContext, touch: bool) -> Option<String> {
+    let key = match touch {
+        true => "chat-room-page-back",
+        false => "chat-room-back",
+    };
+    cx.find(key)?;
+    let to = cx.interactivity(key).aria.description.as_ref();
+    to.map(|to| to.to_string())
+}
+
+fn to_list() -> Option<String> {
+    Some(crate::words::CHANNELS.to_owned())
+}
+
 #[test]
 fn a_route_to_another_room_goes_back_to_the_room_it_left() {
     for touch in [false, true] {
         let (mut cx, view) = boot(touch);
         route(&mut cx, "general/250");
         assert_eq!(trail_len(&view), 0, "no room was shown to leave");
-        assert!(cx.find("chat-room-back").is_none());
+        assert_eq!(back_to(&cx, touch), to_list());
         route(&mut cx, "design/260");
         assert_eq!(room_shown(&view).as_deref(), Some("design"));
         assert_eq!(trail_len(&view), 1);
-        let offered = cx.find("chat-room-back").is_some();
-        assert_eq!(offered, !touch, "the desktop header offers Back");
+        let general = view.read(|chat| chat.room_name("general"));
+        assert_eq!(back_to(&cx, touch), Some(general));
         press_back(&mut cx, touch);
         assert_eq!(room_shown(&view).as_deref(), Some("general"));
         assert_eq!(trail_len(&view), 0);
-        assert!(cx.find("chat-room-back").is_none());
+        assert_eq!(back_to(&cx, touch), to_list());
         if touch {
             assert_eq!(view.read(|chat| *chat.pages().top()), Page::Room);
-            press_back(&mut cx, touch);
-            let left = room_shown(&view);
-            assert_eq!(left, None, "at the trail's start Back leaves the room");
         }
+        press_back(&mut cx, touch);
+        let left = room_shown(&view);
+        assert_eq!(left, None, "at the trail's start Back leaves the room");
     }
 }
 
@@ -181,6 +195,17 @@ fn a_room_picked_from_the_list_starts_the_trail_over() {
         });
         cx.run_until_parked();
         assert_eq!(trail_len(&view), 0);
-        assert!(cx.find("chat-room-back").is_none());
+        assert_eq!(back_to(&cx, touch), to_list());
+    }
+}
+
+#[test]
+fn back_in_the_same_room_names_where_you_were() {
+    for touch in [false, true] {
+        let (mut cx, _view) = boot(touch);
+        route(&mut cx, "general/150");
+        route(&mut cx, "general/250");
+        let here = crate::words::BACK_HERE.to_owned();
+        assert_eq!(back_to(&cx, touch), Some(here));
     }
 }

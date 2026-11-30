@@ -652,6 +652,12 @@ pub(crate) struct Landing {
     pub(crate) from: Option<pages::PageId>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Left {
+    pub(crate) page: pages::PageId,
+    pub(crate) title: String,
+}
+
 impl Target {
     pub(crate) fn page(self) -> pages::PageId {
         match self {

@@ -422,8 +422,7 @@ impl Chat {
         match self.pages().top() {
             Page::Details => self.details = None,
             Page::Thread => self.close_thread_beside(),
-            Page::Room if self.trail.is_empty() => self.close_room(),
-            Page::Room => self.go_back(cx),
+            Page::Room => self.back_from_room(cx),
             Page::Search => self.search_clear(),
             Page::Inbox => self.inbox_open = false,
             // a dialog above: closed first

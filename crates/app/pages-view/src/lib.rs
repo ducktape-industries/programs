@@ -91,8 +91,8 @@ pub(crate) struct Making {
 #[derive(Serialize, Deserialize)]
 pub struct Pages {
     pub(crate) kept: Option<pages::PageId>,
-    #[serde(default)]
-    pub(crate) trail: Vec<pages::PageId>,
+    #[serde(skip)]
+    pub(crate) trail: Vec<crate::edit::Left>,
     #[serde(skip)]
     pub(crate) chain: String,
     #[serde(skip)]

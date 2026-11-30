@@ -172,12 +172,28 @@ impl Pages {
 
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
         match self.trail.pop() {
-            Some(page) => {
+            Some(left) => {
                 self.landing = None;
-                self.visit(page, cx);
+                self.visit(left.page, cx);
             }
             None => self.close(cx),
         }
+    }
+
+    pub(crate) fn back_label(&self) -> String {
+        match self.trail.last() {
+            Some(left) => left.title.clone(),
+            None => crate::words::PAGES.to_owned(),
+        }
+    }
+
+    fn title_left(&self, page: PageId) -> String {
+        let seen = (self.doc.as_ref())
+            .filter(|doc| doc.page.id == page)
+            .and_then(|doc| doc.title());
+        (seen.or_else(|| self.title_of(page)))
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| crate::words::UNTITLED.to_owned())
     }
 
     pub(crate) fn visit(&mut self, page: PageId, cx: &mut Context<Self>) {
@@ -239,6 +255,10 @@ impl Pages {
         let page = doc.page.id;
         let landing = (self.landing).take_if(|landing| landing.target.page() == page);
         let left = (landing.and_then(|landing| landing.from)).filter(|from| *from != page);
+        let left = left.map(|page| crate::edit::Left {
+            page,
+            title: self.title_left(page),
+        });
         self.trail.extend(left);
         self.kept = Some(doc.page.id);
         self.unfold_to(doc.page.id);
@@ -810,6 +830,20 @@ mod tests {
         ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &[&page.to_string()]).expect("a link")
     }
 
+    fn back_to(cx: &TestAppContext) -> Option<String> {
+        cx.find("pages-head-back")?;
+        let to = cx
+            .interactivity("pages-head-back")
+            .aria
+            .description
+            .as_ref();
+        to.map(|to| to.to_string())
+    }
+
+    fn to_list() -> Option<String> {
+        Some(words::PAGES.to_owned())
+    }
+
     #[test]
     fn a_followed_page_link_has_a_back_that_returns_to_the_page_it_left() {
         let mut cx = TestAppContext::new();
@@ -819,14 +853,25 @@ mod tests {
         routes.send("1".to_owned());
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert!(cx.find("pages-head-back").is_none());
+        assert_eq!(back_to(&cx), to_list());
+        let seen = pages.read(|view| view.doc.as_ref().and_then(|doc| doc.title()));
+        let seen = seen.unwrap_or_else(|| words::UNTITLED.to_owned());
         cx.update(&pages, |view, _, cx| view.follow(link_to(2), cx));
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(2)));
+        assert_eq!(
+            back_to(&cx),
+            Some(seen),
+            "Back names the page as it was seen"
+        );
         cx.simulate_click("pages-head-back");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert!(cx.find("pages-head-back").is_none());
+        assert_eq!(back_to(&cx), to_list());
+        cx.simulate_click("pages-head-back");
+        cx.run_until_parked();
+        let left = shown(&mut cx, &pages).1;
+        assert_eq!(left, None, "with the trail spent Back leaves for the list");
     }
 
     #[test]
@@ -866,7 +911,7 @@ mod tests {
         cx.run_until_parked();
         let gone = Some(words::GONE.to_owned());
         assert_eq!(shown(&mut cx, &pages), (gone, Some(1)));
-        assert!(cx.find("pages-head-back").is_none());
+        assert_eq!(back_to(&cx), to_list());
     }
 
     #[test]
@@ -886,7 +931,7 @@ mod tests {
         cx.simulate_click("pages-head-back");
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(1)));
-        assert!(cx.find("pages-head-back").is_none());
+        assert_eq!(back_to(&cx), to_list());
     }
 
     #[test]
@@ -902,6 +947,6 @@ mod tests {
         routes.send("3".to_owned());
         cx.run_until_parked();
         assert_eq!(shown(&mut cx, &pages), (None, Some(3)));
-        assert!(cx.find("pages-head-back").is_none());
+        assert_eq!(back_to(&cx), to_list());
     }
 }

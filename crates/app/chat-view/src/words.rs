@@ -12,6 +12,7 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const DELETE: &str = "Delete";
 pub(crate) const DISMISS: &str = "Dismiss";
 pub(crate) const RESTORE: &str = "Restore";
+pub(crate) const BACK_HERE: &str = "Where you were";
 pub(crate) const EDITED: &str = "edited";
 
 pub(crate) const APPROVE: &str = "Approve";

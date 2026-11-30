@@ -64,9 +64,11 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
 - Back (`trail.rs`): a route that opens another place in chat (a followed
   chat link, a notice, another view's link) puts the place it left on the
   trail: its room, the row atop its timeline and its open threads; the same
-  route again adds nothing. While the trail holds a place, the desktop room
-  header starts with the SDK's Back (`design::back_button`) and the phone's
-  Back returns there before it leaves the room for the list. Another room
+  route again adds nothing. An open room's header always starts with the
+  SDK's Back naming where it goes (`design::back_button`, the phone's
+  `Nav::back_to`): the room the trail's last place is in, "Where you were"
+  when that is this room, and "Channels" once the trail is empty, where Back
+  leaves the room for the list, on the desktop as on the phone. Another room
   comes back as it stood (`open`); the same room lands on that row again and
   reopens its threads. A room picked from the list, a search hit or the
   inbox, or the room closed, starts the trail over; it lasts the session.

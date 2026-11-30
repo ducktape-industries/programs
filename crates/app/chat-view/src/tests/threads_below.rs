@@ -1,4 +1,4 @@
-//! Threads open below their message unless the device says beside: two stay open at once, each
+//! Threads open beside the room unless the device says below; below, two stay open at once, each
 //! under its root with no pane beside the room, and its Replies control folds it again; beside the
 //! room one thread replaces the other; the switch is kept on the device; the phone draws it inline.
 use super::*;
@@ -105,8 +105,29 @@ fn open_roots(view: &Entity<Chat>) -> Vec<u64> {
 }
 
 #[test]
-fn a_thread_opens_below_its_message_and_its_replies_control_folds_it() {
+fn with_nothing_kept_a_thread_opens_beside_the_room() {
     let (mut cx, view) = nothing_kept();
+    cx.update(&view, |chat, _, cx| {
+        chat.room.as_mut().unwrap().messages.ready_mut().unwrap()[0].reply_count = 1;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_click("chat-message-m1-replies");
+    cx.run_until_parked();
+    assert!(
+        cx.find("chat-thread-below-1").is_none(),
+        "not under its root"
+    );
+    assert!(
+        cx.find("chat-thread-pane").is_some(),
+        "in the pane beside the room"
+    );
+    view.read(|chat| assert!(!chat.threads_open.below(), "the switch reads off"));
+}
+
+#[test]
+fn a_thread_opens_below_its_message_and_its_replies_control_folds_it() {
+    let (mut cx, view) = below();
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().unwrap().messages.ready_mut().unwrap()[0].reply_count = 1;
         cx.notify();
@@ -128,7 +149,7 @@ fn a_thread_opens_below_its_message_and_its_replies_control_folds_it() {
 
 #[test]
 fn an_open_thread_shows_hide_thread_on_its_root_even_with_no_replies() {
-    let (mut cx, view) = nothing_kept();
+    let (mut cx, view) = below();
     cx.update(&view, |chat, _, cx| {
         chat.open_thread(1, cx);
         cx.notify();

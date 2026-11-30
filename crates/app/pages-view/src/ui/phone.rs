@@ -130,7 +130,7 @@ fn page(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let history = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_history(cx));
     let discussion =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
-    let nav = Nav::back(view.trail.len() + 1, back);
+    let nav = Nav::back_to(view.trail.len() + 1, view.back_label(), back);
     design::page("pages-page", title, nav, &k.ladder, &theme)
         .trailing(design::icon_button(
             "pages-history",

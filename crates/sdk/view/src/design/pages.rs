@@ -115,7 +115,8 @@ pub enum Nav {
     Root(SharedString, Option<std::sync::Arc<crate::Image>>),
     /// A page under another, and the way back to it: a control
     /// (`{id}-back`, [`Ladder::hit`] each way, named "Back") that runs the
-    /// listener. Under a finger it is the Expo kit's header `Hit` with the
+    /// listener, and the place it returns to beside it (`{id}-back-to`) when
+    /// one is named. Under a finger it is the Expo kit's header `Hit` with the
     /// Lucide arrow (`Header.tsx:45`); under a pointer a `‹` at the title
     /// size. The phone's own Back is not this: it is the view root's
     /// `on_back` (SPEC §9 rule 13), set from the same depth. The depth is
@@ -123,7 +124,7 @@ pub enum Nav {
     /// root, one more for each page over that, a page the view lays over
     /// its stack (a form, a link's empty page) one more than the stack's
     /// top.
-    Back(usize, EventListener<ClickEvent>),
+    Back(usize, Option<SharedString>, EventListener<ClickEvent>),
     /// A page under another with no Back of its own (the Expo `Header`
     /// with neither `back` nor `root`, `Header.tsx:16`, `:23`): the 17
     /// title over the hairline. It is on no stack the view moves, so it
@@ -146,7 +147,14 @@ impl Nav {
     }
     /// [`Nav::Back`] at `depth` over the root, running `back`.
     pub fn back(depth: usize, back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        Self::Back(depth, Box::new(back))
+        Self::Back(depth, None, Box::new(back))
+    }
+    pub fn back_to(
+        depth: usize,
+        to: impl Into<SharedString>,
+        back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self::Back(depth, Some(to.into()), Box::new(back))
     }
 }
 
@@ -176,10 +184,10 @@ pub fn page(
                 .touch
                 .then(|| account(&id, &reader, picture, ladder, theme)),
         ),
-        Nav::Back(depth, back) => (
+        Nav::Back(depth, to, back) => (
             false,
             Some(u32::try_from(depth).unwrap_or(u32::MAX)),
-            Some(back_control(&id, back, ladder, theme)),
+            Some(back_control(&id, to.as_ref(), back, ladder, theme)),
         ),
         Nav::Child => (false, None, None),
     };
@@ -225,12 +233,50 @@ fn account(
 
 fn back_control(
     id: &ElementId,
+    to: Option<&SharedString>,
     back: EventListener<ClickEvent>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
     let theme = *theme;
+    let label = page_part_key(id, "back-to");
     let id = page_part_key(id, "back");
+    if let Some(to) = to {
+        let mark = match ladder.touch {
+            true => super::icon("arrow-left", ladder.icon)
+                .text_color(theme.foreground)
+                .into_any_element(),
+            false => div().text_type(ladder.title).child("‹").into_any_element(),
+        };
+        return div()
+            .id(id)
+            .min_w_0()
+            .min_h(ladder.hit)
+            .flex()
+            .items_center()
+            .gap(super::space::SM)
+            .text_color(match ladder.touch {
+                true => theme.foreground,
+                false => theme.muted,
+            })
+            .cursor_pointer()
+            .hover(move |style| style.text_color(theme.foreground))
+            .role(Role::Button)
+            .aria_label("Back")
+            .aria_description(to.clone())
+            .focusable()
+            .on_click(back)
+            .child(mark)
+            .child(
+                div()
+                    .id(label)
+                    .min_w_0()
+                    .truncate()
+                    .text_type(ladder.body)
+                    .child(to.clone()),
+            )
+            .into_any_element();
+    }
     match ladder.touch {
         true => super::icon_button(
             id,
@@ -263,11 +309,13 @@ fn back_control(
 
 pub fn back_button(
     id: impl Into<ElementId>,
+    to: impl Into<SharedString>,
     back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ladder: &Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    back_control(&id.into(), Box::new(back), ladder, theme)
+    let to = to.into();
+    back_control(&id.into(), Some(&to), Box::new(back), ladder, theme)
 }
 
 /// A [`page`] being filled: its title row's slots, and its children in a column under that row.
@@ -437,7 +485,23 @@ pub struct PageHeader {
 
 impl PageHeader {
     pub fn back(mut self, back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        let control = back_control(&self.id, Box::new(back), &self.ladder, &self.theme);
+        let control = back_control(&self.id, None, Box::new(back), &self.ladder, &self.theme);
+        self.lead.push(control);
+        self
+    }
+    pub fn back_to(
+        mut self,
+        to: impl Into<SharedString>,
+        back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let to = to.into();
+        let control = back_control(
+            &self.id,
+            Some(&to),
+            Box::new(back),
+            &self.ladder,
+            &self.theme,
+        );
         self.lead.push(control);
         self
     }

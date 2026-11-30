@@ -15,8 +15,8 @@ const OPENS_AT_MOST_OF_THE_PANE: f32 = 0.7;
 
 #[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ThreadsOpen {
-    #[default]
     BelowTheirMessage,
+    #[default]
     BesideTheRoom,
 }
 
@@ -175,10 +175,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn threads_open_beside_the_room_until_the_reader_sets_otherwise() {
+        assert!(!ThreadsOpening::default().below());
+    }
+
+    #[test]
     fn a_thread_opens_at_most_seven_tenths_of_the_pane() {
         let opening = ThreadsOpening::default();
         assert_eq!(opening.tallest("a", 1, 1000.), 700.);
-        assert!(opening.below());
     }
 
     #[test]
