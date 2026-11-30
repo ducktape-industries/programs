@@ -226,7 +226,7 @@ fn rows(
                 Pane::Timeline => marks(chat, &messages, at, unread, &theme, &ladder),
                 Pane::Thread(_) => Vec::new(),
             };
-            let count = (!chat.threads_open.below() && matches!(pane, Pane::Thread(_)) && at == 0)
+            let count = (!chat.threads_below() && matches!(pane, Pane::Thread(_)) && at == 0)
                 .then(|| replies(message, &theme, &ladder));
             let set = (at + 1, messages.len());
             let row = match groups.get(&message.id).cloned() {
@@ -250,12 +250,12 @@ fn rows(
                     .children(count)
                     .into_any_element(),
             };
-            let unfolded_below = pane == Pane::Timeline && chat.threads_open.below();
+            let unfolded_below = pane == Pane::Timeline && chat.threads_below();
             let thread = unfolded_below
                 .then(|| crate::ui::below::thread(chat, message.seq, true, cx, &theme, &ladder))
                 .flatten();
             let row = match thread {
-                Some(thread) => crate::ui::below::wrap(&message.id, row, thread, &theme),
+                Some(thread) => crate::ui::below::wrap(chat, &message.id, row, thread, &theme),
                 None => row,
             };
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx)

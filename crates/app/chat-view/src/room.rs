@@ -1382,11 +1382,29 @@ impl Chat {
 
     // `target`: the reply a link opened the thread on, 0 for none
     fn load_thread(&mut self, root: u64, reply: bool, target: u64, cx: &mut Context<Self>) {
-        let viewer = self.viewer();
         self.details = None;
         self.menu = None;
         self.copy = None;
-        let beside = !self.threads_open.below();
+        self.read_thread(root, reply, target, cx);
+    }
+
+    pub(crate) fn settle_flat_replies(&mut self, cx: &mut Context<Self>) {
+        let Some(room) = self.room.as_ref().filter(|_| self.flat()) else {
+            return;
+        };
+        let roots: Vec<u64> = (room.messages.ready().into_iter().flatten())
+            .filter(|row| row.thread.is_none() && row.reply_count > 0)
+            .filter(|row| !room.threads.contains_key(&row.seq))
+            .map(|row| row.seq)
+            .collect();
+        for root in roots {
+            self.read_thread(root, false, 0, cx);
+        }
+    }
+
+    fn read_thread(&mut self, root: u64, reply: bool, target: u64, cx: &mut Context<Self>) {
+        let viewer = self.viewer();
+        let beside = !self.threads_below();
         let open = self
             .room
             .iter()

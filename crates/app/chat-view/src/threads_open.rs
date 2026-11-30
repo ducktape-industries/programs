@@ -105,8 +105,16 @@ pub(crate) fn shade(threaded: bool, theme: &Theme) -> Shade {
 }
 
 impl Chat {
+    pub(crate) fn flat(&self) -> bool {
+        (self.room.as_ref()).is_some_and(|room| !crate::place::threads(&room.id))
+    }
+
+    pub(crate) fn threads_below(&self) -> bool {
+        self.flat() || self.threads_open.below()
+    }
+
     pub(crate) fn threaded(&self, pane: Pane, seq: u64) -> bool {
-        self.threads_open.below()
+        self.threads_below()
             && match pane {
                 Pane::Thread(_) => true,
                 Pane::Timeline => {
@@ -117,7 +125,7 @@ impl Chat {
 
     pub(crate) fn drawn_to_content(&self, pane: Pane) -> bool {
         match pane {
-            Pane::Thread(_) => self.threads_open.below(),
+            Pane::Thread(_) => self.threads_below(),
             Pane::Timeline => self.fits_content(),
         }
     }
@@ -127,7 +135,7 @@ impl Chat {
             let room = self.room_height() - self.layout.composer;
             return self.fits_content().then(|| px(room.max(0.)));
         };
-        let room = self.room.as_ref().filter(|_| self.threads_open.below())?;
+        let room = (self.room.as_ref()).filter(|_| self.threads_below() && !self.flat())?;
         let height = self.room_place().map_or(0., |room| room.height);
         Some(px(self.threads_open.tallest(&room.id, root, height)))
     }

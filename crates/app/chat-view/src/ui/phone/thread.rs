@@ -65,3 +65,13 @@ pub(crate) fn body(
         band.into_any_element(),
     ]
 }
+
+pub(crate) fn replies(
+    chat: &Chat,
+    root: u64,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    timeline::list(chat, Pane::Thread(root), cx, theme, ladder)
+}

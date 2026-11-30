@@ -13,15 +13,25 @@ fn opened_at_the_part(touch: bool) -> (TestAppContext, Entity<Chat>) {
 }
 
 fn opened_by(route: &str, touch: bool) -> (TestAppContext, Entity<Chat>) {
+    let size = match touch {
+        true => (390., 844.),
+        false => (1280., 800.),
+    };
+    opened_with(route, touch, size, |cx| threaded(cx, 3, |_| None))
+}
+
+fn opened_with(
+    route: &str,
+    touch: bool,
+    (width, height): (f32, f32),
+    host: impl FnOnce(&TestAppContext),
+) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    threaded(&cx, 3, |_| None);
+    host(&cx);
     let view = cx.open::<Chat>();
     cx.simulate_touch(touch);
-    match touch {
-        true => cx.simulate_resize(390., 844.),
-        false => cx.simulate_resize(1280., 800.),
-    }
+    cx.simulate_resize(width, height);
     seat(&mut cx);
     cx.host()
         .stream::<view::methods::HostRoute>()
@@ -458,4 +468,169 @@ fn copy_link_on_a_part_s_note_copies_the_chat_link_that_opens_the_part() {
     let link = link.expect("a part's note has a link");
     assert!(link.contains("/chat/at/"), "{link}");
     assert_eq!(crate::links::room_route(&chain, &link), Some((id, 3)));
+}
+
+fn replied(cx: &TestAppContext) {
+    let message = |seq: u64| MsgRow {
+        thread: (seq > 1).then_some(1),
+        reply_count: if seq == 1 { 2 } else { 0 },
+        height: seq,
+        ..row(seq, 7 + seq % 2, &format!("row {seq}"))
+    };
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 3)]))
+                }
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
+                        height: 1,
+                        items: vec![message(1)],
+                        next: None,
+                    }))
+                }
+                Asked::Talk(conversations::Query::Thread { .. }) => {
+                    Answer::Talk(conversations::Reply::Thread {
+                        root: Some(message(1)),
+                        replies: ::chat::PageResponse {
+                            height: 1,
+                            items: vec![message(2), message(3)],
+                            next: None,
+                        },
+                    })
+                }
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
+}
+
+const THREADISH: [&str; 5] = [
+    "repl",
+    "Open thread",
+    "Huddle",
+    "Close thread",
+    "In a thread",
+];
+
+#[test]
+fn a_flat_place_draws_its_replies_under_their_root_and_no_thread_anywhere() {
+    for (touch, size) in [(false, (1280., 440.)), (true, (358., 440.))] {
+        let (cx, view) = opened_with(FRAMED, touch, size, replied);
+        assert!(view.read(|chat| chat.flat()));
+        for text in ["row 1", "row 2", "row 3", "Add a comment"] {
+            assert!(cx.has_text(text), "{touch} {text}: {:?}", cx.texts());
+        }
+        assert!(cx.find("chat-messages-loading").is_none(), "{touch}");
+        assert!(view.read(|chat| chat.thread_beside().is_none()), "{touch}");
+        let threadish =
+            (cx.texts().iter()).any(|text| THREADISH.iter().any(|word| text.contains(word)));
+        assert!(!threadish, "{touch}: {:?}", cx.texts());
+        let offered = view.read(|chat| chat.offered(crate::Pane::Timeline, 1));
+        assert!(!offered.thread, "{touch}");
+    }
+}
+
+fn replying(cx: &TestAppContext, replies: Rc<Cell<u64>>) {
+    let message = move |seq: u64, replies: u64| MsgRow {
+        thread: (seq > 1).then_some(1),
+        reply_count: if seq == 1 { replies } else { 0 },
+        height: seq,
+        ..row(seq, 7 + seq % 2, &format!("row {seq}"))
+    };
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
+            let replies = replies.get();
+            Ok(match query {
+                Asked::Chat(Query::Channels { .. }) => {
+                    Answer::Rooms(page(vec![channel("general", "General", 1)]))
+                }
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(::chat::PageResponse {
+                        height: 1 + replies,
+                        items: vec![message(1, replies)],
+                        next: None,
+                    }))
+                }
+                Asked::Talk(conversations::Query::MessagesAroundAt { .. }) => {
+                    Answer::Talk(conversations::Reply::Messages(vec![message(1, replies)]))
+                }
+                Asked::Talk(conversations::Query::Thread { .. }) => {
+                    Answer::Talk(conversations::Reply::Thread {
+                        root: Some(message(1, replies)),
+                        replies: ::chat::PageResponse {
+                            height: 1 + replies,
+                            items: (2..2 + replies).map(|seq| message(seq, 0)).collect(),
+                            next: None,
+                        },
+                    })
+                }
+                Asked::Chat(Query::Members { .. }) => {
+                    Answer::Chat(Reply::Members(page(Vec::new())))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
+}
+
+#[test]
+fn a_first_reply_landing_while_a_flat_place_is_open_draws_under_its_root() {
+    let replies = Rc::new(Cell::new(0));
+    let host = replies.clone();
+    let (mut cx, view) = opened_with(FRAMED, false, (1280., 440.), |cx| replying(cx, host));
+    assert!(cx.has_text("row 1"), "{:?}", cx.texts());
+    assert!(!cx.has_text("row 2"));
+    replies.set(1);
+    posted_at_the_part(&mut cx, 2);
+    let texts = cx.texts();
+    assert!(cx.has_text("row 2"), "the reply reads flat: {texts:?}");
+    let open = view.read(|chat| chat.room.as_ref().map(|room| room.threads.len()));
+    assert_eq!(open, Some(1));
+    assert!(view.read(|chat| chat.thread_beside().is_none()));
+}
+
+fn thread_reads(cx: &TestAppContext) -> usize {
+    cx.host()
+        .requests::<Ask<::conversations::Conversations>>()
+        .into_iter()
+        .filter(|query| matches!(query, conversations::Query::Thread { .. }))
+        .count()
+}
+
+#[test]
+fn a_root_with_replies_held_by_any_read_has_them_read_once() {
+    let (mut cx, view) = opened_with(FRAMED, false, (1280., 440.), replied);
+    let reads = thread_reads;
+    assert_eq!(reads(&cx), 1, "the open read its root's replies");
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().expect("open");
+        let older = MsgRow {
+            reply_count: 1,
+            height: 1,
+            ..row(0, 7, "an older root")
+        };
+        if let Some(rows) = room.messages.ready_mut() {
+            rows.insert(0, older);
+        }
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(reads(&cx), 2, "a root an older page brought is read too");
+    cx.update(&view, |_, _, cx| cx.notify());
+    cx.run_until_parked();
+    assert_eq!(reads(&cx), 2, "and each only once");
+}
+
+#[test]
+fn a_room_still_offers_its_threads_beside_it() {
+    let (cx, view) = opened_with("general", false, (1280., 800.), replied);
+    assert!(!view.read(|chat| chat.flat()));
+    assert!(cx.has_text("2 replies"), "{:?}", cx.texts());
 }

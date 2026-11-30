@@ -113,6 +113,13 @@ impl Pages {
         counts
     }
 
+    pub(crate) fn only_on_blocks(&self) -> Option<usize> {
+        let parts = self.talk.parts.ready()?;
+        let on_page = (parts.iter()).any(|part| part.anchor.is_empty() && part.count > 0);
+        let on_blocks: usize = self.discussed_blocks().values().sum();
+        (!on_page && on_blocks > 0).then_some(on_blocks)
+    }
+
     pub(crate) fn editor_of(&self, block: BlockId) -> Option<u64> {
         (self.editing.ready()?.iter())
             .find(|editor| editor.block == block)

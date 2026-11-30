@@ -215,7 +215,7 @@ impl Chat {
             }
             Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
             Control::Save => self.toggle_saved(seq, cx),
-            Control::Replies if self.threads_open.below() => self.toggle_thread(seq, cx),
+            Control::Replies if self.threads_below() => self.toggle_thread(seq, cx),
             Control::Replies | Control::Thread => {
                 let shown = self.shown(pane).find(|row| row.seq == seq);
                 let root = shown.and_then(|row| row.thread).unwrap_or(seq);
@@ -254,7 +254,7 @@ impl Chat {
                 ),
             },
             Pane::Thread(root) => {
-                let beside = !self.threads_open.below();
+                let beside = !self.threads_below();
                 let Some(thread) = room.threads.get(&root) else {
                     return Box::new(std::iter::empty());
                 };

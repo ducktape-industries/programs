@@ -123,5 +123,15 @@ pub(crate) fn place_line(program: &str) -> String {
     format!("program · {program}")
 }
 
+pub(crate) fn on_blocks(n: usize) -> String {
+    match n {
+        1 => "Nothing on the page yet. 1 comment on its blocks: open a block's count to read it."
+            .to_owned(),
+        n => format!(
+            "Nothing on the page yet. {n} comments on its blocks: open a block's count to read them."
+        ),
+    }
+}
+
 pub(crate) const DISCUSSION: &str = "Discussion";
 pub(crate) const RESIZE_SIDE: &str = "Resize the side panel";

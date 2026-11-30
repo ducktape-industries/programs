@@ -1057,7 +1057,7 @@ impl Chat {
     }
 
     pub(crate) fn thread_beside(&self) -> Option<&Thread> {
-        match self.threads_open.below() {
+        match self.threads_below() {
             true => None,
             false => self.room.as_ref()?.threads.values().next(),
         }

@@ -175,7 +175,7 @@ fn block(view: &Pages, row: &Row, depth: usize, marks: &Marks, cx: Cx, k: &Kit) 
         true => line = line.children(lane(view, id, count, section, cx, k)),
         false => {
             let drawn = section.and_then(|section| section_marks(view, id, section, cx, k));
-            line = line.children(drawn);
+            line = line.children(drawn).children(comments(id, count, cx, k));
         }
     }
     if view.history.changed.contains_key(&id) {
@@ -392,24 +392,7 @@ fn lane(
             .aria_label(label)
             .child(design::avatar(&name, k.ladder.avatar, &theme))
     });
-    let open =
-        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(id, cx));
-    let bubble = (count > 0).then(|| {
-        div()
-            .id(ElementId::Name(format!("pages-row-{id}-comments").into()))
-            .flex_none()
-            .cursor_pointer()
-            .on_click(open)
-            .role(Role::Button)
-            .focusable()
-            .aria_label(words::COMMENTS)
-            .flex()
-            .items_center()
-            .gap(space::XXS)
-            .text_color(theme.muted)
-            .child(design::icon("message-square", k.ladder.icon_row))
-            .child(words::count(count))
-    });
+    let bubble = comments(id, count, cx, k);
     Some(
         div()
             .id(ElementId::Name(format!("pages-row-{id}-lane").into()))
@@ -426,6 +409,27 @@ fn lane(
             .children(section)
             .into_any_element(),
     )
+}
+
+fn comments(id: u64, count: usize, cx: Cx, k: &Kit) -> Option<Stateful<Div>> {
+    let open =
+        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.open_comments(id, cx));
+    (count > 0).then(|| {
+        div()
+            .id(ElementId::Name(format!("pages-row-{id}-comments").into()))
+            .flex_none()
+            .cursor_pointer()
+            .on_click(open)
+            .role(Role::Button)
+            .focusable()
+            .aria_label(words::COMMENTS)
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .text_color(k.theme.muted)
+            .child(design::icon("message-square", k.ladder.icon_row))
+            .child(words::count(count))
+    })
 }
 
 fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -1449,6 +1453,10 @@ mod row_tests {
     }
 
     fn discussed(width: f32, set: impl FnOnce(&mut Pages)) -> TestAppContext {
+        discussed_on(width, false, set)
+    }
+
+    fn discussed_on(width: f32, touch: bool, set: impl FnOnce(&mut Pages)) -> TestAppContext {
         let mut cx = TestAppContext::new();
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
@@ -1456,6 +1464,7 @@ mod row_tests {
         host.never::<view::methods::Query<chat::Chat>>();
         host.never::<view::methods::Query<conversations::Conversations>>();
         let pages = cx.open::<Pages>();
+        cx.simulate_touch(touch);
         cx.simulate_resize(width, 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
@@ -1539,6 +1548,64 @@ mod row_tests {
         cx.run_until_parked();
         let cap = cx.style("pages-discussion-frame").max_size.height;
         assert_eq!(cap, Some(px(612.).into()));
+    }
+
+    #[test]
+    fn an_empty_page_conversation_says_how_many_comments_its_blocks_hold() {
+        for (width, touch) in [(2000., false), (390., true)] {
+            let cx = discussed_on(width, touch, |view| {
+                view.side = crate::Side::Discussion;
+                view.talk.parts = Loadable::Ready(vec![heard(5, 2), heard(6, 2)]);
+            });
+            assert!(cx.find("pages-discussion-frame").is_some(), "{touch}");
+            assert!(
+                cx.has_text(&crate::words::on_blocks(4)),
+                "{touch}: {:?}",
+                cx.texts()
+            );
+        }
+        let on_page = conversations::PartHead {
+            anchor: vec![],
+            count: 1,
+            head: 1,
+        };
+        for parts in [vec![heard(5, 2), on_page], vec![]] {
+            let cx = discussed(2000., |view| {
+                view.side = crate::Side::Discussion;
+                view.talk.parts = Loadable::Ready(parts);
+            });
+            assert!(cx.find("pages-discussion-on-blocks").is_none());
+        }
+    }
+
+    #[test]
+    fn on_a_phone_a_blocks_count_opens_its_box_the_pages_width_in_its_flow() {
+        let mut full = div().w_full();
+        let full = full.style().size.width;
+        let mut cx = discussed_on(390., true, |view| {
+            view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
+        });
+        assert!(cx.find("pages-page").is_some(), "the phone's page");
+        assert!(cx.find("pages-row-5-lane").is_none(), "no lane on a phone");
+        assert!(cx.find("pages-row-6-comments").is_none());
+        cx.simulate_click("pages-row-5-comments");
+        cx.run_until_parked();
+        assert!(
+            !matches!(
+                cx.node("pages-bubble-5"),
+                Node::Deferred { .. } | Node::Anchored { .. }
+            ),
+            "in the page's flow"
+        );
+        assert_eq!(cx.style("pages-bubble-5").size.width, full);
+        assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
+        let frame = cx.style("pages-bubble-5-frame");
+        assert_eq!(frame.size.width, full);
+        assert!(frame.max_size.height.is_some());
+        cx.simulate_click("pages-row-5-comments");
+        cx.run_until_parked();
+        let shut = cx.find("pages-bubble-5").is_none();
+        assert!(shut, "the count shuts it again");
     }
 
     #[test]

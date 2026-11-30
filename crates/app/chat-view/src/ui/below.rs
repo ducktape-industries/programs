@@ -16,9 +16,16 @@ pub(crate) fn thread(
 ) -> Option<AnyElement> {
     let room = chat.room.as_ref()?;
     let thread = room.threads.get(&root)?;
-    let body = match phone {
-        true => super::phone::thread_body(chat, room, root, cx, theme, ladder),
-        false => super::side::body(chat, room, thread, cx, theme, ladder),
+    let flat = chat.flat();
+    let pane = crate::Pane::Thread(root);
+    let body = match (flat, phone) {
+        (true, true) => vec![super::phone::thread_replies(chat, root, cx, theme, ladder)],
+        (true, false) => {
+            let replies = super::timeline::list(chat, pane, px(0.), cx, theme, ladder);
+            vec![replies.into_any_element()]
+        }
+        (false, true) => super::phone::thread_body(chat, room, root, cx, theme, ladder),
+        (false, false) => super::side::body(chat, room, thread, cx, theme, ladder),
     };
     let mut body = body.into_iter();
     let replies = body.next();
@@ -33,6 +40,9 @@ pub(crate) fn thread(
         div().w_full().flex().flex_col().children(replies),
     )
     .on_bounds(drawn);
+    if flat {
+        return Some(replies.into_any_element());
+    }
     let boxed = div()
         .id(format!("chat-thread-below-{root}"))
         .w_full()
@@ -54,14 +64,23 @@ pub(crate) fn thread(
     Some(below.into_any_element())
 }
 
-pub(crate) fn wrap(id: &str, root: AnyElement, thread: AnyElement, theme: &Theme) -> AnyElement {
+pub(crate) fn wrap(
+    chat: &Chat,
+    id: &str,
+    root: AnyElement,
+    thread: AnyElement,
+    theme: &Theme,
+) -> AnyElement {
+    let shaded = !chat.flat();
     div()
         .id(format!("chat-message-{id}-unfolded"))
         .w_full()
         .flex()
         .flex_col()
-        .rounded_md()
-        .bg(crate::threads_open::shade(true, theme).rest)
+        .when(shaded, |wrap| {
+            wrap.rounded_md()
+                .bg(crate::threads_open::shade(true, theme).rest)
+        })
         .child(root)
         .child(thread)
         .into_any_element()

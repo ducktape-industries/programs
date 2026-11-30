@@ -21,7 +21,7 @@ mod room;
 mod rooms;
 mod search;
 mod thread;
-pub(crate) use thread::body as thread_body;
+pub(crate) use thread::{body as thread_body, replies as thread_replies};
 mod timeline;
 
 pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {

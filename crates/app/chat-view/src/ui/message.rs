@@ -661,7 +661,8 @@ fn content(
     };
     let answering = answering_under(chat, pane, message.seq);
     let below = chat.threaded(pane, message.seq);
-    let replies = replies(&message, pane, below, &answering, cells, cx, theme);
+    let shown = (below, chat.flat());
+    let replies = replies(&message, pane, shown, &answering, cells, cx, theme);
     div()
         .id(format!("chat-message-{}-contents", message.id))
         .flex_1()
@@ -887,7 +888,7 @@ fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
 fn replies(
     message: &ChatMessage,
     pane: Pane,
-    below: bool,
+    (below, flat): (bool, bool),
     answering: &[String],
     cells: &mut Cells,
     cx: &mut Context<Chat>,
@@ -895,6 +896,9 @@ fn replies(
 ) -> Option<AnyElement> {
     let mark = crate::ui::answering::mark(&message.id, answering, theme)
         .map(|mark| mark.text_size(design::text::CAPTION));
+    if flat {
+        return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
+    }
     let shown_from_its_thread = pane == Pane::Timeline && message.thread.is_some();
     if shown_from_its_thread {
         let active = cells.push(Control::Replies);

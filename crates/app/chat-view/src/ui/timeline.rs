@@ -374,12 +374,12 @@ fn rows(
             let body = body.into_any_element();
             let row = message::row(chat, &shown, pane, set, body, cx);
             let seq = shown.seq;
-            let unfolded_below = pane == Pane::Timeline && chat.threads_open.below();
+            let unfolded_below = pane == Pane::Timeline && chat.threads_below();
             let thread = unfolded_below
                 .then(|| super::below::thread(chat, seq, false, cx, &theme, &ladder))
                 .flatten();
             let row = match thread {
-                Some(thread) => super::below::wrap(&id, row, thread, &theme),
+                Some(thread) => super::below::wrap(chat, &id, row, thread, &theme),
                 None => row,
             };
             let drawn = marked(&id, row, (day, unread), &theme);

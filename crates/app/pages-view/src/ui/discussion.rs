@@ -87,7 +87,18 @@ pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .flex()
         .flex_col()
         .child(head(cx, k))
+        .children(view.only_on_blocks().map(|n| on_blocks(n, k)))
         .children(frame)
+}
+
+fn on_blocks(n: usize, k: &Kit) -> Stateful<Div> {
+    div()
+        .id("pages-discussion-on-blocks")
+        .px(space::MD)
+        .py(space::SM)
+        .text_color(k.theme.muted)
+        .text_size(design::text::SECONDARY)
+        .child(words::on_blocks(n))
 }
 
 fn close(cx: Cx, k: &Kit) -> AnyElement {

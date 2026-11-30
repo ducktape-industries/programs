@@ -235,6 +235,7 @@ impl Chat {
             let held = self.reads.places.seen.entry(room).or_default();
             *held = (*held).max(head);
         }
+        let below = self.threads_below();
         let mut seen = Vec::new();
         if let Some(room) = self
             .room
@@ -265,7 +266,7 @@ impl Chat {
                         .insert(room.id.clone(), position.timeline);
                 }
             }
-            let visible_threads: Vec<&crate::Thread> = match self.threads_open.below() {
+            let visible_threads: Vec<&crate::Thread> = match below {
                 true => (room.threads.values())
                     .filter(|thread| timeline && !self.threads_open.shut(&room.id, thread.root))
                     .filter(|thread| on_screen_below(&self.timeline_drawn.borrow(), room, thread))

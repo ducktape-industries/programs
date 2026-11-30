@@ -172,7 +172,7 @@ fn content(
 ) -> Div {
     let reacted = !message.deleted && !message.pending && !message.reactions.is_empty();
     let root = pane == Pane::Timeline && message.thread.is_none();
-    let threaded = root && message.reply_count > 0;
+    let threaded = root && message.reply_count > 0 && !chat.flat();
     let answering = match root {
         true => chat.answering_under(message.seq),
         false => Vec::new(),
@@ -205,7 +205,7 @@ fn content(
         .children(
             message
                 .thread
-                .filter(|_| pane == Pane::Timeline)
+                .filter(|_| pane == Pane::Timeline && !chat.flat())
                 .map(|root| {
                     let said = words::IN_A_THREAD.to_owned();
                     thread_button(message, root, said, cx, theme, ladder)
