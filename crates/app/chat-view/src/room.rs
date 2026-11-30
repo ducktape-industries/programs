@@ -45,7 +45,7 @@ impl Chat {
         let Some(room) = &self.room else {
             return false;
         };
-        let shown = self.exit.is_none() && !(self.inbox_open && self.inbox.is_some());
+        let shown = !(self.inbox_open && self.inbox.is_some());
         shown && !crate::place::threads(&room.id)
     }
 

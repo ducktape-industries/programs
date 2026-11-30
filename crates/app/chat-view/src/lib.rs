@@ -37,8 +37,6 @@ mod custom;
 #[cfg(not(feature = "notifier"))]
 mod emoji;
 #[cfg(not(feature = "notifier"))]
-mod exit;
-#[cfg(not(feature = "notifier"))]
 mod filters;
 #[cfg(not(feature = "notifier"))]
 mod find;

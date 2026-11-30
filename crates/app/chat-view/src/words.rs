@@ -686,36 +686,3 @@ pub(crate) fn armor_devices(n: usize) -> String {
         n => format!("{n} devices"),
     }
 }
-
-pub(crate) const EXIT_READING: &str = "Reading the exit";
-pub(crate) const EXIT_UNPUBLISHED: &str = "Not published yet";
-pub(crate) const EXIT_UNREADABLE: &str = "The exit's file doesn't read";
-pub(crate) const EXIT_PUBLISH: &str = "Publish device key";
-pub(crate) const EXIT_NO_KEY: &str = "The exit admits a device by its key. Publish this device's key, and the exit lets it in on the next block.";
-pub(crate) const EXIT_WAITING: &str =
-    "This device's key is live. The exit hasn't listed it yet; this page updates when it does.";
-pub(crate) const EXIT_WAITING_BADGE: &str = "Waiting";
-pub(crate) const EXIT_READY_BADGE: &str = "Ready";
-pub(crate) const EXIT_COPY: &str = "Copy sing-box profile";
-pub(crate) const EXIT_COPIED: &str = "Profile copied";
-pub(crate) const EXIT_HOW: &str = "Paste it into sing-box as a new profile. It goes out by REALITY or Hysteria2, whichever answers faster. The address is opened on this device only and leaves it only through the clipboard.";
-
-pub(crate) fn exit_title(name: &str) -> String {
-    format!("Exit · {name}")
-}
-
-pub(crate) fn exit_of(owner: &str) -> String {
-    format!("{owner}'s exit")
-}
-
-pub(crate) fn exit_unpublished(owner: &str) -> String {
-    format!("{owner}'s exit hasn't published where to reach it yet.")
-}
-
-pub(crate) fn exit_not_in_group(owner: &str) -> String {
-    format!("You aren't in the group {owner}'s exit admits. Ask {owner} to add you.")
-}
-
-pub(crate) fn exit_admitted(owner: &str) -> String {
-    format!("{owner}'s exit · this device is admitted")
-}

@@ -781,7 +781,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access",
- "base64 0.22.1",
  "borsh",
  "borsh-json",
  "canvas-files",
@@ -791,7 +790,6 @@ dependencies = [
  "delivery",
  "ducklink",
  "emojis",
- "exit",
  "files",
  "forge",
  "futures",
@@ -2391,18 +2389,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "exit"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "delivery",
- "seal",
- "serde",
- "serde_json",
- "x25519-dalek 3.0.0",
-]
-
-[[package]]
 name = "explorer-view"
 version = "0.1.0"
 dependencies = [
@@ -3220,26 +3206,6 @@ dependencies = [
  "program",
  "scheduler-contract",
  "store",
-]
-
-[[package]]
-name = "halo-extension-exit-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "base64 0.22.1",
- "borsh",
- "chat",
- "ed25519-dalek",
- "exit",
- "files",
- "halo-contract",
- "identity-contract",
- "ownership-contract",
- "program",
- "serde",
- "serde_json",
- "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]

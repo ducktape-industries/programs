@@ -65,10 +65,7 @@ impl Chat {
         .detach();
         cx.follow::<HostRoute>((), |chat, route, cx| match route {
             Ok(route) => {
-                if let Some(at) = crate::exit::At::of_route(&route) {
-                    chat.open_exit(at, cx);
-                    cx.notify();
-                } else if let Some((channel, seq)) = links::route_target(&route) {
+                if let Some((channel, seq)) = links::route_target(&route) {
                     chat.follow_route(channel, seq, cx);
                     cx.notify();
                 }
@@ -96,7 +93,6 @@ impl Chat {
         cx.follow::<ChainHeads>((), |chat, head, cx| match head {
             Ok(head) => {
                 chat.widgets_ticked(head.time, cx);
-                chat.exit_head(cx);
                 let today = Some(crate::message::day_of(head.time));
                 if chat.today != today {
                     chat.today = today;
@@ -142,10 +138,7 @@ impl Chat {
 }
 
 pub(crate) fn item_of(route: &str) -> String {
-    match crate::exit::At::of_route(route) {
-        Some(_) => route.to_owned(),
-        None => links::route_target(route).map_or_else(|| route.to_owned(), |(room, _)| room),
-    }
+    links::route_target(route).map_or_else(|| route.to_owned(), |(room, _)| room)
 }
 
 #[cfg(test)]
