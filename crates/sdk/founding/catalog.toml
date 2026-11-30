@@ -3,7 +3,8 @@
 # founding.toml does not found, the roles it fills and its params file. founding.toml's programs
 # are the default pick, and their roles and params are founding.toml's. A founding founds them,
 # and a later add sets them, in this order: each after what its init calls. A program whose
-# params only a network can name (speech: its service and owner) is not offered.
+# params only a network can name (speech: its service and owner) is not offered. An id with no
+# owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later.
 
 [[programs]]
 id = "programs"
@@ -145,7 +146,6 @@ id = "actions-pods"
 title = "Actions runner"
 summary = "runs each check on a compute machine"
 needs = ["actions", "compute"]
-params = "actions-pods.params"
 
 [[programs]]
 id = "ducktape-industries/forge-chat"
@@ -233,10 +233,3 @@ packed = "chief-main"
 title = "Board"
 summary = "jobs, their rooms and whom each waits on"
 needs = ["chat", "harness", "forge"]
-
-[[programs]]
-id = "arcade"
-packed = "programs-lab"
-roles = ["arcade"]
-title = "Arcade"
-summary = "six classic games and their high scores"

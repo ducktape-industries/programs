@@ -226,6 +226,10 @@ pub fn bundle(
         out.join("actions-pods.params"),
         abi::encode(&runner_labels()),
     )?;
+    fs::write(
+        out.join("rank.params"),
+        abi::encode(&rank::Config { owners: None }),
+    )?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
     fs::write(
         out.join("catalog.toml"),

@@ -1,5 +1,5 @@
-# What the app seeds a new network with when its founder presses Start: the team, the room it
-# greets in and, when the agents work on the founder's computer, the tools each member gets.
+# What the app seeds a new network with once its model account is connected: the team, the room
+# it greets in, and the workspace tools chief hands each member once a node runs their workspace.
 room = "founders"
 max_tokens = 32000
 

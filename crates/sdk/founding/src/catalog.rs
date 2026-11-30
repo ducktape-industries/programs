@@ -124,13 +124,28 @@ pub fn written(catalog: &str, founding: &str, packed: bool) -> Result<String, St
             ));
         }
     }
-    for view in founded(&founding, "views") {
+    let views = founded(&founding, "views");
+    for view in &views {
         let name = named(view, "name").unwrap_or_default();
         if !as_view(&name) {
             return Err(format!(
                 "founding.toml lists the view {name}, which catalog.toml does not offer"
             ));
         }
+    }
+    let founds = |id: &str| {
+        let is = |entry: &Table, key: &str| named(entry, key).as_deref() == Some(id);
+        programs.iter().any(|program| is(program, "id"))
+            || views.iter().any(|view| is(view, "name"))
+    };
+    let unfounded = offers
+        .iter()
+        .find(|offer| !offer.id.contains('/') && !founds(&offer.id));
+    if let Some(offer) = unfounded {
+        return Err(format!(
+            "catalog.toml offers {}, an id with no owner that founding.toml does not found, and programs refuses a new one after founding",
+            offer.id
+        ));
     }
     let listed = |items: &[String]| Value::Array(items.iter().cloned().map(Value::from).collect());
     let entries = offers
@@ -186,7 +201,7 @@ mod tests {
     use super::{offers, written};
 
     const FOUNDING: &str = "[[programs]]\nid = \"programs\"\ncode = \"programs.wasm\"\nroles = [\"programs\"]\n\n[[programs]]\nid = \"forge\"\ncode = \"forge.wasm\"\nparams = \"forge.params\"\n\n[[views]]\nname = \"lens\"\ncode = \"lens_view.wasm\"\n";
-    const CATALOG: &str = "[[programs]]\nid = \"programs\"\ntitle = \"Programs\"\nsummary = \"s\"\n\n[[programs]]\nid = \"forge\"\ntitle = \"Forge\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/town\"\ntitle = \"Town\"\nsummary = \"s\"\nneeds = [\"forge\"]\nroles = [\"town\"]\nparams = \"town.params\"\n\n[[programs]]\nid = \"lens\"\nview = \"lens_view\"\ntitle = \"Lens\"\nsummary = \"s\"\n\n[[programs]]\nid = \"game\"\npacked = \"lab\"\nroles = [\"game\"]\ntitle = \"Game\"\nsummary = \"s\"\n";
+    const CATALOG: &str = "[[programs]]\nid = \"programs\"\ntitle = \"Programs\"\nsummary = \"s\"\n\n[[programs]]\nid = \"forge\"\ntitle = \"Forge\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/town\"\ntitle = \"Town\"\nsummary = \"s\"\nneeds = [\"forge\"]\nroles = [\"town\"]\nparams = \"town.params\"\n\n[[programs]]\nid = \"lens\"\nview = \"lens_view\"\ntitle = \"Lens\"\nsummary = \"s\"\n\n[[programs]]\nid = \"o/game\"\npacked = \"lab\"\nroles = [\"game\"]\ntitle = \"Game\"\nsummary = \"s\"\n";
 
     fn programs(written: &str) -> Vec<toml::Value> {
         let catalog: toml::Table = toml::from_str(written).unwrap();
@@ -227,7 +242,17 @@ mod tests {
     fn an_offer_packed_outside_is_written_only_when_its_packed_dir_is_given() {
         let programs = programs(&written(CATALOG, FOUNDING, false).unwrap());
         assert_eq!(programs.len(), 4);
-        assert!(programs.iter().all(|p| p["id"].as_str() != Some("game")));
+        assert!(programs.iter().all(|p| p["id"].as_str() != Some("o/game")));
+    }
+
+    #[test]
+    fn a_bare_offer_the_founding_does_not_found_is_refused() {
+        let bare = CATALOG.replace("o/town", "town");
+        assert!(
+            written(&bare, FOUNDING, true)
+                .unwrap_err()
+                .contains("offers town")
+        );
     }
 
     #[test]

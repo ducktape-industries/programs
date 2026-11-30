@@ -86,6 +86,32 @@ code = "egress.wasm"
 roles = ["egress"]
 
 [[programs]]
+id = "compute"
+code = "compute.wasm"
+
+[[programs]]
+id = "model"
+code = "model.wasm"
+
+[[programs]]
+id = "workspace"
+code = "workspace.wasm"
+
+[[programs]]
+id = "rank"
+code = "rank.wasm"
+params = "rank.params"
+
+[[programs]]
+id = "actions"
+code = "actions.wasm"
+
+[[programs]]
+id = "actions-pods"
+code = "actions-pods.wasm"
+params = "actions-pods.params"
+
+[[programs]]
 id = "crosspond"
 code = "crosspond.wasm"
 roles = ["crosspond"]
