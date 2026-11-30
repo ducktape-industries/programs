@@ -441,12 +441,13 @@ fn every_link_on_this_chain_draws_its_line_and_its_embed_under_it() {
         cx.notify();
     });
     cx.run_until_parked();
-    let embedded = |id: String| match cx.find(&id) {
-        Some(wire::Node::Embed { link, .. }) => Some(link.clone()),
-        _ => None,
-    };
     let drawn: Vec<Option<String>> = (0..lines.len())
-        .map(|index| embedded(format!("chat-message-pages-block-{index}-embed-0")))
+        .map(|index| {
+            unfolded(
+                &mut cx,
+                &format!("chat-message-pages-block-{index}-embed-0"),
+            )
+        })
         .collect();
     assert_eq!(
         drawn,
@@ -487,15 +488,14 @@ fn a_page_link_another_network_sends_stays_a_link_and_ours_draws_the_page() {
         cx.notify();
     });
     cx.run_until_parked();
-    let drawn = |id: &str| match cx.find(id) {
-        Some(wire::Node::Embed { link, .. }) => Some(link.clone()),
-        _ => None,
-    };
     assert_eq!(
-        drawn("chat-message-ours-block-0-embed-0"),
+        unfolded(&mut cx, "chat-message-ours-block-0-embed-0"),
         Some(page.to_owned())
     );
-    assert_eq!(drawn("chat-message-theirs-block-0-embed-0"), None);
+    assert_eq!(
+        unfolded(&mut cx, "chat-message-theirs-block-0-embed-0"),
+        None
+    );
     assert!(cx.find("chat-message-theirs-block-0").is_some());
 }
 
@@ -617,5 +617,100 @@ fn a_notices_path_link_opens_on_the_sessions_own_chain() {
     assert_eq!(
         opened[opened.len().saturating_sub(1)..],
         ["duck://testnet-0a1b2c3d/forge/programs/213"]
+    );
+}
+
+#[test]
+fn a_page_link_draws_as_a_card_that_unfolds_into_its_page_a_third_of_the_pane_tall() {
+    let (mut cx, view) = opened();
+    let page = "duck://testnet-0a1b2c3d/files/shared/artifacts/plan.html";
+    cx.update(&view, |chat, _, cx| {
+        let linked = MsgRow {
+            message_id: "linked".into(),
+            ..parsed_row(3, 7, page)
+        };
+        let room = chat.room.as_mut().unwrap();
+        room.messages.ready_mut().unwrap().push(linked);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let id = "chat-message-linked-block-0-embed-0";
+    let (unfold, open) = (format!("{id}-unfold"), format!("{id}-open"));
+    assert!(
+        cx.find(&format!("{id}-card")).is_some(),
+        "the link draws as its card"
+    );
+    assert!(cx.find(id).is_none(), "no frame until the card unfolds");
+    cx.simulate_click(&unfold);
+    cx.run_until_parked();
+    assert!(matches!(cx.find(id), Some(wire::Node::Embed { link, .. }) if link == page));
+    let pane = view.read(|chat| {
+        let placed = chat.layout.pane.as_ref().map(|pane| pane.height);
+        placed.unwrap_or(chat.layout.viewport.1)
+    });
+    assert_eq!(cx.style(id).max_size.height, Some(px(pane / 3.).into()));
+    cx.simulate_click(&unfold);
+    cx.run_until_parked();
+    assert!(cx.find(id).is_none(), "the chevron folds it again");
+    cx.simulate_click(&open);
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::LinkPane>().len(),
+        1,
+        "the open button opens the link in a pane"
+    );
+}
+
+#[test]
+fn a_card_for_linked_text_is_titled_by_the_page_label_once_it_lands() {
+    let (mut cx, view) = opened();
+    let page = "duck://testnet-0a1b2c3d/files/shared/artifacts/plan.html";
+    let file_schema = borsh::to_vec(&::program::schema::interface::<files::Files>()).unwrap();
+    let module = widget::module_with(::program::schema::SECTION, &file_schema);
+    cx.host().handle::<Ask<programs::Programs>>(|query| {
+        let programs::Query::Program(name) = query else {
+            panic!("program lookup")
+        };
+        Ok(programs::Reply::Program {
+            height: 1,
+            entry: Some(programs::Entry {
+                code: abi::BlobId::Sha256([42; 32]),
+                program: name,
+                params: vec![],
+            }),
+        })
+    });
+    cx.host()
+        .handle::<view::methods::BlobGet>(move |_| Ok(Some(module.clone())));
+    cx.host().handle::<Ask<files::Files>>(|query| {
+        let files::Query::LinkPreviews(ask) = query else {
+            panic!("file previews")
+        };
+        Ok(files::Reply::LinkPreviews(files::PageResponse {
+            height: 1,
+            items: (ask.paths.into_iter())
+                .map(|path| (path, Some("The plan".into())))
+                .collect(),
+            next: None,
+        }))
+    });
+    cx.update(&view, |chat, _, cx| {
+        let linked = MsgRow {
+            message_id: "linked".into(),
+            ..parsed_row(3, 7, &format!("see [the spec]({page})"))
+        };
+        let room = chat.room.as_mut().unwrap();
+        room.messages.ready_mut().unwrap().push(linked);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.find("chat-message-linked-block-0-embed-0-card")
+            .is_some(),
+        "linked text draws its page as a card"
+    );
+    assert!(
+        cx.texts().iter().any(|text| text == "The plan"),
+        "the page's label titles the card"
     );
 }

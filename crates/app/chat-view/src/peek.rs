@@ -152,13 +152,9 @@ impl Chat {
         }
     }
 
-    fn peeked_page_height(&self) -> f32 {
-        self.embed_cap() / 3.
-    }
-
     pub(crate) fn embed_cap(&self) -> f32 {
         let pane = self.layout.pane.as_ref().map(|pane| pane.height);
-        pane.unwrap_or(self.layout.viewport.1)
+        pane.unwrap_or(self.layout.viewport.1) / 3.
     }
 }
 
@@ -308,7 +304,7 @@ fn card(
         .id("chat-peek")
         .flex()
         .flex_col()
-        .max_h(px(chat.peeked_page_height()))
+        .max_h(px(chat.embed_cap()))
         .child(head)
         .children(body)
         .child(verbs(touch, cx, theme, ladder))
@@ -339,7 +335,7 @@ fn shown_body(
         PreviewBody::Page => Some(
             div()
                 .w_full()
-                .h(px(chat.peeked_page_height()))
+                .h(px(chat.embed_cap()))
                 .overflow_hidden()
                 .border_t_1()
                 .border_color(theme.border)

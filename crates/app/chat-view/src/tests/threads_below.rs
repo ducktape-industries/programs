@@ -127,6 +127,31 @@ fn a_thread_opens_below_its_message_and_its_replies_control_folds_it() {
 }
 
 #[test]
+fn an_open_thread_shows_hide_thread_on_its_root_even_with_no_replies() {
+    let (mut cx, view) = nothing_kept();
+    cx.update(&view, |chat, _, cx| {
+        chat.open_thread(1, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(open_roots(&view), [1]);
+    assert!(
+        cx.texts()
+            .iter()
+            .any(|text| text == crate::words::HIDE_THREAD),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_click("chat-message-m1-replies");
+    cx.run_until_parked();
+    assert!(open_roots(&view).is_empty(), "Hide thread folds it");
+    assert!(
+        cx.find("chat-message-m1-replies").is_none(),
+        "a root with no replies has no control once its thread is shut"
+    );
+}
+
+#[test]
 fn two_threads_stay_open_below_their_messages() {
     let (mut cx, view) = below();
     replied(&mut cx, &view, 0, 1, 3);

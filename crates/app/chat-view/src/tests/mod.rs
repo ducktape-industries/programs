@@ -874,6 +874,19 @@ fn seat(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+fn unfolded(cx: &mut TestAppContext, id: &str) -> Option<String> {
+    let unfold = format!("{id}-unfold");
+    let shut = !matches!(cx.find(id), Some(wire::Node::Embed { .. }));
+    if shut && cx.find(&unfold).is_some() {
+        cx.simulate_click(&unfold);
+        cx.run_until_parked();
+    }
+    match cx.find(id) {
+        Some(wire::Node::Embed { link, .. }) => Some(link.clone()),
+        _ => None,
+    }
+}
+
 fn restored(cx: &TestAppContext) -> (TestAppContext, Entity<Chat>) {
     let bytes = cx.snapshot().unwrap();
     let mut restored = TestAppContext::new();

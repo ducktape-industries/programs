@@ -102,10 +102,11 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   arrows. A message's blocks draw as chat keeps them, and a run of `| … |`
   lines under a `|---|` row as a table, a `# ` line as a heading (`markup.rs`),
   and every `duck://` link on the reader's chain as itself and, under its
-  block, an embed of the view that opens it (the SDK's `embed`, once each per
+  block, a card that unfolds in place into an embed of the view that opens it
+  (`ui/embedded.rs`; the SDK's `embed`, once each per
   block, its id the message key, the block and the link's place there): the
   host runs that view in the embed's box, as wide as the message and at most
-  as tall as the pane chat is drawn in; a host before embeds draws the links
+  a third as tall as the pane chat is drawn in; a host before embeds draws the links
   as their text. A file a message carries whose name ends `.html`, `.htm` or
   the canvas extension keeps its card with its files link embedded under it
   (the files view draws the page); one whose name ends `.zip` keeps its card,
@@ -211,7 +212,8 @@ rewriting history. Copy/search text contains source URLs, while editing retains 
 A thread opens below its message unless the reader turns off **Open threads below their
 message** in the Chat settings popover (a sheet on the phone); the choice is kept on the device
 (`kept.rs`, `threads-below`, on when nothing is kept). Below, the message's Replies control
-unfolds and folds its thread in a box under it (`ui/below.rs`): its replies (the root is the row
+unfolds and folds its thread in a box under it (`ui/below.rs`); while the thread is open the
+control reads Hide thread, on a root with no replies too: its replies (the root is the row
 above) and its composer, indented, with no head row, as tall as its replies up to 70% of the
 room's pane and scrolled inside that height. Root and box share one grey, the same for every
 thread, with a lighter grey under the pointer (`threads_open::shade`); a selected root shows its
@@ -289,10 +291,12 @@ or per-reference network request drives previews.
 ## Embeds
 
 Chat draws no link's content itself: a forge link to lines of a file, a canvas, a page or any
-other link on this chain is the view that opens it, embedded under the link's block
-(`markup.rs`, `Piece::Embed`). The host seats that view in the embed's box, sizes it and routes
-its input; the link's text above still opens it in a pane. The peeked page (`peek.rs`) is the
-same embed, a third of the pane tall.
+other link on this chain draws under the link's block as a card (`ui/embedded.rs`). Its chevron
+unfolds it in place into the view that opens it, embedded (`markup.rs`, `Piece::Embed`) a third
+of the pane tall at most, and folds it again; its open button opens the link in a pane. What is
+unfolded is the reader's, kept with the opened snippets (`folds.rs`) and not saved. The host
+seats that view in the embed's box, sizes it and routes its input; the link's text above still
+opens it. The peeked page (`peek.rs`) is the same embed at the same height.
 
 ## Which conversation wrote an agent's post
 An agent answers from several conversations at once, so each agent post on desktop and phone

@@ -61,6 +61,24 @@ pub(crate) fn embeds_links(author: Option<&Principal>, host_draws_embeds: bool) 
     host_draws_embeds && !foreign
 }
 
+pub(crate) fn embedded_in(
+    chat: &Chat,
+    blocks: &[Block],
+    author: Option<&Principal>,
+) -> Vec<String> {
+    let empty = Names::empty();
+    let names = chat.names.ready().unwrap_or(&empty);
+    let sites = |file: &Attachment| chat.holds_a_site(file);
+    let chain = &chat.session.chain_id;
+    pieces(blocks, names, chain, author, &sites, chat.host_draws_embeds)
+        .into_iter()
+        .filter_map(|(_, piece)| match piece {
+            Piece::Embed(link, _) => Some(link),
+            _ => None,
+        })
+        .collect()
+}
+
 pub(crate) fn pieces<'a>(
     blocks: &'a [Block],
     names: &Names,

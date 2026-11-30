@@ -1944,7 +1944,7 @@ fn a_page_a_message_carries_draws_as_the_page_and_any_other_file_as_its_card() {
         .send(block(4, posted("general")));
     cx.run_until_parked();
     let drawn: Vec<Option<String>> = (0..3)
-        .map(|index| page_at(&cx, &format!("chat-message-m3-block-{index}-embed-0")))
+        .map(|index| unfolded(&mut cx, &format!("chat-message-m3-block-{index}-embed-0")))
         .collect();
     assert_eq!(
         drawn,
@@ -2001,10 +2001,10 @@ fn a_page_another_network_sends_draws_as_its_card_and_ours_as_the_page() {
         .send(block(5, posted("general")));
     cx.run_until_parked();
     assert_eq!(
-        page_at(&cx, "chat-message-m3-block-0-embed-0"),
+        unfolded(&mut cx, "chat-message-m3-block-0-embed-0"),
         Some("duck://testnet-0a1b2c3d/files/chat/general/m3/plan.html".to_owned())
     );
-    assert_eq!(page_at(&cx, "chat-message-m4-block-0-embed-0"), None);
+    assert_eq!(unfolded(&mut cx, "chat-message-m4-block-0-embed-0"), None);
     assert_eq!(
         card_says(&cx, "chat-message-m4-block-0"),
         Some(crate::words::size(3))
@@ -2082,13 +2082,6 @@ fn zip_file(seq: u64, name: &str, size: u64) -> conversations::Block {
     })
 }
 
-fn page_at(cx: &TestAppContext, id: &str) -> Option<String> {
-    match cx.find(id) {
-        Some(wire::Node::Embed { link, .. }) => Some(link.clone()),
-        _ => None,
-    }
-}
-
 #[test]
 fn a_zip_keeps_its_card_and_draws_its_page_under_it_only_when_it_holds_an_index_page() {
     let (mut cx, _view) = opened();
@@ -2131,8 +2124,8 @@ fn a_zip_keeps_its_card_and_draws_its_page_under_it_only_when_it_holds_an_index_
     );
     assert_eq!(
         (
-            page_at(&cx, "chat-message-m3-block-0-embed-0"),
-            page_at(&cx, "chat-message-m3-block-1-embed-0")
+            unfolded(&mut cx, "chat-message-m3-block-0-embed-0"),
+            unfolded(&mut cx, "chat-message-m3-block-1-embed-0")
         ),
         (
             Some("duck://testnet-0a1b2c3d/files/chat/general/m3/site.zip/index.html".to_owned()),
@@ -2176,14 +2169,14 @@ fn a_site_zip_another_network_sends_keeps_its_card_and_draws_no_page() {
         .send(block(5, posted("general")));
     cx.run_until_parked();
     assert_eq!(
-        page_at(&cx, "chat-message-m3-block-0-embed-0"),
+        unfolded(&mut cx, "chat-message-m3-block-0-embed-0"),
         Some("duck://testnet-0a1b2c3d/files/chat/general/m3/site.zip/index.html".to_owned()),
         "our own site zip draws its page"
     );
     assert_eq!(
         (
             card_says(&cx, "chat-message-m4-block-0"),
-            page_at(&cx, "chat-message-m4-block-0-embed-0")
+            unfolded(&mut cx, "chat-message-m4-block-0-embed-0")
         ),
         (Some(crate::words::size(size)), None),
         "another network's keeps its card and draws no page"
@@ -2243,7 +2236,7 @@ fn a_zip_whose_directory_read_is_refused_keeps_its_card_and_draws_no_page() {
     assert_eq!(
         (
             card_says(&cx, "chat-message-m3-block-0"),
-            page_at(&cx, "chat-message-m3-block-0-embed-0")
+            unfolded(&mut cx, "chat-message-m3-block-0-embed-0")
         ),
         (Some(crate::words::size(size)), None),
         "a refused probe reads as no site and leaves the card as it was"

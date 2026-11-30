@@ -99,6 +99,11 @@ impl Chat {
                     }
                 }
             }
+            for link in crate::markup::embedded_in(self, &row.blocks, Some(&row.author)) {
+                if !labelled.contains(&link) {
+                    labelled.push(link);
+                }
+            }
         }
         let chain_id = self.session.chain_id.clone();
         let limit = self.screenful() as u64;
@@ -115,6 +120,10 @@ impl Chat {
             LinkReading::Shown(_, shown) => Some(shown),
             LinkReading::Asking { .. } | LinkReading::Unread | LinkReading::Refused => None,
         }
+    }
+
+    pub(crate) fn preview_label(&self, link: &str) -> Option<&str> {
+        self.previews.labels.label(link)
     }
 
     pub(crate) fn link_seen(&self, link: &str) -> Option<u64> {

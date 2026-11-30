@@ -55,6 +55,7 @@ pub(crate) struct Seen {
     quotes: Vec<Option<conversations::MsgRow>>,
     links: Vec<Option<u64>>,
     embeds: (bool, f32),
+    labels: Vec<Option<String>>,
     fold: crate::folds::Fold,
     opened: Vec<String>,
     threaded: bool,
@@ -143,6 +144,16 @@ impl Seen {
                 .map(|link| chat.link_seen(link))
                 .collect(),
             embeds: (chat.host_draws_embeds, chat.embed_cap()),
+            labels: crate::previews::bare_links(&message.blocks)
+                .into_iter()
+                .map(str::to_owned)
+                .chain(crate::markup::embedded_in(
+                    chat,
+                    &message.blocks,
+                    Some(&message.from),
+                ))
+                .map(|link| chat.preview_label(&link).map(str::to_owned))
+                .collect(),
             fold: chat.fold_of(pane, message),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
             threaded: chat.threaded(pane, seq),
@@ -649,7 +660,8 @@ fn content(
         false => Some(reactions(chat, &message, pane, cells, cx, theme)),
     };
     let answering = answering_under(chat, pane, message.seq);
-    let replies = replies(&message, pane, &answering, cells, cx, theme);
+    let below = chat.threaded(pane, message.seq);
+    let replies = replies(&message, pane, below, &answering, cells, cx, theme);
     div()
         .id(format!("chat-message-{}-contents", message.id))
         .flex_1()
@@ -841,10 +853,9 @@ fn piece_view(
             theme,
             &design::POINTER,
         ),
-        Piece::Embed(link, _) => embed(id, link)
-            .w_full()
-            .max_h(px(chat.embed_cap()))
-            .into_any_element(),
+        Piece::Embed(link, _) => {
+            crate::ui::embedded::view(chat, id, link, cx, theme, &design::POINTER)
+        }
         Piece::Spec(source) => crate::specs::draw(chat, &id, source, &design::POINTER, theme, cx),
         Piece::Markdown(block) => div()
             .cursor_text()
@@ -876,6 +887,7 @@ fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
 fn replies(
     message: &ChatMessage,
     pane: Pane,
+    below: bool,
     answering: &[String],
     cells: &mut Cells,
     cx: &mut Context<Chat>,
@@ -893,14 +905,18 @@ fn replies(
         let link = div().flex().items_center().gap_2().pt_1();
         return Some(link.child(cell(&id, true, button)).into_any_element());
     }
-    if message.reply_count == 0 {
+    let open_below = pane == Pane::Timeline && below;
+    if message.reply_count == 0 && !open_below {
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
     if pane == Pane::Timeline {
         let active = cells.push(Control::Replies);
         let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
         let id = format!("chat-message-{}-replies", message.id);
-        let replies = design::plural(message.reply_count, "reply", "replies");
+        let replies = match open_below {
+            true => words::HIDE_THREAD.to_owned(),
+            false => design::plural(message.reply_count, "reply", "replies"),
+        };
         let button = replies_button(id.clone(), replies, theme, active, open);
         return Some(
             div()

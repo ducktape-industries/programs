@@ -83,10 +83,10 @@ fn a_bare_link_an_embed_draws_is_neither_read_nor_carded() {
         "the embed owns what is drawn under the link"
     );
     view.read(|chat| assert!(chat.link_shown(LINK).is_none()));
-    assert!(matches!(
-        cx.find("chat-message-linked-block-0-embed-0"),
-        Some(wire::Node::Embed { link, .. }) if link == LINK
-    ));
+    assert_eq!(
+        unfolded(&mut cx, "chat-message-linked-block-0-embed-0").as_deref(),
+        Some(LINK)
+    );
 }
 
 #[test]

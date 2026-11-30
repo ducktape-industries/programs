@@ -112,10 +112,7 @@ fn piece_view(
         Piece::Gallery(files) => {
             crate::ui::attachment::gallery::view(chat, id, &files, whose.holder, cx, theme, ladder)
         }
-        Piece::Embed(link, _) => embed(id, link)
-            .w_full()
-            .max_h(px(chat.embed_cap()))
-            .into_any_element(),
+        Piece::Embed(link, _) => crate::ui::embedded::view(chat, id, link, cx, theme, ladder),
         Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
         Piece::Markdown(block) => markdown::phone::block(&id, &block, &opens(cx), ladder, theme),
     }

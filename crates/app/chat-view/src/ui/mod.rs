@@ -9,6 +9,7 @@ pub(crate) mod browse;
 pub(crate) mod bursts;
 pub(crate) mod channel_meta;
 pub mod dialogs;
+pub(crate) mod embedded;
 pub(crate) mod emoji_add;
 pub(crate) mod exit;
 pub(crate) mod filters;
