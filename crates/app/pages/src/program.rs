@@ -4,7 +4,7 @@ use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
-use crate::discussed::{discuss, discussable, follow, label, may_post, retell};
+use crate::discussed::{discuss, discussable, follow, hearing, label, may_post, retell};
 use crate::held::{handed, held, holds};
 use crate::history::{
     authors, block_runs, editing, freeze, frozen, index_history, runs, shapes, unseen, versions,
@@ -103,6 +103,7 @@ impl Program for Pages {
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Held { limit } => Reply::Held(held(ctx, limit)?),
             Query::Holds { message_id } => Reply::Holds(holds(ctx, &message_id)?),
+            Query::Hearing { kind, id } => Reply::Hearing(hearing(ctx, &kind, &id)?),
         })
     }
 }

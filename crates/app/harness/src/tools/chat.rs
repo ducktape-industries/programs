@@ -431,8 +431,21 @@ impl ReadTool for Search {
 }
 
 #[derive(Deserialize)]
+struct At {
+    resource: conversations::Resource,
+    #[serde(default)]
+    anchor: Vec<conversations::Part>,
+}
+
+impl At {
+    fn address(self) -> conversations::Address {
+        conversations::Address::at(self.resource, self.anchor)
+    }
+}
+
+#[derive(Deserialize)]
 struct PostInput {
-    channel: String,
+    at: At,
     text: Option<String>,
     reply_to: Option<u64>,
     #[serde(default)]
@@ -444,7 +457,7 @@ struct PostInput {
 #[derive(Deserialize)]
 #[serde(try_from = "PostInput")]
 pub(crate) struct PostArgs {
-    channel: String,
+    at: conversations::Address,
     text: String,
     reply_to: Option<u64>,
     citations: Vec<conversations::Citation>,
@@ -459,7 +472,7 @@ impl TryFrom<PostInput> for PostArgs {
             return Err("a post gives text".into());
         };
         Ok(PostArgs {
-            channel: input.channel,
+            at: input.at.address(),
             text,
             reply_to: input.reply_to,
             citations: input.citations,
@@ -475,7 +488,7 @@ fn shaped(args: &PostArgs) -> Vec<conversations::Block> {
 }
 
 struct Placed {
-    channel: String,
+    at: conversations::Address,
     reply_to: Option<u64>,
     blocks: Vec<conversations::Block>,
 }
@@ -502,7 +515,7 @@ fn moved_id(own: &str) -> String {
 
 fn post(message_id: String, placed: &Placed) -> Write {
     let op = conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&placed.channel), placed.reply_to),
+        at: crate::rooms::thread_at(placed.at.clone(), placed.reply_to),
         message_id,
         blocks: placed.blocks.clone(),
         in_timeline: false,
@@ -514,30 +527,30 @@ fn post(message_id: String, placed: &Placed) -> Write {
     }
 }
 
-fn edit(row: &MsgRow, placed: &Placed) -> Write {
+fn edit(row: &MsgRow, placed: &Placed) -> Result<Write, Error> {
     let op = conversations::Op::Edit {
-        resource: crate::rooms::address(row).resource,
+        resource: crate::rooms::address(row)?.resource,
         seq: row.seq,
         blocks: placed.blocks.clone(),
         base_rev: None,
     };
-    Write {
+    Ok(Write {
         target: conversations::PROGRAM.into(),
         payload: abi::encode(&op),
         rollback: false,
-    }
+    })
 }
 
-fn delete(row: &MsgRow) -> Write {
+fn delete(row: &MsgRow) -> Result<Write, Error> {
     let op = conversations::Op::Delete {
-        resource: crate::rooms::address(row).resource,
+        resource: crate::rooms::address(row)?.resource,
         seq: row.seq,
     };
-    Write {
+    Ok(Write {
         target: conversations::PROGRAM.into(),
         payload: abi::encode(&op),
         rollback: false,
-    }
+    })
 }
 
 // the message id a call's message stands under and the writes that make it say what placed says,
@@ -547,14 +560,15 @@ fn placing(ctx: &ExecCtx, seat: &Seat, placed: &Placed) -> Result<(String, Vec<W
     let Some(row) = standing(ctx, seat, own.clone())? else {
         return Ok((own.clone(), vec![post(own, placed)]));
     };
-    let same_place = crate::rooms::room(&row) == placed.channel && row.thread == placed.reply_to;
+    let same_place =
+        crate::rooms::room(&row) == crate::rooms::of(&placed.at) && row.thread == placed.reply_to;
     let same_blocks = row.blocks == placed.blocks;
     match (same_place, same_blocks) {
         (true, true) => Ok((own, Vec::new())),
-        (true, false) => Ok((own, vec![edit(&row, placed)])),
+        (true, false) => Ok((own, vec![edit(&row, placed)?])),
         (false, _) => {
             let moved = moved_id(&own);
-            Ok((moved.clone(), vec![delete(&row), post(moved, placed)]))
+            Ok((moved.clone(), vec![delete(&row)?, post(moved, placed)]))
         }
     }
 }
@@ -564,32 +578,33 @@ fn unpost(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
     let mut writes = Vec::new();
     for id in [moved_id(&own), own] {
         if let Some(row) = standing(ctx, seat, id)? {
-            writes.push(delete(&row));
+            writes.push(delete(&row)?);
         }
     }
     Ok(Undo::Writes(writes))
 }
 
-// where a chat_post call's input says it posts, once it says so, and its text so far: under its
-// reply_to's thread as soon as reply_to is whole, at the room's foot once the text begins without
+// where a post call's input says it posts, once it says so, and its text so far: under its
+// reply_to's thread as soon as reply_to is whole, at the place's foot once the text begins without
 // one
-pub(crate) fn posting_at(input: &str) -> Option<(String, Option<u64>, String)> {
+pub(crate) fn posting_at(input: &str) -> Option<(crate::Place, String)> {
     let input = prefix(input);
-    let channel = input.settled("channel")?.as_str()?.to_owned();
+    let at: At = serde_json::from_value(input.settled("at")?.clone()).ok()?;
     let reply_to = input.settled("reply_to").and_then(Value::as_u64);
     let text = input.arriving("text").and_then(Value::as_str);
     if reply_to.is_none() && text.is_none() {
         return None;
     }
-    Some((channel, reply_to, text.unwrap_or_default().to_owned()))
+    let place = crate::Place::of(at.address(), reply_to);
+    Some((place, text.unwrap_or_default().to_owned()))
 }
 
 pub(crate) struct Post;
 
 impl Tool for Post {
-    const NAME: &'static str = "chat_post";
+    const NAME: &'static str = "post";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text. Every post hands the turn on: it tags who answers next, or it sets ends to end the chain on purpose; a post with neither is refused.";
+    const DESCRIPTION: &'static str = "Post a message at a conversation's place, or a reply in a message's thread there. `at` names the place as conversations does: a chat channel is {\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}, and any other place (a page, a block of it) is the `post at` its heard message names. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and the place's program allows it where it allows your account. Link a message citation as duck://<network-label>-<salt>/chat/<channel-id>/<seq> (plain or a Markdown target), built from the known network, channel id and seq without a lookup, and code as duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with the full commit id. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as at and reply_to are given, then its text as you write it, so give at and reply_to before text. Every post hands the turn on: it tags who answers next, or it sets ends to end the chain on purpose; a post with neither is refused.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;
     type Args = PostArgs;
@@ -597,7 +612,36 @@ impl Tool for Post {
     fn schema() -> Value {
         object(
             json!({
-                "channel": channel_schema(),
+                "at": {
+                    "type": "object",
+                    "description": "where it posts: a resource and the parts inside it (anchor, empty for the resource's own conversation); a chat channel is {\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}",
+                    "properties": {
+                        "resource": {
+                            "type": "object",
+                            "properties": {
+                                "program": { "type": "string" },
+                                "kind": { "type": "string" },
+                                "id": { "type": "string" }
+                            },
+                            "required": ["program", "kind", "id"],
+                            "additionalProperties": false
+                        },
+                        "anchor": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "kind": { "type": "string" },
+                                    "id": { "type": "string" }
+                                },
+                                "required": ["kind", "id"],
+                                "additionalProperties": false
+                            }
+                        }
+                    },
+                    "required": ["resource"],
+                    "additionalProperties": false
+                },
                 "reply_to": { "type": "integer", "description": "the seq of the message whose thread this replies in" },
                 "text": { "type": "string" },
                 "citations": {
@@ -621,7 +665,7 @@ impl Tool for Post {
                 },
                 "ends": { "type": "boolean", "description": "true when this post tags no one on purpose and ends the chain; false if omitted, and then a post that tags no one is refused" },
             }),
-            &["channel"],
+            &["at"],
         )
     }
 
@@ -632,7 +676,7 @@ impl Tool for Post {
             return Err(::program::wrong_state(UNDIRECTED));
         }
         let placed = Placed {
-            channel: args.channel,
+            at: args.at,
             reply_to: args.reply_to,
             blocks,
         };

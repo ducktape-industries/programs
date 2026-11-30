@@ -50,7 +50,7 @@ fn seed_unset_listening_choices(
     }
     for channel in rooms {
         if chosen(ctx, agent, &channel)? == (false, None) {
-            tell(ctx, agent, &channel, true);
+            tell(ctx, agent, &channel, true)?;
         }
         SEEDED.insert(ctx, &(agent, channel));
     }
@@ -86,20 +86,32 @@ fn all_chat_channels(ctx: &QueryCtx) -> Result<Vec<chat::ChannelInfo>, Error> {
     }
 }
 
-pub(crate) fn tell(ctx: &ExecCtx, agent: AccountNumber, channel: &str, listening: bool) {
+pub(crate) fn tell(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    channel: &str,
+    listening: bool,
+) -> Result<(), Error> {
     let op = conversations::Op::Listen {
-        resource: crate::rooms::address_of(channel).resource,
+        resource: crate::rooms::address_of(channel)?.resource,
         listening,
     };
     ctx.emit_as(agent, conversations::PROGRAM, &op, ::program::Reply::None);
+    Ok(())
 }
 
-pub(crate) fn watch(ctx: &ExecCtx, agent: AccountNumber, channel: &str, watching: bool) {
+pub(crate) fn watch(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    channel: &str,
+    watching: bool,
+) -> Result<(), Error> {
     let op = conversations::Op::Watch {
-        resource: crate::rooms::address_of(channel).resource,
+        resource: crate::rooms::address_of(channel)?.resource,
         watching,
     };
     ctx.emit_as(agent, conversations::PROGRAM, &op, ::program::Reply::None);
+    Ok(())
 }
 
 pub(crate) fn exists(ctx: &QueryCtx, channel: &str) -> Result<bool, Error> {
@@ -119,7 +131,7 @@ pub(crate) fn chosen(
 ) -> Result<(bool, Option<conversations::Notices>), Error> {
     let asked = conversations::Query::Chosen {
         account: agent,
-        resource: crate::rooms::address_of(channel).resource,
+        resource: crate::rooms::address_of(channel)?.resource,
     };
     match ctx.query(conversations::PROGRAM, &asked)? {
         conversations::Reply::Chosen { listening, notices } => Ok((listening, notices)),

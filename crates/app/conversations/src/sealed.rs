@@ -61,6 +61,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
         | Op::Register { .. }
+        | Op::RegisterHearing { .. }
         | Op::Retell { .. }
         | Op::Migrate { .. }
         | Op::Move { .. } => return None,

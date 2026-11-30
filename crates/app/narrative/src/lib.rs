@@ -26,7 +26,7 @@ pub const PROGRAM: &str = "narrative";
 )]
 pub enum Op {
     #[tool_op(
-        description = "A conversation's frames settled, as it compacted or closed (harness SetExtensions names this op's tag, 0): narrative reads a page of them from where it last read, never past what the conversation's own harness row settled, and books itself again while frames are left. A page a person posted in queues one harvest of the agent's graph: the people's posts, with the agent's public words (its text and chat_post texts), and starts the graph's work. Anyone may: what settled is harness's to say, so an early or repeated one reads nothing new."
+        description = "A conversation's frames settled, as it compacted or closed (harness SetExtensions names this op's tag, 0): narrative reads a page of them from where it last read, never past what the conversation's own harness row settled, and books itself again while frames are left. A page a person posted in queues one harvest of the agent's graph: the people's posts, with the agent's public words (its text and post texts), and starts the graph's work. Anyone may: what settled is harness's to say, so an early or repeated one reads nothing new."
     )]
     Settled(harness::Settled),
     #[tool_op(

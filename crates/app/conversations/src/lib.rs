@@ -18,6 +18,8 @@ pub mod foreign;
 pub use foreign::{foreign_handle, foreign_of, is_foreign};
 mod examples;
 mod gate;
+pub mod hearing;
+pub use hearing::{Hearing, Level};
 mod index;
 mod leases;
 mod listen;
@@ -148,7 +150,7 @@ pub enum Op {
         seq: u64,
         saved: bool,
     } = 8,
-    #[tool_op(description = "Hear every top-level message of a resource's conversation (listening), or stop.", example = examples::listen)]
+    #[tool_op(description = "Hear every top-level message of a resource's conversation (listening), or stop, which keeps Mentions as your choice there; SetNotices none puts back the default.", example = examples::listen)]
     Listen { resource: Resource, listening: bool } = 9,
     #[tool_op(description = "Set your notify level in a resource's conversation: All, Mentions or Off; none puts back the default.", example = examples::set_notices)]
     SetNotices {
@@ -232,6 +234,8 @@ pub enum Op {
     } = 28,
     #[tool_op(description = "Take over up to limit rows of the older history a program still holds for its resources, as its hand hook gives them, with the ownership records of their message ids and emoji (ownership Take, from what the program offered), and have it let them go. Returns whether the stream ended: send it again until it answers true. Its resources take posts and reads once it says they moved. Anyone may.", returns = bool, example = examples::move_history)]
     Move { program: String, limit: u32 } = 29,
+    #[tool_op(description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner and everyone who posted at the top level of one of its resources then hear it at that level unless they chose otherwise there. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
+    RegisterHearing { hearing: Tags } = 30,
 }
 
 #[derive(
@@ -1044,6 +1048,7 @@ fn op_variants_only_append() {
             "Relay",
             "Migrate",
             "Move",
+            "RegisterHearing",
         ]
     );
 }

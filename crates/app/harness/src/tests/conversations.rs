@@ -560,7 +560,7 @@ fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_a
         "{manual}"
     );
     assert!(
-        manual.contains("Answer there: chat_post to channel j-a"),
+        manual.contains(r#"Answer there: post at {"#) && manual.contains(r#""id":"j-a""#),
         "{manual}"
     );
     let to_b_said = texts(provider_body(chain, &to_b)["messages"].as_array().unwrap());
@@ -1019,8 +1019,8 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     chain.at(4, 0);
     let note = tool_use(
         "toolu_h",
-        "chat_post",
-        json!({ "ends": true, "channel": "j-b", "text": "note for b" }),
+        "post",
+        json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "j-b" } }, "text": "note for b" }),
     );
     let handing = reply(json!([note]), "tool_use", 10);
     answer(chain, &asked_for(chain, canonical), Answer::Output(handing));
@@ -1036,13 +1036,13 @@ fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_on
     chain.at(6, 0);
     let mine = tool_use(
         "toolu_m",
-        "chat_post",
-        json!({ "ends": true, "channel": "j-a", "text": "note for myself" }),
+        "post",
+        json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "j-a" } }, "text": "note for myself" }),
     );
     let general = tool_use(
         "toolu_g",
-        "chat_post",
-        json!({ "ends": true, "channel": "general", "text": "note for all" }),
+        "post",
+        json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "note for all" }),
     );
     let both = reply(json!([mine, general]), "tool_use", 10);
     answer(chain, &asked_for(chain, a), Answer::Output(both));
@@ -1463,7 +1463,7 @@ fn a_place_is_a_chat_room_or_a_resource_and_reads_back_from_its_key() {
     );
     for place in &places {
         assert_eq!(Place::of_key(&place.key()).as_ref(), Some(place));
-        assert_eq!(&Place::at(&place.room(), place.root()), place);
+        assert_eq!(&Place::at(&place.room(), place.root()).unwrap(), place);
     }
     assert_eq!(places[3].resource(), pages);
     assert_eq!(
@@ -1481,7 +1481,12 @@ fn a_place_is_a_chat_room_or_a_resource_and_reads_back_from_its_key() {
         seq: 9,
         ..::conversations::MsgRow::by(::program::Principal::Account(15))
     };
-    assert_eq!(crate::rooms::address(&row), at_block);
+    assert_eq!(crate::rooms::address(&row).unwrap(), at_block);
+    assert!(crate::rooms::address_of("/no place").is_err());
+    assert_eq!(
+        crate::rooms::address_of("j-a").unwrap(),
+        ::conversations::Address::of(chat::room("j-a"))
+    );
     assert_eq!(crate::rooms::room(&row), places[5].room());
     assert_eq!(
         places[5].thread_address(Some(4)).root_key(),

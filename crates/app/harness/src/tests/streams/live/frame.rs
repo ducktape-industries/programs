@@ -8,7 +8,7 @@ fn a_delivered_frame_updates_the_live_post_once_and_keeps_completed_dispatch() {
     super::super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
-    let pieces = std::iter::once(r#"{"ends":true,"channel":"general","text":""#)
+    let pieces = std::iter::once(r#"{"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}},"text":""#)
         .chain(std::iter::repeat_n("body ", 32))
         .chain([r#"done"}"#])
         .collect::<Vec<_>>();

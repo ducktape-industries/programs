@@ -130,7 +130,7 @@ pub(crate) fn public_words(said: &[Said]) -> String {
     for part in said {
         match part {
             Said::Text(text) | Said::Cited { text, .. } => words.push(text.clone()),
-            Said::ToolUse { name, input, .. } if name == "chat_post" => {
+            Said::ToolUse { name, input, .. } if matches!(name.as_str(), "post" | "chat_post") => {
                 let posted = serde_json::from_str::<serde_json::Value>(input)
                     .ok()
                     .and_then(|input| input.get("text")?.as_str().map(str::to_owned));

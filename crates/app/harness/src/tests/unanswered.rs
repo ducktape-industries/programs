@@ -42,10 +42,10 @@ fn room(world: &World, id: &str) {
 }
 
 fn posts_in(chain: &MockChain, channel: &str, call: &str) {
-    let post = json!({ "ends": true, "channel": channel, "text": "on it" });
+    let post = json!({ "ends": true, "at": room_at(channel), "text": "on it" });
     model_says(
         chain,
-        json!([tool_use(call, "chat_post", post)]),
+        json!([tool_use(call, "post", post)]),
         "tool_use",
     );
 }

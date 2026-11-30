@@ -575,6 +575,10 @@ pub enum Query {
     #[ask(Reply::Holds(bool))]
     #[tool_query(description = "For conversations: whether pages still holds a comment note by this message id from before conversations, so no new post takes it while the notes move.", example = crate::examples::holds)]
     Holds { message_id: String } = 23,
+    #[ask(Reply::Hearing(Option<conversations::Hearing>))]
+    #[reads(state::PAGES)]
+    #[tool_query(description = "For conversations: who hears a page by default, its owner (whoever made it) at All; none where pages has no such page.", example = crate::examples::hearing)]
+    Hearing { kind: String, id: String } = 24,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -601,6 +605,7 @@ pub enum Reply {
     Label(Option<conversations::Label>) = 20,
     Held(conversations::Held) = 21,
     Holds(bool) = 22,
+    Hearing(Option<conversations::Hearing>) = 23,
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -698,7 +703,8 @@ fn query_variants_only_append() {
             "MayPost",
             "Label",
             "Held",
-            "Holds"
+            "Holds",
+            "Hearing"
         ]
     );
 }
@@ -730,7 +736,8 @@ fn reply_variants_only_append() {
             "MayPost",
             "Label",
             "Held",
-            "Holds"
+            "Holds",
+            "Hearing"
         ]
     );
 }

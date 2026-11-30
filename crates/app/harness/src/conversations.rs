@@ -547,7 +547,8 @@ pub(crate) fn in_place(
         if places.is_empty() || places.iter().any(|place| place.room() == channel) {
             continue;
         }
-        if !posting && whole_of(&places, &channel) {
+        let reads_a_whole_place = !posting && whole_of(&places, &channel)?;
+        if reads_a_whole_place {
             continue;
         }
         if posting {
@@ -574,10 +575,10 @@ fn held_elsewhere(
     channel: &str,
     thread: Option<u64>,
 ) -> Result<(), Error> {
-    let mut places = vec![Place::at(channel, None)];
+    let mut places = vec![Place::at(channel, None)?];
     if let Some(seq) = thread {
-        let root = root_of(ctx, row.agent, channel, seq);
-        places.insert(0, Place::at(channel, Some(root)));
+        let root = root_of(ctx, row.agent, channel, seq)?;
+        places.insert(0, Place::at(channel, Some(root))?);
     }
     let keys: Vec<String> = places.iter().map(Place::key).collect();
     let Some((bound, key)) = bound_at(ctx, row.agent, &keys)? else {
@@ -603,9 +604,9 @@ fn held_elsewhere(
     )))
 }
 
-fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> u64 {
+fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> Result<u64, Error> {
     let asked = conversations::Query::Thread {
-        resource: crate::rooms::address_of(channel).resource,
+        resource: crate::rooms::address_of(channel)?.resource,
         root_seq: seq,
         viewer: vec![Principal::Account(agent)],
         page: PageRequest::first(1),
@@ -614,7 +615,7 @@ fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> u64
         Ok(conversations::Reply::Thread { root, .. }) => root,
         _ => None,
     };
-    opened.and_then(|row| row.thread).unwrap_or(seq)
+    Ok(opened.and_then(|row| row.thread).unwrap_or(seq))
 }
 
 fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
@@ -624,9 +625,10 @@ fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Er
     })
 }
 
-fn whole_of(places: &[Place], room: &str) -> bool {
-    let at = crate::rooms::address_of(room);
-    at.anchor.is_empty() && places.iter().any(|place| place.resource() == at.resource)
+fn whole_of(places: &[Place], room: &str) -> Result<bool, Error> {
+    let at = crate::rooms::address_of(room)?;
+    let names_a_whole_resource = at.anchor.is_empty();
+    Ok(names_a_whole_resource && places.iter().any(|place| place.resource() == at.resource))
 }
 
 fn written_in(
@@ -657,7 +659,7 @@ fn said_at(
     agent: AccountNumber,
     resource: conversations::Resource,
     seq: u64,
-) -> conversations::Address {
+) -> Option<conversations::Address> {
     let asked = conversations::Query::Quotes {
         sources: vec![(resource.clone(), seq)],
         page: PageRequest::first(1),
@@ -667,8 +669,8 @@ fn said_at(
         _ => None,
     };
     match said {
-        Some(row) => crate::rooms::address(&row),
-        None => conversations::Address::of(resource),
+        Some(row) => crate::rooms::address(&row).ok(),
+        None => Some(conversations::Address::of(resource)),
     }
 }
 
@@ -687,11 +689,11 @@ fn room_written(
         }
         conversations::Op::Edit { resource, seq, .. }
         | conversations::Op::Delete { resource, seq } => {
-            (said_at(ctx, agent, resource, seq), Some(seq), true)
+            (said_at(ctx, agent, resource, seq)?, Some(seq), true)
         }
         conversations::Op::Notify { at, .. } => (at, None, false),
         conversations::Op::React { resource, seq, .. } => {
-            (said_at(ctx, agent, resource, seq), None, false)
+            (said_at(ctx, agent, resource, seq)?, None, false)
         }
         conversations::Op::Listen { resource, .. }
         | conversations::Op::SetNotices { resource, .. }

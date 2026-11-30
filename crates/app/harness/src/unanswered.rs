@@ -14,7 +14,7 @@ use crate::state::{
     Unanswered,
 };
 use crate::turns::say;
-use crate::{Body, Op, ThreadRow};
+use crate::{Body, Op, Place, ThreadRow};
 
 pub(crate) fn kept(
     ctx: &ExecCtx,
@@ -78,7 +78,7 @@ pub(crate) fn reacted(
     seq: u64,
 ) -> Result<(), Error> {
     let asked = conversations::Query::MessagesAroundAt {
-        at: crate::rooms::address_of(channel),
+        at: crate::rooms::address_of(channel)?,
         seq,
         viewer: Vec::new(),
         page: store::PageRequest {
@@ -141,8 +141,8 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
             UNANSWERED_CLOSED.remove(ctx, &(agent, seq));
             continue;
         };
-        let places = places_of(&queued.channel, queued.thread);
-        let place = format!("{}/{}", chat::PROGRAM, queued.channel);
+        let places = places_of(&queued.channel, queued.thread)?;
+        let place = Place::at(&queued.channel, None)?.key();
         let (row, at) = route(ctx, &runs, &places, place)?;
         THREADS.put(ctx, &row.id, &row);
         PLACES.put(ctx, &(agent, at), &row.id);

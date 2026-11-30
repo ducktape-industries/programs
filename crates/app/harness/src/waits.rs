@@ -137,8 +137,7 @@ fn listen_for(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
     }
     MESSAGE_WAITS.insert(ctx, &(row.agent, (channel.clone(), row.id)));
     WATCHED.insert(ctx, &row.id);
-    listening::watch(ctx, row.agent, channel, true);
-    Ok(())
+    listening::watch(ctx, row.agent, channel, true)
 }
 
 pub(crate) async fn wait(ctx: &Ctx, thread_id: u64, event: WaitFor) -> Result<(), Error> {
@@ -355,8 +354,7 @@ fn unwatch(ctx: &ExecCtx, agent: AccountNumber, channel: &str, watched: bool) ->
         return Ok(());
     }
     if watched {
-        listening::watch(ctx, agent, channel, false);
-        return Ok(());
+        return listening::watch(ctx, agent, channel, false);
     }
     let Some(harnessed) = harnessed_agent(ctx, agent)? else {
         return Ok(());
@@ -369,7 +367,7 @@ fn unwatch(ctx: &ExecCtx, agent: AccountNumber, channel: &str, watched: bool) ->
             .any(|entry| listening::names(entry, channel))
     });
     if !named {
-        listening::tell(ctx, agent, channel, false);
+        listening::tell(ctx, agent, channel, false)?;
     }
     Ok(())
 }

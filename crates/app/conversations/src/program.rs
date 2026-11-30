@@ -210,6 +210,7 @@ impl Program for Conversations {
             Op::Sweep { limit } => crate::sealed::sweep(ctx, limit, crate::sealed::program_of),
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
+            Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
             Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
             Op::Relay {

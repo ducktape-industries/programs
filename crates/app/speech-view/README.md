@@ -45,10 +45,10 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
   paraphrase), and the rest stays in chat. The voice speaks it as the agent
   writes it: harness `PostedWork` for the thread is watched, and each sentence
   of the forming post's first paragraph is spoken once it is finished. What was
-  spoken is kept for that post alone, by the `chat_post` call `PostedWork`
+  spoken is kept for that post alone, by the `post` call `PostedWork`
   names (`posting`), so the posted reply adds only what its own draft did not
   reach and the next answer starts from nothing. A spoken draft that
-  never posts (its `chat_post` call failed or was voided, or it broke off
+  never posts (its `post` call failed or was voided, or it broke off
   before any call) is a Problem row, and nothing more of it is spoken.
 - **Transcript:** the call keeps its words as fragments (speech `words`), each
   named by who said it: the caller and the agent, or in a huddle whoever the

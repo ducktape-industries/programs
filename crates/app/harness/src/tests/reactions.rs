@@ -62,7 +62,7 @@ fn own_post(world: &World) -> u64 {
 }
 
 fn posting() -> Value {
-    json!({ "ends": true, "channel": "general", "text": ASKED })
+    json!({ "ends": true, "at": room_at("general"), "text": ASKED })
 }
 
 fn reacted(world: &World, seq: u64) -> String {
@@ -80,7 +80,7 @@ fn a_reaction_on_the_agents_message_reaches_no_conversation_that_waits_for_none(
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("toolu_a", "chat_post", posting())]),
+        json!([tool_use("toolu_a", "post", posting())]),
         "tool_use",
     );
     chain.at(4, 0);
@@ -133,7 +133,7 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("toolu_a", "chat_post", posting())]),
+        json!([tool_use("toolu_a", "post", posting())]),
         "tool_use",
     );
     chain.at(4, 0);
@@ -168,7 +168,7 @@ fn a_reaction_ends_a_wait_for_a_message_addressed_to_the_agent_and_wakes_it() {
     turn(
         &world,
         3,
-        &[("p1", "chat_post", posting()), ("w1", "wait_for", wait)],
+        &[("p1", "post", posting()), ("w1", "wait_for", wait)],
     );
     let wait = answered(chain, thread, "w1")["wait"].as_u64().unwrap();
     assert_eq!(

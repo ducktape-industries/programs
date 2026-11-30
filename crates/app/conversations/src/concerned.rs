@@ -7,7 +7,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::attributed::{mentioned, room_mentions};
 use crate::state::{
-    FOLLOWING, HEADS, LISTENERS, MENTIONED, PARTICIPANTS, Stored, stored, stored_between,
+    FOLLOWING, HEADS, MENTIONED, PARTICIPANTS, Stored, stored, stored_between,
 };
 use crate::{AccountNumber, MsgRow, Principal};
 
@@ -67,9 +67,7 @@ fn accounts(ctx: &QueryCtx, root_key: &str, after: u64) -> Result<BTreeSet<Accou
         }
     }
     let resource_key = crate::address::resource_key(root_key).to_owned();
-    for ((_, account), _) in LISTENERS.scan(ctx, LISTENERS.prefix_of(&resource_key))? {
-        accounts.insert(account);
-    }
+    accounts.extend(crate::hearing::hearing_all(ctx, root_key, u64::MAX)?);
     if calls_the_room {
         for (_, who) in FOLLOWING.scan(ctx, FOLLOWING.prefix_of(&resource_key))? {
             accounts.insert(who);

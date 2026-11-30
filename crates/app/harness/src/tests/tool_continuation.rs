@@ -411,8 +411,8 @@ fn a_refused_nil_tool_arrives_as_an_input() {
         chain,
         json!([tool_use(
             "p",
-            "chat_post",
-            json!({"ends":true,"channel":"nowhere","text":"tidied"})
+            "post",
+            json!({"ends":true,"at":room_at("nowhere"),"text":"tidied"})
         )]),
         "tool_use",
     );
@@ -433,7 +433,7 @@ fn a_refused_nil_tool_arrives_as_an_input() {
     assert!(failed);
     let (text, failed) = result_of(chain, thread, "p");
     assert!(failed, "{text}");
-    assert!(texts(chain).contains(&Body::arrived("p", "chat_post", &text, true)));
+    assert!(texts(chain).contains(&Body::arrived("p", "post", &text, true)));
 }
 
 #[test]

@@ -1236,7 +1236,7 @@ impl Choice {
     pub(crate) fn listening_and_cut(self) -> (bool, Option<Notices>) {
         match self {
             Choice::All => (true, None),
-            Choice::Mentions => (false, None),
+            Choice::Mentions => (false, Some(Notices::Mentions)),
             Choice::Off => (false, Some(Notices::Off)),
         }
     }

@@ -1422,6 +1422,11 @@
               29,
               "Move",
               "Op__Move"
+            ],
+            [
+              30,
+              "RegisterHearing",
+              "Op__RegisterHearing"
             ]
           ]
         }
@@ -1827,6 +1832,21 @@
               [
                 "hooks",
                 "Hooks"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RegisterHearing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hearing",
+                "Tags"
               ]
             ]
           }
@@ -5454,6 +5474,10 @@
               [
                 "hooks/",
                 "Hooks"
+              ],
+              [
+                "hearing/",
+                "Tags"
               ],
               [
                 "handing/",

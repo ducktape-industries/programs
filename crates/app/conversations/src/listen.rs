@@ -41,8 +41,8 @@ pub(crate) fn listen(
     let by_channel = (root_key.to_owned(), account);
     let by_account = (account, root_key.to_owned());
     if !listening {
-        LISTENERS.remove(ctx, &by_channel);
-        LISTENING.remove(ctx, &by_account);
+        unlisten(ctx, &by_channel, &by_account);
+        NOTICES.put(ctx, &by_account, &Notices::Mentions);
         return Ok(());
     }
     NOTICES.remove(ctx, &by_account);
@@ -55,6 +55,15 @@ pub(crate) fn listen(
     LISTENERS.put(ctx, &by_channel, &ctx.env().height);
     LISTENING.insert(ctx, &by_account);
     Ok(())
+}
+
+fn unlisten(
+    ctx: &ExecCtx,
+    by_channel: &(String, AccountNumber),
+    by_account: &(AccountNumber, String),
+) {
+    LISTENERS.remove(ctx, by_channel);
+    LISTENING.remove(ctx, by_account);
 }
 
 pub(crate) fn listened(
@@ -74,8 +83,10 @@ pub(crate) fn set_notices(
     root_key: &str,
     notices: Option<Notices>,
 ) -> Result<(), Error> {
-    listen(ctx, account, root_key, false)?;
+    crate::opened::opened(ctx, root_key)?;
+    let by_channel = (root_key.to_owned(), account);
     let by_account = (account, root_key.to_owned());
+    unlisten(ctx, &by_channel, &by_account);
     match notices {
         Some(notices) => NOTICES.put(ctx, &by_account, &notices),
         None => NOTICES.remove(ctx, &by_account),
@@ -249,13 +260,8 @@ pub(crate) fn followed(
 }
 
 pub(crate) fn listeners(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
-    let resource_key = crate::address::resource_key(&row.root_key).to_owned();
-    let listening = LISTENERS.scan(ctx, LISTENERS.prefix_of(&resource_key))?;
-    Ok(listening
-        .into_iter()
-        .filter(|(_, since)| *since <= row.height)
-        .map(|((_, account), _)| account)
-        .collect())
+    let hearing = crate::hearing::hearing_all(ctx, &row.root_key, row.height)?;
+    Ok(hearing.into_iter().collect())
 }
 
 pub(crate) fn room_agents(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {

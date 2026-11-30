@@ -225,6 +225,13 @@ pub(crate) fn label() -> Query {
     }
 }
 
+pub(crate) fn hearing() -> Query {
+    Query::Hearing {
+        kind: "page".into(),
+        id: "7".into(),
+    }
+}
+
 pub(crate) fn held() -> Query {
     Query::Held { limit: 100 }
 }

@@ -48,10 +48,10 @@ fn a_message_tagging_two_agents_wakes_the_first_and_the_second_gets_it_with_the_
     assert!(first.contains("not woken: Ranger"), "{first}");
     chain.at(5, 0);
     let handoff =
-        json!({ "channel": "general", "text": format!("<@{ranger}> yours"), "reply_to": 2 });
+        json!({ "at": room_at("general"), "text": format!("<@{ranger}> yours"), "reply_to": 2 });
     model_says(
         chain,
-        json!([tool_use("toolu_a", "chat_post", handoff)]),
+        json!([tool_use("toolu_a", "post", handoff)]),
         "tool_use",
     );
     chain.at(6, 0);
@@ -80,10 +80,10 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
     let ranging = super::accounts::mention_of(&world, ranger, "m2", "say something");
     chain.at(4, 0);
     let untagged =
-        json!({ "ends": true, "channel": "general", "text": "over to whoever", "reply_to": 1 });
+        json!({ "ends": true, "at": room_at("general"), "text": "over to whoever", "reply_to": 1 });
     model_says(
         chain,
-        json!([tool_use("toolu_r", "chat_post", untagged)]),
+        json!([tool_use("toolu_r", "post", untagged)]),
         "tool_use",
     );
     chain.at(5, 0);
@@ -126,10 +126,10 @@ fn a_persons_reply_in_a_thread_harness_kept_no_floor_for_wakes_the_first_agent_i
     let chain = &world.chain;
     let scout = world.opened("m1", "start a thread", Some(WINDOW));
     chain.at(3, 0);
-    let on_it = json!({ "channel": "general", "text": "on it", "reply_to": 1 });
+    let on_it = json!({ "at": room_at("general"), "text": "on it", "reply_to": 1 });
     model_says(
         chain,
-        json!([tool_use("toolu_a", "chat_post", on_it)]),
+        json!([tool_use("toolu_a", "post", on_it)]),
         "tool_use",
     );
     chain.at(4, 0);

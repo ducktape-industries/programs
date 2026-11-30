@@ -85,6 +85,10 @@ pub(super) enum RoomsQuery {
     Holds {
         message_id: String,
     } = 6,
+    Hearing {
+        kind: String,
+        id: String,
+    } = 7,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Debug)]
@@ -98,6 +102,7 @@ pub(super) enum RoomsReply {
     Held(Held) = 4,
     Label(Option<Label>) = 5,
     Holds(bool) = 6,
+    Hearing(Option<crate::Hearing>) = 7,
 }
 
 pub(super) fn hooks() -> Hooks {
@@ -113,6 +118,10 @@ pub(super) fn hooks() -> Hooks {
         }),
         label: Some(Tags { query: 5, reply: 5 }),
     }
+}
+
+pub(super) fn hearing_tags() -> Tags {
+    Tags { query: 7, reply: 7 }
 }
 
 fn change(ctx: &ExecCtx, id: &str, edit: impl FnOnce(&mut Row)) -> Result<(), Error> {
@@ -225,6 +234,16 @@ impl Program for Rooms {
             RoomsQuery::Holds { message_id } => RoomsReply::Holds(HELD.all(ctx)?.into_iter().any(
                 |(_, row)| matches!(row, Moved::Message { row, .. } if row.message_id == message_id),
             )),
+            RoomsQuery::Hearing { kind, id } => {
+                let row = match kind == KIND {
+                    true => ROWS.get(ctx, &id)?,
+                    false => None,
+                };
+                RoomsReply::Hearing(row.map(|row| crate::Hearing {
+                    owner: row.opener.account(),
+                    level: crate::Level::All,
+                }))
+            }
             RoomsQuery::Heard => RoomsReply::Heard(
                 HEARD
                     .all(ctx)?

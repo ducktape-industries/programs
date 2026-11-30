@@ -82,6 +82,37 @@ fn pages_registers_where_it_goes_live_and_hands_only_while_it_holds_notes() {
     assert_eq!(registered(&host), Vec::<bool>::new());
 }
 
+#[test]
+fn a_page_is_heard_by_default_by_whoever_made_it() {
+    let fresh = MockHost::default();
+    Pages::init(&fresh.exec(MockHost::env(PROGRAM)), &[]).unwrap();
+    let to = ::program::ProgramId::from(conversations::PROGRAM);
+    let hearing_registered = (fresh.take_emitted().into_iter())
+        .filter(|emitted| emitted.message.target == to)
+        .filter_map(|emitted| abi::decode::<conversations::Op>(&emitted.message.payload).ok())
+        .any(|op| matches!(op, conversations::Op::RegisterHearing { .. }));
+    assert!(hearing_registered);
+    let host = seeded();
+    let hearing = |id: String| match ask(
+        &host,
+        Query::Hearing {
+            kind: "page".into(),
+            id,
+        },
+    )
+    .unwrap()
+    {
+        Reply::Hearing(hearing) => hearing,
+        other => panic!("Hearing answers who hears a page, not {other:?}"),
+    };
+    let owned = conversations::Hearing {
+        owner: Some(ADA),
+        level: conversations::Level::All,
+    };
+    assert_eq!(hearing(PAGE.to_string()), Some(owned));
+    assert_eq!(hearing("404".into()), None);
+}
+
 fn seeded() -> MockHost {
     let host = MockHost::default();
     let made = Op::CreatePage {

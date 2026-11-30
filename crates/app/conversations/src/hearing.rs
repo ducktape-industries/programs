@@ -1,0 +1,145 @@
+//! Who hears a resource's conversation: an account's own choice there first, else the default its
+//! resource's program states through its hearing hook (its owner and its posters hear at the level
+//! it names, everyone else by mentions).
+use std::collections::BTreeSet;
+
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, unauthorized};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use serde::{Deserialize, Serialize};
+
+use crate::state::{HEARING, LISTENERS, LISTENING, NOTICES, POSTED};
+use crate::{Notices, Resource, Tags};
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+)]
+pub enum Level {
+    All,
+    Mentions,
+    Off,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Hearing {
+    pub owner: Option<AccountNumber>,
+    pub level: Level,
+}
+
+pub(crate) fn register(ctx: &ExecCtx, hearing: Tags) -> Result<(), Error> {
+    let Some(program) = crate::opened::program_of(ctx) else {
+        return Err(unauthorized(
+            "RegisterHearing comes from a program, as itself",
+        ));
+    };
+    HEARING.put(ctx, &program.to_string(), &hearing);
+    Ok(())
+}
+
+fn stated(ctx: &QueryCtx, resource_key: &str) -> Result<Option<Hearing>, Error> {
+    let Some(resource) = Resource::of_key(resource_key) else {
+        return Ok(None);
+    };
+    let Some(tags) = HEARING.get(ctx, &resource.program)? else {
+        return Ok(None);
+    };
+    let fields = abi::encode(&(resource.kind.clone(), resource.id.clone()));
+    crate::opened::ask(ctx, &resource.program, &tags, fields, "hearing")
+}
+
+fn chosen(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    resource_key: &str,
+) -> Result<Option<Level>, Error> {
+    let by_account = (account, resource_key.to_owned());
+    if LISTENING.has(ctx, &by_account) {
+        return Ok(Some(Level::All));
+    }
+    Ok(NOTICES
+        .get(ctx, &by_account)?
+        .map(|notices| match notices {
+            Notices::Mentions => Level::Mentions,
+            Notices::Off => Level::Off,
+        }))
+}
+
+fn posters(ctx: &QueryCtx, resource_key: &str) -> Result<Vec<AccountNumber>, Error> {
+    let posted = POSTED.scan(ctx, POSTED.prefix_of(&resource_key.to_owned()))?;
+    Ok(posted
+        .into_iter()
+        .filter_map(|((_, author), _)| match author {
+            Principal::Account(number) => Some(number),
+            _ => None,
+        })
+        .collect())
+}
+
+pub(crate) fn level(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    root_key: &str,
+) -> Result<Level, Error> {
+    let resource_key = crate::address::resource_key(root_key);
+    if let Some(level) = chosen(ctx, account, resource_key)? {
+        return Ok(level);
+    }
+    let Some(stated) = stated(ctx, resource_key)? else {
+        return Ok(Level::Mentions);
+    };
+    let owns = stated.owner == Some(account);
+    let posted_there = POSTED.has(
+        ctx,
+        &(resource_key.to_owned(), Principal::Account(account)),
+    );
+    let hears_by_default = owns || posted_there;
+    Ok(match hears_by_default {
+        true => stated.level,
+        false => Level::Mentions,
+    })
+}
+
+pub(crate) fn hearing_all(
+    ctx: &QueryCtx,
+    root_key: &str,
+    height: u64,
+) -> Result<BTreeSet<AccountNumber>, Error> {
+    let resource_key = crate::address::resource_key(root_key).to_owned();
+    let listening = LISTENERS.scan(ctx, LISTENERS.prefix_of(&resource_key))?;
+    let mut all: BTreeSet<AccountNumber> = listening
+        .into_iter()
+        .filter(|(_, since)| *since <= height)
+        .map(|((_, account), _)| account)
+        .collect();
+    let Some(stated) = stated(ctx, &resource_key)? else {
+        return Ok(all);
+    };
+    if stated.level != Level::All {
+        return Ok(all);
+    }
+    let defaults = stated.owner.into_iter().chain(posters(ctx, &resource_key)?);
+    for account in defaults {
+        if chosen(ctx, account, &resource_key)?.is_none() {
+            all.insert(account);
+        }
+    }
+    Ok(all)
+}

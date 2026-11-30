@@ -405,22 +405,11 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
             "- Conversation: {title}. It is your canonical conversation: every message to you \
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
-             names who wrote it and where. Answer each where it came from: chat_post to its \
-             channel, with reply_to for its thread."
+             names who wrote it and where. Answer each where it came from with post at the \
+             place it names (a chat channel's at is {CHAT_AT}), with reply_to for its thread."
         );
     };
-    let answer = match place {
-        Place::Channel { channel } => {
-            format!("chat_post to channel {channel}, with reply_to for a message's thread")
-        }
-        Place::Thread { channel, root } => {
-            format!("chat_post to channel {channel}, with reply_to {root}")
-        }
-        Place::Resource { resource, root } => {
-            post_text_at(&conversations::Address::of(resource.clone()), *root)
-        }
-        Place::Part { at, root } => post_text_at(at, *root),
-    };
+    let answer = post_text_at(&place.address(), place.root());
     let several = !others.is_empty();
     if several {
         let mut every = vec![place];
@@ -429,8 +418,8 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
             "- Conversation: {title}. It is one of several conversations you hold at once, bound \
              to {places}: only messages from these places arrive here, and messages from \
              anywhere else go to your other conversations. Each names who wrote it and where. \
-             Answer each where it came from: chat_post to its channel, with reply_to for a \
-             message's thread.",
+             Answer each where it came from with post at the place it names (a chat channel's \
+             at is {CHAT_AT}), with reply_to for a message's thread.",
             places = listed(&every),
         );
     }
@@ -442,31 +431,13 @@ fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> Str
     )
 }
 
+const CHAT_AT: &str = "{\"resource\": {\"program\": \"chat\", \"kind\": \"room\", \"id\": \"<channel id>\"}}";
+
 fn post_text_at(place: &conversations::Address, root: Option<u64>) -> String {
-    let resource = &place.resource;
-    let at = format!(
-        "{{\"resource\": {{\"program\": \"{}\", \"kind\": \"{}\", \"id\": \"{}\"}}",
-        resource.program, resource.kind, resource.id
-    );
-    let part = |kind: &str, id: &str| format!("{{\"kind\": \"{kind}\", \"id\": \"{id}\"}}");
-    let parts: Vec<String> = (place.anchor.iter())
-        .map(|each| part(&each.kind, &each.id))
-        .collect();
-    let anchor = |thread: Option<&str>| {
-        let mut every = parts.clone();
-        every.extend(thread.map(|root| part("message", root)));
-        format!("[{}]", every.join(", "))
-    };
+    let at = serde_json::to_string(place).unwrap_or_default();
     match root {
-        Some(root) => format!(
-            "network_call conversations post_text, at {at}, \"anchor\": {}}}",
-            anchor(Some(&root.to_string()))
-        ),
-        None => format!(
-            "network_call conversations post_text, at {at}, \"anchor\": {}}}, or anchor {} for a message's thread",
-            anchor(None),
-            anchor(Some("<root seq>"))
-        ),
+        Some(root) => format!("post at {at}, with reply_to {root}"),
+        None => format!("post at {at}, with reply_to for a message's thread"),
     }
 }
 
@@ -495,7 +466,8 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          and the network allows only what it allows that account or harness.\n\
          - Tools: each tool call runs in a later block, and its result arrives before the next \
          model call.\n\
-         - Chat: chat_post posts to a channel; reply_to puts the post in a thread. \
+         - Chat: post posts at a conversation's place (a chat channel, a page or a block of \
+         it); reply_to puts the post in a thread. \
          A message citation links to duck://<network-label>-<salt>/chat/<channel-id>/<seq> \
          (or uses that URL as a Markdown link target). Use the network id from your instructions \
          and the channel id and seq already known; constructing a link needs no lookup. \
@@ -596,12 +568,12 @@ pub(crate) fn heard_as(program: &str, reason: &Reason) -> Option<Heard> {
     }
 }
 
-pub(crate) fn places_of(room: &str, thread: Option<u64>) -> Vec<String> {
-    let whole = Place::at(room, None);
+pub(crate) fn places_of(room: &str, thread: Option<u64>) -> Result<Vec<String>, Error> {
+    let whole = Place::at(room, None)?;
     let Some(root) = thread else {
-        return vec![whole.key()];
+        return Ok(vec![whole.key()]);
     };
-    vec![Place::at(room, Some(root)).key(), whole.key()]
+    Ok(vec![Place::at(room, Some(root))?.key(), whole.key()])
 }
 
 fn designation(
@@ -611,7 +583,7 @@ fn designation(
     heard: Heard,
 ) -> Result<Designation, Error> {
     if let Some((row, emoji)) = reacted_on(ctx, change)? {
-        return Ok(reacted(ctx, row, actor, &emoji));
+        return reacted(ctx, row, actor, &emoji);
     }
     let from_chat = change.source.program == conversations::PROGRAM
         && change.source.object.kind == conversations::attributed::MESSAGE;
@@ -729,7 +701,7 @@ fn reacted(
     row: conversations::MsgRow,
     actor: &Principal,
     emoji: &str,
-) -> Designation {
+) -> Result<Designation, Error> {
     let who = name_of(ctx, actor);
     let in_thread = match row.thread {
         Some(root) => format!(", in the thread of message {root} (reply_to {root})"),
@@ -739,26 +711,25 @@ fn reacted(
     let text = format!(
         "{who} reacted {emoji} to your message {seq} in {place}{in_thread}:\n{quoted}",
         seq = row.seq,
-        place = said_where(ctx, &row),
+        place = said_where(ctx, &row)?,
     );
-    let places = places_of(&crate::rooms::room(&row), row.thread);
-    Designation {
-        place: Place::at(&crate::rooms::room(&row), None).key(),
+    let places = places_of(&crate::rooms::room(&row), row.thread)?;
+    Ok(Designation {
+        place: Place::at(&crate::rooms::room(&row), None)?.key(),
         places,
         text,
         pictures: Vec::new(),
         room: Some(crate::rooms::room(&row)),
-    }
+    })
 }
 
-fn said_where(ctx: &QueryCtx, row: &conversations::MsgRow) -> String {
-    let place = crate::rooms::address(row);
+fn said_where(ctx: &QueryCtx, row: &conversations::MsgRow) -> Result<String, Error> {
+    let place = crate::rooms::address(row)?;
     let resource = &place.resource;
-    if place.anchor.is_empty()
-        && let Some(channel) = chat::room_of(&resource.key())
-    {
-        return format!("chat channel {channel}");
+    if let Place::Channel { channel } = Place::of(place.clone(), None) {
+        return Ok(format!("chat channel {channel}"));
     }
+    let at = serde_json::to_string(&place).unwrap_or_default();
     let parts: Vec<String> = (place.anchor.iter())
         .map(|part| format!(" at {} {}", part.kind, part.id))
         .collect();
@@ -777,13 +748,19 @@ fn said_where(ctx: &QueryCtx, row: &conversations::MsgRow) -> String {
         _ => None,
     };
     let Some(label) = label else {
-        return format!("the conversation of {named}");
+        return Ok(format!("the conversation of {named} (post at {at})"));
     };
     let tail: Vec<&str> = label.path.iter().map(String::as_str).collect();
-    match ducklink::path(&resource.program, &tail) {
-        Some(link) => format!("the conversation of {} ({named}, link {link})", label.title),
-        None => format!("the conversation of {} ({named})", label.title),
-    }
+    Ok(match ducklink::path(&resource.program, &tail) {
+        Some(link) => format!(
+            "the conversation of {} ({named}, link {link}; post at {at})",
+            label.title
+        ),
+        None => format!(
+            "the conversation of {} ({named}; post at {at})",
+            label.title
+        ),
+    })
 }
 
 fn said_in(
@@ -795,7 +772,7 @@ fn said_in(
 ) -> Result<Designation, Error> {
     let who = name_of(ctx, actor);
     let asked = conversations::Query::Clients {
-        resource: crate::rooms::address(&row).resource,
+        resource: crate::rooms::address(&row)?.resource,
         seqs: vec![row.seq],
     };
     let client = match crate::reading::said_for(ctx, reader, &asked) {
@@ -834,13 +811,13 @@ fn said_in(
     };
     let text = format!(
         "{who}{from} {verb} in {place}{listened}, message {seq}{in_thread}:\n{body}",
-        place = said_where(ctx, &row),
+        place = said_where(ctx, &row)?,
         seq = row.seq,
         body = row.text,
     );
-    let places = places_of(&crate::rooms::room(&row), row.thread);
+    let places = places_of(&crate::rooms::room(&row), row.thread)?;
     Ok(Designation {
-        place: Place::at(&crate::rooms::room(&row), None).key(),
+        place: Place::at(&crate::rooms::room(&row), None)?.key(),
         places,
         text,
         pictures: pictures::of_message(&row.blocks),
@@ -912,7 +889,7 @@ pub(crate) fn own_posts(
             continue;
         };
         crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
-        crate::public_activity::posted(ctx, writer, &row);
+        let _ = crate::public_activity::posted(ctx, writer, &row);
         let _ = crate::hearing::said_to_by(ctx, &row, Some(agent));
         let _ = crate::unanswered::answered(ctx, agent, &crate::rooms::room(&row), row.thread);
     }
@@ -1247,7 +1224,7 @@ fn dropped(
     };
     let notify = match (&addressed, actor) {
         (Some(row), Principal::Account(author)) => {
-            Some(not_delivered(agent, *author, row, &object.id))
+            Some(not_delivered(agent, *author, row, &object.id)?)
         }
         _ => None,
     };
@@ -1311,7 +1288,7 @@ fn not_delivered(
     author: AccountNumber,
     row: &conversations::MsgRow,
     message_id: &str,
-) -> conversations::Op {
+) -> Result<conversations::Op, Error> {
     let notice = conversations::Notice {
         kind: "delivery".into(),
         group: format!("undelivered {} {message_id}", agent.number),
@@ -1324,11 +1301,11 @@ fn not_delivered(
         ),
         concerns: vec![author],
     };
-    conversations::Op::Notify {
-        at: crate::rooms::thread_at(crate::rooms::address(row), Some(crate::hearing::root(row))),
+    Ok(conversations::Op::Notify {
+        at: crate::rooms::thread_at(crate::rooms::address(row)?, Some(crate::hearing::root(row))),
         message_id: format!("undelivered-{}-{message_id}", agent.number),
         notice,
         by: None,
         text: None,
-    }
+    })
 }

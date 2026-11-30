@@ -15,10 +15,13 @@ mod service;
 mod thread;
 mod wait;
 
-// where a chat_post call posts and its text so far, once its input says where, for the agent's draft
-pub(crate) fn posting(tool: &str, input: &str) -> Option<(String, Option<u64>, String)> {
-    let posts = tool == <chat::Post as Tool>::NAME;
-    posts.then(|| chat::posting_at(input)).flatten()
+// where a post call posts and its text so far, once its input says where, for the agent's draft
+pub(crate) fn posting(tool: &str, input: &str) -> Option<(crate::Place, String)> {
+    posts(tool).then(|| chat::posting_at(input)).flatten()
+}
+
+pub(crate) fn posts(tool: &str) -> bool {
+    tool == <chat::Post as Tool>::NAME
 }
 
 use ::program::{

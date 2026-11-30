@@ -35,7 +35,13 @@ declaration leaves the prompt, and its cache, as it was.
 The forge_* tools are forge's: its tool files (`crates/app/forge/tools`, in `/shared/tools`)
 send forge's `Tool` query and op, and forge's README says what they answer.
 
-`chat_post` accepts optional `citations`: entries with `reference` and optional
+`post` writes at a conversations address, `at` (a resource and the parts inside it; a chat
+channel is `{"resource": {"program": "chat", "kind": "room", "id": "<channel id>"}}`), and a
+message heard anywhere but a chat channel names the `at` to answer it with. Harness keys every
+place through its own `Place`: a chat room's timeline by its channel id, any other place by `/`
+and its conversations root key; a `/` place that names no conversations place is refused.
+
+`post` accepts optional `citations`: entries with `reference` and optional
 `source { title, url }`, paired with `[^reference]` in `text`. The tool carries supplied
 source data into chat citation blocks on the first post and subsequent streamed edits.
 A native provider citation marker without recorded source metadata stays unavailable;
@@ -91,7 +97,7 @@ queries retain their ordering, and transcript history follows the visible range.
 
 Agent posts and edits go to chat as written: harness never refuses one over how
 it cites a message or how long a code block it holds (orthory, engineering 8891).
-The chat_post description and the agent manual say how to link a message,
+The post description and the agent manual say how to link a message,
 `duck://<network-label>-<salt>/chat/<channel-id>/<seq>`, and code,
 `duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`.
 
@@ -308,7 +314,7 @@ whom else it tagged, so it hands the message on by tagging them. A person's top-
 `RoomMention::Agents`, which chat relates as `agents` to each agent listening to, seated in or
 owning the room) wakes every agent it reaches, each once, tagged or not, and hands nothing on;
 an agent's wakes no one, as its untagged messages don't. `@channel`, `@all` and `@here` tag no
-one and wake no agent. So an agent's `chat_post` that mentions no account (`<@N>` or an
+one and wake no agent. So an agent's `post` that mentions no account (`<@N>` or an
 account's `@name`) and gives no `ask` is refused unless it sets `ends: true`: each agent post
 either hands the turn on or ends the chain on purpose. Untagged, it wakes only when
 a person (an identity `user`) wrote it: where the agent listens, a top-level message; in a
@@ -446,8 +452,8 @@ waits until the turn is recorded, and the thread's frames always read the turn, 
 results, then the input held behind the loop. A streamable tool (`chat_react`; every
 tool's Anthropic definition sets `eager_input_streaming`) also shows its input while it
 arrives: harness reads the longest valid prefix of the partial JSON (`tools::prefix`),
-and the tool writes, as the agent, in the event's own block. `chat_post` writes nothing
-of its own while it forms: its text joins the agent's draft in that room as it arrives
+and the tool writes, as the agent, in the event's own block. `post` writes nothing
+of its own while it forms: its text joins the agent's draft at that place as it arrives
 (below), and its run posts the message `harness-<thread>-<call>` once, whole (a run that
 finds it already there edits it to the exact text, or, if the call's place changed,
 deletes it and posts `harness-<thread>-<call>-moved`), so a call posts one message and
@@ -477,9 +483,9 @@ read outcomes identify their held `blob` and `read_at`, alongside the projection
 rather than rerunning child tools or silently discarding successful siblings.
 
  Chat reads harness's sanitized `Activity` projection for the chat input's place and
-any forming public `chat_post` destination. Rows are identified by conversation, not
+any forming public `post` destination. Rows are identified by conversation, not
 agent, and report preparing, answering, tools, waiting, retrying or stopped from the
-existing loop, call, retry and wait state. Only a public `chat_post` contributes answer
+existing loop, call, retry and wait state. Only a public `post` contributes answer
 text; model text, thinking, tool arguments and results are not included. `Activity`
 and `ActivityTools` are available to anyone, like other harness queries.
 Within a permanent binding, a heard notice supplies its display destination;
@@ -557,7 +563,7 @@ request is answered in place by that result, with no acknowledgement; a call sti
 acknowledged and its result follows as a separate input. The acknowledgement only pairs the
 call in the transcript: in neither mode does it ask the model by itself. A result tool's schema offers
 `detach: true`, which acknowledges that call at once and leaves it out of the `sync` wait;
-under `async` every call is detached already. A nil tool (`chat_post`, `chat_react`,
+under `async` every call is detached already. A nil tool (`post`, `chat_react`,
 `thread_topic`, `files_remove`, `files_move`, `files_set_list`, `forge_change_comment`,
 `forge_change_close`, `schedule_cancel`, `wait_cancel`, or a tool file with
 `answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
@@ -756,7 +762,7 @@ conversations do not consume its output page. Activity and ActivityTools retain 
 `PostedWork { channel, thread, page }` is available to anyone and uses the same
 active-only projection and pagination as CurrentWork. Each item wraps Activity
 with the latest successfully written post's message id in that exact place, or
-null before a post succeeds, and `posting`, the id of the `chat_post` call writing
+null before a post succeeds, and `posting`, the id of the `post` call writing
 that place's answer now (its tool use's id while the input streams), or null when
 no answer is forming there. The identity is kept by the writing conversation,
 not inferred from the author or message text. It clears with that turn's activity,

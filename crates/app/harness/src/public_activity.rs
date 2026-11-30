@@ -43,10 +43,15 @@ pub struct PostedWork {
     pub posting: Option<String>,
 }
 
-pub(crate) fn posted(ctx: &ExecCtx, conversation: u64, row: &conversations::MsgRow) {
-    let place = Place::at(&crate::rooms::room(row), row.thread);
+pub(crate) fn posted(
+    ctx: &ExecCtx,
+    conversation: u64,
+    row: &conversations::MsgRow,
+) -> Result<(), Error> {
+    let place = Place::of(crate::rooms::address(row)?, row.thread);
     crate::state::ACTIVITY_POSTS.put(ctx, &(conversation, place.key()), &row.message_id);
     posting(ctx, conversation, &place);
+    Ok(())
 }
 
 pub(crate) fn clear_posts(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
@@ -254,7 +259,7 @@ fn current(
             ..cursor
         })
     });
-    let place = Place::at(&channel, thread);
+    let place = Place::at(&channel, thread)?;
     loop {
         let slice = ACTIVITY_PLACES.range_of(
             ctx,
@@ -301,11 +306,7 @@ fn partial_post(partial: &Partial) -> Option<(Place, String, String)> {
         let Said::ToolUse { id, name, input } = said else {
             return None;
         };
-        let (channel, reply_to, text) = crate::tools::posting(name, input)?;
-        let place = match reply_to {
-            Some(root) => Place::Thread { channel, root },
-            None => Place::Channel { channel },
-        };
+        let (place, text) = crate::tools::posting(name, input)?;
         Some((place, text, id.clone()))
     })
 }
@@ -384,7 +385,7 @@ fn projected(
             let Some(call) = CALLS.get(ctx, &(conversation, id.clone()))? else {
                 continue;
             };
-            if call.tool == "chat_post" {
+            if crate::tools::posts(&call.tool) {
                 candidates.insert(id, call.state);
             }
         }
@@ -406,11 +407,7 @@ fn projected(
                 )
             });
             let answer = active.and_then(|call| crate::tools::posting(&call.tool, &call.input));
-            if let Some((channel, reply_to, text)) = answer {
-                let at = match reply_to {
-                    Some(root) => Place::Thread { channel, root },
-                    None => Place::Channel { channel },
-                };
+            if let Some((at, text)) = answer {
                 posting = Some((at, text, id));
             }
             candidates.clear();
@@ -438,11 +435,7 @@ fn projected(
                 let answer = active
                     .then(|| crate::tools::posting(&name, &input))
                     .flatten();
-                if let Some((channel, reply_to, text)) = answer {
-                    let at = match reply_to {
-                        Some(root) => Place::Thread { channel, root },
-                        None => Place::Channel { channel },
-                    };
+                if let Some((at, text)) = answer {
                     posting = Some((at, text, id));
                 }
                 candidates.clear();

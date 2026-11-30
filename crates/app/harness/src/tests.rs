@@ -1016,6 +1016,10 @@ fn thread_row(chain: &MockChain, thread: u64) -> ThreadRow {
     row
 }
 
+fn room_at(id: &str) -> Value {
+    json!({ "resource": { "program": "chat", "kind": "room", "id": id } })
+}
+
 fn tool_use(id: &str, name: &str, input: Value) -> Value {
     json!({ "type": "tool_use", "id": id, "name": name, "input": input })
 }
@@ -1248,8 +1252,8 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     let in_thread = |id: &str, text: &str| {
         tool_use(
             id,
-            "chat_post",
-            json!({ "ends": true, "channel": "general", "text": text, "reply_to": 1 }),
+            "post",
+            json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": text, "reply_to": 1 }),
         )
     };
     chain.at(3, 0);
@@ -1618,8 +1622,8 @@ fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_noth
     let calls = json!([
         tool_use(
             "toolu_p",
-            "chat_post",
-            json!({ "ends": true, "channel": "general", "text": "posted" })
+            "post",
+            json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "posted" })
         ),
         tool_use("toolu_l", "files_list", json!({ "path": "/" })),
     ]);
@@ -1693,13 +1697,13 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     let calls = json!([
         tool_use(
             "toolu_p",
-            "chat_post",
-            json!({ "ends": true, "channel": "general", "text": "hi **all**", "reply_to": 1 })
+            "post",
+            json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "hi **all**", "reply_to": 1 })
         ),
         tool_use(
             "toolu_c",
-            "chat_post",
-            json!({ "ends": true, "channel": "closed", "text": "hi" })
+            "post",
+            json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "closed" } }, "text": "hi" })
         ),
         tool_use(
             "toolu_e",
@@ -1762,8 +1766,8 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     chain.at(5, 0);
     let again = tool_use(
         "toolu_q",
-        "chat_post",
-        json!({ "ends": true, "channel": "general", "text": "still me?" }),
+        "post",
+        json!({ "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "still me?" }),
     );
     model_says(chain, json!([again]), "tool_use");
     chain.at(6, 0);

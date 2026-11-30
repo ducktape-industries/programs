@@ -15,6 +15,7 @@ type Seq = u64;
 
 pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
 pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
+pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
 pub const HANDING: Set<String> = Set::new("handing/");
 pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
 pub const FOLLOWED: Set<(AccountNumber, RootKey)> = Set::new("followed/");
@@ -56,6 +57,7 @@ pub const SEQ_PLACES: Map<(RootKey, Seq), String> = Map::new("seq-place/");
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACCESS.table(),
     HOOKS.table(),
+    HEARING.table(),
     HANDING.table(),
     FOLLOWING.table(),
     FOLLOWED.table(),

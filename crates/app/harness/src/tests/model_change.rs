@@ -370,8 +370,8 @@ fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
         chain,
         json!([tool_use(
             "toolu_once",
-            "chat_post",
-            json!({"ends":true,"channel":"general", "text":"one post"})
+            "post",
+            json!({"ends":true,"at":room_at("general"), "text":"one post"})
         )]),
         "tool_use",
     );

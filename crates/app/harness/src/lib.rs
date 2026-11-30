@@ -377,8 +377,8 @@ impl Place {
         }
     }
 
-    pub fn at(room: &str, root: Option<u64>) -> Place {
-        Place::of(crate::rooms::address_of(room), root)
+    pub fn at(room: &str, root: Option<u64>) -> Result<Place, ::program::Error> {
+        Ok(Place::of(crate::rooms::address_of(room)?, root))
     }
 
     pub fn of_key(key: &str) -> Option<Place> {

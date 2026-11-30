@@ -25,13 +25,13 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
     let calls = [
         (
             "bare",
-            "chat_post",
-            json!({"ends":true,"channel":"general", "text":"per msg 224"}),
+            "post",
+            json!({"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}}, "text":"per msg 224"}),
         ),
         (
             "code",
-            "chat_post",
-            json!({"ends":true,"channel":"general", "text":long}),
+            "post",
+            json!({"ends":true,"at":{"resource":{"program":"chat","kind":"room","id":"general"}}, "text":long}),
         ),
         (
             "raw",
@@ -69,7 +69,7 @@ fn agent_posts_and_edits_go_up_whatever_their_citation_form_or_code_length() {
 }
 
 #[test]
-fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
+fn a_post_carries_explicit_source_data_into_the_message_block() {
     let world = schedule::schemed();
     let thread = world.opened("request", "post the recorded source", Some(WINDOW));
     let citation = ::conversations::Citation {
@@ -84,9 +84,9 @@ fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
         3,
         &[(
             "sourced",
-            "chat_post",
+            "post",
             json!({
-                "ends": true, "channel": "general", "text": "Literal [^] then answer [^recorded].",
+                "ends": true, "at": { "resource": { "program": "chat", "kind": "room", "id": "general" } }, "text": "Literal [^] then answer [^recorded].",
                 "citations": [citation]
             }),
         )],

@@ -450,7 +450,7 @@ fn the_details_choose_what_the_readers_agents_hear() {
                 accounts: vec![8, 11],
                 resource: chat::room(&general()),
                 listening: false,
-                notices: None,
+                notices: Some(conversations::Notices::Mentions),
             },
             conversations::Op::ChooseForMany {
                 accounts: vec![11],

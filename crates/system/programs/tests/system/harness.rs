@@ -1080,9 +1080,9 @@ fn streamed_post(input: ScoutInput) {
             json!({
                 "type": "content_block_start",
                 "index": 0,
-                "content_block": { "type": "tool_use", "id": "toolu_p", "name": "chat_post", "input": {} },
+                "content_block": { "type": "tool_use", "id": "toolu_p", "name": "post", "input": {} },
             }),
-            piece(format!(r#"{{"channel":"general","text":"<@{echo}> pl"#)),
+            piece(format!(r#"{{"at":{{"resource":{{"program":"chat","kind":"room","id":"general"}}}},"text":"<@{echo}> pl"#)),
             piece(r#"ease check"}"#.into()),
             json!({ "type": "content_block_stop", "index": 0 }),
             json!({

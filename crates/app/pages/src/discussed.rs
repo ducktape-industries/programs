@@ -1,5 +1,6 @@
 //! What pages answers conversations about its pages (who reads and posts on each, its title) and
-//! the ops it sends there: Register, a page's Retell, and Follow for whom a page concerns.
+//! the ops it sends there: Register and RegisterHearing, a page's Retell, and Follow for whom a
+//! page concerns.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use borsh::BorshSerialize;
 use conversations::{Access, Hand, Held, Hooks, Posting, Readers, Tags};
@@ -82,6 +83,14 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
     let handing = crate::held::holds_history(ctx)?;
     let hooks = hooks(handing);
     send(ctx, &conversations::Op::Register { hooks });
+    let hearing = tags(
+        &Query::Hearing {
+            kind: String::new(),
+            id: String::new(),
+        },
+        &Reply::Hearing(None),
+    );
+    send(ctx, &conversations::Op::RegisterHearing { hearing });
     Ok(())
 }
 
@@ -143,6 +152,23 @@ pub(crate) fn discussable(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option
         posting,
         hears_posts: false,
         moving: crate::held::moving(ctx, page)?,
+    }))
+}
+
+pub(crate) fn hearing(
+    ctx: &QueryCtx,
+    kind: &str,
+    id: &str,
+) -> Result<Option<conversations::Hearing>, Error> {
+    let Some(page) = page_of(kind, id) else {
+        return Ok(None);
+    };
+    let Some(row) = PAGES.get(ctx, &page)? else {
+        return Ok(None);
+    };
+    Ok(Some(conversations::Hearing {
+        owner: Some(row.by),
+        level: conversations::Level::All,
     }))
 }
 

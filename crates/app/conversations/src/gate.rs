@@ -47,6 +47,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Sweep { .. }
         | Op::PrepareLive { .. }
         | Op::Register { .. }
+        | Op::RegisterHearing { .. }
         | Op::Retell { .. }
         | Op::Relay { .. }
         | Op::Migrate { .. }

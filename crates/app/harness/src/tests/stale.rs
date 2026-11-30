@@ -133,9 +133,9 @@ impl Rig {
     fn post(&self, spot: Spot, text: &str) -> Value {
         match root(spot) {
             Some(root) => {
-                json!({ "ends": true, "channel": self.channel(spot), "text": text, "reply_to": root })
+                json!({ "ends": true, "at": room_at(&self.channel(spot)), "text": text, "reply_to": root })
             }
-            None => json!({ "ends": true, "channel": self.channel(spot), "text": text }),
+            None => json!({ "ends": true, "at": room_at(&self.channel(spot)), "text": text }),
         }
     }
 
@@ -171,7 +171,7 @@ fn posted(case: &Case) -> (Rig, (String, bool)) {
     learn(&rig.world.chain, Some(WINDOW));
     arrive(&mut rig, Phase::Asked);
     rig.world.chain.at(3, 0);
-    let first = tool_use("toolu_p", "chat_post", rig.post(case.post, "first"));
+    let first = tool_use("toolu_p", "post", rig.post(case.post, "first"));
     model_says(&rig.world.chain, json!([first]), "tool_use");
     arrive(&mut rig, Phase::Running);
     rig.world.chain.at(4, 0);
@@ -261,10 +261,10 @@ fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
     });
     assert!(woke, "the wake reached the conversation after its read");
     chain.at(7, 0);
-    let first = json!({ "ends": true, "channel": "general", "text": "first" });
+    let first = json!({ "ends": true, "at": room_at("general"), "text": "first" });
     model_says(
         chain,
-        json!([tool_use("toolu_p", "chat_post", first)]),
+        json!([tool_use("toolu_p", "post", first)]),
         "tool_use",
     );
     chain.at(8, 0);
@@ -318,10 +318,10 @@ fn a_notice_heard_from_its_place_after_the_read_leaves_a_post_to_land() {
     let chain = &world.chain;
     let thread = world.opened("m1", "post when you can", Some(WINDOW));
     chain.at(3, 0);
-    let first = json!({ "ends": true, "channel": "general", "text": "first" });
+    let first = json!({ "ends": true, "at": room_at("general"), "text": "first" });
     model_says(
         chain,
-        json!([tool_use("toolu_p", "chat_post", first)]),
+        json!([tool_use("toolu_p", "post", first)]),
         "tool_use",
     );
     notified(&world, "n1");
@@ -347,10 +347,10 @@ fn a_notice_a_wait_heard_after_the_read_leaves_a_post_into_its_place_to_land() {
     });
     assert!(woke, "the notice ended the wait after the read");
     chain.at(7, 0);
-    let first = json!({ "ends": true, "channel": "general", "text": "first" });
+    let first = json!({ "ends": true, "at": room_at("general"), "text": "first" });
     model_says(
         chain,
-        json!([tool_use("toolu_p", "chat_post", first)]),
+        json!([tool_use("toolu_p", "post", first)]),
         "tool_use",
     );
     lands(&world, thread, 7);

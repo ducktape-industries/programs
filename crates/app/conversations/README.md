@@ -20,6 +20,12 @@ and op a program hands its old messages over through (below). A resource whose p
 registered nothing takes no post. `Delete` is its author's, or the resource's program's, which
 carries its moderators' deletes (chat's `DeleteMessage`).
 
+A program may also say who hears its resources by default with `RegisterHearing { hearing }`,
+sent as itself: the tags of its query that answers a resource's `Hearing { owner, level }`.
+conversations asks it on each post and on each unread count, and reads none: a program that
+registered no hearing states no default (pages answers a page's maker at All; chat registers
+none).
+
 ## Moving a program's old messages
 
 A program that kept its own messages before conversations hands them over in one resumable
@@ -280,8 +286,8 @@ marks the room shows; a direct room answers only its peers. Chat's Inbox reads `
 `notice::why` says whether a message is meant for an account, and why: it is in a direct room of
 theirs, mentions them, replies in a thread they are in (they wrote its root, replied, or were
 mentioned there before it), or is in the timeline of a room they listen to. What they chose for
-the room goes over it, one of three levels: All (`Listen`) is every message; Mentions, the default
-(`SetNotices` with `Mentions` or none), is their mentions, room mentions that reach a room they
+the room goes over it, one of three levels (`hearing::level`, below): All (`Listen`) is every
+message; Mentions (`SetNotices` with `Mentions`, and the default) is their mentions, room mentions that reach a room they
 sit in or listen to (`Query::Followed`), direct rooms and threads they are in; Off is nothing.
 chat-view's notifier tells by it.
 
@@ -329,7 +335,11 @@ call the reader fills no page. No view reads it now.
 ## Who hears a room
 
 Each account chooses what a room tells it, one level of three: All, every message (`Listen`);
-Mentions, chat's default (`SetNotices` with `Mentions` or none); or Off (`SetNotices` with `Off`).
+Mentions (`SetNotices` with `Mentions`, or `Listen` false); or Off (`SetNotices` with `Off`).
+`SetNotices` with none takes the choice off, and then the default stands: the level the
+resource's program states through its hearing hook for its owner and for every account that
+posted at the top level there (`POSTED`), else Mentions. `hearing::level` is that one rule; the
+listeners a post is reported to, `Query::Concerned` and `Query::Unread` all read it.
 The two ops write one choice, and each takes the other off; listening in a room open to every
 poster joins it, and leaving a room clears the choice. An account's manager in identity chooses for it, or for several accounts at once, with
 `ChooseForMany { accounts, resource, listening, notices }`: one choice for every account named, each the sender or one it manages, all written or none; a

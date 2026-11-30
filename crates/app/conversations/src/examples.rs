@@ -257,6 +257,15 @@ pub(crate) fn register() -> Op {
     }
 }
 
+pub(crate) fn register_hearing() -> Op {
+    Op::RegisterHearing {
+        hearing: Tags {
+            query: 62,
+            reply: 52,
+        },
+    }
+}
+
 pub(crate) fn label() -> Query {
     Query::Label { resource: room() }
 }

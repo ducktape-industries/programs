@@ -13,7 +13,7 @@ fn access_key(root_key: &str) -> String {
     crate::address::resource_key(root_key).to_owned()
 }
 
-fn program_of(ctx: &ExecCtx) -> Option<ProgramId> {
+pub(crate) fn program_of(ctx: &ExecCtx) -> Option<ProgramId> {
     match &ctx.env().origin {
         Origin::Program(program) => Some(program.clone()),
         Origin::Root | Origin::Signed(_) => None,

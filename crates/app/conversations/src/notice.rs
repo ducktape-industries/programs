@@ -6,7 +6,8 @@ use ::program::{Error, QueryCtx};
 
 use crate::attributed::{mentioned, room_mentions};
 use crate::listen::followed;
-use crate::state::{HEADS, LISTENING, NOTICES, Stored, stored_between};
+use crate::hearing::Level;
+use crate::state::{HEADS, Stored, stored_between};
 use crate::{AccountNumber, Followed, MsgRow, Notices, Principal, RoomMention, UnreadCount};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,9 +77,9 @@ pub(crate) fn unread(
         let roots: BTreeSet<u64> = rows.iter().filter_map(|row| row.thread).collect();
         let roots: Vec<u64> = roots.into_iter().collect();
         let followed = followed(ctx, root_key.clone(), account, &roots)?;
-        let chosen = (account, root_key.clone());
-        let listening = LISTENING.has(ctx, &chosen);
-        let cut = NOTICES.get(ctx, &chosen)?;
+        let level = crate::hearing::level(ctx, account, root_key)?;
+        let listening = level == Level::All;
+        let cut = (level == Level::Off).then_some(Notices::Off);
         let meant = rows
             .iter()
             .filter(|row| why(row, account, &followed, listening, cut, true).is_some())

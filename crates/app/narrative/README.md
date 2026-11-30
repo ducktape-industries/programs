@@ -18,7 +18,7 @@ read for. Frames recorded before narrative was added are passed over: the first 
 conversation opened before then starts at its first frame since, found by bisecting the settled
 span with one-frame `FramesFrom` reads, so no page before it is read. In each page:
 
-- a `Turn` gives its public words, its text and the text of each `chat_post` it calls; reasoning
+- a `Turn` gives its public words, its text and the text of each `post` it calls; reasoning
   and other tools' input are left out;
 - a `Post` by a person (identity: a user, not the agent) is what people told the agent; any other
   post is passed over.

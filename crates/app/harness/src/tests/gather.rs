@@ -305,9 +305,9 @@ fn direct_and_nested_posts_use_normal_unique_call_identities() {
     served(chain);
     let thread = world.opened("m1", "post both", Some(WINDOW));
     let direct =
-        json!({"tool":"chat_post","input":{"ends":true,"channel":"general","text":"direct child"}});
+        json!({"tool":"post","input":{"ends":true,"at":room_at("general"),"text":"direct child"}});
     let nested =
-        json!({"tool":"chat_post","input":{"ends":true,"channel":"general","text":"nested child"}});
+        json!({"tool":"post","input":{"ends":true,"at":room_at("general"),"text":"nested child"}});
     chain.at(3, 0);
     model_says(
         chain,

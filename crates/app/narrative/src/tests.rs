@@ -369,12 +369,20 @@ fn a_turn_says_its_text_and_its_chat_posts_in_public() {
             input: r#"{"channel":"j-1","text":"Lisa lives in Busan."}"#.into(),
         },
         Said::ToolUse {
+            id: "3".into(),
+            name: "post".into(),
+            input: r#"{"at":{"resource":{"program":"pages","kind":"page","id":"7"},"anchor":[]},"text":"Bo lives in Seoul."}"#.into(),
+        },
+        Said::ToolUse {
             id: "2".into(),
             name: "files_read".into(),
             input: r#"{"path":"/secret","text":"not said"}"#.into(),
         },
     ];
-    assert_eq!(public_words(&said), "I'll post it.\nLisa lives in Busan.");
+    assert_eq!(
+        public_words(&said),
+        "I'll post it.\nLisa lives in Busan.\nBo lives in Seoul."
+    );
 }
 
 #[test]
