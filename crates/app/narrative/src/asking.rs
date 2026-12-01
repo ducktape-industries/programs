@@ -41,20 +41,23 @@ pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Route, String> {
         harness::Reply::Route(picked) => picked,
         _ => None,
     };
-    let (service, target) = match picked {
+    let target = pinned(&provider, picked);
+    Ok(Route {
+        model: config.model,
+        service: provider,
+        target,
+    })
+}
+
+pub(crate) fn pinned(provider: &str, picked: Option<harness::Route>) -> Target {
+    match picked {
         Some(harness::Route {
             service,
             account: Some(account),
             ..
-        }) => (service.clone(), Target::Pinned { service, account }),
-        Some(harness::Route { service, .. }) => (service, Target::Unpinned),
-        None => (provider, Target::Unpinned),
-    };
-    Ok(Route {
-        model: config.model,
-        service,
-        target,
-    })
+        }) if service == provider => Target::Pinned { service, account },
+        _ => Target::Unpinned,
+    }
 }
 
 pub(crate) fn prompt(request: &Request) -> String {

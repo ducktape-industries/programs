@@ -643,3 +643,26 @@ fn a_reply_fenced_as_a_code_block_is_read_as_what_it_fences() {
         "the library reads raw JSON only"
     );
 }
+
+#[test]
+fn a_job_asks_its_agents_provider_and_prefers_only_an_account_that_answered_on_it() {
+    let route = |service: &str, account: Option<&str>| harness::Route {
+        service: service.into(),
+        account: account.map(Into::into),
+        summary: None,
+        height: 1,
+    };
+    let on_it = crate::asking::pinned("anthropic", Some(route("anthropic", Some("first"))));
+    let model_wire::Target::Pinned { service, account } = on_it else {
+        panic!("a route on the provider pins its account");
+    };
+    assert_eq!((service.as_str(), account.as_str()), ("anthropic", "first"));
+    let before_the_pool = Some(route("anthropic.37", Some("first")));
+    let unpinned = |picked| {
+        let target = crate::asking::pinned("anthropic", picked);
+        matches!(target, model_wire::Target::Unpinned)
+    };
+    assert!(unpinned(before_the_pool));
+    assert!(unpinned(Some(route("anthropic", None))));
+    assert!(unpinned(None));
+}
