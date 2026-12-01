@@ -448,6 +448,12 @@ pub fn every_event() -> Vec<Event> {
             url: "https://example.org/new".into(),
         },
         Event::Keys { command: true },
+        Event::FrameAsked {
+            handler: 24,
+            ask: Some(5),
+            kind: "thread.open".into(),
+            body: vec![4, 5],
+        },
     ]
 }
 
@@ -541,6 +547,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::AnimationFrame { .. } => "AnimationFrame",
         Event::WebOpen { .. } => "WebOpen",
         Event::Keys { .. } => "Keys",
+        Event::FrameAsked { .. } => "FrameAsked",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

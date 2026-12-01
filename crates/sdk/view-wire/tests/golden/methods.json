@@ -2264,6 +2264,49 @@
     "request": "duck://chat/room"
   },
   {
+    "kind": "host.framed",
+    "reply": {
+      "given": [
+        1,
+        2
+      ],
+      "hears": true
+    },
+    "request": null
+  },
+  {
+    "kind": "host.frame_ask",
+    "reply": [
+      4
+    ],
+    "request": {
+      "body": [
+        3
+      ],
+      "kind": "thread.open"
+    }
+  },
+  {
+    "kind": "host.frame_tell",
+    "reply": null,
+    "request": {
+      "body": [
+        7
+      ],
+      "kind": "thread.shown"
+    }
+  },
+  {
+    "kind": "host.frame_answer",
+    "reply": null,
+    "request": {
+      "ask": 5,
+      "body": [
+        6
+      ]
+    }
+  },
+  {
     "kind": "link.window",
     "reply": null,
     "request": "duck://chat/room"

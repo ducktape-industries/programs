@@ -29,6 +29,10 @@ file.save None SaveFile -> bool
 host.badge None i64 -> ()
 host.debug None () -> bool
 host.float None Float -> Placement
+host.frame_answer None FrameAnswering -> ()
+host.frame_ask None FrameAsking -> Vec<u8>
+host.frame_tell None FrameAsking -> ()
+host.framed None () -> Framed
 host.id None String -> String
 host.item None ItemIs -> ()
 host.items None () -> ItemAsk
@@ -219,6 +223,9 @@ FolderPage = Struct { fields: NamedFields([("rows", "Vec<FolderRow>"), ("more", 
 FolderRow = Enum { tag_width: 1, variants: [(0, "Item", "FolderRow__Item"), (1, "Folder", "FolderRow__Folder")] }
 FolderRow__Folder = Struct { fields: NamedFields([("path", "String"), ("title", "String"), ("own", "Option<String>")]) }
 FolderRow__Item = Struct { fields: UnnamedFields(["ListRow"]) }
+FrameAnswering = Struct { fields: NamedFields([("ask", "u64"), ("body", "Vec<u8>")]) }
+FrameAsking = Struct { fields: NamedFields([("kind", "String"), ("body", "Vec<u8>")]) }
+Framed = Struct { fields: NamedFields([("given", "Vec<u8>"), ("hears", "bool")]) }
 HaloCounts = Struct { fields: NamedFields([("bytes_received", "u64"), ("bytes_sent", "u64"), ("streams_opened", "u64"), ("streams_active", "u64"), ("datagrams_received", "u64"), ("datagrams_sent", "u64"), ("open_failures", "u64"), ("read_failures", "u64"), ("write_failures", "u64"), ("datagram_failures", "u64"), ("datagrams_dropped", "u64")]) }
 HaloKey = Struct { fields: NamedFields([("lane", "String"), ("peer", "Vec<u8>")]) }
 HaloPage = Struct { fields: NamedFields([("total", "HaloCounts"), ("rows", "Vec<HaloRow>"), ("next", "Option<HaloKey>")]) }
@@ -924,6 +931,11 @@ Event enum
     url: Str
   42 Keys struct
     command: Bool
+  43 FrameAsked struct
+    handler: U32
+    ask: Option(U64)
+    kind: Str
+    body: Bytes
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -1435,6 +1447,8 @@ Node enum
     id: TypeName("WireRepr")
     link: Str
     style: U32
+    given: Bytes
+    on_ask: Option(U32)
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

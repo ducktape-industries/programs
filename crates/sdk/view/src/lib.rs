@@ -38,7 +38,7 @@ pub use element::{
     AnyElement, Div, Element, Input, IntoElement, Lowering, ParentElement, RenderOnce, Textarea,
     UniformList, UniformListScrollHandle, div, uniform_list,
 };
-pub use embed::{Embed, embed};
+pub use embed::{Embed, FrameAsked, embed};
 /// What a field tells a software keyboard, in gpui's words
 /// (`Input::autocapitalize`, `Input::input_action`, `Input::virtual_keyboard`).
 pub use gpui::{Autocapitalize, TextInputAction, VirtualKeyboard};

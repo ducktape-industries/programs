@@ -776,7 +776,13 @@
                 "Name": "embed"
               },
               "link": "duck://dognet-b5b6ea90/@ducktape-industries/pages/7",
-              "style": 0
+              "style": 0,
+              "given": [
+                1,
+                2,
+                3
+              ],
+              "on_ask": 24
             }
           },
           {
@@ -3117,6 +3123,17 @@
     {
       "Keys": {
         "command": true
+      }
+    },
+    {
+      "FrameAsked": {
+        "handler": 24,
+        "ask": 5,
+        "kind": "thread.open",
+        "body": [
+          4,
+          5
+        ]
       }
     }
   ],

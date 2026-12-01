@@ -75,6 +75,7 @@ pub(crate) enum Kind {
     RichClick,
     RichHover,
     RichTooltip,
+    FrameAsk,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

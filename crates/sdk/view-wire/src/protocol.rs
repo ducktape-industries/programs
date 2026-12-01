@@ -296,6 +296,14 @@ pub enum Event {
     Keys {
         command: bool,
     },
+    /// The view drawn in the [`Node::Embed`] whose `on_ask` is `handler` asked `kind` with `body`: an ask (`host.frame_ask`) the embedder answers by `ask` with `host.frame_answer`, or a notice (`host.frame_tell`, no `ask`) it answers nothing.
+    FrameAsked {
+        handler: u32,
+        ask: Option<u64>,
+        kind: String,
+        #[serde(with = "crate::codec::bin")]
+        body: Vec<u8>,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -377,6 +385,7 @@ impl Event {
             Self::AnimationFrame { .. } => 14,
             Self::WebOpen { .. } => 17,
             Self::Keys { .. } => 27,
+            Self::FrameAsked { .. } => crate::FRAME_ASK_LEVEL,
             Self::Unknown { .. } => u32::MAX,
         }
     }

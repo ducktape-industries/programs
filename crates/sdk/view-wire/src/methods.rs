@@ -734,6 +734,35 @@ pub struct Placement {
     pub floating: bool,
     pub on_top: bool,
 }
+/// What a view drawn in another's [`Node::Embed`](crate::Node::Embed) is handed ([`FrameGiven`]): the embed's `given` bytes, and whether its embedder hears its asks.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Framed {
+    #[serde(with = "crate::codec::bin")]
+    pub given: Vec<u8>,
+    pub hears: bool,
+}
+
+/// An ask of the view that embeds this one ([`FrameAsk`]): a kind the two agree on, and its body.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct FrameAsking {
+    pub kind: String,
+    #[serde(with = "crate::codec::bin")]
+    pub body: Vec<u8>,
+}
+
+/// The embedder's answer to the ask `ask` its frame made ([`FrameAnswer`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct FrameAnswering {
+    pub ask: u64,
+    #[serde(with = "crate::codec::bin")]
+    pub body: Vec<u8>,
+}
+
 /// A place of the host's own that a view asks it to bring up
 /// ([`HostShow`]). What a place looks like is the host's to decide on its
 /// platform: a sheet, a menu, a page. A place this host does not know does
@@ -1417,6 +1446,10 @@ impl Hosted {
     pub fn seals_for_chosen_nodes(&self) -> bool {
         self.level >= crate::MODEL_NODE_LEVEL
     }
+
+    pub fn frames_hear(&self) -> bool {
+        self.level >= crate::FRAME_ASK_LEVEL
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
@@ -2092,6 +2125,14 @@ methods! {
     SlotTitles, "slot.titles", TitleAsk, Titles;
     WatchTitleAsks, "notify.titles", (), TitleAsked;
     AnswerTitles, "notify.title", TitleAnswer, ();
+    /// `host.framed`: a subscription for a view drawn in another's [`Node::Embed`](crate::Node::Embed): what its embedder hands it ([`Framed`]), an item at subscribe and one per change. A view in a pane is handed `Framed::default()`.
+    FrameGiven, "host.framed", (), Framed;
+    /// `host.frame_ask`: an ask of the view that embeds this one, answered with what the embedder answers. Each ask ends once: answered by the embedder (`host.frame_answer`), or refused [`refusal::UNHEARD`] when no embedder hears it as it is asked, when its embed drops `on_ask`, or when the embedder's view goes before answering; a framed view let go ends its asks with it. A notice that wants no answer is `host.frame_tell`.
+    FrameAsk, "host.frame_ask", FrameAsking, Vec<u8>;
+    /// `host.frame_tell`: a notice to the view that embeds this one, answered by the host as it hands it on and holding nothing open: the embedder hears it as `Event::FrameAsked` with no `ask` and answers nothing. Refused [`refusal::UNHEARD`] when no embedder hears this view.
+    FrameTell, "host.frame_tell", FrameAsking, ();
+    /// `host.frame_answer`: the embedder's answer to an ask its frame made (`Event::FrameAsked` with an `ask`), which ends that ask; an ask answered already, refused or whose frame is gone takes none.
+    FrameAnswer, "host.frame_answer", FrameAnswering, ();
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.
@@ -2798,10 +2839,12 @@ pub mod refusal {
     pub const UNDECLARED_HOST: &str = "undeclared_host";
     pub const NO_SECRET_STORE: &str = "no_secret_store";
     pub const SECRET_STORE_REFUSED: &str = "secret_store_refused";
+    /// No view that embeds this one hears its asks (`host.frame_ask`): a view in a pane, or an embed with no `on_ask`.
+    pub const UNHEARD: &str = "unheard";
 
     /// Every code above: what a view tells apart from a node's or a
     /// program's refusal (`design::failure` words these as the host's).
-    pub const ALL: [&str; 29] = [
+    pub const ALL: [&str; 30] = [
         UNKNOWN_REQUEST,
         UNDECLARED_CAPABILITY,
         UNDECLARED_TARGET,
@@ -2831,6 +2874,7 @@ pub mod refusal {
         UNDECLARED_HOST,
         NO_SECRET_STORE,
         SECRET_STORE_REFUSED,
+        UNHEARD,
     ];
 }
 
@@ -3148,6 +3192,7 @@ mod tests {
             (UNDECLARED_HOST, "undeclared_host"),
             (NO_SECRET_STORE, "no_secret_store"),
             (SECRET_STORE_REFUSED, "secret_store_refused"),
+            (UNHEARD, "unheard"),
         ];
         for (code, wire) in codes {
             assert_eq!(code, wire);

@@ -489,11 +489,15 @@ pub enum Node {
         paused: bool,
         on_state: Option<u32>,
     },
-    /// The view that opens `link`, run by the host in a seat of its own and drawn in the node's box.
+    /// The view that opens `link`, run in a seat of its own in the node's box, handed `given` and heard through `on_ask`.
     Embed {
         id: ElementIdWire,
         link: String,
         style: StyleId,
+        #[serde(default, with = "crate::codec::bin")]
+        given: Vec<u8>,
+        #[serde(default)]
+        on_ask: Option<u32>,
     },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know

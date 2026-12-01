@@ -344,6 +344,12 @@ impl<V: View> Driver<V> {
                 callback
             }
             wire::Event::WebOpen { handler, url } => self.route(handler, &url),
+            wire::Event::FrameAsked {
+                handler,
+                ask,
+                kind,
+                body,
+            } => self.route(handler, &crate::FrameAsked { ask, kind, body }),
             wire::Event::Keys { command } => {
                 self.app.inner.command_keys.set(Some(command));
                 None

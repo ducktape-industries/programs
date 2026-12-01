@@ -204,7 +204,17 @@ decides the rest (a root that fills its body takes that most, one sized to its c
 its content's height and scrolls past it). Pointer and scroll go to the view under the
 pointer, keys to the focused one, and a press inside the frame moves focus in. The inner view
 runs under its own manifest, so the piece needs no capability. A host before level 46 draws
-nothing for it: `Hosted::draws_embeds` says which.
+nothing for it: `Hosted::draws_embeds` says which. The embedder may hand the framed view bytes
+(`.given(bytes)`), which that view reads by subscribing to `host.framed` (`Framed`: the bytes,
+and whether its embedder hears it, an item at once and one per change), and may hear what it
+asks (`.on_ask(listener)`): the framed view's `host.frame_ask` reaches the listener as a
+`FrameAsked`, which the embedder answers with `host.frame_answer` naming its `ask`, at once or
+later. Each ask ends once: answered, or refused `unheard` when nothing hears it as it is asked
+(a view in a pane, handed `Framed::default()`, or an embed with no `on_ask`), when its embed
+drops `on_ask`, or when the embedder's view goes before answering; a framed view let go ends
+its asks with it. A notice that wants no answer is `host.frame_tell`: the host answers it as it
+hands it on, the listener hears a `FrameAsked` with no `ask`, and nothing stays open. A host before level 50 draws the frame
+without either: `Hosted::frames_hear` says which.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
   `child`. gpui hands an element its bounds in its prepaint and paint
   closures, which cannot cross to a view, so the host tells them as an

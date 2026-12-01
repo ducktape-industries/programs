@@ -49,7 +49,7 @@ const MESSAGE: &str =
 /// Bumped by hand with the enum: `node_variant` and `event_variant` fail to compile until
 /// the fixture names the new one, and this count keeps the fixture honest.
 const NODE_VARIANTS: usize = 24;
-const EVENT_VARIANTS: usize = 43;
+const EVENT_VARIANTS: usize = 44;
 
 fn golden(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -896,6 +896,34 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
         ),
         exchange::<LinkOpen>("duck://chat/room".into(), ()),
+        exchange::<methods::FrameGiven>(
+            (),
+            methods::Framed {
+                given: vec![1, 2],
+                hears: true,
+            },
+        ),
+        exchange::<methods::FrameAsk>(
+            methods::FrameAsking {
+                kind: "thread.open".into(),
+                body: vec![3],
+            },
+            vec![4],
+        ),
+        exchange::<methods::FrameTell>(
+            methods::FrameAsking {
+                kind: "thread.shown".into(),
+                body: vec![7],
+            },
+            (),
+        ),
+        exchange::<methods::FrameAnswer>(
+            methods::FrameAnswering {
+                ask: 5,
+                body: vec![6],
+            },
+            (),
+        ),
         exchange::<LinkWindow>("duck://chat/room".into(), ()),
         exchange::<LinkPane>("duck://chat/room".into(), ()),
         exchange::<LinkPress>("duck://chat/room".into(), methods::Pressed::Opened),

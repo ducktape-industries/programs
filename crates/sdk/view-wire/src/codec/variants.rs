@@ -67,6 +67,14 @@ impl Serialize for Optional<'_> {
     }
 }
 
+struct Bytes<'a>(&'a Vec<u8>);
+
+impl Serialize for Bytes<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        crate::codec::bin::serialize(self.0, serializer)
+    }
+}
+
 by_variant! {
     unit: [Space],
     newtype: [Container, Text],
@@ -112,6 +120,6 @@ by_variant! {
         Artifact { id, link, style, open },
         Screen { id, style, object_fit, on_state, publish, audio },
         Video { id, style, file, object_fit, paused, on_state },
-        Embed { id, link, style },
+        Embed { id, link, style, given: Bytes, on_ask },
     ],
 }

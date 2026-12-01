@@ -432,6 +432,8 @@ fn first_nodes() -> Vec<Node> {
             id: id("embed"),
             link: "duck://dognet-b5b6ea90/@ducktape-industries/pages/7".into(),
             style: style(),
+            given: vec![1, 2, 3],
+            on_ask: Some(24),
         },
         text("plain"),
         Node::Text(TextNode {
