@@ -43,6 +43,7 @@ pub(super) fn blocks(
     let whose = Whose {
         author: Some(&message.from),
         holder: crate::copy_picture::holder(pane, message),
+        carded: chat.drawn_by_card(message),
     };
     whose_drawn(chat, &key, &message.blocks, whose, cx, theme, ladder)
 }
@@ -59,6 +60,7 @@ pub(crate) fn drawn(
     let whose = Whose {
         author,
         holder: None,
+        carded: None,
     };
     whose_drawn(chat, key, blocks, whose, cx, theme, ladder)
         .into_iter()
@@ -89,6 +91,7 @@ fn whose_drawn(
         chat.host_draws_embeds,
     )
     .into_iter()
+    .filter(|(_, piece)| !piece.drawn_by(whose.carded))
     .map(|(index, piece)| {
         let id = piece.id(key, index);
         let folds = piece.folds(chat);

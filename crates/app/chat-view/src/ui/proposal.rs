@@ -79,14 +79,26 @@ pub(crate) fn card(
                 .child(said.title.clone());
             let mut lines = vec![
                 title.into_any_element(),
-                fact(words::PROGRAM, program.clone(), theme, ladder),
+                fact(
+                    format!("{id}-program"),
+                    words::PROGRAM,
+                    program.clone(),
+                    theme,
+                    ladder,
+                ),
             ];
             let vote = role.as_deref().map(words::as_vote);
             lines.extend(vote.map(|said| quiet(said, theme, ladder)));
-            lines.extend(
-                (said.fields.iter())
-                    .map(|field| fact(&field.label, value(&field.value, names), theme, ladder)),
-            );
+            lines.extend((said.fields.iter()).enumerate().map(|(n, field)| {
+                let shown = value(&field.value, names);
+                fact(
+                    format!("{id}-field-{n}"),
+                    &field.label,
+                    shown,
+                    theme,
+                    ladder,
+                )
+            }));
             let signer = chat.my_account().map(|me| {
                 let name = names.author(&Principal::Account(me));
                 quiet(words::signed_as(&name, me), theme, ladder)
@@ -99,9 +111,15 @@ pub(crate) fn card(
             lines
         }
     };
-    lines.extend(card.answered.iter().map(|(by, said)| {
+    lines.extend(card.answered.iter().enumerate().map(|(n, (by, said))| {
         let name = names.author(&Principal::Account(*by));
-        fact(&name, said.clone(), theme, ladder)
+        fact(
+            format!("{id}-answered-{n}"),
+            &name,
+            said.clone(),
+            theme,
+            ladder,
+        )
     }));
     let trouble = (card.problem.clone()).map(|why| problem(why, theme, ladder));
     let unposted = (card.unposted.clone()).map(|said| problem(said, theme, ladder));
@@ -140,8 +158,10 @@ fn problem(text: String, theme: &Theme, ladder: &Ladder) -> AnyElement {
         .into_any_element()
 }
 
-fn fact(label: &str, shown: String, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn fact(id: String, label: &str, shown: String, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let value_id = format!("{id}-value");
     div()
+        .id(id)
         .flex()
         .flex_wrap()
         .gap(space::XS)
@@ -151,7 +171,13 @@ fn fact(label: &str, shown: String, theme: &Theme, ladder: &Ladder) -> AnyElemen
                 .text_color(theme.muted)
                 .child(words::fact_label(label)),
         )
-        .child(div().text_color(theme.foreground).child(shown))
+        .child(
+            div()
+                .id(value_id)
+                .min_w(px(0.))
+                .text_color(theme.foreground)
+                .child(shown),
+        )
         .into_any_element()
 }
 

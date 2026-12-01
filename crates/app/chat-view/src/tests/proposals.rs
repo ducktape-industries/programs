@@ -199,6 +199,39 @@ fn the_reader_it_mentions_reads_the_op_in_its_programs_words_with_who_signs_and_
 }
 
 #[test]
+fn the_card_stands_for_its_file_and_the_file_is_not_drawn_beside_it() {
+    for touch in [false, true] {
+        let cx = proposed(ARCHIVE, 7, touch);
+        assert!(shows(&cx, "Archive #design on chat"), "{:?}", cx.texts());
+        assert!(
+            !shows(&cx, "archive.json"),
+            "touch {touch}: {:?}",
+            cx.texts()
+        );
+        assert!(
+            !shows(&cx, "set_channel_archived"),
+            "touch {touch}: {:?}",
+            cx.texts()
+        );
+    }
+}
+
+#[test]
+fn a_value_longer_than_the_card_may_shrink_to_it_and_wrap() {
+    for touch in [false, true] {
+        let cx = proposed(ARCHIVE, 7, touch);
+        let mut shrinks = div().min_w(px(0.));
+        assert_eq!(
+            cx.style("chat-message-m3-proposal-field-0-value")
+                .min_size
+                .width,
+            shrinks.style().min_size.width,
+            "touch {touch}: a value as long as a node key widens the card past the column"
+        );
+    }
+}
+
+#[test]
 fn approve_sends_the_op_as_the_reader_and_posts_what_it_did_in_the_thread() {
     for touch in [false, true] {
         let mut cx = proposed(ARCHIVE, 7, touch);

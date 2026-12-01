@@ -24,6 +24,10 @@ pub(crate) enum Piece<'a> {
 }
 
 impl Piece<'_> {
+    pub(crate) fn drawn_by(&self, card: Option<&Attachment>) -> bool {
+        matches!(self, Piece::Chat(Block::Attachment(file)) if card == Some(file))
+    }
+
     pub(crate) fn folds(&self, chat: &Chat) -> bool {
         match self {
             Piece::Chat(Block::Attachment(_) | Block::Details { .. }) => false,

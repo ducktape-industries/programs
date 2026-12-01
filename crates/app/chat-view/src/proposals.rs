@@ -214,6 +214,10 @@ impl Chat {
         self.card(message.seq, &message.blocks)
     }
 
+    pub(crate) fn drawn_by_card<'a>(&self, message: &'a ChatMessage) -> Option<&'a Attachment> {
+        self.proposal(message).and(proposed(&message.blocks))
+    }
+
     fn card(&self, seq: u64, blocks: &[Block]) -> Option<Card> {
         let file = proposed(blocks)?;
         let key = (file.path.clone(), file.snapshot);

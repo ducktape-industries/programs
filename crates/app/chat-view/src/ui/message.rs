@@ -771,6 +771,7 @@ fn blocks(
         Whose {
             author: Some(&message.from),
             holder: crate::copy_picture::holder(pane, message),
+            carded: chat.drawn_by_card(message),
         },
         &found,
         cx,
@@ -782,6 +783,7 @@ fn blocks(
 pub(crate) struct Whose<'a> {
     pub(crate) author: Option<&'a Principal>,
     pub(crate) holder: Option<Holder>,
+    pub(crate) carded: Option<&'a conversations::message::Attachment>,
 }
 
 pub(crate) fn drawn(
@@ -795,6 +797,7 @@ pub(crate) fn drawn(
     let whose = Whose {
         author,
         holder: None,
+        carded: None,
     };
     found_drawn(chat, key, blocks, whose, &Found::default(), cx, theme)
         .into_iter()
@@ -825,6 +828,7 @@ fn found_drawn(
         chat.host_draws_embeds,
     )
     .into_iter()
+    .filter(|(_, piece)| !piece.drawn_by(whose.carded))
     .map(|(index, piece)| {
         let folds = piece.folds(chat);
         let id = piece.id(key, index);
