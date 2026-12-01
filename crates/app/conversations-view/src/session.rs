@@ -1,0 +1,170 @@
+//! Who reads: the session the host hands over (the seated key and the
+//! account it holds), and what that lets them do in the open room.
+use chat::Principal;
+use view::prelude::*;
+
+use crate::Conversation;
+use crate::queries::{ownerships, roster};
+
+/// Why the reader may not write in the open room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gate {
+    /// every write is an account's: a key that holds none only reads
+    NoAccount,
+    /// no key is seated on this device: it reads until the host unlocks one
+    Locked,
+    /// its program takes no more posts
+    Closed,
+    Sealed,
+}
+
+impl Conversation {
+    pub(crate) fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
+        if !self.session_heard {
+            self.session_heard = true;
+            cx.notify();
+        }
+        if next == self.session {
+            return;
+        }
+        cx.notify();
+        let prev = std::mem::replace(&mut self.session, next);
+        self.previews.forget_refused();
+        let reader_changed = self.session.signer != prev.signer
+            || self.session.endpoint != prev.endpoint
+            || self.session.chain_id != prev.chain_id;
+        let account_changed = self.session.account != prev.account;
+        let reader_replaced = reader_changed || account_changed;
+        if reader_replaced {
+            self.origins.facts = Default::default();
+            self.quotes.clear();
+            self.previews = Default::default();
+            for draft in self.drafts.values_mut() {
+                draft.quote_preview = None;
+            }
+        }
+        if reader_changed || account_changed {
+            let account = self.session.account;
+            if let Some(room) = &mut self.room {
+                room.reader = account;
+            }
+            if prev.connected && self.session.connected {
+                self.refresh(cx);
+            }
+        }
+        if reader_replaced {
+            self.typing = Default::default();
+        }
+        if reader_changed {
+            self.load_names(cx);
+            self.load_avatars(cx);
+            self.load_emojis(cx);
+        }
+        if reader_changed || (prev.connected && !self.session.connected) {
+            for draft in self.drafts.values_mut() {
+                draft.retire_device_requests();
+            }
+            if let Some(room) = &mut self.room {
+                room.pending.clear();
+            }
+        }
+        if reader_changed {
+            self.specs = Default::default();
+        }
+        if self.session.connected && (reader_changed || !prev.connected) {
+            self.load_kept(cx);
+        }
+        if !prev.connected && self.session.connected {
+            self.refresh(cx);
+        }
+    }
+
+    pub(crate) fn visibility_changed(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if !visible {
+            self.opening = None;
+        }
+        if self.reads.visible == visible {
+            return;
+        }
+        self.reads.visible = visible;
+        if visible && self.session.connected {
+            self.read_head(cx);
+        }
+    }
+
+    // The roster's names and every agent that narrowed whom it answers,
+    // read again with the ones on screen kept.
+    pub(crate) fn load_names(&mut self, cx: &mut Context<Self>) {
+        let host = cx.host();
+        cx.load(self, roster(host.clone()), |chat| &mut chat.names);
+        cx.load(self, ownerships(host), |chat| &mut chat.ownerships);
+    }
+
+    // Each account's picture, read again; what is on screen stays until a
+    // different set lands.
+    pub(crate) fn load_avatars(&mut self, cx: &mut Context<Self>) {
+        if self.faces.pictures.is_none() {
+            self.faces.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        }
+        let host = cx.host();
+        let read = identity::view::avatars(move |ask| host.query(ask));
+        cx.land(read, |chat, read, cx| match read {
+            Ok(avatars) => {
+                if *chat.faces.avatars != avatars {
+                    chat.faces.avatars = std::rc::Rc::new(avatars);
+                    cx.notify();
+                }
+            }
+            Err(refusal) => cx.log_refused("the pictures", &refusal),
+        })
+        .detach();
+    }
+
+    /// The reader's account number, as the host resolved it.
+    pub(crate) fn my_account(&self) -> Option<u64> {
+        self.session.account
+    }
+
+    /// The principal chat writes the reader as: their account; none while their
+    /// key holds none, since only an account writes.
+    pub(crate) fn me(&self) -> Option<Principal> {
+        Principal::writer(self.my_account())
+    }
+
+    /// The reader, as a query's `viewer`.
+    pub(crate) fn viewer(&self) -> Vec<Principal> {
+        self.me().into_iter().collect()
+    }
+
+    pub(crate) fn holds_account(&self) -> bool {
+        self.me().is_some()
+    }
+
+    /// Why the reader may not write in the open room; none when they may.
+    pub(crate) fn write_gate(&self) -> Option<Gate> {
+        if !self.holds_account() {
+            let key_seated = !self.session.signer.is_empty();
+            return Some(match key_seated {
+                true => Gate::NoAccount,
+                false => Gate::Locked,
+            });
+        }
+        let room = self.room.as_ref()?;
+        if self.sealed(&room.id) {
+            return Some(Gate::Sealed);
+        }
+        let access = room.access.ready()?.as_ref()?;
+        (access.posting == conversations::Posting::Closed).then_some(Gate::Closed)
+    }
+
+    pub(crate) fn may_write(&self) -> bool {
+        self.write_gate().is_none()
+    }
+
+    // why the agent `principal` would give the reader no answer (`crate::names::unanswered`)
+    pub(crate) fn unanswered(&self, principal: &Principal) -> Option<&'static str> {
+        let names = self.names.ready()?;
+        let ownerships = self.ownerships.ready()?;
+        crate::names::unanswered(names, ownerships, principal, self.my_account()?)
+    }
+}

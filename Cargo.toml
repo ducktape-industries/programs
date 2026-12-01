@@ -152,6 +152,8 @@ strip = true
 # One a notifier links goes in `[profile.notify]` too, back at size.
 [profile.release.package.chat-view]
 opt-level = 3
+[profile.release.package.conversations-view]
+opt-level = 3
 [profile.release.package.forge-view]
 opt-level = 3
 [profile.release.package.members-view]

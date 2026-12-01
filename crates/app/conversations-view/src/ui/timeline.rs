@@ -1,0 +1,512 @@
+//! Native GPUI message lists. The room and thread use native variable-height lists;
+//! callbacks still call the root view's existing message operations.
+
+use std::rc::Rc;
+
+use view::list as gpui_list;
+use view::prelude::*;
+
+use crate::listing::{Listing, listing};
+use crate::message::{ChatMessage, new_day};
+use crate::ui::room::selection_bar;
+use crate::ui::{message, quiet};
+use crate::words;
+use crate::{Conversation, Mode, Pane};
+use view::design::Ladder;
+use view::{Div, Stateful};
+
+/// A pane's messages: the room's timeline or the open thread. Around the
+/// list: paging older, the copy range's bar, the way back to the latest
+/// message, and the edit field.
+pub fn list(
+    chat: &Conversation,
+    pane: Pane,
+    beneath: Pixels,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement {
+    let messages = chat.messages(pane);
+    let fits = chat.drawn_to_content(pane);
+    let content = div()
+        .id(match pane {
+            Pane::Timeline => "chat-timeline",
+            Pane::Thread(_) => "chat-thread-messages",
+        })
+        .when(fits, |el| el.flex_initial())
+        .when(!fits, |el| el.flex_1())
+        .min_h(px(0.))
+        .flex()
+        .flex_col();
+    if messages.is_empty()
+        && let Some(nothing) = nothing_yet(chat, pane, theme)
+    {
+        return content
+            .pb(beneath)
+            .child(nothing)
+            .child(crate::activity::draw(
+                chat,
+                pane,
+                theme,
+                ladder,
+                cx,
+                |row| row.px_4(),
+                |chat, author, cx| message::still_face(chat, author, cx, theme),
+            ));
+    }
+    let timeline = pane == Pane::Timeline;
+    let selecting = timeline && chat.copy.is_some_and(|copy| copy.pane == pane);
+    let editing = super::menu::editing(chat, pane, cx);
+    let rows_under_the_list = selecting || editing.is_some();
+    let inset = match rows_under_the_list {
+        true => px(0.),
+        false => beneath,
+    };
+    content
+        .when(rows_under_the_list, |el| el.pb(beneath))
+        .when(!messages.is_empty(), |el| {
+            el.child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .when(fits, |el| el.flex_initial())
+                    .when(!fits, |el| el.flex_1())
+                    .min_h(px(0.))
+                    .child(rows(chat, pane, messages.clone(), inset, cx, theme, ladder))
+                    .when_some(
+                        jump_to_latest(chat, pane, inset, cx, theme, ladder),
+                        |el, jump| el.child(jump),
+                    )
+                    .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
+                        el.child(older)
+                    }),
+            )
+        })
+        .when(selecting, |el| {
+            el.child(selection_bar(chat, cx, theme, ladder))
+        })
+        .when_some(editing, |el, editing| el.child(editing))
+}
+
+fn nothing_yet(chat: &Conversation, pane: Pane, theme: &Theme) -> Option<AnyElement> {
+    let room = chat.room.as_ref()?;
+    let rows = match pane {
+        Pane::Timeline => Some(&room.messages),
+        Pane::Thread(root) => room.threads.get(&root).map(|thread| &thread.replies),
+    };
+    if rows.is_some_and(|rows| matches!(rows, Loadable::Loading(_))) {
+        return Some(super::placeholders::messages(pane, theme).into_any_element());
+    }
+    if let Some(refusal) = rows.and_then(Loadable::failed) {
+        return Some(
+            quiet(design::sentence(refusal), theme)
+                .p_4()
+                .into_any_element(),
+        );
+    }
+    match pane {
+        Pane::Thread(_) => Some(no_replies(theme).into_any_element()),
+        Pane::Timeline => None,
+    }
+}
+
+fn older(chat: &Conversation, theme: &Theme) -> Option<AnyElement> {
+    if !chat.older_loading() {
+        return None;
+    }
+    let label = div()
+        .id("chat-load-older")
+        .px_2()
+        .bg(theme.background)
+        .text_color(theme.muted)
+        .child(words::LOADING_OLDER);
+    let row = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .p_2()
+        .child(label);
+    Some(row.into_any_element())
+}
+
+fn grid(
+    chat: &Conversation,
+    pane: Pane,
+    messages: &Rc<[ChatMessage]>,
+    groups: &std::collections::BTreeMap<String, crate::bursts::Burst>,
+    state: &ListState,
+    cx: &mut Context<Conversation>,
+) -> (Stateful<Div>, Option<String>, usize) {
+    let cursor = chat.cursor(pane);
+    let at = cursor
+        .id
+        .as_ref()
+        .and_then(|id| messages.iter().position(|message| &message.id == id))
+        .unwrap_or(messages.len().saturating_sub(1));
+    let active_id = messages.get(at).map(|message| message.id.clone());
+    let cell = cursor.cell;
+    let reveal = state.clone();
+    let moved_to = messages.clone();
+    let pressed = messages.clone();
+    let cell_row = active_id.clone();
+    let pressed_groups = groups.clone();
+    let grid = design::composite(
+        match pane {
+            Pane::Timeline => "chat-message-list",
+            Pane::Thread(_) => "chat-thread-list",
+        },
+        Role::Grid,
+        match pane {
+            Pane::Timeline => "Messages",
+            Pane::Thread(_) => "Replies",
+        },
+    )
+    .active(at, messages.len())
+    .cells(cell, usize::MAX)
+    .on_move(cx.processor(move |chat, index: usize, _, cx| {
+        chat.let_go();
+        let cursor = chat.cursor_mut(pane);
+        cursor.id = Some(moved_to[index].id.clone());
+        cursor.cell = 0;
+        reveal.scroll_to_reveal_item(index);
+        cx.notify();
+    }))
+    .on_move_cell(cx.processor(move |chat, cell: usize, _, cx| {
+        let cursor = chat.cursor_mut(pane);
+        let last = cursor
+            .id
+            .clone()
+            .or_else(|| cell_row.clone())
+            .map_or(0, |id| cursor.controls_of(&id).len());
+        cursor.cell = cell.min(last);
+        cx.notify();
+    }))
+    .on_press(cx.processor(move |chat, index: usize, window, cx| {
+        let message = &pressed[index];
+        if pressed_groups
+            .get(&message.id)
+            .is_some_and(|burst| !burst.expanded)
+        {
+            chat.toggle_burst(pane, &message.id, cx);
+            return;
+        }
+        let (id, seq, rev) = (message.id.clone(), message.seq, message.rev);
+        let cursor = chat.cursor(pane);
+        let control = match cursor.cell {
+            0 => None,
+            cell => Some(cursor.controls_of(&id).get(cell - 1).cloned()),
+        };
+        chat.layout.press = chat.key_spot(pane);
+        cx.notify();
+        match control {
+            None => chat.press_message(pane, seq, false),
+            Some(Some(control)) => chat.act(pane, seq, rev, control, window, cx),
+            Some(None) => {}
+        }
+    }))
+    .build();
+    let asked = messages
+        .get(at)
+        .filter(|message| !message.pending && !message.deleted)
+        .map(|message| (message.seq, message.rev));
+    let own = chat.own_message_under_keys(pane, messages, messages.get(at));
+    let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
+        if window.key_from_inside() {
+            return;
+        }
+        let shortcut =
+            own.and_then(|own| Some((own.seq, own.rev, own.mode_for(&event.keystroke)?)));
+        let menu = asked
+            .filter(|_| design::asks_for_menu(&event.keystroke))
+            .map(|(seq, rev)| (seq, rev, Mode::More));
+        let Some((seq, rev, mode)) = shortcut.or(menu) else {
+            return;
+        };
+        chat.layout.press = chat.key_spot(pane);
+        chat.open_menu(pane, seq, rev, mode, window, cx);
+        cx.notify();
+    });
+    let grid = grid.when_some(own, |grid, own| grid.consumes_own_keys(own.keys()));
+    (grid.on_key_down(keys), active_id, cell)
+}
+
+fn rows(
+    chat: &Conversation,
+    pane: Pane,
+    _messages: Rc<[ChatMessage]>,
+    inset: Pixels,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement {
+    let ladder = *ladder;
+    let fits = chat.drawn_to_content(pane);
+    let sizing = match fits {
+        true => ListSizingBehavior::Infer,
+        false => ListSizingBehavior::Auto,
+    };
+    let projection = chat.burst_projection(pane);
+    let groups = projection.groups;
+    let original_indices = projection.original_indices;
+    let messages = projection.messages;
+    let Listing {
+        shape,
+        bare,
+        state,
+        unread,
+        answering,
+        activity,
+        busy,
+        held_draft,
+    } = listing(chat, pane, &messages, cx);
+    let (grid, active_id, cell) = grid(chat, pane, &messages, &groups, &state, cx);
+    let theme = *theme;
+    let shared = message::Shared::of(chat);
+    let list = gpui_list(
+        shape.id(),
+        state,
+        cx.processor(move |chat, index: usize, _window, cx| {
+            let at = index;
+            let Some(message) = messages.get(at).cloned() else {
+                let after = at - messages.len();
+                if bare && after == 0 {
+                    return no_replies(&theme).into_any_element();
+                }
+                let activity_at = activity.then_some(answering.len());
+                return match answering.get(after - usize::from(bare)) {
+                    Some(draft) => {
+                        let seen: &Conversation = chat;
+                        let held = held_draft.as_ref().filter(|h| h.principal == draft.author);
+                        let held = held.map(|holder| {
+                            let said = crate::words::since(holder.height);
+                            super::answering::hold(seen, pane, said, (&theme, &ladder), cx)
+                        });
+                        let face = message::still_face(seen, &draft.author, cx, &theme);
+                        let frame = |row: Stateful<Div>| row.px_4();
+                        let look = (&theme, &ladder);
+                        super::answering::row(seen, draft, look, frame, face, held)
+                    }
+                    None if activity_at == Some(after - usize::from(bare)) => {
+                        crate::activity::draw(
+                            chat,
+                            pane,
+                            &theme,
+                            &ladder,
+                            cx,
+                            |row| row.px_4(),
+                            |chat, author, cx| message::still_face(chat, author, cx, &theme),
+                        )
+                    }
+                    None => match &busy {
+                        Some(holder) => {
+                            let frame = |row: Stateful<Div>| row.px_4();
+                            super::answering::busy(chat, pane, holder, (&theme, &ladder), frame, cx)
+                        }
+                        None => div().into_any_element(),
+                    },
+                };
+            };
+            let group = groups.get(&message.id).cloned();
+            let day = new_day(&messages, at, chat.today);
+            let unread = unread == Some(message.seq);
+            let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
+            let set = (at + 1, messages.len());
+            if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
+                let id = message.id.clone();
+                if active.is_some() {
+                    let cursor = chat.cursor_mut(pane);
+                    cursor.controls.clear();
+                    cursor.controls_of = Some(id.clone());
+                }
+                let row = super::bursts::row(pane, burst.clone(), None, cx, &theme, &ladder);
+                let row = div()
+                    .id(format!("chat-message-{id}-row"))
+                    .role(Role::Row)
+                    .aria_position_in_set(set.0)
+                    .aria_size_of_set(set.1)
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .children(day.map(|day| day_marker(&id, day, &theme).into_any_element()))
+                    .children(unread.then(|| unread_marker(&theme)))
+                    .child(
+                        div()
+                            .id(format!("chat-message-{id}"))
+                            .role(Role::GridCell)
+                            .when(active.is_some(), |cell| cell.aria_active_descendant())
+                            .child(row),
+                    )
+                    .into_any_element();
+                return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx);
+            }
+            let deps = message::RowDeps {
+                seen: message::Seen::of(chat, pane, &message),
+                message: message.clone(),
+                pane,
+                active,
+                shared: shared.clone(),
+                ladder,
+                face: message
+                    .from
+                    .account()
+                    .map(|author| chat.faces.dep(author, cx)),
+            };
+            let id = message.id.clone();
+            let shown = message.clone();
+            let row = format!("chat-message-{id}-drawn");
+            let body = cx.memo(row, deps, move |chat, _, cx| {
+                body_of(chat, message, pane, active, cx, &theme, &ladder)
+            });
+            let body = body.into_any_element();
+            let row = message::row(chat, &shown, pane, set, body, cx);
+            let seq = shown.seq;
+            let unfolded_below = pane == Pane::Timeline;
+            let thread = unfolded_below
+                .then(|| super::below::thread(chat, seq, false, cx, &theme, &ladder))
+                .flatten();
+            let row = match thread {
+                Some(thread) => super::below::wrap(chat, &id, row, thread, &theme),
+                None => row,
+            };
+            let drawn = marked(&id, row, (day, unread), &theme);
+            let drawn = match group {
+                Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
+                None => drawn,
+            };
+            crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
+        }),
+    )
+    .with_sizing_behavior(sizing)
+    .when_some(chat.list_cap(pane), |list, cap| list.max_h(cap))
+    .when(fits, |list| list.flex_initial())
+    .when(!fits, |list| list.flex_1())
+    .min_h(px(0.))
+    .w_full()
+    .pb(inset);
+    let grid = grid.flex().flex_col();
+    let grid = match fits {
+        true => grid.flex_initial(),
+        false => grid.flex_1(),
+    };
+    grid.min_h(px(0.)).child(list)
+}
+
+fn body_of(
+    chat: &mut Conversation,
+    message: ChatMessage,
+    pane: Pane,
+    active: Option<usize>,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let id = message.id.clone();
+    let (body, controls) = message::card(chat, message, pane, active, cx, theme, ladder);
+    if active.is_some() {
+        let cursor = chat.cursor_mut(pane);
+        cursor.controls = controls;
+        cursor.controls_of = Some(id);
+    }
+    body
+}
+
+fn marked(
+    id: &str,
+    row: AnyElement,
+    (day, unread): (Option<String>, bool),
+    theme: &Theme,
+) -> AnyElement {
+    let day = day.map(|day| day_marker(id, day, theme).into_any_element());
+    let unread = unread.then(|| unread_marker(theme));
+    if day.is_none() && unread.is_none() {
+        return row;
+    }
+    div()
+        .id(format!("chat-message-{id}-marked"))
+        .w_full()
+        .flex()
+        .flex_col()
+        .children(day)
+        .children(unread)
+        .child(row)
+        .into_any_element()
+}
+
+fn jump_to_latest(
+    chat: &Conversation,
+    pane: Pane,
+    inset: Pixels,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !chat.latest_offered(pane) {
+        return None;
+    }
+    let (id, button) = match pane {
+        Pane::Timeline => ("chat-jump-latest", "chat-jump-latest-button"),
+        Pane::Thread(_) => ("chat-thread-jump-latest", "chat-thread-jump-latest-button"),
+    };
+    let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.jump_latest(pane, cx));
+    let jump = div()
+        .id(id)
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(inset)
+        .pb_3()
+        .flex()
+        .justify_center()
+        .child(div().bg(theme.background).shadow_lg().child(super::button(
+            button,
+            "Jump to latest",
+            ladder,
+            theme,
+            latest,
+        )));
+    Some(jump.into_any_element())
+}
+
+fn day_marker(id: &str, day: String, theme: &Theme) -> impl IntoElement {
+    let rule = || div().h(px(1.)).flex_1().bg(theme.border);
+    div()
+        .id(format!("chat-day-{id}"))
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .py_1()
+        .text_size(design::text::CAPTION)
+        .text_color(theme.muted)
+        .child(rule())
+        .child(day)
+        .child(rule())
+}
+
+fn unread_marker(theme: &Theme) -> impl IntoElement {
+    div()
+        .id("chat-unread-marker")
+        .flex()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .py_1()
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.accent_foreground)
+        .child(div().h(px(1.)).flex_1().bg(theme.accent))
+        .child("New messages")
+}
+
+fn no_replies(theme: &Theme) -> impl IntoElement {
+    div()
+        .id("chat-thread-no-replies")
+        .px_4()
+        .py_3()
+        .text_size(design::text::SECONDARY)
+        .text_color(theme.muted)
+        .child(words::NO_REPLIES)
+}

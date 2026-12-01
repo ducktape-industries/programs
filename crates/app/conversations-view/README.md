@@ -1,0 +1,53 @@
+# conversations-view
+
+One conversation of any program's place, drawn whole: its messages, the threads under them and the
+composer. A place is what the conversations program keeps a conversation at (a page, a block of
+it, a forge change, a chat room), and the view opens it by its conversations link
+(`conversations::link`): the route names the address and, when it points at a message, that
+message's seq. The view reads the conversation and writes to it through the conversations
+program alone; what the place is, its title and who may write it, the place's own program says
+through the conversations program (`Label`, `Access`).
+
+## Framed or in a pane of its own
+
+A view that owns a place (pages-view for a block, chat-view for a room) draws its conversation by
+embedding this view at the place's conversations link. Framed, the view draws the conversation
+with no header of its own and the embedder draws whatever surrounds it. Opened in a pane of its
+own, it names the conversation by the label its program gives, with no Back.
+
+What the two say to each other is `conversations::frame`, each in borsh:
+
+- `Given { entry }`: the embedder's read position for this reader, where the unread line stands.
+  Read positions are the embedder's: the view never keeps or resets one.
+- `THREAD_OPEN` (`ThreadOpen { at, root }`): asked when a reply count is pressed and an embedder
+  hears the frame. `ThreadOpened::Opened` means the embedder opened the thread itself; `Below`, a
+  refusal or no answer opens it below its message here.
+- `SHOWN` (`Shown { at, read_to, threads }`): told as the newest message on screen moves, so the
+  embedder can move its read position. It is never answered.
+
+An embedder that hears nothing gets the defaults: no unread line, threads below their messages.
+Fields and variants are only appended, and both sides read with `frame::decode`, which takes the
+prefix it knows, so an embedder and this view on different Sets still read each other.
+
+## Writing
+
+A post goes to `conversations::Op::Post` at the open address, a reply at its root's thread
+(`place::in_thread`). The composer's hint is "Message <title>" in a room and "Add a comment"
+elsewhere. Pictures and files are committed to files before the post names them: a chat room's
+under its room folder (`chat::room_of`), any other place's under its `at/` path.
+
+## Gates
+
+The composer is drawn only where the reader may write (`Access`). A sealed conversation, one
+conversations holds a sealed group for (`Group`) or seals to its peers (`Sealing`), shows "This
+conversation is sealed, and this view writes no sealed message."; a closed one "This conversation
+takes no new messages. It keeps its history." A room chat could seal but has not, a plain DM or
+members-only room, takes posts as any other. A hold on the place is broken by whoever may write it.
+
+## Tests
+
+`src/tests/` drive the view against a fake host answering the conversations program: opening by
+link, the frame protocol, the gates and where a post lands. `tests/seeded.rs` and
+`tests/upload.rs` run it over the rig's fake node with the real chat, conversations, files and
+ownership programs: a seeded room read off the chain, a composer post landing, and a posted
+picture every app draws from the one files address.

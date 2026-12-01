@@ -1,0 +1,55 @@
+[package]
+name = "conversations-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# the @ picker every view shares: its choices, matching, menu and token
+mention-view = { path = "../../sdk/mention-view" }
+view = { path = "../../sdk/view" }
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ducklink = { path = "../../sdk/ducklink" }
+chat = { path = "../chat" }
+conversations = { path = "../conversations", features = ["document"] }
+files = { path = "../files" }
+# a canvas link's card: where the canvas view keeps each frame's picture and their index
+canvas-files = { path = "../../lib/canvas-files" }
+unicode-normalization.workspace = true
+# the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
+emojis = "0.9"
+identity = { path = "../../system/identity" }
+harness = { path = "../harness" }
+program = { path = "../../sdk/program", features = ["serde"] }
+abi.workspace = true
+# a custom emoji's picture, decoded and shrunk before it is put
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+# an animated emoji shrunk frame by frame, each frame clearing the one before
+gif = "0.14"
+# who can edit a room or a message: ownership's answers, in policy-view's words
+ownership = { path = "../../system/ownership" }
+policy-view = { path = "../../sdk/policy-view" }
+# code blocks, tables and headings drawn as forge-view draws them, with no parser
+markdown = { path = "../../sdk/markdown" }
+# a `spec` or `json-render` block drawn natively as it streams
+json-render = { path = "../../sdk/json-render" }
+borsh.workspace = true
+borsh-json = { path = "../../lib/borsh-json" }
+programs = { path = "../../system/programs" }
+
+[dev-dependencies]
+view = { path = "../../sdk/view", features = ["rig"] }
+chat = { path = "../chat", features = ["program"] }
+conversations = { path = "../conversations", features = ["document", "program"] }
+
+[package.metadata.ducktape]
+ships = true
+rides = "conversations"

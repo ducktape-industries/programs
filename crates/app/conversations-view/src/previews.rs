@@ -1,0 +1,272 @@
+//! A bare link reads as the label its program gives it (`view::labels`), and what it holds is
+//! read once (`link.read`) for as long as it is shown.
+use crate::Conversation;
+use conversations::{Block, Mark};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use view::Task;
+use view::methods::{LinkAsk, LinkContent, LinkRead};
+use view::prelude::*;
+
+#[derive(Default)]
+pub(crate) struct Previews {
+    labels: view::labels::Labels,
+    reads: BTreeMap<String, LinkReading>,
+    reads_landed: u64,
+}
+
+/// Where the read of one shown link stands.
+enum LinkReading {
+    /// Its read is out.
+    Asking { _read: Task<()> },
+    /// It read as the `reads_landed`th read to land, and this is what it shows.
+    Shown(u64, LinkShown),
+    /// It names nothing the host reads off chain.
+    Unread,
+    /// Its read was refused for now; it is asked again once the session changes.
+    Refused,
+}
+
+/// What a link's content shows under its message.
+#[derive(Clone)]
+pub(crate) enum LinkShown {
+    /// A picture, whole, at its natural size.
+    Picture {
+        image: Arc<view::Image>,
+        size: (u32, u32),
+    },
+    /// Text, whole or as far as one read went.
+    Text(String),
+    /// Anything else: how it answered, its type and its size.
+    Sized {
+        status: u16,
+        content_type: Option<String>,
+        total: Option<u64>,
+    },
+}
+
+const FIRST_READ: u64 = 4096;
+const READ_MOST: u64 = 16 << 20;
+
+/// What a link's first read says to do next.
+enum Probed {
+    /// Read the picture whole: this many bytes.
+    Whole(u64),
+    /// Show this; nothing more is read.
+    Shown(LinkShown),
+}
+
+impl Conversation {
+    pub(crate) fn preview_labels(&self) -> BTreeMap<String, String> {
+        self.previews.labels.by_link()
+    }
+
+    pub(crate) fn settle_previews(&mut self, cx: &mut Context<Self>) {
+        let chain = self.session.chain_id.parse::<ducklink::ChainId>().ok();
+        let mut labelled = Vec::new();
+        let mut shown_links = BTreeSet::new();
+        let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
+        for row in self
+            .panes()
+            .into_iter()
+            .filter(|_| !sealed)
+            .flat_map(|pane| self.shown(pane))
+        {
+            let carded = !crate::markup::embeds_links(Some(&row.author), self.host_draws_embeds);
+            for block in &row.blocks {
+                let Block::Paragraph(spans) = block else {
+                    continue;
+                };
+                for span in spans {
+                    if span.marks.contains(&Mark::Code) {
+                        continue;
+                    }
+                    for mark in &span.marks {
+                        let Mark::Link(url) = mark else { continue };
+                        if span.text != *url {
+                            continue;
+                        }
+                        let Ok(link) = ducklink::Link::parse(url) else {
+                            continue;
+                        };
+                        if Some(link.chain) != chain {
+                            continue;
+                        }
+                        if carded {
+                            shown_links.insert(url.clone());
+                        }
+                        labelled.push(url.clone());
+                    }
+                }
+            }
+            for link in crate::markup::embedded_in(self, &row.blocks, Some(&row.author)) {
+                if !labelled.contains(&link) {
+                    labelled.push(link);
+                }
+            }
+        }
+        let chain_id = self.session.chain_id.clone();
+        let limit = self.screenful() as u64;
+        self.previews
+            .labels
+            .show(&chain_id, labelled, limit, cx, |chat: &mut Conversation| {
+                &mut chat.previews.labels
+            });
+        self.settle_link_reads(shown_links, cx);
+    }
+
+    pub(crate) fn link_shown(&self, link: &str) -> Option<&LinkShown> {
+        match self.previews.reads.get(link)? {
+            LinkReading::Shown(_, shown) => Some(shown),
+            LinkReading::Asking { .. } | LinkReading::Unread | LinkReading::Refused => None,
+        }
+    }
+
+    pub(crate) fn preview_label(&self, link: &str) -> Option<&str> {
+        self.previews.labels.label(link)
+    }
+
+    pub(crate) fn link_seen(&self, link: &str) -> Option<u64> {
+        match self.previews.reads.get(link)? {
+            LinkReading::Shown(landed, _) => Some(*landed),
+            LinkReading::Asking { .. } | LinkReading::Unread | LinkReading::Refused => None,
+        }
+    }
+
+    fn settle_link_reads(&mut self, links: BTreeSet<String>, cx: &mut Context<Self>) {
+        self.previews.reads.retain(|link, _| links.contains(link));
+        if !self.host_reads_links {
+            return;
+        }
+        for link in links {
+            let read_or_reading = self.previews.reads.contains_key(&link);
+            if read_or_reading {
+                continue;
+            }
+            let task = self.read_link(link.clone(), cx);
+            self.previews
+                .reads
+                .insert(link, LinkReading::Asking { _read: task });
+        }
+    }
+
+    fn read_link(&self, link: String, cx: &mut Context<Self>) -> Task<()> {
+        let host = cx.host();
+        let asked = link.clone();
+        cx.land(
+            async move { read_content(&host, asked).await },
+            move |chat, read, cx| {
+                chat.previews.reads_landed += 1;
+                let reading = match read {
+                    Ok(shown) => LinkReading::Shown(chat.previews.reads_landed, shown),
+                    Err(refusal) if lasting(&refusal) => LinkReading::Unread,
+                    Err(_) => LinkReading::Refused,
+                };
+                if let Some(held) = chat.previews.reads.get_mut(&link) {
+                    *held = reading;
+                }
+                cx.notify();
+            },
+        )
+    }
+}
+
+pub(crate) fn bare_links(blocks: &[Block]) -> Vec<&str> {
+    let mut links: Vec<&str> = Vec::new();
+    for block in blocks {
+        let Block::Paragraph(spans) = block else {
+            continue;
+        };
+        for span in spans
+            .iter()
+            .filter(|span| !span.marks.contains(&Mark::Code))
+        {
+            for mark in &span.marks {
+                let Mark::Link(url) = mark else { continue };
+                let bare = span.text == *url;
+                let first = !links.contains(&url.as_str());
+                if bare && first {
+                    links.push(url);
+                }
+            }
+        }
+    }
+    links
+}
+
+impl Previews {
+    pub(crate) fn forget_refused(&mut self) {
+        self.reads
+            .retain(|_, reading| !matches!(reading, LinkReading::Refused));
+    }
+}
+
+fn lasting(refusal: &view::host::Error) -> bool {
+    use view::methods::refusal::{MALFORMED_REQUEST, UNKNOWN_REQUEST};
+    [MALFORMED_REQUEST, UNKNOWN_REQUEST].contains(&refusal.code.as_str())
+}
+
+async fn read_content(host: &view::Host, link: String) -> Result<LinkShown, view::host::Error> {
+    let first = LinkAsk {
+        link: link.clone(),
+        offset: 0,
+        limit: FIRST_READ,
+    };
+    let first = host.ask::<LinkRead>(first).await?;
+    match probed(first) {
+        Probed::Shown(shown) => Ok(shown),
+        Probed::Whole(limit) => {
+            let whole = LinkAsk {
+                link,
+                offset: 0,
+                limit,
+            };
+            Ok(shown(host.ask::<LinkRead>(whole).await?))
+        }
+    }
+}
+
+fn probed(content: LinkContent) -> Probed {
+    let answered = (200..300).contains(&content.status);
+    let kind = content.content_type.as_deref().unwrap_or_default();
+    let picture = answered && kind.starts_with("image/");
+    let fits = content.total.filter(|total| *total <= READ_MOST);
+    match (answered, picture && content.next.is_some(), fits) {
+        (false, _, _) => Probed::Shown(sized(&content)),
+        (true, true, Some(total)) => Probed::Whole(total),
+        (true, true, None) => Probed::Shown(sized(&content)),
+        (true, false, _) => Probed::Shown(shown(content)),
+    }
+}
+
+fn shown(content: LinkContent) -> LinkShown {
+    let whole = content.next.is_none();
+    let format = view::picture::picture_format(&content.body);
+    let size = view::picture::picture_size(&content.body);
+    if let (true, Some(format), Some(size)) = (whole, format, size) {
+        let image = Arc::new(view::Image::from_bytes(format, content.body));
+        return LinkShown::Picture { image, size };
+    }
+    let is_text = content
+        .content_type
+        .as_deref()
+        .is_some_and(|kind| kind.starts_with("text/"));
+    let text = is_text
+        .then(|| crate::snippets::text(&content.body))
+        .flatten();
+    match text {
+        Some(text) => LinkShown::Text(crate::snippets::preview(&text)),
+        None => sized(&content),
+    }
+}
+
+fn sized(content: &LinkContent) -> LinkShown {
+    LinkShown::Sized {
+        status: content.status,
+        content_type: content.content_type.clone(),
+        total: content.total,
+    }
+}
+
+#[cfg(test)]
+mod tests;

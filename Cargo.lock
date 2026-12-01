@@ -1482,6 +1482,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "conversations-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "borsh-json",
+ "canvas-files",
+ "chat",
+ "conversations",
+ "ducklink",
+ "emojis",
+ "files",
+ "futures",
+ "gif",
+ "harness",
+ "identity",
+ "image",
+ "json-render",
+ "markdown",
+ "mention-view",
+ "ownership",
+ "policy-view",
+ "program",
+ "programs",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+ "view",
+]
+
+[[package]]
 name = "convert_case"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

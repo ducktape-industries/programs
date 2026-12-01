@@ -436,6 +436,17 @@ that names no valid address. Chat's older links put their form before the same p
 (`chat/at/...` and `chat/embed/...`, always with a seq): `link::chat_path` makes them and
 `link::of_chat` reads them, so the form has one owner.
 
+## The view and its frame
+
+conversations-view (`crates/app/conversations-view`) draws one conversation, opened by its link,
+and a view that owns a place embeds it there. What the two hand each other is `frame`, in borsh:
+`Given { entry }` is where the embedder puts the unread line; `THREAD_OPEN` asks the embedder to
+open a thread (`ThreadOpen { at, root }`), answered `ThreadOpened::Opened` when it did and
+`Below` when the view should open it under its message; `SHOWN` tells what is on screen
+(`Shown { at, read_to, threads }`) and is never answered. The two views ship on separate Sets, so
+a field or variant is only ever appended, never moved or removed, and each side reads a body with
+`frame::decode`, which takes the prefix it knows and leaves what a newer side added.
+
 ## Link previews
 
 `LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`,

@@ -20,6 +20,7 @@ mod examples;
 mod gate;
 pub mod hearing;
 pub use hearing::{Hearing, Level};
+pub mod frame;
 mod index;
 mod leases;
 pub mod link;

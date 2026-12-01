@@ -1,0 +1,293 @@
+//! The view against a fake host: every method it asks is answered here, and each test opens one
+//! conversation by its link and drives the frame the way a person or an embedding view would.
+use super::*;
+use chat::Principal;
+use conversations::{Access, Address, MsgRow};
+use std::cell::RefCell;
+use std::rc::Rc;
+use view::Entity;
+use view::testing::TestAppContext;
+
+use identity::Identity;
+use view::methods::Query as Ask;
+use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
+
+mod frame;
+mod gates;
+mod writing;
+
+const KEY: &str = "ducktape-industries/pages page 7\0block:5";
+
+fn at() -> Address {
+    Address::of_root_key(KEY).expect("a block's address")
+}
+
+fn place() -> String {
+    at().place_key()
+}
+
+fn route() -> String {
+    conversations::link::path(&at(), None).join("/")
+}
+
+fn page<T>(items: Vec<T>) -> ::chat::PageResponse<T> {
+    ::chat::PageResponse {
+        height: 1,
+        items,
+        next: None,
+    }
+}
+
+fn row(seq: u64, author: u64, text: &str) -> MsgRow {
+    MsgRow {
+        root_key: at().root_key(),
+        seq,
+        message_id: format!("m{seq}"),
+        height: 1,
+        blocks: vec![conversations::Block::paragraph(text)],
+        text: text.into(),
+        ..MsgRow::by(Principal::Account(author))
+    }
+}
+
+fn rows() -> Vec<MsgRow> {
+    vec![
+        row(1, 7, "hello"),
+        row(2, 8, "hi there"),
+        row(3, 7, "a third"),
+    ]
+}
+
+// What the fake conversation answers: its rows, its head, and the access its program tells.
+#[derive(Clone)]
+struct Talk {
+    access: Rc<RefCell<Option<Access>>>,
+    sealing: Rc<RefCell<Vec<conversations::Resource>>>,
+    posted: Rc<RefCell<Vec<conversations::Op>>>,
+}
+
+impl Talk {
+    fn new() -> Self {
+        Self {
+            access: Rc::new(RefCell::new(Some(Access::OPEN))),
+            sealing: Rc::default(),
+            posted: Rc::default(),
+        }
+    }
+
+    fn answer(&self, query: conversations::Query) -> conversations::Reply {
+        use conversations::{Query, Reply};
+        match query {
+            Query::Roots { .. } => Reply::Roots(page(rows())),
+            Query::MessagesAroundAt { .. } => Reply::Messages(rows()),
+            Query::Thread { .. } => Reply::Thread {
+                root: None,
+                replies: page(Vec::new()),
+            },
+            Query::Heads { resources } => Reply::Heads(
+                resources
+                    .into_iter()
+                    .map(|resource| (resource, 3))
+                    .collect(),
+            ),
+            Query::Access { .. } => Reply::Access(self.access.borrow().clone()),
+            Query::Group { .. } => Reply::Group(None),
+            Query::Sealing { resources } => Reply::Sealing(
+                (resources.into_iter())
+                    .filter(|resource| self.sealing.borrow().contains(resource))
+                    .map(|resource| (resource, 1))
+                    .collect(),
+            ),
+            Query::Label { resource } => Reply::Label(Some(conversations::Label {
+                title: format!("Block of page {}", resource.id),
+                path: vec![resource.id],
+            })),
+            Query::Reactors { .. } => Reply::Reactors(Vec::new()),
+            Query::Repliers { roots, .. } => {
+                Reply::Repliers(roots.into_iter().map(|root| (root, Vec::new())).collect())
+            }
+            Query::InTimelineAt { .. } => Reply::InTimeline(Vec::new()),
+            Query::Attached { .. } => Reply::Attached(None),
+            Query::Saved { .. } => Reply::Saved(page(Vec::new())),
+            Query::SavedIn { .. } => Reply::SavedIn(page(Vec::new())),
+            Query::Busy { .. } => Reply::Busy(None),
+            Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
+            query => panic!("unexpected conversations query: {query:?}"),
+        }
+    }
+}
+
+fn quiet_methods(cx: &mut TestAppContext) {
+    cx.host()
+        .handle::<view::methods::HostRandom>(|n| Ok(vec![7; n as usize]));
+    cx.host()
+        .handle::<view::methods::HostId>(|kind| Ok(format!("{kind}-1")));
+    cx.host().handle::<view::methods::ChainStatus>(|()| {
+        Ok(view::methods::NodeStatus {
+            chain_id: "testnet#0a1b2c3d".into(),
+            time: 1_800_000_000_000,
+            ..Default::default()
+        })
+    });
+    cx.host().handle::<view::methods::ChainFacts>(|_| {
+        Ok(view::methods::FactsPage {
+            blocks: vec![view::methods::Facts {
+                time: 1_800_000_000_000,
+                ..Default::default()
+            }],
+            listed_from: None,
+        })
+    });
+    cx.host()
+        .refuse::<view::methods::LinkRead>("unsupported", "no link is read here");
+    cx.host()
+        .refuse::<view::methods::NamedQuery>("unsupported", "No preview query");
+    let _ = cx.host().stream::<view::methods::LiveTracks>();
+    let _ = cx.host().stream::<view::methods::FrameGiven>();
+    let _ = cx.host().stand::<harness::Harness>();
+    cx.host()
+        .handle::<Ask<harness::Harness>>(|asked| match asked {
+            harness::Query::PostFacts { .. } => Ok(harness::Reply::PostFacts(empty())),
+            harness::Query::PostedWork { .. } => Ok(harness::Reply::PostedWork(empty())),
+            harness::Query::Activity { .. } | harness::Query::CurrentWork { .. } => {
+                Ok(harness::Reply::Activity(empty()))
+            }
+            _ => panic!("unexpected harness question"),
+        });
+    cx.host().handle::<Ask<Identity>>(|query| match query {
+        identity::Query::List { .. } => Ok(identity::Reply::Accounts(identity::PageResponse {
+            height: 1,
+            items: vec![person(7, "eddy"), person(8, "ada")],
+            next: None,
+        })),
+        identity::Query::Narrowed { .. } => Ok(identity::Reply::Narrowed(identity::PageResponse {
+            height: 1,
+            items: Vec::new(),
+            next: None,
+        })),
+        query => panic!("unexpected identity query: {query:?}"),
+    });
+    cx.host().handle::<Ask<ownership::Ownership>>(|query| {
+        Ok(match query {
+            ownership::Query::Record { .. } => ownership::Reply::Record(None),
+            ownership::Query::Effective { .. } => ownership::Reply::Policy(None),
+            query => panic!("unexpected ownership query: {query:?}"),
+        })
+    });
+}
+
+fn empty<T>() -> harness::PageResponse<T> {
+    harness::PageResponse {
+        height: 0,
+        items: Vec::new(),
+        next: None,
+    }
+}
+
+fn person(number: u64, name: &str) -> identity::Account {
+    let keys = vec![identity::Key {
+        scheme: program::Scheme::Ed25519,
+        key: number.to_be_bytes().to_vec(),
+        label: None,
+        added_at: 0,
+    }];
+    identity::Account {
+        number,
+        card: identity::Card {
+            name: name.into(),
+            avatar: None,
+            bio: None,
+            updated_at: 0,
+        },
+        control: identity::Control::User { keys },
+    }
+}
+
+fn configure(cx: &mut TestAppContext, talk: &Talk) {
+    quiet_methods(cx);
+    let answering = talk.clone();
+    cx.host()
+        .handle::<Ask<::conversations::Conversations>>(move |query| Ok(answering.answer(query)));
+    let posting = talk.clone();
+    cx.host()
+        .handle::<Submit<::conversations::Conversations>>(move |op| {
+            posting.posted.borrow_mut().push(op);
+            Ok(view::testing::applied(Vec::new()))
+        });
+}
+
+fn session() -> Session {
+    Session {
+        signer: "0102".into(),
+        account: Some(7),
+        connected: true,
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    }
+}
+
+fn opened_with(
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>, Talk) {
+    open_on(Talk::new(), prepare)
+}
+
+fn open_on(
+    talk: Talk,
+    prepare: impl FnOnce(&mut TestAppContext),
+) -> (TestAppContext, Entity<Conversation>, Talk) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, &talk);
+    prepare(&mut cx);
+    let view = cx.open::<Conversation>();
+    cx.run_until_parked();
+    cx.host().stream::<HostSession>().send(session());
+    cx.host().stream::<HostVisible>().send(true);
+    cx.host().stream::<HostRoute>().send(route());
+    cx.run_until_parked();
+    (cx, view, talk)
+}
+
+fn opened() -> (TestAppContext, Entity<Conversation>, Talk) {
+    opened_with(|_| {})
+}
+
+#[test]
+fn a_conversations_link_opens_its_place_and_draws_its_messages() {
+    let (cx, view, _) = opened();
+    view.read(|chat| {
+        assert_eq!(
+            chat.room.as_ref().map(|room| room.id.clone()),
+            Some(place())
+        )
+    });
+    assert!(cx.has_text("hello"));
+    assert!(cx.has_text("a third"));
+    assert!(
+        cx.has_text("Block of page 7"),
+        "a pane of its own names the conversation by its program's label"
+    );
+}
+
+#[test]
+fn a_chat_link_to_a_room_opens_the_rooms_conversation() {
+    let at = Address::of(::chat::room("general"));
+    let route = conversations::link::path(&at, Some(2)).join("/");
+    assert_eq!(
+        links::route_target(&route),
+        Some((at.place_key(), 2)),
+        "a room's conversation is a place like any other"
+    );
+}
+
+#[test]
+fn nothing_open_says_so() {
+    let talk = Talk::new();
+    let mut cx = TestAppContext::new();
+    configure(&mut cx, &talk);
+    let _view = cx.open::<Conversation>();
+    cx.host().stream::<HostSession>().send(session());
+    cx.run_until_parked();
+    assert!(cx.has_text(words::NO_CONVERSATION));
+    assert!(cx.find("chat-room").is_none());
+}

@@ -1,0 +1,405 @@
+//! What chat says, once: every sentence, status word, title and label
+//! more than one place shows, in either tree. The model keeps the
+//! sentences only it says (`names.rs`, `room.rs`, `actions.rs`, `search.rs`).
+
+use crate::session::Gate;
+pub(crate) const SEND: &str = "Send";
+pub(crate) const CANCEL: &str = "Cancel";
+pub(crate) const DELETE: &str = "Delete";
+pub(crate) const DISMISS: &str = "Dismiss";
+pub(crate) const RESTORE: &str = "Restore";
+pub(crate) const UNNAMED_PLACE: &str = "Comments";
+pub(crate) const EDITED: &str = "edited";
+
+pub(crate) const APPROVE: &str = "Approve";
+pub(crate) const DECLINE: &str = "Decline";
+pub(crate) const DECLINED: &str = "Declined";
+const APPROVED: &str = "Approved: ";
+pub(crate) const POST_OUTCOME: &str = "Post the outcome";
+pub(crate) const ARGUMENTS: &str = "Arguments";
+pub(crate) const PROGRAM: &str = "Program";
+pub(crate) const READING_PROPOSAL: &str = "Reading the proposed op…";
+pub(crate) const PROPOSAL_ABSENT: &str = "The proposal's file is not in files.";
+pub(crate) const PROPOSAL_NOT_TEXT: &str = "The proposal's file does not read as text.";
+pub(crate) const PROPOSAL_NO_PROGRAM: &str = "The proposal names no program and no role.";
+
+pub(crate) fn as_vote(role: &str) -> String {
+    format!("Sent as the validators' vote for the {role} role")
+}
+
+pub(crate) fn role_unbound(role: &str) -> String {
+    format!("No program fills the {role} role on this network.")
+}
+
+pub(crate) fn role_fills(role: &str, program: &str) -> String {
+    format!("The {role} role is filled by {program}, not the program the proposal names.")
+}
+
+pub(crate) fn proposal_not_json(why: &str) -> String {
+    format!("The proposal is not {{program, op, why}} JSON: {why}")
+}
+
+pub(crate) fn proposed_op(program: &str, op: &str) -> String {
+    format!("{op} on {program}")
+}
+
+pub(crate) fn fact_label(label: &str) -> String {
+    format!("{label}:")
+}
+
+pub(crate) fn named_account(name: &str, number: u64) -> String {
+    format!("{name} (#{number})")
+}
+
+pub(crate) fn bytes_of(len: u64, preview: &str) -> String {
+    format!("{len} bytes: {preview}")
+}
+
+pub(crate) fn signed_as(name: &str, account: u64) -> String {
+    format!("Signed as you ({name}, #{account})")
+}
+
+pub(crate) fn proposed_by(name: &str) -> String {
+    format!("Proposed by {name}")
+}
+
+pub(crate) fn outcome_unposted(said: &str, why: &str) -> String {
+    format!("Sent, but its outcome did not post ({why}): {said}")
+}
+
+pub(crate) fn answers_unread(why: &str) -> String {
+    format!("Who answered is not read: {why}")
+}
+
+pub(crate) fn approved_applied(frame: &str) -> String {
+    format!("{APPROVED}applied (frame {frame})")
+}
+
+pub(crate) fn approved_refused(why: &str) -> String {
+    format!("{APPROVED}refused: {why}")
+}
+
+pub(crate) fn approved_in_doubt(frame: &str) -> String {
+    format!("{APPROVED}sent, no answer yet (frame {frame})")
+}
+
+pub(crate) fn is_outcome(line: &str) -> bool {
+    line == DECLINED || line.starts_with(APPROVED)
+}
+
+pub(crate) const TODAY: &str = "Today";
+pub(crate) const YESTERDAY: &str = "Yesterday";
+pub(crate) const NOTICE_MARK: &str = "●";
+pub(crate) const COPY_CODE: &str = "Copy code";
+pub(crate) const RESIZE_THREAD: &str = "Resize the thread";
+pub(crate) const NOTICE_FOR: &str = "for";
+
+pub(crate) const CHAT: &str = "Chat";
+
+// someone answering in a room before they post: who, and what they say they are doing
+pub(crate) const ANSWERING: &str = "is answering…";
+
+pub(crate) fn answering(name: &str) -> String {
+    format!("{name} {ANSWERING}")
+}
+
+// who is answering under a root, on its reply row in the channel
+pub(crate) fn answering_under(names: &[String]) -> Option<String> {
+    match names {
+        [] => None,
+        [name] => Some(answering(name)),
+        [names @ .., last] => Some(format!("{} and {last} are answering…", names.join(", "))),
+    }
+}
+
+pub(crate) fn doing(what: &str) -> String {
+    format!("{what}…")
+}
+
+pub(crate) fn busy(name: &str, height: u64) -> String {
+    format!("{name} is answering here since block {height}")
+}
+
+pub(crate) fn since(height: u64) -> String {
+    format!("since block {height}")
+}
+
+pub(crate) const BREAK: &str = "Break";
+
+pub(crate) const OPEN: &str = "Open";
+
+pub(crate) fn account(number: u64) -> String {
+    format!("account {number}")
+}
+
+pub(crate) const THREAD: &str = "Thread";
+pub(crate) const LOADING_MESSAGES: &str = "Loading messages…";
+pub(crate) const LOADING_THREAD: &str = "Loading the thread…";
+pub(crate) const LOADING_OLDER: &str = "Loading older messages…";
+pub(crate) const NO_REPLIES: &str = "No replies yet";
+
+pub(crate) fn unreadable_room(why: &str) -> String {
+    format!("Couldn’t read this room: {why}")
+}
+
+pub(crate) fn unreadable_names(why: &str) -> String {
+    format!("Couldn’t read who’s who, so people show as account numbers: {why}")
+}
+
+pub(crate) const MESSAGE_DELETED: &str = "Message deleted";
+
+pub(crate) const NO_CONVERSATION: &str = "No conversation";
+
+pub(crate) const OPEN_A_CONVERSATION: &str = "Open a conversation's link to read it here.";
+
+pub(crate) fn gate(gate: Gate) -> &'static str {
+    match gate {
+        Gate::Closed => "This conversation takes no new messages. It keeps its history.",
+        Gate::Sealed => "This conversation is sealed, and this view writes no sealed message.",
+        Gate::NoAccount => {
+            "To send messages, create or join an account in Account. You can read this channel without an account."
+        }
+        Gate::Locked => {
+            "This device's key is locked. Unlock it to send messages. You can read this channel meanwhile."
+        }
+    }
+}
+
+pub(crate) fn open_in(program: &str) -> String {
+    format!("Open in {program}")
+}
+
+pub(crate) fn open_thread(replies: &str) -> String {
+    format!("Open thread, {replies}")
+}
+
+pub(crate) const NEW_MESSAGE: &str = "New message";
+pub(crate) const REPLY: &str = "Reply";
+pub(crate) const EDITED_MESSAGE: &str = "Edited message";
+pub(crate) const UNSENT: &str = "An earlier message wasn’t sent";
+
+pub(crate) const MESSAGE_ACTIONS: &str = "Message actions";
+pub(crate) const WHO_REACTED: &str = "Who reacted";
+
+pub(crate) fn open(name: &str) -> String {
+    format!("Open {name}")
+}
+pub(crate) const ADD_REACTION: &str = "Add reaction";
+pub(crate) const SAVE_MESSAGE: &str = "Save message";
+pub(crate) const REMOVE_FROM_SAVED: &str = "Remove from saved";
+pub(crate) const SAVED: &str = "Saved";
+pub(crate) const ADD_EMOJI: &str = "Add emoji";
+pub(crate) const CUSTOM_EMOJI: &str = "Custom";
+pub(crate) const NO_CUSTOM_EMOJI: &str = "No custom emoji yet";
+pub(crate) const SEALED_CUSTOM_EMOJI: &str = "A sealed room takes standard emoji only";
+pub(crate) const EMOJI_NAME: &str = "Emoji name";
+pub(crate) const NOT_A_PICTURE: &str = "That file is not a picture";
+pub(crate) const REPLY_IN_THREAD: &str = "Reply in thread";
+pub(crate) const ALSO_TO_CHANNEL: &str = "Also send to channel";
+pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
+pub(crate) const COPY_LINK: &str = "Copy link";
+pub(crate) const OPEN_SEPARATELY: &str = "Open separately";
+pub(crate) const UNFOLD_LINK: &str = "Show it here";
+pub(crate) const FOLD_LINK: &str = "Hide it";
+pub(crate) const HIDE_THREAD: &str = "Hide thread";
+pub(crate) const LINK_PREVIEW: &str = "Link preview";
+pub(crate) const PREVIEW_READING: &str = "Reading the preview…";
+pub(crate) const EDIT_MESSAGE: &str = "Edit message";
+pub(crate) const DELETE_MESSAGE: &str = "Delete message";
+pub(crate) const DELETE_QUESTION: &str = "Delete this message?";
+pub(crate) const MESSAGE_LINK: &str = "message link";
+pub(crate) const COPY_TEXT: &str = "Copy text";
+pub(crate) const COPY_IMAGE: &str = "Copy image";
+pub(crate) const COPIED_IMAGE: &str = "Copied image";
+pub(crate) const MESSAGE_TEXT: &str = "message text";
+pub(crate) const EMOJI_CATEGORIES: &str = "Emoji categories";
+pub(crate) const RECENT_EMOJI: &str = "Recent";
+pub(crate) const SEARCH_EMOJI: &str = "Search emoji";
+pub(crate) const SKIN_TONE: &str = "Skin tone";
+pub(crate) const FIND_EMOJI: &str = "Find an emoji to react with";
+pub(crate) const SKIN_TONES: [&str; 6] = [
+    "No skin tone",
+    "Light skin tone",
+    "Medium-light skin tone",
+    "Medium skin tone",
+    "Medium-dark skin tone",
+    "Dark skin tone",
+];
+pub(crate) const EMOJI: &str = "Emoji";
+
+pub(crate) fn matches_for(count: usize, query: &str) -> String {
+    match count {
+        1 => format!("1 match for “{query}”"),
+        count => format!("{count} matches for “{query}”"),
+    }
+}
+
+pub(crate) fn no_emoji_matches(query: &str) -> String {
+    format!("No emoji matches “{query}”")
+}
+
+pub(crate) fn add_named(name: &str) -> String {
+    format!("Add :{name}: as custom emoji")
+}
+
+pub(crate) fn react_with(emoji: &str) -> String {
+    format!("React with {emoji}")
+}
+
+pub(crate) const UNLOCK: &str = "Unlock";
+
+pub(crate) const ATTACH: &str = "Attach files";
+pub(crate) const SAVE: &str = "Save";
+pub(crate) const DETAILS: &str = "Details";
+pub(crate) const SHOW_LESS: &str = "Show less";
+
+fn lines(count: usize) -> String {
+    match count {
+        1 => "1 line".to_owned(),
+        count => format!("{count} lines"),
+    }
+}
+
+pub(crate) fn show_all_lines(count: usize) -> String {
+    format!("Show all {}", lines(count))
+}
+
+pub(crate) fn snippet(count: usize, bytes: u64) -> String {
+    format!("{} · {}", lines(count), size(bytes))
+}
+
+pub(crate) fn snippet_cut(count: usize, bytes: u64) -> String {
+    format!(
+        "The first {} of {}: Save for the whole file",
+        lines(count),
+        size(bytes)
+    )
+}
+
+pub(crate) const PLAY: &str = "Play";
+pub(crate) const STOP: &str = "Stop";
+pub(crate) const PLAYING: &str = "Playing…";
+pub(crate) const PAUSE: &str = "Pause";
+pub(crate) const VIDEO_UNSUPPORTED: &str =
+    "This device doesn't play videos here yet: Save it to watch it.";
+pub(crate) const VIDEO_FAILED: &str = "The video didn't play.";
+pub(crate) const OPEN_IN_FILES: &str = "Open in Files";
+pub(crate) const UPLOADING: &str = "Uploading…";
+pub(crate) const PUT_CLOSED: &str = "The upload stopped before the network held the file";
+pub(crate) const NOT_THERE: &str = "The file isn’t there";
+pub(crate) const FILE_READING: &str = "Reading…";
+pub(crate) const OPENING: &str = "Opening…";
+pub(crate) const FILE_FAILED: &str = "Couldn’t read the file";
+pub(crate) const FILE_MISSING: &str = "Missing from files";
+pub(crate) const NOT_LANDED: &str =
+    "No block took the upload in time: remove it and attach it again";
+pub(crate) const FILES_MOVED: &str = "files blocks, for the pictures not there yet";
+
+pub(crate) fn uploading((sent, all): (u64, u64)) -> String {
+    let percent = match all {
+        0 => 100,
+        all => sent.min(all) * 100 / all,
+    };
+    format!("Uploading {percent}%")
+}
+
+pub(crate) fn remove_file(name: &str) -> String {
+    format!("Remove {name}")
+}
+
+pub(crate) fn attached(name: &str) -> String {
+    format!("Attach {name} to a chat message")
+}
+
+pub(crate) fn unattached(name: &str) -> String {
+    format!("Take {name} out of a chat draft")
+}
+
+pub(crate) fn not_up(name: &str, why: &str) -> String {
+    format!("{name} didn’t upload: {why}")
+}
+
+pub(crate) fn waiting_for(names: &[&str]) -> String {
+    match names {
+        [names @ .., last] if !names.is_empty() => {
+            format!("Waiting for {} and {last} to upload", names.join(", "))
+        }
+        names => format!("Waiting for {} to upload", names.join("")),
+    }
+}
+
+pub(crate) fn not_up_because(why: &str, path: &str) -> String {
+    why.replace(path, "this file")
+}
+
+pub(crate) fn link_sized(status: u16, content_type: Option<&str>, total: Option<u64>) -> String {
+    let kind = content_type.unwrap_or("Unknown type");
+    let answered = (200..300).contains(&status);
+    match (answered, total) {
+        (true, Some(total)) => format!("{kind} · {}", size(total)),
+        (true, None) => kind.to_owned(),
+        (false, _) => format!("The link answered {status}"),
+    }
+}
+
+pub(crate) fn size(bytes: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = KB * 1024;
+    match bytes {
+        1 => "1 byte".to_owned(),
+        bytes if bytes < KB => format!("{bytes} bytes"),
+        bytes if bytes < MB => format!("{:.1} KB", bytes as f64 / KB as f64),
+        bytes => format!("{:.1} MB", bytes as f64 / MB as f64),
+    }
+}
+
+pub(crate) fn widget_code_unread(program: &str, why: &str) -> String {
+    format!("Reading {program}’s code: {why}")
+}
+
+pub(crate) fn widget_no_program(program: &str) -> String {
+    format!("This network runs no program called {program}.")
+}
+
+pub(crate) fn widget_no_code(program: &str) -> String {
+    format!("This node doesn’t hold {program}’s code.")
+}
+
+pub(crate) fn widget_no_schema(program: &str) -> String {
+    format!(
+        "{program}’s code carries no schema, so a widget can’t read it: rebuild the program with its schema before using it in a widget"
+    )
+}
+
+pub(crate) fn widget_bad_schema(program: &str) -> String {
+    format!("{program}’s schema doesn’t read.")
+}
+
+pub(crate) fn program_burst(
+    program: &str,
+    count: usize,
+    failures: usize,
+    expanded: bool,
+) -> String {
+    if expanded {
+        return "Hide messages".into();
+    }
+    let failed = match failures {
+        0 => String::new(),
+        count => format!(" · {count} failed"),
+    };
+    format!("{program} · {count} messages{failed}")
+}
+
+pub(crate) const PREVIOUS_IMAGE: &str = "Previous image";
+pub(crate) const NEXT_IMAGE: &str = "Next image";
+pub(crate) const CLOSE_GALLERY: &str = "Close gallery";
+
+pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
+
+pub(crate) fn joined(by: Option<&str>) -> String {
+    match by {
+        Some(by) => format!("joined the channel, added by {by}"),
+        None => "joined the channel".to_owned(),
+    }
+}

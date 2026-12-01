@@ -1,0 +1,569 @@
+//! What a press does: the message menus, the writes (reactions and deletes), copying and links.
+use chat::Principal;
+use conversations::MsgRow;
+use view::prelude::*;
+
+use crate::composer::Target;
+use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
+use crate::stamped::Stamped;
+use crate::state::RowStamps;
+use crate::{Control, Conversation, CopyRange, Folded, Menu, Mode, Pane, links};
+use conversations::view::Names;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+impl Conversation {
+    // ---------- menus ----------
+
+    /// A press on a message's body: chosen (its actions stay open), or with
+    /// shift held (`extend`) the copy range grows to it from the chosen or
+    /// the range's anchor.
+    pub(crate) fn press_message(&mut self, pane: Pane, seq: u64, extend: bool) {
+        if seq == 0 {
+            return;
+        }
+        if !extend {
+            self.copy = None;
+            let clicked = (self.menu.as_ref())
+                .is_some_and(|menu| (menu.pane, menu.seq, menu.mode) == (pane, seq, Mode::Toolbar));
+            if clicked {
+                self.menu = None;
+                return;
+            }
+            self.menu = Some(Menu {
+                pane,
+                seq,
+                rev: 0,
+                mode: Mode::Toolbar,
+                at: self.layout.press,
+            });
+            return;
+        }
+        let anchor = match (self.copy, &self.menu) {
+            (Some(range), _) if range.pane == pane => range.anchor,
+            (None, Some(menu)) if menu.pane == pane && menu.mode == Mode::Toolbar => menu.seq,
+            _ => seq,
+        };
+        self.menu = None;
+        self.copy = Some(CopyRange {
+            pane,
+            anchor,
+            head: seq,
+        });
+    }
+
+    /// The chosen message and the copy range let go: Escape, a press
+    /// anywhere else, the arrows moving to another message. A menu open
+    /// over the message (More, the picker, the confirmation, the edit
+    /// field) is dismissed by its own overlay, not here.
+    pub(crate) fn let_go(&mut self) {
+        if self
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.mode == Mode::Toolbar)
+        {
+            self.menu = None;
+        }
+        self.copy = None;
+    }
+
+    /// Whether [`Self::let_go`] has something to let go.
+    pub(crate) fn holds(&self) -> bool {
+        self.copy.is_some()
+            || self
+                .menu
+                .as_ref()
+                .is_some_and(|menu| menu.mode == Mode::Toolbar)
+    }
+
+    pub(crate) fn pointer_on_clicked(&self) -> bool {
+        let clicked = (self.menu.as_ref())
+            .filter(|menu| menu.mode == Mode::Toolbar)
+            .map(|menu| (menu.pane, menu.seq));
+        let pointed = self.hovered.map(|hovered| hovered.key);
+        clicked.is_some() && clicked == pointed
+    }
+
+    /// Opens the menu of the message at `seq` in `mode` and hands the keys
+    /// to what the desktop draws for it: the edit's field, the profile
+    /// card's first button, the delete's Cancel, the menu's own focus.
+    pub(crate) fn open_menu(
+        &mut self,
+        pane: Pane,
+        seq: u64,
+        rev: u32,
+        mode: Mode,
+        window: &mut view::Window,
+        _cx: &mut Context<Self>,
+    ) {
+        if !self.show_menu(pane, seq, rev, mode) {
+            return;
+        }
+        match self.editing() {
+            // the edit field takes the keys as it opens: what is typed
+            // edits, and Enter saves; left in the room's composer, the
+            // typing was a new message and Enter sent it
+            Some(target) => crate::composer::focus(window, &target.key()),
+            None if mode == Mode::Profile => {
+                window.focus(crate::ui::menu::card::focus_key(self, pane, seq))
+            }
+            None => window.focus(crate::ui::menu::focus_key(pane, mode)),
+        }
+    }
+
+    /// Opens the menu of the message at `seq` in `mode`, its edit's draft
+    /// seeded and its picker fresh, and moves no keys: the surface that
+    pub(crate) fn show_menu(&mut self, pane: Pane, seq: u64, rev: u32, mode: Mode) -> bool {
+        if seq == 0 {
+            return false;
+        }
+        if mode == Mode::Editing {
+            let Some(body) = self.edit_body(pane, seq) else {
+                return false;
+            };
+            let target = Target::Edit {
+                channel: self.room_id(),
+                seq,
+                base_rev: rev,
+            };
+            let choices = self.mention_choices();
+            let kept = self.kept_files(pane, seq);
+            let draft = self.drafts.entry(target.key()).or_default();
+            draft.seed(&body, &choices);
+            draft.kept = kept;
+        }
+        if mode == Mode::Reactions {
+            self.picker = Default::default();
+        }
+        let reopened = self
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.pane == pane && menu.seq == seq && menu.mode == mode);
+        self.settle_menu_picture(pane, seq, reopened);
+        self.menu = Some(Menu {
+            pane,
+            seq,
+            rev,
+            mode,
+            at: self.layout.press,
+        });
+        self.menu_cursor = 0;
+        self.menu_at_pointer = false;
+        true
+    }
+
+    pub(crate) fn close_menu(&mut self) {
+        self.menu = None;
+        self.menu_picture = None;
+    }
+
+    // Who chose `emoji` on the message at `seq`, by name, as the room last
+    // read them.
+    pub(crate) fn reactor_names(&self, seq: u64, emoji: &str) -> Vec<String> {
+        let empty = Names::empty();
+        let names = self.names.ready().unwrap_or(&empty);
+        let reactors = self.room.as_ref().and_then(|room| room.reactors.get(&seq));
+        reactors
+            .and_then(|reactors| reactors.get(emoji))
+            .into_iter()
+            .flatten()
+            .map(|principal| names.author(principal))
+            .collect()
+    }
+
+    /// Presses `control` of the message at `seq`: what its click does.
+    pub(crate) fn act(
+        &mut self,
+        pane: Pane,
+        seq: u64,
+        rev: u32,
+        control: Control,
+        window: &mut view::Window,
+        cx: &mut Context<Self>,
+    ) {
+        match control {
+            // an agent's face opens its card; a person's, their profile
+            Control::Profile(account) => {
+                let agent = self.names.ready().is_some_and(|names| {
+                    crate::message::agent(names, &Principal::Account(account))
+                });
+                match agent {
+                    true => self.open_menu(pane, seq, rev, Mode::Profile, window, cx),
+                    false => self.open_link(account.to_string(), cx),
+                }
+            }
+            Control::Height(link) => cx.host().open_link(&link),
+            Control::ProgramOpen(link) => self.open_link(link, cx),
+            Control::Reaction { emoji, add } => self.react(seq, emoji, add, cx),
+            Control::ThumbsUp => self.react(seq, "👍".into(), true, cx),
+            Control::AddReaction | Control::React => {
+                self.open_menu(pane, seq, rev, Mode::Reactions, window, cx)
+            }
+            Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
+            Control::Save => self.toggle_saved(seq, cx),
+            Control::Replies => self.toggle_thread(seq, cx),
+            Control::Thread => {
+                let shown = self.shown(pane).find(|row| row.seq == seq);
+                let root = shown.and_then(|row| row.thread).unwrap_or(seq);
+                self.reply_in_thread(root, cx)
+            }
+            Control::Fold(id) => self.toggle_fold(pane, &id, cx),
+            Control::Approve => self.approve_proposal(pane, seq, cx),
+            Control::Decline => self.decline_proposal(pane, seq, cx),
+            Control::PostOutcome => self.post_proposal_outcome(pane, seq, cx),
+        }
+    }
+
+    fn edit_body(&self, pane: Pane, seq: u64) -> Option<String> {
+        let names = self.names.ready().cloned().unwrap_or_default();
+        let row = self.shown(pane).find(|row| row.seq == seq)?.clone();
+        let message = chat_message(row, &names, &links::Rooms::default());
+        self.editable(pane, seq).then_some(message.edit_body)
+    }
+
+    pub(crate) fn shown(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
+        Box::new(self.held(pane).filter(|row| row.stands()))
+    }
+
+    fn held(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
+        let Some(room) = &self.room else {
+            return Box::new(std::iter::empty());
+        };
+        let fetched = room.messages.ready().into_iter().flatten();
+        match pane {
+            Pane::Timeline => Box::new(
+                fetched
+                    .chain(&room.pending)
+                    .filter(move |row| room.in_timeline(row)),
+            ),
+            Pane::Thread(root) => {
+                let Some(thread) = room.threads.get(&root) else {
+                    return Box::new(std::iter::empty());
+                };
+                let replies = thread.replies.ready().into_iter().flatten();
+                let pending = room
+                    .pending
+                    .iter()
+                    .filter(move |row| row.thread == Some(thread.root));
+                Box::new(replies.chain(pending))
+            }
+        }
+    }
+
+    /// Rows to messages, named by the directory the reader has.
+    pub(crate) fn messages(&self, pane: Pane) -> Rc<[ChatMessage]> {
+        let empty = Names::empty();
+        let names = self.names.ready().unwrap_or(&empty);
+        let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
+        let zone = zone();
+        let rooms = self.rooms();
+        let stamps = self.row_stamps(pane);
+        let facts = self.post_facts();
+        let held_above =
+            pane == Pane::Timeline && (self.room.as_ref()).is_some_and(|room| room.has_older);
+        let mut drawn = self.drawn(pane).borrow_mut();
+        let same = |folded: &&Folded| {
+            folded.stamps == stamps
+                && folded.held_above == held_above
+                && folded.boundary == boundary
+                && folded.zone == zone
+                && folded.names == *names
+                && folded.rooms == rooms
+                && folded.facts == facts
+        };
+        if let Some(folded) = drawn.folded.as_ref().filter(same) {
+            return folded.messages.clone();
+        }
+        let mut rows: Vec<MsgRow> = view::keyed(self.shown(pane), |row| row.message_id.clone())
+            .map(|(_, row)| row.clone())
+            .collect();
+        // a row as it was folded last, under the same names and rooms, keeps its message: a
+        // change folds only the rows it moved, however many the room holds
+        let before = drawn
+            .folded
+            .as_ref()
+            .filter(|folded| folded.names == *names && folded.rooms == rooms);
+        let before: BTreeMap<&str, (&MsgRow, &ChatMessage)> = before
+            .into_iter()
+            .flat_map(|folded| folded.rows.iter().zip(folded.messages.iter()))
+            .map(|(row, message)| (row.message_id.as_str(), (row, message)))
+            .collect();
+        let mut messages: Vec<ChatMessage> = rows
+            .iter()
+            .map(|row| match before.get(row.message_id.as_str()) {
+                Some((was, message)) if *was == row => (*message).clone(),
+                _ => chat_message(row.clone(), names, &rooms),
+            })
+            .collect();
+        let by_message: BTreeMap<&str, &harness::PostFacts> = facts
+            .iter()
+            .map(|facts| (facts.message.as_str(), facts))
+            .collect();
+        for message in &mut messages {
+            let labelled = message.agent && !message.deleted;
+            let facts = by_message.get(message.id.as_str()).filter(|_| labelled);
+            message.origin = facts.map(|facts| crate::origins::origin(facts, &message.from, names));
+        }
+        mark_message_groups(&mut messages, boundary);
+        let context = usize::from(held_above && messages.len() > 1);
+        rows.drain(..context);
+        messages.drain(..context);
+        let messages: Rc<[ChatMessage]> = messages.into();
+        drawn.folded = Some(Folded {
+            stamps,
+            held_above,
+            rows,
+            names: names.clone(),
+            rooms,
+            facts: facts.to_vec(),
+            boundary,
+            zone,
+            messages: messages.clone(),
+        });
+        messages
+    }
+
+    fn row_stamps(&self, pane: Pane) -> RowStamps {
+        let Some(room) = &self.room else {
+            return RowStamps::default();
+        };
+        RowStamps {
+            messages: room.messages.ready().map(Stamped::stamp),
+            pending: Some(room.pending.stamp()),
+            thread: (pane.root().and_then(|root| room.threads.get(&root)))
+                .map(|thread| (thread.root, thread.replies.ready().map(Stamped::stamp))),
+            in_channel: Some(room.in_channel.stamp()),
+        }
+    }
+
+    /// Who wrote the message at `seq`.
+    pub(crate) fn author(&self, pane: Pane, seq: u64) -> Option<Principal> {
+        let row = self.shown(pane).find(|row| row.seq == seq)?;
+        Some(row.author.clone())
+    }
+
+    // Whether the reader wrote the message at `seq`: who edits it before policies (`may_edit`).
+    pub(crate) fn wrote(&self, pane: Pane, seq: u64) -> bool {
+        let Some(me) = self.me() else { return false };
+        self.shown(pane)
+            .any(|row| row.seq == seq && row.author == me)
+    }
+
+    pub(crate) fn editable(&self, pane: Pane, seq: u64) -> bool {
+        self.shown(pane).any(|row| {
+            row.seq == seq
+                && !row.deleted
+                && row.notice().is_none()
+                && !crate::sealed::sealed_row(row)
+        })
+    }
+
+    pub(crate) fn may_delete(&self, pane: Pane, seq: u64) -> bool {
+        self.wrote(pane, seq) && self.may_edit(pane, seq)
+    }
+
+    // ---------- writes ----------
+
+    pub(crate) fn react(&mut self, seq: u64, emoji: String, add: bool, cx: &mut Context<Self>) {
+        let channel_id = self.room_id();
+        if channel_id.is_empty() || seq == 0 {
+            return;
+        }
+        if self
+            .menu
+            .as_ref()
+            .is_some_and(|m| m.mode == Mode::Reactions)
+        {
+            self.menu = None;
+        }
+        if add {
+            crate::emoji::remember(&mut self.recent_emoji, &emoji);
+            self.save_emoji(cx);
+        }
+        let op = if add {
+            conversations::Op::React {
+                resource: crate::place::resource(&channel_id),
+                seq,
+                emoji,
+                on: true,
+            }
+        } else {
+            conversations::Op::React {
+                resource: crate::place::resource(&channel_id),
+                seq,
+                emoji,
+                on: false,
+            }
+        };
+        self.submit(op, cx);
+    }
+
+    pub(crate) fn delete_armed(&mut self, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu.take() else { return };
+        if menu.mode != Mode::Delete {
+            return;
+        }
+        let delete = conversations::Op::Delete {
+            resource: crate::place::resource(&self.room_id()),
+            seq: menu.seq,
+        };
+        self.submit(delete, cx);
+    }
+
+    // ---------- copying and links ----------
+
+    pub(crate) fn copy_text(&mut self, text: String, label: &str, cx: &mut Context<Self>) {
+        if !text.is_empty() {
+            cx.host().notify::<ClipboardWrite>(text);
+            self.confirmation = format!("Copied {label}");
+            cx.notify();
+        }
+    }
+
+    /// The copy range as one run of text, to the clipboard.
+    pub(crate) fn copy_range(&mut self, cx: &mut Context<Self>) {
+        let Some(range) = self.copy else { return };
+        let lines: Vec<String> = self
+            .messages(range.pane)
+            .iter()
+            .filter(|m| range.holds(range.pane, m.seq))
+            .map(|m| format!("{}: {}", m.author, m.body))
+            .collect();
+        if lines.is_empty() {
+            return;
+        }
+        let label = view::design::plural(lines.len() as u64, "message", "messages");
+        self.copy_text(lines.join("\n"), &label, cx);
+    }
+
+    pub(crate) fn copy_count(&self) -> usize {
+        let Some(range) = self.copy else { return 0 };
+        self.shown(range.pane)
+            .filter(|row| range.holds(range.pane, row.seq))
+            .count()
+    }
+
+    /// None before the session names a chain: Copy link is not offered.
+    pub(crate) fn message_link(&self, seq: u64) -> Option<String> {
+        let id = self.room_id();
+        let chain = &self.session.chain_id;
+        links::conversation_link(chain, &crate::place::address(&id), Some(seq))
+    }
+
+    /// Where the program the agent `author`'s script calls shows its work
+    /// in this room ([`links::work_record`]). None for an author that is no
+    /// agent with a script, or before the session names a chain.
+    pub(crate) fn work_record(&self, author: &Principal) -> Option<String> {
+        let names = self.names.ready()?;
+        let Some(chat::Kind::Program {
+            category: chat::Category::Agent,
+            script: Some(script),
+            ..
+        }) = names.kind(author)
+        else {
+            return None;
+        };
+        let agent = author.account()?;
+        links::work_record(
+            &self.session.chain_id,
+            &script.calls,
+            agent,
+            &self.room_id(),
+        )
+    }
+
+    pub(crate) fn rooms(&self) -> links::Rooms {
+        links::Rooms::new(&self.session.chain_id)
+            .with_quotes(self.quote_spans())
+            .with_previews(self.preview_labels())
+    }
+
+    pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {
+        match links::pressed_link(link, &self.session.chain_id) {
+            Some(url) => cx.host().open_link(&url),
+            None => cx.host().log("no link to open: the session names no chain"),
+        }
+    }
+
+    pub(crate) fn open_in_pane(&mut self, link: String, cx: &mut Context<Self>) {
+        self.close_menu();
+        match links::pressed_link(link, &self.session.chain_id) {
+            Some(url) => cx.host().open_link_pane(&url),
+            None => cx.host().log("no link to open: the session names no chain"),
+        }
+    }
+
+    pub(crate) fn message_links(
+        &self,
+        message: &crate::message::ChatMessage,
+    ) -> Vec<(String, String)> {
+        let chain = &self.session.chain_id;
+        let mut found: Vec<(String, String)> = Vec::new();
+        let blocks = self.rooms().blocks(message.blocks.clone());
+        for block in conversations::every_block(&blocks) {
+            let spans = match block {
+                conversations::Block::Paragraph(spans) | conversations::Block::Quote(spans) => {
+                    spans.clone()
+                }
+                conversations::Block::Details { summary, .. } => summary.clone(),
+                conversations::Block::Notice(notice) => crate::message::notice_spans(notice, chain),
+                conversations::Block::Citations(citations) => citations
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(at, citation)| crate::message::citation_spans(citation, at))
+                    .collect(),
+                _ => continue,
+            };
+            for span in spans {
+                let link = span.marks.iter().find_map(|mark| match mark {
+                    conversations::Mark::Link(url) => Some(url.clone()),
+                    _ => None,
+                });
+                let Some(link) = link else {
+                    continue;
+                };
+                let listed = found.iter().any(|(_, seen)| *seen == link);
+                if !listed {
+                    found.push((span.text, link));
+                }
+            }
+        }
+        found
+    }
+
+    // ---------- submitting ----------
+
+    /// One op to the chat program; a refusal lands in the banner.
+    pub(crate) fn submit<O: Write>(&mut self, op: O, cx: &mut Context<Self>) {
+        self.submit_or(op, |_, _| {}, cx);
+    }
+
+    pub(crate) fn submit_or<O: Write>(
+        &mut self,
+        op: O,
+        undo: impl FnOnce(&mut Conversation, &mut Context<Conversation>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.notice.clear();
+        let submit = cx.host().ask::<Submit<O::To>>(op);
+        cx.land(submit, |chat, result, cx| {
+            cx.notify();
+            match design::failure(&result) {
+                None => chat.refresh(cx),
+                Some(said) => {
+                    chat.notice = said;
+                    undo(chat, cx);
+                }
+            }
+        })
+        .detach();
+    }
+}
+
+pub(crate) trait Write {
+    type To: view::methods::Program<Op = Self>;
+}
+
+impl Write for conversations::Op {
+    type To = ::conversations::Conversations;
+}
