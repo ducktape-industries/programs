@@ -1075,40 +1075,6 @@ fn a_swap_landing_where_the_reader_stood_keeps_the_thread_open_beside_it() {
 }
 
 #[test]
-fn a_room_left_open_holds_the_rows_its_list_draws_and_a_page_each_side() {
-    let head = Rc::new(Cell::new(600));
-    let (mut cx, view) = history(head.clone());
-    let changes_talk = cx
-        .host()
-        .stream::<Changes<::conversations::Conversations>>();
-    open(&mut cx, "chat-sidebar-channel-general");
-    for _ in 0..80 {
-        head.set(head.get() + 1);
-        changes_talk.send(block(head.get(), posted("general")));
-        cx.run_until_parked();
-        cx.simulate_viewport(5);
-        cx.run_until_parked();
-        let drawn = state(&view, Pane::Timeline).held();
-        assert!(
-            drawn.start <= 2 * 11,
-            "two pages above the drawn rows at most"
-        );
-    }
-    let (count, _, newest) = held(&view);
-    assert_eq!(newest, 680, "every arrival is held");
-    assert!(count < 91, "fewer than the 91 rows it read");
-    view.read(|chat| {
-        let room = chat.room.as_ref().unwrap();
-        assert!(room.has_older, "what went is read again above");
-        let held: std::collections::BTreeSet<u64> = room.held_rows().map(|row| row.seq).collect();
-        assert!(room.row_read_at.keys().all(|seq| held.contains(seq)));
-        assert!(room.reactors.keys().all(|seq| held.contains(seq)));
-        assert!(room.in_channel.iter().all(|seq| held.contains(seq)));
-        assert!(room.placement_asked.iter().all(|seq| held.contains(seq)));
-    });
-}
-
-#[test]
 fn the_root_of_a_thread_open_beside_the_room_stays_held() {
     let head = Rc::new(Cell::new(600));
     let (mut cx, view) = paged(head.clone(), 3);
@@ -1128,29 +1094,6 @@ fn the_root_of_a_thread_open_beside_the_room_stays_held() {
         let root = chat.shown(Pane::Thread(595)).next().map(|row| row.seq);
         assert_eq!(root, Some(595), "the thread pane still shows its root");
     });
-}
-
-#[test]
-fn the_rows_a_room_let_go_are_read_again_as_its_reader_goes_up() {
-    let head = Rc::new(Cell::new(600));
-    let (mut cx, view) = history(head.clone());
-    let changes_talk = cx
-        .host()
-        .stream::<Changes<::conversations::Conversations>>();
-    open(&mut cx, "chat-sidebar-channel-general");
-    for _ in 0..60 {
-        head.set(head.get() + 1);
-        changes_talk.send(block(head.get(), posted("general")));
-        cx.run_until_parked();
-        cx.simulate_viewport(5);
-        cx.run_until_parked();
-    }
-    let (count, first, _) = held(&view);
-    assert!(first > 600, "the rows it opened on went");
-    let before = asked(&cx).len();
-    reach_first(&mut cx, &view);
-    assert_eq!(older_reads(&cx, before), 1);
-    assert_eq!(held(&view), (count + 11, first - 11, 660));
 }
 
 #[test]

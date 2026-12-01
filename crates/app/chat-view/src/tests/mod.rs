@@ -76,6 +76,7 @@ mod shortcuts;
 mod specs;
 mod threads_below;
 mod typing;
+mod walk;
 mod widgets;
 mod writing;
 

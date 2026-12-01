@@ -1316,14 +1316,11 @@ impl Chat {
                     cx.notify();
                 }
                 let drawn = self.timeline_drawn.borrow();
-                let measured_on_these_rows = event.count == drawn.keys.len();
-                let held = (drawn.list.as_ref())
-                    .filter(|_| measured_on_these_rows)
-                    .map(|(_, state)| state.held());
-                let let_go =
-                    held.is_some_and(|held| room.let_go_rows_above(&drawn.keys, held, page));
+                let stood = (drawn.keys.get(event.visible_range.start..))
+                    .filter(|_| event.count == drawn.keys.len())
+                    .and_then(|below| below.iter().find_map(|key| room.seq_of(key)));
                 drop(drawn);
-                if let_go {
+                if stood.is_some_and(|stood| room.hold_from(stood, page)) {
                     cx.notify();
                 }
                 if room.landed && at_foot {
@@ -1940,33 +1937,36 @@ impl Room {
         self.at_tail = true;
     }
 
-    pub(crate) fn let_go_rows_above(
-        &mut self,
-        keys: &[String],
-        drawn: std::ops::Range<usize>,
-        page: usize,
-    ) -> bool {
-        let within_two_pages = drawn.start <= 2 * page;
-        if within_two_pages {
-            return false;
-        }
-        let oldest_open_root = self.threads.keys().next().copied();
-        let Some(rows) = self.messages.ready_mut() else {
+    fn seq_of(&self, key: &str) -> Option<u64> {
+        let rows = self.messages.ready()?;
+        rows.iter()
+            .find(|row| row.message_id == key)
+            .map(|row| row.seq)
+    }
+
+    pub(crate) fn hold_from(&mut self, stood: u64, page: usize) -> bool {
+        let Some(rows) = self.messages.ready() else {
             return false;
         };
-        let oldest_drawn_kept = (keys.get(drawn.start - page..).unwrap_or_default().iter())
-            .find_map(|key| rows.iter().find(|row| row.message_id == *key))
-            .map(|row| row.seq);
-        let oldest_kept =
-            oldest_drawn_kept.map(|seq| oldest_open_root.map_or(seq, |root| seq.min(root)));
-        let let_go = oldest_kept.map_or(0, |seq| rows.partition_point(|row| row.seq < seq));
-        if let_go == 0 {
+        let above: Vec<u64> = (rows.iter())
+            .take_while(|row| row.seq < stood)
+            .filter(|row| self.in_timeline(row))
+            .map(|row| row.seq)
+            .collect();
+        if above.len() <= 2 * page {
             return false;
         }
-        rows.drain(..let_go);
+        let kept = above[above.len() - page];
+        let kept = (self.threads.keys().next()).map_or(kept, |root| kept.min(*root));
+        let going = rows.partition_point(|row| row.seq < kept);
+        if going == 0 {
+            return false;
+        }
+        if let Some(rows) = self.messages.ready_mut() {
+            rows.drain(..going);
+        }
         self.has_older = true;
-        let held: BTreeSet<u64> = self.held_rows().map(|row| row.seq).collect();
-        self.keep_only(&held);
+        self.settle();
         true
     }
 
@@ -2006,6 +2006,8 @@ impl Room {
             !shown(&p.message_id, messages)
                 && !replies.iter().any(|rows| shown(&p.message_id, Some(rows)))
         });
+        let held: BTreeSet<u64> = self.held_rows().map(|row| row.seq).collect();
+        self.keep_only(&held);
     }
 
     fn extend(&mut self, side: Side, page: Vec<MsgRow>) {
@@ -2133,9 +2135,8 @@ impl Room {
 
     fn hold_shown_replies(&mut self, replies: Vec<MsgRow>, cx: &mut Context<Chat>) {
         let seqs: Vec<u64> = replies.iter().map(|row| row.seq).collect();
-        self.placement_asked.extend(&seqs);
         let id = self.id.clone();
-        let read = queries::in_timeline(cx.host(), id.clone(), seqs.clone());
+        let read = queries::in_timeline(cx.host(), id.clone(), seqs);
         cx.land(read, move |chat, read, cx| {
             let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                 return;
@@ -2143,17 +2144,10 @@ impl Room {
             let shown = match read {
                 Ok(shown) => shown,
                 Err(refusal) => {
-                    for seq in &seqs {
-                        room.placement_asked.remove(seq);
-                    }
                     cx.log_refused("where the replies are shown", &refusal);
                     return;
                 }
             };
-            if shown.is_empty() {
-                return;
-            }
-            room.in_channel.extend(shown.iter().copied());
             let (Some(oldest), Some(newest)) = (edge(room, Side::Older), edge(room, Side::Newer))
             else {
                 return;
@@ -2164,6 +2158,12 @@ impl Room {
                 .filter(|row| shown.contains(&row.seq))
                 .filter(|row| held_rows_span(row))
                 .collect();
+            if inserted.is_empty() {
+                return;
+            }
+            let held = inserted.iter().map(|row| row.seq);
+            room.in_channel.extend(held.clone());
+            room.placement_asked.extend(held);
             let Some(rows) = room.messages.ready_mut() else {
                 return;
             };
