@@ -2515,3 +2515,36 @@ fn a_rooms_pictures_are_read_one_at_a_time() {
     });
     assert_eq!(drawn, 3, "every picture is drawn");
 }
+
+#[test]
+fn a_picture_let_go_and_held_again_while_it_is_read_is_drawn() {
+    let (mut cx, view) = opened();
+    files_host(&mut cx);
+    cx.host().never::<BlobGet>();
+    lands_a_picture(&cx);
+    cx.run_until_parked();
+    let row = cx.update(&view, |chat, _, cx| {
+        let rows = chat.room.as_mut().unwrap().messages.ready_mut().unwrap();
+        let at = rows
+            .iter()
+            .position(|row| row.seq == 3)
+            .expect("the picture's row");
+        cx.notify();
+        rows.remove(at)
+    });
+    cx.run_until_parked();
+    cx.host()
+        .handle::<BlobGet>(|id| Ok(stored(&id, png(96, 96))));
+    cx.host().answer_held::<BlobGet>();
+    cx.update(&view, |chat, _, cx| {
+        let rows = chat.room.as_mut().unwrap().messages.ready_mut().unwrap();
+        let at = rows.partition_point(|held| held.seq < row.seq);
+        rows.insert(at, row);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(
+        drawn(&view),
+        "held again in the tick its read answers, its picture is drawn"
+    );
+}

@@ -570,8 +570,10 @@ impl Chat {
             cx.spawn(async move |this, cx| {
                 let found = read_attachment(host, &file, |chunks| {
                     let _ = this.update(cx, |chat, cx| {
-                        chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
-                        cx.notify();
+                        if chat.unread_files.contains_key(&key) {
+                            chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
+                            cx.notify();
+                        }
                     });
                 })
                 .await;
