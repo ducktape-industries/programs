@@ -28,6 +28,8 @@ struct Started<'a> {
 
 const DISPATCH_PAYLOAD: &str = "DISPATCH_PAYLOAD";
 
+const OUTPUT_LINE: &[u8] = b"o";
+
 pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
     ctx.env().sent_by(forge::PROGRAM)?;
     match event {
@@ -907,8 +909,25 @@ pub(crate) fn outputs(ctx: &ExecCtx, id: u64, files: Vec<Output>) -> Result<(), 
             "only the account that claimed check {id} records its outputs"
         )));
     }
+    let run = RUNS
+        .get(ctx, &check.run)?
+        .ok_or_else(|| corrupt("r/", &check.run.to_be_bytes(), "a check's run is missing"))?;
+    for output in &files {
+        ctx.blob_hold_on(output.blob, output_line(&run, &check.job.id, &output.path))?;
+    }
     OUTPUTS.put(ctx, &id, &OutputsRow { by, files });
     Ok(())
+}
+
+fn output_line(run: &RunRow, job: &str, path: &str) -> Vec<u8> {
+    let lane = (
+        run.repo.as_str(),
+        run.workflow.as_str(),
+        &run.event,
+        job,
+        path,
+    );
+    [OUTPUT_LINE, &abi::encode(&lane)].concat()
 }
 
 fn load(ctx: &QueryCtx, id: u64) -> Result<CheckRow, Error> {

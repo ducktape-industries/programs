@@ -1,12 +1,12 @@
-//! One claimed run on this computer: its inputs as the host places them, its confined run waited on
-//! with an `alive` beat every `every` ms carrying its log's size and last line (stopped once it is
-//! cancelled), each phase a `note`, and what it kept sent to the chain, which commits it.
+//! One claimed run on this computer: its inputs placed, its confined run waited on with an `alive`
+//! beat every `every` ms (stopped once cancelled), each phase a `note`, and what it kept landed on
+//! the chain, which commits it, then this node's upload custody of what the chain holds ended.
 use abi::role::halo::{self, Confined, Phase, ProcessAsk, RunOutcome, Started, Stopped, Waited};
 use compute::{Chunks, End, Event, Kept, Offer, Op, Outcome, Output, Row, Run};
 use program::{Ctx, Error};
 use serde_json::{Value, json};
 
-use crate::{evicted_peak, inputs, process, submit};
+use crate::{evicted_peak, inputs, land, process, submit, taken};
 
 struct Said {
     id: u64,
@@ -70,6 +70,13 @@ pub fn kept_of(kept: halo::Kept) -> Kept {
         changes: changes.collect(),
         outputs: outputs.collect(),
     }
+}
+
+pub fn put_here(kept: &Kept) -> Vec<program::BlobId> {
+    let chunks = (kept.changes.iter()).flat_map(|changed| changed.chunks.iter().copied());
+    let outputs = kept.outputs.iter().map(|output| output.blob);
+    let put: std::collections::BTreeSet<program::BlobId> = chunks.chain(outputs).collect();
+    put.into_iter().collect()
 }
 
 pub fn alive(id: u64, beat: Waited) -> Value {
@@ -149,8 +156,10 @@ async fn waited(ctx: &Ctx, mut said: Said, command: u64, every: u64) -> Result<(
             }
             Ok(Waited::Kept(kept)) => {
                 let kept = kept_of(kept);
+                let put = put_here(&kept);
                 let events = said.seq;
-                return submit(ctx, &Op::Kept { id, events, kept }).await;
+                land(ctx, &Op::Kept { id, events, kept }).await?;
+                return taken(ctx, put).await;
             }
             Ok(Waited::Evicted(evicted)) => {
                 let evict = Op::Evict {

@@ -34,7 +34,7 @@ fn blob() -> BlobId {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "Custody of blobs: an account puts a numbered bundle of blobs by id, length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held.";
+    const ABOUT: &'static str = "Custody of blobs: an account puts a numbered bundle of blobs by id, length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -53,6 +53,11 @@ impl Described for Ops {
                 "Receipt",
                 "A current validator's node key says its node holds every blob of bundle, once per key; the receipt that brings the current validators' receipts to a quorum marks the bundle held from this height.",
                 Op::Receipt { bundle: 0 },
+            ),
+            op(
+                "Taken",
+                "End the sender's own bundles' custody of each listed blob that stays readable without it, which is when a program holds it on a line; from then on the program's lines alone keep it, and a blob no program holds keeps its bundles. Only a bundle's putter ends its custody. Returns how many blobs left the sender's bundles.",
+                Op::Taken { blobs: vec![blob()] },
             ),
         ]
     }

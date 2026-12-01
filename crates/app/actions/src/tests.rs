@@ -1224,6 +1224,47 @@ fn a_waiting_check_is_superseded_with_its_run_and_a_need_that_cannot_be_met_says
 }
 
 #[test]
+fn a_later_attempt_of_a_job_holds_its_output_on_the_line_the_earlier_one_held() {
+    let mut world = world();
+    let root = world.commit(&[], &[("gates.toml", GATES)]);
+    world.push(None, root, "main");
+    let built = |check: u64, blob: BlobId| Op::Outputs {
+        check,
+        files: vec![Output {
+            path: "app.tar.gz".into(),
+            blob,
+            size: 5,
+        }],
+    };
+    let held = |world: &World| -> Vec<BlobId> {
+        world
+            .chain
+            .host(PROGRAM)
+            .borrow()
+            .lines
+            .values()
+            .copied()
+            .collect()
+    };
+    let first = world.chain.put_blob("output", b"first".to_vec()).unwrap();
+    world.act(&Op::Claim { check: 1 }).unwrap();
+    world.act(&built(1, first)).unwrap();
+    assert_eq!(held(&world), [first]);
+    let passed = Op::Report {
+        check: 1,
+        state: State::Passed,
+        summary: String::new(),
+        log: None,
+    };
+    world.act(&passed).unwrap();
+    world.act(&Op::Rerun { check: 1 }).unwrap();
+    let second = world.chain.put_blob("output", b"second".to_vec()).unwrap();
+    world.act(&Op::Claim { check: 3 }).unwrap();
+    world.act(&built(3, second)).unwrap();
+    assert_eq!(held(&world), [second]);
+}
+
+#[test]
 fn a_running_check_records_its_outputs_by_blob_and_who_said_so() {
     let mut world = world();
     let root = world.commit(&[], &[("release.toml", RELEASE)]);

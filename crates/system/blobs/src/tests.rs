@@ -216,3 +216,37 @@ fn a_frame_from_a_program_or_the_chain_does_not_receipt() {
         assert_eq!(refused.code, code::UNAUTHORIZED);
     }
 }
+
+fn taken(host: &MockHost, env: Env, blobs: Vec<BlobId>) -> u64 {
+    host.attempt(|| Blobs::execute(&host.exec(env), Op::Taken { blobs }))
+        .unwrap();
+    abi::decode(&host.take_output()).unwrap()
+}
+
+#[test]
+fn its_putter_ends_a_bundles_custody_only_of_the_blobs_a_program_holds() {
+    let host = host(&[1]);
+    let wasm = b"\0asm".to_vec();
+    let id = host
+        .exec(at(4))
+        .blob_put(HashKind::Sha256, "program", wasm.clone())
+        .unwrap();
+    let uploaded_only = entry("pack", b"NOT PUT BY A PROGRAM");
+    let n = put(&host, vec![entry("program", &wasm), uploaded_only.clone()]).unwrap();
+    receipt(&host, 1, n).unwrap();
+    let another_account = Env {
+        sender: Some(::program::Principal::Account(2)),
+        ..at(9)
+    };
+    assert_eq!(taken(&host, another_account, vec![id]), 0);
+    assert_eq!(held(&host, id).map(|holding| holding.bundle), Some(n));
+    let never_put = BlobId::Sha256([9; 32]);
+    assert_eq!(taken(&host, at(10), vec![id, uploaded_only.id, never_put]), 1);
+    assert_eq!(held(&host, id), None);
+    assert_eq!(
+        held(&host, uploaded_only.id).map(|holding| holding.bundle),
+        Some(n)
+    );
+    assert!(bundle(&host, n).unwrap().held());
+    assert_eq!(taken(&host, at(11), vec![id]), 0);
+}

@@ -87,7 +87,10 @@ errored), anyone reruns it (a rerun is numbered one past the newest attempt of i
 so two reruns of one check never share an attempt; it waits again on the newest attempt of each job it
 needs, and an attempt that passes brings back, as its next attempt, each job of the run
 its failure had skipped); a runner records what a running check produced with `Outputs`
-(files by blob id, read back with `Query::Outputs`), and `Query::Needs` names, for each
+(files by blob id, read back with `Query::Outputs`; actions holds each on the line of its
+run's repo, workflow, event and job and the file's path, refusing one no node can read, so
+once its putter ends its upload custody the next attempt or run of that job for that event
+lets the older output go from every node), and `Query::Needs` names, for each
 job a check needs, the passed check that met it, so a runner places a check's inputs
 from the network alone; and a red check of a push or a dispatch, or such a run that errs
 before it queues a check, is told in the workflow's channel, or a push's in the room forge-chat's rules give its branch

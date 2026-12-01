@@ -17,6 +17,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 # what compute answers, beside the program that answers it; `program` stays off
 compute = { path = "../chain" }
+blob = { workspace = true }
 files = { path = "../../app/files" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }

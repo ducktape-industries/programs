@@ -4,7 +4,9 @@
 mod inputs;
 mod ran;
 
-use abi::role::halo::{Admit, Candidate, Event, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT};
+use abi::role::halo::{
+    Admit, Candidate, Event, LAND, PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT,
+};
 use borsh::BorshDeserialize;
 use compute::{End, Offer, Op, Row};
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
@@ -76,6 +78,21 @@ async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
 
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
     let asked = (compute::PROGRAM.to_owned(), abi::encode(op));
+    ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
+}
+
+pub(crate) async fn land(ctx: &Ctx, op: &Op) -> Result<Vec<u8>, Error> {
+    let asked = (compute::PROGRAM.to_owned(), abi::encode(op));
+    ctx.call_raw(LAND, abi::encode(&asked)).await
+}
+
+pub(crate) async fn taken(ctx: &Ctx, blobs: Vec<program::BlobId>) -> Result<(), Error> {
+    if blobs.is_empty() {
+        return Ok(());
+    }
+    let blobs_program = ctx.env().role(abi::role::BLOBS)?.clone();
+    let taken = blob::contract::Op::Taken { blobs };
+    let asked = (blobs_program, abi::encode(&taken));
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }
 

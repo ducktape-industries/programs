@@ -217,6 +217,11 @@
               1,
               "Receipt",
               "Op__Receipt"
+            ],
+            [
+              2,
+              "Taken",
+              "Op__Taken"
             ]
           ]
         }
@@ -246,6 +251,21 @@
               [
                 "bundle",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Taken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blobs",
+                "Vec<BlobId>"
               ]
             ]
           }
@@ -395,6 +415,10 @@
               [
                 "Put",
                 "u64"
+              ],
+              [
+                "Taken",
+                "u64"
               ]
             ]
           }
@@ -406,6 +430,19 @@
       {
         "sequence": {
           "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
           "length_range": {
             "end": 4294967295,
             "start": 0

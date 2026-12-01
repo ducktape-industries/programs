@@ -6,7 +6,7 @@ use program::BlobId;
 use serde_json::json;
 
 use crate::inputs::blob_of;
-use crate::ran::{alive, kept_of, line};
+use crate::ran::{alive, kept_of, line, put_here};
 
 #[test]
 fn a_kept_run_reads_in_the_chains_words() {
@@ -27,6 +27,35 @@ fn a_kept_run_reads_in_the_chains_words() {
     assert_eq!(read.outcome, Outcome::Failed);
     assert_eq!(read.changes[0].path, "/shared/x/log");
     assert_eq!(line(4, Phase::Placing), "run 4 places its inputs");
+}
+
+#[test]
+fn what_a_node_put_for_a_run_is_every_kept_chunk_and_output_once() {
+    let log = BlobId::Sha256([1; 32]);
+    let shared = BlobId::Sha256([2; 32]);
+    let output = BlobId::Sha256([3; 32]);
+    let chunks = |path: &str, chunks: Vec<BlobId>| halo::Chunks {
+        path: path.into(),
+        size: 1,
+        chunks,
+    };
+    let kept = halo::Kept {
+        outcome: RunOutcome::Passed,
+        exit_code: Some(0),
+        line: "exit code 0".into(),
+        tail: String::new(),
+        changes: vec![
+            chunks("/shared/x/log", vec![log, shared]),
+            chunks("/shared/x/out/a", vec![shared]),
+        ],
+        outputs: vec![halo::Output {
+            path: "app.tar.gz".into(),
+            blob: output,
+            size: 1,
+        }],
+        unpacked: Vec::new(),
+    };
+    assert_eq!(put_here(&kept_of(kept)), [log, shared, output]);
 }
 
 #[test]

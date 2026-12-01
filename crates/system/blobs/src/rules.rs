@@ -1,5 +1,6 @@
 // The rules: an account puts a numbered bundle and indexes each blob to it, a current
-// validator's key receipts it once, and the receipt that reaches a quorum marks it held.
+// validator's key receipts it once, the receipt that reaches a quorum marks it held, and its
+// putter's Taken unindexes each blob a program holds.
 
 use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
@@ -90,6 +91,42 @@ pub(crate) fn receipt(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
         Custody::Receipted(keys)
     };
     ctx.put(bundle_key(n), &bundle);
+    Ok(())
+}
+
+pub(crate) fn taken(ctx: &ExecCtx, blobs: Vec<BlobId>) -> Result<(), Error> {
+    let sender = ctx.sender_account()?;
+    let mut taken: u64 = 0;
+    for blob in blobs {
+        let mut custody = Vec::new();
+        for entry in ctx.scan(Range::prefix(index_prefix(&blob))) {
+            let Some(n) = indexed_bundle(&entry.key, &blob) else {
+                continue;
+            };
+            let Some(put) = bundle(ctx, n)? else {
+                continue;
+            };
+            let put_by_the_sender = put.putter == sender;
+            if put_by_the_sender {
+                custody.push(entry.key);
+            }
+        }
+        if custody.is_empty() {
+            continue;
+        }
+        for key in &custody {
+            ctx.delete(key.clone());
+        }
+        let readable_without_its_bundles = ctx.blob_stat(blob).is_some();
+        if readable_without_its_bundles {
+            taken += 1;
+            continue;
+        }
+        for key in custody {
+            ctx.set(key, Vec::new());
+        }
+    }
+    ctx.set_return_data(abi::encode(&taken));
     Ok(())
 }
 
