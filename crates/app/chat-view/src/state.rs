@@ -257,6 +257,10 @@ pub struct Chat {
     pub(crate) files_diffing: bool,
     #[serde(skip)]
     pub(crate) files_diff_again: bool,
+    #[serde(skip)]
+    pub(crate) files_turns: std::collections::VecDeque<crate::attach::FileKey>,
+    #[serde(skip)]
+    pub(crate) file_out: Option<crate::attach::FileKey>,
     // the picture a click opened whole over the room
     #[serde(skip)]
     pub(crate) enlarged: Option<crate::attach::Enlarged>,

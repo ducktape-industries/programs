@@ -422,7 +422,9 @@ for by the path and snapshot it names, read at that snapshot. A read there that 
 prediction, or this node pruned it) is read at files' newest instead, once. A
 picture is named by the chunk blobs its file object names, each a blob of its
 own, so no commit landing mid-read prunes them under it. The view reads only the
-first chunk, for the width and height its header gives, and draws the picture
+first chunk, for the width and height its header gives, one file at a time: the
+next file's read starts once the one before it lands, so however many pictures a
+page carries the view takes one chunk at a time. It draws the picture
 with `blob_img` over the chunk ids: the host reads and decodes the rest, so no
 picture's bytes pass through the view. A file files holds nothing at
 yet is read again once a files block writes its path (one `Head` and one `Diff`
@@ -430,7 +432,7 @@ a block under the folder the waiting files share, however many wait); a read
 that failed is read again on the next files block and, failing again, once the
 node's link reopens or the view comes back on screen; and files' blocks stay
 followed while any such file is out being read. Until a file is read, its row
-says so where its size goes: "Reading…" while a read is out, "Couldn’t read the
+says so where its size goes: "Reading…" while its read is out or waits its turn, "Couldn’t read the
 file" once one failed, and "Missing from files" while files holds nothing at its
 path; its Save stays faint until then.
 

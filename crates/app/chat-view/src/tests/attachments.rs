@@ -2460,3 +2460,58 @@ fn each_video_a_host_cannot_play_keeps_its_own_refusal() {
         );
     });
 }
+
+#[test]
+fn a_rooms_pictures_are_read_one_at_a_time() {
+    let (mut cx, view) = opened();
+    files_host(&mut cx);
+    cx.host().never::<BlobGet>();
+    let rows: Vec<MsgRow> = (3..6)
+        .map(|seq| MsgRow {
+            blocks: vec![conversations::Block::Attachment(
+                conversations::message::Attachment {
+                    path: format!("/chat/general/m{seq}/tape.png"),
+                    snapshot: SNAPSHOT,
+                    name: "tape.png".into(),
+                    size: 3,
+                    content_type: "image/png".into(),
+                },
+            )],
+            ..row(seq, 8, "")
+        })
+        .collect();
+    answer_both(
+        &cx.host(),
+        rooms_alone(move |query| {
+            Ok(match query {
+                Asked::Talk(conversations::Query::Roots { .. }) => {
+                    Answer::Talk(conversations::Reply::Roots(page(rows.clone())))
+                }
+                query => chat_reply(query),
+            })
+        }),
+    );
+    cx.host()
+        .stream::<Changes<::conversations::Conversations>>()
+        .send(block(6, posted("general")));
+    cx.run_until_parked();
+    for read in 1..=6 {
+        let asked = cx.host().requests::<BlobGet>().len();
+        assert_eq!(asked, read, "one read out at a time, at read {read}");
+        cx.host()
+            .handle::<BlobGet>(|id| Ok(stored(&id, png(96, 96))));
+        cx.host().answer_held::<BlobGet>();
+        cx.host().never::<BlobGet>();
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        cx.host().requests::<BlobGet>().len(),
+        6,
+        "nothing read twice"
+    );
+    let drawn = view.read(|chat| {
+        let pictures = chat.shown_files.values();
+        pictures.filter(|shown| shown.picture.is_some()).count()
+    });
+    assert_eq!(drawn, 3, "every picture is drawn");
+}

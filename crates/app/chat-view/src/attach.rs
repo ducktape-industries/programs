@@ -517,6 +517,7 @@ impl Chat {
         let Some(room) = &self.room else {
             self.shown_files.clear();
             self.unread_files.clear();
+            self.files_turns.clear();
             return;
         };
         let rows = room.held_rows();
@@ -539,6 +540,7 @@ impl Chat {
         }
         self.shown_files.retain(|key, _| held.contains(key));
         self.unread_files.retain(|key, _| held.contains(key));
+        self.files_turns.retain(|key| held.contains(key));
         for file in unread {
             self.read_file(file, cx);
         }
@@ -547,26 +549,55 @@ impl Chat {
 
     fn read_file(&mut self, file: Attachment, cx: &mut Context<Self>) {
         let key = (file.path.clone(), file.snapshot);
-        self.unread_files
-            .insert(key.clone(), (file.clone(), Unread::Reading));
-        let host = cx.host();
-        cx.spawn(async move |this, cx| {
-            let found = read_attachment(host, &file, |chunks| {
-                let _ = this.update(cx, |chat, cx| {
-                    chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
-                    cx.notify();
-                });
+        if !self.files_turns.contains(&key) {
+            self.files_turns.push_back(key.clone());
+        }
+        self.unread_files.insert(key, (file, Unread::Reading));
+        self.read_next(cx);
+    }
+
+    fn read_next(&mut self, cx: &mut Context<Self>) {
+        if self.file_out.is_some() {
+            return;
+        }
+        while let Some(key) = self.files_turns.pop_front() {
+            let Some((file, _)) = self.unread_files.get(&key) else {
+                continue;
+            };
+            let file = file.clone();
+            self.file_out = Some(key.clone());
+            let host = cx.host();
+            cx.spawn(async move |this, cx| {
+                let found = read_attachment(host, &file, |chunks| {
+                    let _ = this.update(cx, |chat, cx| {
+                        chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
+                        cx.notify();
+                    });
+                })
+                .await;
+                let _ = this.update(cx, |chat, cx| chat.file_read(key, found, cx));
             })
-            .await;
-            let _ = this.update(cx, |chat, cx| chat.file_read(key, found, cx));
-        })
-        .detach();
+            .detach();
+            return;
+        }
     }
 
     fn file_read(&mut self, key: FileKey, found: Result<Found, Error>, cx: &mut Context<Self>) {
-        let Some((file, was)) = self.unread_files.remove(&key) else {
-            return;
-        };
+        self.file_out = None;
+        if let Some((file, was)) = self.unread_files.remove(&key) {
+            self.file_landed(key, file, was, found, cx);
+        }
+        self.read_next(cx);
+    }
+
+    fn file_landed(
+        &mut self,
+        key: FileKey,
+        file: Attachment,
+        was: Unread,
+        found: Result<Found, Error>,
+        cx: &mut Context<Self>,
+    ) {
         let now = match found {
             Ok(Found::Shown(shown)) => {
                 self.shown_files.insert(key.clone(), shown);
