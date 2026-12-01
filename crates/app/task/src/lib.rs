@@ -97,13 +97,13 @@ pub struct Step {
     pub what: What,
 }
 
-/// What a ranker reads of a task: its number, title, status and NOW.
+/// What a ranker reads of a task, in rank's item shape: its number, title, status, and its NOW as the note.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct TaskLine {
     pub id: TaskId,
     pub title: String,
     pub status: Status,
-    pub now: String,
+    pub note: String,
 }
 
 /// The program's params: the number the first task takes (1 if none).
@@ -181,7 +181,7 @@ pub enum Query {
     River { page: PageRequest },
     #[ask(Reply::Lines(PageResponse<TaskLine>))]
     #[reads(state::TASKS)]
-    #[tool_query(description = "What a ranker reads of each task, a page at a time by number: number, title, status and NOW.", example = crate::examples::lines)]
+    #[tool_query(description = "What a ranker reads of each task, a page at a time by number, in rank's item shape: id, title, status, and the NOW as note.", example = crate::examples::lines)]
     Lines { page: PageRequest },
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[reads(state::TASKS)]

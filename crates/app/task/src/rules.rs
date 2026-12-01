@@ -301,7 +301,7 @@ pub(crate) fn lines(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<T
         id: task.id,
         title: task.title,
         status: task.status,
-        now: task.now,
+        note: task.now,
     }))
 }
 

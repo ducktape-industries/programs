@@ -35,4 +35,4 @@ Anyone may call every op, on any task (no check in the code reads the sender bey
 
 ## Queries
 
-Answered for anyone, each bounded by its page: `Task { task }`, `Tasks { status, page }`, `Links { task, page }`, `Steps { task, page }` (oldest first), `River { page }` (newest first), `Lines { page }` (what a ranker reads: number, title, status, NOW), `LinkPreviews` (a link `[n]` reads as the task's title), `Involved { account, page }` (the tasks an account owns or asked for, which its sidebar lists). `Discussable` and `Label` are conversations' hooks.
+Answered for anyone, each bounded by its page: `Task { task }`, `Tasks { status, page }`, `Links { task, page }`, `Steps { task, page }` (oldest first), `River { page }` (newest first), `Lines { page }` (what a ranker reads, in rank's item shape: id, title, status, and the NOW as `note`), `LinkPreviews` (a link `[n]` reads as the task's title), `Involved { account, page }` (the tasks an account owns or asked for, which its sidebar lists). `Discussable` and `Label` are conversations' hooks.

@@ -302,6 +302,7 @@ fn listings_page_by_status_newest_first_and_as_lines() {
     match ask(&host, Query::Lines { page: two }) {
         Reply::Lines(lines) => {
             assert_eq!(lines.items.len(), 2);
+            assert_eq!(lines.items[0].note, "reading the spec");
             assert_eq!(lines.items[1].status, Status::Active);
             assert!(lines.next.is_some());
         }
