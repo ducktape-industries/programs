@@ -117,8 +117,8 @@ pub enum Nav {
     /// (`{id}-back`, [`Ladder::hit`] each way, named "Back") that runs the
     /// listener, and the place it returns to beside it (`{id}-back-to`) when
     /// one is named. Under a finger it is the Expo kit's header `Hit` with the
-    /// Lucide arrow (`Header.tsx:45`); under a pointer a `‹` at the title
-    /// size. The phone's own Back is not this: it is the view root's
+    /// Lucide arrow (`Header.tsx:45`); under a pointer Lucide's chevron-left
+    /// at the icon size. The phone's own Back is not this: it is the view root's
     /// `on_back` (SPEC §9 rule 13), set from the same depth. The depth is
     /// the page's place over the root: `1` for a page opened from the
     /// root, one more for each page over that, a page the view lays over
@@ -246,7 +246,7 @@ fn back_control(
             true => super::icon("arrow-left", ladder.icon)
                 .text_color(theme.foreground)
                 .into_any_element(),
-            false => div().text_type(ladder.title).child("‹").into_any_element(),
+            false => super::icon("chevron-left", ladder.icon).into_any_element(),
         };
         return div()
             .id(id)
@@ -294,7 +294,6 @@ fn back_control(
             .flex()
             .items_center()
             .justify_center()
-            .text_type(ladder.title)
             .text_color(theme.muted)
             .cursor_pointer()
             .hover(move |style| style.text_color(theme.foreground))
@@ -302,7 +301,7 @@ fn back_control(
             .aria_label("Back")
             .focusable()
             .on_click(back)
-            .child("‹")
+            .child(super::icon("chevron-left", ladder.icon))
             .into_any_element(),
     }
 }
