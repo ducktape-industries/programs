@@ -576,3 +576,61 @@ fn quiet_agents_share_one_row_that_names_them_in_both_shells() {
         assert_eq!(cx.node("chat-activity-gathered-faces").children().len(), 2);
     }
 }
+
+pub(super) fn answering_with(cx: &TestAppContext, text: String) {
+    let _ = cx.host().stand::<harness::Harness>();
+    cx.host().handle::<Ask<harness::Harness>>(move |_| {
+        let activity = harness::Activity {
+            conversation: 41,
+            agent: 8,
+            place: harness::Place::Channel {
+                channel: "general".into(),
+            },
+            state: harness::ActivityState::Answering,
+            text: text.clone(),
+            tools: harness::PageResponse {
+                height: 1,
+                next: None,
+                items: Vec::new(),
+            },
+        };
+        Ok(harness::Reply::PostedWork(harness::PageResponse {
+            height: 1,
+            next: None,
+            items: vec![harness::PostedWork {
+                activity,
+                message: None,
+                posting: None,
+            }],
+        }))
+    });
+}
+
+#[test]
+fn an_answer_in_progress_fills_the_timeline_as_its_list_row_on_a_phone_and_a_desk() {
+    let link = "duck://testnet-0a1b2c3d/files/shared/jobs/review-j03-headcap4-art7/runs/b51i/before-L1-side-down-1.png";
+    for phone in [true, false] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        answering_with(&cx, format!("고치기 전:\n{link}"));
+        let _view = cx.open::<Chat>();
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        seat(&mut cx);
+        cx.simulate_click(if phone {
+            "chat-rooms-channel-general"
+        } else {
+            "chat-sidebar-channel-general"
+        });
+        cx.run_until_parked();
+        assert!(cx.find("chat-activity-41").is_some());
+        let mut filled = div().w_full();
+        assert_eq!(
+            cx.style("chat-agent-activity-Timeline").size.width,
+            filled.style().size.width,
+            "the list lays its row out at the list's width, so the answer's longest link cannot widen it past the screen"
+        );
+    }
+}

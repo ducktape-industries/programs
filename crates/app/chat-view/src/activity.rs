@@ -340,6 +340,7 @@ pub(crate) fn draw(
     });
     div()
         .id(format!("chat-agent-activity-{pane:?}"))
+        .w_full()
         .flex()
         .flex_col()
         .gap(design::space::MD)
