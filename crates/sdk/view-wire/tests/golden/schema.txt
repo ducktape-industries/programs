@@ -1,6 +1,7 @@
 # methods: kind, target, request -> reply; borsh unless named
 blob.get None String -> Option<Vec<u8>>
 blob.manifest None String -> Option<Manifested>
+blob.section None SectionAsk -> Option<Sectioned>
 camera.devices None () -> Vec<CameraDevice>
 chain.block None BlockAsk -> Option<Block>
 chain.blocks None BlockPage -> BlockList
@@ -311,6 +312,7 @@ Option<Manifested> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Som
 Option<ProgramReply> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "ProgramReply")] }
 Option<Receipt> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Receipt")] }
 Option<Seat> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Seat")] }
+Option<Sectioned> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Sectioned")] }
 Option<SlowestCommitStep> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestCommitStep")] }
 Option<SlowestTransaction> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestTransaction")] }
 Option<String> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "String")] }
@@ -362,6 +364,8 @@ Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outc
 Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }
 Seat = Struct { fields: NamedFields([("program", "String"), ("instance", "u64")]) }
+SectionAsk = Struct { fields: NamedFields([("id", "String"), ("name", "String")]) }
+Sectioned = Struct { fields: NamedFields([("section", "Option<Vec<u8>>")]) }
 Session = Struct { fields: NamedFields([("connected", "bool"), ("chain_id", "String"), ("signer", "String"), ("account", "Option<u64>"), ("endpoint", "String")]) }
 SessionEntry = Struct { fields: NamedFields([("key", "Vec<u8>"), ("value", "Vec<u8>")]) }
 SessionEvent = Enum { tag_width: 1, variants: [(0, "Joined", "SessionEvent__Joined"), (1, "Sent", "SessionEvent__Sent"), (2, "Left", "SessionEvent__Left")] }

@@ -77,8 +77,9 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `code.close`. Level 45: `VoiceItem::Room`'s `at_ms` and `VoiceLend`'s `tracks`.
 // Level 46: `Node::Embed`, another view drawn in a node's box. Level 47: `ModelTo`'s `node`,
 // the node a model account is sealed for. Level 50: `Node::Embed`'s `given` and `on_ask`,
-// `Event::FrameAsked`, `host.framed`, `host.frame_ask` and `host.frame_answer`.
-pub const WIRE_LEVEL: u32 = 50;
+// `Event::FrameAsked`, `host.framed`, `host.frame_ask` and `host.frame_answer`. Level 51:
+// `blob.section`, one custom section of a blob, read on the host.
+pub const WIRE_LEVEL: u32 = 51;
 pub const NODE_VIDEO_LEVEL: u32 = 32;
 pub const NODE_EMBED_LEVEL: u32 = 46;
 pub const MODEL_NODE_LEVEL: u32 = 47;

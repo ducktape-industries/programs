@@ -1415,6 +1415,21 @@ pub struct CarriedView {
     /// it does not know, or a capability it does not know.
     pub manifest: Option<crate::manifest::Manifest>,
 }
+/// `blob.section`'s ask: a blob by `sha256:<hex>` or `sha1:<hex>` id, and the name of the
+/// custom section to read from it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SectionAsk {
+    pub id: String,
+    pub name: String,
+}
+/// `blob.section`'s answer for a blob the node holds: the named section's payload, `None` where
+/// the blob carries no section by that name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Sectioned {
+    pub section: Option<Vec<u8>>,
+}
 // `host.methods`'s answer: the wire level this host reads
 // ([`crate::WIRE_LEVEL`]) and every kind it answers. A host before J-085
 // refuses `host.methods` [`refusal::UNKNOWN_REQUEST`], which a view reads
@@ -1767,6 +1782,9 @@ methods! {
     // view. Any blob may be named, as with `blob.get`. `None` where the
     // node holds no blob by that id.
     BlobManifest, "blob.manifest", String, Option<Manifested>;
+    /// `blob.section`: one custom section of a blob, read on the host as `blob.manifest` reads
+    /// the blob, so the rest of its bytes never reach the view.
+    BlobSection, "blob.section", SectionAsk, Option<Sectioned>;
     /// `link.read`: what a `duck://` link names, read off chain from the node that serves it
     /// (an egress link: a shared service's `GET`); refused for a link nothing serves so.
     LinkRead, "link.read", LinkAsk, LinkContent;

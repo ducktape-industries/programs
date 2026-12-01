@@ -984,6 +984,37 @@
     "request": "sha256:00"
   },
   {
+    "kind": "blob.section",
+    "reply": {
+      "section": [
+        5,
+        6
+      ]
+    },
+    "request": {
+      "id": "sha256:02",
+      "name": "ducktape.schema"
+    }
+  },
+  {
+    "kind": "blob.section",
+    "reply": {
+      "section": null
+    },
+    "request": {
+      "id": "sha256:03",
+      "name": "ducktape.schema"
+    }
+  },
+  {
+    "kind": "blob.section",
+    "reply": null,
+    "request": {
+      "id": "sha256:04",
+      "name": "ducktape.schema"
+    }
+  },
+  {
     "kind": "blob.manifest",
     "reply": {
       "size": 512,

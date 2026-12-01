@@ -390,6 +390,29 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             None,
         ),
         exchange::<BlobGet>("sha256:00".into(), Some(b"blob".to_vec())),
+        exchange::<methods::BlobSection>(
+            methods::SectionAsk {
+                id: "sha256:02".into(),
+                name: "ducktape.schema".into(),
+            },
+            Some(methods::Sectioned {
+                section: Some(vec![5, 6]),
+            }),
+        ),
+        exchange::<methods::BlobSection>(
+            methods::SectionAsk {
+                id: "sha256:03".into(),
+                name: "ducktape.schema".into(),
+            },
+            Some(methods::Sectioned { section: None }),
+        ),
+        exchange::<methods::BlobSection>(
+            methods::SectionAsk {
+                id: "sha256:04".into(),
+                name: "ducktape.schema".into(),
+            },
+            None,
+        ),
         exchange::<BlobManifest>(
             "sha256:01".into(),
             Some(Manifested {
