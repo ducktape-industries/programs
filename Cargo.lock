@@ -8474,6 +8474,7 @@ dependencies = [
  "abi",
  "access",
  "awaits",
+ "blob",
  "borsh",
  "describe",
  "halo",

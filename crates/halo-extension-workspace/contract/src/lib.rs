@@ -70,10 +70,10 @@ pub struct Call {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Tool calls harness makes for an agent on a node's workspace placement (bash, read, write, edit, grep, glob, stop), answered whole or streamed, for the active agents the node's owner manages and allows there."
+    "Tool calls harness makes for an agent on a node's workspace placement (bash, read, write, edit, grep, glob, stop), answered whole or streamed, for the agents the node's owner allows there."
 )]
 pub enum Op {
-    #[tool_op(description = "From harness only, for an active agent the node's owner manages and allowed there: one tool call on that node, answered whole or as a stream of beats and its end, within its wait.", example = crate::examples::call)]
+    #[tool_op(description = "From harness only, for an agent the node's owner allowed there: one tool call on that node, answered whole or as a stream of beats and its end, within its wait.", example = crate::examples::call)]
     Call {
         node: Vec<u8>,
         call: Call,

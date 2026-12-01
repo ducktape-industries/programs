@@ -1,8 +1,8 @@
-//! The workspace extension on a MockChain: an active agent the node's owner manages and allows there
+//! The workspace extension on a MockChain: an agent the node's owner allows there, whoever manages it,
 //! parks a call until the node's placement answers it; any other caller, and an allow not from the
 //! node's owner, is refused.
 use ::program::{
-    Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
+    Awaiting, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item;
@@ -48,6 +48,31 @@ impl Awaiting for Harness {
     }
 }
 
+struct Blobs;
+
+impl Program for Blobs {
+    const NAME: &'static str = "blobs";
+    type Op = ();
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, query: blob::contract::Query) -> Result<blob::contract::Reply, Error> {
+        let blob::contract::Query::Held { .. } = query else {
+            panic!("halo asks blobs only Held, not {query:?}");
+        };
+        Ok(blob::contract::Reply::Held(Some(blob::contract::Holding {
+            bundle: 1,
+            len: 0,
+            kind: "program".into(),
+            since: 0,
+        })))
+    }
+}
+
 struct World {
     chain: MockChain,
     owner: AccountNumber,
@@ -71,6 +96,7 @@ fn world() -> World {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<Blobs>("blobs");
     chain.seat_awaiting::<Workspace>(PROGRAM);
     chain.seat_awaiting::<Harness>(HARNESS);
     let owner = user(&chain, OWNER_KEY, "Owner");
@@ -236,15 +262,12 @@ fn an_allowed_agent_of_the_nodes_owner_parks_a_call_until_its_placement_answers(
 }
 
 #[test]
-fn a_call_from_an_agent_not_allowed_or_not_the_owners_or_not_through_harness_is_refused() {
+fn a_call_from_an_agent_not_allowed_or_not_through_harness_is_refused() {
     let World { chain, .. } = world();
     let scout = agent(&chain, OWNER_KEY, "scout");
-    let rover = agent(&chain, OTHER_KEY, "rover");
     let unlisted = call_as(&chain, scout).unwrap_err();
     assert_eq!(unlisted.code, code::UNAUTHORIZED);
-    allow(&chain, OWNER_KEY, vec![scout, rover]).unwrap();
-    let foreign = call_as(&chain, rover).unwrap_err();
-    assert_eq!(foreign.code, code::UNAUTHORIZED);
+    allow(&chain, OWNER_KEY, vec![scout]).unwrap();
     let direct = chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &read())
         .unwrap_err();
@@ -273,4 +296,22 @@ fn only_the_nodes_owner_says_who_calls_there() {
     assert_eq!(allowed(&chain), both);
     allow(&chain, OWNER_KEY, Vec::new()).unwrap();
     assert!(allowed(&chain).is_empty());
+}
+
+#[test]
+fn an_agent_another_account_manages_calls_once_the_owner_allows_it() {
+    let World { chain, .. } = world();
+    let rover = agent(&chain, OTHER_KEY, "rover");
+    let unlisted = call_as(&chain, rover).unwrap_err();
+    assert_eq!(unlisted.code, code::UNAUTHORIZED);
+    allow(&chain, OWNER_KEY, vec![rover]).unwrap();
+    chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            HARNESS,
+            &Fake::CallAs(rover, read()),
+        )
+        .unwrap();
+    let [row] = pending(&chain).try_into().unwrap();
+    assert_eq!(row.requester, HARNESS);
 }

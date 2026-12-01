@@ -1,14 +1,13 @@
 //! The workspace extension's chain side: harness's tool call for an agent on a node is queued for that
-//! node's placement when the agent is active, managed by the node's owner and allowed there; the
+//! node's placement when the node's owner allows the agent there, whoever manages it; the
 //! placement's answer, its beats and their end, or the call's expiry, answer harness.
 #[cfg(test)]
 mod tests;
 
-use ::program::kernel::error_from;
 use ::program::tools::Tools;
-use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, unauthorized, wrong_state};
+use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, unauthorized};
 use halo_queue::owner_of;
-use identity_contract::{self as identity, AccountNumber, Category, Kind, Standing};
+use identity_contract::AccountNumber;
 use store::Map;
 
 pub use contract::*;
@@ -98,33 +97,12 @@ fn admitted(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
         )));
     }
     let agent = ctx.sender_account()?;
-    let owner = owner_of(ctx, node)?;
-    let named = allowed(ctx, node)?.contains(&agent);
-    let identity_program = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::Profile { number: agent };
-    let answer = ctx.query_raw(identity_program, abi::encode(&asked))?;
-    let kind = match abi::decode(&answer).map_err(error_from)? {
-        identity::Reply::Profile(profile) => profile.map(|profile| profile.kind),
-        _ => {
-            return Err(wrong_state(
-                "identity answered a profile with another reply",
-            ));
-        }
-    };
-    let managed = matches!(
-        kind,
-        Some(Kind::Program {
-            manager,
-            category: Category::Agent,
-            standing: Standing::Active,
-            ..
-        }) if manager == owner
-    );
-    match named & managed {
+    match allowed(ctx, node)?.contains(&agent) {
         true => Ok(()),
         false => Err(unauthorized(format!(
-            "account {agent} may not call on node {}: it works for the active agents its owner, account {owner}, manages and allowed there",
-            abi::hex(node)
+            "account {agent} may not call on node {}: its owner, account {}, has not allowed it there",
+            abi::hex(node),
+            owner_of(ctx, node)?
         ))),
     }
 }

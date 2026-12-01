@@ -27,6 +27,7 @@ store = { path = "../../sdk/store" }
 [dev-dependencies]
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
+blob = { workspace = true }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }
 scheduler = { path = "../../system/scheduler" }
