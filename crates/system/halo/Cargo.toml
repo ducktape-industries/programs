@@ -19,11 +19,14 @@ valset-contract = { path = "../valset/contract" }
 identity-contract = { path = "../identity/contract" }
 halo-contract = { path = "contract" }
 ownership-contract = { path = "../ownership/contract" }
+programs-contract = { path = "../programs/contract" }
 abi = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+blob = { workspace = true }
+blobs = { path = "../blobs" }
 valset = { path = "../valset" }
 ownership = { path = "../ownership" }

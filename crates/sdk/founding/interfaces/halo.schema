@@ -8,6 +8,25 @@
       }
     ],
     [
+      "Approved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "Code"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -992,6 +1011,11 @@
               9,
               "Machine",
               "Query__Machine"
+            ],
+            [
+              10,
+              "Codes",
+              "Query__Codes"
             ]
           ]
         }
@@ -1006,6 +1030,25 @@
               [
                 "program",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Codes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -1210,6 +1253,11 @@
               8,
               "Machine",
               "Reply__Machine"
+            ],
+            [
+              9,
+              "Codes",
+              "Reply__Codes"
             ]
           ]
         }
@@ -1222,6 +1270,29 @@
           "fields": {
             "unnamed_fields": [
               "Option<Code>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Codes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "codes",
+                "Vec<Approved>"
+              ],
+              [
+                "next",
+                "Option<String>"
+              ]
             ]
           }
         }
@@ -1393,6 +1464,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<Approved>",
+      {
+        "sequence": {
+          "elements": "Approved",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

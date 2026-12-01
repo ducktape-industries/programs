@@ -141,6 +141,12 @@ pub enum Query {
     Terms { id: PlacementId },
     #[ask(Reply::Machine(Option<Vec<Capability>>))]
     Machine { key: Vec<u8> },
+    /// Approved halo codes in key order after `after`, at most `limit` (MAX_PAGE).
+    #[ask(Reply::Codes { height: u64, codes: Vec<Approved>, next: Option<String> })]
+    Codes {
+        after: Option<String>,
+        limit: Option<u32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -162,6 +168,18 @@ pub enum Reply {
     Code(Option<Code>),
     Terms(Option<Terms>),
     Machine(Option<Vec<Capability>>),
+    Codes {
+        height: u64,
+        codes: Vec<Approved>,
+        next: Option<String>,
+    },
+}
+
+/// One program's approved halo code.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Approved {
+    pub program: String,
+    pub code: Code,
 }
 
 /// The halo program as its callers speak to it.

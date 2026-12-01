@@ -443,10 +443,11 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     net.apply(&public(NODE), halo::PROGRAM, &register).await;
     let claim = halo::Op::Claim { node: public(NODE) };
     net.apply(&public(ADA), halo::PROGRAM, &claim).await;
+    let model_code = net.hold(programs::CODE_KIND, b"model halo code").await;
     let approve = halo::Op::Code {
         program: model::PROGRAM.into(),
         code: Some(halo::Code {
-            code: BlobId::Sha256([9; 32]),
+            code: model_code,
             len: 0,
             grants: Vec::new(),
         }),

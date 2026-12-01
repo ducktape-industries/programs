@@ -8,4 +8,5 @@ ownership-contract = { path = "../../ownership/contract" }
 store = { path = "../../../sdk/store" }
 program = { path = "../../../sdk/program" }
 abi = { workspace = true }
+blob = { workspace = true }
 borsh = { workspace = true }

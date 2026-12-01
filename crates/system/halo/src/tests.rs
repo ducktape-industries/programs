@@ -2,6 +2,7 @@
 //! validators' vote opens, sets and closes, and what the table refuses.
 
 use ::program::{Error, MockChain, Origin, code};
+use programs_contract::CODE_KIND;
 use valset::{Member, Motion, Valset, Voted};
 
 use crate::{
@@ -24,9 +25,16 @@ fn founding(name: &str, cap: Class, pinned: bool) -> Founded {
 }
 
 fn chain() -> MockChain {
+    let chain = founded_unheld();
+    kept(&chain, &founded_code());
+    chain
+}
+
+fn founded_unheld() -> MockChain {
     let mut chain = MockChain::default();
     chain.seat::<Valset>(valset::PROGRAM);
     chain.seat::<Halo>(PROGRAM);
+    chain.seat::<blobs::Blobs>(blobs::PROGRAM);
     let validators = VALIDATORS
         .iter()
         .map(|n| Member {
@@ -57,6 +65,30 @@ fn founded_code() -> Code {
         code: abi::BlobId::Sha256([9; 32]),
         len: 900,
         grants: vec![Capability::Process, Capability::Workdir],
+    }
+}
+
+const PUTTER: u8 = 60;
+
+fn kept(chain: &MockChain, code: &Code) {
+    kept_as(chain, code, CODE_KIND);
+}
+
+fn kept_as(chain: &MockChain, code: &Code, kind: &str) {
+    chain.hold(key(PUTTER), u64::from(PUTTER));
+    let entry = blob::contract::Entry {
+        id: code.code,
+        kind: kind.into(),
+        len: code.len,
+    };
+    let put = blobs::Op::Put { blobs: vec![entry] };
+    let output = chain.submit(as_key(PUTTER), blobs::PROGRAM, &put).unwrap();
+    let bundle: u64 = abi::decode(&output).unwrap();
+    for validator in VALIDATORS {
+        let receipt = blobs::Op::Receipt { bundle };
+        chain
+            .submit(as_key(validator), blobs::PROGRAM, &receipt)
+            .unwrap();
     }
 }
 
@@ -501,6 +533,14 @@ fn a_programs_halo_code_is_the_votes_and_starts_as_founded() {
     };
     let by_a_key = chain.submit(as_key(20), PROGRAM, &set);
     assert_eq!(by_a_key.unwrap_err().code, code::UNAUTHORIZED);
+    let unheld = enacted(&chain, &set).unwrap_err();
+    assert_eq!(unheld.code, code::NOT_FOUND);
+    assert!(
+        unheld.message.contains(&abi::hex(code.code.digest())),
+        "{}",
+        unheld.message
+    );
+    kept(&chain, &code);
     enacted(&chain, &set).unwrap();
     let mut kept = code.grants.clone();
     kept.sort();
@@ -512,6 +552,56 @@ fn a_programs_halo_code_is_the_votes_and_starts_as_founded() {
     };
     enacted(&chain, &clear).unwrap();
     assert_eq!(asked("model"), None);
+}
+
+#[test]
+fn approved_codes_page_after_next_until_none_remain() {
+    let chain = chain();
+    let code = Code {
+        code: abi::BlobId::Sha256([3; 32]),
+        len: 300,
+        grants: vec![Capability::Http],
+    };
+    kept(&chain, &code);
+    for program in ["model", "egress"] {
+        let set = Op::Code {
+            program: program.into(),
+            code: Some(code.clone()),
+        };
+        enacted(&chain, &set).unwrap();
+    }
+    let page = |after: Option<String>| match chain
+        .query(
+            PROGRAM,
+            &Query::Codes {
+                after,
+                limit: Some(2),
+            },
+        )
+        .unwrap()
+    {
+        Reply::Codes { codes, next, .. } => (codes, next),
+        other => panic!("{other:?}"),
+    };
+    let (first, next) = page(None);
+    assert_eq!(first.len(), 2);
+    assert_eq!(next.as_deref(), Some(first[1].program.as_str()));
+    let (second, last) = page(next);
+    assert_eq!(last, None);
+    let mut listed: Vec<(String, Code)> = (first.into_iter().chain(second))
+        .map(|approved| (approved.program, approved.code))
+        .collect();
+    listed.sort_by_key(|(program, _)| program.clone());
+    let mut model = code.clone();
+    model.grants.sort();
+    assert_eq!(
+        listed,
+        vec![
+            ("compute".to_owned(), founded_code()),
+            ("egress".to_owned(), model.clone()),
+            ("model".to_owned(), model),
+        ]
+    );
 }
 
 #[test]

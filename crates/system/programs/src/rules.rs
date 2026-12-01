@@ -14,8 +14,8 @@ use ::program::{
 use store::{Item, KeyCodec, Map, PageRequest, PageResponse, Set};
 
 use crate::{
-    Asked, Built, CODE_KIND, Change, CodeSection, Entry, Genesis, Holder, Landed, NOTICE, Op,
-    Provenance, Scheduled, SectionLayout, Sectioned, Source, View, holds, role_bound,
+    Asked, Built, Change, CodeSection, Entry, Genesis, Holder, Landed, NOTICE, Op, Provenance,
+    Scheduled, SectionLayout, Sectioned, Source, View, held_code, holds, role_bound,
 };
 
 const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
@@ -60,27 +60,6 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) {
         NAMESPACES.put(ctx, &namespace.name, &holder);
     }
     FOLDED.put(ctx, &0);
-}
-
-fn held_code(ctx: &QueryCtx, code: BlobId) -> Result<(), Error> {
-    let role = ctx.env().role(abi::role::BLOBS)?.clone();
-    let holding = match ctx.query(role.clone(), &blob::contract::Query::Held { blob: code })? {
-        blob::contract::Reply::Held(holding) => holding,
-        other => return Err(unexpected_reply(&role, "Held", &other)),
-    };
-    let Some(holding) = holding else {
-        return Err(not_found(format!(
-            "code {code:?} is not held: put it as a {CODE_KIND:?} blob and wait for a quorum of validators to hold it"
-        )));
-    };
-    let program = holding.kind == CODE_KIND;
-    if !program {
-        return Err(invalid(format!(
-            "code {code:?} is held as a {:?} blob, not {CODE_KIND:?}: upload the code using the expected blob kind",
-            holding.kind
-        )));
-    }
-    Ok(())
 }
 
 fn actor(env: &Env, name: &str) -> Result<Option<AccountNumber>, Error> {

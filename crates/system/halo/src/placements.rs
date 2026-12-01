@@ -1,15 +1,17 @@
 //! Nodes and slots: a halo lists itself and tells the grants its computer accepts; the placement
 //! ACL or the vote places a program's approved code on it within those grants, in the folder it
-//! names, rules its terms and takes it away; a slot runs whatever code the vote approves.
+//! names, rules its terms and takes it away; a slot runs whatever held code the vote approves.
 
 use ::program::kernel::error_from;
 use ::program::{Error, ExecCtx, QueryCtx, Range, invalid, not_found, unauthorized, wrong_state};
 use abi::carrier::halo::Running;
 use identity_contract::AccountNumber;
+use programs_contract::held_code;
 use store::{Item, Map};
 
 use crate::{
-    Capability, Code, MAX_PAGE, Migrated, Moved, Node, Placement, PlacementId, Slot, Terms,
+    Approved, Capability, Code, MAX_PAGE, Migrated, Moved, Node, Placement, PlacementId, Slot,
+    Terms,
 };
 
 pub const NODES: Map<Vec<u8>, Node> = Map::new("n/");
@@ -58,6 +60,7 @@ pub(crate) fn set_code(ctx: &ExecCtx, program: String, code: Option<Code>) -> Re
     };
     code.grants.sort();
     code.grants.dedup();
+    held_code(ctx, code.code)?;
     let mut refusing = Vec::new();
     for (node, _) in placed {
         let missing = missing(&code.grants, &accepts(ctx, &node)?);
@@ -89,6 +92,23 @@ fn approved(ctx: &QueryCtx, program: &str) -> Result<Code, Error> {
             "no halo code is approved for {program}: the validators' vote approves it with Code first"
         ))
     })
+}
+
+pub(crate) fn codes(
+    ctx: &QueryCtx,
+    after: Option<String>,
+    limit: Option<u32>,
+) -> Result<(Vec<Approved>, Option<String>), Error> {
+    let mut range = Range::prefix(CODES.prefix());
+    if let Some(after) = &after {
+        range = range.after(CODES.key(after));
+    }
+    let rows = CODES.scan(ctx, range.limit(u64::from(page_size(limit)) + 1))?;
+    let mut codes: Vec<Approved> = (rows.into_iter())
+        .map(|(program, code)| Approved { program, code })
+        .collect();
+    let next = cut_page(&mut codes, page_size(limit)).map(|last| last.program.clone());
+    Ok((codes, next))
 }
 
 fn slots_for(ctx: &QueryCtx, program: &str) -> Result<Vec<(Vec<u8>, PlacementId)>, Error> {
@@ -257,6 +277,7 @@ pub(crate) fn place_on(
         one_folder_name(folder)?;
     }
     let code = approved(ctx, &program)?;
+    held_code(ctx, code.code)?;
     let missing = missing(&code.grants, &accepts(ctx, &node)?);
     if !missing.is_empty() {
         return Err(invalid(format!(

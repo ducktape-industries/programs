@@ -5,8 +5,8 @@ use ::program::{Env, Error, MockChain, MockHost, Origin, Program as _, code};
 use abi::carrier::{self, halo};
 
 use super::{
-    PLACER, STRANGER, as_key, asking, chain, claimed, enacted, founded_code, key, listed,
-    placements_on, registered,
+    PLACER, STRANGER, as_key, asking, chain, claimed, enacted, founded_code, founded_unheld, kept,
+    kept_as, key, listed, placements_on, registered,
 };
 use crate::{
     Capability, Code, Halo, Migrated, Moved, Op, PROGRAM, Placement, PlacementId, Query, Reply,
@@ -25,7 +25,10 @@ fn approved(grants: Vec<Capability>) -> Code {
 }
 
 fn placed() -> MockChain {
-    let mut chain = chain();
+    placed_over(chain())
+}
+
+fn placed_over(mut chain: MockChain) -> MockChain {
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.hold(key(DEPLOYER), PLACER);
     chain.hold(key(OUTSIDER), STRANGER);
@@ -45,6 +48,7 @@ fn placed() -> MockChain {
         },
     )
     .unwrap();
+    kept(&chain, &approved(Vec::new()));
     let codes = [
         ("egress", vec![Capability::Http, Capability::Lane]),
         ("model", vec![Capability::Lane, Capability::Submit]),
@@ -145,6 +149,40 @@ fn a_slot_runs_its_programs_approved_code_and_follows_each_code_vote() {
     );
     let unapproved = place(&chain, DEPLOYER, 20, "files").unwrap_err();
     assert_eq!(unapproved.code, code::NOT_FOUND);
+}
+
+#[test]
+fn only_a_code_the_network_holds_as_program_code_is_approved_or_placed() {
+    let chain = placed_over(founded_unheld());
+    registered(&chain, 20);
+    let unheld = place(&chain, DEPLOYER, 20, "compute").unwrap_err();
+    assert_eq!(unheld.code, code::NOT_FOUND);
+    assert!(
+        unheld
+            .message
+            .contains(&abi::hex(founded_code().code.digest())),
+        "{}",
+        unheld.message
+    );
+    assert_eq!(placements_on(&chain, 20, None, 10), (vec![], None));
+    let chunk = Code {
+        code: abi::BlobId::Sha256([6; 32]),
+        len: 60,
+        grants: vec![Capability::Process],
+    };
+    let vote = Op::Code {
+        program: "compute".into(),
+        code: Some(chunk.clone()),
+    };
+    assert_eq!(enacted(&chain, &vote).unwrap_err().code, code::NOT_FOUND);
+    kept_as(&chain, &chunk, "chunk");
+    assert_eq!(
+        enacted(&chain, &vote).unwrap_err().code,
+        code::INVALID_INPUT
+    );
+    kept(&chain, &founded_code());
+    place(&chain, DEPLOYER, 20, "compute").unwrap();
+    assert_eq!(placement(&chain, 0).unwrap().code, founded_code().code);
 }
 
 #[test]

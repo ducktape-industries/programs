@@ -3141,12 +3141,15 @@ name = "halo"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "blob",
+ "blobs",
  "describe",
  "halo-contract",
  "identity-contract",
  "ownership",
  "ownership-contract",
  "program",
+ "programs-contract",
  "store",
  "valset",
  "valset-contract",
@@ -5692,6 +5695,7 @@ name = "programs-contract"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "blob",
  "borsh",
  "ownership-contract",
  "program",

@@ -89,7 +89,7 @@ impl Described for Ops {
             ),
             op(
                 "Code",
-                "Set the halo code every slot of a program runs and the capabilities it needs, or clear it: the validators' vote only. Refused while a computer it runs on accepts none of a grant it adds (naming each such node), and clearing it is refused while it still runs anywhere. A founded network starts with what its founding packed.",
+                "Set the halo code every slot of a program runs and the capabilities it needs, or clear it: the validators' vote only. Refused when the network's blobs do not hold the code as a program blob, or while a computer it runs on accepts none of a grant it adds (naming each such node); clearing it is refused while it still runs anywhere. A founded network starts with what its founding packed.",
                 Op::Code {
                     program: "compute".into(),
                     code: Some(Code {
@@ -106,7 +106,7 @@ impl Described for Ops {
             ),
             op(
                 "PlaceOn",
-                "Run a program's approved halo code on a listed node: the placement ACL or the validators' vote. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when no code is approved for the program, or when the node's computer accepts none of a grant that code needs. A second PlaceOn of the same program on that node keeps its id and terms.",
+                "Run a program's approved halo code on a listed node: the placement ACL or the validators' vote. Optionally one folder name under the node's own root that its process and workdir act in (the program's name if none). Refused when no code is approved for the program, when the network's blobs do not hold that code as a program blob (no node could load it), or when the node's computer accepts none of a grant that code needs. A second PlaceOn of the same program on that node keeps its id and terms.",
                 Op::PlaceOn {
                     node: node_key(),
                     program: "compute".into(),
@@ -204,6 +204,14 @@ impl Described for Queries {
                 "The halo code every slot of a program runs now, with the capabilities it needs, or null.",
                 Query::Code {
                     program: "compute".into(),
+                },
+            ),
+            query(
+                "Codes",
+                "The approved halo codes, each a program with its code and the capabilities it needs, in key order after a program, at most limit (100 if omitted), with next to read on.",
+                Query::Codes {
+                    after: None,
+                    limit: Some(20),
                 },
             ),
         ]
