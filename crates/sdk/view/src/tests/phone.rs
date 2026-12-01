@@ -178,8 +178,8 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
     assert_eq!(cx.renders(), renders + 1);
     assert_eq!(height(&cx), Some(design::TOUCH.header.into()));
     assert!(cx.find("rooms-back").is_some());
-    let row = cx.node("rooms-title").children();
-    let words: Vec<_> = row[1].children()[1]
+    let named = cx.node("rooms-named").children();
+    let words: Vec<_> = named[named.len() - 1]
         .children()
         .iter()
         .map(|node| node.key())

@@ -1934,3 +1934,9 @@ fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
         });
     }
 }
+
+#[test]
+fn a_code_block_naming_no_language_opens_on_its_panel_on_a_phone() {
+    let (mut cx, view) = in_general();
+    super::rich::a_code_block_opens_on_its_panel_unless_it_names_a_language(&mut cx, &view);
+}

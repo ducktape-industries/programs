@@ -262,14 +262,26 @@ fn table(
 // A fenced block (`CodeBox`): code on `surface_raised`, 12 in, in monospace
 // naming `lang` (a file name or a fence's language), scrolling sideways.
 pub fn code_box(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Theme) -> AnyElement {
+    code_box_with(key, lang, text, None, ladder, theme)
+}
+
+pub fn code_box_with(
+    key: &str,
+    lang: &str,
+    text: &str,
+    end: Option<AnyElement>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
     let source = StyledText::new(text.trim_end_matches('\n').to_owned()).language(lang);
-    div()
+    let scrolled = div()
         .id(id(format!("{key}-code")))
+        .flex_1()
+        .min_w_0()
         .flex()
         .flex_col()
         .items_start()
         .p(design::space::LG)
-        .bg(theme.surface_raised)
         .overflow_x_scroll()
         .child(
             div()
@@ -278,7 +290,14 @@ pub fn code_box(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Them
                 .text_color(theme.foreground)
                 .whitespace_nowrap()
                 .child(source),
-        )
+        );
+    div()
+        .id(id(format!("{key}-panel")))
+        .flex()
+        .items_start()
+        .bg(theme.surface_raised)
+        .child(scrolled)
+        .children(end)
         .into_any_element()
 }
 

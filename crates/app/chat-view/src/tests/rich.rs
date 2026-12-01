@@ -714,3 +714,65 @@ fn a_card_for_linked_text_is_titled_by_the_page_label_once_it_lands() {
         "the page's label titles the card"
     );
 }
+
+fn keyed<'a>(node: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
+    if node.key() == Some(key) {
+        return Some(node);
+    }
+    node.children().iter().find_map(|child| keyed(child, key))
+}
+
+pub(super) fn a_code_block_opens_on_its_panel_unless_it_names_a_language(
+    cx: &mut TestAppContext,
+    view: &Entity<Chat>,
+) {
+    let bare = "```\nlet a = 1;\n```";
+    let named = "```rust\nlet a = 1;\n```";
+    cx.update(view, |chat, _, cx| {
+        let room = chat.room.as_mut().expect("a room is open");
+        room.messages = ready(vec![parsed_row(1, 7, bare), parsed_row(2, 7, named)]);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let first = |cx: &TestAppContext, block: &str| {
+        let found = cx.find(block).unwrap_or_else(|| panic!("{block} is drawn"));
+        found
+            .children()
+            .first()
+            .cloned()
+            .expect("the block draws something")
+    };
+    let bare_first = first(cx, "chat-message-m1-block-0");
+    assert!(
+        keyed(&bare_first, "chat-message-m1-block-0-code").is_some(),
+        "a block naming no language opens on its panel, with Copy on the panel: {bare_first:?}"
+    );
+    let panel = keyed(&bare_first, "chat-message-m1-block-0-panel").expect("the panel");
+    let parts: Vec<_> = panel.children().iter().map(|part| part.key()).collect();
+    assert_eq!(
+        parts.first().copied().flatten(),
+        Some("chat-message-m1-block-0-code"),
+        "the code scrolls in a box of its own"
+    );
+    assert!(
+        keyed(&panel.children()[0], "chat-message-m1-block-0-copy").is_none(),
+        "Copy is not in the box that scrolls"
+    );
+    assert!(
+        panel.children()[1..]
+            .iter()
+            .any(|part| keyed(part, "chat-message-m1-block-0-copy").is_some()),
+        "Copy stands beside the scrolling code in the panel, so it covers none of it: {parts:?}"
+    );
+    let named_first = first(cx, "chat-message-m2-block-0");
+    assert!(
+        keyed(&named_first, "chat-message-m2-block-0-code").is_none(),
+        "a named block says its language above the panel: {named_first:?}"
+    );
+}
+
+#[test]
+fn a_code_block_naming_no_language_opens_on_its_panel_on_a_desk() {
+    let (mut cx, view) = opened();
+    a_code_block_opens_on_its_panel_unless_it_names_a_language(&mut cx, &view);
+}

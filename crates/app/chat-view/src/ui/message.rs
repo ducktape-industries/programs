@@ -1197,7 +1197,6 @@ fn block_view(
             .w_full()
             .bg(theme.border)
             .into_any_element(),
-        // its language and Copy over the shared code panel, coloured by it
         Block::Code { lang, text } => {
             let lang = lang.as_deref().unwrap_or_default();
             let copied = text.clone();
@@ -1211,21 +1210,21 @@ fn block_view(
                     chat.copy_text(copied.clone(), "code", cx)
                 }),
             );
-            let header = div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .text_size(design::text::CAPTION)
-                .text_color(theme.muted)
-                .child(lang.to_owned())
-                .child(copy);
+            let named = (!lang.is_empty()).then(|| {
+                div()
+                    .text_size(design::text::CAPTION)
+                    .text_color(theme.muted)
+                    .child(lang.to_owned())
+            });
+            let copy = Some(copy.into_any_element());
+            let panel = markdown::desktop::code_with(&key, lang, text, copy, theme);
             div()
                 .id(id)
                 .flex()
                 .flex_col()
                 .cursor_text()
-                .child(header)
-                .child(markdown::desktop::code(&key, lang, text, theme))
+                .children(named)
+                .child(panel)
                 .into_any_element()
         }
         Block::Quote(spans) => match chat.quoted(&key, spans) {

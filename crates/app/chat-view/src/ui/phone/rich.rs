@@ -258,9 +258,6 @@ fn block_view(
     }
 }
 
-// A code block: its language and Copy over it, then the shared code panel,
-// the code in the data face on the raised ground in the colours of its
-// language, scrolling sideways.
 fn code(
     id: String,
     lang: Option<&str>,
@@ -285,19 +282,15 @@ fn code(
         theme,
         cx.listener(move |chat, _: &ClickEvent, _, cx| chat.copy_text(copied.clone(), "code", cx)),
     );
-    let header = div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .child(div().children(eyebrow))
-        .child(copy);
+    let copy = Some(copy.into_any_element());
+    let panel = markdown::phone::code_box_with(&id, lang, text, copy, ladder, theme);
     div()
         .id(id.clone())
         .flex()
         .flex_col()
         .my(design::space::XXS)
-        .child(header)
-        .child(markdown::phone::code_box(&id, lang, text, ladder, theme))
+        .children(eyebrow)
+        .child(panel)
         .into_any_element()
 }
 

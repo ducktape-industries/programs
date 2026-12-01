@@ -117,7 +117,9 @@ pub enum Nav {
     /// (`{id}-back`, [`Ladder::hit`] each way, named "Back") that runs the
     /// listener, and the place it returns to beside it (`{id}-back-to`) when
     /// one is named. Under a finger it is the Expo kit's header `Hit` with the
-    /// Lucide arrow (`Header.tsx:45`); under a pointer Lucide's chevron-left
+    /// Lucide arrow (`Header.tsx:45`), and where the row is short the place's
+    /// name gives way to the title first, down to the arrow alone, before the
+    /// title shortens; under a pointer Lucide's chevron-left
     /// at the icon size. The phone's own Back is not this: it is the view root's
     /// `on_back` (SPEC §9 rule 13), set from the same depth. The depth is
     /// the page's place over the root: `1` for a page opened from the
@@ -176,20 +178,22 @@ pub fn page(
     theme: &Theme,
 ) -> Page {
     let id = id.into();
-    let (root, depth, nav) = match nav {
+    let (root, depth, nav, nav_named) = match nav {
         Nav::Root(reader, picture) => (
             true,
             Some(0),
             ladder
                 .touch
                 .then(|| account(&id, &reader, picture, ladder, theme)),
+            false,
         ),
         Nav::Back(depth, to, back) => (
             false,
             Some(u32::try_from(depth).unwrap_or(u32::MAX)),
             Some(back_control(&id, to.as_ref(), back, ladder, theme)),
+            to.is_some(),
         ),
-        Nav::Child => (false, None, None),
+        Nav::Child => (false, None, None, false),
     };
     Page {
         id,
@@ -198,6 +202,7 @@ pub fn page(
         title: title.into(),
         caption: None,
         nav,
+        nav_named,
         leading: Vec::new(),
         trailing: Vec::new(),
         ladder: *ladder,
@@ -243,8 +248,13 @@ fn back_control(
     let id = page_part_key(id, "back");
     if let Some(to) = to {
         let mark = match ladder.touch {
-            true => super::icon("arrow-left", ladder.icon)
-                .text_color(theme.foreground)
+            true => div()
+                .w(ladder.hit)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(super::icon("arrow-left", ladder.icon).text_color(theme.foreground))
                 .into_any_element(),
             false => super::icon("chevron-left", ladder.icon).into_any_element(),
         };
@@ -254,7 +264,7 @@ fn back_control(
             .min_h(ladder.hit)
             .flex()
             .items_center()
-            .gap(super::space::SM)
+            .when(!ladder.touch, |back| back.gap(super::space::SM))
             .text_color(match ladder.touch {
                 true => theme.foreground,
                 false => theme.muted,
@@ -325,6 +335,7 @@ pub struct Page {
     title: SharedString,
     caption: Option<SharedString>,
     nav: Option<AnyElement>,
+    nav_named: bool,
     leading: Vec<AnyElement>,
     trailing: Vec<AnyElement>,
     ladder: Ladder,
@@ -379,7 +390,7 @@ impl IntoElement for Page {
                     false => ladder.title,
                 };
                 let words = div()
-                    .flex_1()
+                    .flex_grow(1.)
                     .min_w_0()
                     .flex()
                     .flex_col()
@@ -412,18 +423,14 @@ impl IntoElement for Page {
                         true => Hsla::transparent_black(),
                         false => theme.border,
                     })
-                    .children(self.nav)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap(space::SM)
-                            .px(space::SM)
-                            .children(self.leading)
-                            .child(words),
-                    )
+                    .children(lead(
+                        &id,
+                        self.nav,
+                        self.nav_named,
+                        self.leading,
+                        words,
+                        &ladder,
+                    ))
                     .children(self.trailing)
                     .into_any_element()
             }
@@ -451,6 +458,51 @@ impl IntoElement for Page {
                 .flex_col()
                 .children(self.body),
         )
+    }
+}
+
+fn lead(
+    id: &ElementId,
+    nav: Option<AnyElement>,
+    nav_named: bool,
+    leading: Vec<AnyElement>,
+    words: Div,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let named = div()
+        .id(page_part_key(id, "named"))
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .px(space::SM)
+        .children(leading)
+        .child(words);
+    match (nav, nav_named) {
+        (Some(nav), true) => {
+            let back = div()
+                .id(page_part_key(id, "back-room"))
+                .ml(-ladder.hit)
+                .min_w(ladder.hit)
+                .pr(space::XXS)
+                .flex()
+                .items_center()
+                .child(nav);
+            let lead = div()
+                .id(page_part_key(id, "lead"))
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .pl(ladder.hit)
+                .child(back)
+                .child(named.flex_none().max_w_full());
+            vec![lead.into_any_element()]
+        }
+        (nav, _) => nav
+            .into_iter()
+            .chain([named.flex_1().into_any_element()])
+            .collect(),
     }
 }
 
@@ -615,5 +667,44 @@ mod tests {
         assert_eq!(look(actions).margin.left, Some(gpui::Length::Auto));
         assert_eq!(look(state).text.color, Some(theme.muted));
         assert_eq!(look(header).border_widths.bottom, Some(px(1.).into()));
+    }
+
+    #[test]
+    fn under_a_finger_a_named_back_gives_its_room_to_the_title_down_to_its_arrow() {
+        let theme = Theme::dark();
+        let ladder = super::super::TOUCH;
+        let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+            page(
+                "room",
+                "#project-a-long-room-name",
+                Nav::back_to(1, "Channels", |_, _, _| {}),
+                &ladder,
+                &theme,
+            )
+            .trailing(div().id("info").child("i"))
+        });
+        fn keyed<'a>(node: &'a crate::wire::Node, key: &str) -> Option<&'a crate::wire::Node> {
+            if node.key() == Some(key) {
+                return Some(node);
+            }
+            node.children().iter().find_map(|child| keyed(child, key))
+        }
+        let look = |key: &str| {
+            let found = keyed(&node, key).unwrap_or_else(|| panic!("{key} is drawn: {node:?}"));
+            styles[found.style().expect("styled")].clone()
+        };
+        let back = look("room-back-room");
+        let hit: gpui::Length = ladder.hit.into();
+        assert_eq!(
+            (back.min_size.width, back.margin.left),
+            (Some(hit.into()), Some((-ladder.hit).into())),
+            "Back's room shrinks to its arrow, and the arrow stands in the lead's inset"
+        );
+        let named = look("room-named");
+        assert_eq!(
+            (named.flex_shrink, named.max_size.width),
+            (Some(0.), Some(gpui::relative(1.).into())),
+            "the title keeps its width while Back has words to give, and is held to the lead past that"
+        );
     }
 }

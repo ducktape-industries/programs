@@ -190,16 +190,25 @@ fn item(key: &str, marker: &str, body: &[Block], theme: &Theme, on_link: &OnLink
 // A fenced block: a bordered panel on `surface`, its text in monospace naming
 // `lang` (a file name or a fence's language), scrolling sideways.
 pub fn code(key: &str, lang: &str, text: &str, theme: &Theme) -> AnyElement {
+    code_with(key, lang, text, None, theme)
+}
+
+pub fn code_with(
+    key: &str,
+    lang: &str,
+    text: &str,
+    end: Option<AnyElement>,
+    theme: &Theme,
+) -> AnyElement {
     let source = StyledText::new(text.trim_end_matches('\n').to_owned()).language(lang);
-    div()
+    let scrolled = div()
         .id(id(format!("{key}-code")))
+        .flex_1()
+        .min_w_0()
         .flex()
         .flex_col()
         .items_start()
         .p_2()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
         .overflow_x_scroll()
         .child(
             div()
@@ -208,7 +217,16 @@ pub fn code(key: &str, lang: &str, text: &str, theme: &Theme) -> AnyElement {
                 .text_color(theme.foreground)
                 .whitespace_nowrap()
                 .child(source),
-        )
+        );
+    div()
+        .id(id(format!("{key}-panel")))
+        .flex()
+        .items_start()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .child(scrolled)
+        .children(end)
         .into_any_element()
 }
 
