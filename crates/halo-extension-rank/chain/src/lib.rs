@@ -6,7 +6,8 @@ mod tests;
 
 use std::collections::BTreeSet;
 
-use ::program::tools::Tools;
+use ::program::schema::Return;
+use ::program::tools::{Described, Tools};
 use ::program::{
     Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, decoded, invalid, not_found, unauthorized,
     wrong_state,
@@ -35,6 +36,8 @@ impl Program for Rank {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
+
+    const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
 
     const TABLES: &'static [::program::schema::Table] = &[OFFERS.table(), STALLED.table()];
 

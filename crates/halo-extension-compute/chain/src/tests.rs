@@ -110,6 +110,7 @@ fn world() -> World {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat_awaiting::<Compute>(PROGRAM);
     chain.seat_awaiting::<Caller>(CALLER);
     let owner = user(&chain, OWNER_KEY, "Owner");
@@ -639,4 +640,26 @@ fn placed_by_the_vote(chain: &MockChain, node: &[u8]) {
         folder: None,
     };
     chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
+}
+
+struct HoldsEveryBlobAsCode;
+
+impl ::program::Program for HoldsEveryBlobAsCode {
+    const NAME: &'static str = "blobs";
+    type Op = ();
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn query(
+        _: &::program::QueryCtx,
+        _: blob::contract::Query,
+    ) -> Result<blob::contract::Reply, ::program::Error> {
+        let holding = blob::contract::Holding {
+            bundle: 1,
+            len: 0,
+            kind: programs_contract::CODE_KIND.into(),
+            since: 1,
+        };
+        Ok(blob::contract::Reply::Held(Some(holding)))
+    }
 }

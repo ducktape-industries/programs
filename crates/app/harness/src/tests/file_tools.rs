@@ -303,7 +303,6 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
         json!({
             "ok": true,
             "unsaid": "returns: $found.channel has no channel: it is null",
-            "steps": { "found": { "channel": null } },
         })
     );
 }

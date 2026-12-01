@@ -26,6 +26,7 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+blob = { workspace = true }
 identity-contract = { path = "../../system/identity/contract" }
 programs = { path = "../../system/programs" }
 access = { path = "../../system/access" }

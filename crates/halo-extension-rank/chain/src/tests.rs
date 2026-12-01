@@ -70,6 +70,7 @@ fn founded(trust: bool) -> MockChain {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.seat::<programs::Programs>(programs::PROGRAM);
     chain.seat_awaiting::<Rank>(PROGRAM);
@@ -449,4 +450,37 @@ fn an_ask_goes_only_to_a_node_its_params_policy_trusts_and_passes_over_one_whose
     offer(&chain, OWNER_KEY, SPARE, &["jev"]).unwrap();
     waited(&chain, 2);
     assert_eq!(pending_on(&chain, NODE), [4], "an answer clears the stall");
+}
+
+#[test]
+fn the_schema_says_a_rank_returns_its_ranked_items() {
+    let schema = ::program::schema::interface::<Rank>();
+    let roots = ::program::schema::roots(&schema).expect("rank's schema has roots");
+    let returns = roots
+        .returns
+        .expect("rank's schema names what its ops return");
+    let returned = ::program::schema::returned(&schema, returns).expect("returns is a struct");
+    assert_eq!(returned, [("Rank", "Ranked")]);
+}
+
+struct HoldsEveryBlobAsCode;
+
+impl ::program::Program for HoldsEveryBlobAsCode {
+    const NAME: &'static str = "blobs";
+    type Op = ();
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn query(
+        _: &::program::QueryCtx,
+        _: blob::contract::Query,
+    ) -> Result<blob::contract::Reply, ::program::Error> {
+        let holding = blob::contract::Holding {
+            bundle: 1,
+            len: 0,
+            kind: programs::CODE_KIND.into(),
+            since: 1,
+        };
+        Ok(blob::contract::Reply::Held(Some(holding)))
+    }
 }

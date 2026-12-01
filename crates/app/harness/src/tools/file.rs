@@ -1467,14 +1467,12 @@ fn bind(bound: &mut Map<String, Value>, name: Option<String>, value: Value) {
     }
 }
 
-// the call's result: `[returns] text` filled in, else what each step bound; a text whose
-// references fail once the steps ran says why beside what they bound
 fn finished(walk: &Walk) -> Value {
-    let steps = walk.tool.steps.iter().filter_map(|step| step.bind.as_ref());
-    let bound: Map<String, Value> = steps
-        .filter_map(|name| Some((name.clone(), walk.bound.get(name)?.clone())))
-        .collect();
     let Some(returns) = &walk.tool.returns else {
+        let steps = walk.tool.steps.iter().filter_map(|step| step.bind.as_ref());
+        let bound: Map<String, Value> = steps
+            .filter_map(|name| Some((name.clone(), walk.bound.get(name)?.clone())))
+            .collect();
         let mut answer = Map::new();
         answer.insert("ok".into(), json!(true));
         answer.extend(bound);
@@ -1490,7 +1488,7 @@ fn finished(walk: &Walk) -> Value {
     };
     match answered {
         Ok(value) => value,
-        Err(why) => json!({ "ok": true, "unsaid": format!("returns: {why}"), "steps": bound }),
+        Err(why) => json!({ "ok": true, "unsaid": format!("returns: {why}") }),
     }
 }
 

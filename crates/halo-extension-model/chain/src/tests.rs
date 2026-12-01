@@ -73,6 +73,7 @@ fn chain() -> MockChain {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat_awaiting::<Model>(PROGRAM);
     chain.seat_awaiting::<Caller>(HARNESS);
     chain.seat_awaiting::<Caller>(STRANGER);
@@ -904,4 +905,26 @@ fn query_and_reply_variants_only_append() {
     ];
     assert_eq!(describe::variants::<Query>(), tags);
     assert_eq!(describe::variants::<Reply>(), tags);
+}
+
+struct HoldsEveryBlobAsCode;
+
+impl ::program::Program for HoldsEveryBlobAsCode {
+    const NAME: &'static str = "blobs";
+    type Op = ();
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn query(
+        _: &::program::QueryCtx,
+        _: blob::contract::Query,
+    ) -> Result<blob::contract::Reply, ::program::Error> {
+        let holding = blob::contract::Holding {
+            bundle: 1,
+            len: 0,
+            kind: programs::CODE_KIND.into(),
+            since: 1,
+        };
+        Ok(blob::contract::Reply::Held(Some(holding)))
+    }
 }

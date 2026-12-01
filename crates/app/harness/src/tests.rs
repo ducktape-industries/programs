@@ -366,6 +366,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
     chain.seat::<scheduler::Scheduler>(scheduler::PROGRAM);
     chain.seat_awaiting::<Egress>(egress::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat_awaiting::<Model>(model::PROGRAM);
     chain.seat::<attribution::Attribution>(attribution::PROGRAM);
     chain.seat_awaiting::<Harness>(id);
@@ -2695,4 +2696,26 @@ pub(crate) fn placed_by_the_vote(chain: &MockChain, node: &[u8], program: &str) 
         folder: None,
     };
     chain.submit(by_the_vote, halo::PROGRAM, &place).unwrap();
+}
+
+struct HoldsEveryBlobAsCode;
+
+impl ::program::Program for HoldsEveryBlobAsCode {
+    const NAME: &'static str = "blobs";
+    type Op = ();
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn query(
+        _: &::program::QueryCtx,
+        _: blob::contract::Query,
+    ) -> Result<blob::contract::Reply, ::program::Error> {
+        let holding = blob::contract::Holding {
+            bundle: 1,
+            len: 0,
+            kind: programs_contract::CODE_KIND.into(),
+            since: 1,
+        };
+        Ok(blob::contract::Reply::Held(Some(holding)))
+    }
 }

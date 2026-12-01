@@ -589,6 +589,29 @@
       }
     ],
     [
+      "Ranked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ranked",
+                "Vec<Scored>"
+              ],
+              [
+                "of",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ranker",
       {
         "struct": {
@@ -698,7 +721,12 @@
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Rank",
+                "Ranked"
+              ]
+            ]
           }
         }
       }
@@ -736,6 +764,33 @@
               [
                 "expiry",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Scored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "status",
+                "String"
+              ],
+              [
+                "p",
+                "f64"
               ]
             ]
           }
@@ -858,6 +913,19 @@
       }
     ],
     [
+      "Vec<Scored>",
+      {
+        "sequence": {
+          "elements": "Scored",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<String>",
       {
         "sequence": {
@@ -881,6 +949,12 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "f64",
+      {
+        "primitive": 8
       }
     ],
     [

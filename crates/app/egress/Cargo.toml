@@ -33,6 +33,7 @@ halo-queue = { path = "../../lib/halo-queue" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+blob = { workspace = true }
 halo = { path = "../../system/halo" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }

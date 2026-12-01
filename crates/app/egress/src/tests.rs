@@ -181,6 +181,7 @@ fn founded(roles: Roles) -> MockChain {
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat_awaiting::<Egress>(PROGRAM);
     chain.seat_awaiting::<Asker>(ASKER);
     let members = [ADA, BO].map(|key| Member {
@@ -1164,4 +1165,26 @@ fn migrate_moves_an_open_requests_requester_and_its_events_reach_the_new_id() {
     submit(&chain, &ADA, &Op::Events(vec![event.clone()])).unwrap();
     assert_eq!(heard_by(&chain, "o/asker"), [event]);
     assert!(heard(&chain).is_empty());
+}
+
+struct HoldsEveryBlobAsCode;
+
+impl ::program::Program for HoldsEveryBlobAsCode {
+    const NAME: &'static str = "blobs";
+    type Op = ();
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn query(
+        _: &::program::QueryCtx,
+        _: blob::contract::Query,
+    ) -> Result<blob::contract::Reply, ::program::Error> {
+        let holding = blob::contract::Holding {
+            bundle: 1,
+            len: 0,
+            kind: programs_contract::CODE_KIND.into(),
+            since: 1,
+        };
+        Ok(blob::contract::Reply::Held(Some(holding)))
+    }
 }

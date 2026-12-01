@@ -29,6 +29,8 @@ serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+blob = { workspace = true }
+programs-contract = { path = "../../system/programs/contract" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }

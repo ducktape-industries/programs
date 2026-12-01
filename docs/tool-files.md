@@ -61,6 +61,8 @@ text = "Merged #$number → $merged.merged.oid"
 - With no `[returns]`, the result is the top-level steps' `as` bindings as JSON. `[returns] json`
   instead of `text` names a reference to a text that is JSON (forge's `Reply::Tool.json`), and
   that JSON is the result itself, unwrapped.
+- A `[returns]` whose references don't resolve once the steps ran answers `unsaid` alone,
+  naming the reference and what it found there, and none of the steps' bindings.
 - `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
   answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
   as an input. A result tool's input also offers `detach: true`, which acknowledges that call at
