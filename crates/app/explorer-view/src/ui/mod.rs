@@ -40,11 +40,12 @@ mod programs;
 mod send;
 mod suggested;
 mod transactions;
+use crate::suggest::SUGGESTIONS;
 use accounts::{account, accounts};
 use blocks::{block, blocks};
 use overview::overview;
 use programs::{program, programs};
-use suggested::{SUGGESTIONS, suggested};
+use suggested::{arrows, suggested};
 use transactions::{transactions, tx};
 use view::design::Ladder;
 
@@ -99,6 +100,15 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
         view.cursor = view.cursor.filter(|(list, _)| *list != SUGGESTIONS);
         view.suggested.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
+    });
+    let walk = cx.listener(|view: &mut Explorer, event: &KeyDownEvent, window, cx| {
+        let forward = [("down", true), ("up", false)]
+            .into_iter()
+            .find(|(key, _)| window.is_key(&event.keystroke, key))
+            .map(|(_, forward)| forward);
+        if let Some(forward) = forward {
+            view.walk_suggestions(forward, cx);
+        }
     });
     let shown = view.pages.top().tab();
     let routes: Vec<Route> = tabs.iter().map(|(_, _, route)| route.clone()).collect();
@@ -173,6 +183,8 @@ fn bar(view: &Explorer, cx: Cx, theme: &Theme, ladder: &Ladder) -> impl IntoElem
                         .bg(theme.background)
                         .text_size(design::text::SECONDARY)
                         .placeholder(words::SEARCH_HINT)
+                        .claims(arrows(view))
+                        .on_key(walk)
                         .on_submit(submit)
                         .on_change(changed),
                 )

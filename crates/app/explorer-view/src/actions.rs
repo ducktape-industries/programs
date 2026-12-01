@@ -71,6 +71,9 @@ impl Explorer {
         if query.is_empty() {
             return;
         }
+        if let Some(walked) = self.walked_to() {
+            return self.go(walked.route, cx);
+        }
         let digits: String = query.chars().filter(|c| *c != ',').collect();
         if let Ok(height) = digits.parse::<u64>() {
             return self.go(Route::Block(height), cx);

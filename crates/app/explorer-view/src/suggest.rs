@@ -1,6 +1,10 @@
 //! What the search field suggests as it is typed: the loaded accounts, programs and view-only
-//! entries whose names hold the text, the closest first.
+//! entries whose names hold the text, the closest first, and the row the field's arrows are on.
+use view::prelude::{Context, ScrollStrategy};
+
 use crate::{Explorer, Route};
+
+pub(crate) const SUGGESTIONS: &str = "explorer-suggestions";
 
 /// What a suggestion opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -97,5 +101,29 @@ impl Explorer {
             .collect();
         suggestions.extend(rest);
         suggestions
+    }
+
+    pub(crate) fn walked_to(&self) -> Option<Suggestion> {
+        match self.cursor {
+            Some((SUGGESTIONS, row)) => self.suggestions().into_iter().nth(row),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn walk_suggestions(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let Some(last) = self.suggestions().len().checked_sub(1) else {
+            return;
+        };
+        let row = match self.cursor {
+            Some((SUGGESTIONS, row)) => row.min(last),
+            _ => 0,
+        };
+        let row = match forward {
+            true => (row + 1).min(last),
+            false => row.saturating_sub(1),
+        };
+        self.cursor = Some((SUGGESTIONS, row));
+        self.suggested.scroll_to_item(row, ScrollStrategy::Nearest);
+        cx.notify();
     }
 }

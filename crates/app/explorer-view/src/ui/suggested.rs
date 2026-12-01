@@ -1,10 +1,24 @@
 //! The search field's suggestions on a desktop: a list hung under the field, one row a name with
-//! its badge, which the arrows walk and a press opens; Enter in the field opens the first.
+//! its badge; the field's arrows walk it, Enter opens the row they are on, a press opens its own.
 use super::*;
-use crate::suggest::{Kind, Suggestion};
+use crate::suggest::{Kind, SUGGESTIONS, Suggestion};
+use view::wire::KeyClaim;
+use view::wire::keyboard::{Key, Named};
 
-pub(super) const SUGGESTIONS: &str = "explorer-suggestions";
 const BOTH_ONE_PIXEL_EDGES: Pixels = px(2.);
+
+pub(super) fn arrows(view: &Explorer) -> Vec<KeyClaim> {
+    if view.suggestions().is_empty() {
+        return Vec::new();
+    }
+    [Named::ArrowUp, Named::ArrowDown]
+        .map(|key| KeyClaim {
+            key: Key::Named(key),
+            modifiers: Default::default(),
+            command: false,
+        })
+        .into()
+}
 
 pub(super) fn suggested(view: &Explorer, cx: Cx, theme: &Theme) -> Option<impl IntoElement> {
     let suggestions = view.suggestions();

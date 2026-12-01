@@ -235,6 +235,48 @@ fn enter_opens_the_first_suggestion_and_a_press_opens_its_own() {
 }
 
 #[test]
+fn the_field_arrows_walk_the_suggestions_and_enter_opens_the_row_they_are_on() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx, Rc::new(RefCell::new(12)));
+    let explorer = cx.open::<Explorer>();
+    cx.simulate_command_keys(false);
+    cx.run_until_parked();
+    let top = |_: &TestAppContext| explorer.read(|view| view.pages.top().clone());
+    let row = |_: &TestAppContext| explorer.read(|view| view.cursor);
+    let claimed = |cx: &TestAppContext| match cx.node("explorer-search") {
+        view::wire::Node::Field { claims, .. } => claims.len(),
+        _ => panic!("the search is a field"),
+    };
+    assert_eq!(claimed(&cx), 0, "with no list the field keeps its arrows");
+    cx.simulate_input("explorer-search", "e");
+    cx.run_until_parked();
+    assert_eq!(claimed(&cx), 2, "the list takes the up and down arrows");
+    cx.simulate_focus("explorer-search");
+    for key in ["down", "down", "down", "up"] {
+        cx.simulate_field_key("explorer-search", key);
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        row(&cx),
+        Some(("explorer-suggestions", 1)),
+        "down stops at the last row, up steps back"
+    );
+    cx.simulate_submit("explorer-search");
+    cx.run_until_parked();
+    assert_eq!(top(&cx), Route::Account(6), "Enter opens the row walked to");
+    cx.simulate_input("explorer-search", "e");
+    cx.run_until_parked();
+    cx.simulate_field_key("explorer-search", "down");
+    cx.run_until_parked();
+    cx.simulate_input("explorer-search", "ex");
+    cx.run_until_parked();
+    assert_eq!(row(&cx), None, "typing puts the walk back on the first row");
+    cx.simulate_submit("explorer-search");
+    cx.run_until_parked();
+    assert_eq!(top(&cx), Route::Program("explorer".into()));
+}
+
+#[test]
 fn a_link_opens_the_page_it_names() {
     let mut cx = TestAppContext::new();
     node(&mut cx, Rc::new(RefCell::new(12)));
