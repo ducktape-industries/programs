@@ -1,0 +1,130 @@
+//! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
+//! what an agent edits rather than build one from the schema.
+use crate::{Op, PageRequest, Query, Status};
+
+fn first_page() -> PageRequest {
+    PageRequest {
+        after: None,
+        limit: Some(20),
+    }
+}
+
+pub(crate) fn create() -> Op {
+    Op::Create {
+        title: "Inline video playback in chat".into(),
+        owner: Some(21),
+        requester: Some(18),
+        now: "reading files-view's player".into(),
+        links: vec!["duck://duckpond-725bcad1/@ducktape-industries/pages/1795920001".into()],
+    }
+}
+
+pub(crate) fn set_now() -> Op {
+    Op::SetNow {
+        task: 1104,
+        now: "waiting on review of change 1500".into(),
+    }
+}
+
+pub(crate) fn set_status() -> Op {
+    Op::SetStatus {
+        task: 1104,
+        status: Status::Active,
+    }
+}
+
+pub(crate) fn assign() -> Op {
+    Op::Assign {
+        task: 1104,
+        owner: Some(21),
+    }
+}
+
+pub(crate) fn retitle() -> Op {
+    Op::Retitle {
+        task: 1104,
+        title: "Inline video playback in chat and pages".into(),
+    }
+}
+
+pub(crate) fn link() -> Op {
+    Op::Link {
+        task: 1104,
+        link: "duck://duckpond-725bcad1/forge/programs/changes/1500".into(),
+    }
+}
+
+pub(crate) fn unlink() -> Op {
+    Op::Unlink {
+        task: 1104,
+        link: "duck://duckpond-725bcad1/forge/programs/changes/1500".into(),
+    }
+}
+
+pub(crate) fn note() -> Op {
+    Op::Note {
+        task: 1104,
+        text: "eddy picked mp4 over webm".into(),
+    }
+}
+
+pub(crate) fn task() -> Query {
+    Query::Task { task: 1104 }
+}
+
+pub(crate) fn tasks() -> Query {
+    Query::Tasks {
+        status: Status::Active,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn links() -> Query {
+    Query::Links {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn steps() -> Query {
+    Query::Steps {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn river() -> Query {
+    Query::River { page: first_page() }
+}
+
+pub(crate) fn lines() -> Query {
+    Query::Lines { page: first_page() }
+}
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(::store::labels::LinkPreviews {
+        paths: vec![vec!["1104".into()]],
+        page: first_page(),
+    })
+}
+
+pub(crate) fn discussable() -> Query {
+    Query::Discussable {
+        kind: crate::TASK.into(),
+        id: "1104".into(),
+    }
+}
+
+pub(crate) fn label() -> Query {
+    Query::Label {
+        kind: crate::TASK.into(),
+        id: "1104".into(),
+    }
+}
+
+pub(crate) fn involved() -> Query {
+    Query::Involved {
+        account: 21,
+        page: first_page(),
+    }
+}

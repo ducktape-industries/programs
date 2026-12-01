@@ -1,0 +1,1620 @@
+{
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/task>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "Access",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "readers",
+                "Readers"
+              ],
+              [
+                "group",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "posting",
+                "Posting"
+              ],
+              [
+                "hears_posts",
+                "bool"
+              ],
+              [
+                "moving",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Create",
+              "Op__Create"
+            ],
+            [
+              1,
+              "SetNow",
+              "Op__SetNow"
+            ],
+            [
+              2,
+              "SetStatus",
+              "Op__SetStatus"
+            ],
+            [
+              3,
+              "Assign",
+              "Op__Assign"
+            ],
+            [
+              4,
+              "Retitle",
+              "Op__Retitle"
+            ],
+            [
+              5,
+              "Link",
+              "Op__Link"
+            ],
+            [
+              6,
+              "Unlink",
+              "Op__Unlink"
+            ],
+            [
+              7,
+              "Note",
+              "Op__Note"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Assign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "owner",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Create",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "requester",
+                "Option<u64>"
+              ],
+              [
+                "now",
+                "String"
+              ],
+              [
+                "links",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Link",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Note",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Retitle",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "title",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetNow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "now",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "status",
+                "Status"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unlink",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "link",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Access>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Access"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Label>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Label"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Stamp>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Stamp"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<TaskRow>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "TaskRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Step>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Step>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<String>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<String>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<TaskLine>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<TaskLine>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<TaskRow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<TaskRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Posting",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Posting__Anyone"
+            ],
+            [
+              1,
+              "Asked",
+              "Posting__Asked"
+            ],
+            [
+              2,
+              "Closed",
+              "Posting__Closed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Posting__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Asked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Posting__Closed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Task",
+              "Query__Task"
+            ],
+            [
+              1,
+              "Tasks",
+              "Query__Tasks"
+            ],
+            [
+              2,
+              "Links",
+              "Query__Links"
+            ],
+            [
+              3,
+              "Steps",
+              "Query__Steps"
+            ],
+            [
+              4,
+              "River",
+              "Query__River"
+            ],
+            [
+              5,
+              "Lines",
+              "Query__Lines"
+            ],
+            [
+              6,
+              "LinkPreviews",
+              "Query__LinkPreviews"
+            ],
+            [
+              7,
+              "Discussable",
+              "Query__Discussable"
+            ],
+            [
+              8,
+              "Label",
+              "Query__Label"
+            ],
+            [
+              9,
+              "Involved",
+              "Query__Involved"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Involved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Label",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Links",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__River",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Steps",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Task",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Tasks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "status",
+                "Status"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Readers",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Anyone",
+              "Readers__Anyone"
+            ],
+            [
+              1,
+              "Peers",
+              "Readers__Peers"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Readers__Anyone",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Readers__Peers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Task",
+              "Reply__Task"
+            ],
+            [
+              1,
+              "Tasks",
+              "Reply__Tasks"
+            ],
+            [
+              2,
+              "Links",
+              "Reply__Links"
+            ],
+            [
+              3,
+              "Steps",
+              "Reply__Steps"
+            ],
+            [
+              4,
+              "Lines",
+              "Reply__Lines"
+            ],
+            [
+              5,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
+            ],
+            [
+              6,
+              "Discussable",
+              "Reply__Discussable"
+            ],
+            [
+              7,
+              "Label",
+              "Reply__Label"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Discussable",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Access>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Label",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Label>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Lines",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<TaskLine>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Links",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Steps",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Step>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Task",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<TaskRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Tasks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<TaskRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Create",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stamp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/task>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<ducktape-industries/task>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Status",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Todo",
+              "Status__Todo"
+            ],
+            [
+              1,
+              "Active",
+              "Status__Active"
+            ],
+            [
+              2,
+              "Waiting",
+              "Status__Waiting"
+            ],
+            [
+              3,
+              "Done",
+              "Status__Done"
+            ],
+            [
+              4,
+              "Cancelled",
+              "Status__Cancelled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Status__Active",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Cancelled",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Todo",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status__Waiting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Step",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "seq",
+                "u32"
+              ],
+              [
+                "at",
+                "Stamp"
+              ],
+              [
+                "what",
+                "What"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<ducktape-industries/task>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "t/",
+                "TaskRow"
+              ],
+              [
+                "next",
+                "u32"
+              ],
+              [
+                "l/",
+                "()"
+              ],
+              [
+                "s/",
+                "Step"
+              ],
+              [
+                "b/",
+                "()"
+              ],
+              [
+                "n/",
+                "()"
+              ],
+              [
+                "i/",
+                "()"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TaskLine",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u32"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "status",
+                "Status"
+              ],
+              [
+                "now",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TaskRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u32"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "status",
+                "Status"
+              ],
+              [
+                "owner",
+                "Option<u64>"
+              ],
+              [
+                "requester",
+                "Option<u64>"
+              ],
+              [
+                "now",
+                "String"
+              ],
+              [
+                "created",
+                "Stamp"
+              ],
+              [
+                "updated",
+                "Stamp"
+              ],
+              [
+                "finished",
+                "Option<Stamp>"
+              ],
+              [
+                "steps",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Step>",
+      {
+        "sequence": {
+          "elements": "Step",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<TaskLine>",
+      {
+        "sequence": {
+          "elements": "TaskLine",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<TaskRow>",
+      {
+        "sequence": {
+          "elements": "TaskRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "What",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Opened",
+              "What__Opened"
+            ],
+            [
+              1,
+              "Now",
+              "What__Now"
+            ],
+            [
+              2,
+              "Status",
+              "What__Status"
+            ],
+            [
+              3,
+              "Owner",
+              "What__Owner"
+            ],
+            [
+              4,
+              "Title",
+              "What__Title"
+            ],
+            [
+              5,
+              "Linked",
+              "What__Linked"
+            ],
+            [
+              6,
+              "Unlinked",
+              "What__Unlinked"
+            ],
+            [
+              7,
+              "Note",
+              "What__Note"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "What__Linked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Note",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Now",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Opened",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Owner",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Status",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Status"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Title",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "What__Unlinked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

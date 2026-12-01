@@ -331,6 +331,8 @@ mod op {
             place: Place,
             handoff: String,
         },
+        #[tool_op(description = "Close every open conversation bound to a resource's conversation or to a thread in it, each under Close's own check, so the program that owns the resource closes them as it finishes (task, as a task is done). A refusal of any refuses them all; none bound changes nothing.", example = examples::close_bound)]
+        CloseBound { resource: ::conversations::Resource },
     }
 }
 pub use op::Op;
@@ -2245,6 +2247,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("place", Value::text(place.key())),
             ],
         ),
+        Op::CloseBound { resource } => (
+            format!("Close the conversations bound to {}", resource.key()),
+            Vec::new(),
+        ),
         Op::FillWaitsNotOver { limit } => (
             "Fill the waits not over".to_owned(),
             vec![field("limit", Value::count(*limit))],
@@ -2380,6 +2386,7 @@ fn op_variants_only_append() {
             "Restore",
             "FillWaitsNotOver",
             "OpenWork",
+            "CloseBound",
         ]
     );
 }

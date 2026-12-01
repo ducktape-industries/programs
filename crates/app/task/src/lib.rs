@@ -1,0 +1,315 @@
+//! The `task` program: one row per piece of work (title, status, owner, requester, NOW), the
+//! duck:// resources it links, its append-only steps, and its conversation at `task/<n>`, which
+//! conversations opens by asking task's hooks (README.md).
+mod discussed;
+mod examples;
+mod program;
+mod rules;
+mod state;
+#[cfg(test)]
+mod tests;
+
+pub use ::program::AccountNumber;
+pub use discussed::{TASK, resource};
+pub use program::Task;
+pub use store::{PageRequest, PageResponse};
+
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+pub const PROGRAM: &str = "ducktape-industries/task";
+
+pub type TaskId = u32;
+
+/// Where a task stands; done and cancelled are finished, and a finished task's conversation is closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Status {
+    /// Opened, not started.
+    Todo,
+    /// Being worked on.
+    Active,
+    /// Held on something outside it; NOW says what.
+    Waiting,
+    /// Finished with its outcome.
+    Done,
+    /// Finished without it.
+    Cancelled,
+}
+
+impl Status {
+    pub fn is_finished(self) -> bool {
+        matches!(self, Status::Done | Status::Cancelled)
+    }
+
+    pub fn tag(self) -> u8 {
+        abi::encode(&self)[0]
+    }
+}
+
+/// Who wrote something and when: account, block height, block time (ms).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Stamp {
+    pub by: AccountNumber,
+    pub height: u64,
+    pub time: u64,
+}
+
+/// One task; its links and steps are tables of their own.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct TaskRow {
+    pub id: TaskId,
+    pub title: String,
+    pub status: Status,
+    pub owner: Option<AccountNumber>,
+    pub requester: Option<AccountNumber>,
+    pub now: String,
+    pub created: Stamp,
+    pub updated: Stamp,
+    pub finished: Option<Stamp>,
+    pub steps: u32,
+}
+
+/// What one step records.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum What {
+    /// The task was opened with this title.
+    Opened(String),
+    /// NOW became this line.
+    Now(String),
+    /// The status became this.
+    Status(Status),
+    /// The owner became this account, or none.
+    Owner(Option<AccountNumber>),
+    /// The title became this.
+    Title(String),
+    /// This duck:// address was linked.
+    Linked(String),
+    /// This duck:// address was unlinked.
+    Unlinked(String),
+    /// A note.
+    Note(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Step {
+    pub task: TaskId,
+    pub seq: u32,
+    pub at: Stamp,
+    pub what: What,
+}
+
+/// What a ranker reads of a task: its number, title, status and NOW.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct TaskLine {
+    pub id: TaskId,
+    pub title: String,
+    pub status: Status,
+    pub now: String,
+}
+
+/// The program's params: the number the first task takes (1 if none).
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Params {
+    pub first: TaskId,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+)]
+#[tool_about(
+    "Tasks: each piece of work's row (number, title, status, owner, requester and NOW, the one line saying what is being done), the duck:// resources it links, its append-only steps, and its conversation at task/<n>, which closes when the task finishes. Anyone may write any task."
+)]
+pub enum Op {
+    #[tool_op(description = "Open a task: its title, owner, requester, first NOW and duck:// links. It takes the next number and its first step; owner and requester follow its conversation. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::create)]
+    Create {
+        title: String,
+        owner: Option<AccountNumber>,
+        requester: Option<AccountNumber>,
+        now: String,
+        links: Vec<String>,
+    },
+    #[tool_op(description = "Set a task's NOW, the one line saying what is being done on it now; each change is a step. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_now)]
+    SetNow { task: TaskId, now: String },
+    #[tool_op(description = "Set a task's status; each change is a step. Moving it to done or cancelled finishes it: its conversation takes no more posts and harness closes every conversation bound there. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_status)]
+    SetStatus { task: TaskId, status: Status },
+    #[tool_op(description = "Set a task's owner, or none; the new owner follows its conversation. A step. Anyone.", example = crate::examples::assign)]
+    Assign {
+        task: TaskId,
+        owner: Option<AccountNumber>,
+    },
+    #[tool_op(description = "Rename a task; a step. A blank title is refused. Anyone.", example = crate::examples::retitle)]
+    Retitle { task: TaskId, title: String },
+    #[tool_op(description = "Link a duck:// resource to a task (a page, a file, a change, another task): only its address is kept, and the linked side stores nothing. A step; linking one already linked writes nothing. Anyone.", example = crate::examples::link)]
+    Link { task: TaskId, link: String },
+    #[tool_op(description = "Unlink a duck:// address from a task; a step. One not linked writes nothing. Anyone.", example = crate::examples::unlink)]
+    Unlink { task: TaskId, link: String },
+    #[tool_op(description = "Add a note to a task's steps. A blank note is refused. Anyone.", example = crate::examples::note)]
+    Note { task: TaskId, text: String },
+}
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Task)]
+pub enum Query {
+    #[ask(Reply::Task(Option<TaskRow>))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "One task by number; null for none.", example = crate::examples::task)]
+    Task { task: TaskId },
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[reads(state::TASKS, state::BY_STATUS)]
+    #[tool_query(description = "A page of the tasks in one status, by number.", example = crate::examples::tasks)]
+    Tasks { status: Status, page: PageRequest },
+    #[ask(Reply::Links(PageResponse<String>))]
+    #[reads(state::LINKS)]
+    #[tool_query(description = "A page of the duck:// addresses a task links, in address order.", example = crate::examples::links)]
+    Links { task: TaskId, page: PageRequest },
+    #[ask(Reply::Steps(PageResponse<Step>))]
+    #[reads(state::STEPS)]
+    #[tool_query(description = "A page of a task's steps, oldest first.", example = crate::examples::steps)]
+    Steps { task: TaskId, page: PageRequest },
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[reads(state::TASKS, state::NEWEST)]
+    #[tool_query(description = "The river: a page of every task, newest first, each with when it was opened and finished.", example = crate::examples::river)]
+    River { page: PageRequest },
+    #[ask(Reply::Lines(PageResponse<TaskLine>))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "What a ranker reads of each task, a page at a time by number: number, title, status and NOW.", example = crate::examples::lines)]
+    Lines { page: PageRequest },
+    #[ask(Reply::LinkPreviews(::store::labels::Labels))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "Labels of task links, a page at a time: a link [n] reads as task n's title; null for a task that does not exist. An omitted limit returns one reference.", example = crate::examples::link_previews)]
+    LinkPreviews(::store::labels::LinkPreviews),
+    #[ask(Reply::Discussable(Option<conversations::Access>))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "For conversations: a task's access, open to anyone and closed to posts once it is finished; none where there is no such task.", example = crate::examples::discussable)]
+    Discussable { kind: String, id: String },
+    #[ask(Reply::Label(Option<conversations::Label>))]
+    #[reads(state::TASKS)]
+    #[tool_query(description = "For conversations: a task's title and its link path, [n].", example = crate::examples::label)]
+    Label { kind: String, id: String },
+    #[ask(Reply::Tasks(PageResponse<TaskRow>))]
+    #[reads(state::TASKS, state::INVOLVED)]
+    #[tool_query(description = "A page of the tasks an account owns or asked for, by number: what its sidebar lists.", example = crate::examples::involved)]
+    Involved {
+        account: AccountNumber,
+        page: PageRequest,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    Task(Option<TaskRow>),
+    Tasks(PageResponse<TaskRow>),
+    Links(PageResponse<String>),
+    Steps(PageResponse<Step>),
+    Lines(PageResponse<TaskLine>),
+    LinkPreviews(::store::labels::Labels),
+    Discussable(Option<conversations::Access>),
+    Label(Option<conversations::Label>),
+}
+
+pub fn describe(op: &Op) -> describe::Description {
+    use describe::{Value, field};
+    let (title, fields) = match op {
+        Op::Create { title, links, .. } => (
+            format!("Open task {title:?}"),
+            vec![field("links", Value::count(links.len() as u64))],
+        ),
+        Op::SetNow { task, now } => (
+            format!("Set task {task}'s NOW"),
+            vec![field("now", Value::text(now.clone()))],
+        ),
+        Op::SetStatus { task, status } => (format!("Set task {task} {status:?}"), Vec::new()),
+        Op::Assign { task, .. } => (format!("Assign task {task}"), Vec::new()),
+        Op::Retitle { task, title } => (
+            format!("Rename task {task}"),
+            vec![field("title", Value::text(title.clone()))],
+        ),
+        Op::Link { task, link } => (
+            format!("Link to task {task}"),
+            vec![field("link", Value::text(link.clone()))],
+        ),
+        Op::Unlink { task, link } => (
+            format!("Unlink from task {task}"),
+            vec![field("link", Value::text(link.clone()))],
+        ),
+        Op::Note { task, text } => (
+            format!("Note on task {task}"),
+            vec![field("note", Value::text(text.clone()))],
+        ),
+    };
+    describe::Description { title, fields }
+}
+
+describe::export!(Op, describe);
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Create",
+            "SetNow",
+            "SetStatus",
+            "Assign",
+            "Retitle",
+            "Link",
+            "Unlink",
+            "Note"
+        ]
+    );
+}
+
+#[test]
+fn query_and_reply_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Query>(),
+        [
+            "Task",
+            "Tasks",
+            "Links",
+            "Steps",
+            "River",
+            "Lines",
+            "LinkPreviews",
+            "Discussable",
+            "Label",
+            "Involved"
+        ]
+    );
+    assert_eq!(
+        describe::variants::<Reply>(),
+        [
+            "Task",
+            "Tasks",
+            "Links",
+            "Steps",
+            "Lines",
+            "LinkPreviews",
+            "Discussable",
+            "Label"
+        ]
+    );
+}
+
+#[test]
+fn status_and_what_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Status>(),
+        ["Todo", "Active", "Waiting", "Done", "Cancelled"]
+    );
+    assert_eq!(
+        describe::variants::<What>(),
+        [
+            "Opened", "Now", "Status", "Owner", "Title", "Linked", "Unlinked", "Note"
+        ]
+    );
+}

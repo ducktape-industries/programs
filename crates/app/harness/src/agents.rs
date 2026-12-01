@@ -322,6 +322,13 @@ pub(crate) fn thread(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
         .ok_or_else(|| not_found(format!("no thread {id}")))
 }
 
+pub(crate) async fn close_bound(ctx: &Ctx, resource: ::conversations::Resource) -> Result<(), Error> {
+    for id in crate::conversations::bound_in_resource(ctx, &resource)? {
+        close(ctx, id).await?;
+    }
+    Ok(())
+}
+
 // a closed conversation's turn ends at once when its model call was cut off, else once the call's
 // answer comes back
 pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {

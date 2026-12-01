@@ -20,6 +20,12 @@ pub(crate) fn close() -> Op {
     Op::Close { thread: 144 }
 }
 
+pub(crate) fn close_bound() -> Op {
+    Op::CloseBound {
+        resource: ::conversations::Resource::new("ducktape-industries/task", "task", "1104"),
+    }
+}
+
 pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
 }

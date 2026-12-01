@@ -691,6 +691,35 @@ fn closing_a_bound_conversation_sends_its_place_back_to_the_canonical_one() {
 }
 
 #[test]
+fn close_bound_closes_every_conversation_bound_to_a_resource_or_a_thread_in_it_and_no_other() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    say_in(&world, "j-a", "a1", "start a thread");
+    let whole = bind(&world, ADA, in_room("j-a")).unwrap();
+    let within = Place::Thread {
+        channel: "j-a".into(),
+        root: 1,
+    };
+    let within = bind(&world, ADA, within).unwrap();
+    let other = bind(&world, ADA, in_room("j-b")).unwrap();
+    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let close = Op::CloseBound {
+        resource: resource.clone(),
+    };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    assert!(thread_row(chain, whole).closed);
+    assert!(thread_row(chain, within).closed);
+    assert!(!thread_row(chain, other).closed);
+    assert_eq!(bound(chain, world.agent), [other]);
+    chain
+        .submit(signed(ADA), PROGRAM, &close)
+        .expect("with none bound there it changes nothing");
+    assert!(!thread_row(chain, other).closed);
+}
+
+#[test]
 fn a_message_to_one_running_conversation_is_held_there_and_the_other_never_sees_it() {
     let world = world();
     let chain = &world.chain;

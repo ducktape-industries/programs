@@ -3699,6 +3699,11 @@
               68,
               "OpenWork",
               "Op__OpenWork"
+            ],
+            [
+              69,
+              "CloseBound",
+              "Op__CloseBound"
             ]
           ]
         }
@@ -3912,6 +3917,21 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CloseBound",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
               ]
             ]
           }

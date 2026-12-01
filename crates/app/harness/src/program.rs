@@ -293,6 +293,7 @@ impl Awaiting for Harness {
                 compact,
             } => crate::model_change::request(&ctx, thread, expected, destination, compact),
             Op::Close { thread } => close(&ctx, thread).await,
+            Op::CloseBound { resource } => crate::agents::close_bound(&ctx, resource).await,
             Op::Attributed(change) => attributed(ctx, *change).await,
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,
             Op::StreamedBatch { thread, events } => {

@@ -1,0 +1,22 @@
+[package]
+name = "task"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+describe = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+# a task's conversation: task registers its hooks, answers them and says who follows it
+conversations = { path = "../conversations" }
+# a finished task asks harness to close the conversations bound there
+harness = { path = "../harness" }
+describe = { path = "../../sdk/describe" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }

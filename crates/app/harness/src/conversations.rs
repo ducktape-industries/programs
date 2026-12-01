@@ -515,6 +515,33 @@ pub(crate) fn also(ctx: &QueryCtx, id: u64) -> Result<Vec<Place>, Error> {
     Ok(places.into_iter().map(|(_, place)| place).collect())
 }
 
+pub(crate) fn bound_in_resource(
+    ctx: &QueryCtx,
+    resource: &::conversations::Resource,
+) -> Result<Vec<u64>, Error> {
+    let room = Place::Resource {
+        resource: resource.clone(),
+        root: None,
+    }
+    .room();
+    let by_room = crate::channels::BY_CHANNEL;
+    let mut open = Vec::new();
+    for (_, id) in by_room.scan(ctx, by_room.prefix_of(&room))? {
+        let Some(row) = THREADS.get(ctx, &id)? else {
+            continue;
+        };
+        if row.closed {
+            continue;
+        }
+        let places = binding(ctx, &row)?.into_iter().chain(also(ctx, id)?);
+        let bound_here = places.into_iter().any(|place| place.room() == room);
+        if bound_here {
+            open.push(id);
+        }
+    }
+    Ok(open)
+}
+
 pub(crate) fn vacate(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     let mut places: Vec<Place> = binding(ctx, row)?.into_iter().collect();
     for ((_, at), place) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {

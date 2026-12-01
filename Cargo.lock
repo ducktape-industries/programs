@@ -2712,6 +2712,7 @@ dependencies = [
  "sessions",
  "sidebar",
  "speech",
+ "task",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
  "town",
@@ -7005,6 +7006,19 @@ name = "target-lexicon"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
+
+[[package]]
+name = "task"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "conversations",
+ "describe",
+ "harness",
+ "program",
+ "store",
+]
 
 [[package]]
 name = "telegram-view"

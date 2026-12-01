@@ -47,6 +47,13 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             Some(row) if row.closed => Vec::new(),
             _ => thread_needs(ctx, *thread, thread_key(*thread))?,
         },
+        Op::CloseBound { resource } => {
+            let mut needs = Vec::new();
+            for thread in crate::conversations::bound_in_resource(ctx, resource)? {
+                needs.extend(thread_needs(ctx, thread, thread_key(thread))?);
+            }
+            needs
+        }
         Op::Renew { thread } => thread_needs(ctx, *thread, thread_key(*thread))?,
         Op::Bind { thread, .. } => thread_needs(ctx, *thread, thread_key(*thread))?,
         Op::Record { thread, .. } => thread_needs(ctx, *thread, kept_key(*thread))?,

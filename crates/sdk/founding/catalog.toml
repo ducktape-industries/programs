@@ -176,6 +176,12 @@ summary = "a field members walk together"
 needs = ["ducktape-industries/sessions"]
 
 [[programs]]
+id = "ducktape-industries/task"
+title = "Tasks"
+summary = "each piece of work, its NOW, its steps and its conversation"
+needs = ["ducktape-industries/conversations", "harness"]
+
+[[programs]]
 id = "huddle"
 title = "Huddle"
 summary = "calls with camera and microphone"
