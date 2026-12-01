@@ -317,21 +317,30 @@ pub(crate) async fn close_bound(
     ctx: &Ctx,
     resource: ::conversations::Resource,
 ) -> Result<(), Error> {
+    let its_own = crate::gate::from_its_program(ctx, &resource);
     for id in crate::conversations::bound_in_resource(ctx, &resource)? {
-        close(ctx, id).await?;
+        match its_own {
+            true => shut(ctx, id).await?,
+            false => close(ctx, id).await?,
+        }
     }
     Ok(())
 }
 
+pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    let agent = thread(ctx, id)?.agent;
+    if !crate::gate::sent_by_agent(ctx, agent) {
+        crate::gate::stewarded(ctx, agent)?;
+    }
+    shut(ctx, id).await
+}
+
 // a closed conversation's turn ends at once when its model call was cut off, else once the call's
 // answer comes back
-pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
+async fn shut(ctx: &Ctx, id: u64) -> Result<(), Error> {
     let mut thread = thread(ctx, id)?;
     if thread.closed {
         return Err(wrong_state(format!("conversation {id} is closed already")));
-    }
-    if !crate::gate::sent_by_agent(ctx, thread.agent) {
-        crate::gate::stewarded(ctx, thread.agent)?;
     }
     let told = crate::conversations::work_closed(ctx, &thread)?;
     crate::conversations::vacate(ctx, &thread)?;

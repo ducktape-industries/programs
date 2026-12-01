@@ -313,7 +313,7 @@ mod op {
             place: Place,
             handoff: String,
         },
-        #[tool_op(description = "Close every open conversation bound to a resource's conversation or to a thread in it, each under Close's own check, so the program that owns the resource closes them as it finishes (task, as a task is done). A refusal of any refuses them all; none bound changes nothing.", example = examples::close_bound)]
+        #[tool_op(description = "Close every open conversation bound to a resource's conversation or to a thread in it. Sent by the program the resource names, as it finishes the resource (task, as a task is done), it closes them whatever the bound agents' lists say; from anyone else, each under Close's own check. A refusal of any refuses them all; none bound changes nothing.", example = examples::close_bound)]
         CloseBound { resource: ::conversations::Resource },
         #[tool_op(description = "Let go of the provider routes, pool switches, preferred services and passed-over services kept before the one network pool: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_routes)]
         RetireRoutes { limit: u64 },

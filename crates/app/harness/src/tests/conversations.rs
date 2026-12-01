@@ -720,6 +720,31 @@ fn close_bound_closes_every_conversation_bound_to_a_resource_or_a_thread_in_it_a
 }
 
 #[test]
+fn the_program_a_resource_names_closes_what_is_bound_there_whatever_the_agents_list_says() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let agent = world.agent;
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::ClaimConversations { agent })
+        .unwrap();
+    let resource = crate::rooms::address_of("j-a").unwrap().resource;
+    let close = Op::CloseBound {
+        resource: resource.clone(),
+    };
+    let another = ::program::Origin::Program("another".into());
+    let refused = chain.submit(another, PROGRAM, &close).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    assert!(!thread_row(chain, a).closed);
+    let its_own = ::program::Origin::Program(resource.program.as_str().into());
+    chain.submit(its_own, PROGRAM, &close).unwrap();
+    assert!(thread_row(chain, a).closed);
+    assert!(bound(chain, agent).is_empty());
+}
+
+#[test]
 fn a_message_to_one_running_conversation_is_held_there_and_the_other_never_sees_it() {
     let world = world();
     let chain = &world.chain;

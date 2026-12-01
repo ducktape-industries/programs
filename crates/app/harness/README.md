@@ -373,9 +373,11 @@ conversation of a single_conversation agent. It takes over the waits of the clos
 conversation last bound there, as an `OpenThread` there would. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
 conversation once for each place it is bound to. `CloseBound { resource }` closes every
-open conversation bound to a resource's conversation or a thread in it, each under `Close`'s
-own check, so the program that owns the resource closes them as it finishes (task, as a
-task is done); a refusal of any refuses them all. An
+open conversation bound to a resource's conversation or a thread in it. Sent by the
+program the resource names (the kernel's origin of the frame), as it finishes the resource
+(task, as a task is done), it closes them whatever the bound agents' lists say, with no
+access need and no write of their claimed rows; from anyone else each closes under
+`Close`'s own check. A refusal of any refuses them all. An
 accepted Forge review request (`opened` or `requested`, from forge-chat's message namespace,
 concerning an account the change names as reviewer) opens or reuses that reviewer's
 conversation bound to the change's own room. Each change has its own conversation and
