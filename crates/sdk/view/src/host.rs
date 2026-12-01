@@ -105,6 +105,7 @@ struct Registry {
     cancels: Vec<u64>,
     diagnostics: HashMap<u64, String>,
     hosted: Option<methods::Hosted>,
+    schemas: crate::schema::Schemas,
     asked_hosted: bool,
     unknown: std::collections::BTreeSet<String>,
     stands_no_question: Option<Error>,
@@ -138,6 +139,9 @@ impl Host {
     /// The recipient this host asks in the name of, if any ([`Host::for_recipient`]).
     pub fn recipient(&self) -> Option<u64> {
         self.1
+    }
+    pub(crate) fn schemas(&self) -> crate::schema::Schemas {
+        self.0.borrow().schemas.clone()
     }
     fn addressed(&self, kind: &str, payload: &[u8]) -> (String, Vec<u8>) {
         match self.1 {

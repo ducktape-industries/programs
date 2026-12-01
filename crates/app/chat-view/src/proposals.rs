@@ -18,7 +18,6 @@ use crate::attach::{FileKey, Unread};
 use crate::compose::Sent;
 use crate::composer::{Send, Target};
 use crate::message::ChatMessage;
-use crate::program_schema::Schemas;
 use crate::{Chat, Pane, queries, words};
 
 pub(crate) const OP_FILE: &str = "application/vnd.ducktape.op+json";
@@ -115,7 +114,6 @@ struct Answered {
 pub(crate) struct Proposals {
     read: BTreeMap<FileKey, Read>,
     answering: BTreeMap<(String, u64), Answering>,
-    schemas: Schemas,
 }
 
 pub(crate) fn proposed(blocks: &[Block]) -> Option<&Attachment> {
@@ -310,8 +308,7 @@ impl Chat {
         };
         self.proposals.read.insert(key.clone(), Read::Reading);
         let host = cx.host();
-        let schemas = self.proposals.schemas.clone();
-        let read = async move { Ok::<_, Error>(read_op(&host, proposed, &schemas).await) };
+        let read = async move { Ok::<_, Error>(read_op(&host, proposed).await) };
         cx.land(read, move |chat, read, cx| {
             let read = read.unwrap_or_else(|refusal| Read::Unread(design::sentence(&refusal)));
             chat.proposals.read.insert(key, read);
@@ -471,13 +468,13 @@ impl Chat {
     }
 }
 
-async fn read_op(host: &Host, proposed: Proposed, schemas: &Schemas) -> Read {
-    proposal(host, proposed, schemas)
+async fn read_op(host: &Host, proposed: Proposed) -> Read {
+    proposal(host, proposed)
         .await
         .unwrap_or_else(Read::Unread)
 }
 
-async fn proposal(host: &Host, proposed: Proposed, schemas: &Schemas) -> Result<Read, String> {
+async fn proposal(host: &Host, proposed: Proposed) -> Result<Read, String> {
     let Proposed {
         program,
         op,
@@ -497,7 +494,7 @@ async fn proposal(host: &Host, proposed: Proposed, schemas: &Schemas) -> Result<
             (bound, Some((role, voter)))
         }
     };
-    let interface = crate::program_schema::read(host, &program, schemas).await?;
+    let interface = crate::program_schema::read(host, &program).await?;
     let bytes = interface
         .encode_op(&op)
         .map_err(|fault| fault.to_string())?;
@@ -507,7 +504,7 @@ async fn proposal(host: &Host, proposed: Proposed, schemas: &Schemas) -> Result<
         Some((role, voter)) => {
             let carried = serde_json::json!({ "role": role, "op": abi::hex(&bytes) });
             let vote = serde_json::json!({ "vote": { "role": carried } });
-            let interface = crate::program_schema::read(host, &voter, schemas).await?;
+            let interface = crate::program_schema::read(host, &voter).await?;
             let vote = interface
                 .encode_op(&vote)
                 .map_err(|fault| fault.to_string())?;

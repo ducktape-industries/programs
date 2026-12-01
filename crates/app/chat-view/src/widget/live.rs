@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use crate::program_schema::{Schemas, read as interface};
+use crate::program_schema::read as interface;
 use abi::BlobId;
 use borsh_json::Interface;
 use serde_json::Value;
@@ -24,7 +24,6 @@ use crate::{Chat, words};
 pub(crate) struct Widgets {
     pub(crate) files: BTreeMap<String, Live>,
     following: BTreeMap<String, Task<()>>,
-    schemas: Schemas,
     // the rooms whose pinned card the reader folded
     pub(crate) folded: BTreeSet<String>,
     // the desktop's side pane is open
@@ -268,7 +267,6 @@ impl Chat {
 
     fn refresh_widget(&mut self, path: &str, ask: bool, cx: &mut Context<Self>) {
         let me = self.my_account();
-        let schemas = self.widgets.schemas.clone();
         let Some(live) = self.widgets.files.get_mut(path) else {
             return;
         };
@@ -284,7 +282,7 @@ impl Chat {
             text,
         };
         let task = cx.spawn(async move |this, cx| {
-            let landed = read(&host, &path, known, ask, &reader, &schemas).await;
+            let landed = read(&host, &path, known, ask, &reader).await;
             let _ = this.update(cx, |chat, cx| chat.widget_landed(&path, landed, cx));
         });
         live.reading = Some(task);
@@ -326,7 +324,6 @@ async fn read(
     known: Option<File>,
     ask: bool,
     reader: &Reader,
-    schemas: &Schemas,
 ) -> Landed {
     let failed = |file: Option<File>, title: Option<String>, why: String| Landed {
         file,
@@ -369,7 +366,7 @@ async fn read(
         }
     };
     let program = &widget.source.program;
-    let (shown, follows) = match interface(host, program, schemas).await {
+    let (shown, follows) = match interface(host, program).await {
         Ok(interface) => {
             let asked = match check(&widget, &interface) {
                 Ok(()) => source(host, &interface, &widget, reader).await,

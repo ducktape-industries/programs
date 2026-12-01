@@ -5,15 +5,10 @@ use borsh_json::Interface;
 use std::rc::Rc;
 use view::Host;
 use view::design;
-pub(crate) use view::schema::Schemas;
 use view::schema::Unread;
 
-pub(crate) async fn read(
-    host: &Host,
-    program: &str,
-    schemas: &Schemas,
-) -> Result<Rc<Interface>, String> {
-    view::schema::read(host, program, schemas)
+pub(crate) async fn read(host: &Host, program: &str) -> Result<Rc<Interface>, String> {
+    view::schema::read(host, program)
         .await
         .map_err(|unread| match unread {
             Unread::Refused(refusal) => {

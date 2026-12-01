@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::methods::{Call, NamedChanges, NamedQuery};
-use crate::schema::{self, Schemas};
+use crate::schema;
 use crate::{Context, Host, Task};
 
 type Path = Vec<String>;
@@ -37,7 +37,6 @@ pub struct Labels {
     limit: u64,
     sources: BTreeMap<String, Source>,
     following: BTreeMap<String, Task<()>>,
-    schemas: Schemas,
 }
 
 impl Labels {
@@ -160,12 +159,11 @@ impl Labels {
         let paths = source.paths.clone();
         let revision = source.revision;
         let host = cx.host();
-        let schemas = self.schemas.clone();
         let target = program.clone();
         let limit = self.limit;
         let landing = program.clone();
         let task = cx.land(
-            async move { Ok(read(host, target, schemas, paths, limit).await) },
+            async move { Ok(read(host, target, paths, limit).await) },
             move |view, read, cx| of(view).landed(landing, revision, read, cx, of),
         );
         if let Some(source) = self.sources.get_mut(&program) {
@@ -205,8 +203,8 @@ impl Labels {
     }
 }
 
-async fn read(host: Host, target: String, schemas: Schemas, paths: Vec<Path>, limit: u64) -> Read {
-    let Ok(interface) = schema::read(&host, &target, &schemas).await else {
+async fn read(host: Host, target: String, paths: Vec<Path>, limit: u64) -> Read {
+    let Ok(interface) = schema::read(&host, &target).await else {
         return Read::Failed;
     };
     let mut after = serde_json::Value::Null;
@@ -254,4 +252,4 @@ fn unlabelled(program: &str, paths: &[Path]) -> BTreeMap<Path, String> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -6,6 +6,8 @@ use std::rc::Rc;
 
 use abi::BlobId;
 use borsh_json::Interface;
+use futures::FutureExt as _;
+use futures::future::{LocalBoxFuture, Shared};
 
 use crate::host::{Error, Host};
 use crate::methods::BlobGet;
@@ -28,51 +30,76 @@ pub enum Unread {
 
 pub type Schema = Result<Rc<Interface>, Unread>;
 
-pub type Schemas = Rc<RefCell<BTreeMap<BlobId, Schema>>>;
+type Reading = Shared<LocalBoxFuture<'static, Schema>>;
+
+/// The interfaces a view has read or is reading, one read per code, held by the view's host so
+/// every reader in the view shares it.
+#[derive(Clone, Default)]
+pub(crate) struct Schemas(Rc<RefCell<BTreeMap<BlobId, Reading>>>);
 
 const KEPT_SCHEMA: &str = "widget-schema/";
 
-pub async fn read(host: &Host, program: &str, schemas: &Schemas) -> Schema {
+pub async fn read(host: &Host, program: &str) -> Schema {
+    let schemas = host.schemas();
     let asked = programs_contract::ask::Program(program.to_owned());
     let (_, entry) = host.query(asked).await.map_err(Unread::Refused)?;
     let entry = entry.ok_or(Unread::NoProgram)?;
-    if let Some(known) = schemas.borrow().get(&entry.code) {
-        return known.clone();
+    let reading = schemas
+        .0
+        .borrow_mut()
+        .entry(entry.code)
+        .or_insert_with(|| {
+            let (host, program) = (host.clone(), program.to_owned());
+            async move { code_schema(&host, &program, entry.code).await }
+                .boxed_local()
+                .shared()
+        })
+        .clone();
+    let schema = reading.clone().await;
+    let asks_again = matches!(schema, Err(Unread::Refused(_) | Unread::NoCode));
+    if asks_again {
+        let mut held = schemas.0.borrow_mut();
+        let still_this_read = held
+            .get(&entry.code)
+            .is_some_and(|held| held.ptr_eq(&reading));
+        if still_this_read {
+            held.remove(&entry.code);
+        }
     }
+    schema
+}
+
+async fn code_schema(host: &Host, program: &str, code: BlobId) -> Schema {
     let key = format!("{KEPT_SCHEMA}{program}");
     let kept = store::get::<(BlobId, Vec<u8>)>(host, &key)
         .await
         .ok()
         .flatten()
-        .filter(|(code, _)| *code == entry.code)
+        .filter(|(kept_code, _)| *kept_code == code)
         .and_then(|(_, section)| interface_of(&section).ok());
     if let Some(interface) = kept {
-        schemas
-            .borrow_mut()
-            .insert(entry.code, Ok(interface.clone()));
         return Ok(interface);
     }
-    let id = match entry.code {
+    let id = match code {
         BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(&digest)),
         BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(&digest)),
     };
-    let code = host
+    let module = host
         .ask::<BlobGet>(id)
         .await
         .map_err(Unread::Refused)?
         .ok_or(Unread::NoCode)?;
     let section =
-        ::program::section::find(&code, ::program::schema::SECTION).ok_or(Unread::NoSchema);
-    let interface = section.and_then(|section| {
-        let interface = interface_of(section)?;
-        store::set(host, &key, Some(&(entry.code, section.to_vec())));
-        Ok(interface)
-    });
-    schemas.borrow_mut().insert(entry.code, interface.clone());
-    interface
+        ::program::section::find(&module, ::program::schema::SECTION).ok_or(Unread::NoSchema)?;
+    let interface = interface_of(section)?;
+    store::set(host, &key, Some(&(code, section.to_vec())));
+    Ok(interface)
 }
 
 fn interface_of(section: &[u8]) -> Schema {
     let read = Interface::read(section).map_err(|_| Unread::BadSchema)?;
     Ok(Rc::new(read))
 }
+
+#[cfg(test)]
+mod tests;

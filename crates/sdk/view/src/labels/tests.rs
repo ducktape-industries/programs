@@ -14,7 +14,7 @@ use crate::{Context, IntoElement, Render, View, Window};
 const CHAIN: &str = "testnet#0a1b2c3d";
 
 #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
-enum Op {
+pub(crate) enum Op {
     Nothing,
 }
 
@@ -43,7 +43,7 @@ impl ::program::Program for Titled {
     }
 }
 
-struct Plain;
+pub(crate) struct Plain;
 
 impl ::program::Program for Plain {
     const NAME: &'static str = "plain";
@@ -69,7 +69,7 @@ fn leb(mut n: usize) -> Vec<u8> {
     }
 }
 
-fn module_of<P: ::program::Program>() -> Vec<u8>
+pub(crate) fn module_of<P: ::program::Program>() -> Vec<u8>
 where
     P::Op: BorshSchema,
     P::Query: BorshSchema,

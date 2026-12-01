@@ -15,7 +15,6 @@ pub(crate) type Kept = BTreeMap<String, BTreeMap<String, bool>>;
 #[derive(Default)]
 pub(crate) struct Specs {
     surfaces: Surfaces,
-    schemas: crate::program_schema::Schemas,
     pub(crate) settled_kept: Option<String>,
 }
 
@@ -84,11 +83,10 @@ pub(crate) fn revision(chat: &Chat, message_id: &str) -> u64 {
 impl Chat {
     fn send_spec_op(&mut self, request: OpRequest, surface: Surface, cx: &mut Context<Self>) {
         let host = cx.host();
-        let schemas = self.specs.schemas.clone();
         let program = request.program.clone();
         let asked = request.clone();
         let send = async move {
-            let interface = crate::program_schema::read(&host, &request.program, &schemas).await;
+            let interface = crate::program_schema::read(&host, &request.program).await;
             let body = interface.and_then(|interface| {
                 interface
                     .encode_op(&request.op)
