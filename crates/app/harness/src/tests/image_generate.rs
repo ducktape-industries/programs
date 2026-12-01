@@ -1,5 +1,5 @@
-//! image_generate asks the openai pool for its models, then for one turn on the one its catalog
-//! ranks highest, whose only tool draws, as harness, and commits the chunks the model node kept.
+//! image_generate asks the openai pool for its models, then the account that listed them for one
+//! turn on the one its catalog ranks highest, whose only tool draws, and commits the kept chunks.
 use super::*;
 use base64::Engine;
 use model_wire::{Block, Class, Event, Failure, Lane, Stop, UserBlock, codex};
@@ -340,4 +340,26 @@ fn a_reference_or_mask_that_is_no_image_fails_the_call_naming_it() {
         let why = "/shared/art/notes.txt is not a png, jpeg, gif or webp image";
         assert!(text.contains(why), "{field}: {text}");
     }
+}
+
+#[test]
+fn the_drawing_asks_the_account_whose_catalog_named_its_model() {
+    let world = world();
+    let chain = &world.chain;
+    holds_account(chain, SERVICE, "another", false);
+    let (thread, listing) = asked_for_models(&world, "draw", a_duck());
+    let lister = listing.ask.account.clone();
+    let models = json!([{ "id": "gpt-test", "name": "GPT test", "priority": 1 }]);
+    let listed = abi::encode(&http::Response {
+        status: 200,
+        headers: vec![(model_wire::budget::ACCOUNT.to_owned(), lister.clone())],
+        body: models.to_string().into_bytes(),
+    });
+    answer_raw(chain, &listing, Answer::Output(listed));
+    let drawing = the_open_ask(chain, thread);
+    assert_eq!(drawing.ask.head.target, model_wire::TURN);
+    assert_eq!(
+        drawing.ask.account, lister,
+        "the drawing asks the account that listed its model, not the one used longest ago"
+    );
 }

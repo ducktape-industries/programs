@@ -715,7 +715,8 @@ file write in place. The chunk rule is the existing one, so this changes no cons
 
 Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
 the call asks the one pool's `openai` accounts through program `model`: it asks them for their
-models (the harness wire's `GET /models`), then sends one turn on the model its catalog ranks highest (the first with a `priority`), whose only
+models (the harness wire's `GET /models`), then sends one turn, preferring the account the list's
+answer names (its `x-harness-account`), on the model that catalog ranks highest (the first with a `priority`), whose only
 tool is model-wire's `ImageGeneration`, each delivered whole (`Run::Model`). The call's options
 (size, quality, background, action, model, moderation, input_fidelity, output_format,
 output_compression) go to that tool as given, each optional, the tool's default where one is left
