@@ -1,8 +1,7 @@
 # releases-view
 
 The Releases view (J-803): what went live on the network a day at a time, and what it took.
-It is a view-only roster entry (`ducktape-industries/releases`), drawn to eddy's board
-(`/shared/design/releases.html`): desktop under a pointer, stacked pages under a finger.
+It is a view-only roster entry (`ducktape-industries/releases`): desktop under a pointer, stacked pages under a finger.
 
 - **What it counts:** what actually went live. Program changes the programs role took in
   (`programs` `Landed`), app releases forge tagged in the `app` repository
