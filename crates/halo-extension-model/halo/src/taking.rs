@@ -29,8 +29,10 @@ pub(crate) fn reconciled(
     kept: Vec<Account>,
     on_node: &[(String, String)],
 ) -> (Vec<Account>, Vec<Account>) {
-    kept.into_iter()
-        .partition(|account| account.key().is_some_and(|key| on_node.contains(&key)))
+    kept.into_iter().partition(|account| {
+        let before = (account.service.clone(), account.name.clone());
+        account.key().is_some_and(|key| on_node.contains(&key)) || on_node.contains(&before)
+    })
 }
 
 pub(crate) fn checked(sealed: &Sealed, opened: &[u8]) -> Result<Account, String> {

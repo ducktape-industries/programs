@@ -236,6 +236,7 @@ fn account(provider: &str, name: &str) -> Account {
     };
     Account {
         name: name.to_owned(),
+        service: String::new(),
         base: base.to_owned(),
         auth: Auth::Key {
             header: "x-api-key".to_owned(),
@@ -267,6 +268,33 @@ fn a_taken_account_replaces_the_one_it_names_and_one_the_chain_dropped_leaves() 
     let (left, gone) = taking::reconciled(kept, &on_node);
     assert_eq!(left, vec![account("openai", "team")]);
     assert_eq!(gone, vec![account("anthropic", "team")]);
+}
+
+#[test]
+fn an_account_the_chain_holds_under_its_old_key_stays_until_migrate_moves_it() {
+    let before = Account {
+        service: "anthropic.148".to_owned(),
+        ..account("anthropic", "team")
+    };
+    let kept = vec![before.clone(), account("openai", "left")];
+    let on_node = [("anthropic.148".to_owned(), "team".to_owned())];
+    let (left, gone) = taking::reconciled(kept.clone(), &on_node);
+    assert_eq!(left, vec![before.clone()]);
+    assert_eq!(gone, vec![account("openai", "left")]);
+    let moved = [("anthropic".to_owned(), "team".to_owned())];
+    let (left, gone) = taking::reconciled(kept, &moved);
+    assert_eq!(left, vec![before]);
+    assert_eq!(gone, vec![account("openai", "left")]);
+}
+
+#[test]
+fn the_accounts_secret_keeps_the_service_an_older_guest_reads() {
+    let text = r#"[{"name":"a","service":"anthropic.models","base":"https://x","auth":"none"}]"#;
+    let read: Vec<Account> = serde_json::from_str(text).unwrap();
+    let written: serde_json::Value = serde_json::to_value(&read).unwrap();
+    assert_eq!(written[0]["service"], "anthropic.models");
+    let fresh: serde_json::Value = serde_json::to_value(account("openai", "b")).unwrap();
+    assert_eq!(fresh["service"], "");
 }
 
 #[test]

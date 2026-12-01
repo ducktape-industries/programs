@@ -15,6 +15,8 @@ const AHEAD_MS: u64 = 60_000;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Account {
     pub name: String,
+    #[serde(default)]
+    pub service: String,
     pub base: String,
     pub auth: Auth,
     #[serde(default)]
