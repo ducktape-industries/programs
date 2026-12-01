@@ -373,3 +373,59 @@ fn involved_lists_owners_and_requesters_and_follows_a_new_owner() {
     assert_eq!(of(ORTHORY), [1104], "the requester stays listed");
     assert!(of(33).is_empty());
 }
+
+#[test]
+fn a_finished_task_leaves_its_owners_and_requesters_lists_and_comes_back_reopened() {
+    let host = host_numbered_from(1104);
+    open(&host, "t").unwrap();
+    let of = |account| ids(ask(&host, Query::Involved { account, page: page() }));
+    let status = |status| Op::SetStatus { task: 1104, status };
+    send(&host, TECH, status(Status::Done)).unwrap();
+    assert!(of(TECH).is_empty());
+    assert!(of(ORTHORY).is_empty());
+    let to_ada = Op::Assign {
+        task: 1104,
+        owner: Some(33),
+    };
+    send(&host, ORTHORY, to_ada).unwrap();
+    assert!(of(33).is_empty(), "a finished task lists no new owner");
+    send(&host, TECH, status(Status::Active)).unwrap();
+    assert_eq!(of(33), [1104]);
+    assert_eq!(of(ORTHORY), [1104]);
+    assert!(of(TECH).is_empty());
+}
+
+#[test]
+fn newest_steps_page_back_from_the_latest_and_end_at_the_first() {
+    let host = host_numbered_from(1104);
+    open(&host, "paged").unwrap();
+    for n in 1..=4 {
+        let note = Op::Note {
+            task: 1104,
+            text: format!("note {n}"),
+        };
+        send(&host, TECH, note).unwrap();
+    }
+    let mut after = None;
+    let mut pages = Vec::new();
+    loop {
+        let page = PageRequest {
+            after,
+            limit: Some(3),
+        };
+        let Reply::Steps(steps) = ask(&host, Query::NewestSteps { task: 1104, page }) else {
+            panic!("not steps");
+        };
+        pages.push(steps.items.into_iter().map(|step| step.seq).collect::<Vec<_>>());
+        match steps.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    assert_eq!(pages, [vec![6, 5, 4], vec![3, 2, 1], vec![0]]);
+    let missing = Query::NewestSteps {
+        task: 9999,
+        page: page(),
+    };
+    assert!(Task::query(&host.query(env()), missing).is_err());
+}

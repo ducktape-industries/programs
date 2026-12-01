@@ -166,6 +166,13 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
     TASKS.put(ctx, &id, &task);
     if was_finished != finishes {
         retell(ctx, id);
+        for account in task.owner.into_iter().chain(task.requester) {
+            if finishes {
+                INVOLVED.remove(ctx, &(account, id));
+            } else {
+                INVOLVED.insert(ctx, &(account, id));
+            }
+        }
     }
     let newly_finished = finishes && !was_finished;
     if newly_finished {
@@ -188,7 +195,9 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
         INVOLVED.remove(ctx, &(account, id));
     }
     if let Some(account) = owner {
-        INVOLVED.insert(ctx, &(account, id));
+        if !task.status.is_finished() {
+            INVOLVED.insert(ctx, &(account, id));
+        }
         follow(ctx, id, account);
     }
     Ok(())
@@ -278,6 +287,32 @@ pub(crate) fn steps(
     page: &PageRequest,
 ) -> Result<PageResponse<Step>, Error> {
     Ok(STEPS.range_of(ctx, &id, page)?.map(|(_, step)| step))
+}
+
+pub(crate) fn newest_steps(
+    ctx: &QueryCtx,
+    id: TaskId,
+    page: &PageRequest,
+) -> Result<PageResponse<Step>, Error> {
+    let task = stored(ctx, id)?;
+    let listing = page.listing(ctx, PageRequest::scope_of(&("newest steps", id)))?;
+    let below = match listing.after() {
+        None => task.steps,
+        Some(bytes) => <[u8; 4]>::try_from(bytes)
+            .map(u32::from_be_bytes)
+            .map_err(|_| invalid("a newest-steps cursor is a 4-byte step number"))?,
+    };
+    let from = below.min(task.steps);
+    let low = from - u32::try_from(listing.limit()).unwrap_or(u32::MAX).min(from);
+    let items = (low..from)
+        .rev()
+        .map(|seq| {
+            STEPS.get(ctx, &(id, seq))?.ok_or_else(|| {
+                corrupt(STEPS.prefix(), &STEPS.key(&(id, seq)), "is counted but has no row")
+            })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(listing.page(items, (low > 0).then(|| low.to_be_bytes().to_vec())))
 }
 
 pub(crate) fn river(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<TaskRow>, Error> {

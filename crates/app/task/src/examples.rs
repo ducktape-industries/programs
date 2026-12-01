@@ -128,3 +128,10 @@ pub(crate) fn involved() -> Query {
         page: first_page(),
     }
 }
+
+pub(crate) fn newest_steps() -> Query {
+    Query::NewestSteps {
+        task: 1104,
+        page: first_page(),
+    }
+}

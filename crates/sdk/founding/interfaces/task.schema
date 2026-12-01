@@ -679,6 +679,11 @@
               9,
               "Involved",
               "Query__Involved"
+            ],
+            [
+              10,
+              "NewestSteps",
+              "Query__NewestSteps"
             ]
           ]
         }
@@ -770,6 +775,25 @@
     ],
     [
       "Query__Links",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "task",
+                "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__NewestSteps",
       {
         "struct": {
           "fields": {

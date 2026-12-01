@@ -7051,6 +7051,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "task-view"
+version = "0.1.0"
+dependencies = [
+ "identity",
+ "serde",
+ "task",
+ "view",
+]
+
+[[package]]
 name = "telegram-view"
 version = "0.1.0"
 dependencies = [

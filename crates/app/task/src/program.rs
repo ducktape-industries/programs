@@ -6,8 +6,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::discussed::{discussable, label, register};
 use crate::rules::{
-    assign, create, first_number, involved, link, link_label, links, lines, note, number_from, retitle,
-    river, set_now, set_status, steps, task, tasks, unlink,
+    assign, create, first_number, involved, lines, link, link_label, links, newest_steps, note,
+    number_from, retitle, river, set_now, set_status, steps, task, tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -70,6 +70,7 @@ impl Program for Task {
             Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Involved { account, page } => Reply::Tasks(involved(ctx, account, &page)?),
+            Query::NewestSteps { task, page } => Reply::Steps(newest_steps(ctx, task, &page)?),
         })
     }
 }

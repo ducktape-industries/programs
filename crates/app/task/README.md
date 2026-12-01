@@ -12,7 +12,7 @@ One row per piece of work. A task has a number, a title, a status, an owner and 
 - `next` → the number the next task takes.
 - `l/` (n, address): the duck:// addresses a task links. The linked side stores nothing.
 - `s/` (n, seq) → `Step { task, seq, at, what }`, append-only: `Opened`, `Now`, `Status`, `Owner`, `Title`, `Linked`, `Unlinked`, `Note`.
-- `b/` (status, n): tasks by status. `n/` (u32::MAX − n): tasks newest first, for the river. `i/` (account, n): the tasks each account owns or asked for; an owner leaves it when another takes the task, unless it is also the requester.
+- `b/` (status, n): tasks by status. `n/` (u32::MAX − n): tasks newest first, for the river. `i/` (account, n): the open tasks each account owns or asked for; an owner leaves it when another takes the task, unless it is also the requester, and both leave it while the task is done or cancelled.
 
 ## Its conversation
 
@@ -35,4 +35,4 @@ Anyone may call every op, on any task (no check in the code reads the sender bey
 
 ## Queries
 
-Answered for anyone, each bounded by its page: `Task { task }`, `Tasks { status, page }`, `Links { task, page }`, `Steps { task, page }` (oldest first), `River { page }` (newest first), `Lines { page }` (what a ranker reads, in rank's item shape: id, title, status, and the NOW as `note`), `LinkPreviews` (a link `[n]` reads as the task's title), `Involved { account, page }` (the tasks an account owns or asked for, which its sidebar lists). `Discussable` and `Label` are conversations' hooks.
+Answered for anyone, each bounded by its page: `Task { task }`, `Tasks { status, page }`, `Links { task, page }`, `Steps { task, page }` (oldest first), `NewestSteps { task, page }` (newest first, read without the older ones), `River { page }` (newest first), `Lines { page }` (what a ranker reads, in rank's item shape: id, title, status, and the NOW as `note`), `LinkPreviews` (a link `[n]` reads as the task's title), `Involved { account, page }` (the open tasks an account owns or asked for, which its sidebar lists). `Discussable` and `Label` are conversations' hooks.

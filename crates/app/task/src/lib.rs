@@ -197,11 +197,15 @@ pub enum Query {
     Label { kind: String, id: String },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
     #[reads(state::TASKS, state::INVOLVED)]
-    #[tool_query(description = "A page of the tasks an account owns or asked for, by number: what its sidebar lists.", example = crate::examples::involved)]
+    #[tool_query(description = "A page of the open tasks an account owns or asked for, by number: what its sidebar lists.", example = crate::examples::involved)]
     Involved {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::Steps(PageResponse<Step>))]
+    #[reads(state::TASKS, state::STEPS)]
+    #[tool_query(description = "A page of a task's steps, newest first: the latest of its history without reading the rest.", example = crate::examples::newest_steps)]
+    NewestSteps { task: TaskId, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -282,7 +286,8 @@ fn query_and_reply_variants_only_append() {
             "LinkPreviews",
             "Discussable",
             "Label",
-            "Involved"
+            "Involved",
+            "NewestSteps"
         ]
     );
     assert_eq!(
