@@ -58,7 +58,7 @@ pub fn block_link(height: u64) -> String {
 /// `<channel>[/<seq>]`, delivered decoded, the seq 0 when there is none.
 pub fn route_target(route: &str) -> Option<(String, u64)> {
     let path: Vec<&str> = route.split('/').collect();
-    if let Some((at, seq)) = ::chat::conversation_of(&path) {
+    if let Some((at, seq)) = conversations::link::of_chat(conversations::link::CHAT_AT, &path) {
         return Some((crate::place::of_root_key(&at.root_key()), seq));
     }
     let mut parts = route.splitn(2, '/');
@@ -78,7 +78,8 @@ pub struct Opened {
 #[cfg(not(feature = "notifier"))]
 pub fn opened(route: &str) -> Option<Opened> {
     let path: Vec<&str> = route.split('/').collect();
-    if let Some((at, seq)) = ::chat::embedded_of(&path) {
+    let embedded = conversations::link::of_chat(conversations::link::CHAT_EMBEDDED, &path);
+    if let Some((at, seq)) = embedded {
         let place = crate::place::of_root_key(&at.root_key());
         return Some(Opened {
             place,
@@ -319,7 +320,8 @@ mod tests {
             (room.place.as_str(), room.seq, room.framed),
             ("embed", 12, false)
         );
-        assert!(::chat::conversation_of(&embedded.split('/').collect::<Vec<_>>()).is_none());
+        let embedded: Vec<&str> = embedded.split('/').collect();
+        assert!(conversations::link::of_chat(conversations::link::CHAT_AT, &embedded).is_none());
     }
 
     #[test]

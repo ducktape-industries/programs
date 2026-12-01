@@ -1,20 +1,14 @@
-//! Reader-scoped labels for links to conversations and their messages: a path is a resource's
-//! program, kind and id, each one segment, and a message's seq after them.
+//! Reader-scoped labels for links to conversations and their messages, each path read as a
+//! conversation's link (`link::of`) whose seq names a message of its resource at any part.
 use crate::reader::Reader;
 use crate::{MsgRow, Principal, Resource};
 use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx};
 
 fn parse(path: &[String]) -> Option<(Resource, Option<u64>)> {
-    match path {
-        [program, kind, id] => Some((Resource::new(program, kind, id), None)),
-        [program, kind, id, seq] => {
-            let seq = seq.parse::<u64>().ok()?;
-            Some((Resource::new(program, kind, id), Some(seq)))
-        }
-        _ => None,
-    }
-    .filter(|(resource, _)| resource.check().is_ok())
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    let (at, seq) = crate::link::of(&path)?;
+    Some((at.resource, seq))
 }
 
 fn named(resource: &Resource) -> String {

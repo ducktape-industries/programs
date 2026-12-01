@@ -22,6 +22,7 @@ pub mod hearing;
 pub use hearing::{Hearing, Level};
 mod index;
 mod leases;
+pub mod link;
 mod listen;
 mod live;
 mod mentions;

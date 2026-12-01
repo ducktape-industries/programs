@@ -49,61 +49,12 @@ pub mod tables {
 
 pub const PROGRAM: &str = "chat";
 
-pub const CONVERSATION_AT: &str = "at";
-
-pub const CONVERSATION_EMBEDDED: &str = "embed";
-
 pub fn conversation_path(at: &conversations::Address, seq: u64) -> Vec<String> {
-    path_under(CONVERSATION_AT, at, seq)
+    conversations::link::chat_path(conversations::link::CHAT_AT, at, seq)
 }
 
 pub fn embedded_path(at: &conversations::Address, seq: u64) -> Vec<String> {
-    path_under(CONVERSATION_EMBEDDED, at, seq)
-}
-
-fn path_under(form: &str, at: &conversations::Address, seq: u64) -> Vec<String> {
-    let mut path = vec![form.to_owned()];
-    match at.resource.program.split_once('/') {
-        Some((owner, name)) => path.extend([format!("@{owner}"), name.to_owned()]),
-        None => path.push(at.resource.program.clone()),
-    }
-    path.extend([at.resource.kind.clone(), at.resource.id.clone()]);
-    path.extend((at.anchor.iter()).map(|part| format!("{}:{}", part.kind, part.id)));
-    path.push(seq.to_string());
-    path
-}
-
-pub fn conversation_of(path: &[&str]) -> Option<(conversations::Address, u64)> {
-    address_under(CONVERSATION_AT, path)
-}
-
-pub fn embedded_of(path: &[&str]) -> Option<(conversations::Address, u64)> {
-    address_under(CONVERSATION_EMBEDDED, path)
-}
-
-fn address_under(form: &str, path: &[&str]) -> Option<(conversations::Address, u64)> {
-    let (first, rest) = path.split_first()?;
-    if *first != form {
-        return None;
-    }
-    let (program, rest) = match rest {
-        [owner, name, rest @ ..] if owner.starts_with('@') => {
-            (format!("{}/{name}", &owner[1..]), rest)
-        }
-        [name, rest @ ..] => (name.to_string(), rest),
-        [] => return None,
-    };
-    let [kind, id, parts @ .., seq] = rest else {
-        return None;
-    };
-    let seq = seq.parse().ok()?;
-    let part = |part: &&str| {
-        let (kind, id) = part.split_once(':')?;
-        Some(conversations::Part::new(kind, id))
-    };
-    let anchor = parts.iter().map(part).collect::<Option<Vec<_>>>()?;
-    let resource = conversations::Resource::new(&program, kind, id);
-    Some((conversations::Address::at(resource, anchor), seq))
+    conversations::link::chat_path(conversations::link::CHAT_EMBEDDED, at, seq)
 }
 
 pub const ROLE: &str = "chat";

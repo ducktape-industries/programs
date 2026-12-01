@@ -80,7 +80,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   program names none); Back elsewhere names it by that title. A view that
   frames it in its own context embeds `chat/embed/...` (`chat::embedded_path`,
   pages' comment bubble): no header, as tall as its notes. Copy link on one of
-  its notes copies its `chat/at` link.
+  its notes copies its `chat/at` link. Both forms are conversations' links
+  under a form segment, read with `conversations::link::of_chat`.
 - Custom emoji (`custom.rs`, `ui/emoji_add.rs`): conversations' `Emojis`, read on
   attach and again for any block that writes them. A `:name:` with a picture
   draws as it at the height of the text around it: in a reaction, in the

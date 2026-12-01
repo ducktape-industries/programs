@@ -426,11 +426,22 @@ content or presence. The view uses these tracks for human typing; no onchain Dra
 
 Drafting and Undraft op tags 21 and 22, Drafts query/reply tag 18 are retired and remain reserved. Holding::Draft retains tag 1 for old bytes, but no operation stores or emits it.
 
+## Links
+
+A conversation's link is `duck://<network>/@ducktape-industries/conversations/<program>/<kind>/<id>[/<kind:id>…][/<seq>]`:
+the resource's program (two segments, `@owner` and name, when its id holds a `/`), kind and id,
+each part of its anchor as `kind:id`, and a message's seq last when the link names one.
+`link::path` makes the path after the program and `link::of` reads it back, `None` for a path
+that names no valid address. Chat's older links put their form before the same path
+(`chat/at/...` and `chat/embed/...`, always with a seq): `link::chat_path` makes them and
+`link::of_chat` reads them, so the form has one owner.
+
 ## Link previews
 
 `LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`,
 the link_previews contract every program shares (`store::labels`).
-Each path is the decoded tail of a link addressed to this program. Paths are sorted and
+Each path is the decoded tail of a link addressed to this program, read as in Links; a seq
+names a message of the resource at whichever part it sits. Paths are sorted and
 deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
