@@ -152,7 +152,12 @@ pub const HALO_CODES: [(&str, &[Capability]); 6] = [
     ),
     (
         "workspace",
-        &[Capability::Process, Capability::Workdir, Capability::Submit],
+        &[
+            Capability::Process,
+            Capability::Workdir,
+            Capability::Submit,
+            Capability::Shell,
+        ],
     ),
 ];
 
