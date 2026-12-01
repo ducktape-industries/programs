@@ -165,6 +165,10 @@ fn holding(chain: &MockChain, params: Vec<u8>) {
 const BASE: &str = "https://api.anthropic.com";
 
 fn ask(chain: &MockChain, from: &str, prefer: Option<&str>) {
+    ask_delivered(chain, from, prefer, Delivery::Whole);
+}
+
+fn ask_delivered(chain: &MockChain, from: &str, prefer: Option<&str>, delivery: Delivery) {
     let op = Op::Request {
         provider: "anthropic".into(),
         prefer: prefer.map(str::to_owned),
@@ -174,7 +178,7 @@ fn ask(chain: &MockChain, from: &str, prefer: Option<&str>) {
             headers: Vec::new(),
         },
         body: Vec::new(),
-        delivery: Delivery::Whole,
+        delivery,
         wait: None,
     };
     chain
@@ -445,8 +449,11 @@ fn a_call_goes_to_its_preferred_ready_accounts_node_which_answers_the_program_th
 }
 
 #[test]
-fn a_limited_account_is_handed_past_until_its_reset_and_a_call_with_none_ready_fails() {
+fn a_limited_account_is_handed_past_and_with_none_unlimited_the_soonest_limited_takes_the_call() {
     let chain = chain();
+    ask(&chain, HARNESS, None);
+    let [none_held] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(none_held.unwrap_err().code, code::NOT_FOUND);
     say(&chain, OWNER_KEY, NODE, "a");
     say(&chain, OWNER_KEY, OTHER, "b");
     ask(&chain, HARNESS, Some("a"));
@@ -464,30 +471,147 @@ fn a_limited_account_is_handed_past_until_its_reset_and_a_call_with_none_ready_f
     assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
     chain.at(3, 0);
     node_says(&chain, OTHER, &Op::Limited { id: 1, until: None }).unwrap();
-    let [failed] = answers(&chain, HARNESS).try_into().unwrap();
+    let [_, failed] = answers(&chain, HARNESS).try_into().unwrap();
     assert!(failed.unwrap_err().message.contains(LIMITED));
     let limits: Vec<Option<u64>> = accounts(&chain).into_iter().map(|held| held.2).collect();
     assert_eq!(limits, [Some(100_000), Some(u64::MAX)]);
     let asked = Query::Ready {
         provider: "anthropic".into(),
     };
-    let none_ready: Reply = chain.query(PROGRAM, &asked).unwrap();
-    assert_eq!(none_ready, Reply::Ready(0));
-    ask(&chain, HARNESS, None);
-    let [_, none_ready] = answers(&chain, HARNESS).try_into().unwrap();
-    assert_eq!(none_ready.unwrap_err().code, code::NOT_FOUND);
+    let none_unlimited: Reply = chain.query(PROGRAM, &asked).unwrap();
+    assert_eq!(
+        none_unlimited,
+        Reply::Ready(1),
+        "the soonest-limited one still takes a call"
+    );
+    ask(&chain, HARNESS, Some("b"));
+    assert_eq!(
+        pending(&chain, NODE),
+        [(2, "a".to_owned())],
+        "none is unlimited: a's limit ends before b's, which named no reset"
+    );
     chain.at(4, 100_000);
     let reset: Reply = chain.query(PROGRAM, &asked).unwrap();
     assert_eq!(reset, Reply::Ready(1));
     ask(&chain, HARNESS, Some("b"));
     assert_eq!(
         pending(&chain, NODE),
-        [(2, "a".to_owned())],
+        [(2, "a".to_owned()), (3, "a".to_owned())],
         "a's reset passed, b waits to be added again"
     );
     say(&chain, OWNER_KEY, OTHER, "b");
     ask(&chain, HARNESS, Some("b"));
+    assert_eq!(pending(&chain, OTHER), [(4, "b".to_owned())]);
+}
+
+fn limits(chain: &MockChain) -> Vec<Option<u64>> {
+    accounts(chain).into_iter().map(|held| held.2).collect()
+}
+
+fn answered_with(status: u16) -> Vec<u8> {
+    abi::encode(&Response {
+        status,
+        headers: Vec::new(),
+        body: b"turned".to_vec(),
+    })
+}
+
+fn ready_count(chain: &MockChain) -> Reply {
+    let asked = Query::Ready {
+        provider: "anthropic".into(),
+    };
+    chain.query(PROGRAM, &asked).unwrap()
+}
+
+fn both_limited_and_the_soonest_asked(chain: &MockChain) {
+    say(chain, OWNER_KEY, NODE, "a");
+    say(chain, OWNER_KEY, OTHER, "b");
+    ask(chain, HARNESS, Some("a"));
+    let limited_until = |id, until| Op::Limited {
+        id,
+        until: Some(until),
+    };
+    chain.at(2, 0);
+    node_says(chain, NODE, &limited_until(1, 200_000)).unwrap();
+    chain.at(3, 0);
+    node_says(chain, OTHER, &limited_until(1, 100_000)).unwrap();
+    assert_eq!(
+        ready_count(chain),
+        Reply::Ready(1),
+        "with none unlimited, Ready names the one a call goes to"
+    );
+    ask(chain, HARNESS, Some("a"));
+    assert!(pending(chain, NODE).is_empty());
+    assert_eq!(
+        pending(chain, OTHER),
+        [(2, "b".to_owned())],
+        "none is unlimited: b's limit ends first, whatever the preference"
+    );
+}
+
+#[test]
+fn a_2xx_from_the_provider_clears_its_accounts_limit_whole_or_streamed_and_no_other_answer_does() {
+    let chain = chain();
+    both_limited_and_the_soonest_asked(&chain);
+    chain.at(4, 0);
+    let whole = |id, status| Op::Answer {
+        id,
+        answer: Answer::Output(answered_with(status)),
+    };
+    node_says(&chain, OTHER, &whole(2, 500)).unwrap();
+    assert_eq!(limits(&chain), [Some(200_000), Some(100_000)]);
+    ask(&chain, HARNESS, None);
     assert_eq!(pending(&chain, OTHER), [(3, "b".to_owned())]);
+    chain.at(5, 0);
+    node_says(&chain, OTHER, &whole(3, 200)).unwrap();
+    assert_eq!(limits(&chain), [Some(200_000), None]);
+    assert_eq!(ready_count(&chain), Reply::Ready(1));
+    ask(&chain, HARNESS, None);
+    assert_eq!(pending(&chain, OTHER), [(4, "b".to_owned())]);
+    chain.at(6, 0);
+    let limited = Op::Limited {
+        id: 4,
+        until: Some(300_000),
+    };
+    node_says(&chain, OTHER, &limited).unwrap();
+    assert_eq!(limits(&chain), [Some(200_000), Some(300_000)]);
+    let streamed = Delivery::Events {
+        deliver: b"heard".to_vec(),
+    };
+    ask_delivered(&chain, HARNESS, None, streamed);
+    assert_eq!(pending(&chain, NODE), [(5, "a".to_owned())]);
+    chain.at(7, 0);
+    let ended = Op::End {
+        id: 5,
+        events: 0,
+        end: End::Complete(answered_with(200)),
+    };
+    node_says(&chain, NODE, &ended).unwrap();
+    assert_eq!(limits(&chain), [None, Some(300_000)]);
+    let [_, failed_whole, turned, _, streamed_answer] =
+        answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(failed_whole.unwrap(), answered_with(500));
+    assert_eq!(turned.unwrap(), answered_with(200));
+    assert_eq!(streamed_answer.unwrap(), answered_with(200));
+}
+
+#[test]
+fn a_429_on_the_soonest_limited_account_limits_it_again_and_fails_the_call() {
+    let chain = chain();
+    both_limited_and_the_soonest_asked(&chain);
+    chain.at(4, 0);
+    let limited = Op::Limited {
+        id: 2,
+        until: Some(150_000),
+    };
+    node_says(&chain, OTHER, &limited).unwrap();
+    let [_, failed] = answers(&chain, HARNESS).try_into().unwrap();
+    assert!(failed.unwrap_err().message.contains(LIMITED));
+    assert!(
+        pending(&chain, NODE).is_empty(),
+        "a handed-on call goes to no limited account"
+    );
+    assert_eq!(limits(&chain), [Some(200_000), Some(150_000)]);
 }
 
 fn account_of(chain: &MockChain, key: &[u8]) -> u64 {

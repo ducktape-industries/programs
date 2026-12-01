@@ -1,6 +1,6 @@
 //! The model extension's chain side: the accounts each node model runs on holds, added sealed to
 //! it by any account (a `<provider>.<n>` name by account n alone) and moved by their adder adding
-//! them again; a call goes to a ready account's node, and a limited or refused one is passed over.
+//! them again; a call goes to an unlimited ready account's node, else the soonest-limited one's.
 mod examples;
 #[cfg(test)]
 mod tests;
@@ -61,7 +61,7 @@ pub enum Query {
     #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::examples::pending)]
     Pending { node: Vec<u8>, page: PageRequest },
     #[ask(Reply::Ready(u64))]
-    #[tool_query(description = "How many of a provider's accounts are ready, unlimited and held by a node model is placed on: a call to it is named to a node while any is.", example = crate::examples::ready)]
+    #[tool_query(description = "How many of a provider's accounts a call to it may be named to now, each ready and held by a node model is placed on: the unlimited ones, or with none, the one whose limit ends soonest; a call is named to a node while any is.", example = crate::examples::ready)]
     Ready { provider: String },
     #[ask(Reply::Delivering(bool))]
     #[tool_query(description = "Whether a call a program asked with this streaming delivery is still open: its events still come as they are sent.", example = crate::examples::delivering)]
@@ -148,8 +148,8 @@ impl Program for Model {
                 Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
             }
             Query::Ready { provider } => {
-                let ready = ready_ones(ctx, &provider, None, None)?;
-                Ok(Reply::Ready(ready.len() as u64))
+                let destinations = request_destinations(ctx, &provider, None)?;
+                Ok(Reply::Ready(destinations.len() as u64))
             }
             Query::Delivering {
                 requester,
@@ -189,7 +189,7 @@ impl Awaiting for Model {
                 delivery,
                 wait,
             } => {
-                let (account, node) = pick(&ctx, &provider, prefer.as_deref(), None)?;
+                let (account, node) = picked_for_request(&ctx, &provider, prefer.as_deref())?;
                 let ask = Ask {
                     account,
                     provider,
@@ -204,9 +204,19 @@ impl Awaiting for Model {
                 };
                 halo_queue::request(&ctx, asked, expiring).await.map(drop)
             }
-            Op::Answer { id, answer } => halo_queue::answer(&ctx, id, answer).await,
+            Op::Answer { id, answer } => {
+                if let Answer::Output(response) = &answer {
+                    clear_the_limit_once_its_provider_answered(&ctx, id, response)?;
+                }
+                halo_queue::answer(&ctx, id, answer).await
+            }
             Op::Events(events) => halo_queue::events(&ctx, events, expiring).await,
-            Op::End { id, events, end } => halo_queue::end(&ctx, id, events, end).await,
+            Op::End { id, events, end } => {
+                if let End::Complete(response) = &end {
+                    clear_the_limit_once_its_provider_answered(&ctx, id, response)?;
+                }
+                halo_queue::end(&ctx, id, events, end).await
+            }
             Op::Limited { id, until } => limited(&ctx, id, until).await,
             Op::Expire { id } => halo_queue::expire(&ctx, id),
             Op::Refused { id, why } => refused(&ctx, id, why).await,
@@ -424,16 +434,70 @@ fn ready_ones(
     Ok(placed)
 }
 
-fn pick(
+fn soonest_limited_ready_one(
+    ctx: &QueryCtx,
+    provider: &str,
+) -> Result<Option<(Key, Vec<u8>)>, Error> {
+    let mut limited_ones = Vec::new();
+    for (key, kept) in provider_accounts(ctx, provider)? {
+        let Some(until) = LIMITS.get(ctx, &key)? else {
+            continue;
+        };
+        if kept.state == State::Ready {
+            let used = USED.get(ctx, &key)?;
+            limited_ones.push((until, used, key, kept.node));
+        }
+    }
+    limited_ones.sort_by_key(|limited| (limited.0, limited.1));
+    for (_, _, key, node) in limited_ones {
+        if halo_queue::placed_on(ctx, &node)?.is_some() {
+            return Ok(Some((key, node)));
+        }
+    }
+    Ok(None)
+}
+
+fn request_destinations(
+    ctx: &QueryCtx,
+    provider: &str,
+    prefer: Option<&str>,
+) -> Result<Vec<(Key, Vec<u8>)>, Error> {
+    let unlimited = ready_ones(ctx, provider, prefer, None)?;
+    if !unlimited.is_empty() {
+        return Ok(unlimited);
+    }
+    let soonest_limited = soonest_limited_ready_one(ctx, provider)?;
+    Ok(soonest_limited.into_iter().collect())
+}
+
+fn picked_for_request(
     ctx: &ExecCtx,
     provider: &str,
     prefer: Option<&str>,
-    passing: Option<&str>,
 ) -> Result<(String, Vec<u8>), Error> {
-    let Some((key, node)) = ready_ones(ctx, provider, prefer, passing)?
+    let destination = request_destinations(ctx, provider, prefer)?
         .into_iter()
-        .next()
-    else {
+        .next();
+    used_for_the_call(ctx, provider, destination)
+}
+
+fn picked_to_hand_on(
+    ctx: &ExecCtx,
+    provider: &str,
+    passing: &str,
+) -> Result<(String, Vec<u8>), Error> {
+    let unlimited = ready_ones(ctx, provider, None, Some(passing))?
+        .into_iter()
+        .next();
+    used_for_the_call(ctx, provider, unlimited)
+}
+
+fn used_for_the_call(
+    ctx: &ExecCtx,
+    provider: &str,
+    ready: Option<(Key, Vec<u8>)>,
+) -> Result<(String, Vec<u8>), Error> {
+    let Some((key, node)) = ready else {
         return Err(not_found(format!(
             "no ready {provider} account is held by a node model is placed on"
         )));
@@ -454,8 +518,29 @@ fn this_nodes_call(ctx: &Ctx, id: u64) -> Result<Ask, Error> {
     ask_of(&row)
 }
 
+fn provider_answered_2xx(response: &[u8]) -> bool {
+    abi::decode::<Response>(response).is_ok_and(|response| (200..300).contains(&response.status))
+}
+
+fn clear_the_limit_once_its_provider_answered(
+    ctx: &Ctx,
+    id: u64,
+    response: &[u8],
+) -> Result<(), Error> {
+    let ask = this_nodes_call(ctx, id)?;
+    let key = (ask.provider, ask.account);
+    let limited = LIMITS.get(ctx, &key)?.is_some();
+    if !limited {
+        return Ok(());
+    }
+    if provider_answered_2xx(response) {
+        LIMITS.remove(ctx, &key);
+    }
+    Ok(())
+}
+
 async fn handed_on(ctx: &Ctx, id: u64, ask: Ask, none_ready: String) -> Result<(), Error> {
-    match pick(ctx, &ask.provider, None, Some(&ask.account)) {
+    match picked_to_hand_on(ctx, &ask.provider, &ask.account) {
         Ok((account, node)) => {
             let handed = Ask { account, ..ask };
             halo_queue::hand(ctx, id, node, abi::encode(&handed)).map(drop)

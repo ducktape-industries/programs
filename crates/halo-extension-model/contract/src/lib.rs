@@ -65,7 +65,7 @@ pub struct Ask {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Model calls answered by the nodes that hold a provider's accounts: an account is added to a node sealed to that node's key and kept ready, lapsed or failed by the node; harness asks a provider in the harness wire, model picks a ready account (the one asked for first), names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset."
+    "Model calls answered by the nodes that hold a provider's accounts: an account is added to a node sealed to that node's key and kept ready, lapsed or failed by the node; harness asks a provider in the harness wire, model picks a ready account (the one asked for first), names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest."
 )]
 pub enum Op {
     #[tool_op(description = "Add an account to a node model is placed on, or add one you added again, which replaces it and moves it to that node: its provider and name, the base it calls, its kind, and the account itself (credential included) sealed to the node's key. Any account adds to any provider; a name <provider>.<n> is account n's alone. It waits until the node takes it.", example = crate::examples::add)]
@@ -102,7 +102,7 @@ pub enum Op {
     Events(Vec<Event>),
     #[tool_op(description = "The node a call names ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
     End { id: u64, events: u64, end: End },
-    #[tool_op(description = "The node a call names says the provider limited its account until a time in unix milliseconds, the reset the provider named (with none, until the account is added again): model passes that account over until then and hands the call to another ready account's node, or fails it when none is ready.", example = crate::examples::limited)]
+    #[tool_op(description = "The node a call names says the provider limited its account until a time in unix milliseconds, the reset the provider named (with none, until the account is added again): model passes that account over until then or until its provider answers one of its calls with a 2xx, a call it is given only when no unlimited account is ready and its limit ends soonest, and hands this call to another unlimited ready account's node, or fails it when none is.", example = crate::examples::limited)]
     Limited { id: u64, until: Option<u64> },
     #[tool_op(description = "model's own scheduled run alone: a call unheard for its whole wait expires, refusing harness.", example = crate::examples::expire)]
     Expire { id: u64 },
