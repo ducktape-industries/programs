@@ -4,17 +4,11 @@ use super::*;
 use model_wire::{Block, Class, Event, Lane, Stop};
 
 const FAR: u64 = 4_000_000_000;
-const TWO: &str = "two";
 const OPENAI: &str = "openai";
 
 type Window = (String, String, u64, u64, u64);
 type Row = (String, String, Option<String>, u64, u64, Vec<Window>);
 type By = (String, Option<String>, bool);
-
-pub(super) fn harness_wired(world: &World) {
-    let route = set_route(&[(SERVICE, Wire::Harness)]);
-    world.chain.submit(signed(ADA), PROGRAM, &route).unwrap();
-}
 
 pub(super) fn offered(world: &mut World, accounts: &[&str]) {
     offered_on(world, SERVICE, accounts);
@@ -25,9 +19,7 @@ pub(super) fn offered_on(world: &mut World, service: &str, accounts: &[&str]) {
     for account in accounts {
         holds_account(&world.chain, service, account, false);
     }
-    if service == SERVICE {
-        holds_account(&world.chain, SERVICE, ACCOUNT, true);
-    }
+    holds_account(&world.chain, service, ACCOUNT, true);
 }
 
 pub(super) fn from_node(chain: &MockChain, op: &model::Op) {
@@ -58,26 +50,33 @@ pub(super) fn model_read_on(chain: &MockChain, service: &str, name: &str, provid
 }
 
 pub(super) fn turns_open(chain: &MockChain, thread: u64) -> Vec<Called> {
-    turns_open_on(chain, SERVICE, thread)
-}
-
-fn turns_open_on(chain: &MockChain, service: &str, thread: u64) -> Vec<Called> {
     let deliver = model::Delivery::Batches {
         deliver: crate::streamed_batch_as(thread),
     };
-    let open = asked_at(chain, service, model_wire::TURN).into_iter();
-    open.filter(|row| row.delivery == deliver).collect()
+    let turn = |row: &Called| row.ask.head.target == model_wire::TURN && row.delivery == deliver;
+    called(chain).into_iter().filter(turn).collect()
+}
+
+fn turns_open_on(chain: &MockChain, provider: &str, thread: u64) -> Vec<Called> {
+    let open = turns_open(chain, thread).into_iter();
+    open.filter(|row| row.ask.provider == provider).collect()
 }
 
 pub(super) fn turn_open(chain: &MockChain, thread: u64) -> (Called, Option<String>) {
-    turn_open_on(chain, SERVICE, thread)
-}
-
-fn turn_open_on(chain: &MockChain, service: &str, thread: u64) -> (Called, Option<String>) {
-    let open = turns_open_on(chain, service, thread);
+    let open = turns_open(chain, thread);
     let count = open.len();
     let Ok([row]) = <[Called; 1]>::try_from(open) else {
-        panic!("{count} turns open for conversation {thread} on {service}");
+        panic!("{count} turns open for conversation {thread}");
+    };
+    let pinned = pinned_to(chain, &row);
+    (row, pinned)
+}
+
+fn turn_open_on(chain: &MockChain, provider: &str, thread: u64) -> (Called, Option<String>) {
+    let open = turns_open_on(chain, provider, thread);
+    let count = open.len();
+    let Ok([row]) = <[Called; 1]>::try_from(open) else {
+        panic!("{count} turns open for conversation {thread} on {provider}");
     };
     let pinned = pinned_to(chain, &row);
     (row, pinned)
@@ -278,30 +277,8 @@ pub(super) fn on(account: &str) -> Option<(String, Option<String>)> {
     Some((SERVICE.to_owned(), Some(account.to_owned())))
 }
 
-fn second_service(world: &World) {
-    let chain = &world.chain;
-    holds_account(chain, TWO, "second", false);
-    let both = set_route(&[(SERVICE, Wire::Harness), (TWO, Wire::Harness)]);
-    chain.submit(signed(ADA), PROGRAM, &both).unwrap();
-    let openai = Op::SetRoute {
-        provider: OPENAI.into(),
-        services: vec![RouteService {
-            service: SERVICE.into(),
-            wire: Wire::Harness,
-        }],
-    };
-    chain.submit(signed(ADA), PROGRAM, &openai).unwrap();
-}
-
-pub(super) fn configured_as(
-    chain: &MockChain,
-    path: &str,
-    model: &str,
-    service: &str,
-    provider: &str,
-) {
+pub(super) fn configured_as(chain: &MockChain, path: &str, model: &str, provider: &str) {
     let pin = Pin {
-        service: Some(service.into()),
         provider: Some(provider.into()),
         ..Pin::default()
     };
@@ -312,15 +289,9 @@ pub(super) fn configured_as(
     commit(chain, ADA, path, &one_conversation(&config, pin.clone()));
 }
 
-pub(super) fn agent_on(
-    world: &World,
-    name: &str,
-    model: &str,
-    service: &str,
-    provider: &str,
-) -> AccountNumber {
+pub(super) fn agent_on(world: &World, name: &str, model: &str, provider: &str) -> AccountNumber {
     let path = format!("/home/Ada/agents/{}.md", name.to_lowercase());
-    configured_as(&world.chain, &path, model, service, provider);
+    configured_as(&world.chain, &path, model, provider);
     list(&world.chain, ADA, &path, ::program::Ownership::Owner);
     let create = identity::Op::CreateAgent { name: name.into() };
     let agent = number(identity_op(&world.chain, ADA, create).unwrap());
@@ -353,7 +324,6 @@ fn held_for_the_reset(chain: &MockChain, thread: u64) -> bool {
 fn each_answer_writes_the_budget_row_of_the_account_its_service_names() {
     let world = world();
     let chain = &world.chain;
-    harness_wired(&world);
     let first = world.mention("m1", "hello");
     chain.at(2, 10_000);
     model_read(chain);
@@ -382,7 +352,6 @@ fn each_answer_writes_the_budget_row_of_the_account_its_service_names() {
 fn the_budget_reply_says_each_services_pace_and_each_accounts_windows_and_when_they_run_out() {
     let world = world();
     let chain = &world.chain;
-    harness_wired(&world);
     let thread = world.mention("m1", "hello");
     chain.at(2, 10_000);
     model_read(chain);
@@ -431,7 +400,6 @@ fn the_budget_reply_says_each_services_pace_and_each_accounts_windows_and_when_t
 #[test]
 fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_another() {
     let mut world = world();
-    harness_wired(&world);
     offered(&mut world, &["a", "b"]);
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
@@ -509,7 +477,6 @@ fn placed_now(chain: &MockChain) -> Vec<(u64, AccountNumber, Option<String>, Opt
 #[test]
 fn placed_lists_each_open_call_with_the_account_it_names_first() {
     let mut world = world();
-    harness_wired(&world);
     offered(&mut world, &["a", "b"]);
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
@@ -539,12 +506,10 @@ fn placed_lists_each_open_call_with_the_account_it_names_first() {
 }
 
 #[test]
-fn a_conversation_held_for_its_reset_asks_again_once_a_turn_on_its_route_and_provider_is_answered()
-{
+fn a_conversation_held_for_its_reset_asks_again_once_a_turn_of_its_provider_is_answered() {
     let world = world();
     let chain = &world.chain;
-    second_service(&world);
-    configured_as(chain, CONFIG, MODEL, SERVICE, PROVIDER);
+    holds_account(chain, OPENAI, "d", false);
     let held = world.mention("m1", "hello");
     chain.at(2, 0);
     model_read(chain);
@@ -555,14 +520,13 @@ fn a_conversation_held_for_its_reset_asks_again_once_a_turn_on_its_route_and_pro
     chain.at(6, 0);
     chain.at(7, 0);
     assert!(turns_open(chain, held).is_empty(), "held");
-    assert!(turns_open_on(chain, TWO, held).is_empty(), "held");
     assert!(held_for_the_reset(chain, held));
-    let ranger = agent_on(&world, "Ranger", MODEL, SERVICE, PROVIDER);
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     let ranging = mention_of(&world, ranger, "m2", "anyone there?");
     chain.at(8, 0);
     limited_on(chain, SERVICE, ranging, "b");
     assert!(held_for_the_reset(chain, held), "a 429 shows no room");
-    let reader = agent_on(&world, "Reader", "claude-other", SERVICE, PROVIDER);
+    let reader = agent_on(&world, "Reader", "claude-other", PROVIDER);
     mention_of(&world, reader, "m3", "which model are you?");
     chain.at(9, 0);
     model_read_on(chain, SERVICE, "claude-other", PROVIDER);
@@ -570,28 +534,28 @@ fn a_conversation_held_for_its_reset_asks_again_once_a_turn_on_its_route_and_pro
         held_for_the_reset(chain, held),
         "a model read shows no room"
     );
-    let scribe = agent_on(&world, "Scribe", "gpt-test", SERVICE, OPENAI);
+    let scribe = agent_on(&world, "Scribe", "gpt-test", OPENAI);
     let scribing = mention_of(&world, scribe, "m4", "and you?");
     chain.at(10, 0);
-    model_read_on(chain, SERVICE, "gpt-test", OPENAI);
+    model_read_on(chain, OPENAI, "gpt-test", OPENAI);
     chain.at(11, 0);
-    says_on(chain, SERVICE, scribing, "d", "0.1");
+    says_on(chain, OPENAI, scribing, "d", "0.1");
     assert!(
         held_for_the_reset(chain, held),
         "another provider's room is not its own"
     );
-    let tracker = agent_on(&world, "Tracker", MODEL, TWO, PROVIDER);
+    let tracker = agent_on(&world, "Tracker", MODEL, PROVIDER);
     let tracking = mention_of(&world, tracker, "m5", "and you?");
     chain.at(12, 0);
     says_on(chain, SERVICE, tracking, "e", "0.1");
     assert!(
         !held_for_the_reset(chain, held),
-        "room on any service of its route is its own"
+        "room on its provider is its own"
     );
     chain.at(13, 0);
     chain.at(14, 0);
-    let open = [SERVICE, TWO].map(|service| turns_open_on(chain, service, held).len());
-    assert_eq!(open, [1, 0], "{:?}", notices(chain, held));
-    let (_, pinned) = turn_open_on(chain, SERVICE, held);
-    assert_eq!(pinned, None, "its service picks an account with room");
+    let open = turns_open(chain, held).len();
+    assert_eq!(open, 1, "{:?}", notices(chain, held));
+    let (_, pinned) = turn_open(chain, held);
+    assert_eq!(pinned, None, "model picks an account with room");
 }

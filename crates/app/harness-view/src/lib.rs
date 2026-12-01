@@ -1,6 +1,6 @@
 //! Agents: harness's agents and how each worked: the list, an agent (its conversations, its setup,
-//! its front matter edited by `setup`), a transcript (`timeline`), the routes (`routes`), the create
-//! and edit form (`create`), who may act (`policies`); `read` reads, `ui` draws desktop and phone.
+//! its front matter edited by `setup`), a transcript (`timeline`), the model accounts (`accounts`),
+//! the create and edit form (`create`), who may act (`policies`); `read` reads, `ui` draws both.
 mod accounts;
 mod context;
 mod create;
@@ -8,7 +8,6 @@ mod links;
 mod policies;
 mod read;
 mod results;
-mod routes;
 mod setup;
 mod stats;
 mod timeline;
@@ -31,16 +30,13 @@ use accounts::AccountsDraft;
 use create::Draft;
 use harness::{Asking, ThreadRow, Written};
 use identity::Identity;
-use read::{Detail, Offer, Roster, Route, Shown, Touched, Transcript};
-use routes::RouteDraft;
+use read::{Detail, Roster, Shown, Touched, Transcript};
 use setup::SetupDraft;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Agents {
     screen: Screen,
     draft: Draft,
-    #[serde(default)]
-    route_draft: RouteDraft,
     #[serde(default)]
     accounts: AccountsDraft,
     #[serde(default)]
@@ -77,9 +73,7 @@ pub struct Agents {
     #[serde(skip)]
     transcript: Loadable<Option<Transcript>>,
     #[serde(skip)]
-    routes: Loadable<Vec<Route>>,
-    #[serde(skip)]
-    offers: Loadable<Vec<Offer>>,
+    providers: Loadable<Vec<read::Provided>>,
     #[serde(skip)]
     models: Loadable<read::Offered>,
     #[serde(skip)]
@@ -120,8 +114,6 @@ pub struct Agents {
     #[serde(skip)]
     conversations_policy: policy_view::Editing,
     #[serde(skip)]
-    route_policy: policy_view::Editing,
-    #[serde(skip)]
     pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
     results: Option<Entity<results::Results>>,
@@ -149,12 +141,15 @@ pub(crate) enum Screen {
     Create,
     Agent(u64),
     Thread(u64),
-    #[serde(alias = "Models")]
-    Routes,
+    #[serde(
+        alias = "Models",
+        alias = "Routes",
+        alias = "SetModel",
+        alias = "SetRoute"
+    )]
+    Accounts,
     Part(u64, Part),
     Usage(u64),
-    #[serde(alias = "SetModel")]
-    SetRoute,
     Stats,
     Budget,
 }
@@ -475,7 +470,7 @@ impl Agents {
                     .map(|shown| shown.thread.agent);
                 self.follow_transcript(touched_of(thread, agent, &written), cx);
             }
-            Screen::Create | Screen::Routes | Screen::SetRoute => {
+            Screen::Create | Screen::Accounts => {
                 if written.contains(&Written::Route) {
                     self.read_screen(cx);
                 }
@@ -613,7 +608,6 @@ impl Agents {
 
     fn read_screen(&mut self, cx: &mut Context<Self>) {
         let host = cx.host();
-        let me = self.me;
         match self.screen {
             Screen::List | Screen::Budget => {}
             Screen::Stats => self.read_stats(cx),
@@ -622,16 +616,9 @@ impl Agents {
                     let models = read::models(host.clone(), provider);
                     cx.load(self, models, |view| &mut view.models);
                 }
-                cx.load(self, read::routes(host, me), |view| &mut view.routes)
+                cx.load(self, read::providers(host), |view| &mut view.providers)
             }
-            Screen::Routes => {
-                self.read_accounts(cx);
-                cx.load(self, read::routes(host.clone(), me), |view| {
-                    &mut view.routes
-                });
-                cx.load(self, read::offers(host), |view| &mut view.offers);
-            }
-            Screen::SetRoute => cx.load(self, read::offers(host), |view| &mut view.offers),
+            Screen::Accounts => self.read_accounts(cx),
             Screen::Agent(agent) | Screen::Part(agent, _) => {
                 self.read_detail(agent, cx);
                 self.read_usage(cx);
@@ -852,7 +839,6 @@ impl Agents {
         self.menu = None;
         self.sheet = None;
         self.conversations_policy.sheet = None;
-        self.route_policy.sheet = None;
         self.notice = None;
         self.read_screen(cx);
         cx.notify();
@@ -861,7 +847,7 @@ impl Agents {
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
             Screen::List => Screen::List,
-            Screen::Agent(_) | Screen::Routes | Screen::Stats | Screen::Budget => Screen::List,
+            Screen::Agent(_) | Screen::Accounts | Screen::Stats | Screen::Budget => Screen::List,
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
                 _ => Screen::List,
@@ -872,7 +858,6 @@ impl Agents {
             },
             Screen::Part(agent, _) => Screen::Agent(agent),
             Screen::Usage(thread) => Screen::Thread(thread),
-            Screen::SetRoute => Screen::Routes,
         }
     }
 
@@ -1228,8 +1213,7 @@ impl Agents {
             Screen::List => String::new(),
             Screen::Create if self.draft.again => format!("Edit {}", self.draft.name.text()),
             Screen::Create => "Create an agent".to_owned(),
-            Screen::Routes => "Routes".to_owned(),
-            Screen::SetRoute => "Set a route".to_owned(),
+            Screen::Accounts => "Model accounts".to_owned(),
             Screen::Stats => "Stats".to_owned(),
             Screen::Budget => "Model budget".to_owned(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),

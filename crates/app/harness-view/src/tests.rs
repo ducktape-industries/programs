@@ -18,7 +18,6 @@ mod policies;
 mod read_results;
 mod reads;
 mod revoked;
-mod routes;
 mod server_tools;
 mod setup;
 mod stats;
@@ -33,8 +32,8 @@ use std::rc::Rc;
 use super::*;
 use harness::{
     AgentSetup, BlobId, Body, CallRow, CallState, Config, Configured, Context as Fill, Flow,
-    Forming, Frame, Partial, Principal, ProviderRouteRow, RouteService, Said, Standing, Stop,
-    ToolInfo, Usage, Window, Wire, WithheldFrame,
+    Forming, Frame, Partial, Principal, Said, Standing, Stop, ToolInfo, Usage, Window, Wire,
+    WithheldFrame,
 };
 use view::methods::{
     BlobBody, ChainHeads, Change, Changes, ClipboardWrite, Head, LinkOpen, OpPut, Putting, Query,
@@ -110,25 +109,9 @@ const SNAPSHOT: BlobId = BlobId::Sha256([0xab; 32]);
 const SONNET: &str = "claude-sonnet-5-5";
 const ANTHROPIC: &str = "anthropic";
 
-fn anthropic_route() -> Vec<RouteService> {
-    vec![RouteService {
-        service: ANTHROPIC.into(),
-        wire: Wire::AnthropicMessages,
-    }]
-}
-
-fn route_row() -> ProviderRouteRow {
-    ProviderRouteRow {
-        provider: ANTHROPIC.into(),
-        owner: ownership::Party::Account(ADA),
-        services: anthropic_route(),
-    }
-}
-
-// the pin a configuration file names: the provider whose route reaches its model
+// the pin a configuration file names: the provider of the pool's accounts that answer its model
 fn provided() -> harness::Pin {
     harness::Pin {
-        service: None,
         provider: Some(ANTHROPIC.into()),
         ..harness::Pin::default()
     }
@@ -154,11 +137,10 @@ fn setup(agent: u64, name: &str, manager: u64, window: Window) -> AgentSetup {
         manager,
         standing: Standing::Active,
         path: path_of(manager, name),
-        configured: Configured::Routed {
+        configured: Configured::Provided {
             snapshot: SNAPSHOT,
             config: config_of(name),
             provider: ANTHROPIC.into(),
-            route: anthropic_route(),
             window,
         },
         current: None,
@@ -167,7 +149,7 @@ fn setup(agent: u64, name: &str, manager: u64, window: Window) -> AgentSetup {
 
 // a setup as harness's `Card` answers it: the system prompt left out
 fn card(mut setup: AgentSetup) -> AgentSetup {
-    if let Configured::Routed { config, .. } = &mut setup.configured {
+    if let Configured::Provided { config, .. } = &mut setup.configured {
         config.system = String::new();
     }
     setup
@@ -201,7 +183,7 @@ fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
                 .map(|(_, topic)| topic.clone()),
         };
         let open = rows.iter().filter(|thread| !thread.closed).count() as u64;
-        let route = setup.configured.reached().map(|reached| reached.route);
+        let provider = setup.configured.reached().map(|reached| reached.provider);
         Some(harness::AgentCard {
             setup: card(setup.clone()),
             open,
@@ -217,12 +199,9 @@ fn cards_of(net: &Net) -> Vec<harness::AgentCard> {
                 .filter(|thread| !thread.closed && thread.asking != Asking::Idle)
                 .map(spoken)
                 .collect(),
-            serving: route.map(|route| {
-                let ready = |entry: &RouteService| {
-                    let served = net.serving.iter().find(|(name, _)| *name == entry.service);
-                    served.map_or(0, |(_, count)| *count as u64)
-                };
-                route.iter().map(ready).sum()
+            serving: provider.map(|provider| {
+                let served = net.serving.iter().find(|(name, _)| name == provider);
+                served.map_or(0, |(_, count)| *count as u64)
             }),
         })
     });
@@ -304,7 +283,6 @@ struct Net {
     usage: Vec<harness::UsageRecord>,
     accounts: Vec<identity::Account>,
     setups: Vec<AgentSetup>,
-    routes: Vec<ProviderRouteRow>,
     threads: Vec<ThreadRow>,
     frames: Vec<(u64, Frame)>,
     calls: Vec<CallRow>,
@@ -313,7 +291,7 @@ struct Net {
     contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
     serving: Vec<(String, usize)>,
-    // the accounts model's node holds; Ada holds each provider any of them is of
+    // the accounts model's node holds, each added by Ada
     models: Vec<model::Held>,
     answers: Vec<(u64, identity::Ownership)>,
     /// chat's rooms: (channel id, name)
@@ -350,7 +328,7 @@ fn model_account(provider: &str, name: &str, limited: Option<u64>) -> model::Hel
             node: NODE_KEY.to_vec(),
             base: "https://api.anthropic.com".into(),
             kind: model::Kind::Key,
-            owner: None,
+            owner: ADA,
             state: model::State::Ready,
         },
         limited,
@@ -416,7 +394,6 @@ impl Default for Net {
                     ..setup(ATLAS, "Atlas", ADA, Window::Tokens(200_000))
                 },
             ],
-            routes: vec![route_row()],
             threads: vec![general, release, thread(9, ATLAS, ADA, "chat/deploys")],
             frames: vec![
                 (
@@ -557,7 +534,7 @@ fn kept_card(net: &Net, thread: u64, mut setup: AgentSetup) -> AgentSetup {
     else {
         return setup;
     };
-    if let Configured::Routed {
+    if let Configured::Provided {
         config,
         provider,
         window,
@@ -866,15 +843,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
             harness::Query::Answerers { .. } => harness::Reply::Answerers(page(Vec::new())),
             harness::Query::AgentTools { .. } => harness::Reply::AgentTools(Default::default()),
             harness::Query::Cards { .. } => harness::Reply::Cards(page(cards_of(&net))),
-            harness::Query::ProviderRoute { provider } => harness::Reply::ProviderRoute(
-                net.routes
-                    .iter()
-                    .find(|row| row.provider == provider)
-                    .cloned(),
-            ),
-            harness::Query::ProviderRoutes { .. } => {
-                harness::Reply::ProviderRoutes(page(net.routes.clone()))
-            }
             harness::Query::Conversations { agent, .. } => {
                 let mut threads: Vec<ThreadRow> = net
                     .threads
@@ -1038,10 +1006,6 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
         }
         Ok(match query {
             model::Query::Accounts { .. } => model::Reply::Accounts(page(net.models.clone())),
-            model::Query::Provider { name } => {
-                let held = net.models.iter().any(|held| held.account.provider == name);
-                model::Reply::Provider(held.then_some(ADA))
-            }
             model::Query::Ready { provider } => {
                 let count = net
                     .serving
@@ -1700,11 +1664,7 @@ fn the_create_flow_sends_its_ops_in_order() {
     cx.simulate_click("agents-create");
     cx.run_until_parked();
     assert!(cx.has_text("1 account ready"), "{:?}", cx.texts());
-    assert!(
-        cx.has_text("anthropic (Anthropic Messages)"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("1 account"), "{:?}", cx.texts());
     cx.simulate_input("create-name", "Rover");
     fill(&mut cx);
     cx.simulate_click("create-answers-0");
@@ -2112,7 +2072,7 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
     for text in [
         "read at each model call · snapshot abababababab",
         "claude-sonnet-5-5",
-        " · anthropic · anthropic (Anthropic Messages), 1 account ready",
+        " · anthropic · 1 account ready",
         "200,000 tokens",
         "4,096 tokens",
         "harness's default",
@@ -2610,16 +2570,6 @@ fn budgeted() -> Net {
             placed(8, PAGER, "zk-claude", Some("zk-dev-2")),
             placed(9, SCOUT, "models", None),
         ],
-        routes: vec![ProviderRouteRow {
-            provider: "anthropic".into(),
-            owner: ownership::Party::Account(ADA),
-            services: ["models", "zk-claude"]
-                .map(|service| RouteService {
-                    service: service.into(),
-                    wire: Wire::Harness,
-                })
-                .into(),
-        }],
         ..Net::default()
     }
 }
@@ -2791,22 +2741,8 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         ),
         ("D2-no-node", open(unserved(), false, &["agent-12"]), DESK),
         (
-            "D4-routes",
-            open(Net::default(), false, &["agents-routes"]),
-            DESK,
-        ),
-        (
-            "D4-route-edit",
-            open(Net::default(), false, &["agents-routes", "route-anthropic"]),
-            DESK,
-        ),
-        (
-            "D4-route-remove",
-            open(
-                Net::default(),
-                false,
-                &["agents-routes", "route-anthropic", "route-remove"],
-            ),
+            "D4-accounts",
+            open(Net::default(), false, &["agents-accounts"]),
             DESK,
         ),
         (
@@ -2892,13 +2828,8 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
             PHONE,
         ),
         (
-            "P4-routes",
-            open(Net::default(), true, &["agents-routes"]),
-            PHONE,
-        ),
-        (
-            "P4-route-edit",
-            open(Net::default(), true, &["agents-routes", "route-anthropic"]),
+            "P4-accounts",
+            open(Net::default(), true, &["agents-accounts"]),
             PHONE,
         ),
         ("P5-create", create(true), PHONE),
@@ -2986,7 +2917,7 @@ fn an_agent_with_no_list_answers_anyone_and_a_new_one_starts_open() {
 #[test]
 fn a_conversation_shows_the_model_it_keeps_and_not_its_agents_new_front() {
     let mut net = Net::default();
-    if let Configured::Routed { config, window, .. } = &mut net.setups[0].configured {
+    if let Configured::Provided { config, window, .. } = &mut net.setups[0].configured {
         config.model = "gpt-next".into();
         *window = Window::Tokens(400_000);
     }

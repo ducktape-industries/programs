@@ -121,9 +121,6 @@ impl Program for Harness {
             Query::Context { thread, largest } => Ok(Reply::Context(crate::context_shares::read(
                 ctx, thread, largest,
             )?)),
-            Query::ServiceKept { service, page } => Ok(Reply::ServiceKept(crate::providers::kept(
-                ctx, service, &page,
-            )?)),
             Query::ChannelTallies { channels, page } => Ok(Reply::ChannelTallies(
                 crate::channels::tallies(ctx, channels, &page)?,
             )),
@@ -151,9 +148,6 @@ impl Program for Harness {
                 crate::state::INHERITED_THROUGH
                     .get(ctx, &thread)?
                     .unwrap_or(0),
-            )),
-            Query::Preferred { manager, provider } => Ok(Reply::Preferred(
-                crate::providers::preferred(ctx, manager, &provider)?,
             )),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
@@ -228,15 +222,9 @@ impl Program for Harness {
             Query::Answerers { thread, page } => Ok(Reply::Answerers(crate::routes::answerers(
                 ctx, thread, &page,
             )?)),
-            Query::ProviderRoute { provider } => Ok(Reply::ProviderRoute(crate::providers::route(
-                ctx, &provider,
-            )?)),
             Query::ProviderModels { provider, page } => Ok(Reply::ProviderModels(
                 crate::models::listed(ctx, &provider, &page)?,
             )),
-            Query::ProviderRoutes { page } => {
-                Ok(Reply::ProviderRoutes(crate::providers::routes(ctx, &page)?))
-            }
             Query::FinalErrors { agent, page } => Ok(Reply::FinalErrors(
                 crate::failures::of_agent(ctx, agent, &page)?,
             )),
@@ -307,6 +295,7 @@ impl Awaiting for Harness {
                 place,
                 handoff,
             } => crate::conversations::open_work(&ctx, thread, place, handoff),
+            Op::RetireRoutes { limit } => crate::retired::retire(&ctx, limit),
             Op::Book {
                 height,
                 target,
@@ -326,10 +315,6 @@ impl Awaiting for Harness {
             Op::AdoptOwners { kind, after, limit } => {
                 crate::adopt::adopt_owners(&ctx, &kind, after, limit)
             }
-            Op::SetRoute { provider, services } => {
-                crate::providers::set_route(&ctx, provider, services)
-            }
-            Op::RemoveRoute { provider } => crate::providers::remove_route(&ctx, provider),
             Op::ListModels { provider } => crate::models::list(&ctx, provider).await,
             Op::AdoptTallies { after, limit } => tallies::adopt(&ctx, after, limit).await,
             Op::HoldSealed => crate::relined::hold_sealed(&ctx).await,
@@ -354,16 +339,6 @@ impl Awaiting for Harness {
                 bodies,
                 forming,
             } => crate::external::record(&ctx, thread, from, bodies, forming),
-            Op::ServeManaged {
-                service,
-                managed_only,
-            } => crate::providers::serve_managed(&ctx, service, managed_only),
-            Op::ShareService { service, accounts } => {
-                crate::providers::share_service(&ctx, service, accounts)
-            }
-            Op::PreferServices { provider, services } => {
-                crate::providers::prefer_services(&ctx, provider, services)
-            }
             Op::SetContext { root } => crate::network_context::set(&ctx, root),
             Op::SetGateway {
                 name,

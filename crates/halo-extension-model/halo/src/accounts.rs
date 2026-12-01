@@ -2,7 +2,7 @@
 //! from the chain, and each grant's newest form in its own `grant-<name>` secret, renewed a minute
 //! before it expires by one run at a time under HOLD; a refresh its token URL refuses is kept refused.
 use abi::role::halo::http::{Head, Method};
-use model_wire::adapt::Credential;
+use model_wire::adapt::{Credential, Provider};
 use program::{Ctx, Error, invalid};
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +15,6 @@ const AHEAD_MS: u64 = 60_000;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Account {
     pub name: String,
-    pub service: String,
     pub base: String,
     pub auth: Auth,
     #[serde(default)]
@@ -23,6 +22,11 @@ pub(crate) struct Account {
 }
 
 impl Account {
+    pub(crate) fn key(&self) -> Option<(String, String)> {
+        let provider = Provider::serving(&self.base)?;
+        Some((provider.word().to_owned(), self.name.clone()))
+    }
+
     pub(crate) fn credential(&self) -> Credential {
         match self.auth {
             Auth::Grant(_) => Credential::Login,
@@ -112,10 +116,13 @@ pub(crate) fn current(kept: Grant, rotated: Option<Grant>) -> Grant {
     }
 }
 
-pub(crate) async fn held(ctx: &Ctx, service: &str) -> Result<Vec<Account>, Error> {
+pub(crate) async fn held(ctx: &Ctx, provider: &str) -> Result<Vec<Account>, Error> {
     let mut held = Vec::new();
     for mut account in kept(ctx).await? {
-        if account.service != service {
+        let its = account
+            .key()
+            .is_some_and(|(serving, _)| serving == provider);
+        if !its {
             continue;
         }
         if let Auth::Grant(grant) = &account.auth {
@@ -127,8 +134,8 @@ pub(crate) async fn held(ctx: &Ctx, service: &str) -> Result<Vec<Account>, Error
     Ok(held)
 }
 
-pub(crate) async fn named(ctx: &Ctx, service: &str, name: &str) -> Result<Option<Account>, Error> {
-    let held = held(ctx, service).await?;
+pub(crate) async fn named(ctx: &Ctx, provider: &str, name: &str) -> Result<Option<Account>, Error> {
+    let held = held(ctx, provider).await?;
     Ok(held.into_iter().find(|account| account.name == name))
 }
 

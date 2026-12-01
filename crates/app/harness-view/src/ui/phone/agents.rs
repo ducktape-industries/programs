@@ -1,6 +1,6 @@
 //! The root: the reader's agents, the rest of the network's, then the revoked in a closed fold,
 //! each a row with its state and what it is doing; then what else the view holds, the create form
-//! and the models.
+//! and the model accounts.
 use view::design::{Ladder, Orientation};
 use view::prelude::*;
 
@@ -259,21 +259,13 @@ fn more(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-    let routes =
-        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Routes, cx));
-    let records = match view.routes.ready() {
-        Some(routes) if !routes.is_empty() => {
-            let named: Vec<&str> = routes
-                .iter()
-                .map(|route| route.row.provider.as_str())
-                .collect();
-            format!(
-                "{} · {}",
-                design::plural(routes.len() as u64, "route", "routes"),
-                named.join(", ")
-            )
+    let accounts =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Accounts, cx));
+    let records = match &view.accounts.held {
+        Loadable::Ready(held) | Loadable::Reloading(held, ..) if !held.accounts.is_empty() => {
+            design::plural(held.accounts.len() as u64, "account", "accounts").to_string()
         }
-        _ => "How harness reaches each provider".to_owned(),
+        _ => "The subscriptions and keys agents answer from".to_owned(),
     };
     let line = |title: &'static str, caption: String| {
         design::row_words(design::row_title(title, ladder, theme))
@@ -295,12 +287,12 @@ fn more(
             )
         }))
         .child(opening_row(
-            "agents-routes",
+            "agents-accounts",
             glyph("server", theme, ladder),
-            line("Routes", records),
+            line("Model accounts", records),
             None,
             theme,
             ladder,
-            routes,
+            accounts,
         ))
 }

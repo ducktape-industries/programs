@@ -2,8 +2,8 @@
 //! so harness asks again on the account its cache is on; a retry whose booking the scheduler refused
 //! too is booked by the sweep, or by an answer on its service before.
 use super::accounts::{
-    agent_on, configured_as, harness_wired, mention_of, model_read, on, route_now, says_as,
-    says_on, turn_open, turns_open,
+    agent_on, configured_as, mention_of, model_read, on, route_now, says_as, says_on, turn_open,
+    turns_open,
 };
 use super::*;
 use ::egress_contract::DEFAULT_WAIT;
@@ -77,7 +77,6 @@ fn relayed(world: &mut World) {
 fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that_answered() {
     let mut world = world();
     relayed(&mut world);
-    harness_wired(&world);
     super::accounts::offered(&mut world, &["a", "b"]);
     let chain = &world.chain;
     let thread = world.mention("m1", "hello");
@@ -112,8 +111,7 @@ fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that
 fn gave_up(world: &mut World) -> u64 {
     seated::<Resumer>(world, RESUMER);
     let chain = &world.chain;
-    harness_wired(world);
-    configured_as(chain, CONFIG, MODEL, SERVICE, PROVIDER);
+    configured_as(chain, CONFIG, MODEL, PROVIDER);
     chain.submit(signed(ADA), PROGRAM, &Op::Sweep).unwrap();
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
@@ -216,7 +214,7 @@ fn a_retry_the_scheduler_refused_for_its_depth_is_asked_once_a_turn_on_its_servi
     world.chain.at(4, 0);
     resumed_at_the_cap(&world, thread);
     let chain = &world.chain;
-    let ranger = agent_on(&world, "Ranger", MODEL, SERVICE, PROVIDER);
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     let ranging = mention_of(&world, ranger, "m2", "anyone there?");
     chain.at(5, 0);
     says_on(chain, SERVICE, ranging, "a", "0.1");

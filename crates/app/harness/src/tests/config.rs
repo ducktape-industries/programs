@@ -144,11 +144,10 @@ fn the_agent_query_resolves_what_harness_runs_an_account_with() {
         standing,
         path,
         configured:
-            Configured::Routed {
+            Configured::Provided {
                 snapshot: read,
                 config,
                 provider,
-                route,
                 window: Window::Unasked,
             },
         current: None,
@@ -161,11 +160,7 @@ fn the_agent_query_resolves_what_harness_runs_an_account_with() {
         (world.agent, world.ada, Standing::Active, CONFIG, snapshot)
     );
     assert_eq!(config, scout());
-    let ccs = [RouteService {
-        service: SERVICE.into(),
-        wire: Wire::Harness,
-    }];
-    assert_eq!((provider.as_str(), route.as_slice()), (PROVIDER, &ccs[..]));
+    assert_eq!(provider, PROVIDER);
     assert_eq!(setup(chain, world.bo), None, "a user is no agent");
     let suspend = identity::Op::Suspend {
         account: world.agent,
@@ -200,7 +195,7 @@ fn a_card_is_the_setup_without_its_system_prompt() {
         panic!()
     };
     let mut expected = whole.clone();
-    if let Configured::Routed { config, .. } = &mut expected.configured {
+    if let Configured::Provided { config, .. } = &mut expected.configured {
         assert_eq!(config.system, "Keep notes in /shared.");
         config.system = String::new();
     }

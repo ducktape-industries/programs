@@ -62,8 +62,8 @@ fn learning_the_window_says_its_request() {
     net.threads[0].asking = Asking::Learning;
     let head = model::Head {
         method: abi::role::halo::http::Method::Get,
-        target: "/v1/models/claude-sonnet-5-5".into(),
-        headers: vec![("anthropic-version".into(), "2023-06-01".into())],
+        target: "/models/claude-sonnet-5-5".into(),
+        headers: Vec::new(),
     };
     net.pending = vec![requested(43, head, model::Delivery::Whole, 9004)];
     let (cx, _) = opened(net);
@@ -156,7 +156,7 @@ fn a_result_opens_separately_and_closes_without_changing_its_preview() {
 fn a_long_prompt_sentence_is_kept_whole_for_its_row_to_clip() {
     let mut net = Net::default();
     let long = "You are Scout, who reads every deploy log of the payments service before it answers anyone.";
-    let Configured::Routed { config, .. } = &mut net.setups[0].configured else {
+    let Configured::Provided { config, .. } = &mut net.setups[0].configured else {
         panic!()
     };
     config.system = long.into();

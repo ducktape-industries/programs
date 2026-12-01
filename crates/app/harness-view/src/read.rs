@@ -9,8 +9,8 @@ use std::rc::Rc;
 use access_contract::Writers;
 use harness::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
-    Partial, ProviderModel, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow,
-    ToolInfo, Usage, WaitRow, WaitsNotOver, WithheldFrame,
+    Partial, ProviderModel, Session, SessionStatus, Spoken, Tally, ThreadRow, ToolInfo, Usage,
+    WaitRow, WaitsNotOver, WithheldFrame,
 };
 use identity::{Ownership, PageRequest};
 use policy_view::link;
@@ -63,13 +63,6 @@ impl Roster {
             .get(&number)
             .cloned()
             .unwrap_or_else(|| format!("account {number}"))
-    }
-
-    pub fn party(&self, party: &ownership::Party) -> String {
-        match party {
-            ownership::Party::Account(number) => self.name(*number),
-            party => party.to_string(),
-        }
     }
 
     pub fn card(&self, agent: u64) -> Option<&Card> {
@@ -194,7 +187,6 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
 #[derive(PartialEq)]
 pub(crate) struct Budgeted {
     pub report: harness::BudgetFactsReport,
-    pub routes: Vec<ProviderRouteRow>,
     pub held: Vec<model::Held>,
     pub placed: Vec<harness::PlacedTurn>,
     pub offered: Vec<harness::AccountBudget>,
@@ -202,25 +194,13 @@ pub(crate) struct Budgeted {
 
 pub(crate) async fn budget(host: &Host) -> Result<Budgeted, Error> {
     let report = host.query(harness::ask::BudgetFacts).await?;
-    let routes = host
-        .query_all(|after| harness::ask::ProviderRoutes { page: page(after) })
-        .await?;
     let placed = host
         .query_all(|after| harness::ask::Placed { page: page(after) })
         .await?;
-    let routed = |held: &model::Held| {
-        let mut services = routes.iter().flat_map(|route| route.services.iter());
-        services.any(|named| named.service == held.account.provider)
-    };
-    let held: Vec<model::Held> = held_accounts(host)
-        .await?
-        .into_iter()
-        .filter(routed)
-        .collect();
+    let held = held_accounts(host).await?;
     Ok(Budgeted {
         offered: offered_rows(&report.budget.accounts, &held),
         report,
-        routes,
         held,
         placed,
     })
@@ -848,21 +828,6 @@ pub(crate) async fn frames(
     Ok(host.query(asked).await?.items)
 }
 
-#[derive(PartialEq)]
-pub(crate) struct Route {
-    pub row: ProviderRouteRow,
-    // the ready accounts of each of its services, in its order
-    pub nodes: Vec<usize>,
-    // whose it is and its policy, as ownership says, for the reader
-    pub standing: policy_view::Standing,
-}
-
-impl Route {
-    pub fn serving(&self) -> usize {
-        self.nodes.iter().sum()
-    }
-}
-
 // a provider's own models as harness last listed them; picking the provider asks harness to list
 // them when it keeps none, and reading the screen only reads
 #[derive(PartialEq)]
@@ -899,60 +864,36 @@ pub(crate) async fn listed(host: Host, provider: String) -> Result<Offered, Erro
     models(host, offered.provider).await
 }
 
-pub(crate) async fn routes(host: Host, me: Option<u64>) -> Result<Vec<Route>, Error> {
-    let reader = me.map(ownership::Party::Account);
-    let rows = host
-        .query_all(|after| harness::ask::ProviderRoutes { page: page(after) })
-        .await?;
-    let mut routes = Vec::new();
-    for row in rows {
-        let mut nodes = Vec::new();
-        for entry in &row.services {
-            nodes.push(served(&host, &entry.service).await?);
-        }
-        let held = crate::policies::route_item(&row.provider);
-        let standing = policy_view::item::standing(host.clone(), held, reader.clone()).await?;
-        routes.push(Route {
-            row,
-            nodes,
-            standing,
-        });
-    }
-    Ok(routes)
-}
-
-// a provider name model holds accounts under, which the routes form offers: its holder, how many
-// accounts it holds and how many of them are ready now
+// a provider model holds accounts for, which a setup form picks from: how many accounts it holds
+// and how many of them are ready now
 #[derive(PartialEq)]
-pub(crate) struct Offer {
-    pub name: String,
-    pub holder: Option<u64>,
+pub(crate) struct Provided {
+    pub provider: String,
     pub accounts: usize,
     pub serving: usize,
 }
 
-pub(crate) async fn offers(host: Host) -> Result<Vec<Offer>, Error> {
-    let mut offers: Vec<Offer> = Vec::new();
+pub(crate) async fn providers(host: Host) -> Result<Vec<Provided>, Error> {
+    let mut providers: Vec<Provided> = Vec::new();
     for held in held_accounts(&host).await? {
-        let name = held.account.provider;
-        match offers.iter_mut().find(|offer| offer.name == name) {
-            Some(offer) => offer.accounts += 1,
-            None => offers.push(Offer {
-                name,
-                holder: None,
+        let provider = held.account.provider;
+        match providers
+            .iter_mut()
+            .find(|known| known.provider == provider)
+        {
+            Some(known) => known.accounts += 1,
+            None => providers.push(Provided {
+                provider,
                 accounts: 1,
                 serving: 0,
             }),
         }
     }
-    for offer in &mut offers {
-        let asked = model::ask::Provider {
-            name: offer.name.clone(),
-        };
-        offer.holder = host.query(asked).await?;
-        offer.serving = served(&host, &offer.name).await?;
+    for provided in &mut providers {
+        provided.serving = served(&host, &provided.provider).await?;
     }
-    Ok(offers)
+    providers.sort_by(|a, b| a.provider.cmp(&b.provider));
+    Ok(providers)
 }
 
 pub(crate) async fn file(host: &Host, path: &str, at: Option<BlobId>) -> Result<Vec<u8>, String> {

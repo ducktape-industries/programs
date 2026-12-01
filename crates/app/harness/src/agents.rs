@@ -191,7 +191,7 @@ pub(crate) fn configured_file(
         also_posts_in: _,
     } = parsed;
     let configured = match &pin.provider {
-        Some(provider) => routed(ctx, snapshot, config, provider.clone())?,
+        Some(provider) => provided(ctx, snapshot, config, provider.clone())?,
         None => Configured::Unprovided { snapshot, config },
     };
     Ok((configured, pin, compaction_instruction, tool_continuation))
@@ -216,25 +216,17 @@ fn prompt(ctx: &QueryCtx, path: &str) -> Option<crate::config::PromptConfig> {
     crate::config::PromptConfig::parse(&bytes).ok()
 }
 
-pub(crate) fn routed(
+pub(crate) fn provided(
     ctx: &QueryCtx,
     snapshot: BlobId,
     config: Config,
     provider: String,
 ) -> Result<Configured, Error> {
-    let Some(route) = crate::state::PROVIDER_ROUTES.get(ctx, &provider)? else {
-        return Ok(Configured::NoRoute {
-            snapshot,
-            config,
-            provider,
-        });
-    };
     let window = crate::providers::window(ctx, &provider, &config.model)?;
-    Ok(Configured::Routed {
+    Ok(Configured::Provided {
         snapshot,
         config,
         provider,
-        route: route.services,
         window,
     })
 }
@@ -262,9 +254,8 @@ pub(crate) fn setup(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Agen
 pub(crate) fn card(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AgentSetup>, Error> {
     let mut setup = setup(ctx, number)?;
     if let Some(setup) = &mut setup
-        && let Configured::Routed { config, .. }
-        | Configured::Unprovided { config, .. }
-        | Configured::NoRoute { config, .. } = &mut setup.configured
+        && let Configured::Provided { config, .. } | Configured::Unprovided { config, .. } =
+            &mut setup.configured
     {
         config.system = String::new();
     }
@@ -322,7 +313,10 @@ pub(crate) fn thread(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
         .ok_or_else(|| not_found(format!("no thread {id}")))
 }
 
-pub(crate) async fn close_bound(ctx: &Ctx, resource: ::conversations::Resource) -> Result<(), Error> {
+pub(crate) async fn close_bound(
+    ctx: &Ctx,
+    resource: ::conversations::Resource,
+) -> Result<(), Error> {
     for id in crate::conversations::bound_in_resource(ctx, &resource)? {
         close(ctx, id).await?;
     }

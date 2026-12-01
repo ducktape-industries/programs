@@ -256,45 +256,8 @@ pub(crate) fn cards() -> Query {
     Query::Cards { page: page() }
 }
 
-pub(crate) fn set_route() -> Op {
-    Op::SetRoute {
-        provider: "anthropic".into(),
-        services: vec![crate::RouteService {
-            service: "models".into(),
-            wire: Wire::Harness,
-        }],
-    }
-}
-
-pub(crate) fn serve_managed() -> Op {
-    Op::ServeManaged {
-        service: "relay-eddy".into(),
-        managed_only: true,
-    }
-}
-
-pub(crate) fn prefer_services() -> Op {
-    Op::PreferServices {
-        provider: "anthropic".into(),
-        services: vec![crate::RouteService {
-            service: "anthropic.31".into(),
-            wire: Wire::Harness,
-        }],
-    }
-}
-
-pub(crate) fn preferred() -> Query {
-    Query::Preferred {
-        manager: 31,
-        provider: "anthropic".into(),
-    }
-}
-
-pub(crate) fn share_service() -> Op {
-    Op::ShareService {
-        service: "relay-eddy".into(),
-        accounts: vec![15],
-    }
+pub(crate) fn retire_routes() -> Op {
+    Op::RetireRoutes { limit: 64 }
 }
 
 pub(crate) fn set_context() -> Op {
@@ -315,29 +278,6 @@ pub(crate) fn thread_places() -> Query {
         conversations: vec![2585],
         page: page(),
     }
-}
-
-pub(crate) fn service_kept() -> Query {
-    Query::ServiceKept {
-        service: "relay-eddy".into(),
-        page: page(),
-    }
-}
-
-pub(crate) fn remove_route() -> Op {
-    Op::RemoveRoute {
-        provider: "openai".into(),
-    }
-}
-
-pub(crate) fn provider_route() -> Query {
-    Query::ProviderRoute {
-        provider: "anthropic".into(),
-    }
-}
-
-pub(crate) fn provider_routes() -> Query {
-    Query::ProviderRoutes { page: page() }
 }
 
 pub(crate) fn list_models() -> Op {
@@ -482,7 +422,7 @@ pub(crate) fn look() -> Query {
         thread: 7,
         seq: 3,
         index: 0,
-        wire: Wire::AnthropicMessages,
+        wire: Wire::Harness,
     }
 }
 

@@ -393,13 +393,13 @@ pub(crate) fn summarized(response: &Response) -> Summarized {
     }
 }
 
-pub(crate) fn learned(response: &Response) -> Result<(Option<u64>, String), String> {
+pub(crate) fn learned(response: &Response) -> Result<Option<u64>, String> {
     if response.status != 200 {
         return Err(failure(response).message);
     }
     let model: model_wire::Model = serde_json::from_slice(&response.body)
         .map_err(|error| format!("the model's record is not the harness wire: {error}"))?;
-    Ok((model.window, model.provider))
+    Ok(model.window)
 }
 
 fn broken(partial: &mut Partial, reason: String) {

@@ -1,13 +1,14 @@
-//! The model accounts section the routes screen opens with, desktop and phone alike: each account
-//! model holds (whose, whether its node took it, lapsed or failed it), and the add form with the
-//! node it goes to and the pasted code.
+//! The model accounts screen, desktop and phone alike: each account model holds (whose, whether its
+//! node took it, lapsed or failed it), the add form with the node it goes to and the pasted code,
+//! and the provider pick the setup forms draw from the same accounts.
 use view::design::{Ladder, size, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::caption;
+use super::{caption, pick, waiting};
 use crate::Agents;
 use crate::accounts::{Kind, Press};
+use crate::words::serving_words;
 
 pub(crate) const ABOUT: &str = "The Claude and ChatGPT subscriptions and API keys the network's nodes serve agents with, each held by the node it was added to.";
 
@@ -20,18 +21,10 @@ fn pressing(
     })
 }
 
-fn who_words(account: &model::Account) -> &'static str {
-    match account.provider.contains('.') {
-        true => "its owner's agents first",
-        false => "every agent",
-    }
-}
-
 fn owner_words(account: &model::Account, me: Option<u64>) -> String {
-    match (account.owner, me) {
-        (None, _) => "the node's operator".into(),
-        (Some(owner), Some(me)) if owner == me => "you".into(),
-        (Some(owner), _) => format!("account {owner}"),
+    match me == Some(account.owner) {
+        true => "you".into(),
+        false => format!("account {}", account.owner),
     }
 }
 
@@ -118,9 +111,8 @@ fn row(
                 .child(design::mono(name).font_weight(FontWeight::MEDIUM))
                 .child(caption(
                     format!(
-                        "{} · {} · added by {}",
+                        "{} · added by {}",
                         account.provider,
-                        who_words(account),
                         owner_words(account, me)
                     ),
                     theme,
@@ -306,7 +298,7 @@ pub(crate) fn section(
                         .child(design::heading(
                             "accounts-title",
                             "Model accounts",
-                            2,
+                            1,
                             theme,
                         ))
                         .child(caption(ABOUT, theme)),
@@ -325,5 +317,81 @@ pub(crate) fn section(
                 .filter(|_| draft.shown)
                 .map(|_| form(view, cx, theme, ladder)),
         )
+        .into_any_element()
+}
+
+// the providers a setup form picks from: each one model holds accounts for, with how many it holds
+// and how many are ready now; `set` takes the provider a press picked
+pub(crate) fn providers(
+    view: &Agents,
+    picked: Option<&str>,
+    id: &'static str,
+    set: impl Fn(&mut Agents, String, &mut Context<Agents>) + Clone + 'static,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    if let Some(shown) = waiting(id, &view.providers, cx, theme, ladder) {
+        return shown;
+    }
+    let providers = view.providers.ready().map_or(&[][..], Vec::as_slice);
+    let rows: Vec<_> = view::keyed(providers, |held| format!("{id}-{}", held.provider))
+        .map(|(row_id, held)| {
+            let provider = held.provider.clone();
+            let (now, tone) = serving_words(held.serving, theme);
+            let chose = provider.clone();
+            let set = set.clone();
+            let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                set(view, chose.clone(), cx);
+                cx.notify();
+            });
+            pick(row_id, picked == Some(provider.as_str()), theme, ladder)
+                .on_click(choose)
+                .child(
+                    design::mono(provider)
+                        .text_type(ladder.small)
+                        .font_weight(FontWeight::MEDIUM),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_type(ladder.caption)
+                        .text_color(theme.muted)
+                        .child(design::plural(held.accounts as u64, "account", "accounts")),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_type(ladder.caption)
+                        .text_color(tone)
+                        .child(now),
+                )
+        })
+        .collect();
+    let unheld = picked
+        .filter(|provider| !providers.iter().any(|held| held.provider == *provider))
+        .map(|provider| {
+            div()
+                .id(SharedString::from(format!("{id}-unheld")))
+                .text_type(ladder.caption)
+                .text_color(theme.danger)
+                .child(format!(
+                    "The file names provider {provider}, which no node holds an account for: pick one above."
+                ))
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .children(rows)
+        .children(unheld)
+        .when(providers.is_empty(), |list| {
+            list.child(design::quiet(
+                "No node holds a model account yet: add one under Model accounts.",
+                theme,
+            ))
+        })
         .into_any_element()
 }

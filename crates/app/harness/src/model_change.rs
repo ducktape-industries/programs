@@ -47,15 +47,12 @@ pub(crate) fn request(
         || destination.service.is_some();
     if malformed {
         return Err(wrong_state(
-            "destination needs a model, provider and positive output/context settings; services are selected by the provider route",
+            "destination needs a model, provider and positive output/context settings; model picks the account",
         ));
     }
-    if crate::state::PROVIDER_ROUTES
-        .get(ctx, &destination.provider)?
-        .is_none()
-    {
+    if model_wire::adapt::Provider::named(&destination.provider).is_none() {
         return Err(wrong_state(format!(
-            "harness has no route for provider {}: a destination names a provider SetRoute routed",
+            "model serves no provider {}: a destination names anthropic or openai",
             destination.provider
         )));
     }
@@ -117,21 +114,7 @@ pub(crate) fn configured(
         return Ok((source, pin, instruction, continuation, false));
     }
     let destination = crate::kept::laid(ctx, source.clone(), change.destination.clone())?;
-    let unready = match &destination {
-        Configured::Routed { route, .. } => route
-            .iter()
-            .any(|service| service.wire == crate::Wire::AnthropicMessages)
-            .then(|| "model changes require the lane-aware harness wire; the legacy Messages route cannot safely convert foreign history".to_owned()),
-        Configured::NoRoute { provider, .. } => Some(format!(
-            "the destination provider {provider} has no route in harness"
-        )),
-        _ => None,
-    };
-    if let Some(reason) = unready {
-        crate::turns::give_up(ctx, row, reason)?;
-        return Ok((source, pin, instruction, continuation, false));
-    }
-    let Configured::Routed { window, .. } = &destination else {
+    let Configured::Provided { window, .. } = &destination else {
         return Ok((destination, pin, instruction, continuation, false));
     };
     if *window == crate::Window::Unasked {

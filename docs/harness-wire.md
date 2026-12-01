@@ -1,11 +1,9 @@
 # The harness wire
 
-How harness asks a model, whoever serves it. harness speaks only this wire to a route's services
-(harness `SetRoute`, wire `harness`); each egress service that serves models adapts it to its
-provider (Anthropic Messages, OpenAI Responses, the Codex catalog) itself, with model-wire's
-`adapt` steps (`crates/lib/model-wire/src/adapt.rs`). A provider harness has never heard of is
-an egress service that speaks this wire: its owner registers it and names it in a route, and no
-program changes.
+How harness asks a model, whoever serves it. harness speaks only this wire, to program `model`,
+which names the call to the node of an account of the network's one pool; that node adapts it to
+its provider (Anthropic Messages, OpenAI Responses, the Codex catalog) with model-wire's `adapt`
+steps (`crates/lib/model-wire/src/adapt.rs`).
 
 This is a public contract: it only grows. A field or a path is added, never renamed or removed,
 and a reader ignores what it does not know, so an adapter written against it keeps working.

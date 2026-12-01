@@ -1,11 +1,12 @@
-//! image_generate asks the openai route's first service for its models, then for one turn on the
-//! one its catalog ranks highest, whose only tool draws, as harness, and commits the chunks the model node kept.
+//! image_generate asks the openai pool for its models, then for one turn on the one its catalog
+//! ranks highest, whose only tool draws, as harness, and commits the chunks the model node kept.
 use super::*;
 use base64::Engine;
 use model_wire::{Block, Class, Event, Failure, Lane, Stop, UserBlock, codex};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot really a picture";
 const JPEG: &[u8] = b"\xFF\xD8\xFFnot really a picture either";
+const SERVICE: &str = codex::PROVIDER;
 
 fn a_duck() -> Value {
     json!({ "prompt": "a duck", "size": "1024x1024" })
@@ -15,15 +16,8 @@ fn base64_of(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-fn routed_to_codex(world: &World) {
-    let route = Op::SetRoute {
-        provider: codex::PROVIDER.into(),
-        services: vec![RouteService {
-            service: SERVICE.into(),
-            wire: Wire::Harness,
-        }],
-    };
-    world.chain.submit(signed(ADA), PROGRAM, &route).unwrap();
+fn codex_held(world: &World) {
+    holds_account(&world.chain, SERVICE, ACCOUNT, false);
 }
 
 fn the_open_ask(chain: &MockChain, thread: u64) -> Called {
@@ -38,7 +32,7 @@ fn the_open_ask(chain: &MockChain, thread: u64) -> Called {
 
 fn called_with(world: &World, call: &str, input: Value) -> u64 {
     let chain = &world.chain;
-    routed_to_codex(world);
+    codex_held(world);
     let thread = world.opened("draw", "draw a duck", Some(WINDOW));
     chain.at(3, 0);
     model_says(

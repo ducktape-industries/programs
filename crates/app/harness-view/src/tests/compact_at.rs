@@ -2,7 +2,7 @@ use super::*;
 
 fn compacting(agent: Option<u64>) -> Net {
     let mut net = Net::default();
-    let Configured::Routed { config, .. } = &mut net.setups[0].configured else {
+    let Configured::Provided { config, .. } = &mut net.setups[0].configured else {
         unreachable!()
     };
     config.compact_at = agent;

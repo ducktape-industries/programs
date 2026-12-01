@@ -426,7 +426,6 @@ pub(crate) async fn sent(host: Host, step: Box<Step>) -> Result<Option<Login>, S
             };
             let add = model::Op::Add {
                 node,
-                provider: to.provider,
                 name: to.name,
                 base,
                 kind,

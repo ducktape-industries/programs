@@ -1,9 +1,7 @@
 //! The model budget atop the agents: one row per model account, from its freshest read or as model
 //! holds it, grouped by its provider, each with whether model holds it ready, limited or spent, its
 //! calls in flight and its windows.
-use harness::{
-    AccountBudget, BudgetFact, PlacedTurn, ProviderRouteRow, WHOLE_WINDOW, WindowOutlook,
-};
+use harness::{AccountBudget, BudgetFact, PlacedTurn, WHOLE_WINDOW, WindowOutlook};
 use model::Held;
 use view::design::{Ladder, space, text};
 use view::prelude::*;
@@ -132,29 +130,15 @@ pub(crate) fn fact<'a>(facts: &'a [BudgetFact], row: &AccountBudget) -> Option<&
 
 pub(crate) type Group<'a> = (Option<String>, Vec<&'a AccountBudget>);
 
-pub(crate) fn provider_of(
-    row: &AccountBudget,
-    facts: &[BudgetFact],
-    routes: &[ProviderRouteRow],
-) -> Option<String> {
+pub(crate) fn provider_of(row: &AccountBudget, facts: &[BudgetFact]) -> Option<String> {
     let learned = fact(facts, row).and_then(|fact| fact.provider.clone());
-    learned.or_else(|| {
-        let routed = routes.iter().find(|route| {
-            let mut services = route.services.iter();
-            services.any(|named| named.service == row.service)
-        });
-        routed.map(|route| route.provider.clone())
-    })
+    learned.or_else(|| Some(row.service.clone()))
 }
 
-pub(crate) fn grouped<'a>(
-    rows: &[&'a AccountBudget],
-    facts: &[BudgetFact],
-    routes: &[ProviderRouteRow],
-) -> Vec<Group<'a>> {
+pub(crate) fn grouped<'a>(rows: &[&'a AccountBudget], facts: &[BudgetFact]) -> Vec<Group<'a>> {
     let mut groups: Vec<Group<'a>> = Vec::new();
     for row in rows {
-        let provider = provider_of(row, facts, routes);
+        let provider = provider_of(row, facts);
         match groups.iter_mut().find(|(held, _)| *held == provider) {
             Some((_, members)) => members.push(row),
             None => groups.push((provider, vec![row])),
@@ -180,22 +164,11 @@ pub(crate) fn ordered(row: &AccountBudget) -> Vec<&WindowOutlook> {
 pub(crate) fn unpinned<'a>(
     placed: &'a [PlacedTurn],
     provider: Option<&str>,
-    routes: &[ProviderRouteRow],
 ) -> Vec<&'a PlacedTurn> {
-    let route = routes
-        .iter()
-        .find(|route| Some(route.provider.as_str()) == provider);
-    let Some(route) = route else {
-        return Vec::new();
+    let floating = |turn: &&PlacedTurn| {
+        provider.is_some() && turn.service.as_deref() == provider && turn.account.is_none()
     };
-    let routed = |turn: &&PlacedTurn| {
-        let on_route = route
-            .services
-            .iter()
-            .any(|named| turn.service.as_ref() == Some(&named.service));
-        on_route && turn.account.is_none()
-    };
-    placed.iter().filter(routed).collect()
+    placed.iter().filter(floating).collect()
 }
 
 pub(crate) fn placed_on<'a>(placed: &'a [PlacedTurn], row: &AccountBudget) -> Vec<&'a PlacedTurn> {
@@ -277,13 +250,13 @@ fn groups(
     let name: &dyn Fn(u64) -> String = &naming;
     let facts = &read.report.facts;
     let widest = widest(rows, view.rem);
-    let found = grouped(rows, facts, &read.routes);
+    let found = grouped(rows, facts);
     let shown = found.into_iter().map(|(provider, mut members)| {
         in_order(&mut members, &read.held, now);
         let ranked = members.iter().any(|row| held_of(&read.held, row).is_some());
         let order = ranked.then(|| caption(BUDGET_ORDER, theme));
         let named = provider.as_deref().unwrap_or("other");
-        let floating = unpinned(&read.placed, provider.as_deref(), &read.routes);
+        let floating = unpinned(&read.placed, provider.as_deref());
         let head = div()
             .id(SharedString::from(format!("budget-provider-{named}")))
             .flex()

@@ -349,31 +349,20 @@ async fn repass(
     asked: String,
     line: &[u8],
 ) -> Result<(String, String), Error> {
-    let (config, provider, route) = match crate::agents::configured(ctx, &agent.path)? {
-        Configured::Routed {
-            config,
-            provider,
-            route,
-            ..
-        } => (config, provider, route),
+    let (config, provider) = match crate::agents::configured(ctx, &agent.path)? {
+        Configured::Provided {
+            config, provider, ..
+        } => (config, provider),
         unready => {
             let problem = unready.problem(&agent.path).unwrap_or_default();
             return Err(invalid(format!("repass: {problem}")));
         }
     };
-    let services = crate::providers::reached_by(ctx, agent.manager, &provider, route)?;
-    let mut tried = Vec::new();
-    for entry in services {
-        let listed = [entry.service.as_str()];
-        if let Some(refused) =
-            crate::providers::refused_to(ctx, listed, agent.number, agent.manager)?
-        {
-            tried.push(format!("{}: {refused}", entry.service));
-            continue;
-        }
-        let system = [rule.clone()];
+    let wire = crate::Wire::Harness;
+    {
+        let system = [rule];
         let header = crate::wire::header(
-            entry.wire,
+            wire,
             &crate::wire::Header {
                 name: &config.model,
                 max_tokens: config.max_tokens,
@@ -397,7 +386,7 @@ async fn repass(
         let foreign = Default::default();
         let lanes = Default::default();
         let message = crate::wire::message(
-            entry.wire,
+            wire,
             Role::User,
             std::slice::from_ref(&frame),
             (&looks, &foreign),
@@ -405,16 +394,16 @@ async fn repass(
             true,
             true,
         );
-        let close = crate::wire::close(entry.wire, &model_wire::Target::Unpinned);
+        let close = crate::wire::close(wire, &model_wire::Target::Unpinned);
         let mut parts = Vec::new();
         for (index, text) in [header, message, close].into_iter().enumerate() {
             let held = [line, &(index as u64).to_be_bytes()].concat();
             parts.push(ctx.blob_put_on(HashKind::Sha256, crate::PART, text.into_bytes(), held)?);
         }
         let request = model::Op::Request {
-            provider: entry.service.clone(),
+            provider: provider.clone(),
             prefer: None,
-            head: crate::wire::turn_head(entry.wire),
+            head: crate::wire::turn_head(wire),
             body: parts,
             delivery: model::Delivery::Whole,
             wait: Some(crate::TURN_WAIT),
@@ -424,27 +413,27 @@ async fn repass(
         let response: http::Response = match answer {
             Ok(bytes) => abi::decode(&bytes).map_err(::program::kernel::error_from)?,
             Err(error) => {
-                tried.push(format!("{}: {}", entry.service, error.message));
-                continue;
+                return Err(::program::wrong_state(format!(
+                    "repass: {provider} gave no answer: {}",
+                    error.message
+                )));
             }
         };
-        match crate::wire::whole(entry.wire, &response) {
-            crate::wire::Answered::Reply(reply) => return read_answer(&answer_text(&reply.said)),
+        let unanswered = |text: String| {
+            Err(::program::wrong_state(format!(
+                "repass: {provider}: {text}"
+            )))
+        };
+        match crate::wire::whole(wire, &response) {
+            crate::wire::Answered::Reply(reply) => read_answer(&answer_text(&reply.said)),
             crate::wire::Answered::Failed(text)
             | crate::wire::Answered::Pictures(text)
-            | crate::wire::Answered::TooLarge(text) => {
-                tried.push(format!("{}: {text}", entry.service))
+            | crate::wire::Answered::TooLarge(text) => unanswered(text),
+            crate::wire::Answered::Overflow => {
+                unanswered("the file and its rule overflow the model's window".to_owned())
             }
-            crate::wire::Answered::Overflow => tried.push(format!(
-                "{}: the file and its rule overflow the model's window",
-                entry.service
-            )),
         }
     }
-    Err(::program::wrong_state(format!(
-        "repass: no service of {provider} answered: {}",
-        tried.join("; ")
-    )))
 }
 
 fn read_answer(text: &str) -> Result<(String, String), Error> {

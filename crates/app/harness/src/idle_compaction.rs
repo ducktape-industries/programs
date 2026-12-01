@@ -110,7 +110,7 @@ fn last_model_call(ctx: &QueryCtx, id: u64) -> Result<Option<u64>, Error> {
 }
 
 fn cache_lifetime(provider: &str) -> Option<u64> {
-    match crate::providers::spoken(provider) {
+    match provider {
         model_wire::anthropic::PROVIDER => Some(ANTHROPIC_CACHE_LIFETIME_MS),
         model_wire::codex::PROVIDER => Some(OPENAI_CACHE_LIFETIME_MS),
         _ => None,

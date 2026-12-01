@@ -17,7 +17,7 @@ fn the_form_offers_each_node_running_model_with_the_connected_one_first() {
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agents-routes");
+    cx.simulate_click("agents-accounts");
     cx.run_until_parked();
     cx.simulate_click("accounts-add");
     cx.run_until_parked();
@@ -42,7 +42,7 @@ fn a_node_that_reports_no_storage_leaves_the_nodes_in_halos_order() {
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agents-routes");
+    cx.simulate_click("agents-accounts");
     cx.run_until_parked();
     cx.simulate_click("accounts-add");
     cx.run_until_parked();

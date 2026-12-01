@@ -131,7 +131,6 @@ needs = [
     "files",
     "ducktape-industries/wake",
     "ducktape-industries/attribution",
-    "ducktape-industries/model-routing",
     "model",
 ]
 
@@ -152,11 +151,6 @@ id = "ducktape-industries/forge-chat"
 title = "Review notices"
 summary = "tells a change's events in a chat room"
 needs = ["forge", "chat", "ducktape-industries/conversations"]
-
-[[programs]]
-id = "ducktape-industries/model-routing"
-title = "Model routing"
-summary = "which gateway account each conversation calls on"
 
 [[programs]]
 id = "ducktape-industries/secrets"

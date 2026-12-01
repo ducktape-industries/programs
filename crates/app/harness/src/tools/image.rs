@@ -4,7 +4,7 @@
 //! asked, committing the kept chunks.
 use std::collections::BTreeMap;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found, unauthorized};
+use ::program::{BlobId, Error, ExecCtx, HashKind, invalid, not_found};
 use abi::role::halo::http::{self, Response};
 use base64::Engine;
 use files::{Change, Content, EntryInfo, Node, Query, Reply};
@@ -151,7 +151,7 @@ impl Tool for Generate {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: GenerateArgs) -> Result<Run, Error> {
         let given = given(ctx, seat.agent, &args)?;
-        let service = drawing_service(ctx, seat.agent)?;
+        let service = model_wire::codex::PROVIDER.to_owned();
         let request = model::Op::Request {
             provider: service.clone(),
             prefer: None,
@@ -283,36 +283,6 @@ fn drawing(
         request,
         then: Box::new(then),
     })
-}
-
-// the first service of harness's openai route, after those the agent's manager prefers, that
-// speaks the harness wire and serves this agent
-fn drawing_service(ctx: &ExecCtx, agent: AccountNumber) -> Result<String, Error> {
-    let provider = model_wire::codex::PROVIDER;
-    let Some(route) = crate::providers::route(ctx, provider)? else {
-        return Err(not_found(format!(
-            "harness has no {provider} route, so no Codex account draws images"
-        )));
-    };
-    let Some(running) = crate::agents::running(ctx, agent)? else {
-        return Err(not_found(format!(
-            "account {agent} is no agent harness runs"
-        )));
-    };
-    let services = crate::providers::reached_by(ctx, running.manager, provider, route.services)?;
-    let Some(first) = services
-        .into_iter()
-        .find(|entry| entry.wire.speaks_harness_wire())
-    else {
-        return Err(not_found(format!(
-            "no service of harness's {provider} route speaks the harness wire, so none draws images"
-        )));
-    };
-    let listed = [first.service.as_str()];
-    if let Some(refused) = crate::providers::refused_to(ctx, listed, agent, running.manager)? {
-        return Err(unauthorized(refused));
-    }
-    Ok(first.service)
 }
 
 struct Drawn {

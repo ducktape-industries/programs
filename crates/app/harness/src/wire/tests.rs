@@ -237,7 +237,7 @@ fn an_event_without_data_lines_changes_nothing() {
 fn each_request_harness_makes_reads_back_as_what_it_waits_for() {
     use crate::{Awaited, Wire, attributed_as, awaited, streamed_as};
     use model::Delivery;
-    let wire = Wire::AnthropicMessages;
+    let wire = Wire::Harness;
     let events = Delivery::Events {
         deliver: streamed_as(7),
     };
@@ -249,8 +249,7 @@ fn each_request_harness_makes_reads_back_as_what_it_waits_for() {
     assert_eq!(awaited(&window, &Delivery::Whole), learning);
     let summary = super::summary_head(wire);
     assert_eq!(awaited(&summary, &Delivery::Whole), Some(Awaited::Summary));
-    let adapted_summary = super::summary_head(Wire::Harness);
-    assert_eq!(awaited(&adapted_summary, &events), Some(Awaited::Summary));
+    assert_eq!(awaited(&summary, &events), Some(Awaited::Summary));
     let attributed = Delivery::Events {
         deliver: attributed_as(),
     };

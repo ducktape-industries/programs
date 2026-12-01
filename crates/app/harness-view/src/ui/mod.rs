@@ -9,7 +9,6 @@ mod create;
 mod list;
 pub(crate) mod payload;
 pub(crate) mod phone;
-mod routes;
 mod setup;
 pub(crate) mod stats;
 mod thread;
@@ -111,7 +110,19 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
             agent::render(view, agent, cx, &theme, ladder)
         }
         Screen::Thread(id) | Screen::Usage(id) => thread::render(view, id, cx, &theme, ladder),
-        Screen::Routes | Screen::SetRoute => routes::render(view, cx, &theme, ladder),
+        Screen::Accounts => div()
+            .flex()
+            .flex_col()
+            .gap(space::BLOCK)
+            .child(back(
+                "accounts-back",
+                "Agents".to_owned(),
+                cx,
+                &theme,
+                ladder,
+            ))
+            .child(accounts::section(view, cx, &theme, ladder))
+            .into_any_element(),
     };
     let root = div()
         .id("agents")

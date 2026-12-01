@@ -29,18 +29,6 @@ pub(crate) fn sealed() -> Query {
     }
 }
 
-pub(crate) fn members() -> Query {
-    Query::Members {
-        node: NODE.to_vec(),
-    }
-}
-
-pub(crate) fn provider() -> Query {
-    Query::Provider {
-        name: "anthropic".into(),
-    }
-}
-
 pub(crate) fn pending() -> Query {
     Query::Pending {
         node: NODE.to_vec(),

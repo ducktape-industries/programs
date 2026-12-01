@@ -271,23 +271,10 @@ fn portable_answer(chain: &MockChain, thread: u64, model: &str, provider: &str) 
 
 #[test]
 fn cross_provider_uses_portable_history_not_source_reasoning() {
-    use super::accounts::{harness_wired, model_read_on, turn_open};
+    use super::accounts::{model_read_on, turn_open};
     let world = world();
     let chain = &world.chain;
-    harness_wired(&world);
-    chain
-        .submit(
-            signed(ADA),
-            PROGRAM,
-            &Op::SetRoute {
-                provider: model_wire::codex::PROVIDER.into(),
-                services: vec![RouteService {
-                    service: SERVICE.into(),
-                    wire: Wire::Harness,
-                }],
-            },
-        )
-        .unwrap();
+    holds_account(chain, model_wire::codex::PROVIDER, ACCOUNT, false);
     let thread = world.opened("m1", "preserve my decision", Some(WINDOW));
     chain.at(3, 0);
     model_says(
@@ -313,7 +300,8 @@ fn cross_provider_uses_portable_history_not_source_reasoning() {
         )
         .unwrap();
     chain.at(4, 0);
-    model_read_on(chain, SERVICE, "gpt-test", model_wire::codex::PROVIDER);
+    let codex = model_wire::codex::PROVIDER;
+    model_read_on(chain, codex, "gpt-test", codex);
     let (request, _) = turn_open(chain, thread);
     let sent: model_wire::Request = serde_json::from_value(body(chain, &request)).unwrap();
     let fitted = model_wire::fit::fit(&sent, model_wire::codex::PROVIDER);
@@ -488,7 +476,7 @@ fn native_pause_is_not_silently_abandoned() {
 }
 
 #[test]
-fn a_destination_without_a_route_is_refused_at_request() {
+fn a_destination_of_a_provider_model_serves_none_of_is_refused_at_request() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "retain", Some(WINDOW));
@@ -510,7 +498,7 @@ fn a_destination_without_a_route_is_refused_at_request() {
         )
         .unwrap_err();
     assert!(
-        format!("{refused:?}").contains("no route for provider unrouted"),
+        format!("{refused:?}").contains("model serves no provider unrouted"),
         "{refused:?}"
     );
     let Reply::ModelChange(recorded) = chain
@@ -594,50 +582,6 @@ fn a_failed_change_goes_on_with_the_kept_settings() {
 }
 
 #[test]
-fn a_destination_route_removed_before_its_turn_fails_there_and_the_kept_model_answers() {
-    use super::accounts::{harness_wired, model_read_on, turn_open};
-    let world = world();
-    let chain = &world.chain;
-    harness_wired(&world);
-    let route = Op::SetRoute {
-        provider: model_wire::codex::PROVIDER.into(),
-        services: vec![RouteService {
-            service: SERVICE.into(),
-            wire: Wire::Harness,
-        }],
-    };
-    chain.submit(signed(ADA), PROGRAM, &route).unwrap();
-    let thread = world.opened("m1", "keep going", Some(WINDOW));
-    chain.at(3, 0);
-    super::kept::done(chain);
-    let destination = ModelKept {
-        provider: model_wire::codex::PROVIDER.into(),
-        model: "gpt-test".into(),
-        ..settings(MODEL)
-    };
-    let change = Op::ChangeModel {
-        thread,
-        expected: settings(MODEL),
-        destination,
-        compact: false,
-    };
-    chain.submit(signed(BO), PROGRAM, &change).unwrap();
-    let removed = Op::RemoveRoute {
-        provider: model_wire::codex::PROVIDER.into(),
-    };
-    chain.submit(signed(ADA), PROGRAM, &removed).unwrap();
-    chain.at(4, 0);
-    model_read_on(chain, SERVICE, "gpt-test", model_wire::codex::PROVIDER);
-    let ModelChangeState::Failed { reason } = status(chain, thread).state else {
-        panic!("the change fails at its turn")
-    };
-    assert!(reason.contains("has no route"), "{reason}");
-    let (request, _) = turn_open(chain, thread);
-    assert_eq!(body(chain, &request)["model"], MODEL);
-    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
-}
-
-#[test]
 fn exhausted_destination_retries_fail_the_transition_and_keep_the_source_pin() {
     let world = world();
     let chain = &world.chain;
@@ -681,19 +625,11 @@ fn exhausted_destination_retries_fail_the_transition_and_keep_the_source_pin() {
 
 #[test]
 fn a_compaction_on_the_source_provider_is_never_sent_as_the_destinations_account() {
-    use super::accounts::{harness_wired, model_read_on, offered_on};
+    use super::accounts::{model_read_on, offered_on};
     let mut world = world();
-    harness_wired(&world);
     offered_on(&mut world, SERVICE, &["g"]);
     let chain = &world.chain;
-    let route = Op::SetRoute {
-        provider: model_wire::codex::PROVIDER.into(),
-        services: vec![RouteService {
-            service: SERVICE.into(),
-            wire: Wire::Harness,
-        }],
-    };
-    chain.submit(signed(ADA), PROGRAM, &route).unwrap();
+    holds_account(chain, model_wire::codex::PROVIDER, ACCOUNT, false);
     let thread = world.opened("m1", "preserve my decision", Some(WINDOW));
     chain.at(3, 0);
     super::kept::done(chain);
@@ -710,7 +646,8 @@ fn a_compaction_on_the_source_provider_is_never_sent_as_the_destinations_account
     };
     chain.submit(signed(BO), PROGRAM, &change).unwrap();
     chain.at(4, 0);
-    model_read_on(chain, SERVICE, "gpt-test", model_wire::codex::PROVIDER);
+    let codex = model_wire::codex::PROVIDER;
+    model_read_on(chain, codex, "gpt-test", codex);
     let (request, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::SUMMARY);
     let target = body(chain, &request)["target"].clone();

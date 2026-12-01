@@ -144,24 +144,6 @@ fn only_the_vote_or_the_holder_of_harnesss_name_names_a_gateway() {
 }
 
 #[test]
-fn a_kept_gateway_service_asks_nothing_for_an_asker_its_owner_has_not_named() {
-    let world = world();
-    let chain = &world.chain;
-    set_gateway(chain, vote()).unwrap();
-    let kept = Op::ServeManaged {
-        service: SERVICE.into(),
-        managed_only: true,
-    };
-    chain.submit(signed(ADA), PROGRAM, &kept).unwrap();
-    let bos = kept_outside(chain, world.bo, BO);
-    let refused = ask(chain, bos, BO, 2).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-    assert_eq!(sealed_answer(chain, bos), None);
-    let adas = kept_outside(chain, world.ada, ADA);
-    ask(chain, adas, ADA, 3).unwrap();
-}
-
-#[test]
 fn closing_the_conversation_lets_its_sealed_answer_go() {
     let world = world();
     let chain = &world.chain;

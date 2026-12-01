@@ -1,29 +1,17 @@
 //! Codex search evidence through the harness turn, persistence, and a continuation that another
 //! account answers.
-use super::accounts::{answer_headers, from_node, harness_wired, model_read_on, turn_open};
+use super::accounts::{answer_headers, from_node, model_read_on, turn_open};
 use super::*;
 use model_wire::{Block, Event, Lane, Message, Stop, codex};
 
 const GPT: &str = "gpt-test";
+const SERVICE: &str = codex::PROVIDER;
 
 #[test]
 fn codex_search_evidence_survives_the_actual_harness_continuation() {
     let world = world();
     let chain = &world.chain;
-    harness_wired(&world);
-    chain
-        .submit(
-            signed(ADA),
-            PROGRAM,
-            &Op::SetRoute {
-                provider: codex::PROVIDER.into(),
-                services: vec![RouteService {
-                    service: SERVICE.into(),
-                    wire: Wire::Harness,
-                }],
-            },
-        )
-        .unwrap();
+    holds_account(chain, SERVICE, ACCOUNT, false);
     let config = Config {
         model: GPT.into(),
         server_tools: vec![ServerTool::WebSearch],
@@ -31,7 +19,6 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     };
     let pin = Pin {
         provider: Some(codex::PROVIDER.into()),
-        service: None,
         ..Pin::default()
     };
     commit(chain, ADA, CONFIG, &one_conversation(&config, pin.clone()));

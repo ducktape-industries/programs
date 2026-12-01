@@ -43,7 +43,6 @@ harness = { path = "../../app/harness" }
 huddle = { path = "../../app/huddle" }
 identity = { path = "../../system/identity" }
 model = { path = "../../halo-extension-model/chain" }
-model-routing = { path = "../../app/model-routing" }
 narrative = { path = "../../app/narrative" }
 ownership = { path = "../../system/ownership" }
 pages = { path = "../../app/pages" }

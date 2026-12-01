@@ -11,9 +11,9 @@ use ::program::{
     unauthorized, wrong_state,
 };
 use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Seeding};
-use halo::{Query as HaloQuery, Reply as HaloReply};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use halo::{Query as HaloQuery, Reply as HaloReply};
 use programs_contract::renames::Renames;
 use scheduler_contract::EntryId;
 use scheduler_contract::Schedule as _;
@@ -723,6 +723,76 @@ pub async fn requeue(ctx: &Ctx, id: u64, told: Vec<u8>) -> Result<(), Error> {
 
 pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let env = ctx.env();
+    if let Some(waiting) = QUEUED.get(ctx, &id)? {
+        let entry = scheduled_entry(ctx)?;
+        if waiting.expiry != Some(entry) {
+            return Err(not_its_expiry(entry, id));
+        }
+        let waited = env.height.saturating_sub(waiting.queued.made);
+        let expired = Error::new(
+            EXPIRED,
+            format!("request {id} expired unclaimed after {waited} blocks"),
+        );
+        return unqueue(ctx, id, waiting, expired);
+    }
+    let stored = its_expiry(ctx, id)?;
+    let waited = env.height.saturating_sub(stored.row.assigned);
+    let expired = Error::new(
+        EXPIRED,
+        format!("request {id} expired after {waited} blocks"),
+    );
+    close(ctx, stored, Err(expired))
+}
+
+pub fn unheard(ctx: &ExecCtx, id: u64) -> Result<Option<Row>, Error> {
+    if QUEUED.get(ctx, &id)?.is_some() {
+        return Ok(None);
+    }
+    let stored = its_expiry(ctx, id)?;
+    let whole = matches!(stored.row.delivery, Delivery::Whole);
+    let delivered = STREAMS.get(ctx, &id)?.is_some_and(|stream| stream.next > 0);
+    match whole || delivered {
+        true => Ok(None),
+        false => current(ctx, stored.row).map(Some),
+    }
+}
+
+pub fn left(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    let node = ctx.env().signer()?;
+    if placed_on(ctx, &node)?.is_none() {
+        return Ok(false);
+    }
+    let named = REQUESTS.get(ctx, &id)?.map(|stored| stored.row.node);
+    Ok(named.is_none_or(|named| named != node))
+}
+
+pub async fn hand_unheard<O: BorshSerialize>(
+    ctx: &Ctx,
+    id: u64,
+    node: Vec<u8>,
+    ask: Vec<u8>,
+    expire: impl Fn(u64) -> O,
+) -> Result<Row, Error> {
+    let Some(row) = unheard(ctx, id)? else {
+        return Err(wrong_state(format!(
+            "request {id} is not a call its node left unheard with nothing delivered"
+        )));
+    };
+    let mut stored = open(ctx, id)?;
+    let expiry = scheduled(ctx, id, stored.wait, expire).await?;
+    ASSIGNED.remove(ctx, &(row.node, id));
+    EXPIRIES.remove(ctx, &id);
+    stored.row.node = node;
+    stored.row.ask = ask;
+    stored.row.assigned = ctx.env().height;
+    stored.row.expiry = expiry;
+    ASSIGNED.insert(ctx, &(stored.row.node.clone(), id));
+    REQUESTS.put(ctx, &id, &stored);
+    current(ctx, stored.row)
+}
+
+fn scheduled_entry(ctx: &ExecCtx) -> Result<EntryId, Error> {
+    let env = ctx.env();
     let Cause::Scheduled { entry } = &env.cause else {
         return Err(unauthorized(
             "a request expires only by its own scheduled run",
@@ -734,29 +804,20 @@ pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
             "a request expires only by the run its program scheduled",
         ));
     }
-    let not_its_expiry = || unauthorized(format!("entry {entry} is not request {id}'s expiry"));
-    if let Some(waiting) = QUEUED.get(ctx, &id)? {
-        if waiting.expiry != Some(*entry) {
-            return Err(not_its_expiry());
-        }
-        let waited = env.height.saturating_sub(waiting.queued.made);
-        let expired = Error::new(
-            EXPIRED,
-            format!("request {id} expired unclaimed after {waited} blocks"),
-        );
-        return unqueue(ctx, id, waiting, expired);
-    }
+    Ok(*entry)
+}
+
+fn not_its_expiry(entry: EntryId, id: u64) -> Error {
+    unauthorized(format!("entry {entry} is not request {id}'s expiry"))
+}
+
+fn its_expiry(ctx: &ExecCtx, id: u64) -> Result<Stored, Error> {
+    let entry = scheduled_entry(ctx)?;
     let stored = open(ctx, id)?;
-    let its_expiry = expiry_of(ctx, &stored.row)? == *entry;
-    if !its_expiry {
-        return Err(not_its_expiry());
+    if expiry_of(ctx, &stored.row)? != entry {
+        return Err(not_its_expiry(entry, id));
     }
-    let waited = env.height.saturating_sub(stored.row.assigned);
-    let expired = Error::new(
-        EXPIRED,
-        format!("request {id} expired after {waited} blocks"),
-    );
-    close(ctx, stored, Err(expired))
+    Ok(stored)
 }
 
 fn open(ctx: &QueryCtx, id: u64) -> Result<Stored, Error> {

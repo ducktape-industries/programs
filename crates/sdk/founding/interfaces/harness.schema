@@ -1773,13 +1773,8 @@
             ],
             [
               4,
-              "Routed",
-              "Configured__Routed"
-            ],
-            [
-              5,
-              "NoRoute",
-              "Configured__NoRoute"
+              "Provided",
+              "Configured__Provided"
             ],
             [
               6,
@@ -1823,7 +1818,7 @@
       }
     ],
     [
-      "Configured__NoRoute",
+      "Configured__Provided",
       {
         "struct": {
           "fields": {
@@ -1839,33 +1834,6 @@
               [
                 "provider",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Configured__Routed",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "snapshot",
-                "BlobId"
-              ],
-              [
-                "config",
-                "Config"
-              ],
-              [
-                "provider",
-                "String"
-              ],
-              [
-                "route",
-                "Vec<RouteService>"
               ],
               [
                 "window",
@@ -3526,16 +3494,6 @@
               "Op__AdoptOwners"
             ],
             [
-              29,
-              "SetRoute",
-              "Op__SetRoute"
-            ],
-            [
-              30,
-              "RemoveRoute",
-              "Op__RemoveRoute"
-            ],
-            [
               31,
               "AdoptTallies",
               "Op__AdoptTallies"
@@ -3621,16 +3579,6 @@
               "Op__FillUsageStats"
             ],
             [
-              53,
-              "ServeManaged",
-              "Op__ServeManaged"
-            ],
-            [
-              54,
-              "ShareService",
-              "Op__ShareService"
-            ],
-            [
               55,
               "ListModels",
               "Op__ListModels"
@@ -3666,11 +3614,6 @@
               "Op__SetExtensions"
             ],
             [
-              62,
-              "PreferServices",
-              "Op__PreferServices"
-            ],
-            [
               63,
               "Revise",
               "Op__Revise"
@@ -3704,6 +3647,11 @@
               69,
               "CloseBound",
               "Op__CloseBound"
+            ],
+            [
+              70,
+              "RetireRoutes",
+              "Op__RetireRoutes"
             ]
           ]
         }
@@ -4151,25 +4099,6 @@
       }
     ],
     [
-      "Op__PreferServices",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "String"
-              ],
-              [
-                "services",
-                "Vec<RouteService>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Record",
       {
         "struct": {
@@ -4190,21 +4119,6 @@
               [
                 "forming",
                 "Option<Partial>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RemoveRoute",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "String"
               ]
             ]
           }
@@ -4318,6 +4232,21 @@
       }
     ],
     [
+      "Op__RetireRoutes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__RetireWaits",
       {
         "struct": {
@@ -4406,25 +4335,6 @@
       }
     ],
     [
-      "Op__ServeManaged",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "managed_only",
-                "bool"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__SetContext",
       {
         "struct": {
@@ -4475,44 +4385,6 @@
               [
                 "model",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__SetRoute",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "String"
-              ],
-              [
-                "services",
-                "Vec<RouteService>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__ShareService",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "accounts",
-                "Vec<u64>"
               ]
             ]
           }
@@ -4983,26 +4855,6 @@
               1,
               "Some",
               "PromiseClosed"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<ProviderRouteRow>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "ProviderRouteRow"
             ]
           ]
         }
@@ -5915,29 +5767,6 @@
       }
     ],
     [
-      "PageResponse<ProviderRouteRow>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<ProviderRouteRow>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "PageResponse<Routed>",
       {
         "struct": {
@@ -6168,29 +5997,6 @@
       }
     ],
     [
-      "PageResponse<u64>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "items",
-                "Vec<u64>"
-              ],
-              [
-                "next",
-                "Option<Vec<u8>>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Part",
       {
         "struct": {
@@ -6249,80 +6055,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Party",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Account",
-              "Party__Account"
-            ],
-            [
-              1,
-              "Program",
-              "Party__Program"
-            ],
-            [
-              3,
-              "Group",
-              "Party__Group"
-            ],
-            [
-              4,
-              "Vote",
-              "Party__Vote"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Party__Account",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Group",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Program",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Party__Vote",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -6813,29 +6545,6 @@
       }
     ],
     [
-      "ProviderRouteRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "String"
-              ],
-              [
-                "owner",
-                "Party"
-              ],
-              [
-                "services",
-                "Vec<RouteService>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query",
       {
         "enum": {
@@ -6977,16 +6686,6 @@
               "Query__Cards"
             ],
             [
-              33,
-              "ProviderRoute",
-              "Query__ProviderRoute"
-            ],
-            [
-              34,
-              "ProviderRoutes",
-              "Query__ProviderRoutes"
-            ],
-            [
               35,
               "FinalErrors",
               "Query__FinalErrors"
@@ -7107,11 +6806,6 @@
               "Query__Replied"
             ],
             [
-              63,
-              "ServiceKept",
-              "Query__ServiceKept"
-            ],
-            [
               64,
               "ProviderModels",
               "Query__ProviderModels"
@@ -7165,11 +6859,6 @@
               74,
               "Inherited",
               "Query__Inherited"
-            ],
-            [
-              75,
-              "Preferred",
-              "Query__Preferred"
             ],
             [
               76,
@@ -7832,25 +7521,6 @@
       }
     ],
     [
-      "Query__Preferred",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "manager",
-                "u64"
-              ],
-              [
-                "provider",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__ProviderModels",
       {
         "struct": {
@@ -7860,36 +7530,6 @@
                 "provider",
                 "String"
               ],
-              [
-                "page",
-                "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ProviderRoute",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ProviderRoutes",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
               [
                 "page",
                 "PageRequest"
@@ -7961,25 +7601,6 @@
               [
                 "thread",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__ServiceKept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "page",
-                "PageRequest"
               ]
             ]
           }
@@ -8707,16 +8328,6 @@
               "Reply__Cards"
             ],
             [
-              28,
-              "ProviderRoute",
-              "Reply__ProviderRoute"
-            ],
-            [
-              29,
-              "ProviderRoutes",
-              "Reply__ProviderRoutes"
-            ],
-            [
               30,
               "FinalErrors",
               "Reply__FinalErrors"
@@ -8817,11 +8428,6 @@
               "Reply__Context"
             ],
             [
-              53,
-              "ServiceKept",
-              "Reply__ServiceKept"
-            ],
-            [
               54,
               "ProviderModels",
               "Reply__ProviderModels"
@@ -8865,11 +8471,6 @@
               62,
               "Inherited",
               "Reply__Inherited"
-            ],
-            [
-              63,
-              "Preferred",
-              "Reply__Preferred"
             ],
             [
               64,
@@ -9246,48 +8847,12 @@
       }
     ],
     [
-      "Reply__Preferred",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<RouteService>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__ProviderModels",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "PageResponse<ProviderModel>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__ProviderRoute",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<ProviderRouteRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__ProviderRoutes",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "PageResponse<ProviderRouteRow>"
             ]
           }
         }
@@ -9324,18 +8889,6 @@
           "fields": {
             "unnamed_fields": [
               "Option<SealedAnswer>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__ServiceKept",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "ServiceKept"
             ]
           }
         }
@@ -10210,29 +9763,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "ServiceKept",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "service",
-                "String"
-              ],
-              [
-                "managed_only",
-                "bool"
-              ],
-              [
-                "shares",
-                "PageResponse<u64>"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -13520,19 +13050,6 @@
       {
         "sequence": {
           "elements": "ProviderModel",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<ProviderRouteRow>",
-      {
-        "sequence": {
-          "elements": "ProviderRouteRow",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -16,7 +16,7 @@ pub(crate) struct SetupDraft {
     pub agent: Option<u64>,
     pub path: String,
     pub snapshot: Option<[u8; 32]>,
-    // the model as its vendor names it, and the provider whose route reaches it
+    // the model as its vendor names it, and the provider whose pool answers it
     pub vendor: TextField,
     pub provider: Option<String>,
     pub max_tokens: TextField,
@@ -46,7 +46,7 @@ pub(crate) enum Press {
 
 pub(crate) enum Then {
     Stay,
-    Routes,
+    Opened,
     Write(Config, String),
     Done,
 }
@@ -59,7 +59,7 @@ impl SetupDraft {
         match press {
             Press::Open(setup) => {
                 *self = SetupDraft::opened(&setup);
-                return Then::Routes;
+                return Then::Opened;
             }
             Press::Close => *self = SetupDraft::default(),
             Press::Provider(provider) => self.provider = Some(provider),
@@ -141,13 +141,11 @@ impl SetupDraft {
 }
 
 pub(crate) const NAME_MODEL: &str = "Write the model it asks, as its vendor names it.";
-pub(crate) const PICK_PROVIDER: &str = "Pick the provider whose route reaches it.";
+pub(crate) const PICK_PROVIDER: &str = "Pick the provider whose accounts answer it.";
 
 fn provider_of(configured: &Configured) -> Option<String> {
     match configured {
-        Configured::Routed { provider, .. } | Configured::NoRoute { provider, .. } => {
-            Some(provider.clone())
-        }
+        Configured::Provided { provider, .. } => Some(provider.clone()),
         Configured::Unreadable { .. }
         | Configured::Malformed { .. }
         | Configured::Unprovided { .. }
@@ -180,10 +178,10 @@ impl Agents {
     pub(crate) fn press_setup(&mut self, press: Press, cx: &mut Context<Self>) {
         match self.setup_draft.press(press) {
             Then::Stay => {}
-            Then::Routes => {
-                let (host, me) = (cx.host(), self.me);
-                cx.load(self, read::routes(host.clone(), me), |view| {
-                    &mut view.routes
+            Then::Opened => {
+                let host = cx.host();
+                cx.load(self, read::providers(host.clone()), |view| {
+                    &mut view.providers
                 });
                 let named = read::every_room(host, self.rooms.clone());
                 cx.land(named, |_, named, cx| match named {

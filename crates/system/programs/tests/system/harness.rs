@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 const NODE: u64 = 1;
 const ADA: u64 = 11;
 const BO: u64 = 12;
-const SERVICE: &str = "models";
+const PROVIDER: &str = "anthropic";
 const CONFIG: &str = "/home/Ada/agents/scout.md";
 
 fn apps() -> Vec<Founding> {
@@ -257,16 +257,17 @@ impl Net {
         self.apply(&public(NODE), egress::PROGRAM, &op).await;
     }
 
-    async fn stream(&mut self, id: u64, events: &[Value], seqs: std::ops::Range<usize>) {
+    async fn stream(
+        &mut self,
+        id: u64,
+        events: &[model_wire::Event],
+        seqs: std::ops::Range<usize>,
+    ) {
         let frame = seqs
-            .map(|seq| {
-                let event = &events[seq];
-                let data = format!("event: {}\ndata: {event}", event["type"].as_str().unwrap());
-                model::Event {
-                    id,
-                    seq: seq as u64,
-                    data: data.into_bytes(),
-                }
+            .map(|seq| model::Event {
+                id,
+                seq: seq as u64,
+                data: model_wire::sse(&events[seq]).into_bytes(),
             })
             .collect();
         self.apply(&public(NODE), model::PROGRAM, &model::Op::Events(frame))
@@ -346,25 +347,41 @@ impl Net {
     }
 }
 
-fn model_reply(content: Value, stop: &str) -> Vec<u8> {
-    let body = json!({
-        "model": "claude-test",
-        "content": content,
-        "stop_reason": stop,
-        "usage": { "input_tokens": 1, "output_tokens": 1 },
-    });
-    abi::encode(&http::Response {
-        status: 200,
-        headers: Vec::new(),
-        body: body.to_string().into_bytes(),
+fn replied(said: Vec<model_wire::Block>, stop: model_wire::Stop, output: u64) -> model_wire::Event {
+    model_wire::Event::Reply(model_wire::Reply {
+        model: "claude-test".into(),
+        lane: model_wire::Lane::of(PROVIDER, "claude-test"),
+        said,
+        stop,
+        usage: model_wire::Usage {
+            input: 1,
+            output,
+            ..model_wire::Usage::default()
+        },
+        prompt: None,
+        context: None,
+        stop_details: None,
     })
 }
 
-// the pin the agent's file names: the provider whose route reaches its model
+async fn model_replies(net: &mut Net, id: u64, said: Vec<model_wire::Block>) {
+    let reply = [replied(said, model_wire::Stop::ToolUse, 1)];
+    net.stream(id, &reply, 0..1).await;
+    net.end_stream(id, 1).await;
+}
+
+fn tool_use(id: &str, name: &str, input: Value) -> model_wire::Block {
+    model_wire::Block::ToolUse {
+        id: id.into(),
+        name: name.into(),
+        input: input.to_string(),
+    }
+}
+
+// the pin the agent's file names: the provider of the pool's accounts that answers its model
 fn provided() -> harness::Pin {
     harness::Pin {
-        service: None,
-        provider: Some("anthropic".into()),
+        provider: Some(PROVIDER.into()),
         ..harness::Pin::default()
     }
 }
@@ -449,10 +466,8 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         op: abi::encode(&place),
     };
     net.pass(motion).await;
-    let provider = format!("{SERVICE}.{ada}");
     let add = model::Op::Add {
         node: public(NODE),
-        provider: provider.clone(),
         name: "ada".into(),
         base: "https://api.anthropic.com".into(),
         kind: model::Kind::Key,
@@ -460,7 +475,7 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     };
     net.apply(&public(ADA), model::PROGRAM, &add).await;
     let ready = model::Op::Account {
-        provider: provider.clone(),
+        provider: PROVIDER.into(),
         name: "ada".into(),
         state: model::State::Ready,
     };
@@ -497,14 +512,6 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         }),
     };
     net.apply(&public(ADA), identity::PROGRAM, &script).await;
-    let route = Op::SetRoute {
-        provider: "anthropic".into(),
-        services: vec![harness::RouteService {
-            service: provider,
-            wire: harness::Wire::AnthropicMessages,
-        }],
-    };
-    net.apply(&public(ADA), harness::PROGRAM, &route).await;
     let general = chat::Op::CreateChannel {
         channel_id: "general".into(),
         name: "general".into(),
@@ -543,12 +550,19 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
 
     let [thread] = net.threads(agent).await.try_into().unwrap();
     let [models] = net.called().await.try_into().unwrap();
-    assert_eq!(models.ask.head.target, "/v1/models/claude-test");
-    let info = json!({ "type": "model", "id": "claude-test", "max_input_tokens": 200_000 });
+    assert_eq!(
+        models.ask.head.target,
+        model_wire::model_path("claude-test")
+    );
+    let info = model_wire::Model {
+        provider: PROVIDER.into(),
+        window: Some(200_000),
+        pictures: None,
+    };
     let window = abi::encode(&http::Response {
         status: 200,
         headers: Vec::new(),
-        body: info.to_string().into_bytes(),
+        body: serde_json::to_vec(&info).unwrap(),
     });
     net.answer(models.id, window).await;
     let [asked] = net.called().await.try_into().unwrap();
@@ -670,27 +684,26 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         } = mentioned(&mut net).await;
         let sent = net.joined(&asked).await;
         assert_eq!(sent["max_tokens"], 512);
-        let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
+        let text = sent["messages"][0]["blocks"][0]["text"].as_str().unwrap();
         assert!(
             text.contains("mentioned you in chat channel general"),
             "{text}"
         );
         assert!(text.ends_with("note that the network is up"), "{text}");
-        assert_eq!(sent["system"][0]["text"], "Keep notes in /shared.");
+        assert_eq!(sent["system"][0], "Keep notes in /shared.");
         assert!(
-            sent["system"][1]["text"]
+            sent["system"][1]
                 .as_str()
                 .unwrap()
                 .starts_with("ducktape resource manual\n- Account: Scout, account ")
         );
 
-        let write = json!([{
-            "type": "tool_use",
-            "id": "toolu_1",
-            "name": "files_write",
-            "input": { "path": "/shared/status.md", "content": "up" },
-        }]);
-        net.answer(asked.id, model_reply(write, "tool_use")).await;
+        let write = tool_use(
+            "toolu_1",
+            "files_write",
+            json!({ "path": "/shared/status.md", "content": "up" }),
+        );
+        model_replies(&mut net, asked.id, vec![write]).await;
         let frames = net.frames(thread.id).await;
         let [
             Body::Post { .. },
@@ -756,17 +769,17 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
             .unwrap()
             .clone();
         assert_eq!(messages.len(), 3);
-        let answered = &messages[2]["content"][0];
+        let answered = &messages[2]["blocks"][0];
         assert_eq!(
-            (&answered["type"], &answered["tool_use_id"]),
-            (&json!("tool_result"), &json!("toolu_1"))
+            (&answered["kind"], &answered["call"]),
+            (&json!("result"), &json!("toolu_1"))
         );
         assert_ne!(
-            answered["content"],
+            answered["content"][0]["text"],
             json!(Body::RECEIPT),
             "the ask went out after the write answered, so its result answers it in place"
         );
-        assert_eq!(messages[2]["content"].as_array().unwrap().len(), 1);
+        assert_eq!(messages[2]["blocks"].as_array().unwrap().len(), 1);
         let snapshot: Value = serde_json::from_str(result).unwrap();
         let snapshot = snapshot["snapshot"].as_str().unwrap().to_owned();
         let told = net.joined(&next).await["messages"].to_string();
@@ -780,46 +793,31 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
                 deliver: harness::streamed_batch_as(thread.id)
             }
         );
-        let start = json!({
-            "type": "message_start",
-            "message": {
-                "model": "claude-test",
-                "content": [],
-                "usage": { "input_tokens": 1, "output_tokens": 1 },
-            },
-        });
-        let block = json!({
-            "type": "content_block_start",
-            "index": 0,
-            "content_block": { "type": "text", "text": "" },
-        });
-        let delta = |text: &str| {
-            json!({
-                "type": "content_block_delta",
-                "index": 0,
-                "delta": { "type": "text_delta", "text": text },
-            })
+        let text = |text: &str| model_wire::Block::Text {
+            text: text.into(),
+            citations: Vec::new(),
+        };
+        let delta = |text: &str| model_wire::Event::Delta {
+            index: 0,
+            text: text.into(),
         };
         let events = [
-            start,
-            block,
+            model_wire::Event::Block {
+                index: 0,
+                block: text(""),
+            },
             delta("Not"),
             delta("ed."),
-            json!({ "type": "content_block_stop", "index": 0 }),
-            json!({
-                "type": "message_delta",
-                "delta": { "stop_reason": "end_turn" },
-                "usage": { "output_tokens": 2 },
-            }),
-            json!({ "type": "message_stop" }),
+            model_wire::Event::End { index: 0 },
+            replied(vec![text("Noted.")], model_wire::Stop::EndTurn, 2),
         ];
-        net.stream(next.id, &events, 0..3).await;
+        net.stream(next.id, &events, 0..2).await;
         let growing = net.partial(thread.id).await.unwrap();
         assert_eq!(
             (growing.said, growing.flow),
             (vec![Said::Text("Not".into())], Flow::Open)
         );
-        net.stream(next.id, &events, 3..events.len()).await;
+        net.stream(next.id, &events, 2..events.len()).await;
         assert_eq!(net.parked(), 1, "the loop waits until the stream ends");
         net.end_stream(next.id, events.len() as u64).await;
         let partial = net.partial(thread.id).await;
@@ -864,13 +862,13 @@ fn an_agent_queries_and_calls_a_program_through_the_schema_its_code_carries() {
             "blocks": [{ "paragraph": [{ "text": "hello", "marks": [] }] }],
             "in_timeline": false,
         } });
-        let calls = json!([
-            { "type": "tool_use", "id": "toolu_s", "name": "network_schema", "input": { "program": conversations::PROGRAM, "whole": true } },
-            { "type": "tool_use", "id": "toolu_q", "name": "network_query", "input": { "program": "chat", "query": { "channel": { "channel_id": "general" } } } },
-            { "type": "tool_use", "id": "toolu_c", "name": "network_call", "input": { "program": conversations::PROGRAM, "op": post } },
-            { "type": "tool_use", "id": "toolu_f", "name": "network_schema", "input": { "program": "files" } },
-        ]);
-        net.answer(asked.id, model_reply(calls, "tool_use")).await;
+        let calls = vec![
+            tool_use("toolu_s", "network_schema", json!({ "program": conversations::PROGRAM, "whole": true })),
+            tool_use("toolu_q", "network_query", json!({ "program": "chat", "query": { "channel": { "channel_id": "general" } } })),
+            tool_use("toolu_c", "network_call", json!({ "program": conversations::PROGRAM, "op": post })),
+            tool_use("toolu_f", "network_schema", json!({ "program": "files" })),
+        ];
+        model_replies(&mut net, asked.id, calls).await;
         for relay in net.assigned(RELAY).await {
             net.relay_answer(relay.id, Vec::new()).await;
         }
@@ -929,17 +927,16 @@ fn a_mentioned_agent_commits_files_to_forge_as_itself() {
             }],
         };
         net.apply(&public(ADA), files::PROGRAM, &tool).await;
-        let commit = json!([{
-            "type": "tool_use",
-            "id": "toolu_1",
-            "name": "forge_commit",
-            "input": {
+        let commit = tool_use(
+            "toolu_1",
+            "forge_commit",
+            json!({
                 "repo": "notes",
                 "files": [{ "path": "status.md", "content": "up\n" }],
                 "message": "Status",
-            },
-        }]);
-        net.answer(asked.id, model_reply(commit, "tool_use")).await;
+            }),
+        );
+        model_replies(&mut net, asked.id, vec![commit]).await;
         net.tick().await;
         assert!(
             net.assigned(RELAY).await.is_empty(),
@@ -1063,39 +1060,32 @@ fn streamed_post(input: ScoutInput) {
         };
         net.apply(&public(ADA), identity::PROGRAM, &script).await;
 
-        let piece = |json: String| {
-            json!({
-                "type": "content_block_delta",
-                "index": 0,
-                "delta": { "type": "input_json_delta", "partial_json": json },
-            })
+        let piece = |text: String| model_wire::Event::Delta { index: 0, text };
+        let opened = format!(
+            r#"{{"at":{{"resource":{{"program":"chat","kind":"room","id":"general"}}}},"text":"<@{echo}> pl"#
+        );
+        let closed = r#"ease check"}"#;
+        let post = |input: String| model_wire::Block::ToolUse {
+            id: "toolu_p".into(),
+            name: "post".into(),
+            input,
         };
         let events = [
-            json!({
-                "type": "message_start",
-                "message": {
-                    "model": "claude-test",
-                    "content": [],
-                    "usage": { "input_tokens": 1, "output_tokens": 1 },
-                },
-            }),
-            json!({
-                "type": "content_block_start",
-                "index": 0,
-                "content_block": { "type": "tool_use", "id": "toolu_p", "name": "post", "input": {} },
-            }),
-            piece(format!(r#"{{"at":{{"resource":{{"program":"chat","kind":"room","id":"general"}}}},"text":"<@{echo}> pl"#)),
-            piece(r#"ease check"}"#.into()),
-            json!({ "type": "content_block_stop", "index": 0 }),
-            json!({
-                "type": "message_delta",
-                "delta": { "stop_reason": "tool_use" },
-                "usage": { "output_tokens": 2 },
-            }),
-            json!({ "type": "message_stop" }),
+            model_wire::Event::Block {
+                index: 0,
+                block: post(String::new()),
+            },
+            piece(opened.clone()),
+            piece(closed.into()),
+            model_wire::Event::End { index: 0 },
+            replied(
+                vec![post(format!("{opened}{closed}"))],
+                model_wire::Stop::ToolUse,
+                2,
+            ),
         ];
         let id = format!("harness-{}-toolu_p", thread.id);
-        net.stream(asked.id, &events, 0..3).await;
+        net.stream(asked.id, &events, 0..2).await;
         assert_eq!(message(&net, &id).await, None, "nothing posts while it forms");
         let drafts = activity(&net, "general").await;
         if !matches!(input, ScoutInput::Private) {
@@ -1111,8 +1101,8 @@ fn streamed_post(input: ScoutInput) {
         }
         assert!(net.threads(echo).await.is_empty(), "a post still forming wakes no one");
 
-        net.stream(asked.id, &events, 3..5).await;
-        net.stream(asked.id, &events, 5..events.len()).await;
+        net.stream(asked.id, &events, 2..4).await;
+        net.stream(asked.id, &events, 4..events.len()).await;
         net.end_stream(asked.id, events.len() as u64).await;
         net.tick().await;
         assert!(net.assigned(RELAY).await.is_empty(), "chat posts on chain");

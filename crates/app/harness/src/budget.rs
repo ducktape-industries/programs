@@ -7,8 +7,7 @@ use model_wire::budget as harness_words;
 
 use crate::resume::header;
 use crate::state::{
-    BUDGET_FACTS, BUDGETS, Budget, BudgetFacts, BudgetWindow, FLIGHTS, PACES, PROVIDER_ROUTES,
-    Pace, Seen,
+    BUDGET_FACTS, BUDGETS, Budget, BudgetFacts, BudgetWindow, FLIGHTS, PACES, Pace, Seen,
 };
 use crate::{
     AccountBudget, BudgetFact, BudgetFactsReport, BudgetReport, ServicePace, WHOLE_WINDOW as WHOLE,
@@ -243,27 +242,15 @@ fn pooled(ctx: &ExecCtx, service: &str, provider: &str, pool: &[String]) {
     }
 }
 
-pub(crate) fn routed_only(ctx: &ExecCtx) -> Result<(), Error> {
-    let routes = PROVIDER_ROUTES.all(ctx)?;
-    let routed = |service: &String| {
-        let mut rows = routes.iter();
-        rows.any(|(_, row)| row.services.iter().any(|named| named.service == *service))
-    };
-    for ((service, account), _) in BUDGETS.all(ctx)? {
-        if !routed(&service) {
-            BUDGETS.remove(ctx, &(service, account));
-        }
+pub(crate) fn forget(ctx: &ExecCtx, service: &str) -> Result<(), Error> {
+    let service = service.to_owned();
+    for (key, _) in BUDGETS.scan(ctx, BUDGETS.prefix_of(&service))? {
+        BUDGETS.remove(ctx, &key);
     }
-    for ((service, account), _) in BUDGET_FACTS.all(ctx)? {
-        if !routed(&service) {
-            BUDGET_FACTS.remove(ctx, &(service, account));
-        }
+    for (key, _) in BUDGET_FACTS.scan(ctx, BUDGET_FACTS.prefix_of(&service))? {
+        BUDGET_FACTS.remove(ctx, &key);
     }
-    for (service, _) in PACES.all(ctx)? {
-        if !routed(&service) {
-            PACES.remove(ctx, &service);
-        }
-    }
+    PACES.remove(ctx, &service);
     Ok(())
 }
 

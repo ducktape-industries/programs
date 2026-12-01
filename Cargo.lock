@@ -2699,7 +2699,6 @@ dependencies = [
  "huddle",
  "identity",
  "model",
- "model-routing",
  "narrative",
  "ownership",
  "pages",
@@ -4675,20 +4674,10 @@ dependencies = [
  "halo-queue",
  "identity",
  "identity-contract",
+ "model-wire",
  "program",
  "programs",
  "scheduler",
- "store",
-]
-
-[[package]]
-name = "model-routing"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "describe",
- "program",
  "store",
 ]
 
@@ -5684,6 +5673,7 @@ dependencies = [
  "identity-contract",
  "keyscheme",
  "model",
+ "model-wire",
  "node",
  "ownership",
  "program",

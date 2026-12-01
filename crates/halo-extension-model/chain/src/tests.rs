@@ -1,6 +1,6 @@
-//! The model extension on a MockChain: an account any account adds to a node model runs on, waiting
-//! sealed until its node says it ready and moved by its adder; a call named to its preferred ready
-//! account's node and answered there, a limited or refused account handed past, none ready failing.
+//! The model extension on a MockChain: an account any account adds to a node model runs on, of the
+//! provider its base calls, waiting sealed until its node says it ready and moved by its adder alone;
+//! a call handed past limited, refused or unheard accounts, none ready failing; the move into the pool.
 use ::program::section::{CUSTOM, MODULE};
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
@@ -67,14 +67,6 @@ fn user(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
 }
 
 fn chain() -> MockChain {
-    founded(|owner| {
-        abi::encode(&Config {
-            holders: vec![("anthropic".into(), owner)],
-        })
-    })
-}
-
-fn founded(params: impl Fn(AccountNumber) -> Vec<u8>) -> MockChain {
     let mut chain = MockChain::founded(MockHost::roles());
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<access::Access>("access");
@@ -87,7 +79,7 @@ fn founded(params: impl Fn(AccountNumber) -> Vec<u8>) -> MockChain {
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
     chain.seat::<Programs>(programs::PROGRAM);
-    holding(&chain, params(owner));
+    holding(&chain);
     let nodes = [
         (NODE, owner, OWNER_KEY),
         (OTHER, owner, OWNER_KEY),
@@ -146,14 +138,14 @@ fn code() -> Vec<u8> {
     code
 }
 
-fn holding(chain: &MockChain, params: Vec<u8>) {
-    let entry = |program: &str, params: Vec<u8>| Entry {
+fn holding(chain: &MockChain) {
+    let entry = |program: &str| Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, code()).unwrap(),
-        params,
+        params: Vec::new(),
     };
     let genesis = Genesis {
-        programs: vec![entry(PROGRAM, params), entry("valset", Vec::new())],
+        programs: vec![entry(PROGRAM), entry("valset")],
         views: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
@@ -165,10 +157,26 @@ fn holding(chain: &MockChain, params: Vec<u8>) {
 const BASE: &str = "https://api.anthropic.com";
 
 fn ask(chain: &MockChain, from: &str, prefer: Option<&str>) {
-    ask_delivered(chain, from, prefer, Delivery::Whole);
+    asked(chain, from, prefer, Delivery::Whole, None);
 }
 
 fn ask_delivered(chain: &MockChain, from: &str, prefer: Option<&str>, delivery: Delivery) {
+    asked(chain, from, prefer, delivery, None);
+}
+
+fn streamed() -> Delivery {
+    Delivery::Events {
+        deliver: b"heard".to_vec(),
+    }
+}
+
+fn asked(
+    chain: &MockChain,
+    from: &str,
+    prefer: Option<&str>,
+    delivery: Delivery,
+    wait: Option<u64>,
+) {
     let op = Op::Request {
         provider: "anthropic".into(),
         prefer: prefer.map(str::to_owned),
@@ -179,7 +187,7 @@ fn ask_delivered(chain: &MockChain, from: &str, prefer: Option<&str>, delivery: 
         },
         body: Vec::new(),
         delivery,
-        wait: None,
+        wait,
     };
     chain
         .submit(Origin::Signed(OWNER_KEY.to_vec()), from, &Fake::Call(op))
@@ -211,13 +219,11 @@ fn add_as(
     chain: &MockChain,
     key: &[u8],
     node: [u8; 32],
-    provider: &str,
     name: &str,
     base: &str,
 ) -> Result<Vec<u8>, Error> {
     let op = Op::Add {
         node: node.to_vec(),
-        provider: provider.into(),
         name: name.into(),
         base: base.into(),
         kind: Kind::Key,
@@ -242,7 +248,7 @@ fn took(
 }
 
 fn say(chain: &MockChain, key: &[u8], node: [u8; 32], name: &str) {
-    add_as(chain, key, node, "anthropic", name, BASE).unwrap();
+    add_as(chain, key, node, name, BASE).unwrap();
     took(chain, node, "anthropic", name, State::Ready).unwrap();
 }
 
@@ -302,12 +308,25 @@ fn on(chain: &MockChain, node: [u8; 32]) -> Vec<String> {
         .collect()
 }
 
+fn account_of(chain: &MockChain, key: &[u8]) -> u64 {
+    let asked = identity::Query::OfKey { key: key.to_vec() };
+    let identity::Reply::Number(Some(number)) = chain.query(identity::PROGRAM, &asked).unwrap()
+    else {
+        panic!("the key acts as an account")
+    };
+    number
+}
+
 #[test]
 fn an_account_waits_sealed_until_its_node_alone_says_it_ready_and_its_adder_moves_it() {
     let chain = chain();
-    add_as(&chain, OWNER_KEY, NODE, "anthropic", "team", BASE).unwrap();
+    let owner = account_of(&chain, OWNER_KEY);
+    add_as(&chain, OWNER_KEY, NODE, "team", BASE).unwrap();
     let [added] = held(&chain).try_into().unwrap();
-    assert_eq!((added.state.clone(), added.owner), (State::Waiting, None));
+    assert_eq!(
+        (added.provider.as_str(), added.state.clone(), added.owner),
+        ("anthropic", State::Waiting, owner)
+    );
     assert_eq!(
         waiting(&chain, NODE),
         [("team".to_owned(), b"sealed".to_vec())]
@@ -326,7 +345,7 @@ fn an_account_waits_sealed_until_its_node_alone_says_it_ready_and_its_adder_move
         "an account lapses by Refused"
     );
     assert_eq!(held(&chain)[0].state, State::Ready);
-    add_as(&chain, OWNER_KEY, OTHER, "anthropic", "team", BASE).unwrap();
+    add_as(&chain, OWNER_KEY, OTHER, "team", BASE).unwrap();
     assert!(on(&chain, NODE).is_empty());
     assert_eq!(on(&chain, OTHER), ["team"]);
     assert_eq!(
@@ -347,32 +366,31 @@ fn an_account_waits_sealed_until_its_node_alone_says_it_ready_and_its_adder_move
 }
 
 #[test]
-fn any_account_adds_to_a_node_model_runs_on_and_moves_or_removes_only_its_own() {
+fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own() {
     let chain = chain();
     let (owner, other) = (account_of(&chain, OWNER_KEY), account_of(&chain, OTHER_KEY));
-    add_as(&chain, OWNER_KEY, NODE, "anthropic", "team", BASE).unwrap();
-    add_as(&chain, OTHER_KEY, NODE, "anthropic", "mine", BASE).unwrap();
-    add_as(
-        &chain,
-        OTHER_KEY,
-        NODE,
-        "openai",
-        "far",
-        "https://other.example",
-    )
-    .unwrap();
-    let owners: Vec<(String, Option<u64>)> = (held(&chain).into_iter())
-        .map(|account| (account.name, account.owner))
+    add_as(&chain, OWNER_KEY, NODE, "team", BASE).unwrap();
+    add_as(&chain, OTHER_KEY, NODE, "mine", BASE).unwrap();
+    add_as(&chain, OTHER_KEY, NODE, "far", "https://api.openai.com").unwrap();
+    let owners: Vec<(String, String, u64)> = (held(&chain).into_iter())
+        .map(|account| (account.provider, account.name, account.owner))
         .collect();
+    let owned = |provider: &str, name: &str, owner| (provider.to_owned(), name.to_owned(), owner);
     assert_eq!(
         owners,
         [
-            ("mine".to_owned(), Some(other)),
-            ("team".to_owned(), None),
-            ("far".to_owned(), Some(other))
+            owned("anthropic", "mine", other),
+            owned("anthropic", "team", owner),
+            owned("openai", "far", other),
         ]
     );
-    let taken = add_as(&chain, OTHER_KEY, RIVAL, "anthropic", "team", BASE).unwrap_err();
+    let nobodys = add_as(&chain, OTHER_KEY, NODE, "x", "https://other.example").unwrap_err();
+    assert_eq!(
+        nobodys.code,
+        code::INVALID_INPUT,
+        "a base no provider serves"
+    );
+    let taken = add_as(&chain, OTHER_KEY, RIVAL, "team", BASE).unwrap_err();
     assert_eq!(
         taken.code,
         code::ALREADY_EXISTS,
@@ -380,19 +398,20 @@ fn any_account_adds_to_a_node_model_runs_on_and_moves_or_removes_only_its_own() 
     );
     let not_theirs = remove_as(&chain, OTHER_KEY, "anthropic", "team").unwrap_err();
     assert_eq!(not_theirs.code, code::UNAUTHORIZED);
-    add_as(&chain, OTHER_KEY, RIVAL, "anthropic", "mine", BASE).unwrap();
+    let nodes_owner = remove_as(&chain, OWNER_KEY, "anthropic", "mine").unwrap_err();
+    assert_eq!(
+        nodes_owner.code,
+        code::UNAUTHORIZED,
+        "a node's owner has no say over the accounts it holds"
+    );
+    add_as(&chain, OTHER_KEY, RIVAL, "mine", BASE).unwrap();
     assert_eq!(on(&chain, RIVAL), ["mine"]);
     assert_eq!(on(&chain, NODE), ["team", "far"]);
-    add_as(&chain, OTHER_KEY, NODE, "anthropic", "mine", BASE).unwrap();
+    add_as(&chain, OTHER_KEY, NODE, "mine", BASE).unwrap();
     assert!(
         on(&chain, RIVAL).is_empty(),
         "an account on its adder's own node moves again"
     );
-    let own = format!("anthropic.{other}");
-    add_as(&chain, OTHER_KEY, NODE, &own, "solo", "https://any.example").unwrap();
-    let not_its = format!("anthropic.{owner}");
-    let squatted = add_as(&chain, OTHER_KEY, NODE, &not_its, "x", BASE).unwrap_err();
-    assert_eq!(squatted.code, code::UNAUTHORIZED);
     let unplaced = [5; 32];
     let register = halo::Op::Register { owner: other };
     chain
@@ -404,11 +423,16 @@ fn any_account_adds_to_a_node_model_runs_on_and_moves_or_removes_only_its_own() 
     chain
         .submit(Origin::Signed(OTHER_KEY.to_vec()), halo::PROGRAM, &claim)
         .unwrap();
-    let idle = add_as(&chain, OTHER_KEY, unplaced, "anthropic", "y", BASE).unwrap_err();
+    let idle = add_as(&chain, OTHER_KEY, unplaced, "y", BASE).unwrap_err();
     assert!(idle.message.contains("not placed"), "{}", idle.message);
-    remove_as(&chain, OTHER_KEY, &own, "solo").unwrap();
+    let unserved = node_says(&chain, unplaced, &Op::Serving).unwrap_err();
+    assert!(
+        unserved.message.contains("not placed"),
+        "{}",
+        unserved.message
+    );
     remove_as(&chain, OTHER_KEY, "openai", "far").unwrap();
-    remove_as(&chain, OWNER_KEY, "anthropic", "mine").unwrap();
+    remove_as(&chain, OTHER_KEY, "anthropic", "mine").unwrap();
     let names: Vec<String> = held(&chain)
         .into_iter()
         .map(|account| account.name)
@@ -420,7 +444,7 @@ fn any_account_adds_to_a_node_model_runs_on_and_moves_or_removes_only_its_own() 
 fn a_call_goes_to_its_preferred_ready_accounts_node_which_answers_the_program_that_asked() {
     let chain = chain();
     say(&chain, OWNER_KEY, NODE, "a");
-    add_as(&chain, OWNER_KEY, OTHER, "anthropic", "b", BASE).unwrap();
+    add_as(&chain, OWNER_KEY, OTHER, "b", BASE).unwrap();
     ask(&chain, HARNESS, Some("b"));
     assert_eq!(
         pending(&chain, NODE),
@@ -435,9 +459,10 @@ fn a_call_goes_to_its_preferred_ready_accounts_node_which_answers_the_program_th
         id: 2,
         answer: Answer::Output(b"turned".to_vec()),
     };
-    assert_eq!(
-        node_says(&chain, NODE, &done).unwrap_err().code,
-        code::UNAUTHORIZED
+    node_says(&chain, NODE, &done).unwrap();
+    assert!(
+        answers(&chain, HARNESS).is_empty(),
+        "a node's answer to a call not its own is dropped"
     );
     node_says(&chain, OTHER, &done).unwrap();
     let [answered] = answers(&chain, HARNESS).try_into().unwrap();
@@ -614,75 +639,108 @@ fn a_429_on_the_soonest_limited_account_limits_it_again_and_fails_the_call() {
     assert_eq!(limits(&chain), [Some(200_000), Some(150_000)]);
 }
 
-fn account_of(chain: &MockChain, key: &[u8]) -> u64 {
-    let asked = identity::Query::OfKey { key: key.to_vec() };
-    let identity::Reply::Number(Some(number)) = chain.query(identity::PROGRAM, &asked).unwrap()
-    else {
-        panic!("the key acts as an account")
-    };
-    number
-}
-
-fn holder(chain: &MockChain, provider: &str) -> Option<u64> {
-    let asked = Query::Provider {
-        name: provider.into(),
-    };
-    let Reply::Provider(holder) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("Provider answers Provider");
-    };
-    holder
-}
-
 #[test]
-fn a_providers_holder_is_its_params_name_whoever_adds_to_it() {
+fn a_streamed_call_its_node_left_unheard_goes_on_and_that_node_is_passed_over_until_it_signs_again()
+{
     let chain = chain();
-    let (owner, other) = (account_of(&chain, OWNER_KEY), account_of(&chain, OTHER_KEY));
-    assert_eq!(holder(&chain, "anthropic"), Some(owner));
-    assert_eq!(holder(&chain, "openai"), None);
-    add_as(&chain, OTHER_KEY, RIVAL, "anthropic", "rival", BASE).unwrap();
-    add_as(&chain, OTHER_KEY, RIVAL, "openai", "rival", BASE).unwrap();
-    assert_eq!(
-        holder(&chain, "anthropic"),
-        Some(owner),
-        "adding takes no name"
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    asked(&chain, HARNESS, Some("a"), streamed(), Some(3));
+    assert_eq!(pending(&chain, NODE), [(1, "a".to_owned())]);
+    chain.at(5, 0);
+    assert!(pending(&chain, NODE).is_empty());
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    assert!(
+        answers(&chain, HARNESS).is_empty(),
+        "the call goes on, unanswered"
     );
-    assert_eq!(holder(&chain, "openai"), None);
-    let own = format!("anthropic.{other}");
-    add_as(&chain, OTHER_KEY, RIVAL, &own, "mine", BASE).unwrap();
-    assert_eq!(holder(&chain, &own), Some(other));
+    assert_eq!(ready_count(&chain), Reply::Ready(1));
+    ask(&chain, HARNESS, Some("a"));
+    assert_eq!(
+        pending(&chain, OTHER),
+        [(1, "b".to_owned()), (2, "b".to_owned())],
+        "a's node left a call unheard"
+    );
+    chain.at(6, 0);
+    node_says(&chain, NODE, &Op::Serving).unwrap();
+    assert_eq!(ready_count(&chain), Reply::Ready(2));
+    ask(&chain, HARNESS, Some("a"));
+    assert_eq!(pending(&chain, NODE), [(3, "a".to_owned())]);
+    chain.at(7, 0);
+    let done = Op::Answer {
+        id: 1,
+        answer: Answer::Output(b"turned".to_vec()),
+    };
+    node_says(&chain, OTHER, &done).unwrap();
+    let [answered] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(answered.unwrap(), b"turned");
 }
 
 #[test]
-fn founded_with_empty_params_no_provider_is_held_and_any_account_still_adds() {
-    let chain = founded(|_| Vec::new());
-    let other = account_of(&chain, OTHER_KEY);
-    assert_eq!(holder(&chain, "anthropic"), None);
-    add_as(&chain, OTHER_KEY, RIVAL, "anthropic", "rival", BASE).unwrap();
-    let own = format!("anthropic.{other}");
-    add_as(&chain, OTHER_KEY, RIVAL, &own, "mine", BASE).unwrap();
-    assert_eq!(holder(&chain, &own), Some(other));
+fn an_unheard_call_with_no_other_ready_account_expires_and_its_nodes_late_end_serves_it_again() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    asked(&chain, HARNESS, Some("a"), streamed(), Some(3));
+    chain.at(5, 0);
+    let [expired] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
+    assert_eq!(ready_count(&chain), Reply::Ready(0));
+    chain.at(6, 0);
+    let late = Op::End {
+        id: 1,
+        events: 0,
+        end: End::Complete(answered_with(200)),
+    };
+    node_says(&chain, NODE, &late).unwrap();
+    assert_eq!(
+        ready_count(&chain),
+        Reply::Ready(1),
+        "a node that ends a call late is heard"
+    );
+    assert_eq!(answers(&chain, HARNESS).len(), 1, "its late end is dropped");
 }
 
-const FOUNDER_KEY: &[u8] = b"founder-key";
+#[test]
+fn a_whole_call_past_its_wait_expires_once_and_leaves_its_node_served() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    asked(&chain, HARNESS, Some("a"), Delivery::Whole, Some(3));
+    chain.at(5, 0);
+    let [expired] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(expired.unwrap_err().code.as_str(), EXPIRED);
+    assert!(
+        pending(&chain, OTHER).is_empty(),
+        "a whole call is not run again elsewhere"
+    );
+    assert_eq!(ready_count(&chain), Reply::Ready(2));
+}
 
 #[test]
-fn a_provider_no_params_name_is_held_by_the_networks_founder() {
-    let chain = founded(|_| Vec::new());
-    assert_eq!(holder(&chain, "anthropic"), None);
-    let founder = identity::Founder {
-        scheme: ::program::Scheme::Ed25519,
-        key: FOUNDER_KEY.to_vec(),
+fn a_node_that_answers_a_call_handed_on_from_it_is_served_again_and_its_answer_dropped() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, NODE, "a");
+    say(&chain, OWNER_KEY, OTHER, "b");
+    asked(&chain, HARNESS, Some("a"), streamed(), Some(3));
+    chain.at(5, 0);
+    assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
+    assert_eq!(ready_count(&chain), Reply::Ready(1));
+    chain.at(6, 0);
+    let ended = |status| Op::End {
+        id: 1,
+        events: 0,
+        end: End::Complete(answered_with(status)),
     };
-    let genesis = identity::Genesis {
-        founder: Some(founder),
-    };
-    chain.init(identity::PROGRAM, &genesis).unwrap();
-    let founder = account_of(&chain, FOUNDER_KEY);
-    assert_eq!(holder(&chain, "anthropic"), Some(founder));
-    assert_eq!(holder(&chain, "openai"), Some(founder));
-    let other = account_of(&chain, OTHER_KEY);
-    let own = format!("anthropic.{other}");
-    assert_eq!(holder(&chain, &own), Some(other));
+    node_says(&chain, NODE, &ended(500)).unwrap();
+    assert_eq!(ready_count(&chain), Reply::Ready(2));
+    assert!(
+        answers(&chain, HARNESS).is_empty(),
+        "the late end is dropped"
+    );
+    chain.at(7, 0);
+    node_says(&chain, OTHER, &ended(200)).unwrap();
+    let [answered] = answers(&chain, HARNESS).try_into().unwrap();
+    assert_eq!(answered.unwrap(), answered_with(200));
 }
 
 #[test]
@@ -696,8 +754,12 @@ fn a_refused_account_lapses_and_its_call_goes_to_another_ready_account_or_fails_
         id: 1,
         why: why.to_owned(),
     };
-    let elsewhere = node_says(&chain, OTHER, &refused("not its call")).unwrap_err();
-    assert_eq!(elsewhere.code, code::UNAUTHORIZED);
+    node_says(&chain, OTHER, &refused("not its call")).unwrap();
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "a".to_owned())],
+        "a node's op on a call not its own is dropped"
+    );
     node_says(&chain, NODE, &refused("the model answered 403")).unwrap();
     assert!(pending(&chain, NODE).is_empty());
     assert_eq!(pending(&chain, OTHER), [(1, "b".to_owned())]);
@@ -715,14 +777,9 @@ fn a_refused_account_lapses_and_its_call_goes_to_another_ready_account_or_fails_
             State::Lapsed("the model answered 401".into()),
         ]
     );
-    let asked = Query::Ready {
-        provider: "anthropic".into(),
-    };
-    let none_ready: Reply = chain.query(PROGRAM, &asked).unwrap();
-    assert_eq!(none_ready, Reply::Ready(0));
+    assert_eq!(ready_count(&chain), Reply::Ready(0));
     say(&chain, OWNER_KEY, NODE, "a");
-    let signed_in_again: Reply = chain.query(PROGRAM, &asked).unwrap();
-    assert_eq!(signed_in_again, Reply::Ready(1));
+    assert_eq!(ready_count(&chain), Reply::Ready(1));
 }
 
 #[test]
@@ -747,4 +804,104 @@ fn a_refusal_from_the_node_an_account_moved_off_hands_its_call_on_and_leaves_the
         (OTHER.to_vec(), State::Ready),
         "the node it left does not lapse it"
     );
+}
+
+fn kept_before(chain: &MockChain, provider: &str, name: &str, base: &str, owner: Option<u64>) {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let key = (provider.to_owned(), name.to_owned());
+    let before = Before {
+        node: NODE.to_vec(),
+        base: base.into(),
+        kind: Kind::Grant,
+        owner,
+        state: State::Ready,
+    };
+    BEFORE.put(&ctx, &key, &before);
+    ON_NODE.insert(&ctx, &(NODE.to_vec(), key.clone()));
+    LIMITS.put(&ctx, &key, &100_000);
+    USED.put(&ctx, &key, &1);
+}
+
+fn migrate(chain: &MockChain, limit: u64) -> Result<Vec<u8>, Error> {
+    let op = Op::Migrate { limit };
+    chain.submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &op)
+}
+
+#[test]
+fn migrate_moves_the_accounts_kept_before_into_the_pool_under_their_bases_provider() {
+    let chain = chain();
+    let (owner, other) = (account_of(&chain, OWNER_KEY), account_of(&chain, OTHER_KEY));
+    kept_before(&chain, "anthropic", "fabric", BASE, None);
+    kept_before(&chain, &format!("anthropic.{other}"), "robin", BASE, None);
+    let codex = "https://chatgpt.com/backend-api/codex";
+    kept_before(&chain, "openai.18", "chatgpt", codex, Some(other));
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    MEMBERS.insert(&ctx, &NODE.to_vec());
+    assert!(held(&chain).is_empty());
+    migrate(&chain, 1).unwrap();
+    let named = |account: Account| (account.provider, account.name, account.owner);
+    let moved: Vec<_> = held(&chain).into_iter().map(named).collect();
+    assert_eq!(
+        moved,
+        [("anthropic".to_owned(), "fabric".to_owned(), owner)],
+        "one a call; with no adder or own name, its node's owner added it"
+    );
+    migrate(&chain, 2).unwrap();
+    let moved: Vec<_> = held(&chain).into_iter().map(named).collect();
+    assert_eq!(
+        moved,
+        [
+            ("anthropic".to_owned(), "fabric".to_owned(), owner),
+            ("anthropic".to_owned(), "robin".to_owned(), other),
+            ("openai".to_owned(), "chatgpt".to_owned(), other),
+        ],
+        "an own name's account stays its namer's, a named adder's stays theirs"
+    );
+    assert_eq!(on(&chain, NODE), ["fabric", "robin", "chatgpt"]);
+    assert_eq!(
+        limits(&chain),
+        [Some(100_000), Some(100_000), Some(100_000)]
+    );
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(!MEMBERS.has(&ctx, &NODE.to_vec()));
+    let done = migrate(&chain, 1).unwrap_err();
+    assert_eq!(done.code, code::NOT_FOUND);
+}
+
+#[test]
+fn migrate_refuses_to_move_an_account_onto_anothers_name() {
+    let chain = chain();
+    add_as(&chain, OWNER_KEY, NODE, "team", BASE).unwrap();
+    kept_before(&chain, "anthropic.39", "team", BASE, None);
+    let clash = migrate(&chain, 10).unwrap_err();
+    assert_eq!(clash.code, code::ALREADY_EXISTS);
+    assert!(clash.message.contains("anthropic.39"), "{}", clash.message);
+}
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        [
+            "Add", "Remove", "-", "Account", "Request", "Answer", "Events", "End", "Limited",
+            "Expire", "Refused", "Serving", "Migrate",
+        ]
+    );
+}
+
+#[test]
+fn query_and_reply_variants_only_append() {
+    let tags = [
+        "Accounts",
+        "Node",
+        "Sealed",
+        "-",
+        "-",
+        "Pending",
+        "Ready",
+        "Delivering",
+        "Call",
+    ];
+    assert_eq!(describe::variants::<Query>(), tags);
+    assert_eq!(describe::variants::<Reply>(), tags);
 }

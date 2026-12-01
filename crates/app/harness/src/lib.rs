@@ -43,6 +43,7 @@ mod promises;
 mod prompts;
 mod providers;
 mod public_activity;
+mod retired;
 pub use post_facts::{PostFacts, PostTurn};
 mod queries;
 mod readers;
@@ -93,9 +94,9 @@ pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use public_activity::{Activity, ActivityState, ActivityTool, PostedWork};
 pub use state::{Written, written};
 
-// The owned tables: the keys ownership records a provider's route and an agent's conversations under.
+// The owned tables: the keys ownership records an agent's conversations under.
 pub mod tables {
-    pub use crate::state::{CONVERSATIONS, PROVIDER_ROUTES};
+    pub use crate::state::CONVERSATIONS;
 }
 
 pub const PROGRAM: &str = "harness";
@@ -116,7 +117,7 @@ mod op {
         ::program::Described,
     )]
     #[tool_about(
-        "Agents that consensus runs: each agent's conversations (threads) with its model, the routes harness reaches each provider's models through egress by, the runs agents book, and the waits that wake them. An agent is a program account whose script calls harness and names its configuration file in files."
+        "Agents that consensus runs: each agent's conversations (threads) with its model, each turn asked of model by its agent's provider, the runs agents book, and the waits that wake them. An agent is a program account whose script calls harness and names its configuration file in files."
     )]
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
@@ -177,15 +178,8 @@ mod op {
             after: Option<Vec<u8>>,
             limit: u64,
         },
-        #[tool_op(description = "Set every name model keeps a provider's accounts under, in order and each with the wire it speaks, that reaches a provider's models: an agent whose configuration names the provider (provider = \"anthropic\") is reached through them. The first account to set a provider's route owns it; after that its owner, or whom the owner lists.", example = examples::set_route)]
-        SetRoute {
-            provider: String,
-            services: Vec<RouteService>,
-        } = 29,
-        #[tool_op(description = "Remove a provider's route. Its owner, or whom the owner lists.", example = examples::remove_route)]
-        RemoveRoute { provider: String },
         #[tool_op(description = "One-time backfill of tallies: walks at most limit conversations after the cursor and tallies the first one that has none, added up from its frames, so a run reads one transcript at most, as Tally and ForkThread do. While a conversation may be left, it books itself again for the next block after that one, so one call tallies every conversation, one a block. Anyone may; a conversation already tallied is left as it is, so chains started together never tally one twice. Returns the key it resumes after, or null when done.", returns = Option<Vec<u8>>, example = examples::adopt_tallies)]
-        AdoptTallies { after: Option<Vec<u8>>, limit: u64 },
+        AdoptTallies { after: Option<Vec<u8>>, limit: u64 } = 31,
         #[tool_op(description = "One-time: put every part an open conversation sealed before harness held sealed parts on lines on its thread's line, and let a closed idle conversation go of its sealed parts, one thread a block from harness's own scheduled run until none is left. Anyone may start it; a start while it runs is refused.", example = examples::hold_sealed)]
         HoldSealed = 33,
         #[tool_op(description = "Book every model retry no booking holds (the scheduler refused it in a frame at the kernel's nesting cap), each at its block or the next, then book the next Sweep DEFAULT_WAIT (64) blocks on unless one is booked already. Anyone may.", example = examples::sweep)]
@@ -248,15 +242,8 @@ mod op {
             description = "Add the usage records saved before the usage stats began to those stats (`UsageStats`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once, and a record changed after it was counted moves its counts."
         )]
         FillUsageStats { limit: u64 },
-        #[tool_op(description = "Keep a service (a provider model keeps accounts under) for the agents its holder manages (managed_only true), or open it to every agent again (false): through whatever route names it, an agent another account manages asks it no model and is told why. Its holder in model only.", example = examples::serve_managed)]
-        ServeManaged { service: String, managed_only: bool },
-        #[tool_op(description = "Name the accounts, beside the agents its holder manages, that may ask a service its holder keeps (ServeManaged): an agent named, and every agent an account named manages. Replaces the list; an empty list names none. Its holder in model only.", example = examples::share_service)]
-        ShareService {
-            service: String,
-            accounts: Vec<AccountNumber>,
-        },
-        #[tool_op(description = "Ask a provider for the models its route reaches: the first service of its route that answers the harness wire's GET /models lists them, and the list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
-        ListModels { provider: String },
+        #[tool_op(description = "Ask a provider for the models its accounts reach: model asks a ready account of the provider the harness wire's GET /models, whose list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
+        ListModels { provider: String } = 55,
         #[tool_op(
             description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
         )]
@@ -270,7 +257,7 @@ mod op {
             key: [u8; 32],
             model: String,
         },
-        #[tool_op(description = "Ask a model, through a sealed gateway (SetGateway), for the next turn of a conversation its agent keeps outside harness (OpenExternal): sealed is the turn sealed to the gateway's key, starting with the one-time key it was sealed with. harness puts it as a blob and sends it to the gateway's service whole, keeps the sealed answer, or why the gateway gave none (status 502), as the conversation's SealedAnswer in place of the one before, naming that one-time key, and tallies the usage the gateway reports. Refused, asking nothing, for a gateway service kept for agents another account manages (ServeManaged) unless its owner shares it. Who may is as for Record. Returns the answer's number in the conversation, from 0.", returns = u64, example = examples::ask)]
+        #[tool_op(description = "Ask a model, through a sealed gateway (SetGateway), for the next turn of a conversation its agent keeps outside harness (OpenExternal): sealed is the turn sealed to the gateway's key, starting with the one-time key it was sealed with. harness puts it as a blob and sends it to the gateway's service whole, keeps the sealed answer, or why the gateway gave none (status 502), as the conversation's SealedAnswer in place of the one before, naming that one-time key, and tallies the usage the gateway reports. Who may is as for Record. Returns the answer's number in the conversation, from 0.", returns = u64, example = examples::ask)]
         Ask {
             thread: u64,
             gateway: String,
@@ -290,12 +277,7 @@ mod op {
         #[tool_op(
             description = "Name the programs harness tells as a conversation's frames settle: as it compacts, as it closes, and as a closed one still records a frame. Each extension is sent Settled { thread } after its deliver prefix (the tag of its own op that takes it), through the scheduler the block after, so nothing it does runs in a harness frame; what settled is the conversation's own row to read (base, or every frame once closed). The list replaces the one before; an empty list tells no one. The validators' vote, or an account holding the name harness runs under in programs (programs Owner)."
         )]
-        SetExtensions { extensions: Vec<Extension> },
-        #[tool_op(description = "Name the services, in order and each with the wire it speaks, that the agents you manage try first for a provider, ahead of its route (SetRoute); an empty list clears them. It reaches only the sender's own agents, so anyone may; a service kept for another's agents (ServeManaged) still refuses them.", example = examples::prefer_services)]
-        PreferServices {
-            provider: String,
-            services: Vec<RouteService>,
-        },
+        SetExtensions { extensions: Vec<Extension> } = 61,
         #[tool_op(
             description = "Rewrite a prompt beneath the files root harness owns, the only way one is written: harness reads the source chat message itself, the network context's revise.md rule whole and the file, and a model asked afresh, without the conversation that asked, writes the file's whole new text under that rule; the front matter stays byte for byte, the commit names the source, the reason and the model's note, and each conversation that reads the file is sent its whole new system prompt or context next. An agent's prompt (<root>/<account>/...) is revised by that agent, its manager or a person; the network's context by anyone on a person's message; the rule by a person. model_of names the agent whose model repasses it: the file's agent if omitted, else the sender. Refused naming the step (resolve, source, rule, repass, write), or stale if the file changed meanwhile. The text it replaced is kept as <root>/replaced/<the snapshot it read>/..., for Restore. Returns the new snapshot, that replaced snapshot, the body's length before and after, and the note.",
             returns = Revised
@@ -305,7 +287,7 @@ mod op {
             source: PromptSource,
             reason: String,
             model_of: Option<u64>,
-        },
+        } = 63,
         #[tool_op(
             description = "Move an agent's prompt beneath the files root harness owns, byte for byte: its configuration as <root>/<account>/config.md and each opening file, and each file with names, beside it, listed in its opens_with; guard the root as harness's own, remove the sources in the same commit and point the agent's script at the new configuration; refused where harness may not remove a source (its write list must name harness) or where a file beneath <root>/<account> keeps another writer's list. The agent's manager, a person, the validators' vote or an account holding the name harness runs under in programs. Returns the new configuration's path.",
             returns = String
@@ -333,6 +315,8 @@ mod op {
         },
         #[tool_op(description = "Close every open conversation bound to a resource's conversation or to a thread in it, each under Close's own check, so the program that owns the resource closes them as it finishes (task, as a task is done). A refusal of any refuses them all; none bound changes nothing.", example = examples::close_bound)]
         CloseBound { resource: ::conversations::Resource },
+        #[tool_op(description = "Let go of the provider routes, pool switches, preferred services and passed-over services kept before the one network pool: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_routes)]
+        RetireRoutes { limit: u64 },
     }
 }
 pub use op::Op;
@@ -506,12 +490,11 @@ impl Place {
 pub enum Wire {
     AnthropicMessages,
     Harness,
-    /// Retired: SetRoute refuses it; a route or frame stored with it speaks the harness wire.
     Adapted,
 }
 
 impl Wire {
-    pub const ALL: &'static [Wire] = &[Wire::AnthropicMessages, Wire::Harness];
+    pub const ALL: &'static [Wire] = &[Wire::Harness];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -519,10 +502,6 @@ impl Wire {
             Wire::Harness => "Harness",
             Wire::Adapted => "Adapted",
         }
-    }
-
-    pub fn speaks_harness_wire(self) -> bool {
-        matches!(self, Wire::Harness | Wire::Adapted)
     }
 }
 
@@ -540,12 +519,6 @@ impl Window {
             Window::Unasked | Window::Unreported => None,
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct RouteService {
-    pub service: String,
-    pub wire: Wire,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -598,26 +571,11 @@ pub struct ProviderModel {
     pub name: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ProviderRouteRow {
-    pub provider: String,
-    pub owner: ownership::Party,
-    pub services: Vec<RouteService>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct ServiceKept {
-    pub service: String,
-    pub managed_only: bool,
-    pub shares: PageResponse<AccountNumber>,
-}
-
-// how an agent's model is reached, as its configuration and its provider's route say
+// how an agent's model is reached: its configuration's model of its provider
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reached<'a> {
     pub name: &'a str,
     pub provider: &'a str,
-    pub route: &'a [RouteService],
     pub window: Window,
 }
 
@@ -660,23 +618,17 @@ pub enum Configured {
         snapshot: BlobId,
         malformed: Malformed,
     },
-    Routed {
+    Provided {
         snapshot: BlobId,
         config: Config,
         provider: String,
-        route: Vec<RouteService>,
         window: Window,
     } = 4,
-    NoRoute {
-        snapshot: BlobId,
-        config: Config,
-        provider: String,
-    },
     Unprovided {
         snapshot: BlobId,
         config: Config,
-    },
-    External,
+    } = 6,
+    External = 7,
 }
 
 impl Configured {
@@ -688,22 +640,16 @@ impl Configured {
             Configured::Malformed { malformed, .. } => Some(format!(
                 "the agent's configuration {path} is malformed: {malformed}"
             )),
-            Configured::NoRoute { provider, .. } => Some(format!(
-                "the agent's configuration {path} names provider {provider}, which harness has no route for"
-            )),
             Configured::Unprovided { .. } => Some(format!(
-                "the agent's configuration {path} names no provider: add a line like provider = \"anthropic\", whose route reaches its model"
+                "the agent's configuration {path} names no provider: add a line like provider = \"anthropic\""
             )),
-            Configured::Routed { .. } | Configured::External => None,
+            Configured::Provided { .. } | Configured::External => None,
         }
     }
 
     pub fn config(&self) -> Option<(BlobId, &Config)> {
         match self {
-            Configured::Routed {
-                snapshot, config, ..
-            }
-            | Configured::NoRoute {
+            Configured::Provided {
                 snapshot, config, ..
             }
             | Configured::Unprovided { snapshot, config } => Some((*snapshot, config)),
@@ -719,10 +665,9 @@ impl Configured {
     }
 
     pub fn reached(&self) -> Option<Reached<'_>> {
-        let Configured::Routed {
+        let Configured::Provided {
             config,
             provider,
-            route,
             window,
             ..
         } = self
@@ -732,7 +677,6 @@ impl Configured {
         Some(Reached {
             name: &config.model,
             provider,
-            route,
             window: *window,
         })
     }
@@ -1560,23 +1504,15 @@ pub enum Query {
     AgentTools { agent: AccountNumber },
     // every agent harness runs, as a list of agents draws each, in one read
     #[ask(Reply::Cards(PageResponse<AgentCard>))]
-    #[tool_query(description = "Every agent harness runs, as a list of agents draws each: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready over the services its turns are routed to.", example = examples::cards)]
+    #[tool_query(description = "Every agent harness runs, as a list of agents draws each: its setup without the system prompt, how many conversations it has open and closed, when one last moved, its newest and each open one asking with their topics, and how many accounts model holds ready for its provider.", example = examples::cards)]
     Cards { page: PageRequest },
-    #[ask(Reply::ProviderRoute(Option<ProviderRouteRow>))]
-    #[reads(state::PROVIDER_ROUTES)]
-    #[tool_query(description = "A provider's route: the names model keeps its accounts under, in order and each with its wire, that reach its models, and who owns it; or null.", example = examples::provider_route)]
-    ProviderRoute { provider: String },
-    #[ask(Reply::ProviderRoutes(PageResponse<ProviderRouteRow>))]
-    #[reads(state::PROVIDER_ROUTES)]
-    #[tool_query(description = "Every provider's route.", example = examples::provider_routes)]
-    ProviderRoutes { page: PageRequest },
     #[ask(Reply::FinalErrors(PageResponse<FinalError>))]
     #[reads(state::FINAL_ERRORS)]
     #[tool_query(description = "An agent's conversations whose model asks go unanswered: each input that ends in a final error, and each busy retry once its backoff reaches egress's wait for one request, with its newest error, that error's notice frame, the block the run of them began, and how many came in a row; a conversation leaves the list at its next answered turn or once it is closed.", example = examples::final_errors)]
     FinalErrors {
         agent: AccountNumber,
         page: PageRequest,
-    },
+    } = 35,
     #[ask(Reply::Conversations(PageResponse<Conversation>))]
     #[reads(state::BY_AGENT, state::THREADS, state::TOPICS, state::TALLIES)]
     #[tool_query(description = "An agent's conversations, newest first, each with its topic and its token and cost tally as harness keeps it, in one read; a conversation not tallied yet answers null, and AdoptTallies tallies those.", example = examples::conversations)]
@@ -1808,14 +1744,10 @@ pub enum Query {
         call: String,
         reply: BlobId,
     },
-    #[ask(Reply::ServiceKept(ServiceKept))]
-    #[reads(state::MANAGED_SERVICES, state::SHARED_SERVICES)]
-    #[tool_query(description = "Whether a service's owner keeps it for the agents they manage (ServeManaged), and a page of the accounts it names beside them (ShareService), by account number.", example = examples::service_kept)]
-    ServiceKept { service: String, page: PageRequest },
     #[ask(Reply::ProviderModels(PageResponse<ProviderModel>))]
     #[reads(state::PROVIDER_MODELS)]
     #[tool_query(description = "The models a provider listed when ListModels last asked it, by id, each with the name it gives; empty until one asks.", example = examples::provider_models)]
-    ProviderModels { provider: String, page: PageRequest },
+    ProviderModels { provider: String, page: PageRequest } = 64,
     #[ask(Reply::ChannelTallies(PageResponse<InChannel>))]
     #[reads(
         channels::BY_CHANNEL,
@@ -1883,19 +1815,12 @@ pub enum Query {
         description = "The last frame a conversation inherited from the one it forked (ForkThread): its own frames come after it. 0 for one that inherited none. Anyone may."
     )]
     Inherited { thread: u64 },
-    #[ask(Reply::Preferred(Vec<RouteService>))]
-    #[reads(state::PREFERRED_SERVICES)]
-    #[tool_query(description = "The services a manager's agents try first for a provider, ahead of its route (PreferServices), in order; empty when it names none.", example = examples::preferred)]
-    Preferred {
-        manager: AccountNumber,
-        provider: String,
-    },
     #[ask(Reply::WaitsNotOver(WaitsNotOver))]
     #[reads(state::NOT_OVER, state::WAITS)]
     #[tool_query(
         description = "An agent's waits not over yet, on any of its conversations: how many, and the newest of them. Anyone may."
     )]
-    WaitsNotOver { agent: AccountNumber },
+    WaitsNotOver { agent: AccountNumber } = 76,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
     #[reads(state::PLACES, state::THREADS, state::TOPICS)]
     #[tool_query(
@@ -1931,9 +1856,7 @@ pub enum Reply {
     Wakes(Vec<Wake>),
     AgentTools(AgentTools),
     Cards(PageResponse<AgentCard>),
-    ProviderRoute(Option<ProviderRouteRow>),
-    ProviderRoutes(PageResponse<ProviderRouteRow>),
-    FinalErrors(PageResponse<FinalError>),
+    FinalErrors(PageResponse<FinalError>) = 30,
     Conversations(PageResponse<Conversation>) = 32,
     BudgetFacts(BudgetFactsReport),
     ConversationModels(PageResponse<ConversationModel>) = 36,
@@ -1953,8 +1876,7 @@ pub enum Reply {
     UsageStats(UsageStats),
     UsageCalls(UsagePage),
     Context(Option<ContextReport>),
-    ServiceKept(ServiceKept),
-    ProviderModels(PageResponse<ProviderModel>),
+    ProviderModels(PageResponse<ProviderModel>) = 54,
     ChannelTallies(PageResponse<InChannel>),
     ThreadPlaces(PageResponse<ThreadPlace>),
     Gateway(Option<Gateway>),
@@ -1963,8 +1885,7 @@ pub enum Reply {
     UsageByAgent(UsageByAgent),
     Extensions(Vec<Extension>),
     Inherited(u64),
-    Preferred(Vec<RouteService>),
-    WaitsNotOver(WaitsNotOver),
+    WaitsNotOver(WaitsNotOver) = 64,
     LinkPreviews(::store::labels::Labels),
 }
 
@@ -2116,23 +2037,6 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Record the owners of {kind} items"),
             vec![field("kind", Value::text(kind))],
         ),
-        Op::SetRoute { provider, services } => {
-            let listed: Vec<String> = services
-                .iter()
-                .map(|entry| format!("{} ({})", entry.service, entry.wire.label()))
-                .collect();
-            (
-                format!("Set the services that reach provider {provider}"),
-                vec![
-                    field("provider", Value::text(provider)),
-                    field("services", Value::text(listed.join(", "))),
-                ],
-            )
-        }
-        Op::RemoveRoute { provider } => (
-            format!("Remove provider {provider}'s route"),
-            vec![field("provider", Value::text(provider))],
-        ),
         Op::AdoptTallies { limit, .. } => (
             "Tally the conversations that have no tally yet, one a block".to_owned(),
             vec![field("limit", Value::count(*limit))],
@@ -2211,16 +2115,6 @@ pub fn describe(op: &Op) -> describe::Description {
             "Fill the usage stats".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
-        Op::ServeManaged {
-            service,
-            managed_only,
-        } => {
-            let title = match managed_only {
-                true => format!("Keep service {service} for the agents its owner manages"),
-                false => format!("Open service {service} to every agent"),
-            };
-            (title, vec![field("service", Value::text(service))])
-        }
         Op::Revise { path, source, .. } => (
             format!("Revise {path} on {}/{}", source.channel, source.seq),
             vec![field("path", Value::text(path))],
@@ -2236,6 +2130,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Restore { path, .. } => (
             format!("Restore {path}"),
             vec![field("path", Value::text(path))],
+        ),
+        Op::RetireRoutes { limit } => (
+            "Let go of the routes kept before the one pool".to_owned(),
+            vec![field("limit", Value::count(*limit))],
         ),
         Op::OpenWork { thread, place, .. } => (
             format!(
@@ -2254,23 +2152,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::FillWaitsNotOver { limit } => (
             "Fill the waits not over".to_owned(),
             vec![field("limit", Value::count(*limit))],
-        ),
-        Op::PreferServices { provider, services } => (
-            format!(
-                "Have your agents try {} services first for provider {provider}",
-                services.len()
-            ),
-            vec![
-                field("provider", Value::text(provider)),
-                field("services", Value::count(services.len() as u64)),
-            ],
-        ),
-        Op::ShareService { service, accounts } => (
-            format!("Share service {service} with {} accounts", accounts.len()),
-            vec![
-                field("service", Value::text(service)),
-                field("accounts", Value::count(accounts.len() as u64)),
-            ],
         ),
         Op::SetExtensions { extensions } => (
             format!("Tell {} programs of each recorded frame", extensions.len()),
@@ -2346,8 +2227,8 @@ fn op_variants_only_append() {
             "-",
             "-",
             "-",
-            "SetRoute",
-            "RemoveRoute",
+            "-",
+            "-",
             "AdoptTallies",
             "-",
             "HoldSealed",
@@ -2370,8 +2251,8 @@ fn op_variants_only_append() {
             "OpenExternal",
             "Record",
             "FillUsageStats",
-            "ServeManaged",
-            "ShareService",
+            "-",
+            "-",
             "ListModels",
             "IndexChannels",
             "SetContext",
@@ -2379,7 +2260,7 @@ fn op_variants_only_append() {
             "Ask",
             "RetireLight",
             "SetExtensions",
-            "PreferServices",
+            "-",
             "Revise",
             "Adopt",
             "AdoptContext",
@@ -2387,6 +2268,7 @@ fn op_variants_only_append() {
             "FillWaitsNotOver",
             "OpenWork",
             "CloseBound",
+            "RetireRoutes",
         ]
     );
 }
@@ -2429,8 +2311,8 @@ fn query_variants_only_append() {
             "Wakes",
             "AgentTools",
             "Cards",
-            "ProviderRoute",
-            "ProviderRoutes",
+            "-",
+            "-",
             "FinalErrors",
             "-",
             "Conversations",
@@ -2459,7 +2341,7 @@ fn query_variants_only_append() {
             "UsageCalls",
             "Context",
             "Replied",
-            "ServiceKept",
+            "-",
             "ProviderModels",
             "ChannelTallies",
             "ThreadPlaces",
@@ -2471,7 +2353,7 @@ fn query_variants_only_append() {
             "AllFinalErrors",
             "Extensions",
             "Inherited",
-            "Preferred",
+            "-",
             "WaitsNotOver",
             "LinkPreviews",
         ]

@@ -471,7 +471,10 @@ fn a_group_sealed_before_its_reads_were_checked_is_sealed_again_once_and_names_a
     chain.at(8, 0);
     world.mention("m3", "once more");
     let (request, _) = open_request(chain);
-    assert!(!sends(&request, &blob), "the unchecked part is sealed again");
+    assert!(
+        !sends(&request, &blob),
+        "the unchecked part is sealed again"
+    );
     let sent = body(chain, &request).to_string();
     let hex = abi::hex(blob.digest());
     assert!(

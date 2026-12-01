@@ -8,7 +8,7 @@ Before `ducktape init`, explicitly choose `agent-ready.toml` instead of ordinary
 
 **Before selecting:** chief will manage itself. Only a validator vote can suspend, resume, revoke, add a signing key to or change the manager of a self-managed account. The installer adds no chief signing key and hands the configuration folder to chief under an immutable owner-only policy. The setup account does not retain management or file-write authority.
 
-Use the active wallet of an account on your newly running network. Configure that network's model gateway and harness provider route first. Put your own harness TOML settings in `model.toml`: provider, model and max_tokens are required. Other harness front-matter settings may be included. Never put gateway credentials in this file: agent configurations are readable on chain.
+Use the active wallet of an account on your newly running network. Add a ready account of your provider to that network's model pool first. Put your own harness TOML settings in `model.toml`: provider, model and max_tokens are required. Other harness front-matter settings may be included. Never put gateway credentials in this file: agent configurations are readable on chain.
 
 Select the defaults after founding, from the extracted `founding/` directory:
 

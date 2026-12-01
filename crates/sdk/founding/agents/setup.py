@@ -78,9 +78,9 @@ def upload(client, rendered, chunk_size):
 
 def install(client, settings, rendered, manifest):
     provider = settings['provider']
-    route = client.query('harness', {'provider_route': {'provider': provider}})
-    if not route['provider_route']:
-        raise SetupFailure(f'configure this network\'s harness route for {provider} first')
+    ready = client.query('model', {'ready': {'provider': provider}})
+    if not ready['ready']:
+        raise SetupFailure(f'add a ready {provider} account to this network\'s model pool first')
     changes = upload(client, rendered, manifest['chunk_size'])
     installed = client.op('files', {'commit': {'base': None,
                                                'message': 'Install selected default agents',
@@ -101,7 +101,7 @@ def install(client, settings, rendered, manifest):
                                         'script': {'calls': 'harness',
                                                    'config': rendered[0][0]}}})
     card = client.query('harness', {'card': {'agent': chief}})['agent']
-    if 'routed' not in card['configured']:
+    if 'provided' not in card['configured']:
         raise SetupFailure(f"harness cannot run chief: {card['configured']}")
     client.op('identity', {'set_manager': {'account': chief, 'manager': chief}})
     client.op('ownership', {'transfer': {**key, 'to': {'account': chief}}})

@@ -20,7 +20,7 @@ pub(crate) fn following(node: &[u8]) -> FollowAsk {
 }
 
 pub(crate) fn merged(mut kept: Vec<Account>, taken: Account) -> Vec<Account> {
-    kept.retain(|account| (&account.service, &account.name) != (&taken.service, &taken.name));
+    kept.retain(|account| account.key() != taken.key());
     kept.push(taken);
     kept
 }
@@ -29,21 +29,19 @@ pub(crate) fn reconciled(
     kept: Vec<Account>,
     on_node: &[(String, String)],
 ) -> (Vec<Account>, Vec<Account>) {
-    kept.into_iter().partition(|account| {
-        let key = (account.service.clone(), account.name.clone());
-        on_node.contains(&key)
-    })
+    kept.into_iter()
+        .partition(|account| account.key().is_some_and(|key| on_node.contains(&key)))
 }
 
 pub(crate) fn checked(sealed: &Sealed, opened: &[u8]) -> Result<Account, String> {
     let account: Account = serde_json::from_slice(opened)
         .map_err(|error| format!("the sealed account is not an account: {error}"))?;
-    let named = (&account.service, &account.name) == (&sealed.provider, &sealed.name);
-    match named {
+    let added_as = (sealed.provider.clone(), sealed.name.clone());
+    match account.key() == Some(added_as) {
         true => Ok(account),
         false => Err(format!(
-            "the sealed account is {} {}, not {} {}",
-            account.service, account.name, sealed.provider, sealed.name
+            "the sealed account is {} at {}, not {} {}",
+            account.name, account.base, sealed.provider, sealed.name
         )),
     }
 }

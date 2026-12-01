@@ -7,13 +7,13 @@ use ::program::{Error, ExecCtx, QueryCtx};
 use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse};
 
-use crate::agents::{Agent, card, configured_file, configured_pinned, harnessed_agent, routed};
+use crate::agents::{Agent, card, configured_file, configured_pinned, harnessed_agent, provided};
 use crate::config::Pin;
 use crate::state::{BY_AGENT, MODEL_KEPT, THREADS};
 use crate::{AgentSetup, Config, Configured, ConversationModel, ModelKept, ThreadRow, Window};
 
 fn of(configured: &Configured) -> Option<ModelKept> {
-    let Configured::Routed {
+    let Configured::Provided {
         config, provider, ..
     } = configured
     else {
@@ -94,7 +94,6 @@ pub(crate) fn configured_for(
         return Ok((configured, pin, compaction_instruction, tool_continuation));
     }
     let pin = Pin {
-        service: None,
         provider: Some(kept.provider.clone()),
         ..pin
     };
@@ -124,7 +123,7 @@ pub(crate) fn laid(
         compact_at: kept.compact_at,
         ..config
     };
-    routed(ctx, snapshot, config, kept.provider)
+    provided(ctx, snapshot, config, kept.provider)
 }
 
 pub(crate) fn thread_card(ctx: &QueryCtx, id: u64) -> Result<Option<AgentSetup>, Error> {

@@ -189,7 +189,7 @@ fn a_success_on_its_service_asks_spent_work_again_at_once() {
     let chain = &world.chain;
     let (_, height) = exhaust(&world);
     let old = errors(&world);
-    let agent = accounts::agent_on(&world, "Other", MODEL, SERVICE, PROVIDER);
+    let agent = accounts::agent_on(&world, "Other", MODEL, PROVIDER);
     accounts::mention_of(&world, agent, "m2", "hello");
     chain.at(height + 1, 0);
     model_says(

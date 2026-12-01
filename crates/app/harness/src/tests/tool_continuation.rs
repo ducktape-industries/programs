@@ -163,7 +163,7 @@ fn an_unrelated_default_agent_progresses_while_sync_waits() {
         "tool_use",
     );
     assert_waiting(chain, thread, 1);
-    let second = super::accounts::agent_on(&world, "Second", MODEL, SERVICE, PROVIDER);
+    let second = super::accounts::agent_on(&world, "Second", MODEL, PROVIDER);
     let second_thread = super::accounts::mention_of(&world, second, "s1", "keep working");
     chain.at(4, 0);
     let (request, _) = super::accounts::turn_open(chain, second_thread);

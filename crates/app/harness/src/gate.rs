@@ -83,12 +83,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Unwait { .. }
         | Op::ClaimConversations { .. }
         | Op::AdoptOwners { .. }
-        | Op::SetRoute { .. }
-        | Op::RemoveRoute { .. }
         | Op::ListModels { .. }
-        | Op::ServeManaged { .. }
-        | Op::ShareService { .. }
-        | Op::PreferServices { .. }
+        | Op::RetireRoutes { .. }
         | Op::Revise { .. }
         | Op::Adopt { .. }
         | Op::AdoptContext { .. }

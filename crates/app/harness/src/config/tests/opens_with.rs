@@ -45,10 +45,7 @@ fn front_edits_preserve_opening_paths_even_when_the_provider_changes() {
         let after = matter(&written);
         assert_eq!(after["opens_with"], paths);
         assert_eq!(after["provider"].as_str(), Some(provider));
-        assert_eq!(
-            after.get("service").and_then(toml::Value::as_str),
-            (provider == "anthropic").then_some("ccs")
-        );
+        assert_eq!(after.get("service"), None);
     }
 }
 

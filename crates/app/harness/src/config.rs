@@ -21,11 +21,10 @@ pub struct Config {
     pub single_conversation: bool,
 }
 
-// the service an agent's front matter pins its model calls to (J-090); harness reads it beside
-// `Config`, which keeps its shape
+// the provider an agent's front matter asks its model calls of, and the files it opens with;
+// harness reads it beside `Config`, which keeps its shape
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pin {
-    pub service: Option<String>,
     pub provider: Option<String>,
     pub opens_with: Vec<String>,
 }
@@ -163,7 +162,8 @@ struct FrontMatter {
     #[serde(default)]
     listen: Vec<String>,
     compact_at: Option<u64>,
-    service: Option<String>,
+    #[serde(default, rename = "service")]
+    _service: Option<String>,
     provider: Option<String>,
     compaction_instruction: Option<String>,
     #[serde(default)]
@@ -224,7 +224,6 @@ impl PromptConfig {
         }
         let named = |name: Option<String>| name.filter(|name| !name.is_empty());
         let pin = Pin {
-            service: named(matter.service),
             provider: named(matter.provider),
             opens_with: matter.opens_with,
         };
@@ -318,10 +317,6 @@ impl Config {
         if self.single_conversation {
             front.push_str("single_conversation = true\n");
         }
-        if let Some(service) = &pin.service {
-            let service = toml::Value::String(service.clone());
-            front.push_str(&format!("service = {service}\n"));
-        }
         if let Some(provider) = &pin.provider {
             let provider = toml::Value::String(provider.clone());
             front.push_str(&format!("provider = {provider}\n"));
@@ -351,14 +346,11 @@ fn front_matter_parts(text: &str) -> Result<[&str; 4], Malformed> {
 }
 
 // `file` with the front matter `config` names and the provider given, its body kept byte for
-// byte; the service the file pins stays only while the provider does, as another provider's route
-// lists other services; `config.system` is not read, and single_conversation, which no editor
-// sets, stays as the file says
+// byte; `config.system` is not read, and single_conversation, which no editor sets, stays as the
+// file says
 pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String, Malformed> {
     let parsed = PromptConfig::parse(file)?;
-    let kept = parsed.pin.provider.as_deref() == Some(provider);
     let pin = Pin {
-        service: parsed.pin.service.filter(|_| kept),
         provider: Some(provider.to_owned()),
         opens_with: parsed.pin.opens_with,
     };

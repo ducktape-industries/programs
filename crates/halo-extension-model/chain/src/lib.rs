@@ -1,6 +1,6 @@
-//! The model extension's chain side: the accounts each node model runs on holds, added sealed to
-//! it by any account (a `<provider>.<n>` name by account n alone) and moved by their adder adding
-//! them again; a call goes to an unlimited ready account's node, else the soonest-limited one's.
+//! The model extension's chain side: one network pool of accounts, each added sealed to a node model
+//! runs on, of the provider its base calls, and removed or moved by its adder alone; a call goes to an
+//! unlimited ready account's node, else the soonest-limited one's, past nodes that left a call unheard.
 mod examples;
 #[cfg(test)]
 mod tests;
@@ -8,11 +8,12 @@ mod tests;
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{
-    Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, already_exists, decoded, invalid,
+    Awaiting, Ctx, Error, ExecCtx, Program, ProgramId, QueryCtx, already_exists, invalid,
     not_found, unauthorized, wrong_state,
 };
 use abi::role::halo::MAX_PAGE;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use model_wire::adapt::Provider;
 use store::{Map, Set};
 
 pub use contract::*;
@@ -21,12 +22,6 @@ pub use contract::*;
 pub struct Held {
     pub account: Account,
     pub limited: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Adds {
-    pub owner: u64,
-    pub members: bool,
 }
 
 #[derive(
@@ -41,9 +36,11 @@ pub struct Adds {
     ::program::Described,
 )]
 #[ask(Model)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Query {
     #[ask(Reply::Accounts(PageResponse<crate::Held>))]
-    #[tool_query(description = "Every account, by provider and name: its node, base, kind, the account that added it (none for the node owner's), whether it waits for its node, is ready, lapsed or failed, and the time in unix milliseconds it is limited until; a page at a time.", example = crate::examples::accounts)]
+    #[tool_query(description = "Every account, by provider and name: its node, base, kind, the account that added it, whether it waits for its node, is ready, lapsed or failed, and the time in unix milliseconds it is limited until; a page at a time.", example = crate::examples::accounts)]
     Accounts { page: PageRequest },
     #[ask(Reply::Node(PageResponse<crate::Held>))]
     #[tool_query(description = "The accounts one node holds, as Accounts says them, a page at a time.", example = crate::examples::node)]
@@ -51,17 +48,11 @@ pub enum Query {
     #[ask(Reply::Sealed(PageResponse<Sealed>))]
     #[tool_query(description = "The accounts added to a node that it has not taken yet, each sealed to its key, a page at a time: what its placement opens.", example = crate::examples::sealed)]
     Sealed { node: Vec<u8>, page: PageRequest },
-    #[ask(Reply::Members(crate::Adds))]
-    #[tool_query(description = "A node's owner and the members switch it last set, which no add reads now: any account adds to a node model runs on.", example = crate::examples::members)]
-    Members { node: Vec<u8> },
-    #[ask(Reply::Provider(Option<u64>))]
-    #[tool_query(description = "The account that holds a provider: the one model's params name for it, or account n for a name `<provider>.<n>`; the only one that adds under a `<provider>.<n>` name, while a bare provider takes any account's; null for a provider no one holds.", example = crate::examples::provider)]
-    Provider { name: String },
     #[ask(Reply::Pending(PageResponse<Row>))]
     #[tool_query(description = "The calls named to a node and not answered yet, a page at a time: what its placement answers.", example = crate::examples::pending)]
-    Pending { node: Vec<u8>, page: PageRequest },
+    Pending { node: Vec<u8>, page: PageRequest } = 5,
     #[ask(Reply::Ready(u64))]
-    #[tool_query(description = "How many of a provider's accounts a call to it may be named to now, each ready and held by a node model is placed on: the unlimited ones, or with none, the one whose limit ends soonest; a call is named to a node while any is.", example = crate::examples::ready)]
+    #[tool_query(description = "How many of a provider's accounts a call to it may be named to now, each ready and held by a node model is placed on that has heard its calls: the unlimited ones, or with none, the one whose limit ends soonest; a call is named to a node while any is.", example = crate::examples::ready)]
     Ready { provider: String },
     #[ask(Reply::Delivering(bool))]
     #[tool_query(description = "Whether a call a program asked with this streaming delivery is still open: its events still come as they are sent.", example = crate::examples::delivering)]
@@ -75,13 +66,13 @@ pub enum Query {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reply {
     Accounts(PageResponse<Held>),
     Node(PageResponse<Held>),
     Sealed(PageResponse<Sealed>),
-    Members(Adds),
-    Provider(Option<u64>),
-    Pending(PageResponse<Row>),
+    Pending(PageResponse<Row>) = 5,
     Ready(u64),
     Delivering(bool),
     Call(Option<Row>),
@@ -94,23 +85,34 @@ pub struct Kept {
     node: Vec<u8>,
     base: String,
     kind: Kind,
-    owner: Option<u64>,
+    owner: u64,
     state: State,
 }
 
 impl Kept {
-    pub fn owner(&self) -> Option<u64> {
+    pub fn owner(&self) -> u64 {
         self.owner
     }
 }
 
-pub const ACCOUNTS: Map<Key, Kept> = Map::new("account/");
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+struct Before {
+    node: Vec<u8>,
+    base: String,
+    kind: Kind,
+    owner: Option<u64>,
+    state: State,
+}
+
+pub const ACCOUNTS: Map<Key, Kept> = Map::new("held/");
 pub const ON_NODE: Set<(Vec<u8>, Key)> = Set::new("on/");
 pub const SEALED: Map<Key, Vec<u8>> = Map::new("sealed/");
 pub const WAITING: Set<(Vec<u8>, Key)> = Set::new("waiting/");
-const MEMBERS: Set<Vec<u8>> = Set::new("members/");
 const LIMITS: Map<Key, u64> = Map::new("limited/");
 const USED: Map<Key, u64> = Map::new("used/");
+const UNHEARD: Set<Vec<u8>> = Set::new("unheard/");
+const BEFORE: Map<Key, Before> = Map::new("account/");
+const MEMBERS: Set<Vec<u8>> = Set::new("members/");
 
 pub struct Model;
 
@@ -125,9 +127,11 @@ impl Program for Model {
         ON_NODE.table(),
         SEALED.table(),
         WAITING.table(),
-        MEMBERS.table(),
         LIMITS.table(),
         USED.table(),
+        UNHEARD.table(),
+        BEFORE.table(),
+        MEMBERS.table(),
     ];
 
     fn tools() -> Tools {
@@ -139,11 +143,6 @@ impl Program for Model {
             Query::Accounts { page } => Ok(Reply::Accounts(accounts(ctx, &page)?)),
             Query::Node { node, page } => Ok(Reply::Node(on_node(ctx, &node, &page)?)),
             Query::Sealed { node, page } => Ok(Reply::Sealed(sealed(ctx, &node, &page)?)),
-            Query::Members { node } => Ok(Reply::Members(Adds {
-                owner: halo_queue::owner_of(ctx, &node)?,
-                members: MEMBERS.has(ctx, &node),
-            })),
-            Query::Provider { name } => Ok(Reply::Provider(holder(ctx, &name)?)),
             Query::Pending { node, page } => {
                 Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
             }
@@ -165,17 +164,16 @@ impl Program for Model {
 impl Awaiting for Model {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         let expiring = |id| Op::Expire { id };
+        heard_from_its_signer(&ctx)?;
         match op {
             Op::Add {
                 node,
-                provider,
                 name,
                 base,
                 kind,
                 sealed,
-            } => add(&ctx, node, (provider, name), base, kind, sealed),
+            } => add(&ctx, node, name, base, kind, sealed),
             Op::Remove { provider, name } => remove(&ctx, (provider, name)),
-            Op::Members { node, add } => members(&ctx, node, add),
             Op::Account {
                 provider,
                 name,
@@ -204,13 +202,24 @@ impl Awaiting for Model {
                 };
                 halo_queue::request(&ctx, asked, expiring).await.map(drop)
             }
+            Op::Answer { id, .. }
+            | Op::End { id, .. }
+            | Op::Limited { id, .. }
+            | Op::Refused { id, .. }
+                if halo_queue::left(&ctx, id)? =>
+            {
+                Ok(())
+            }
             Op::Answer { id, answer } => {
                 if let Answer::Output(response) = &answer {
                     clear_the_limit_once_its_provider_answered(&ctx, id, response)?;
                 }
                 halo_queue::answer(&ctx, id, answer).await
             }
-            Op::Events(events) => halo_queue::events(&ctx, events, expiring).await,
+            Op::Events(events) => match still_its(&ctx, events)? {
+                Some(events) => halo_queue::events(&ctx, events, expiring).await,
+                None => Ok(()),
+            },
             Op::End { id, events, end } => {
                 if let End::Complete(response) = &end {
                     clear_the_limit_once_its_provider_answered(&ctx, id, response)?;
@@ -218,27 +227,58 @@ impl Awaiting for Model {
                 halo_queue::end(&ctx, id, events, end).await
             }
             Op::Limited { id, until } => limited(&ctx, id, until).await,
-            Op::Expire { id } => halo_queue::expire(&ctx, id),
+            Op::Expire { id } => expired(&ctx, id).await,
             Op::Refused { id, why } => refused(&ctx, id, why).await,
+            Op::Serving => serving(&ctx),
+            Op::Migrate { limit } => migrate(&ctx, limit),
         }
     }
+}
+
+fn heard_from_its_signer(ctx: &ExecCtx) -> Result<(), Error> {
+    let Ok(signer) = ctx.env().signer() else {
+        return Ok(());
+    };
+    if UNHEARD.has(ctx, &signer) {
+        UNHEARD.remove(ctx, &signer);
+    }
+    Ok(())
+}
+
+fn still_its(ctx: &ExecCtx, events: Vec<Event>) -> Result<Option<Vec<Event>>, Error> {
+    let sent = events.len();
+    let mut kept = Vec::with_capacity(sent);
+    for event in events {
+        if !halo_queue::left(ctx, event.id)? {
+            kept.push(event);
+        }
+    }
+    Ok((sent == 0 || !kept.is_empty()).then_some(kept))
+}
+
+fn provider_of(base: &str) -> Result<&'static str, Error> {
+    Provider::serving(base).map(Provider::word).ok_or_else(|| {
+        invalid(format!(
+            "{base} is no provider's: an account calls api.anthropic.com, api.openai.com or chatgpt.com"
+        ))
+    })
 }
 
 fn add(
     ctx: &ExecCtx,
     node: Vec<u8>,
-    key: Key,
+    name: String,
     base: String,
     kind: Kind,
     sealed: Vec<u8>,
 ) -> Result<(), Error> {
-    let named = !key.0.is_empty() && !key.1.is_empty();
-    if !named {
-        return Err(invalid("an account names its provider and its own name"));
+    if name.is_empty() {
+        return Err(invalid("an account names itself"));
     }
     if sealed.is_empty() {
         return Err(invalid("an account comes sealed to the node that holds it"));
     }
+    let key = (provider_of(&base)?.to_owned(), name);
     if halo_queue::placed_on(ctx, &node)?.is_none() {
         return Err(wrong_state(format!(
             "model is not placed on node {}: an account is added to a node that runs it",
@@ -246,24 +286,12 @@ fn add(
         )));
     }
     let sender = ctx.sender_account()?;
-    if let Some(whose) = own_of(&key.0).filter(|whose| *whose != sender) {
-        return Err(unauthorized(format!(
-            "{} is account {whose}'s own name: it alone adds accounts there",
-            key.0
-        )));
-    }
-    let node_owner = halo_queue::owner_of(ctx, &node)?;
-    let owner = (sender != node_owner).then_some(sender);
     match ACCOUNTS.get(ctx, &key)? {
         Some(kept) => {
-            let adder = match kept.owner {
-                Some(adder) => adder,
-                None => halo_queue::owner_of(ctx, &kept.node)?,
-            };
-            if adder != sender {
+            if kept.owner != sender {
                 return Err(already_exists(format!(
-                    "{} account {} is account {adder}'s: it adds it again or removes it",
-                    key.0, key.1
+                    "{} account {} is account {}'s: it adds it again or removes it",
+                    key.0, key.1, kept.owner
                 )));
             }
             ON_NODE.remove(ctx, &(kept.node.clone(), key.clone()));
@@ -281,7 +309,7 @@ fn add(
         node: node.clone(),
         base,
         kind,
-        owner,
+        owner: sender,
         state: State::Waiting,
     };
     ACCOUNTS.put(ctx, &key, &kept);
@@ -296,13 +324,10 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     let kept = ACCOUNTS
         .get(ctx, &key)?
         .ok_or_else(|| not_found(format!("no {} account {}", key.0, key.1)))?;
-    let sender = ctx.sender_account()?;
-    let node_owner = halo_queue::owner_of(ctx, &kept.node)?;
-    let allowed = Some(sender) == kept.owner || sender == node_owner;
-    if !allowed {
+    if ctx.sender_account()? != kept.owner {
         return Err(unauthorized(format!(
-            "{} account {} is removed by the account that added it or its node's owner",
-            key.0, key.1
+            "{} account {} is removed by account {}, which added it",
+            key.0, key.1, kept.owner
         )));
     }
     ACCOUNTS.remove(ctx, &key);
@@ -311,66 +336,6 @@ fn remove(ctx: &ExecCtx, key: Key) -> Result<(), Error> {
     WAITING.remove(ctx, &(kept.node, key.clone()));
     LIMITS.remove(ctx, &key);
     USED.remove(ctx, &key);
-    Ok(())
-}
-
-fn holder(ctx: &QueryCtx, provider: &str) -> Result<Option<u64>, Error> {
-    let own = own_of(provider);
-    if own.is_some() {
-        return Ok(own);
-    }
-    let held = config(ctx)?
-        .holders
-        .into_iter()
-        .find(|(name, _)| name == provider);
-    match held {
-        Some((_, holder)) => Ok(Some(holder)),
-        None => founder(ctx),
-    }
-}
-
-fn own_of(provider: &str) -> Option<u64> {
-    provider
-        .split_once('.')
-        .and_then(|(_, whose)| whose.parse::<u64>().ok())
-}
-
-fn founder(ctx: &QueryCtx) -> Result<Option<u64>, Error> {
-    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity_contract::Query::Founder;
-    match ctx.query::<identity_contract::Query, identity_contract::Reply>(identity, &asked)? {
-        identity_contract::Reply::Number(founder) => Ok(founder),
-        _ => Err(wrong_state("identity answered Founder with another reply")),
-    }
-}
-
-fn config(ctx: &QueryCtx) -> Result<Config, Error> {
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let asked = ::programs::Query::Program(ctx.env().program.clone());
-    let params = match ctx.query::<::programs::Query, ::programs::Reply>(programs, &asked)? {
-        ::programs::Reply::Program { entry, .. } => {
-            entry.map(|entry| entry.params).unwrap_or_default()
-        }
-        _ => return Err(wrong_state("programs answered Program with another reply")),
-    };
-    match params.is_empty() {
-        true => Ok(Config::default()),
-        false => decoded(PROGRAM, "Config", &params),
-    }
-}
-
-fn members(ctx: &ExecCtx, node: Vec<u8>, add: bool) -> Result<(), Error> {
-    let owner = halo_queue::owner_of(ctx, &node)?;
-    if ctx.sender_account()? != owner {
-        return Err(unauthorized(format!(
-            "only node {}'s owner, account {owner}, lets members add accounts",
-            abi::hex(&node)
-        )));
-    }
-    match add {
-        true => MEMBERS.insert(ctx, &node),
-        false => MEMBERS.remove(ctx, &node),
-    }
     Ok(())
 }
 
@@ -397,6 +362,93 @@ fn became(ctx: &ExecCtx, key: Key, state: State) -> Result<(), Error> {
     Ok(())
 }
 
+fn serving(ctx: &ExecCtx) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    if halo_queue::placed_on(ctx, &node)?.is_none() {
+        return Err(wrong_state(format!(
+            "model is not placed on node {}: only a node it runs on serves its calls",
+            abi::hex(&node)
+        )));
+    }
+    Ok(())
+}
+
+fn migrate(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let page = PageRequest {
+        after: None,
+        limit: Some(limit.clamp(1, u64::from(MAX_PAGE))),
+    };
+    let before = BEFORE.range(ctx, &page)?.items;
+    let moved = before.len() as u64;
+    for (old, kept) in before {
+        moved_into_the_pool(ctx, old, kept)?;
+    }
+    let room = u64::from(MAX_PAGE).saturating_sub(moved);
+    let left = PageRequest {
+        after: None,
+        limit: Some(room),
+    };
+    let switches = match room {
+        0 => Vec::new(),
+        _ => MEMBERS.range(ctx, &left)?.items,
+    };
+    let cleared = switches.len() as u64;
+    for node in switches {
+        MEMBERS.remove(ctx, &node);
+    }
+    if moved + cleared == 0 {
+        return Err(not_found("no account is left to move into the pool"));
+    }
+    Ok(())
+}
+
+fn moved_into_the_pool(ctx: &ExecCtx, old: Key, before: Before) -> Result<(), Error> {
+    let key = (provider_of(&before.base)?.to_owned(), old.1.clone());
+    if ACCOUNTS.get(ctx, &key)?.is_some() {
+        return Err(already_exists(format!(
+            "{} account {} would move to {} account {}, which is another's: one of them is removed first",
+            old.0, old.1, key.0, key.1
+        )));
+    }
+    let named_for = (old.0.split_once('.')).and_then(|(_, whose)| whose.parse::<u64>().ok());
+    let owner = match (before.owner, named_for) {
+        (Some(adder), _) => adder,
+        (None, Some(whose)) => whose,
+        (None, None) => halo_queue::owner_of(ctx, &before.node)?,
+    };
+    let kept = Kept {
+        node: before.node,
+        base: before.base,
+        kind: before.kind,
+        owner,
+        state: before.state,
+    };
+    BEFORE.remove(ctx, &old);
+    ACCOUNTS.put(ctx, &key, &kept);
+    let on = |key: &Key| (kept.node.clone(), key.clone());
+    if ON_NODE.has(ctx, &on(&old)) {
+        ON_NODE.remove(ctx, &on(&old));
+        ON_NODE.insert(ctx, &on(&key));
+    }
+    if WAITING.has(ctx, &on(&old)) {
+        WAITING.remove(ctx, &on(&old));
+        WAITING.insert(ctx, &on(&key));
+    }
+    if let Some(sealed) = SEALED.get(ctx, &old)? {
+        SEALED.remove(ctx, &old);
+        SEALED.put(ctx, &key, &sealed);
+    }
+    if let Some(until) = LIMITS.get(ctx, &old)? {
+        LIMITS.remove(ctx, &old);
+        LIMITS.put(ctx, &key, &until);
+    }
+    if let Some(used) = USED.get(ctx, &old)? {
+        USED.remove(ctx, &old);
+        USED.put(ctx, &key, &used);
+    }
+    Ok(())
+}
+
 fn provider_accounts(ctx: &QueryCtx, provider: &str) -> Result<Vec<(Key, Kept)>, Error> {
     let range = ACCOUNTS.prefix_of(&provider.to_owned());
     ACCOUNTS.scan(ctx, range.limit(u64::from(MAX_PAGE)))
@@ -417,7 +469,7 @@ fn ready_ones(
     let mut ready_ones = Vec::new();
     for (key, kept) in provider_accounts(ctx, provider)? {
         let passed = passing == Some(key.1.as_str());
-        if passed || !ready(ctx, &key, &kept)? {
+        if passed || UNHEARD.has(ctx, &kept.node) || !ready(ctx, &key, &kept)? {
             continue;
         }
         let preferred = prefer == Some(key.1.as_str());
@@ -443,7 +495,7 @@ fn soonest_limited_ready_one(
         let Some(until) = LIMITS.get(ctx, &key)? else {
             continue;
         };
-        if kept.state == State::Ready {
+        if kept.state == State::Ready && !UNHEARD.has(ctx, &kept.node) {
             let used = USED.get(ctx, &key)?;
             limited_ones.push((until, used, key, kept.node));
         }
@@ -549,6 +601,24 @@ async fn handed_on(ctx: &Ctx, id: u64, ask: Ask, none_ready: String) -> Result<(
     }
 }
 
+async fn expired(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    let Some(row) = halo_queue::unheard(ctx, id)? else {
+        return halo_queue::expire(ctx, id);
+    };
+    UNHEARD.insert(ctx, &row.node);
+    let ask = ask_of(&row)?;
+    match picked_to_hand_on(ctx, &ask.provider, &ask.account) {
+        Ok((account, node)) => {
+            let handed = abi::encode(&Ask { account, ..ask });
+            let expiring = |id| Op::Expire { id };
+            halo_queue::hand_unheard(ctx, id, node, handed, expiring)
+                .await
+                .map(drop)
+        }
+        Err(_) => halo_queue::expire(ctx, id),
+    }
+}
+
 async fn limited(ctx: &Ctx, id: u64, until: Option<u64>) -> Result<(), Error> {
     let ask = this_nodes_call(ctx, id)?;
     let key = (ask.provider.clone(), ask.account.clone());
@@ -632,10 +702,8 @@ pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let call = |title: String, id: u64| (title, vec![field("call", Value::count(id))]);
     let (title, fields) = match op {
-        Op::Add { provider, name, .. } => (format!("Add {provider} account {name}"), Vec::new()),
+        Op::Add { name, .. } => (format!("Add account {name}"), Vec::new()),
         Op::Remove { provider, name } => (format!("Remove {provider} account {name}"), Vec::new()),
-        Op::Members { add: true, .. } => ("Let members add accounts".to_owned(), Vec::new()),
-        Op::Members { add: false, .. } => ("Stop members adding accounts".to_owned(), Vec::new()),
         Op::Account { provider, name, .. } => (
             format!("Say what became of {provider} account {name}"),
             Vec::new(),
@@ -653,6 +721,11 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Limited { id, .. } => call(format!("Say call {id}'s account is limited"), *id),
         Op::Expire { id } => call(format!("Expire call {id}"), *id),
         Op::Refused { id, .. } => call(format!("Say call {id}'s account was refused"), *id),
+        Op::Serving => ("Say this node serves calls again".to_owned(), Vec::new()),
+        Op::Migrate { limit } => (
+            format!("Move up to {limit} accounts into the one pool"),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }

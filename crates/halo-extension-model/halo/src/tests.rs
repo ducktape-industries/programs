@@ -216,7 +216,7 @@ fn a_credential_header_joins_one_already_asked() {
 fn an_ask_reads_its_provider_path_and_accept() {
     let body = br#"{"model":"m","max_tokens":8,"messages":[]}"#;
     let turn = head("/turn", "text/event-stream");
-    let asking = Asking::of("anthropic.models", &turn, body);
+    let asking = Asking::of("anthropic", &turn, body);
     let Ok(asking) = asking else {
         panic!("a turn did not read");
     };
@@ -229,11 +229,14 @@ fn an_ask_reads_its_provider_path_and_accept() {
     assert!(elsewhere.is_err());
 }
 
-fn account(service: &str, name: &str) -> Account {
+fn account(provider: &str, name: &str) -> Account {
+    let base = match provider {
+        "openai" => "https://api.openai.com",
+        _ => "https://api.anthropic.com",
+    };
     Account {
         name: name.to_owned(),
-        service: service.to_owned(),
-        base: "https://api.anthropic.com".to_owned(),
+        base: base.to_owned(),
         auth: Auth::Key {
             header: "x-api-key".to_owned(),
             value: name.to_owned(),
@@ -246,7 +249,7 @@ fn sealed(provider: &str, name: &str) -> contract::Sealed {
     contract::Sealed {
         provider: provider.to_owned(),
         name: name.to_owned(),
-        owner: None,
+        owner: 1,
         sealed: Vec::new(),
     }
 }
@@ -255,7 +258,7 @@ fn sealed(provider: &str, name: &str) -> contract::Sealed {
 fn a_taken_account_replaces_the_one_it_names_and_one_the_chain_dropped_leaves() {
     let kept = vec![account("anthropic", "team"), account("openai", "team")];
     let renewed = Account {
-        base: "https://other.example".to_owned(),
+        headers: vec![("anthropic-beta".to_owned(), "renewed".to_owned())],
         ..account("anthropic", "team")
     };
     let merged = taking::merged(kept.clone(), renewed.clone());

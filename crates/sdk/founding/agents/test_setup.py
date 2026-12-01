@@ -13,24 +13,24 @@ spec.loader.exec_module(setup)
 
 
 class Network:
-    def __init__(self, fail=None, route=True):
+    def __init__(self, fail=None, ready=1):
         self.calls = []
         self.fail = fail
-        self.route = route
+        self.ready = ready
         self.owner = {'account': 4}
         self.manager = 4
         self.chunks = []
 
     def query(self, program, value):
         self.calls.append(('query', program, value))
-        if 'provider_route' in value:
-            return {'provider_route': {'services': []} if self.route else None}
+        if 'ready' in value:
+            return {'ready': self.ready}
         if 'record' in value:
             return {'record': {'owner': self.owner, 'policy': 9}}
         if 'only_me' in value:
             return {'only_me': 9}
         if 'card' in value:
-            return {'agent': {'configured': {'routed': {}}}}
+            return {'agent': {'configured': {'provided': {}}}}
         if 'get' in value:
             return {'account': {'control': {'program': {'manager': self.manager}}}}
         raise AssertionError(value)
@@ -90,8 +90,8 @@ class SetupTests(unittest.TestCase):
             self.assertIn(path.rsplit('/', 1)[-1], ('chief.md', 'tech.md', 'reviewer.md'))
             self.assertIn(b'model="chosen"', content)
 
-    def test_absent_route_stops_before_upload_or_account_creation(self):
-        network = Network(route=False)
+    def test_an_unserved_provider_stops_before_upload_or_account_creation(self):
+        network = Network(ready=0)
         with self.assertRaises(setup.SetupFailure):
             self.install(network)
         self.assertEqual(len(network.calls), 1)

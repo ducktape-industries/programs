@@ -1,16 +1,16 @@
 //! Agents under a finger, in the kit's touch look: the desktop's screens as a stack of pages whose
-//! depth the screen fixes (`agents`, `agent`, `thread`, `routes`, `create`, with `parts` they share);
+//! depth the screen fixes (`agents`, `agent`, `thread`, `accounts`, `create`, with `parts` they share);
 //! a page's writes open as a sheet from its title row, a frame's facts from a long press.
 use view::design::{Ladder, Nav, TOUCH};
 use view::prelude::*;
 
 use crate::{Agents, Screen};
 
+mod accounts;
 mod agent;
 mod agents;
 mod create;
 mod parts;
-mod routes;
 mod thread;
 
 pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
@@ -30,8 +30,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
             thread::sheet(view, cx, &theme, ladder),
         ),
         Screen::Usage(id) => (thread::usage(view, id, cx, &theme, ladder), None),
-        Screen::Routes => (routes::page(view, cx, &theme, ladder), None),
-        Screen::SetRoute => (routes::form(view, cx, &theme, ladder), None),
+        Screen::Accounts => (accounts::page(view, cx, &theme, ladder), None),
         Screen::Create => (create::page(view, cx, &theme, ladder), None),
     };
     let sheet = crate::policies::sheet(view, cx, ladder, &theme)
@@ -56,12 +55,12 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
 fn depth(view: &Agents) -> usize {
     match view.screen {
         Screen::List | Screen::Budget | Screen::Stats => 0,
-        Screen::Agent(_) | Screen::Routes => 1,
+        Screen::Agent(_) | Screen::Accounts => 1,
         Screen::Create => match view.draft.again {
             true => 2,
             false => 1,
         },
-        Screen::Thread(_) | Screen::Part(..) | Screen::SetRoute => 2,
+        Screen::Thread(_) | Screen::Part(..) => 2,
         Screen::Usage(_) => 3,
     }
 }

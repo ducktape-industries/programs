@@ -1,6 +1,6 @@
 //! The create and edit form, one page: its fields full width, the model named and its provider a
-//! pick from harness's routes, thinking and whom it answers as segments, then its one verb. The title row's caption
-//! says what a create sends; once its first op lands, how far it got is said over the verb.
+//! pick from model's accounts, thinking and whom it answers as segments, then its one verb. The
+//! title row's caption says what a create sends; once its first op lands, how far it got is said.
 use harness::Thinking;
 use view::Div;
 use view::design::{Ladder, space};
@@ -9,7 +9,7 @@ use view::prelude::*;
 use super::parts::scroller;
 use crate::Agents;
 use crate::create::{Answers, Changers, PROVIDER_PICK_HINT, VENDOR_HINT, proposed_path};
-use crate::ui::routes::providers;
+use crate::ui::accounts::providers;
 use crate::ui::thinking_picker;
 
 pub(super) fn page(

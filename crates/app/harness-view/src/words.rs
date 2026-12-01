@@ -104,7 +104,7 @@ fn sentence(card: &Card, roster: &Roster, with_topic: bool) -> String {
             return configured.problem(&card.setup.path).unwrap_or_default();
         }
         (State::NoNode, Some(model)) => {
-            return format!("No node holds a ready {} account", route_services(model));
+            return format!("No node holds a ready {} account", model.provider);
         }
         (State::NoNode, None) => return "No node holds a ready account of its model".to_owned(),
         (State::Stuck, _) => match card.failing.first() {
@@ -172,11 +172,6 @@ fn waits_words(card: &Card) -> Option<String> {
         1 => format!("waits for {what}"),
         more => format!("waits for {what} and {} more", more - 1),
     })
-}
-
-pub(crate) fn route_services(reached: harness::Reached<'_>) -> String {
-    let services = reached.route.iter().map(|entry| entry.service.as_str());
-    services.collect::<Vec<_>>().join(" or ")
 }
 
 pub(crate) fn quoted(topic: &str) -> String {
@@ -366,8 +361,7 @@ pub(crate) fn read_at(configured: &Configured) -> String {
         Configured::External => "recorded by its agent".to_owned(),
         Configured::Unreadable { .. } => "read at each model call".to_owned(),
         Configured::Malformed { snapshot, .. }
-        | Configured::Routed { snapshot, .. }
-        | Configured::NoRoute { snapshot, .. }
+        | Configured::Provided { snapshot, .. }
         | Configured::Unprovided { snapshot, .. } => {
             format!("read at each model call · {}", snapshot_words(snapshot))
         }
@@ -380,17 +374,8 @@ pub(crate) fn model_more(setup: &AgentSetup, roster: &Roster) -> Option<String> 
         .card(setup.agent)
         .and_then(|card| card.serving)
         .unwrap_or_default();
-    let services: Vec<String> = reached
-        .route
-        .iter()
-        .map(|entry| format!("{} ({})", entry.service, entry.wire.label()))
-        .collect();
     let ready = design::plural(serving as u64, "account", "accounts");
-    Some(format!(
-        " · {} · {}, {ready} ready",
-        reached.provider,
-        services.join(", ")
-    ))
+    Some(format!(" · {} · {ready} ready", reached.provider))
 }
 
 pub(crate) fn wait_words(wait: Option<u64>) -> String {
@@ -402,13 +387,10 @@ pub(crate) fn wait_words(wait: Option<u64>) -> String {
 
 pub(crate) fn configured_words(configured: &Configured) -> String {
     match configured {
-        Configured::Routed { .. } => "Ready".to_owned(),
+        Configured::Provided { .. } => "Ready".to_owned(),
         Configured::Unprovided { .. } => {
             "No provider: it names none, so harness asks no model; pick one in its front matter"
                 .to_owned()
-        }
-        Configured::NoRoute { provider, .. } => {
-            format!("No route: it names provider {provider}, which harness keeps no route for")
         }
         Configured::Malformed { malformed, .. } => format!("Malformed: {malformed}"),
         Configured::Unreadable { reason } => format!("Unreadable: {reason}"),
@@ -467,9 +449,9 @@ pub(crate) fn prompt_words(configured: &Configured) -> String {
 
 pub(crate) fn prompt(configured: &Configured) -> Result<&str, &'static str> {
     match configured {
-        Configured::Routed { config, .. }
-        | Configured::NoRoute { config, .. }
-        | Configured::Unprovided { config, .. } => Ok(&config.system),
+        Configured::Provided { config, .. } | Configured::Unprovided { config, .. } => {
+            Ok(&config.system)
+        }
         Configured::Unreadable { .. } | Configured::Malformed { .. } => {
             Err("No system prompt is read until the file is fixed.")
         }
@@ -750,14 +732,6 @@ pub(crate) fn open_label(program: &str) -> String {
     match program == chat::PROGRAM {
         true => "Open in chat".to_owned(),
         false => format!("Open in {program}"),
-    }
-}
-
-pub(crate) fn holder_words(holder: Option<u64>, roster: Option<&Roster>) -> String {
-    match (holder, roster) {
-        (Some(holder), Some(roster)) => roster.name(holder),
-        (Some(holder), None) => format!("account {holder}"),
-        (None, _) => "no account".to_owned(),
     }
 }
 

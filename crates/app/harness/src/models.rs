@@ -1,13 +1,13 @@
-//! A provider's own list of the models its route reaches: the harness wire's `GET /models` asked of
-//! the first service of the route that answers it, and kept per provider, replacing the list asked
-//! before.
-use ::program::{Ctx, Error, QueryCtx, not_found, wrong_state};
+//! A provider's own list of the models its accounts reach: the harness wire's `GET /models` asked
+//! of model for the provider, which picks a ready account, and kept per provider, replacing the
+//! list asked before.
+use ::program::{Ctx, Error, QueryCtx, wrong_state};
 use abi::role::halo::http;
 use model_wire::{LISTED, Offered};
 use store::{PageRequest, PageResponse};
 
 use crate::ProviderModel;
-use crate::state::{PROVIDER_MODELS, PROVIDER_ROUTES};
+use crate::state::PROVIDER_MODELS;
 
 pub(crate) fn listed(
     ctx: &QueryCtx,
@@ -19,33 +19,21 @@ pub(crate) fn listed(
 }
 
 pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
-    let Some(route) = PROVIDER_ROUTES.get(ctx, &provider)? else {
-        return Err(not_found(format!("no route for provider {provider}")));
-    };
-    let mut refusals = Vec::new();
-    let speaking = route
-        .services
-        .iter()
-        .filter(|entry| entry.wire.speaks_harness_wire());
-    for entry in speaking {
-        match asked(ctx, &entry.service).await {
-            Ok(offered) => {
-                let count = kept(ctx, &provider, offered);
-                ctx.set_return_data(abi::encode(&count));
-                return Ok(());
-            }
-            Err(refused) => refusals.push(format!("{}: {refused}", entry.service)),
+    match asked(ctx, &provider).await {
+        Ok(offered) => {
+            let count = kept(ctx, &provider, offered);
+            ctx.set_return_data(abi::encode(&count));
+            Ok(())
         }
+        Err(refused) => Err(wrong_state(format!(
+            "provider {provider} listed no models: {refused}"
+        ))),
     }
-    Err(wrong_state(format!(
-        "no service of provider {provider}'s route listed its models: {}",
-        refusals.join("; ")
-    )))
 }
 
-async fn asked(ctx: &Ctx, service: &str) -> Result<Vec<Offered>, String> {
+async fn asked(ctx: &Ctx, provider: &str) -> Result<Vec<Offered>, String> {
     let request = model::Op::Request {
-        provider: service.to_owned(),
+        provider: provider.to_owned(),
         prefer: None,
         head: http::Head {
             method: http::Method::Get,

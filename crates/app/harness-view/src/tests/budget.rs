@@ -306,7 +306,7 @@ fn rows_group_by_the_provider_their_calls_were_for_and_the_rest_under_other() {
         fact("zk-claude", "old", None),
     ];
     let kept = freshest(&budget.accounts);
-    let found = grouped(&kept, &facts, &[route_row()]);
+    let found = grouped(&kept, &facts);
     let groups: Vec<(Option<&str>, Vec<&str>)> = found
         .iter()
         .map(|(provider, rows)| {
@@ -319,7 +319,7 @@ fn rows_group_by_the_provider_their_calls_were_for_and_the_rest_under_other() {
         [
             (Some("anthropic"), vec!["home", "work"]),
             (Some("openai"), vec!["gpt"]),
-            (None, vec!["old"]),
+            (Some("zk-claude"), vec!["old"]),
         ]
     );
     let net = Net {
@@ -328,7 +328,7 @@ fn rows_group_by_the_provider_their_calls_were_for_and_the_rest_under_other() {
         ..Net::default()
     };
     let (cx, _) = seated(net, EDDY);
-    for text in ["Anthropic", "OpenAI", "Other"] {
+    for text in ["Anthropic", "OpenAI", "zk-claude"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
 }
@@ -371,25 +371,12 @@ fn the_login_a_gate_names_shows_under_its_account_and_a_swap_says_what_it_was() 
     assert_eq!(was.count(), 1, "{shown:?}");
 }
 
-fn routed(provider: &str, services: &[&str]) -> ProviderRouteRow {
-    ProviderRouteRow {
-        provider: provider.into(),
-        owner: ownership::Party::Account(ADA),
-        services: services
-            .iter()
-            .map(|service| RouteService {
-                service: (*service).into(),
-                wire: Wire::Harness,
-            })
-            .collect(),
-    }
-}
-
 #[test]
-fn a_row_groups_by_the_provider_it_learned_and_by_its_services_route_until_it_learns_one() {
+fn a_row_groups_by_the_provider_it_learned_and_by_the_provider_it_was_asked_on_until_it_learns_one()
+{
     let budget = report(vec![
         row(
-            "models",
+            "anthropic",
             "quiet",
             NOW,
             vec![outlook("7d", 100_000, at(60), None)],
@@ -417,10 +404,9 @@ fn a_row_groups_by_the_provider_it_learned_and_by_its_services_route_until_it_le
         fact("zk-claude", "zk-dev-codex", Some("openai")),
         fact("codex", "gpt", Some("openai")),
     ];
-    let routes = vec![routed("anthropic", &["models", "zk-claude"])];
     let provider = |account: &str| {
         let found = budget.accounts.iter().find(|row| row.account == account);
-        provider_of(found.unwrap(), &facts, &routes)
+        provider_of(found.unwrap(), &facts)
     };
     assert_eq!(
         provider("quiet").as_deref(),
@@ -431,50 +417,19 @@ fn a_row_groups_by_the_provider_it_learned_and_by_its_services_route_until_it_le
     assert_eq!(
         codex.as_deref(),
         Some("openai"),
-        "its own, though its service is on anthropic's route"
+        "its own, though it was asked on another service"
     );
-    assert_eq!(
-        provider("gpt").as_deref(),
-        Some("openai"),
-        "no route names it"
-    );
-    assert_eq!(provider("old"), None);
+    assert_eq!(provider("gpt").as_deref(), Some("openai"));
+    assert_eq!(provider("old").as_deref(), Some("gone"));
     let net = Net {
         budget,
         facts,
-        routes,
         ..Net::default()
     };
     let (cx, _) = seated(net, EDDY);
-    for text in ["Anthropic", "OpenAI", "Other"] {
+    for text in ["Anthropic", "OpenAI", "gone"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-}
-
-#[test]
-fn a_route_write_reads_the_budget_again_and_regroups_it() {
-    let budget = report(vec![row(
-        "models",
-        "quiet",
-        NOW,
-        vec![outlook("7d", 100_000, at(60), None)],
-    )]);
-    let net = Net {
-        budget,
-        routes: Vec::new(),
-        ..Net::default()
-    };
-    let (mut cx, shared) = seated(net, EDDY);
-    assert!(cx.has_text("Other"), "{:?}", cx.texts());
-    shared.borrow_mut().routes = vec![routed("anthropic", &["models"])];
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
-    changes.send(Some(Change {
-        height: 10,
-        keys: vec![Written::Route.key()],
-    }));
-    cx.run_until_parked();
-    assert!(cx.has_text("Anthropic"), "{:?}", cx.texts());
-    assert!(!cx.has_text("Other"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -616,7 +571,6 @@ fn the_strip_badges_each_account_as_model_holds_it_and_folds_the_ones_it_does_no
             model_account("zk-claude", "zk-dev-1", None),
             model_account("zk-claude", "zk-dev-2", Some(NOW + 30 * MINUTE)),
         ],
-        routes: vec![routed(ANTHROPIC, &["zk-claude"])],
         placed: vec![
             placed_turn(7, SCOUT, "zk-dev-2"),
             placed_turn(9, ATLAS, "zk-dev-2"),
@@ -646,7 +600,6 @@ fn a_network_that_runs_no_model_reads_the_budget_with_nothing_held() {
     let net = Net {
         budget: one(vec![outlook("5h", 100_000, at(60), None)]),
         facts: vec![fact("models", "work", Some(ANTHROPIC))],
-        routes: vec![routed(ANTHROPIC, &["models"])],
         runs_no_model: true,
         ..Net::default()
     };
@@ -680,16 +633,15 @@ fn an_account_model_holds_that_harness_never_read_shows_ready_with_no_windows() 
     let net = Net {
         budget,
         models: holds,
-        routes: vec![routed(ANTHROPIC, &["zk-claude"])],
         ..Net::default()
     };
     let (cx, _) = seated(net, EDDY);
     let shown = cx.texts();
     assert!(cx.has_text("zk-dev-9"), "{shown:?}");
     assert!(
-        !cx.has_text("codex-1"),
-        "a service no route names is left out: {shown:?}"
+        cx.has_text("codex-1"),
+        "every account of the pool shows: {shown:?}"
     );
     let ready = shown.iter().filter(|text| *text == "Ready").count();
-    assert_eq!(ready, 2, "{shown:?}");
+    assert_eq!(ready, 3, "{shown:?}");
 }

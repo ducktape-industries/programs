@@ -4,23 +4,16 @@ use model_wire::{Block, codex};
 use serde_json::{Value, json};
 
 use super::accounts::{
-    answer_headers, configured_as, harness_wired, model_read_on, offered_on, replied, turn_open,
+    answer_headers, configured_as, model_read_on, offered_on, replied, turn_open,
 };
 use super::*;
 
 const GPT: &str = "gpt-test";
+const SERVICE: &str = codex::PROVIDER;
 
 fn codex_wired(world: &World) {
-    harness_wired(world);
-    let openai = Op::SetRoute {
-        provider: codex::PROVIDER.into(),
-        services: vec![RouteService {
-            service: SERVICE.into(),
-            wire: Wire::Harness,
-        }],
-    };
-    world.chain.submit(signed(ADA), PROGRAM, &openai).unwrap();
-    configured_as(&world.chain, CONFIG, GPT, SERVICE, codex::PROVIDER);
+    holds_account(&world.chain, SERVICE, ACCOUNT, false);
+    configured_as(&world.chain, CONFIG, GPT, SERVICE);
 }
 
 fn sent_to_codex(chain: &MockChain, row: &Called) -> Value {

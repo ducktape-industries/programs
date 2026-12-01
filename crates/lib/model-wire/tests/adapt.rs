@@ -26,6 +26,20 @@ fn system_of(request: &Request, credential: Credential) -> Vec<String> {
 }
 
 #[test]
+fn an_account_is_its_provider_by_the_host_its_base_calls() {
+    let served = |base| Provider::serving(base).map(Provider::word);
+    assert_eq!(served("https://api.anthropic.com"), Some("anthropic"));
+    assert_eq!(served("https://api.openai.com/v1"), Some("openai"));
+    assert_eq!(
+        served("https://chatgpt.com/backend-api/codex"),
+        Some("openai")
+    );
+    assert_eq!(served("https://api.anthropic.com.example"), None);
+    assert_eq!(served("http://api.anthropic.com"), None);
+    assert_eq!(served("https://models.local"), None);
+}
+
+#[test]
 fn an_anthropic_turn_on_a_login_is_a_streamed_messages_post_opening_with_the_agent_identity() {
     let spelled = adapt::spell(
         Provider::Anthropic,

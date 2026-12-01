@@ -1,8 +1,8 @@
-//! Who can start an agent's conversations and who can edit a route (`policies.rs`): the rows say
+//! Who can start an agent's conversations (`policies.rs`): the rows say
 //! what ownership records, the manager claims an agent's conversations nobody holds, and what the
 //! reader may do follows the item's policy once read, the rule from before policies without one.
 use super::*;
-use ownership::{Op as Owned, Writers};
+use ownership::Writers;
 
 type Held = (Vec<u8>, u64, ownership::Policy);
 
@@ -19,10 +19,6 @@ fn a_policy(id: u64, owner: u64, name: &str, write: Writers) -> ownership::Polic
 
 fn scouts() -> Vec<u8> {
     harness::tables::CONVERSATIONS.key(&SCOUT)
-}
-
-fn anthropic() -> Vec<u8> {
-    harness::tables::PROVIDER_ROUTES.key(&ANTHROPIC.to_owned())
 }
 
 fn owned(cx: &TestAppContext, records: Vec<Held>, policies: Vec<ownership::Policy>) {
@@ -140,63 +136,6 @@ fn a_reader_the_conversations_policy_lists_starts_them_and_a_claimed_agent_offer
     cx.run_until_parked();
     assert!(cx.has_text("You and Ada"), "{:?}", cx.texts());
     assert!(cx.find("agent-claim").is_none(), "Eddy holds them already");
-}
-
-#[test]
-fn a_route_on_record_says_whose_it_is_in_its_row_and_its_form() {
-    let open_to_all = a_policy(3, ADA, "Open", Writers::Anyone);
-    let (mut cx, _) = seated(Net::default(), EDDY);
-    owned(
-        &cx,
-        vec![(anthropic(), ADA, open_to_all.clone())],
-        vec![open_to_all],
-    );
-    open(&mut cx, "agents-routes");
-    assert!(cx.has_text("Anyone"), "{:?}", cx.texts());
-    open(&mut cx, "route-anthropic");
-    assert!(
-        cx.find("route-provider-kept").is_some(),
-        "the form opens at the route"
-    );
-    assert!(cx.find("route-policy").is_some());
-    assert!(cx.has_text("Who can edit"), "{:?}", cx.texts());
-    assert!(
-        cx.interactivity("route-policy").on_click.is_some(),
-        "anyone opens the policy that governs it"
-    );
-    cx.simulate_click("route-policy");
-    cx.run_until_parked();
-    for text in ["Owner", "Open · #3", "Anyone", "In use"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
-    }
-    assert!(
-        cx.find("route-policy/relink").is_none(),
-        "only its owner relinks it"
-    );
-}
-
-#[test]
-fn a_routes_owner_relinks_it_from_its_form() {
-    let open_to_all = a_policy(3, ADA, "Open", Writers::Anyone);
-    let only = a_policy(4, ADA, "Only me", Writers::Owner);
-    let (mut cx, _) = seated(Net::default(), ADA);
-    owned(
-        &cx,
-        vec![(anthropic(), ADA, open_to_all.clone())],
-        vec![open_to_all, only],
-    );
-    open(&mut cx, "agents-routes");
-    open(&mut cx, "route-anthropic");
-    open(&mut cx, "route-policy");
-    assert!(cx.find("route-policy/sheet").is_some());
-    open(&mut cx, "route-policy/relink");
-    assert!(cx.has_text("In use · Anyone"), "{:?}", cx.texts());
-    open(&mut cx, "route-policy/relink/4");
-    let sent = cx.host().requests::<Submit<ownership::Ownership>>();
-    assert!(
-        matches!(sent.as_slice(), [Owned::Relink { program, key, policy: 4 }] if program == harness::PROGRAM && *key == anthropic()),
-        "{sent:?}"
-    );
 }
 
 #[test]

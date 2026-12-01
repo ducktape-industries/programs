@@ -1,4 +1,4 @@
-//! Everything harness keeps: provider routes, threads by agent, current and bound threads, each place's
+//! Everything harness keeps: provider windows and models, threads by agent, current and bound threads, each place's
 //! last thread, frames, held input, sealed parts, tool and live calls, withheld frames, streaming
 //! replies, each thread's topic and tally, booked runs, watched streams, what a written key names.
 use ::program::{BlobId, EntryId};
@@ -25,17 +25,9 @@ pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/")
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
 
 pub const CONVERSATIONS: Map<AccountNumber, Owned<Conversations>> = Map::new("conversations/");
-// Each provider's route is its owner's, of the kind `harness.route`: only its owner's ops write it.
-pub const PROVIDER_ROUTES: Map<String, Owned<KeptRoute>> = Map::new("provider-route/");
-pub const MANAGED_SERVICES: Set<String> = Set::new("managed-service/");
-pub const SHARED_SERVICES: Set<(String, AccountNumber)> = Set::new("shared-service/");
-// the services a manager's own agents try first for a provider, written by that manager alone
-pub const PREFERRED_SERVICES: Map<(AccountNumber, String), Vec<crate::RouteService>> =
-    Map::new("preferred-services/");
-// the context window a turn learned for a provider's model: any agent's turn writes it, so it lives
-// beside the owned route
+// the context window a turn learned for a provider's model: any agent's turn writes it
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
-// the models a provider listed when last asked: anyone may ask, so it lives beside the owned route
+// the models a provider listed when last asked: anyone may ask
 pub const PROVIDER_MODELS: Map<(String, String), ProviderModel> = Map::new("provider-model/");
 pub const GATEWAYS: Map<String, Gateway> = Map::new("gateway/");
 pub const EXTENSIONS: Item<Vec<Extension>> = Item::new("extensions");
@@ -137,7 +129,6 @@ pub const ROUTES: Map<u64, crate::Route> = Map::new("route/");
 // the account each thread's latest model call went to, and who answered it
 pub const PICKS: Map<u64, Pick> = Map::new("picked/");
 // the services a thread's failed calls passed over, until it is answered (`routes::pass_over`)
-pub const PASSED: Map<u64, Vec<String>> = Map::new("passed-services/");
 // the service and account that last answered each thread: its next call there names it first
 pub const PREFERRED: Map<u64, (String, String)> = Map::new("preferred-account/");
 // who answered each of a thread's turns and summaries, by frame
@@ -205,19 +196,6 @@ pub struct Conversations {
 
 impl Kind for Conversations {
     const KIND: &'static str = "harness.agent-conversation";
-}
-
-// a provider's route as harness keeps it, with the account that set it first: its owner where
-// ownership keeps no record
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct KeptRoute {
-    pub provider: String,
-    pub owner: AccountNumber,
-    pub services: Vec<crate::RouteService>,
-}
-
-impl Kind for KeptRoute {
-    const KIND: &'static str = "harness.route";
 }
 
 // a model call in flight: egress answers it by its deadline, and `watch` is the run harness
@@ -425,7 +403,7 @@ impl Written {
             Written::Topic(thread) => TOPICS.key(thread),
             Written::Tally(thread) => TALLIES.key(thread),
             Written::Agent(agent) => CURRENT.key(agent),
-            Written::Route => PROVIDER_ROUTES.key(&()),
+            Written::Route => PROVIDER_WINDOWS.key(&()),
             Written::Budget => BUDGETS.key(&()),
             Written::Armed(thread) => ARMED.key(thread),
             Written::FinalError { agent, thread } => FINAL_ERRORS.key(&(*agent, *thread)),
@@ -499,11 +477,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
         return Some(Written::Budget);
     }
     let routes = [
-        PROVIDER_ROUTES.key(&()),
         PROVIDER_WINDOWS.key(&()),
-        MANAGED_SERVICES.key(&()),
-        SHARED_SERVICES.key(&()),
-        PREFERRED_SERVICES.key(&()),
         PROVIDER_MODELS.key(&()),
         GATEWAYS.key(&()),
     ];
@@ -521,8 +495,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ACTIVITY_ORIGINS.table(),
     ACTIVITY_PLACES.table(),
     CONVERSATIONS.table(),
-    PROVIDER_ROUTES.table(),
-    PREFERRED_SERVICES.table(),
+    crate::retired::PROVIDER_ROUTES.table(),
+    crate::retired::PREFERRED_SERVICES.table(),
     PROVIDER_WINDOWS.table(),
     PROVIDER_MODELS.table(),
     GATEWAYS.table(),
@@ -596,7 +570,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     EVERY_THREAD_SWEPT.table(),
     ROUTES.table(),
     PICKS.table(),
-    PASSED.table(),
+    crate::retired::PASSED.table(),
     PREFERRED.table(),
     ANSWERED.table(),
     RULES_TOLD.table(),

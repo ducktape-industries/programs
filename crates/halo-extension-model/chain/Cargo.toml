@@ -16,17 +16,18 @@ program = []
 describe = []
 
 [dependencies]
-identity-contract = { path = "../../system/identity/contract" }
 abi = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-model-contract", path = "../contract" }
 describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
+model-wire = { path = "../../lib/model-wire" }
 program = { path = "../../sdk/program" }
-programs = { path = "../../system/programs" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+identity-contract = { path = "../../system/identity/contract" }
+programs = { path = "../../system/programs" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }

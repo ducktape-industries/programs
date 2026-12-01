@@ -18,8 +18,9 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED_WITH_SETTLED_RECEIPTS, SPLICES_CHECKED,
-    PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, THREADS, WITHHELD,
+    ANSWERED, ASKED, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED_WITH_SETTLED_RECEIPTS,
+    PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, SPLICES_CHECKED, THREADS,
+    WITHHELD,
 };
 use crate::tallies;
 use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
@@ -420,7 +421,7 @@ fn summary_part(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Option<
 
 fn lanes(ctx: &ExecCtx, thread: u64, wire: Wire, frames: &[Frame]) -> Result<Lanes, Error> {
     let mut lanes = Lanes::new();
-    if !wire.speaks_harness_wire() {
+    if !matches!(wire, Wire::Harness | Wire::Adapted) {
         return Ok(lanes);
     }
     for frame in frames
@@ -436,7 +437,7 @@ fn lanes(ctx: &ExecCtx, thread: u64, wire: Wire, frames: &[Frame]) -> Result<Lan
             None => (None, None),
         };
         let lane = model_wire::Lane {
-            provider: crate::providers::spoken(&lane.provider).to_owned(),
+            provider: lane.provider,
             model: lane.model,
             service,
             account,
@@ -1096,25 +1097,21 @@ fn plan(
         return Ok(None);
     }
     let (snapshot, config, model) = match configured {
-        Configured::Routed {
+        Configured::Provided {
             snapshot,
             config,
             provider,
-            route,
             window,
         } => {
-            let services = crate::providers::reached_by(ctx, agent.manager, &provider, route)?;
             let reach = Reach {
                 provider,
                 name: config.model.clone(),
-                services,
                 window,
             };
             (snapshot, config, reach)
         }
         unready @ (Configured::Unreadable { .. }
         | Configured::Malformed { .. }
-        | Configured::NoRoute { .. }
         | Configured::Unprovided { .. }
         | Configured::External) => {
             let text = unready.problem(&agent.path).unwrap_or_default();
@@ -1123,30 +1120,15 @@ fn plan(
         }
     };
     seed(ctx, thread, agent, &config.listen)?;
-    let (pick, spoken) = match routes::pick(ctx, thread, &model, agent.manager)? {
-        Picked::Chosen(pick, spoken) => {
-            let chosen = [pick.service.as_str()];
-            let refused = crate::providers::refused_to(ctx, chosen, thread.agent, agent.manager)?;
-            if let Some(refused) = refused {
-                give_up(ctx, thread, refused)?;
-                return Ok(None);
-            }
-            (pick, spoken)
-        }
-        Picked::Kept(refused) => {
-            give_up(ctx, thread, refused)?;
-            return Ok(None);
-        }
-        Picked::Unserved(services) => {
-            let text = format!(
-                "no node holds a ready {} account: the model was not asked",
-                services.join(" or ")
-            );
+    let pick = match routes::pick(ctx, thread, &model)? {
+        Picked::Chosen(pick) => pick,
+        Picked::Unserved(provider) => {
+            let text = format!("no node holds a ready {provider} account: the model was not asked");
             return Ok(Some(Step::Again(Failure::lost(text))));
         }
     };
     let asked = Asked {
-        wire: spoken,
+        wire: Wire::Harness,
         provider: model.provider.clone(),
         service: pick.service,
         account: pick.account,
@@ -1188,7 +1170,7 @@ fn plan(
         file_tools: &files.tools,
         cache_key: &cache_key,
     };
-    let header = put_on(ctx, thread.id, b"header", wire::header(spoken, &header))?;
+    let header = put_on(ctx, thread.id, b"header", wire::header(asked.wire, &header))?;
     let threshold = config.compact_at;
     let turn = Turn {
         asked,
@@ -1380,10 +1362,8 @@ async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Err
     let again = match read {
         Ok(read) => {
             let window = read.window.map_or(Window::Unreported, Window::Tokens);
-            match providers::learned(ctx, &model, &asked.service, window, read.provider)? {
-                None => None,
-                Some(text) => failed(ctx, &mut thread, Failure::last(text))?,
-            }
+            providers::learned(ctx, &model, window);
+            None
         }
         Err(failure) => failed(ctx, &mut thread, failure)?,
     };

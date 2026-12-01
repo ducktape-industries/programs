@@ -113,13 +113,12 @@ thread_local! {
     static SEATED: std::cell::RefCell<String> = std::cell::RefCell::new(PROGRAM.to_owned());
     static UNLISTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static PROMPTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static HOLDERS: std::cell::RefCell<Vec<(String, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn harness() -> String {
     SEATED.with(|seated| seated.borrow().clone())
 }
-const SERVICE: &str = "models";
+const SERVICE: &str = PROVIDER;
 const ADA: &[u8] = b"ada-key";
 const BO: &[u8] = b"bo-key";
 const MODEL: &str = "claude-test";
@@ -148,7 +147,6 @@ const PROVIDER: &str = "anthropic";
 
 fn pin_of(provider: &str) -> Pin {
     Pin {
-        service: None,
         provider: Some(provider.into()),
         ..Pin::default()
     }
@@ -168,20 +166,6 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
         also_posts_in: Vec::new(),
     };
     prompt.write()
-}
-
-fn set_route(services: &[(&str, Wire)]) -> Op {
-    let services = services
-        .iter()
-        .map(|(service, wire)| RouteService {
-            service: (*service).into(),
-            wire: *wire,
-        })
-        .collect();
-    Op::SetRoute {
-        provider: PROVIDER.into(),
-        services,
-    }
 }
 
 fn scout() -> Config {
@@ -343,17 +327,6 @@ impl ::program::Program for Roster {
                     }),
                 })
             }
-            programs::Query::Program(program) if program == model::PROGRAM => {
-                let holders = HOLDERS.with(|holders| holders.borrow().clone());
-                Ok(programs::Reply::Program {
-                    height: ctx.env().height,
-                    entry: Some(programs::Entry {
-                        program,
-                        code: ::program::BlobId::Sha256([0; 32]),
-                        params: abi::encode(&model::Config { holders }),
-                    }),
-                })
-            }
             programs::Query::Program(program)
                 if program == chat::PROGRAM || program == ::conversations::PROGRAM =>
             {
@@ -386,7 +359,6 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
     SEATED.with(|seated| *seated.borrow_mut() = id.to_owned());
     UNLISTED.with(|unlisted| unlisted.set(false));
     PROMPTS.with(|prompts| prompts.set(false));
-    HOLDERS.with(|holders| holders.borrow_mut().clear());
     let mut chain = MockChain::founded(roles);
     chain.seat::<identity::Identity>(identity::PROGRAM);
     chain.seat::<Valset>("valset");
@@ -472,8 +444,6 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
         name: "Scout".into(),
     };
     let agent = number(identity_op(&chain, ADA, create).unwrap());
-    let ccs = set_route(&[(SERVICE, Wire::Harness)]);
-    chain.submit(signed(ADA), id, &ccs).unwrap();
     commit(&chain, ADA, CONFIG, &md(&scout()));
     list(&chain, ADA, CONFIG, ::program::Ownership::Owner);
     scripted(&chain, agent, CONFIG);
@@ -548,23 +518,12 @@ fn new_thread_retiring_the_current_one(world: &World) {
     world.chain.submit(signed(ADA), PROGRAM, &fresh).unwrap();
 }
 
-fn held_by_ada(chain: &MockChain, provider: &str) {
-    let asked = identity::Query::OfKey { key: ADA.to_vec() };
-    let Ok(identity::Reply::Number(Some(ada))) =
-        chain.query::<_, identity::Reply>(identity::PROGRAM, &asked)
-    else {
-        panic!("Ada acts as an account")
-    };
-    held_by(provider, ada);
-}
-
-fn held_by(provider: &str, account: u64) {
-    HOLDERS.with(|holders| {
-        let mut holders = holders.borrow_mut();
-        if !holders.iter().any(|(held, _)| held == provider) {
-            holders.push((provider.to_owned(), account));
-        }
-    });
+fn base_of(provider: &str) -> &'static str {
+    match provider {
+        model_wire::anthropic::PROVIDER => "https://api.anthropic.com",
+        model_wire::codex::PROVIDER => "https://api.openai.com",
+        other => panic!("model serves no provider {other}"),
+    }
 }
 
 fn holds_account(chain: &MockChain, provider: &str, name: &str, remove: bool) {
@@ -576,12 +535,10 @@ fn holds_account(chain: &MockChain, provider: &str, name: &str, remove: bool) {
         chain.submit(signed(ADA), model::PROGRAM, &op).unwrap();
         return;
     }
-    held_by_ada(chain, provider);
     let op = model::Op::Add {
         node: NODE.to_vec(),
-        provider: provider.into(),
         name: name.into(),
-        base: "https://api.anthropic.com".into(),
+        base: base_of(provider).into(),
         kind: model::Kind::Key,
         sealed: b"sealed".to_vec(),
     };
@@ -2026,10 +1983,14 @@ fn a_model_call_waits_the_blocks_its_configuration_names_then_ends_with_the_expi
         id: request.id,
         answer: Answer::Output(reply(json!([]), "end_turn", 10)),
     };
-    let refused = chain
+    chain
         .submit(Origin::Signed(NODE.to_vec()), model::PROGRAM, &late)
-        .unwrap_err();
-    assert_eq!(refused.code, code::NOT_FOUND);
+        .unwrap();
+    assert_eq!(
+        notices(chain, thread).len(),
+        1,
+        "the node's late answer is dropped, and serves it again"
+    );
     world.mention("m2", "again");
     let (_, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);

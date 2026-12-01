@@ -1,5 +1,5 @@
-//! A model asked in the harness wire (model-wire) through the model program, on the route and model
-//! the conversation itself runs on: the library's request as one user message, the answer whole.
+//! A model asked in the harness wire (model-wire) through the model program, on the provider and
+//! model the conversation itself runs on: the library's request as one user message, the answer whole.
 use ::program::{BlobId, Ctx, HashKind, QueryCtx};
 use abi::role::halo::http;
 use memory::llm::Request;
@@ -25,8 +25,11 @@ pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Route, String> {
     let harness::Reply::Agent(Some(setup)) = card else {
         return Err(format!("harness keeps no conversation {thread}"));
     };
-    let harness::Configured::Routed { config, route, .. } = setup.configured else {
-        return Err(format!("conversation {thread}'s agent has no model route"));
+    let harness::Configured::Provided {
+        config, provider, ..
+    } = setup.configured
+    else {
+        return Err(format!("conversation {thread}'s agent names no provider"));
     };
     let picked = ctx
         .query::<harness::Query, harness::Reply>(
@@ -45,10 +48,7 @@ pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Route, String> {
             ..
         }) => (service.clone(), Target::Pinned { service, account }),
         Some(harness::Route { service, .. }) => (service, Target::Unpinned),
-        None => match route.first() {
-            Some(first) => (first.service.clone(), Target::Unpinned),
-            None => return Err(format!("conversation {thread}'s route names no service")),
-        },
+        None => (provider, Target::Unpinned),
     };
     Ok(Route {
         model: config.model,

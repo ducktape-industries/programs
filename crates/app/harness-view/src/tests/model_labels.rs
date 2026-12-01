@@ -67,7 +67,7 @@ fn session_models(touch: bool) {
     label(&cx, 7, "session-model-updated");
     label(&cx, 3, "opus-5-5");
     label(&cx, 11, SONNET);
-    if let Configured::Routed { config, .. } = &mut shared.borrow_mut().setups[0].configured {
+    if let Configured::Provided { config, .. } = &mut shared.borrow_mut().setups[0].configured {
         config.model = "front-model-updated".into();
     }
     changes.send(Some(Change {

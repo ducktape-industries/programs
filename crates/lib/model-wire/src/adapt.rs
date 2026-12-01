@@ -36,6 +36,15 @@ impl Provider {
         }
     }
 
+    pub fn serving(base: &str) -> Option<Provider> {
+        let host = base.strip_prefix("https://")?.split('/').next()?;
+        match host {
+            "api.anthropic.com" => Some(Provider::Anthropic),
+            "api.openai.com" | "chatgpt.com" => Some(Provider::Codex),
+            _ => None,
+        }
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Provider::Anthropic => anthropic::PROVIDER,

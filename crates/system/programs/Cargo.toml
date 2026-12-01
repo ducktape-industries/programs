@@ -45,6 +45,7 @@ files = { path = "../../app/files" }
 attribution = { path = "../../app/attribution" }
 harness = { path = "../../app/harness" }
 model = { path = "../../halo-extension-model/chain" }
+model-wire = { path = "../../lib/model-wire" }
 egress = { path = "../../app/egress" }
 crosspond = { path = "../crosspond" }
 node = { workspace = true }

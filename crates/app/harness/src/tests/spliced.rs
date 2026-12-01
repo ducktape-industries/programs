@@ -38,7 +38,9 @@ fn a_read_whose_blob_is_not_json_string_text_is_left_out_and_named() {
         let (blob, text) = spliced(body);
         let hex = abi::hex(blob.digest());
         assert!(
-            text.starts_with(&format!("read at h1: (request part {hex} left out: it is not JSON string text at line ")),
+            text.starts_with(&format!(
+                "read at h1: (request part {hex} left out: it is not JSON string text at line "
+            )),
             "{text}"
         );
     }

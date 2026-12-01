@@ -10,7 +10,7 @@ mod split;
 mod taking;
 
 use abi::role::halo::Event;
-use contract::{Ask, Delivery, Row};
+use contract::{Ask, Delivery, Op, Row};
 use halo_queue::Assigned;
 use program::{Awaiting, Ctx, Error, Program, QueryCtx};
 
@@ -75,6 +75,7 @@ impl Awaiting for ModelHalo {
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 followed(&ctx).await?;
+                hosted::submit(&ctx, &Op::Serving).await?;
                 accounts::renew(&ctx).await
             }
             Event::Head { .. } => accounts::renew(&ctx).await,

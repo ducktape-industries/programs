@@ -67,12 +67,7 @@ fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error>
         .map(spoken)
         .collect::<Result<Vec<_>, _>>()?;
     let serving = match &setup.configured {
-        Configured::Routed {
-            provider, route, ..
-        } => {
-            let route = crate::providers::reached_by(ctx, setup.manager, provider, route.clone())?;
-            Some(crate::routes::ready_over(ctx, &route)?)
-        }
+        Configured::Provided { provider, .. } => Some(crate::turns::ready(ctx, provider)?),
         _ => None,
     };
     Ok(AgentCard {

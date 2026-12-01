@@ -180,7 +180,10 @@ fn turn(response: http::Response, output: Vec<u8>) -> Adapted {
 
 fn summary(chain: &MockChain, row: &Called, response: http::Response) -> Adapted {
     let mut headers = response.headers;
-    if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case(PIN)) {
+    if !headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case(PIN))
+    {
         headers.push((PIN.to_owned(), row.ask.account.clone()));
     }
     let headers = budgeted(headers);

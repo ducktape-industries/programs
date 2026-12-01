@@ -169,12 +169,7 @@ fn thread(
         .children(closing(view, shown, cx, theme, ladder))
         .child(strip(view, shown, cx, theme, ladder))
         .children(reached.zip(serving).and_then(|(reached, serving)| {
-            no_node(
-                "thread-no-node",
-                &crate::words::route_services(reached),
-                serving,
-                theme,
-            )
+            no_node("thread-no-node", reached.provider, serving, theme)
         }))
         .children(shown.setup.as_ref().and_then(|setup| {
             setup.configured.problem(&setup.path).map(|problem| {

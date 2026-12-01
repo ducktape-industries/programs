@@ -58,7 +58,6 @@ pub(crate) enum Summarized {
 
 pub(crate) struct Learned {
     pub window: Option<u64>,
-    pub provider: String,
 }
 
 pub(crate) fn header(wire: Wire, header: &Header) -> String {
@@ -238,12 +237,9 @@ pub(crate) fn summarized(wire: Wire, response: &Response) -> Summarized {
 
 pub(crate) fn learned(wire: Wire, response: &Response) -> Result<Learned, String> {
     match wire {
-        Wire::AnthropicMessages => anthropic::window(response).map(|window| Learned {
-            window,
-            provider: model_wire::anthropic::PROVIDER.into(),
-        }),
+        Wire::AnthropicMessages => anthropic::window(response).map(|window| Learned { window }),
         Wire::Harness | Wire::Adapted => {
-            harness::learned(response).map(|(window, provider)| Learned { window, provider })
+            harness::learned(response).map(|window| Learned { window })
         }
     }
 }

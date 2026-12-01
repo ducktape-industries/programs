@@ -37,7 +37,7 @@ fn open_setup(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn a_save_rewrites_the_front_matter_alone_and_keeps_the_pins_and_the_body() {
+fn a_save_rewrites_the_front_matter_alone_and_keeps_the_provider_and_the_body() {
     let (mut cx, _) = seated(pinned(), EDDY);
     files_take(&cx);
     open_setup(&mut cx);
@@ -51,7 +51,7 @@ fn a_save_rewrites_the_front_matter_alone_and_keeps_the_pins_and_the_body() {
     assert!(cx.has_text("#deploys"), "{:?}", cx.texts());
     cx.simulate_click("setup-save");
     cx.run_until_parked();
-    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nthinking = \"high\"\nserver_tools = [\"web_search\"]\nlisten = [\"deploys\"]\ncompact_at = 650000\nservice = \"ccs\"\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
+    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nthinking = \"high\"\nserver_tools = [\"web_search\"]\nlisten = [\"deploys\"]\ncompact_at = 650000\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
     assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
     let reads: Vec<files::Query> = cx
         .host()
@@ -159,7 +159,7 @@ fn on_a_phone_the_model_page_edits_the_front_matter() {
     cx.simulate_input("setup-wait", "600");
     cx.simulate_click("setup-save");
     cx.run_until_parked();
-    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nwait = 600\nservice = \"ccs\"\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
+    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nwait = 600\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
     assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
     assert!(cx.find("part-model").is_some(), "{:?}", cx.texts());
 }
@@ -181,7 +181,7 @@ fn an_agent_whose_file_names_no_provider_opens_its_setup_to_pick_one() {
     open_setup(&mut cx);
     cx.simulate_click("setup-save");
     cx.run_until_parked();
-    let pick = "Pick the provider whose route reaches it.";
+    let pick = "Pick the provider whose accounts answer it.";
     assert!(cx.has_text(pick), "{:?}", cx.texts());
     assert!(commits(&cx).is_empty());
     cx.simulate_click("setup-provider-anthropic");
@@ -248,8 +248,11 @@ fn a_save_whose_snapshot_was_pruned_between_two_reads_reads_the_file_again_at_th
     );
     assert_eq!(
         commits(&cx),
-        [commit_of(&path_of(EDDY, "Scout"), PINNED)],
-        "the head's text whole, none of the pruned read's first chunk"
+        [commit_of(
+            &path_of(EDDY, "Scout"),
+            &PINNED.replace("service = \"ccs\"\n", "")
+        )],
+        "the head's text whole but the service it no longer names, none of the pruned read's first chunk"
     );
 }
 

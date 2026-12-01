@@ -38,8 +38,7 @@ pub(crate) struct Asking {
 
 impl Asking {
     pub(crate) fn of(name: &str, head: &Head, body: &[u8]) -> Result<Asking, Failure> {
-        let word = name.split('.').next().unwrap_or(name);
-        let Some(provider) = Provider::named(word) else {
+        let Some(provider) = Provider::named(name) else {
             let words = format!("{name} is named for no provider the harness wire is adapted to");
             return Err(Failure::new(Class::Wire, words));
         };

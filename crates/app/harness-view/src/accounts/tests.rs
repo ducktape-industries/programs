@@ -26,7 +26,7 @@ fn account(name: &str, provider: &str) -> model::Account {
         node: vec![1; 32],
         base: "https://api.anthropic.com".into(),
         kind: model::Kind::Grant,
-        owner: Some(31),
+        owner: 31,
         state: model::State::Lapsed("the token URL answered 400".into()),
     }
 }

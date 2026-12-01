@@ -21,8 +21,6 @@ fn compacting(chain: &MockChain) {
 fn the_turn_after_a_summary_names_who_answered_it_in_its_lane() {
     let world = world();
     let chain = &world.chain;
-    let route = set_route(&[(SERVICE, Wire::Harness)]);
-    chain.submit(signed(ADA), PROGRAM, &route).unwrap();
     compacting(chain);
     world.mention("m1", "remember");
     chain.at(2, 0);

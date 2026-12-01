@@ -8,7 +8,6 @@ const NODE: [u8; 32] = [7; 32];
 pub(crate) fn add() -> Op {
     Op::Add {
         node: NODE.to_vec(),
-        provider: "anthropic".into(),
         name: "team".into(),
         base: "https://api.anthropic.com".into(),
         kind: Kind::Key,
@@ -20,13 +19,6 @@ pub(crate) fn remove() -> Op {
     Op::Remove {
         provider: "anthropic".into(),
         name: "team".into(),
-    }
-}
-
-pub(crate) fn members() -> Op {
-    Op::Members {
-        node: NODE.to_vec(),
-        add: true,
     }
 }
 
@@ -92,4 +84,12 @@ pub(crate) fn refused() -> Op {
         id: 1,
         why: "the model answered 401, authentication_error: invalid x-api-key".to_owned(),
     }
+}
+
+pub(crate) fn serving() -> Op {
+    Op::Serving
+}
+
+pub(crate) fn migrate() -> Op {
+    Op::Migrate { limit: 64 }
 }

@@ -97,7 +97,7 @@ enum Next {
 
 pub(crate) const VENDOR_HINT: &str = "The model as its vendor names it, like claude-opus-5-5.";
 pub(crate) const PROVIDER_PICK_HINT: &str =
-    "The provider whose route reaches it: the Routes page lists each one's services.";
+    "The provider whose accounts answer it: Model accounts lists each one's.";
 pub(crate) const CREATE_INTRO: &str = "A new account you manage, handed to harness.";
 pub(crate) const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
 
@@ -346,8 +346,7 @@ pub(crate) fn base_of(configured: &Configured) -> Option<[u8; 32]> {
     let snapshot = match configured {
         Configured::Unreadable { .. } | Configured::External => None,
         Configured::Malformed { snapshot, .. }
-        | Configured::Routed { snapshot, .. }
-        | Configured::NoRoute { snapshot, .. }
+        | Configured::Provided { snapshot, .. }
         | Configured::Unprovided { snapshot, .. } => Some(*snapshot),
     };
     match snapshot {
@@ -553,7 +552,6 @@ impl Agents {
             let bytes = match form.writes {
                 Writes::Whole { config, provider } => {
                     let pin = Pin {
-                        service: None,
                         provider: Some(provider),
                         ..Pin::default()
                     };

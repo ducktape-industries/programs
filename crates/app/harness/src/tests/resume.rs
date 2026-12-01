@@ -157,6 +157,10 @@ fn a_swap_that_cut_off_an_unanswered_call_asks_again_once_egress_has_answered_it
     chain.at(deadline + 1, 0);
     assert!(notices(chain, thread).is_empty(), "egress answers by then");
     serves_again(chain, &[SERVICE, RELAY]);
+    let serving = model::Op::Serving;
+    chain
+        .submit(signed(&NODE), model::PROGRAM, &serving)
+        .unwrap();
     chain.at(deadline + 2, 0);
     let [told]: [String; 1] = notices(chain, thread).try_into().unwrap();
     let cut = format!("the model call made at block {} was cut off", request.made);

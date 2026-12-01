@@ -3,7 +3,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 21] = [
+const LIVE_OPS: [(&str, i64); 19] = [
     ("Close", 0),
     ("Attributed", 1),
     ("Streamed", 4),
@@ -21,13 +21,11 @@ const LIVE_OPS: [(&str, i64); 21] = [
     ("Unwait", 19),
     ("ClaimConversations", 24),
     ("AdoptOwners", 25),
-    ("SetRoute", 29),
-    ("RemoveRoute", 30),
     ("AdoptTallies", 31),
     ("HoldSealed", 33),
 ];
 
-const LIVE_QUERIES: [(&str, i64); 32] = [
+const LIVE_QUERIES: [(&str, i64); 30] = [
     ("Agent", 0),
     ("Thread", 1),
     ("Threads", 2),
@@ -55,14 +53,12 @@ const LIVE_QUERIES: [(&str, i64); 32] = [
     ("Wakes", 30),
     ("AgentTools", 31),
     ("Cards", 32),
-    ("ProviderRoute", 33),
-    ("ProviderRoutes", 34),
     ("FinalErrors", 35),
     ("Conversations", 37),
     ("BudgetFacts", 38),
 ];
 
-const LIVE_REPLIES: [(&str, i64); 27] = [
+const LIVE_REPLIES: [(&str, i64); 25] = [
     ("Agent", 0),
     ("Thread", 1),
     ("Threads", 2),
@@ -85,18 +81,15 @@ const LIVE_REPLIES: [(&str, i64); 27] = [
     ("Wakes", 25),
     ("AgentTools", 26),
     ("Cards", 27),
-    ("ProviderRoute", 28),
-    ("ProviderRoutes", 29),
     ("FinalErrors", 30),
     ("Conversations", 32),
     ("BudgetFacts", 33),
 ];
 
-const LIVE_CONFIGURED: [(&str, i64); 5] = [
+const LIVE_CONFIGURED: [(&str, i64); 4] = [
     ("Unreadable", 0),
     ("Malformed", 1),
-    ("Routed", 4),
-    ("NoRoute", 5),
+    ("Provided", 4),
     ("Unprovided", 6),
 ];
 

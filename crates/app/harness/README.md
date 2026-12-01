@@ -158,7 +158,7 @@ program list, tool-file notes) its first call after each summary sent, so its ca
 stays valid: when they read differently at a later call, harness adds a post from the network
 naming the changed lines (each such post replaces the one before it), and the call after the
 next summary sends them as they read then; a conversation keeps the `model`, `max_tokens`, `thinking`,
-`compact_at` and `provider` of the first configuration harness could route
+`compact_at` and `provider` of the first configuration harness could read
 for it (read as it opened, or, for a conversation already open when new harness code
 first runs, as that run reads its agent's), so an edit to those reaches only
 conversations opened after it (that first run also forgets each model window a service
@@ -169,7 +169,7 @@ page }` what each of an agent's conversations keeps with its model's window.
 `Op::ChangeModel { thread, expected, destination, compact }` requests a model change on
 that same conversation. Anyone may call it. `expected` must match its kept settings;
 `destination` names the provider/model and output/thinking/compaction settings, with
-no service pin; a provider harness has no route for is refused. An active model request finishes under its original identity first.
+no service pin; a provider model serves none of (anthropic or openai) is refused. An active model request finishes under its original identity first.
 An unfinished provider-hosted continuation must be resolved before requesting a switch.
 If an active source request pauses after acceptance, its continuation finishes on the
 source model before preparation proceeds.
@@ -185,14 +185,14 @@ overflow also returns to source compaction. Source token usage is not claimed as
 destination measurement. If no settled prefix can be compacted, preparation fails
 explicitly rather than dropping inputs. Original frames remain searchable/readable.
 Incompatible reasoning is not transferred; foreign hosted-tool/citation blocks become
-readable text through the lane-aware harness wire. A legacy Messages route is refused.
+readable text through the lane-aware harness wire.
 
 The kept settings change only after the actual destination model answers. The applied
 status names that turn's frame; its model and Answerers identify the real answer, not
 just requested configuration. A failure keeps the old pin and recorded history and exposes its reason, and the
 conversation goes on asking on its kept settings at once, with a fresh retry allowance;
 a destination found unready at its
-turn (its route removed, a legacy Messages route) fails there and that turn asks the
+turn (no ready account of its provider) fails there and that turn asks the
 kept model. A new explicit request tries the change again. Requesting a change releases the previous model's retry failure
 allowance without replaying tool calls. It does not change other conversations or
 agent defaults. Switching back is another model change, not rollback of external work.
@@ -212,69 +212,48 @@ models, meters and window waits from it.
 `Query::LastTurn { thread }` answers the block of a conversation's newest turn, its
 model's own output (a heard post, a tool result, a notice or a summary never moves it),
 or null for one with no turn since harness began keeping it, so board tells an owner's
-progress from what the owner was sent. A provider's
-route is a record harness keeps (`SetRoute { provider, services }`: every registered
-egress service that reaches the provider's models, in the order harness tries them, each
-with the wire it speaks; the first account to set a provider's route owns it, an owned
-row of the kind `harness.route` whose ownership policy decides each later `SetRoute` and
-`RemoveRoute`; `Query::ProviderRoute { provider }` and `Query::ProviderRoutes` read
-them, each with the party ownership records as its owner, which an ownership `Transfer`
-hands on, or its first setter where ownership keeps no record; a kept service serves the
-agents of the accounts that act for its owner, a group's members included), with the context window harness learned from the vendor for each model a provider
+progress from what the owner was sent. A model call
+names a provider, never a service: the provider its configuration names (`provider` in its front
+matter), and any ready account of that provider in the network's one pool (program `model`) may
+answer it. harness keeps the context window it learned from the vendor for each model a provider
 serves. `ListModels { provider }` asks the provider for its own list of models as the harness
-wire's `GET /models` of the first service of its route that answers (the service asks Anthropic's
+wire's `GET /models`, answered by an account of the pool (the node asks Anthropic's
 `/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and the list replaces the
-one `Query::ProviderModels { provider, page }` read before (`provider-model/`, beside the
-route), so a create form or a founding picks a model by its id. A configuration that names no provider (`Configured::Unprovided`, its
-configuration kept so its setup can name one) or a provider with no route asks no model.
-An egress service's owner may keep it for the agents they manage (`ServeManaged { service,
-managed_only }`, taken from the service's owner in egress only): whatever route names it, an
-agent another account manages asks it no model, neither listed in its route nor placed on it, and
-is told why, unless its owner shares the service with that agent or its manager
-(`ShareService { service, accounts }`, the owner's whole list each time, taken from the
-service's owner in egress only, one `shared-service/` row per account; `Query::ServiceKept {
-service, page }` reads whether it is kept and a page of whom it is shared with). A service nobody keeps serves every agent. A model reached on someone's own account
-(a relay on their computer) is kept so, or any agent naming a route to it spends that account.
-An account may name services the agents it manages try first for a provider, ahead of the
-provider's route (`PreferServices { provider, services }`, the sender's whole list each time,
-an empty one clearing it, one `preferred-services/` row per manager and provider; `Query::Preferred
-{ manager, provider }` reads it): it reaches only the sender's own agents, so anyone may, and a
-service down or passed over falls back to the route, as a member's own model account on a node
-(`anthropic.<account>`, kept with `ServeManaged`) falls back to everyone's.
-Each model call goes to program `model` as a `Request` for the first service of the provider
-route that a ready account of model's answers (model `Ready`), naming as `prefer` the account
-that last answered the conversation. model gives the call to that account while it is ready,
-else to the provider's ready account used least recently, and assigns it to that account's node.
-A service of wire `harness` speaks the harness wire (programs `docs/harness-wire.md`) and adapts
-it to its provider itself, with model-wire's `adapt` steps: harness sends every model the same
-request and folds the same events, whoever serves it. The wire `adapted` is retired: `SetRoute`
-refuses it, and a frame or summary stored under it still reads as the harness wire it carried.
+one `Query::ProviderModels { provider, page }` read before (`provider-model/`), so a create form
+or a founding picks a model by its id. A configuration that names no provider
+(`Configured::Unprovided`, its configuration kept so its setup can name one) or a provider no
+ready account serves asks no model. The routes, pool switches, preferred services and
+passed-over services harness kept before the one pool are let go by `RetireRoutes { limit }`, at
+most limit rows a call, run again until it is refused as not_found.
+Each model call goes to program `model` as a `Request` for the conversation's provider, naming
+as `prefer` the account that last answered the conversation. model gives the call to that account
+while it is ready, else to the provider's ready account used least recently, and assigns it to
+that account's node. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
+node adapts it to its provider with model-wire's `adapt` steps, so harness sends every model the
+same request and folds the same events, whoever serves it. A frame or summary stored under a
+retired wire still reads as the wire it carried.
 An answer makes the account it names (`x-harness-account`) the conversation's preferred one. A
 429 or a spent allowance drops the preference: where model holds another ready account for the
-service, the call is asked again at the next block and goes to it, never waiting while one has
-room; else it waits for the reported reset, and an answer on any service of the route, for its
-provider, pulls a waiting conversation in at the next block. No service from front matter or a
-kept model pins a call.
-An agent's card (`Cards`) counts as `serving` the ready accounts model holds over every service
-its calls are routed to, in the order `pick` tries them: its manager's preferred ones, then the
-route. 0 means no node holds an account for it. A service kept from the agent still counts, since
-its nodes hold accounts. Why a call found none it may use is its conversation's `FinalErrors`.
+provider, the call is asked again at the next block and goes to it, never waiting while one has
+room; else it waits for the reported reset, and an answer for its provider pulls a waiting
+conversation in at the next block. Front matter names no service.
+An agent's card (`Cards`) counts as `serving` the ready accounts model holds for its provider. 0
+means no node holds an account for it. Why a call found none it may use is its conversation's
+`FinalErrors`.
 `Query::Placed { page }` lists the calls asked now, each with its conversation, agent, place,
-service and account (none until an answer names it).
+provider (as `service`) and account (none until an answer names it).
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
 that allowance across account and service moves and ordinary Resume calls. Each retry within it
 goes on the next block, or once the model's own named wait ends. A call the node answering it
-lost (model's `NODE_LOST`, `queue_node_lost`: its halo restarted) is asked again on the same
-service, not passed over, as a refusal at capacity is. A failure that moves
-the call and is not a 429 (a 5xx, a broken stream, an unreached service) passes its service over
-(`routes::pass_over`): the next attempts go unpinned to the first served service of the provider
-route not passed over, until the conversation is answered, closed or changes model; once every
-service is passed over the call is placed afresh. The fourth failure spends the allowance: harness
+lost (model's `NODE_LOST`, `queue_node_lost`: its halo restarted) is asked again, as a refusal
+at capacity is. A failure that moves the call and is not a 429 (a 5xx, a broken stream, an
+unreached node) drops the preference as a 429 does, so model hands the next attempt to another
+ready account of the provider. The fourth failure spends the allowance: harness
 keeps the last error in paged `FinalErrors` (one agent's; `AllFinalErrors { page }` reads every
 agent's, by agent then conversation) with its notice/frame provenance, retains the
 conversation's context and pending input, and asks again every `DEFAULT_WAIT` blocks (never
-before the model's own wait ends) with no further notice, and at once when a call on a service
-of its route answers, until the model answers. Each recorded `FinalErrors` entry also sends a
+before the model's own wait ends) with no further notice, and at once when a call for its
+provider answers, until the model answers. Each recorded `FinalErrors` entry also sends a
 manager harness runs a report identifying the conversation, the error and `Retry { thread }`, in
 its canonical conversation; a person who manages is sent nothing, reads `FinalErrors`, and no
 chat notice of a failure concerns them. Scheduler/board wakes, notifications and Resume don't ask spent work
@@ -292,7 +271,7 @@ the conversation answers its next input. A refusal after the turn's tool calls s
 turn's whole blocks for their results, with the same notice, and goes on from them.
 A call a harness update or a node restart cut off stays where it was. A retry whose
 booking the scheduler refused (a frame at the kernel's nesting cap) keeps its row, and
-the next answer on its route books it, or `Op::Sweep`, a standing run every
+the next answer for its provider books it, or `Op::Sweep`, a standing run every
 `DEFAULT_WAIT` (64) blocks that anyone may start, does. The conversation keeps its model
 and provider. `Query::Route { thread }` and `Query::Routes` record the last answerer, not
 a placement preference. Account-bound sealed content (Codex reasoning, server-tool blocks and
@@ -302,8 +281,8 @@ originating provider's shared plain-text conversion, preserving search actions a
 page titles/URLs without account-bound encrypted state. `Query::Answerers { thread,
 page }` records each turn and summary's service, account and move, and usage records the
 cache-write cost. `Query::Agent` answers what harness
-resolves for an account: its configuration path, the configuration and its provider's
-route, or what is wrong, and its current thread. Harness registers with `attribution` at
+resolves for an account: its configuration path, the configuration and its provider,
+or what is wrong, and its current thread. Harness registers with `attribution` at
 its init, so a mention of the agent, a direct message to it, a chat notice that concerns
 it (which starts a turn at once, as a mention does), or a reply in a chat thread it
 started, replied in or was mentioned in reaches harness, and `hearing` decides from the
@@ -427,7 +406,7 @@ block), so on a network whose harness is swapped for this one the agent carries 
 the thread it was last in; its other threads stay open and readable as they were, and a
 thread whose loop was running when the program was swapped lost that loop with the swap
 and is left as it is. A configuration that is missing, malformed or names a provider
-with no route is told to the thread once as a notice, and the next message tries again.
+model serves none of is told to the thread once as a notice, and the next message tries again.
 Each thread runs as one awaiting loop: harness puts the model's request for the thread
 as blob parts in the model's wire (one per message, so earlier messages are reused;
 `wire::anthropic` speaks the Anthropic Messages API, `/v1/messages`; each part is held
@@ -735,9 +714,8 @@ custody wait; a refused commit leaves the file as it was. A list refusal leaves 
 file write in place. The chunk rule is the existing one, so this changes no consensus rule.
 
 Native `image_generate` asks a model as harness itself, as Revise does. The run that performs
-the call picks the first service of the `openai` route, after any the agent's manager prefers,
-that speaks the harness wire and serves the agent. It asks that service for its models (the
-harness wire's `GET /models`), then sends it one turn on the model its catalog ranks highest (the first with a `priority`), whose only
+the call asks the one pool's `openai` accounts through program `model`: it asks them for their
+models (the harness wire's `GET /models`), then sends one turn on the model its catalog ranks highest (the first with a `priority`), whose only
 tool is model-wire's `ImageGeneration`, each delivered whole (`Run::Model`). The call's options
 (size, quality, background, action, model, moderation, input_fidelity, output_format,
 output_compression) go to that tool as given, each optional, the tool's default where one is left
@@ -921,8 +899,7 @@ not `http` or `relay`.
 `Ask { thread, gateway, sealed }` puts `sealed`, the sealed turn (the 32-byte one-time key it was
 sealed with, then the ciphertext), as a blob and sends it to the gateway's service whole
 (`POST /sealed-turn`), for a conversation kept outside harness that is open: the agent itself, its
-manager, or whom that row's policy lists, as for `Record`. A gateway service kept for the agents
-its owner manages (`ServeManaged`) is asked only as a model route would be. The answer becomes the
+manager, or whom that row's policy lists, as for `Record`. The answer becomes the
 conversation's `SealedAnswer { thread }`, numbered from 0 in place of the one before and naming
 the turn's one-time key; a gateway that gave none (egress failed or expired) leaves status 502 and
 why, so every Ask ends in an answer. The usage the gateway names in the clear (`x-harness-usage`,

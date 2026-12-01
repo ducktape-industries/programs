@@ -5,7 +5,6 @@ fn prompt(instruction: Option<&str>) -> PromptConfig {
         config: Config::parse(SCOUT.as_bytes()).unwrap(),
         pin: Pin {
             provider: Some("openai".into()),
-            service: None,
             ..Pin::default()
         },
         compaction_instruction: instruction.map(str::to_owned),

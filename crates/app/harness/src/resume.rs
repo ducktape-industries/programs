@@ -458,9 +458,8 @@ pub(crate) async fn room(ctx: &Ctx, service: &str, providers: &[String]) {
     let mut pulled = Vec::new();
     for (id, retry) in retries {
         let lane = ASKED.get(ctx, &id).ok().flatten();
-        let spoken = lane.is_some_and(|lane| {
-            providers.contains(&lane.provider) && routes::reaches(ctx, &lane.provider, service)
-        });
+        let spoken =
+            lane.is_some_and(|lane| providers.contains(&lane.provider) && lane.provider == service);
         let later = retry.until.is_some() || retry.at > next;
         let due = later || retry.entry.is_none();
         let pulled_in = due && spoken;
@@ -512,11 +511,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     let spent = attempt > AUTOMATIC_RETRIES;
     let until = failure.wait.and_then(|wait| wait.until(now));
     let settled = (failure.limited || spent) && routes::failed(ctx, id)?;
-    let passed = match failure.moves && !failure.limited {
-        true => routes::pass_over(ctx, id)?,
-        false => None,
-    };
-    let moved = failure.moves && (settled || passed.is_some());
+    let moved = failure.moves && settled;
     let until = until.filter(|_| !moved);
     if spent && crate::model_change::active(ctx, id)? {
         let text = format!(
@@ -543,22 +538,17 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         entry: booked.as_ref().ok().copied(),
     };
     RETRIES.put(ctx, &id, &retry);
-    let when = match (until, &passed) {
-        (Some(until), _) if spent => format!(
+    let when = match until {
+        Some(until) if spent => format!(
             "at block {at}, once the model's wait ends at {} (seconds since the epoch)",
             until.div_ceil(1000)
         ),
-        (Some(until), _) => format!(
+        Some(until) => format!(
             "once the model's wait ends at {} (seconds since the epoch)",
             until.div_ceil(1000)
         ),
-        (None, Some(service)) => {
-            format!("at block {at} on the next service of its route, past {service}")
-        }
-        (None, None) if moved => {
-            format!("at block {at}, on the ready account used longest ago")
-        }
-        (None, None) => format!("at block {at}"),
+        None if moved => format!("at block {at}, on the ready account used longest ago"),
+        None => format!("at block {at}"),
     };
     let said = match &booked {
         Ok(_) => format!("harness asks the model again {when}"),
@@ -571,7 +561,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     let text = match spent {
         false => format!("{}; {said} (attempt {attempt})", failure.text),
         true => format!(
-            "{}; its {AUTOMATIC_RETRIES} automatic retries are spent, so {said}, then every {DEFAULT_WAIT} blocks until the model answers, sooner once a service of its route answers; Retry {{ thread: {id} }} asks at once (attempt {attempt})",
+            "{}; its {AUTOMATIC_RETRIES} automatic retries are spent, so {said}, then every {DEFAULT_WAIT} blocks until the model answers, sooner once a ready account of its provider answers; Retry {{ thread: {id} }} asks at once (attempt {attempt})",
             failure.text
         ),
     };

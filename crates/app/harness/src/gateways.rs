@@ -1,7 +1,7 @@
 //! Sealed model gateways: an egress service that opens a turn sealed to its key, asks its model on
 //! the accounts it holds and seals the answer to the one-time key the turn names. A conversation
 //! its agent keeps outside harness asks a model through one (`Ask`) and keeps the sealed answer.
-use ::program::{Ctx, Error, ExecCtx, HashKind, QueryCtx, invalid, not_found, unauthorized};
+use ::program::{Ctx, Error, ExecCtx, HashKind, QueryCtx, invalid, not_found};
 use egress_contract::{self as egress, http};
 use store::{PageRequest, PageResponse};
 
@@ -68,7 +68,7 @@ pub(crate) async fn ask(
     name: String,
     sealed: Vec<u8>,
 ) -> Result<(), Error> {
-    let row = crate::external::kept_outside(ctx, thread)?;
+    crate::external::kept_outside(ctx, thread)?;
     let Some(gateway) = GATEWAYS.get(ctx, &name)? else {
         return Err(not_found(format!("no gateway {name}")));
     };
@@ -78,10 +78,6 @@ pub(crate) async fn ask(
         ));
     };
     let turn = *turn;
-    let services = [gateway.service.as_str()];
-    if let Some(refused) = crate::providers::refused_to(ctx, services, row.agent, row.manager)? {
-        return Err(unauthorized(refused));
-    }
     let held_while_asked = crate::turns::held_on(thread, &[b"gateway/".as_slice(), &turn].concat());
     let part = ctx.blob_put_on(
         HashKind::Sha256,

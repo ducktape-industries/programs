@@ -1,79 +1,56 @@
 use super::*;
-use crate::state::{CONVERSATIONS, PROVIDER_ROUTES};
-
-fn record(chain: &MockChain, provider: &str) -> Option<ownership::Record> {
-    let query = ownership::Query::Record {
-        program: PROGRAM.into(),
-        key: PROVIDER_ROUTES.key(&provider.to_owned()),
-    };
-    let ownership::Reply::Record(record) = chain.query(ownership::PROGRAM, &query).unwrap() else {
-        panic!("Record answers a record");
-    };
-    record
-}
-
-fn window(chain: &MockChain, agent: AccountNumber) -> Window {
-    let asked = Query::Card { agent };
-    let Reply::Agent(Some(setup)) = chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("the agent has a card");
-    };
-    setup
-        .configured
-        .reached()
-        .expect("the agent is routed")
-        .window
-}
+use crate::retired::{KeptRoute, PASSED, PREFERRED_SERVICES, PROVIDER_ROUTES, RouteService};
+use crate::state::CONVERSATIONS;
 
 #[test]
-fn harness_claims_its_routes_and_agents_conversations() {
+fn harness_claims_its_agents_conversations_and_the_routes_it_keeps_until_retired() {
     assert_eq!(PROVIDER_ROUTES.kind(), Some("harness.route"));
     assert_eq!(CONVERSATIONS.kind(), Some("harness.agent-conversation"));
 }
 
-#[test]
-fn a_routes_policy_decides_who_sets_it_and_any_turn_still_learns_its_window() {
-    let mut world = world();
-    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+fn kept_routes(world: &World) {
     let chain = &world.chain;
-    let removed = Op::RemoveRoute {
-        provider: PROVIDER.into(),
+    let ctx = chain.host(&harness()).exec(chain.env(&harness()));
+    let relay = RouteService {
+        service: "relay".into(),
+        wire: Wire::Harness,
     };
-    chain.submit(signed(ADA), PROGRAM, &removed).unwrap();
-    let ccs = [(SERVICE, Wire::Harness)];
-    chain
-        .submit(signed(ADA), PROGRAM, &set_route(&ccs))
-        .unwrap();
-    let owned = record(chain, PROVIDER).expect("the guard recorded the route");
-    assert_eq!(owned.owner, ownership::Party::Account(world.ada));
-    assert_eq!(owned.kind.as_deref(), Some("harness.route"));
+    for provider in ["anthropic", "openai"] {
+        let route = KeptRoute {
+            provider: provider.into(),
+            owner: world.ada,
+            services: vec![relay.clone()],
+        };
+        PROVIDER_ROUTES.put(&ctx, &provider.to_owned(), &route);
+    }
+    PREFERRED_SERVICES.put(&ctx, &(world.ada, "anthropic".into()), &vec![relay]);
+    PASSED.put(&ctx, &7, &vec!["relay".into()]);
+}
 
-    let strict = ownership::Op::Create {
-        name: "mine".into(),
-        write: ownership::Writers::Owner,
-    };
-    let made = chain
-        .submit(signed(ADA), ownership::PROGRAM, &strict)
-        .unwrap();
-    let policy: ownership::PolicyId = abi::decode(&made).unwrap();
-    let relink = ownership::Op::Relink {
-        program: PROGRAM.into(),
-        key: PROVIDER_ROUTES.key(&PROVIDER.to_owned()),
-        policy,
-    };
-    chain
-        .submit(signed(ADA), ownership::PROGRAM, &relink)
-        .unwrap();
-    let error = chain
-        .submit(signed(BO), PROGRAM, &set_route(&ccs))
+fn left(world: &World) -> usize {
+    let chain = &world.chain;
+    let ctx = chain.host(&harness()).query(chain.env(&harness()));
+    let every = PageRequest::every();
+    PROVIDER_ROUTES.range(&ctx, &every).unwrap().items.len()
+        + PREFERRED_SERVICES.range(&ctx, &every).unwrap().items.len()
+        + PASSED.range(&ctx, &every).unwrap().items.len()
+}
+
+#[test]
+fn retire_routes_lets_a_bounded_page_of_the_kept_rows_go_a_call_until_none_is_left() {
+    let world = world();
+    kept_routes(&world);
+    assert_eq!(left(&world), 4);
+    let retire = Op::RetireRoutes { limit: 3 };
+    world.chain.submit(signed(ADA), PROGRAM, &retire).unwrap();
+    assert_eq!(left(&world), 1, "three rows a call of three");
+    world.chain.submit(signed(ADA), PROGRAM, &retire).unwrap();
+    assert_eq!(left(&world), 0);
+    let done = world
+        .chain
+        .submit(signed(ADA), PROGRAM, &retire)
         .unwrap_err();
-    assert_eq!(error.code, code::UNAUTHORIZED);
-    chain
-        .submit(signed(ADA), PROGRAM, &set_route(&ccs))
-        .unwrap();
-
-    world.opened("m1", "hello", Some(WINDOW));
-    assert_eq!(window(chain, world.agent), Window::Tokens(WINDOW));
-    assert_eq!(record(chain, PROVIDER).unwrap().policy, policy);
+    assert_eq!(done.code, code::NOT_FOUND);
 }
 
 #[test]

@@ -15,15 +15,10 @@ fn configure(chain: &MockChain, instruction: Option<&str>, provider: &str) {
     commit(chain, ADA, CONFIG, &parsed.write());
 }
 
+const CODEX: &str = model_wire::codex::PROVIDER;
+
 fn codex(world: &World) {
-    let route = Op::SetRoute {
-        provider: model_wire::codex::PROVIDER.into(),
-        services: vec![RouteService {
-            service: SERVICE.into(),
-            wire: Wire::Harness,
-        }],
-    };
-    world.chain.submit(signed(ADA), PROGRAM, &route).unwrap();
+    holds_account(&world.chain, CODEX, ACCOUNT, false);
 }
 
 fn complete_turn(chain: &MockChain) {
@@ -54,7 +49,7 @@ fn a_summary_refreshes_the_exact_instruction_without_leaking_it_into_turns() {
     );
     let thread = world.mention("m1", "remember this");
     chain.at(2, 0);
-    super::accounts::model_read_on(chain, SERVICE, MODEL, model_wire::codex::PROVIDER);
+    super::accounts::model_read_on(chain, CODEX, MODEL, CODEX);
     chain.at(3, 0);
     let (turn, _) = open_request(chain);
     assert!(body(chain, &turn).get("compaction_instruction").is_none());
@@ -131,7 +126,7 @@ fn overflow_recovery_uses_the_current_instruction_only_on_the_summary() {
     );
     let thread = world.mention("m1", "one");
     chain.at(2, 0);
-    super::accounts::model_read_on(chain, SERVICE, MODEL, model_wire::codex::PROVIDER);
+    super::accounts::model_read_on(chain, CODEX, MODEL, CODEX);
     chain.at(3, 0);
     model_says(
         chain,
@@ -164,104 +159,50 @@ fn overflow_recovery_uses_the_current_instruction_only_on_the_summary() {
 }
 
 #[test]
-fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
-    for wire in [Wire::Harness, Wire::AnthropicMessages] {
-        let world = world();
-        let chain = &world.chain;
-        let route = set_route(&[(SERVICE, wire)]);
-        chain.submit(signed(ADA), PROGRAM, &route).unwrap();
-        configure(chain, Some(" \nKeep \"decisions\" — 雪\n "), PROVIDER);
-        let thread = world.mention("m1", "remember");
-        chain.at(2, 0);
-        let (request, _) = open_request(chain);
-        let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
-        answer(chain, &request, Answer::Output(response(200, info)));
-        chain.answer_reads().unwrap();
-        chain.at(3, 0);
-        let (request, head) = open_request(chain);
-        let expected = match wire {
-            Wire::Harness => model_wire::TURN,
-            _ => "/v1/messages",
-        };
-        assert_eq!(path(&head), expected);
-        let said = reply(
-            json!([{ "type": "text", "text": "Noted." }]),
-            "end_turn",
-            1000,
-        );
-        answer(chain, &request, Answer::Output(said));
-        chain.at(4, 0);
-        world.mention("m2", "continue");
-        chain.answer_reads().unwrap();
-        let (request, head) = open_request(chain);
-        let expected = match wire {
-            Wire::Harness => model_wire::SUMMARY,
-            _ => "/v1/messages",
-        };
-        assert_eq!(path(&head), expected);
-        let sent = body(chain, &request);
-        let instruction = match wire {
-            Wire::Harness => &sent["compaction_instruction"],
-            _ => &sent["compaction"]["instructions"],
-        };
-        assert_eq!(instruction, " \nKeep \"decisions\" — 雪\n ");
-        assert!(matches!(
-            thread_row(chain, thread).asking,
-            Asking::Compacting { .. }
-        ));
-        chain.at(5, 0);
-        let summary = json!({
-            "type":"message", "role":"assistant",
-            "content":[{"type":"compaction","content":"Claude retained the decision","signature":"sig","citations":null}],
-            "stop_reason":"compaction", "usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":1500,"output_tokens":276}]}
-        });
-        answer(chain, &request, Answer::Output(response(200, summary)));
-        chain.answer_reads().unwrap();
-        let (request, head) = open_request(chain);
-        assert_eq!(
-            path(&head),
-            match wire {
-                Wire::Harness => model_wire::TURN,
-                _ => "/v1/messages",
-            }
-        );
-        assert!(!body(chain, &request).to_string().contains("decisions"));
-    }
-}
-
-#[test]
-fn a_claude_summary_keeps_the_turns_tools_and_lets_the_model_call_none() {
-    for instruction in [None, Some("Keep decisions")] {
-        let world = world();
-        let chain = &world.chain;
-        let route = set_route(&[(SERVICE, Wire::AnthropicMessages)]);
-        chain.submit(signed(ADA), PROGRAM, &route).unwrap();
-        configure(chain, instruction, PROVIDER);
-        world.mention("m1", "remember");
-        chain.at(2, 0);
-        let (request, _) = open_request(chain);
-        let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
-        answer(chain, &request, Answer::Output(response(200, info)));
-        chain.answer_reads().unwrap();
-        chain.at(3, 0);
-        let (request, _) = open_request(chain);
-        let turn = body(chain, &request);
-        assert!(turn.get("tool_choice").is_none(), "{turn}");
-        let said = reply(
-            json!([{ "type": "text", "text": "Noted." }]),
-            "end_turn",
-            1000,
-        );
-        answer(chain, &request, Answer::Output(said));
-        chain.at(4, 0);
-        world.mention("m2", "continue");
-        chain.answer_reads().unwrap();
-        let (request, _) = open_request(chain);
-        let sent = body(chain, &request);
-        assert_eq!(sent["compaction"]["type"], "summarize");
-        assert_eq!(sent["tool_choice"], json!({ "type": "none" }));
-        assert_eq!(sent["tools"], turn["tools"]);
-    }
+fn claude_summaries_apply_the_exact_instruction() {
+    let world = world();
+    let chain = &world.chain;
+    configure(chain, Some(" \nKeep \"decisions\" — 雪\n "), PROVIDER);
+    let thread = world.mention("m1", "remember");
+    chain.at(2, 0);
+    let (request, _) = open_request(chain);
+    let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
+    answer(chain, &request, Answer::Output(response(200, info)));
+    chain.answer_reads().unwrap();
+    chain.at(3, 0);
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    let said = reply(
+        json!([{ "type": "text", "text": "Noted." }]),
+        "end_turn",
+        1000,
+    );
+    answer(chain, &request, Answer::Output(said));
+    chain.at(4, 0);
+    world.mention("m2", "continue");
+    chain.answer_reads().unwrap();
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    let sent = body(chain, &request);
+    assert_eq!(
+        sent["compaction_instruction"],
+        " \nKeep \"decisions\" — 雪\n "
+    );
+    assert!(matches!(
+        thread_row(chain, thread).asking,
+        Asking::Compacting { .. }
+    ));
+    chain.at(5, 0);
+    let summary = json!({
+        "type":"message", "role":"assistant",
+        "content":[{"type":"compaction","content":"Claude retained the decision","signature":"sig","citations":null}],
+        "stop_reason":"compaction", "usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":1500,"output_tokens":276}]}
+    });
+    answer(chain, &request, Answer::Output(response(200, summary)));
+    chain.answer_reads().unwrap();
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    assert!(!body(chain, &request).to_string().contains("decisions"));
 }
 
 fn summary_for(chain: &MockChain, thread: u64) -> Called {
@@ -336,7 +277,7 @@ fn interleaved_summaries(second_instruction: Option<&str>) {
     scripted(chain, second, second_path);
     let first_thread = world.mention("m1", "remember scout");
     chain.at(2, 0);
-    super::accounts::model_read_on(chain, SERVICE, MODEL, model_wire::codex::PROVIDER);
+    super::accounts::model_read_on(chain, CODEX, MODEL, CODEX);
     let post = ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room(&"general"), None),
         message_id: "s1".into(),

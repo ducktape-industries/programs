@@ -99,8 +99,8 @@ fn stats_button(
 
 fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> view::Div {
     let create = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.start_create(cx));
-    let routes =
-        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Routes, cx));
+    let accounts =
+        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Accounts, cx));
     div()
         .flex()
         .flex_wrap()
@@ -125,7 +125,7 @@ fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
                 .items_center()
                 .gap(space::LG)
                 .child(
-                    design::button("agents-routes", "Routes", ladder, theme, routes)
+                    design::button("agents-accounts", "Model accounts", ladder, theme, accounts)
                         .kind(design::Kind::Outline),
                 )
                 .children(view.me.map(|_| {

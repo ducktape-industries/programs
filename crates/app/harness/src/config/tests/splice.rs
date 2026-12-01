@@ -4,14 +4,14 @@ const PINNED: &str = "+++\nmodel = \"sonnet\"\n# the long one\nmax_tokens = 4096
 
 fn pinned() -> Pin {
     Pin {
-        service: Some("ccs".into()),
         provider: Some("anthropic".into()),
         ..Pin::default()
     }
 }
 
 #[test]
-fn a_new_front_matter_keeps_the_pins_and_the_body_byte_for_byte() {
+fn a_new_front_matter_keeps_the_provider_and_the_body_byte_for_byte_and_drops_the_retired_service()
+{
     let (config, pin) = Config::parse_pinned(PINNED.as_bytes()).unwrap();
     assert_eq!(pin, pinned());
     let thinks = Config {
@@ -23,7 +23,7 @@ fn a_new_front_matter_keeps_the_pins_and_the_body_byte_for_byte() {
     };
     let written = with_front(PINNED.as_bytes(), &thinks, "anthropic").unwrap();
     let body = "\nYou keep notes.\r\n\n  Indented, kept.\n";
-    let front = "model = \"sonnet\"\nmax_tokens = 4096\nthinking = \"high\"\ncompact_at = 650000\nservice = \"ccs\"\nprovider = \"anthropic\"\n";
+    let front = "model = \"sonnet\"\nmax_tokens = 4096\nthinking = \"high\"\ncompact_at = 650000\nprovider = \"anthropic\"\n";
     assert_eq!(written, format!("+++\n{front}+++\n{body}"));
     let (read, pin) = Config::parse_pinned(written.as_bytes()).unwrap();
     assert_eq!(pin, pinned());
@@ -32,12 +32,11 @@ fn a_new_front_matter_keeps_the_pins_and_the_body_byte_for_byte() {
 }
 
 #[test]
-fn another_provider_drops_the_service_its_route_may_not_list() {
+fn another_provider_is_written_in_place_of_the_one_before() {
     let (config, _) = Config::parse_pinned(PINNED.as_bytes()).unwrap();
     let written = with_front(PINNED.as_bytes(), &config, "openai").unwrap();
     let (_, pin) = Config::parse_pinned(written.as_bytes()).unwrap();
     let openai = Pin {
-        service: None,
         provider: Some("openai".into()),
         ..Pin::default()
     };
@@ -46,7 +45,6 @@ fn another_provider_drops_the_service_its_route_may_not_list() {
     let written = with_front(unprovided.as_bytes(), &config, "anthropic").unwrap();
     let (_, pin) = Config::parse_pinned(written.as_bytes()).unwrap();
     let anthropic = Pin {
-        service: None,
         provider: Some("anthropic".into()),
         ..Pin::default()
     };

@@ -37,7 +37,7 @@ fn a_message_tagging_two_agents_wakes_the_first_and_the_second_gets_it_with_the_
     let scout = world.opened("m1", "hello", Some(WINDOW));
     chain.at(3, 0);
     model_says(chain, says("Hi."), "end_turn");
-    let ranger = agent_on(&world, "Ranger", MODEL, SERVICE, PROVIDER);
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     chain.at(4, 0);
     let asked = format!("<@{}> <@{ranger}> who builds it?", world.agent);
     world.post(ADA, "general", "q1", &asked);
@@ -76,7 +76,7 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
     let scout = world.opened("m1", "start a thread", Some(WINDOW));
     chain.at(3, 0);
     model_says(chain, says("Hi."), "end_turn");
-    let ranger = agent_on(&world, "Ranger", MODEL, SERVICE, PROVIDER);
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     let ranging = super::accounts::mention_of(&world, ranger, "m2", "say something");
     chain.at(4, 0);
     let untagged =
@@ -101,7 +101,7 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
 fn when_the_first_agent_tagged_turned_the_room_off_the_next_one_tagged_wakes() {
     let world = world();
     let chain = &world.chain;
-    let ranger = agent_on(&world, "Ranger", MODEL, SERVICE, PROVIDER);
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     let off = ::conversations::Op::ChooseForMany {
         accounts: vec![world.agent],
         resource: chat::room(&"general"),
@@ -162,7 +162,7 @@ fn a_recipient_that_drops_a_reply_claims_no_empty_floor_and_the_one_told_wakes()
     world.opened("m1", "start a thread", Some(WINDOW));
     chain.at(3, 0);
     model_says(chain, says("Hi."), "end_turn");
-    let ranger = agent_on(&world, "Ranger", MODEL, SERVICE, PROVIDER);
+    let ranger = agent_on(&world, "Ranger", MODEL, PROVIDER);
     let in_thread = |id: &str, text: String| ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
         message_id: id.into(),

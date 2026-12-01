@@ -146,11 +146,7 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
     let thread = world.opened("m0", "start a thread", Some(WINDOW));
     chain.at(3, 0);
     let own = json!({ "ends": true, "at": room_at("general"), "text": "a thread of my own" });
-    model_says(
-        chain,
-        json!([tool_use("toolu_a", "post", own)]),
-        "tool_use",
-    );
+    model_says(chain, json!([tool_use("toolu_a", "post", own)]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
     chain.at(5, 0);
