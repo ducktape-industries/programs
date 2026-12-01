@@ -12,13 +12,11 @@ use view::methods::{Call, NamedQuery, Pressed};
 use view::prelude::*;
 use view::{Anchor, AnchoredPositionMode, Div, Edges, FontWeight, Point, Stateful};
 
-use crate::program_schema::Schemas;
 use crate::{Conversation, Pane, links, words};
 
 #[derive(Default)]
 pub(crate) struct Peek {
     open: Option<Peeking>,
-    schemas: Schemas,
 }
 
 struct Peeking {
@@ -73,7 +71,6 @@ impl Conversation {
             return cx.notify();
         };
         let host = cx.host();
-        let schemas = self.peek.schemas.clone();
         let lines = (self.screenful() / 3).max(1) as u64;
         let message = self.peeked_message(&link);
         let message_host = cx.host();
@@ -83,7 +80,7 @@ impl Conversation {
                 let said: OptionFuture<_> = message
                     .map(|source| read_message(message_host, source))
                     .into();
-                let (preview, said) = futures::join!(read(host, parsed, schemas, lines), said);
+                let (preview, said) = futures::join!(read(host, parsed, lines), said);
                 Ok((preview, said.flatten()))
             },
             move |chat, answered, cx| {
@@ -165,13 +162,8 @@ fn web_host(link: &str) -> &str {
         .unwrap_or(link)
 }
 
-async fn read(
-    host: view::Host,
-    link: ducklink::Link,
-    schemas: Schemas,
-    lines: u64,
-) -> Option<Preview> {
-    let interface = crate::program_schema::read(&host, &link.program, &schemas)
+async fn read(host: view::Host, link: ducklink::Link, lines: u64) -> Option<Preview> {
+    let interface = crate::program_schema::read(&host, &link.program)
         .await
         .ok()?;
     let query = json!({"link_preview": {"path": link.tail, "lines": lines}});
