@@ -8,13 +8,14 @@ use ::program::{Error, Program, QueryCtx};
 #[cfg(feature = "program")]
 use crate::admit::Joining;
 use crate::queries::{
-    door as door_of, halos as halos_of, holder, home, link_row, linked, low, outbound, ports,
-    receipts, relays, status, to,
+    door as door_of, genesis, halos as halos_of, holder, home, link_row, linked, low, offered,
+    outbound, ports, receipts, relays, status, to,
 };
 #[cfg(feature = "program")]
 use crate::rules::{
-    Opening, Sending, acked, close, confirm, deliver, door, halos, hold, init, join, open, port,
-    relays as set_relays, repin, replied, send, send_for, take_genesis, take_header,
+    Opening, Sending, acked, close, confirm, deliver, door, halos, hold, init, join, open,
+    open_offered, port, relays as set_relays, repin, replied, send, send_for, take_genesis,
+    take_header,
 };
 use crate::{LinkId, Op, PROGRAM, Query, Reply};
 use abi::carrier;
@@ -31,6 +32,7 @@ impl Program for Crosspond {
         returns::<u64>("Send"),
         returns::<u64>("SendFor"),
         returns::<LinkId>("Join"),
+        returns::<LinkId>("Link"),
     ];
 
     fn tools() -> Tools {
@@ -92,6 +94,11 @@ impl Program for Crosspond {
             Query::Low { to } => Ok(Reply::Low(low(ctx, to)?)),
             Query::Door => Ok(Reply::Door(door_of(ctx)?)),
             Query::Halos => Ok(Reply::Halos(halos_of(ctx)?)),
+            Query::Offered { after, limit } => {
+                let (offered, next) = offered(ctx, after, limit)?;
+                Ok(Reply::Offered { offered, next })
+            }
+            Query::Genesis => Ok(Reply::Genesis(genesis(ctx)?)),
         }
     }
 }
@@ -207,6 +214,7 @@ impl Awaiting for Crosspond {
             } => confirm(&ctx, link, peer, header, opened),
             Op::Halos { halos: named } => halos(&ctx, named),
             Op::Genesis { time, epoch_length } => take_genesis(&ctx, time, epoch_length),
+            Op::Link { network } => open_offered(&ctx, network),
         }
     }
 }

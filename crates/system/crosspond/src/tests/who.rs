@@ -155,3 +155,11 @@ fn anyone_submits_a_header_or_a_delivery_and_the_checks_decide() {
     deliver(&chain, 1, built[0].proven.clone()).unwrap();
     assert_eq!(posts(&chain).len(), 1);
 }
+
+#[test]
+fn only_the_validators_vote_or_the_holder_opens_an_offered_link() {
+    let chain = chain();
+    let link = Op::Link { network: THERE };
+    assert_eq!(code_of(submit(&chain, USER, &link)), code::UNAUTHORIZED);
+    assert_eq!(code_of(vote(&chain, &link)), code::NOT_FOUND);
+}

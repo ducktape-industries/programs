@@ -195,6 +195,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("epoch length", Value::count(*epoch_length)),
             ],
         ),
+        Op::Link { network: id } => (
+            "Link to a network this network's founding offered".to_owned(),
+            vec![network(id)],
+        ),
     };
     describe::Description { title, fields }
 }

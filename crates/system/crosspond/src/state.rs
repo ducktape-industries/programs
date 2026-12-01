@@ -2,7 +2,7 @@
 //! network, the packets owed over each link with their status and its acks' low-water mark,
 //! receipts and settled rows of packets taken, the ports, each link's relays, the runs whose
 //! replies settle, the ops owed back on acks, what each link opened to, the door and its joins,
-//! this network's own halos and its genesis name and time.
+//! this network's own halos, its genesis name and time, and the links its founding offered.
 use abi::Refusal;
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
@@ -10,7 +10,8 @@ use store::{Item, Map, Set};
 #[cfg(feature = "program")]
 use crate::Settled;
 use crate::{
-    CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet, Relay, Status,
+    Anchor, CertificateKind, Door, Genesis, Holder, LinkId, NetworkId, Opened, Packet, Relay,
+    Status,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -86,3 +87,4 @@ pub(crate) const JOINED: Map<LinkId, Vec<String>> = Map::new("joined-roles/");
 pub(crate) const DOOR: Item<Option<Door>> = Item::new("door");
 pub(crate) const HALOS: Item<Vec<Relay>> = Item::new("halos");
 pub(crate) const GENESIS: Item<Genesis> = Item::new("genesis");
+pub(crate) const OFFERED: Map<NetworkId, Anchor> = Map::new("offered/");

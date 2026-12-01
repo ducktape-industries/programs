@@ -270,6 +270,9 @@ pub enum Op {
         time: u64,
         epoch_length: u64,
     } = 17,
+    Link {
+        network: NetworkId,
+    } = 18,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -313,6 +316,11 @@ pub enum Query {
         limit: Option<u32>,
     } = 14,
     Halos = 15,
+    Offered {
+        after: Option<NetworkId>,
+        limit: Option<u32>,
+    } = 16,
+    Genesis = 17,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -337,6 +345,11 @@ pub enum Reply {
     Low(Option<u64>) = 12,
     Door(Option<Door>) = 13,
     Halos(Vec<Relay>) = 15,
+    Offered {
+        offered: Vec<Anchor>,
+        next: Option<NetworkId>,
+    } = 16,
+    Genesis(Option<Genesis>) = 17,
 }
 
 pub const PROGRAM: &str = "crosspond";
@@ -377,6 +390,7 @@ pub mod ask {
 pub struct Founding {
     pub epoch_length: Option<u64>,
     pub links: Vec<Anchor>,
+    pub offered: Vec<Anchor>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

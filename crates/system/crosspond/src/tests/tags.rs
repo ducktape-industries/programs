@@ -2,7 +2,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 16] = [
+const LIVE_OPS: [(&str, i64); 17] = [
     ("Open", 0),
     ("Repin", 1),
     ("Close", 2),
@@ -19,11 +19,12 @@ const LIVE_OPS: [(&str, i64); 16] = [
     ("Confirm", 15),
     ("Halos", 16),
     ("Genesis", 17),
+    ("Link", 18),
 ];
 
 const RETIRED_OPS: [i64; 2] = [6, 8];
 
-const LIVE_QUERIES: [(&str, i64); 13] = [
+const LIVE_QUERIES: [(&str, i64); 15] = [
     ("Link", 0),
     ("Outbound", 1),
     ("Receipts", 2),
@@ -37,6 +38,8 @@ const LIVE_QUERIES: [(&str, i64); 13] = [
     ("Door", 13),
     ("To", 14),
     ("Halos", 15),
+    ("Offered", 16),
+    ("Genesis", 17),
 ];
 
 const RETIRED_QUERIES: [i64; 3] = [5, 6, 10];

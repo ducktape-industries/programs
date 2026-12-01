@@ -236,6 +236,11 @@ impl Described for Ops {
                     epoch_length: 64,
                 },
             ),
+            op(
+                "Link",
+                "Open the link to a network this network's founding offered (Offered lists them), exactly as an anchored link opens at founding: a link with no peer that trusts the offered epoch and validators, the offered relays as its Relays, and the offered roles ported to it. The offer stays. The validators' vote, or the holder it named (Hold); not_found for a network no offer names, already_exists while a link to that network is open (To lists it and it is not closed). Returns the link's handle.",
+                Op::Link { network: NETWORK },
+            ),
         ]
     }
 }
@@ -322,6 +327,19 @@ impl Described for Queries {
                 "Low",
                 "The newest low-water mark this network keeps for a link: below it every packet the other end sent over it has its receipt pruned; null for none yet.",
                 Query::Low { to: LINK },
+            ),
+            query(
+                "Offered",
+                "The links this network's founding offered, each as its anchor (the network's id and name, epoch length, the epoch and validators to trust, its relays and the roles ported to it), by network id after `after`, at most `limit` (64 if omitted or larger); next names the network to go on after. To names the links opened to a network.",
+                Query::Offered {
+                    after: None,
+                    limit: Some(8),
+                },
+            ),
+            query(
+                "Genesis",
+                "This network's genesis as crosspond kept it: its name, its genesis time and its epoch length, what another network's Open of a link here names; null before crosspond's init ran, and the epoch length null where founding named none.",
+                Query::Genesis,
             ),
         ]
     }

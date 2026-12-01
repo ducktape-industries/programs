@@ -1,13 +1,15 @@
 # What the app seeds a new network with once its model account is connected: the team, the room
-# it greets in, and the workspace tools chief hands each member once a node runs their workspace.
+# it greets in, the other rooms it opens, and the workspace tools chief hands each member once a
+# node runs their workspace.
 room = "founders"
+rooms = ["qa"]
 max_tokens = 32000
 
 [[members]]
 name = "chief"
 about = "The one you talk to. Turns what you ask into jobs, hands them out and tells you when each is done."
 prompt = "agents/chief.md"
-listen = ["founders"]
+listen = ["founders", "qa"]
 
 [[members]]
 name = "tech"

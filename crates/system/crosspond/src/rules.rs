@@ -13,9 +13,9 @@ use crate::admit::{Admitted, Held, Joining, admitted, hex, named, paired_already
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK, OPENED,
-    OUTBOX, PAIRED, PORTS, PRUNED, Parked, RECEIPTS, RELAYS, REPLIES, SETTLED, STATUSES, Step, TO,
-    TOLD, Trusted,
+    DOOR, GENESIS, HALOS, HOLDER, HOME, JOINED, LINKED, LINKS, LOWS, LinkRow, NEXT_LINK, OFFERED,
+    OPENED, OUTBOX, PAIRED, PORTS, PRUNED, Parked, RECEIPTS, RELAYS, REPLIES, SETTLED, STATUSES,
+    Step, TO, TOLD, Trusted,
 };
 use crate::{
     AccountNumber, Acked, Anchor, CertificateKind, Changed, Delivery, Door, Founding, Genesis,
@@ -44,6 +44,9 @@ fn found(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
     keep_genesis(ctx, env.time, founding.epoch_length)?;
     for anchor in founding.links {
         anchored(ctx, anchor)?;
+    }
+    for anchor in founding.offered {
+        OFFERED.put(ctx, &anchor.network, &anchor);
     }
     Ok(())
 }
@@ -100,7 +103,35 @@ pub(crate) fn take_genesis(ctx: &ExecCtx, time: u64, epoch_length: u64) -> Resul
     keep_genesis(ctx, time, Some(epoch_length))
 }
 
-fn anchored(ctx: &ExecCtx, anchor: Anchor) -> Result<(), Error> {
+pub(crate) fn open_offered(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
+    steward(ctx)?;
+    let anchor = OFFERED.get(ctx, &network)?.ok_or_else(|| {
+        not_found(format!(
+            "this network's founding offered no link to {}",
+            hex(&network)
+        ))
+    })?;
+    if let Some(link) = open_to(ctx, network)? {
+        return Err(already_exists(format!(
+            "a link to {} is open already, as link {link}",
+            hex(&network)
+        )));
+    }
+    let id = anchored(ctx, anchor)?;
+    ctx.set_return_data(abi::encode(&id));
+    Ok(())
+}
+
+fn open_to(ctx: &QueryCtx, network: NetworkId) -> Result<Option<LinkId>, Error> {
+    for (_, link) in TO.scan(ctx, TO.prefix_of(&network))? {
+        if LINKS.get(ctx, &link)?.is_some_and(|row| !row.closed) {
+            return Ok(Some(link));
+        }
+    }
+    Ok(None)
+}
+
+fn anchored(ctx: &ExecCtx, anchor: Anchor) -> Result<LinkId, Error> {
     let Anchor {
         network,
         name,
@@ -132,7 +163,7 @@ fn anchored(ctx: &ExecCtx, anchor: Anchor) -> Result<(), Error> {
         from.dedup();
         PORTS.put(ctx, &role, &from);
     }
-    Ok(())
+    Ok(id)
 }
 
 fn link(ctx: &QueryCtx, id: LinkId) -> Result<LinkRow, Error> {

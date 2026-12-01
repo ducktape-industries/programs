@@ -1,5 +1,5 @@
-//! crosspond's founding params from founding.toml's epoch length and anchors.toml's links: what a
-//! network founded from the bundle names to its relay to join each anchored network with.
+//! crosspond's founding params from founding.toml's epoch length and anchors.toml's links and
+//! offers: what a network founded from the bundle joins at once, and what it may join later.
 use crosspond::{Anchor, CertificateKind, Founding, Relay};
 use toml::{Table, Value};
 
@@ -18,9 +18,14 @@ pub fn founding(founding: &str, anchors: &str) -> Result<Founding> {
         .iter()
         .map(anchor)
         .collect::<Result<Vec<Anchor>>>()?;
+    let offered = list(&anchors, "offered")
+        .iter()
+        .map(anchor)
+        .collect::<Result<Vec<Anchor>>>()?;
     Ok(Founding {
         epoch_length,
         links,
+        offered,
     })
 }
 
@@ -119,6 +124,26 @@ at = "halo.duckpond.example:9100"
         let packed = founding(crate::FOUNDING, ANCHORS).unwrap();
         assert_eq!(packed.epoch_length, Some(64));
         assert!(packed.links.is_empty());
+        let [duckpond] = packed.offered.as_slice() else {
+            panic!(
+                "the bundle offers duckpond alone, not {}",
+                packed.offered.len()
+            );
+        };
+        assert_eq!(duckpond.name, "duckpond");
+        assert_eq!(duckpond.ports, ["chat"]);
+        assert!(!duckpond.relays.is_empty());
+    }
+
+    #[test]
+    fn an_offer_reads_as_an_anchor_and_opens_nothing_at_founding() {
+        let offering = ANCHORED
+            .replace("[[links]]", "[[offered]]")
+            .replace("[[links.relays]]", "[[offered.relays]]");
+        let packed = founding("", &offering).unwrap();
+        assert!(packed.links.is_empty());
+        assert_eq!(packed.offered.len(), 1);
+        assert_eq!(packed.offered[0].ports, ["chat"]);
     }
 
     #[test]

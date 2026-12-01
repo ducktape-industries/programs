@@ -64,6 +64,49 @@
       }
     ],
     [
+      "Anchor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "epoch_length",
+                "u64"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "kind",
+                "CertificateKind"
+              ],
+              [
+                "validators",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "relays",
+                "Vec<Relay>"
+              ],
+              [
+                "ports",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BTreeMap<String, Vec<u64>>",
       {
         "sequence": {
@@ -112,6 +155,29 @@
               [
                 "welcome",
                 "Option<Welcome>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Genesis",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "epoch_length",
+                "Option<u64>"
               ]
             ]
           }
@@ -381,6 +447,11 @@
               17,
               "Genesis",
               "Op__Genesis"
+            ],
+            [
+              18,
+              "Link",
+              "Op__Link"
             ]
           ]
         }
@@ -609,6 +680,21 @@
       }
     ],
     [
+      "Op__Link",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Open",
       {
         "struct": {
@@ -795,6 +881,26 @@
       }
     ],
     [
+      "Option<Genesis>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Genesis"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Header>",
       {
         "enum": {
@@ -949,6 +1055,26 @@
               1,
               "Some",
               "Welcome"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<[u8; 32]>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "[u8; 32]"
             ]
           ]
         }
@@ -1195,6 +1321,16 @@
               15,
               "Halos",
               "Query__Halos"
+            ],
+            [
+              16,
+              "Offered",
+              "Query__Offered"
+            ],
+            [
+              17,
+              "Genesis",
+              "Query__Genesis"
             ]
           ]
         }
@@ -1202,6 +1338,14 @@
     ],
     [
       "Query__Door",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Genesis",
       {
         "struct": {
           "fields": "empty"
@@ -1279,6 +1423,25 @@
               [
                 "to",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<[u8; 32]>"
+              ],
+              [
+                "limit",
+                "Option<u32>"
               ]
             ]
           }
@@ -1514,6 +1677,16 @@
               15,
               "Halos",
               "Reply__Halos"
+            ],
+            [
+              16,
+              "Offered",
+              "Reply__Offered"
+            ],
+            [
+              17,
+              "Genesis",
+              "Reply__Genesis"
             ]
           ]
         }
@@ -1526,6 +1699,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Door>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Genesis",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Genesis>"
             ]
           }
         }
@@ -1605,6 +1790,25 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Offered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offered",
+                "Vec<Anchor>"
+              ],
+              [
+                "next",
+                "Option<[u8; 32]>"
+              ]
             ]
           }
         }
@@ -1717,6 +1921,10 @@
               ],
               [
                 "Join",
+                "u64"
+              ],
+              [
+                "Link",
                 "u64"
               ]
             ]
@@ -1877,6 +2085,19 @@
       {
         "sequence": {
           "elements": "(u64, Vec<Relay>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Anchor>",
+      {
+        "sequence": {
+          "elements": "Anchor",
           "length_range": {
             "end": 4294967295,
             "start": 0

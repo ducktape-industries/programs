@@ -5,17 +5,25 @@ use std::collections::BTreeMap;
 use ::program::{Error, QueryCtx, wrong_state};
 
 use crate::state::{
-    DOOR, HALOS, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, OUTBOX, PORTS, RECEIPTS, RELAYS,
-    STATUSES, TO,
+    DOOR, GENESIS, HALOS, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, OFFERED, OUTBOX, PORTS,
+    RECEIPTS, RELAYS, STATUSES, TO,
 };
-use crate::{Door, Holder, Link, LinkId, MAX_PAGE, NetworkId, Packet, Receipt, Relay, Status};
+use crate::{
+    Anchor, Door, Genesis, Holder, Link, LinkId, MAX_PAGE, NetworkId, Packet, Receipt, Relay,
+    Status,
+};
 
 pub type Relays = (Vec<(LinkId, Vec<Relay>)>, Option<LinkId>);
 pub type Links = (Vec<LinkId>, Option<LinkId>);
+pub type Offers = (Vec<Anchor>, Option<NetworkId>);
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?
         .ok_or_else(|| wrong_state("crosspond holds no network id: its init did not run"))
+}
+
+pub(crate) fn genesis(ctx: &QueryCtx) -> Result<Option<Genesis>, Error> {
+    Ok(GENESIS.get(ctx)?)
 }
 
 pub(crate) fn holder(ctx: &QueryCtx) -> Result<Holder, Error> {
@@ -144,4 +152,20 @@ pub(crate) fn halos(ctx: &QueryCtx) -> Result<Vec<Relay>, Error> {
 
 pub(crate) fn door(ctx: &QueryCtx) -> Result<Option<Door>, Error> {
     Ok(DOOR.get(ctx)?.flatten())
+}
+
+pub(crate) fn offered(
+    ctx: &QueryCtx,
+    after: Option<NetworkId>,
+    limit: Option<u32>,
+) -> Result<Offers, Error> {
+    let limit = limit.unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
+    let after = after.map(|network| OFFERED.key(&network));
+    let batch = OFFERED.batch(ctx, after.as_deref(), u64::from(limit))?;
+    let next = batch
+        .next
+        .as_ref()
+        .and_then(|_| batch.rows.last().map(|(network, _)| *network));
+    let offers = batch.rows.into_iter().map(|(_, anchor)| anchor).collect();
+    Ok((offers, next))
 }
