@@ -666,7 +666,6 @@ fn a_card_for_linked_text_is_titled_by_the_page_label_once_it_lands() {
     let (mut cx, view) = opened();
     let page = "duck://testnet-0a1b2c3d/files/shared/artifacts/plan.html";
     let file_schema = borsh::to_vec(&::program::schema::interface::<files::Files>()).unwrap();
-    let module = widget::module_with(::program::schema::SECTION, &file_schema);
     cx.host().handle::<Ask<programs::Programs>>(|query| {
         let programs::Query::Program(name) = query else {
             panic!("program lookup")
@@ -680,8 +679,10 @@ fn a_card_for_linked_text_is_titled_by_the_page_label_once_it_lands() {
             }),
         })
     });
-    cx.host()
-        .handle::<view::methods::BlobGet>(move |_| Ok(Some(module.clone())));
+    cx.host().handle::<view::methods::BlobSection>(move |_| {
+        let section = Some(file_schema.clone());
+        Ok(Some(view::methods::Sectioned { section }))
+    });
     cx.host().handle::<Ask<files::Files>>(|query| {
         let files::Query::LinkPreviews(ask) = query else {
             panic!("file previews")

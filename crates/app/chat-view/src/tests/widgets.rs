@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use view::methods::Method;
-use view::methods::{BlobGet, Call, NamedChanges, NamedQuery};
+use view::methods::{BlobSection, Call, NamedChanges, NamedQuery, Sectioned};
 
 const ROOMS: &str = "/shared/widgets/rooms.toml";
 const COUNT: &str = "/shared/widgets/count.toml";
@@ -105,10 +105,10 @@ fn rooms(meta: &[(&str, &str)]) -> Rooms {
 
 const CODE: [u8; 32] = [4; 32];
 
-fn chat_code() -> Vec<u8> {
+fn chat_section() -> Sectioned {
     let schema = ::program::schema::interface::<::chat::Chat>();
-    let payload = borsh::to_vec(&schema).unwrap();
-    widget::module_with(::program::schema::SECTION, &payload)
+    let section = Some(borsh::to_vec(&schema).unwrap());
+    Sectioned { section }
 }
 
 fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
@@ -136,7 +136,7 @@ fn serve(cx: &TestAppContext, rooms: Rooms, held: Held) {
     });
     let code = format!("sha256:{}", abi::hex(&CODE));
     cx.host()
-        .handle::<BlobGet>(move |id| Ok((id == code).then(chat_code)));
+        .handle::<BlobSection>(move |ask| Ok((ask.id == code).then(chat_section)));
     cx.host().handle::<Ask<files::Files>>(move |query| {
         let snapshot = BlobId::Sha256([9; 32]);
         Ok(match query {
@@ -293,13 +293,14 @@ fn a_failed_read_says_which_and_asks_again_on_the_next_block() {
     serve(&cx, rooms, held);
     let code = format!("sha256:{}", abi::hex(&CODE));
     let cut = Rc::new(RefCell::new(true));
-    cx.host().handle::<BlobGet>(move |id| {
-        if id == code && cut.replace(false) {
-            let why = "no answer came back: error decoding response body";
-            return Err(view::host::malformed(why.into()));
-        }
-        Ok((id == code).then(chat_code))
-    });
+    cx.host()
+        .handle::<BlobSection>(move |ask| match ask.id == code {
+            true if cut.replace(false) => {
+                let why = "no answer came back: error decoding response body";
+                Err(view::host::malformed(why.into()))
+            }
+            ours => Ok(ours.then(chat_section)),
+        });
     let _view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
@@ -348,8 +349,8 @@ fn a_schema_is_kept_on_the_device_with_its_code_and_read_from_there() {
     use view::methods::{self, StoreGet, StoreSet};
     let code = format!("sha256:{}", abi::hex(&CODE));
     let fetched = |cx: &TestAppContext| {
-        let asked = cx.host().requests::<BlobGet>();
-        asked.iter().filter(|id| **id == code).count()
+        let asked = cx.host().requests::<BlobSection>();
+        asked.iter().filter(|ask| ask.id == code).count()
     };
     let held = held(&[(ROOMS, LISTED)]);
     let (cx, _) = desk(rooms(&[("widget.pinned", ROOMS)]), held.clone());

@@ -10,7 +10,7 @@ use futures::FutureExt as _;
 use futures::future::{LocalBoxFuture, Shared};
 
 use crate::host::{Error, Host};
-use crate::methods::BlobGet;
+use crate::methods::{BlobSection, SectionAsk};
 use crate::store;
 
 /// Why a program's interface did not read.
@@ -84,15 +84,18 @@ async fn code_schema(host: &Host, program: &str, code: BlobId) -> Schema {
         BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(&digest)),
         BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(&digest)),
     };
-    let module = host
-        .ask::<BlobGet>(id)
+    let asked = SectionAsk {
+        id,
+        name: ::program::schema::SECTION.to_owned(),
+    };
+    let sectioned = host
+        .ask::<BlobSection>(asked)
         .await
         .map_err(Unread::Refused)?
         .ok_or(Unread::NoCode)?;
-    let section =
-        ::program::section::find(&module, ::program::schema::SECTION).ok_or(Unread::NoSchema)?;
-    let interface = interface_of(section)?;
-    store::set(host, &key, Some(&(code, section.to_vec())));
+    let section = sectioned.section.ok_or(Unread::NoSchema)?;
+    let interface = interface_of(&section)?;
+    store::set(host, &key, Some(&(code, section)));
     Ok(interface)
 }
 

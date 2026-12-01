@@ -7,7 +7,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
 use super::Labels;
-use crate::methods::{BlobGet, Call, Capability, NamedQuery, Query as Ask};
+use crate::methods::{BlobSection, Call, Capability, NamedQuery, Query as Ask, Sectioned};
 use crate::testing::TestAppContext;
 use crate::{Context, IntoElement, Render, View, Window};
 
@@ -56,35 +56,13 @@ impl ::program::Program for Plain {
     }
 }
 
-fn leb(mut n: usize) -> Vec<u8> {
-    let mut out = Vec::new();
-    loop {
-        let low = (n & 0x7f) as u8;
-        n >>= 7;
-        if n == 0 {
-            out.push(low);
-            return out;
-        }
-        out.push(low | 0x80);
-    }
-}
-
-pub(crate) fn module_of<P: ::program::Program>() -> Vec<u8>
+pub(crate) fn schema_of<P: ::program::Program>() -> Vec<u8>
 where
     P::Op: BorshSchema,
     P::Query: BorshSchema,
     P::Reply: BorshSchema,
 {
-    let schema = borsh::to_vec(&::program::schema::interface::<P>()).unwrap();
-    let name = ::program::schema::SECTION.as_bytes();
-    let mut payload = leb(name.len());
-    payload.extend(name);
-    payload.extend(schema);
-    let mut module = b"\0asm\x01\0\0\0".to_vec();
-    module.push(0);
-    module.extend(leb(payload.len()));
-    module.extend(payload);
-    module
+    borsh::to_vec(&::program::schema::interface::<P>()).unwrap()
 }
 
 fn link(program: &str, tail: &[&str]) -> String {
@@ -148,11 +126,14 @@ fn host_with_programs(cx: &mut TestAppContext, titled_answers: Rc<Cell<bool>>) {
                 }),
             })
         });
-    cx.host().handle::<BlobGet>(|id| {
-        let titled = id.contains(&abi::hex(&[1u8; 32]));
-        Ok(Some(match titled {
-            true => module_of::<Titled>(),
-            false => module_of::<Plain>(),
+    cx.host().handle::<BlobSection>(|ask| {
+        let titled = ask.id.contains(&abi::hex(&[1u8; 32]));
+        let section = match titled {
+            true => schema_of::<Titled>(),
+            false => schema_of::<Plain>(),
+        };
+        Ok(Some(Sectioned {
+            section: Some(section),
         }))
     });
     cx.host().handle::<NamedQuery>(move |call: Call| {

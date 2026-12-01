@@ -1,6 +1,6 @@
 //! Destination labels preserve the original target in both chat shells.
 use super::*;
-use view::methods::{BlobGet, NamedChanges, NamedQuery};
+use view::methods::{BlobSection, NamedChanges, NamedQuery, Sectioned};
 
 #[test]
 fn previews_read_destination_labels_keep_targets_and_fall_back() {
@@ -12,8 +12,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         }
         let chat_schema = borsh::to_vec(&::program::schema::interface::<::chat::Chat>()).unwrap();
         let file_schema = borsh::to_vec(&::program::schema::interface::<files::Files>()).unwrap();
-        let modules = [chat_schema, file_schema]
-            .map(|schema| widget::module_with(::program::schema::SECTION, &schema));
+        let schemas = [chat_schema, file_schema];
         cx.host().handle::<Ask<programs::Programs>>(|query| {
             let programs::Query::Program(name) = query else {
                 panic!("program lookup")
@@ -27,8 +26,9 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
                 }),
             })
         });
-        cx.host().handle::<BlobGet>(move |id| {
-            Ok(Some(modules[usize::from(id.contains("2a2a"))].clone()))
+        cx.host().handle::<BlobSection>(move |ask| {
+            let section = Some(schemas[usize::from(ask.id.contains("2a2a"))].clone());
+            Ok(Some(Sectioned { section }))
         });
         cx.host().handle::<Ask<files::Files>>(|query| {
             let files::Query::LinkPreviews(ask) = query else {

@@ -3,7 +3,9 @@
 //! Declined, and the thread's outcome lines say who answered.
 use super::*;
 use conversations::message::{Attachment, Mark};
-use view::methods::{BlobGet, Description, Field, ProgramDescribe, Submitted, Value};
+use view::methods::{
+    BlobGet, BlobSection, Description, Field, ProgramDescribe, Sectioned, Submitted, Value,
+};
 
 const SNAPSHOT: [u8; 32] = [5; 32];
 const OBJECT: [u8; 32] = [6; 32];
@@ -84,9 +86,7 @@ fn serve(cx: &mut TestAppContext, text: &'static str, to: u64, replies: Replies,
         })
     });
     let schema = borsh::to_vec(&::program::schema::interface::<::chat::Chat>()).unwrap();
-    let module = widget::module_with(::program::schema::SECTION, &schema);
     let valset = borsh::to_vec(&::program::schema::interface::<::valset::Valset>()).unwrap();
-    let valset = widget::module_with(::program::schema::SECTION, &valset);
     let named = |digest: [u8; 32]| format!("sha256:{}", abi::hex(&digest[..]));
     let (object_id, chunk_id, valset_id) = (named(OBJECT), named(CHUNK), named(VALSET_CODE));
     cx.host().handle::<BlobGet>(move |id| {
@@ -95,11 +95,19 @@ fn serve(cx: &mut TestAppContext, text: &'static str, to: u64, replies: Replies,
             chunks: vec![files::BlobId::Sha256(CHUNK)],
             meta: Default::default(),
         };
-        Ok(Some(match id {
-            id if id == object_id => abi::encode(&object),
-            id if id == chunk_id => text.as_bytes().to_vec(),
-            id if id == valset_id => valset.clone(),
-            _ => module.clone(),
+        Ok(match id {
+            id if id == object_id => Some(abi::encode(&object)),
+            id if id == chunk_id => Some(text.as_bytes().to_vec()),
+            _ => None,
+        })
+    });
+    cx.host().handle::<BlobSection>(move |ask| {
+        let section = match ask.id == valset_id {
+            true => valset.clone(),
+            false => schema.clone(),
+        };
+        Ok(Some(Sectioned {
+            section: Some(section),
         }))
     });
     let archive = abi::encode(&archive_op());

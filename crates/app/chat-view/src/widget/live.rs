@@ -581,26 +581,3 @@ async fn ask(
 fn said(refusal: &view::host::Error) -> String {
     design::sentence(refusal)
 }
-
-#[cfg(test)]
-pub(crate) fn module_with(name: &str, payload: &[u8]) -> Vec<u8> {
-    fn leb(mut value: usize, out: &mut Vec<u8>) {
-        loop {
-            let byte = (value & 0x7f) as u8;
-            value >>= 7;
-            match value {
-                0 => return out.push(byte),
-                _ => out.push(byte | 0x80),
-            }
-        }
-    }
-    let mut body = Vec::new();
-    leb(name.len(), &mut body);
-    body.extend(name.as_bytes());
-    body.extend(payload);
-    let mut module = b"\0asm\x01\0\0\0".to_vec();
-    module.push(0);
-    leb(body.len(), &mut module);
-    module.extend(body);
-    module
-}

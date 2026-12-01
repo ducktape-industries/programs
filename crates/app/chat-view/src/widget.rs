@@ -12,8 +12,6 @@ use serde::Deserialize;
 use serde_json::Value;
 use view::{Hsla, Theme};
 
-#[cfg(test)]
-pub(crate) use live::module_with;
 pub(crate) use live::{Shown, Text, Widgets, file_bytes};
 pub(crate) use schema::check;
 
