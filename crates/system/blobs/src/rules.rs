@@ -8,10 +8,14 @@ use ::program::{
 };
 use abi::BlobId;
 use blob::contract::{
-    Bundle, Custody, Entry, Holding, NEXT, bundle_key, index_key, index_prefix, indexed_bundle,
-    quorum,
+    Bundle, Custody, Entry, Holding, NEXT, bundle_key, bundle_of, index_key, index_prefix,
+    indexed_bundle, quorum,
 };
 use valset_contract as validators;
+
+use crate::Released;
+
+pub(crate) const RELEASE_PAGE: u64 = 1024;
 
 pub(crate) fn bundle(ctx: &QueryCtx, n: u64) -> Result<Option<Bundle>, Error> {
     ctx.record(bundle_key(n))
@@ -136,15 +140,31 @@ pub(crate) fn taken(ctx: &ExecCtx, blobs: Vec<BlobId>) -> Result<(), Error> {
 pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result<(), Error> {
     let sender = ctx.sender_account()?;
     let mut released: u64 = 0;
-    for n in from..to {
-        let Some(put) = bundle(ctx, n)? else {
+    let mut spent: u64 = 0;
+    let mut next = None;
+    let mut walked = Vec::new();
+    if from < to {
+        let page = Range::new(bundle_key(from), Some(bundle_key(to))).limit(RELEASE_PAGE + 1);
+        walked = ctx.scan(page);
+    }
+    for entry in walked {
+        let Some(n) = bundle_of(&entry.key) else {
             continue;
         };
+        if spent >= RELEASE_PAGE {
+            next = Some(n);
+            break;
+        }
+        spent += 1;
+        let put: Bundle = abi::decode(&entry.value).map_err(|refusal| {
+            wrong_state(format!("bundle {n} does not decode: {}", refusal.sentence))
+        })?;
         let put_by_the_sender = put.putter == sender;
         if !put_by_the_sender {
             continue;
         }
         for entry in put.blobs.iter().filter(|entry| entry.kind == kind) {
+            spent += 1;
             let key = index_key(&entry.id, n);
             let claimed = ctx.get(&key).is_some();
             if claimed {
@@ -154,7 +174,7 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
         }
         unname(ctx, n, put, |entry| entry.kind == kind);
     }
-    ctx.set_return_data(abi::encode(&released));
+    ctx.set_return_data(abi::encode(&Released { released, next }));
     Ok(())
 }
 

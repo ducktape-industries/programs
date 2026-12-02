@@ -7,7 +7,7 @@ mod rules;
 mod tests;
 mod tools;
 
-pub use blob::contract::{Bundle, Custody, Entry, Holding, Op, Query, Reply, quorum};
+pub use blob::contract::{Bundle, Custody, Entry, Holding, Op, Query, Released, Reply, quorum};
 pub use program::Blobs;
 
 pub const PROGRAM: &str = "blobs";

@@ -4,7 +4,8 @@ use ::program::{Env, Error, HashKind, MockHost, Origin, Program, code};
 use abi::BlobId;
 use valset::{Genesis, Member, Valset};
 
-use crate::{Blobs, Bundle, Custody, Entry, Holding, Op, PROGRAM, Query, Reply};
+use crate::rules::RELEASE_PAGE;
+use crate::{Blobs, Bundle, Custody, Entry, Holding, Op, PROGRAM, Query, Released, Reply};
 use blob::contract::index_key;
 
 fn key(n: u8) -> Vec<u8> {
@@ -268,7 +269,7 @@ fn a_bundle_left_naming_nothing_by_taken_is_gone() {
     assert_eq!(held(&host, id), None);
 }
 
-fn release(host: &MockHost, env: Env, from: u64, to: u64, kind: &str) -> u64 {
+fn release_page(host: &MockHost, env: Env, from: u64, to: u64, kind: &str) -> Released {
     let op = Op::Release {
         from,
         to,
@@ -277,6 +278,102 @@ fn release(host: &MockHost, env: Env, from: u64, to: u64, kind: &str) -> u64 {
     host.attempt(|| Blobs::execute(&host.exec(env), op.clone()))
         .unwrap();
     abi::decode(&host.take_output()).unwrap()
+}
+
+fn release(host: &MockHost, env: Env, from: u64, to: u64, kind: &str) -> u64 {
+    let page = release_page(host, env, from, to, kind);
+    assert_eq!(page.next, None, "a short range is walked in one frame");
+    page.released
+}
+
+#[test]
+fn release_walks_a_bounded_page_of_bundles_a_frame_and_names_where_to_go_on() {
+    let host = host(&[1]);
+    let total = RELEASE_PAGE + 2;
+    for n in 0..total {
+        put(&host, vec![entry("chunk", &n.to_be_bytes())]).unwrap();
+    }
+    let per_bundle = 2;
+    let per_page = RELEASE_PAGE.div_ceil(per_bundle);
+    let first = release_page(&host, at(10), 0, u64::MAX, "other");
+    assert_eq!(
+        first,
+        Released {
+            released: 0,
+            next: Some(RELEASE_PAGE),
+        },
+        "a bundle read costs the page even when it names no claim to end"
+    );
+    let first = release_page(&host, at(11), 0, u64::MAX, "chunk");
+    assert_eq!(
+        first,
+        Released {
+            released: per_page,
+            next: Some(per_page),
+        }
+    );
+    assert_eq!(bundle(&host, per_page - 1), None);
+    assert!(bundle(&host, per_page).is_some(), "past the page is left");
+    let second = release_page(&host, at(12), per_page, u64::MAX, "chunk");
+    assert_eq!(
+        second,
+        Released {
+            released: per_page,
+            next: Some(2 * per_page),
+        }
+    );
+    let rest = release_page(&host, at(13), 2 * per_page, u64::MAX, "chunk");
+    assert_eq!(
+        rest,
+        Released {
+            released: total - 2 * per_page,
+            next: None,
+        }
+    );
+    assert_eq!(bundle(&host, total - 1), None);
+    let empty = release_page(&host, at(12), 5, 5, "chunk");
+    assert_eq!(
+        empty,
+        Released {
+            released: 0,
+            next: None,
+        }
+    );
+}
+
+#[test]
+fn release_counts_each_claim_it_ends_toward_the_page_and_cuts_after_a_whole_bundle() {
+    let host = host(&[1]);
+    let per_put: u64 = 5;
+    let per_page = RELEASE_PAGE.div_ceil(1 + per_put);
+    let total = per_page + 1;
+    for n in 0..total {
+        let mut blobs: Vec<Entry> = (0..per_put)
+            .map(|i| entry("chunk", &(n * per_put + i).to_be_bytes()))
+            .collect();
+        blobs.push(entry("keep", &n.to_be_bytes()));
+        put(&host, blobs).unwrap();
+    }
+    let first = release_page(&host, at(10), 0, u64::MAX, "chunk");
+    assert_eq!(
+        first,
+        Released {
+            released: per_page * per_put,
+            next: Some(per_page),
+        }
+    );
+    let cut = bundle(&host, per_page - 1).expect("a bundle naming another kind stays");
+    assert_eq!(cut.blobs.len(), 1, "the last bundle of the page is released whole");
+    let past = bundle(&host, per_page).expect("past the page is left");
+    assert_eq!(past.blobs.len() as u64, per_put + 1);
+    let rest = release_page(&host, at(11), per_page, u64::MAX, "chunk");
+    assert_eq!(
+        rest,
+        Released {
+            released: per_put,
+            next: None,
+        }
+    );
 }
 
 #[test]

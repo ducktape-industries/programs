@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{bundle, held, put, receipt, release, taken};
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Released, Reply};
 
 pub struct Blobs;
 
@@ -17,7 +17,7 @@ impl Program for Blobs {
     const RETURNS: &'static [Return] = &[
         returns::<u64>("Put"),
         returns::<u64>("Taken"),
-        returns::<u64>("Release"),
+        returns::<Released>("Release"),
     ];
 
     fn tools() -> Tools {

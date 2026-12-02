@@ -61,7 +61,7 @@ impl Described for Ops {
             ),
             op(
                 "Release",
-                "End the sender's own bundles' custody, over bundles numbered from up to but not including to, of every blob of kind they name, whether or not a program holds it; a blob nothing else holds is then dropped by every node. Those bundles name no blob of kind any more, and one left naming nothing is deleted. Bundles another account put are left as they are. Returns how many claims the sender's bundles dropped; walk a long run of bundles a range at a time.",
+                "End the sender's own bundles' custody, over bundles numbered from up to but not including to, of every blob of kind they name, whether or not a program holds it; a blob nothing else holds is then dropped by every node. Those bundles name no blob of kind any more, and one left naming nothing is deleted. Bundles another account put are left as they are. One frame spends a page of 1024 on the bundles that exist in the range, one for each bundle it reads and one for each blob of kind it ends, and stops after the bundle that reaches it. Returns released, how many claims the sender's bundles dropped, and next, the bundle to send as from to go on, or null once the range is walked.",
                 Op::Release {
                     from: 0,
                     to: 100,

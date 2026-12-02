@@ -21,6 +21,13 @@ keep a range at a time, and every node drops a blob nothing else holds once its 
 goes. `Put` is any account's, `Receipt` a current validator's node key's, `Taken` and
 `Release` any account's for its own bundles.
 
+One `Release` frame spends a page of 1024 on the bundles that exist in its range, one for each
+bundle it reads and one for each blob of `kind` it ends, and stops after the bundle that
+reaches it, so a frame's work is a page and at most one bundle's however wide the range. It
+returns `released` with `next`: the bundle to send as `from` to go on, or null once the range
+is walked. A putter releases a long run of
+bundles as one stream of these frames.
+
 Either one also takes the blob out of the bundle's record, and a bundle left naming nothing
 is deleted. A node wants what the records still name and it lacks, so a blob whose custody
 ended is never pulled again, at a start or while it runs. A `Release` over bundles whose
