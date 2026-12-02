@@ -15,7 +15,7 @@ use view::methods::{
 use view::testing::{Relay, StreamSender, TestAppContext};
 use view::wire::{MediaState, MediaStatus, Node, RemoteMedia, TrackState};
 
-use super::{hosted, walk};
+use super::{hosted, is_camera, is_microphone, path_to, walk};
 use crate::Huddle;
 
 /// The reader, and the people who call them.
@@ -828,6 +828,86 @@ fn a_slow_track_says_reconnecting() {
     assert!(line.cx.has_text("Reconnecting\u{2026}"));
     line.tell("huddle-voice-2", speaking(false));
     assert!(line.cx.find("huddle-network").is_none());
+}
+
+#[test]
+fn the_tiles_take_the_stage_above_the_network_row_and_the_bar() {
+    let mut line = line(false);
+    line.block(
+        ADA,
+        Op::Start {
+            call: ADAS.into(),
+            invited: vec![ME],
+        },
+    );
+    line.cx.simulate_click(&format!("huddle-answer-{ADAS}"));
+    line.cx.run_until_parked();
+    let key = mic(&line);
+    line.tell(&key, up());
+    let alone = pieces(&line.cx);
+    assert!(alone.1.is_some(), "your microphone is on the stage");
+    let tracks = line.tracks();
+    line.arrives(&tracks, ADA);
+    line.tell(
+        "huddle-voice-2",
+        MediaState {
+            status: MediaStatus::Starting,
+            ..MediaState::default()
+        },
+    );
+    line.second();
+    line.second();
+    line.second();
+    assert!(
+        line.cx.find("huddle-network").is_some(),
+        "the network row shows"
+    );
+    let ada_tile = format!("huddle-tile-{ADA}");
+    for key in ["huddle-tile-you", ada_tile.as_str()] {
+        let style = line.cx.style(key);
+        assert_eq!(style.size.height, None, "{key} is as tall as its row");
+        assert_eq!(style.flex_grow, Some(1.), "{key} shares its row");
+    }
+    assert_eq!(rows(&line.cx), Some(1), "side by side");
+    assert_eq!(
+        pieces(&line.cx),
+        alone,
+        "your pieces keep their path beside ada"
+    );
+    line.cx
+        .simulate_bounds("huddle-grid-at", (24., 24.), (300., 600.));
+    line.cx.run_until_parked();
+    assert_eq!(
+        rows(&line.cx),
+        Some(2),
+        "one above the other on a tall stage"
+    );
+    assert_eq!(
+        pieces(&line.cx),
+        alone,
+        "your pieces keep their path stacked"
+    );
+}
+
+fn pieces(cx: &TestAppContext) -> (Option<Vec<String>>, Option<Vec<String>>) {
+    (path_to(cx, is_camera), path_to(cx, is_microphone))
+}
+
+fn rows(cx: &TestAppContext) -> Option<usize> {
+    fn yours(node: &Node) -> bool {
+        let name = node.identity().and_then(|id| id.name().map(str::to_owned));
+        name.as_deref() == Some("huddle-tile-you")
+    }
+    fn holds_you(node: &Node) -> bool {
+        node.children().iter().any(yours)
+    }
+    fn grid(node: &Node) -> Option<usize> {
+        if node.children().iter().any(holds_you) {
+            return Some(node.children().len());
+        }
+        node.children().iter().find_map(grid)
+    }
+    grid(cx.root())
 }
 
 /// On a phone a ring takes the whole screen; Answer joins at once, in

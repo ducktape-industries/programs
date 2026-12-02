@@ -56,6 +56,7 @@ pub(crate) struct Desk {
     /// The open menu's list, scrolled to its active row.
     menu_scroll: UniformListScrollHandle,
     bar_fit: BarFit,
+    grid: Option<(f32, f32)>,
 }
 
 impl Desk {
@@ -1033,7 +1034,7 @@ fn stage(
     cx: &mut Context<Huddle>,
     theme: &Theme,
 ) -> Stateful<Div> {
-    let (width, height) = view.viewport;
+    let (width, _) = view.viewport;
     let others = view
         .call
         .as_ref()
@@ -1108,20 +1109,18 @@ fn stage(
             ))
             .children(call::knocks(view, cx, theme));
     }
-    let inner = (
-        width - 2. * f(design::space::LG),
-        height - f(BAR) - 2. * f(design::space::LG),
-    );
+    let (grid_width, grid_height) = view.desk.grid.unwrap_or_default();
     // the knocks after the tiles: what comes later draws over them
     if others.is_empty() {
+        let alone = tile(view, Shown::Alone, grid_width, cx, theme);
         return stage
-            .child(tile(view, Shown::Alone, inner.0, cx, theme))
+            .child(grid_at(cx))
+            .child(alone)
             .children(call::knocks(view, cx, theme));
     }
     let shown = call::shown(others.len());
-    let (cols, rows) = call::grid(shown + 1, inner.0, inner.1);
-    let tile_width = call::cell(inner.0, cols);
-    let tile_height = call::cell(inner.1, rows);
+    let (cols, rows) = call::grid(shown + 1, grid_width, grid_height);
+    let tile_width = call::cell(grid_width, cols);
     let mut tiles: Vec<Stateful<Div>> = others[..shown]
         .iter()
         .map(|who| people::tile(view, *who, tile_width, cx, &design::POINTER, theme))
@@ -1134,14 +1133,22 @@ fn stage(
         .flex_col()
         .gap(design::space::SM)
         .children((0..rows).map(|_| {
-            div().flex().gap(design::space::SM).children(
-                tiles
-                    .by_ref()
-                    .take(cols)
-                    .map(|tile| tile.w(px(tile_width)).h(px(tile_height))),
-            )
+            let row_tiles: Vec<Stateful<Div>> = tiles
+                .by_ref()
+                .take(cols)
+                .map(|tile| tile.flex_1().min_w(px(0.)))
+                .collect();
+            let empty_cells = cols - row_tiles.len();
+            div()
+                .flex_1()
+                .min_h(px(0.))
+                .flex()
+                .gap(design::space::SM)
+                .children(row_tiles)
+                .children((0..empty_cells).map(|_| div().flex_1()))
         }));
     stage
+        .child(grid_at(cx))
         .child(grid)
         .children((others.len() > shown).then(|| {
             people::more(others.len() - shown, &design::POINTER)
@@ -1150,6 +1157,25 @@ fn stage(
                 .bottom(design::space::LG + design::space::SM)
         }))
         .children(call::knocks(view, cx, theme))
+}
+
+fn grid_at(cx: &mut Context<Huddle>) -> view::Sensor {
+    sensor("huddle-grid-at", div().size_full())
+        .absolute()
+        .top(design::space::LG)
+        .left(design::space::LG)
+        .right(design::space::LG)
+        .bottom(design::space::LG)
+        .on_bounds(
+            cx.listener(|view: &mut Huddle, bounds: &Bounds<Pixels>, _, cx| {
+                let laid_out = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                let moved = view.desk.grid != Some(laid_out);
+                if moved {
+                    view.desk.grid = Some(laid_out);
+                    cx.notify();
+                }
+            }),
+        )
 }
 
 /// Where your tile is drawn: alone on the stage, one of a grid, or a
