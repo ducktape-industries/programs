@@ -1,9 +1,9 @@
 //! The open page's contents left of it: its headings and subheadings, each going to its heading,
 //! the one being read marked; docked where that margin has room, else a thin rail that opens them
-//! floating over the page.
+//! as a dialog over the page, which a press outside them or Escape closes.
 use view::design::{self, space};
 use view::prelude::*;
-use view::{Div, KeyDownEvent, Rems, Stateful};
+use view::{Div, Rems, Stateful};
 
 use crate::sections::{contents, reading};
 use crate::{Cx, Kit, Pages, words};
@@ -45,7 +45,27 @@ pub(crate) fn sensed_content(view: &Pages, content: AnyElement, cx: Cx) -> AnyEl
         .into_any_element()
 }
 
-pub(crate) fn column(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
+pub(crate) fn around(view: &Pages, scroll: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
+    let (beside, over) = match drawn(view, cx, k) {
+        Some((beside, over)) => (Some(beside), over),
+        None => (None, None),
+    };
+    let page = div()
+        .relative()
+        .size_full()
+        .flex()
+        .child(scroll)
+        .children(beside);
+    let close = cx.listener(|view: &mut Pages, _: &(), _, cx| {
+        view.contents.close();
+        cx.notify();
+    });
+    modal_overlay("pages-page", words::CONTENTS, page, over)
+        .on_dismiss(close)
+        .into_any_element()
+}
+
+fn drawn(view: &Pages, cx: Cx, k: &Kit) -> Option<(AnyElement, Option<AnyElement>)> {
     let doc = view.doc.as_ref()?;
     let entries = contents(&doc.rows);
     if entries.is_empty() {
@@ -103,33 +123,31 @@ pub(crate) fn column(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
         .aria_label(words::CONTENTS)
         .child(design::quiet(words::CONTENTS, &theme))
         .children(items);
-    let floating = !docked & view.contents.floating;
-    let body = match (docked, floating) {
-        (true, _) => list.into_any_element(),
-        (false, true) => over(list, cx, k),
-        (false, false) => rail(&ticks, cx, k),
+    let floating = !docked & view.contents.floats();
+    let (beside, over) = match (docked, floating) {
+        (true, _) => (list.into_any_element(), None),
+        (false, true) => (rail(&ticks, cx, k), Some(over(list, cx, k))),
+        (false, false) => (rail(&ticks, cx, k), None),
     };
     let heard = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
         (view.contents).heard_view(f32::from(bounds.origin.y), f32::from(bounds.size.height));
         cx.notify();
     });
-    Some(
-        sensor("pages-contents-at", body)
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .left_0()
-            .when(docked | floating, |at| at.w(design::widths::SIDE))
-            .on_bounds(heard)
-            .into_any_element(),
-    )
+    let beside = sensor("pages-contents-at", beside)
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left_0()
+        .when(docked, |at| at.w(design::widths::SIDE))
+        .on_bounds(heard)
+        .into_any_element();
+    Some((beside, over))
 }
 
 fn rail(ticks: &[(bool, u8)], cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let open = cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| {
-        view.contents.floating = true;
-        window.focus("pages-contents-over");
+    let open = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
+        view.contents.open();
         cx.notify();
     });
     let ticks = ticks.iter().map(|(here, depth)| {
@@ -163,28 +181,18 @@ fn rail(ticks: &[(bool, u8)], cx: Cx, k: &Kit) -> AnyElement {
 fn over(list: Stateful<Div>, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let close = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        view.contents.floating = false;
+        view.contents.close();
         cx.notify();
-    });
-    let keys = cx.listener(|view: &mut Pages, event: &KeyDownEvent, _, cx| {
-        if event.keystroke.key == "escape" {
-            view.contents.floating = false;
-            cx.notify();
-        }
     });
     div()
         .id("pages-contents-over")
-        .role(Role::Dialog)
-        .aria_label(words::CONTENTS)
-        .focusable()
         .relative()
-        .size_full()
+        .h_full()
+        .w(design::widths::SIDE)
         .bg(theme.surface_raised)
         .border_r_1()
         .border_color(theme.border)
         .shadow_md()
-        .occlude()
-        .on_key_down(keys)
         .child(list)
         .child(
             div()
@@ -206,6 +214,7 @@ fn over(list: Stateful<Div>, cx: Cx, k: &Kit) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use view::testing::TestAppContext;
+    use view::wire::Node;
 
     use crate::Pages;
     use crate::doc::Doc;
@@ -241,21 +250,39 @@ mod tests {
         Doc::of(page, Sync::of(1, 0, tree), 100)
     }
 
-    #[test]
-    fn the_contents_dock_left_of_the_page_where_it_has_room_and_float_from_a_rail_where_not() {
-        let mut cx = TestAppContext::new();
+    fn opened(cx: &mut TestAppContext, width: f32) -> view::Entity<Pages> {
         let host = cx.host();
         host.never::<view::methods::Query<pages::Pages>>();
         host.never::<view::methods::Query<identity::Identity>>();
         host.never::<view::methods::Query<chat::Chat>>();
         let pages = cx.open::<Pages>();
-        cx.simulate_resize(1800., 1000.);
+        cx.simulate_resize(width, 1000.);
         cx.update(&pages, |view, _, cx| {
             view.me = Some(15);
             view.doc = Some(doc());
             cx.notify();
         });
         cx.run_until_parked();
+        pages
+    }
+
+    fn words_of(view: &Pages) -> Vec<String> {
+        (view.doc.iter())
+            .flat_map(|doc| doc.rows.iter().map(|row| row.field.text().to_string()))
+            .collect()
+    }
+
+    fn over_the_page(cx: &TestAppContext) -> bool {
+        matches!(
+            cx.find("pages-page"),
+            Some(Node::Overlay { children, on_dismiss: Some(_), .. }) if children.len() == 2
+        )
+    }
+
+    #[test]
+    fn the_contents_dock_left_of_the_page_where_it_has_room_and_float_from_a_rail_where_not() {
+        let mut cx = TestAppContext::new();
+        let pages = opened(&mut cx, 1800.);
         assert!(cx.find("pages-contents").is_some());
         assert!(cx.find("pages-contents-rail").is_none());
         assert!(cx.find("pages-contents-2").is_some());
@@ -277,13 +304,61 @@ mod tests {
         cx.simulate_click("pages-contents-rail");
         cx.run_until_parked();
         assert!(cx.find("pages-contents-over").is_some());
+        assert!(over_the_page(&cx));
         cx.simulate_click("pages-contents-2");
         cx.run_until_parked();
         cx.update(&pages, |view, _, _| {
             assert_eq!(view.contents.chosen, Some(2));
-            assert!(!view.contents.floating);
+            assert!(!view.contents.floats());
         });
         assert!(cx.find("pages-contents-over").is_none());
+        assert!(!over_the_page(&cx));
         assert!(cx.find("pages-contents-rail").is_some());
+    }
+
+    #[test]
+    fn a_press_outside_the_floating_contents_closes_them_and_reaches_no_block() {
+        let mut cx = TestAppContext::new();
+        let pages = opened(&mut cx, 1000.);
+        assert!(!over_the_page(&cx));
+        cx.simulate_click("pages-contents-rail");
+        cx.run_until_parked();
+        assert!(over_the_page(&cx));
+        let before = cx.update(&pages, |view, _, _| (view.focus, words_of(view)));
+        cx.simulate_dismiss("pages-page");
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, _| {
+            assert!(!view.contents.floats());
+            assert_eq!(view.contents.chosen, None);
+            assert_eq!(view.focus, None);
+            assert!(view.selected.is_empty());
+            assert_eq!((view.focus, words_of(view)), before);
+        });
+        assert!(!over_the_page(&cx));
+        assert!(cx.find("pages-contents-over").is_none());
+        assert!(cx.find("pages-contents-rail").is_some());
+    }
+
+    #[test]
+    fn on_a_wide_page_the_docked_contents_never_float_over_it() {
+        let mut cx = TestAppContext::new();
+        let pages = opened(&mut cx, 1800.);
+        cx.update(&pages, |view, _, cx| {
+            view.contents.open();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.find("pages-contents").is_some());
+        assert!(cx.find("pages-contents-over").is_none());
+        assert!(cx.find("pages-contents-rail").is_none());
+        assert!(!over_the_page(&cx));
+        cx.simulate_click("pages-contents-5");
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, _| {
+            assert_eq!(view.contents.chosen, Some(5));
+            assert!(!view.contents.floats());
+        });
+        assert!(cx.find("pages-contents").is_some());
+        assert!(!over_the_page(&cx));
     }
 }

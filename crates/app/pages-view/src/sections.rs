@@ -40,7 +40,17 @@ pub(crate) struct Contents {
     pub(crate) heard: BTreeMap<BlockId, f32>,
     pub(crate) heads: BTreeMap<BlockId, f32>,
     pub(crate) chosen: Option<BlockId>,
-    pub(crate) floating: bool,
+    floating: Floating,
+}
+
+/// Whether the contents float over a narrow page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Floating {
+    /// Folded to the rail beside the page.
+    #[default]
+    Closed,
+    /// Open over the page, which takes no press until they close.
+    Open,
 }
 
 impl Contents {
@@ -70,6 +80,18 @@ impl Contents {
         if chosen_left {
             self.chosen = None;
         }
+    }
+
+    pub(crate) fn open(&mut self) {
+        self.floating = Floating::Open;
+    }
+
+    pub(crate) fn close(&mut self) {
+        self.floating = Floating::Closed;
+    }
+
+    pub(crate) fn floats(&self) -> bool {
+        self.floating == Floating::Open
     }
 
     pub(crate) fn heard_view(&mut self, top: f32, height: f32) {
@@ -220,7 +242,7 @@ impl Pages {
 
     pub(crate) fn go_to_heading(&mut self, block: BlockId) {
         self.contents.chosen = Some(block);
-        self.contents.floating = false;
+        self.contents.close();
         self.reveal_block(block);
     }
 }

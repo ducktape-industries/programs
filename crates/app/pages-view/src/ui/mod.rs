@@ -44,6 +44,19 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
         theme: *cx.global::<Theme>(),
         ladder: design::POINTER,
     };
+    let scroll = div()
+        .id("pages-scroll")
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .overflow_y_scroll()
+        .child(match view.doc.is_some() {
+            true => {
+                let paper = blocks::paper(view, cx, k).into_any_element();
+                contents::sensed_content(view, paper, cx)
+            }
+            false => empty(view, k),
+        });
     let main = div()
         .id("pages-main")
         .flex_1()
@@ -59,30 +72,12 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
                 .flex_1()
                 .min_h_0()
                 .flex()
-                .child(
-                    div()
-                        .relative()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .flex()
-                        .child(
-                            div()
-                                .id("pages-scroll")
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .overflow_y_scroll()
-                                .child(match view.doc.is_some() {
-                                    true => {
-                                        let paper = blocks::paper(view, cx, k).into_any_element();
-                                        contents::sensed_content(view, paper, cx)
-                                    }
-                                    false => empty(view, k),
-                                }),
-                        )
-                        .children(contents::column(view, cx, k)),
-                )
+                .child(div().flex_1().min_w_0().h_full().child(contents::around(
+                    view,
+                    scroll.into_any_element(),
+                    cx,
+                    k,
+                )))
                 .children(side(view, cx, k)),
         );
     div()
