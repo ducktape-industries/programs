@@ -5,6 +5,7 @@ use abi::BlobId;
 use valset::{Genesis, Member, Valset};
 
 use crate::{Blobs, Bundle, Custody, Entry, Holding, Op, PROGRAM, Query, Reply};
+use blob::contract::index_key;
 
 fn key(n: u8) -> Vec<u8> {
     vec![n; 32]
@@ -247,8 +248,24 @@ fn its_putter_ends_a_bundles_custody_only_of_the_blobs_a_program_holds() {
         held(&host, uploaded_only.id).map(|holding| holding.bundle),
         Some(n)
     );
-    assert!(bundle(&host, n).unwrap().held());
+    let kept = bundle(&host, n).unwrap();
+    assert!(kept.held());
+    assert_eq!(kept.blobs, vec![uploaded_only.clone()], "the bundle names what it keeps");
     assert_eq!(taken(&host, at(11), vec![id]), 0);
+}
+
+#[test]
+fn a_bundle_left_naming_nothing_by_taken_is_gone() {
+    let host = host(&[1]);
+    let wasm = b"\0asm".to_vec();
+    let id = host
+        .exec(at(4))
+        .blob_put(HashKind::Sha256, "program", wasm.clone())
+        .unwrap();
+    let n = put(&host, vec![entry("program", &wasm)]).unwrap();
+    assert_eq!(taken(&host, at(10), vec![id]), 1);
+    assert_eq!(bundle(&host, n), None);
+    assert_eq!(held(&host, id), None);
 }
 
 fn release(host: &MockHost, env: Env, from: u64, to: u64, kind: &str) -> u64 {
@@ -290,5 +307,27 @@ fn its_putter_releases_its_bundles_claims_on_one_kind_over_a_range() {
         Some(later)
     );
     assert_eq!(release(&host, at(11), first, later, "chunk"), 0);
-    assert!(bundle(&host, first).unwrap().held());
+    let kept = bundle(&host, first).unwrap();
+    assert!(kept.held());
+    assert_eq!(kept.blobs, vec![code_blob], "the bundle names what it keeps");
+    assert_eq!(release(&host, at(12), later, later + 1, "chunk"), 1);
+    assert_eq!(bundle(&host, later), None, "a bundle left naming nothing is gone");
+    assert_eq!(held(&host, later_chunk.id), None);
+}
+
+#[test]
+fn release_unnames_what_an_earlier_release_unindexed() {
+    let host = host(&[1]);
+    let chunk = entry("chunk", b"CHUNK");
+    let pack = entry("pack", b"PACK");
+    let n = put(&host, vec![chunk.clone(), pack.clone()]).unwrap();
+    receipt(&host, 1, n).unwrap();
+    host.attempt(|| {
+        host.exec(at(9)).delete(index_key(&chunk.id, n));
+        Ok::<(), Error>(())
+    })
+    .unwrap();
+    assert_eq!(bundle(&host, n).unwrap().blobs, vec![chunk, pack.clone()]);
+    assert_eq!(release(&host, at(10), n, n + 1, "chunk"), 0);
+    assert_eq!(bundle(&host, n).unwrap().blobs, vec![pack]);
 }

@@ -1,6 +1,6 @@
-// The rules: an account puts a numbered bundle and indexes each blob to it, a current
-// validator's key receipts it once, the receipt that reaches a quorum marks it held, its putter's
-// Taken unindexes each blob a program holds, and its Release each blob of a kind over a range.
+// The rules: an account puts a numbered bundle and indexes each blob to it, a current validator's
+// key receipts it once, a quorum's receipt marks it held, and its putter's Taken (a blob a program
+// holds) or Release (a kind over a range) unindexes a blob and unnames it from its bundles.
 
 use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
@@ -108,23 +108,26 @@ pub(crate) fn taken(ctx: &ExecCtx, blobs: Vec<BlobId>) -> Result<(), Error> {
             };
             let put_by_the_sender = put.putter == sender;
             if put_by_the_sender {
-                custody.push(entry.key);
+                custody.push((n, put));
             }
         }
         if custody.is_empty() {
             continue;
         }
-        for key in &custody {
-            ctx.delete(key.clone());
+        for (n, _) in &custody {
+            ctx.delete(index_key(&blob, *n));
         }
         let readable_without_its_bundles = ctx.blob_stat(blob).is_some();
-        if readable_without_its_bundles {
-            taken += 1;
+        if !readable_without_its_bundles {
+            for (n, _) in custody {
+                ctx.set(index_key(&blob, n), Vec::new());
+            }
             continue;
         }
-        for key in custody {
-            ctx.set(key, Vec::new());
+        for (n, put) in custody {
+            unname(ctx, n, put, |entry| entry.id == blob);
         }
+        taken += 1;
     }
     ctx.set_return_data(abi::encode(&taken));
     Ok(())
@@ -149,9 +152,24 @@ pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result
                 released += 1;
             }
         }
+        unname(ctx, n, put, |entry| entry.kind == kind);
     }
     ctx.set_return_data(abi::encode(&released));
     Ok(())
+}
+
+fn unname(ctx: &ExecCtx, n: u64, mut put: Bundle, ended: impl Fn(&Entry) -> bool) {
+    let named = put.blobs.len();
+    put.blobs.retain(|entry| !ended(entry));
+    let unchanged = put.blobs.len() == named;
+    if unchanged {
+        return;
+    }
+    if put.blobs.is_empty() {
+        ctx.delete(bundle_key(n));
+    } else {
+        ctx.put(bundle_key(n), &put);
+    }
 }
 
 pub(crate) fn held(ctx: &QueryCtx, blob: BlobId) -> Result<Option<Holding>, Error> {

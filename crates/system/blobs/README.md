@@ -20,3 +20,8 @@ holds it, and returns how many it dropped: a putter lets go of what its older bu
 keep a range at a time, and every node drops a blob nothing else holds once its last claim
 goes. `Put` is any account's, `Receipt` a current validator's node key's, `Taken` and
 `Release` any account's for its own bundles.
+
+Either one also takes the blob out of the bundle's record, and a bundle left naming nothing
+is deleted. A node wants what the records still name and it lacks, so a blob whose custody
+ended is never pulled again, at a start or while it runs. A `Release` over bundles whose
+claims an earlier `Release` already dropped still takes those blobs out of their records.
