@@ -427,11 +427,14 @@ fn a_part_opened_by_its_chat_link_fills_chat_s_pane_under_its_resource_s_title_a
         );
         assert!(cx.has_text("Page 7"), "{:?}", cx.texts());
         assert!(cx.has_text("row 3"), "{:?}", cx.texts());
-        let channels = Some(crate::words::CHANNELS.to_owned());
+        match touch {
+            true => assert!(cx.find("chat-room-page-back").is_some()),
+            false => assert!(cx.find("chat-room-back").is_some()),
+        }
         assert_eq!(
             back_to(&cx, touch),
-            channels,
-            "with no trail Back goes to the list"
+            None,
+            "with no trail Back is the arrow alone, to the list"
         );
         assert!(
             !view.read(|chat| chat.fits_content()),

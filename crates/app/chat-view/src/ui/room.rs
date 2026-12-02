@@ -256,12 +256,7 @@ fn header(
     let direct = chat::is_direct(&room.id);
     let peer = chat.dm_peer();
     let mut title = div().flex().items_center().gap(design::space::SM);
-    let back = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.back_from_room(cx);
-        cx.notify();
-    });
-    let to = chat.back_label();
-    title = title.child(design::back_button("chat-room", to, back, ladder, theme));
+    title = title.child(room_back(chat, cx, theme, ladder));
     let picture = chat.dm_peer_picture(cx);
     if direct {
         let (name, agent) = peer.clone().unwrap_or((name.clone(), false));
@@ -392,6 +387,17 @@ fn header(
         .child(design::section_bar(named, buttons))
 }
 
+fn room_back(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let back = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        chat.back_from_room(cx);
+        cx.notify();
+    });
+    match chat.back_label() {
+        Some(to) => design::back_button("chat-room", to, back, ladder, theme),
+        None => design::back_arrow("chat-room", back, ladder, theme),
+    }
+}
+
 fn place_header(
     chat: &Chat,
     room: &Room,
@@ -399,16 +405,11 @@ fn place_header(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let back = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        chat.back_from_room(cx);
-        cx.notify();
-    });
-    let to = chat.back_label();
     let title = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
-        .child(design::back_button("chat-room", to, back, ladder, theme))
+        .child(room_back(chat, cx, theme, ladder))
         .child(
             div()
                 .id("chat-room-title")

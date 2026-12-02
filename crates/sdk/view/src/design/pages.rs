@@ -327,6 +327,15 @@ pub fn back_button(
     back_control(&id.into(), Some(&to), Box::new(back), ladder, theme)
 }
 
+pub fn back_arrow(
+    id: impl Into<ElementId>,
+    back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> AnyElement {
+    back_control(&id.into(), None, Box::new(back), ladder, theme)
+}
+
 /// A [`page`] being filled: its title row's slots, and its children in a column under that row.
 pub struct Page {
     id: ElementId,

@@ -66,9 +66,11 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   trail: its room, the row atop its timeline and its open threads; the same
   route again adds nothing. An open room's header always starts with the
   SDK's Back naming where it goes (`design::back_button`, the phone's
-  `Nav::back_to`): the room the trail's last place is in, "Where you were"
-  when that is this room, and "Channels" once the trail is empty, where Back
-  leaves the room for the list, on the desktop as on the phone. Another room
+  `Nav::back_to`): the room the trail's last place is in, or "Where you were"
+  when that is this room. Once the trail is empty it is the arrow alone, with
+  no label (`design::back_arrow`, the phone's `Nav::back`), and Back leaves
+  the room for the list, on the desktop as on the phone, in a channel and a
+  direct room alike. Another room
   comes back as it stood (`open`); the same room lands on that row again and
   reopens its threads. A room picked from the list, a search hit or the
   inbox, or the room closed, starts the trail over; it lasts the session.

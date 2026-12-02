@@ -29,13 +29,13 @@ impl Chat {
         }
     }
 
-    pub(crate) fn back_label(&self) -> String {
+    pub(crate) fn back_label(&self) -> Option<String> {
         let here = self.room.as_ref().map(|room| room.id.as_str());
-        match self.trail.last() {
-            Some(left) if Some(left.room.as_str()) == here => words::BACK_HERE.to_owned(),
-            Some(left) => self.room_name(&left.room),
-            None => words::CHANNELS.to_owned(),
-        }
+        let left = self.trail.last()?;
+        Some(match Some(left.room.as_str()) == here {
+            true => words::BACK_HERE.to_owned(),
+            false => self.room_name(&left.room),
+        })
     }
 
     fn go_back(&mut self, cx: &mut Context<Self>) {

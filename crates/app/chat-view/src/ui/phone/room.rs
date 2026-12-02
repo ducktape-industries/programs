@@ -9,6 +9,17 @@ use crate::words;
 use crate::{Chat, Pane, Room};
 use view::design::Ladder;
 
+fn back_nav(
+    chat: &Chat,
+    back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> design::Nav {
+    let depth = chat.pages().depth();
+    match chat.back_label() {
+        Some(to) => design::Nav::back_to(depth, to, back),
+        None => design::Nav::back(depth, back),
+    }
+}
+
 pub(super) fn screen(
     chat: &Chat,
     room: &Room,
@@ -42,7 +53,7 @@ pub(super) fn screen(
         return design::page(
             "chat-room-page",
             chat.room_name(&room.id),
-            design::Nav::back_to(chat.pages().depth(), chat.back_label(), back),
+            back_nav(chat, back),
             ladder,
             theme,
         )
@@ -52,7 +63,7 @@ pub(super) fn screen(
     let page = design::page(
         "chat-room-page",
         chat.room_name(&room.id),
-        design::Nav::back_to(chat.pages().depth(), chat.back_label(), back),
+        back_nav(chat, back),
         ladder,
         theme,
     )

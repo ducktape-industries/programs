@@ -50,7 +50,7 @@ fn back_to(cx: &TestAppContext, touch: bool) -> Option<String> {
 }
 
 fn to_list() -> Option<String> {
-    Some(crate::words::CHANNELS.to_owned())
+    None
 }
 
 #[test]
