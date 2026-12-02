@@ -115,6 +115,8 @@ mod stamped;
 #[cfg(not(feature = "notifier"))]
 mod state;
 #[cfg(not(feature = "notifier"))]
+mod switches;
+#[cfg(not(feature = "notifier"))]
 mod threads_open;
 #[cfg(not(feature = "notifier"))]
 mod titles;
@@ -235,6 +237,7 @@ impl Render for Chat {
         self.settle_rules(cx);
         self.settle_policies(cx);
         self.settle_busy(cx);
+        self.settle_switches(cx);
         self.settle_flat_replies(cx);
         self.settle_questions(cx);
         self.settle_inbox(cx);

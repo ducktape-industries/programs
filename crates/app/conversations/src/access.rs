@@ -1,6 +1,6 @@
 //! What a resource's program tells conversations about a resource (whether it exists, who reads
-//! and posts in its conversation, the group it is sealed to), the hooks it registered, each a
-//! variant tag of its own Op or Query read raw as `[tag] ++ borsh(fields)`, and what it is told.
+//! and posts in its conversation, the group it is sealed to), the hooks it registered (each a variant
+//! tag of its own Op or Query read raw as `[tag] ++ borsh(fields)`), its switches, and what it is told.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
@@ -104,6 +104,38 @@ pub struct Hooks {
     pub link: Option<Tags>,
     pub hand: Option<Hand>,
     pub label: Option<Tags>,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Switch {
+    /// A new message at a part of a resource leaves an activity notice in the conversation above it.
+    NotifyParent = 0,
+    /// A resource's conversations take thread replies.
+    Threads = 1,
+}
+
+impl Switch {
+    pub const ALL: [Switch; 2] = [Switch::NotifyParent, Switch::Threads];
+
+    pub const fn default_on(self) -> bool {
+        match self {
+            Switch::NotifyParent => false,
+            Switch::Threads => true,
+        }
+    }
 }
 
 #[derive(

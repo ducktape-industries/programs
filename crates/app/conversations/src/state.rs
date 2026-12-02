@@ -17,6 +17,7 @@ pub const ACCESS: Map<RootKey, crate::Access> = Map::new("access/");
 pub const HOOKS: Map<String, crate::Hooks> = Map::new("hooks/");
 pub const HEARING: Map<String, crate::Tags> = Map::new("hearing/");
 pub const HANDING: Set<String> = Set::new("handing/");
+pub const SWITCHES: Map<(String, crate::Switch), bool> = Map::new("switches/");
 pub const FOLLOWING: Set<(RootKey, AccountNumber)> = Set::new("following/");
 pub const FOLLOWED: Set<(AccountNumber, RootKey)> = Set::new("followed/");
 pub const HEADS: Map<RootKey, Seq> = Map::new("head/");
@@ -88,7 +89,21 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SAVED_AT.table(),
     PART_HEADS.table(),
     SEQ_PLACES.table(),
+    SWITCHES.table(),
 ];
+
+impl store::KeyCodec for crate::Switch {
+    fn encode_key(&self, out: &mut Vec<u8>) {
+        (*self as u8).encode_key(out);
+    }
+
+    fn decode_key(bytes: &mut &[u8]) -> Option<Self> {
+        let tag = u8::decode_key(bytes)?;
+        crate::Switch::ALL
+            .into_iter()
+            .find(|switch| *switch as u8 == tag)
+    }
+}
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stored {

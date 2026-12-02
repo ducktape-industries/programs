@@ -1,15 +1,18 @@
 //! What pages answers conversations about its pages (who reads and posts on each, its title) and
-//! the ops it sends there: Register and RegisterHearing, a page's Retell, and Follow for whom a
-//! page concerns.
+//! the ops it sends there: Register, RegisterHearing and its switches, a page's Retell, Follow for
+//! whom a page concerns, and the edit entry a run leaves when the page's editor changes.
 use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 use borsh::BorshSerialize;
-use conversations::{Access, Hand, Held, Hooks, Posting, Readers, Tags};
+use conversations::{Access, Carried, Hand, Held, Hooks, Notice, Posting, Readers, Switch, Tags};
 
 use crate::state::{BLOCKS, PAGES};
 use crate::{Op, PageId, Place, Query, Reply, TITLE, rules};
 
 pub const PAGE: &str = "page";
 pub const BLOCK: &str = "block";
+pub const RUN: &str = "run";
+const EDIT: &str = "edit";
+const EDITED: &str = "Edited";
 const CONVERSATIONS: &str = conversations::PROGRAM;
 
 fn tag(value: &impl BorshSerialize) -> u8 {
@@ -91,7 +94,37 @@ pub(crate) fn register(ctx: &ExecCtx) -> Result<(), Error> {
         &Reply::Hearing(None),
     );
     send(ctx, &conversations::Op::RegisterHearing { hearing });
+    let switches = [(Switch::NotifyParent, true), (Switch::Threads, false)];
+    for (switch, on) in switches {
+        send(ctx, &conversations::Op::Switch { switch, on });
+    }
     Ok(())
+}
+
+pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u64) {
+    let program = ctx.env().program.to_string();
+    let (page_id, run) = (page.to_string(), run.to_string());
+    let notice = Notice {
+        kind: EDIT.to_owned(),
+        group: format!("{page_id}.{run}"),
+        subject: EDITED.to_owned(),
+        link: ducklink::path(&program, &[&page_id, RUN, &run]),
+        status: conversations::message::Status::Note,
+        detail: String::new(),
+        concerns: Vec::new(),
+    };
+    let write = Carried::Notify {
+        thread: None,
+        message_id: conversations::namespace::id(&program, &format!("{EDIT}.{page_id}.{run}")),
+        notice,
+        text: None,
+    };
+    let relay = conversations::Op::Relay {
+        resource: resource(page),
+        author: Principal::Account(by),
+        write,
+    };
+    send(ctx, &relay);
 }
 
 pub(crate) fn discuss(ctx: &ExecCtx) -> Result<(), Error> {

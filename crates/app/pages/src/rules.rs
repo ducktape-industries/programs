@@ -542,6 +542,9 @@ pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<Strin
         [page, version, n] if version == "v" => {
             n.parse::<u64>().ok().and(page.parse::<PageId>().ok())
         }
+        [page, run, n] if run == crate::discussed::RUN => {
+            n.parse::<u64>().ok().and(page.parse::<PageId>().ok())
+        }
         _ => None,
     };
     let Some(id) = named else {

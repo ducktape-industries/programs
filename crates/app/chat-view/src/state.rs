@@ -96,6 +96,8 @@ pub struct Chat {
     pub(crate) choices: Loadable<BTreeMap<String, crate::notifier::Choice>>,
     #[serde(skip)]
     pub(crate) managed_choices: Loadable<Vec<(u64, crate::notifier::Choice)>>,
+    #[serde(skip)]
+    pub(crate) switches: BTreeMap<String, Loadable<Vec<(conversations::Switch, bool)>>>,
     pub(crate) room: Option<Room>,
     #[serde(skip)]
     pub(crate) inbox: Option<Entity<crate::inbox::Inbox>>,

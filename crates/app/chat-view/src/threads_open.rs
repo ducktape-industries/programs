@@ -106,7 +106,7 @@ pub(crate) fn shade(threaded: bool, theme: &Theme) -> Shade {
 
 impl Chat {
     pub(crate) fn flat(&self) -> bool {
-        (self.room.as_ref()).is_some_and(|room| !crate::place::threads(&room.id))
+        self.takes_threads() == Some(false)
     }
 
     pub(crate) fn threads_below(&self) -> bool {

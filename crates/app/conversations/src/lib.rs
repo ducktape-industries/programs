@@ -2,7 +2,9 @@
 //! resource it is about, with its messages, threads, reactions, read state and sealing.
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
 pub mod access;
-pub use access::{Access, Carried, Event, Hand, Hooks, Label, Posting, Readers, Tags, Told};
+pub use access::{
+    Access, Carried, Event, Hand, Hooks, Label, Posting, Readers, Switch, Tags, Told,
+};
 pub mod address;
 pub use address::{Address, Part, Resource};
 mod attached;
@@ -38,6 +40,7 @@ mod opened;
 mod ops;
 mod order;
 mod origin;
+mod parent;
 mod previews;
 mod program;
 mod queries;
@@ -238,6 +241,8 @@ pub enum Op {
     Move { program: String, limit: u32 } = 29,
     #[tool_op(description = "From a program, as itself: name the tags of the query its resources' hearing is asked by and of the reply it answers (Hearing: an owner and a default level). The owner and everyone who posted at the top level of one of its resources then hear it at that level unless they chose otherwise there. A program that registers none states no default: its resources are heard by choice and mentions alone.", example = examples::register_hearing)]
     RegisterHearing { hearing: Tags } = 30,
+    #[tool_op(description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused.", example = examples::switch)]
+    Switch { switch: Switch, on: bool } = 31,
 }
 
 #[derive(
@@ -626,6 +631,10 @@ pub enum Query {
     #[reads(state::ROOTS)]
     #[tool_query(description = "Which of seqs show in the timeline at a place: a resource's own (anchor []) or one of its parts.", example = examples::in_timeline_at)]
     InTimelineAt { at: Address, seqs: Vec<u64> } = 47,
+    #[ask(Reply::Switches(Vec<(Switch, bool)>))]
+    #[reads(state::SWITCHES)]
+    #[tool_query(description = "Each switch of a program's resources' conversations and whether it is on: the value the program turned, else the switch's default (notify_parent off, threads on).", example = examples::switches)]
+    Switches { program: String } = 48,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -686,6 +695,7 @@ pub enum Reply {
     Heads(Vec<(Resource, u64)>) = 42,
     Label(Option<Label>) = 43,
     Parts(PageResponse<PartHead>) = 44,
+    Switches(Vec<(Switch, bool)>) = 45,
 }
 
 #[derive(
@@ -1051,6 +1061,7 @@ fn op_variants_only_append() {
             "Migrate",
             "Move",
             "RegisterHearing",
+            "Switch",
         ]
     );
 }

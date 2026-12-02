@@ -26,6 +26,18 @@ conversations asks it on each post and on each unread count, and reads none: a p
 registered no hearing states no default (pages answers a page's maker at All; chat registers
 none).
 
+A program turns a switch of its resources' conversations with `Switch { switch, on }`, sent as
+itself (a signer's is refused `unauthorized`); sent again it replaces the value, and a switch it
+never turned reads as its default, which is how conversations behaved before switches. Both are
+judged in `place`, where every new message lands (`Post`, `PostText`, `Notify`, `Relay`).
+`NotifyParent` (off by default): a new message at a part of one of its resources (an anchor such
+as `block:5`) also leaves an `activity` notice, written as the message's author with the id
+`<conversations>:parent.<its id>`, in the conversation one part above it, linking the message by
+conversations' own link; it concerns no one and goes no higher. `Threads` (on by default): off, a
+thread reply in any of its resources' conversations is refused `invalid_input`, and replies
+written before stay as they are. `Query::Switches { program }` answers each switch and whether it
+is on. pages turns `NotifyParent` on and `Threads` off; chat turns none.
+
 ## Moving a program's old messages
 
 A program that kept its own messages before conversations hands them over in one resumable

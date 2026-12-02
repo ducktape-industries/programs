@@ -5276,6 +5276,7 @@ dependencies = [
  "conformance",
  "conversations",
  "describe",
+ "ducklink",
  "ownership",
  "program",
  "sha2 0.10.9",

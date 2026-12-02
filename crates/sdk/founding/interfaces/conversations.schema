@@ -63,6 +63,17 @@
       }
     ],
     [
+      "(Switch, bool)",
+      {
+        "tuple": {
+          "elements": [
+            "Switch",
+            "bool"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -1427,6 +1438,11 @@
               30,
               "RegisterHearing",
               "Op__RegisterHearing"
+            ],
+            [
+              31,
+              "Switch",
+              "Op__Switch"
             ]
           ]
         }
@@ -2010,6 +2026,25 @@
               [
                 "limit",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Switch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "switch",
+                "Switch"
+              ],
+              [
+                "on",
+                "bool"
               ]
             ]
           }
@@ -3197,6 +3232,11 @@
               47,
               "InTimelineAt",
               "Query__InTimelineAt"
+            ],
+            [
+              48,
+              "Switches",
+              "Query__Switches"
             ]
           ]
         }
@@ -3954,6 +3994,21 @@
       }
     ],
     [
+      "Query__Switches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__TagSearch",
       {
         "struct": {
@@ -4522,6 +4577,11 @@
               44,
               "Parts",
               "Reply__Parts"
+            ],
+            [
+              45,
+              "Switches",
+              "Reply__Switches"
             ]
           ]
         }
@@ -4980,6 +5040,18 @@
                 "head",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Switches",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(Switch, bool)>"
             ]
           }
         }
@@ -5462,6 +5534,42 @@
       }
     ],
     [
+      "Switch",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "NotifyParent",
+              "Switch__NotifyParent"
+            ],
+            [
+              1,
+              "Threads",
+              "Switch__Threads"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Switch__NotifyParent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Switch__Threads",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Tables<ducktape-industries/conversations>",
       {
         "struct": {
@@ -5598,6 +5706,10 @@
               [
                 "seq-place/",
                 "String"
+              ],
+              [
+                "switches/",
+                "bool"
               ]
             ]
           }
@@ -5746,6 +5858,19 @@
       {
         "sequence": {
           "elements": "(String, u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Switch, bool)>",
+      {
+        "sequence": {
+          "elements": "(Switch, bool)",
           "length_range": {
             "end": 4294967295,
             "start": 0

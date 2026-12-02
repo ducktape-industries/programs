@@ -6,8 +6,8 @@ use ::program::{
     invalid, not_found, unauthorized,
 };
 
-use crate::state::{ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS};
-use crate::{Access, AccountNumber, Hooks, Posting, Resource, Tags, Told};
+use crate::state::{ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, SWITCHES};
+use crate::{Access, AccountNumber, Hooks, Posting, Resource, Switch, Tags, Told};
 
 fn access_key(root_key: &str) -> String {
     crate::address::resource_key(root_key).to_owned()
@@ -30,6 +30,44 @@ pub(crate) fn register(ctx: &ExecCtx, hooks: Hooks) -> Result<(), Error> {
     }
     HOOKS.put(ctx, &program.to_string(), &hooks);
     Ok(())
+}
+
+pub(crate) fn switch(ctx: &ExecCtx, switch: Switch, on: bool) -> Result<(), Error> {
+    let Some(program) = program_of(ctx) else {
+        return Err(unauthorized("Switch comes from a program, as itself"));
+    };
+    SWITCHES.put(ctx, &(program.to_string(), switch), &on);
+    Ok(())
+}
+
+pub(crate) fn is_on(ctx: &QueryCtx, program: &str, switch: Switch) -> Result<bool, Error> {
+    let turned = SWITCHES.get(ctx, &(program.to_owned(), switch))?;
+    Ok(turned.unwrap_or(switch.default_on()))
+}
+
+pub(crate) fn switches(ctx: &QueryCtx, program: &str) -> Result<Vec<(Switch, bool)>, Error> {
+    let mut switches = Vec::new();
+    for switch in Switch::ALL {
+        switches.push((switch, is_on(ctx, program, switch)?));
+    }
+    Ok(switches)
+}
+
+pub(crate) fn may_thread(ctx: &QueryCtx, root_key: &str, thread: Option<u64>) -> Result<(), Error> {
+    let Some(resource) = Resource::of_key(root_key) else {
+        return Ok(());
+    };
+    let is_a_reply = thread.is_some();
+    if !is_a_reply {
+        return Ok(());
+    }
+    if is_on(ctx, &resource.program, Switch::Threads)? {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "{} takes no thread replies: post in the conversation itself",
+        resource.program
+    )))
 }
 
 pub(crate) fn unclaimed(ctx: &QueryCtx, message_id: &str) -> Result<(), Error> {

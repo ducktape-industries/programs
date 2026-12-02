@@ -46,7 +46,7 @@ impl Chat {
             return false;
         };
         let shown = !(self.inbox_open && self.inbox.is_some());
-        shown && self.framed && !crate::place::threads(&room.id)
+        shown && self.framed && crate::place::is_part(&room.id)
     }
 
     pub(crate) fn answering(&self, pane: Pane) -> Vec<crate::typing::Typist> {

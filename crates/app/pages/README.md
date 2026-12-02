@@ -114,7 +114,10 @@ this one.
 - `Edit { page, tag, edits }` — any account on a `Shared` page; on a `Home(a)` page, only `a`. The
   edits apply in order, all or none, each on one block id: `Insert`, `EditText`, `Mark`, `Move`,
   `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). Answers each edit's block
-  revision after it, and moves the page's runs (History).
+  revision after it, and moves the page's runs (History). A run that opens while the page's newest
+  run is another's, or while the page has none, leaves one `edit` notice in the page's
+  conversation, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`,
+  which `LinkPreviews` names by the page's title: one entry each time the page's editor changes.
 - `Freeze { page, note, marks }` — whoever may edit the page. Answers the version's number.
 - `Seen { page, seq }` — any account, for its own cursor only: a lower seq leaves it, one past the
   page's seq is refused.
@@ -139,7 +142,8 @@ this one.
   id order. Answers the cursor for `list.after`, null once the walk is done.
 - `Discuss` — anyone. Registers pages with conversations as a program whose pages are discussed
   there (its hooks: `Discussable`, `MayPost`, `Label`, and the hand stream while pages holds notes
-  from before), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
+  from before; its switches: `NotifyParent` on, so a block's comment leaves an activity notice in
+  the page's conversation, and `Threads` off, so its conversations take no thread reply), as `init` does when pages is founded (a Set runs no `init`, so one is sent after
   it); no page op registers. While pages still holds notes from before, it offers conversations its history so the stream can move it. A page's
   access there: anyone reads; anyone posts on a `Shared` page, a `Home(a)` page asks `MayPost`
   (only `a`), and a removed page is closed. `CreatePage` makes its maker a follower of the page's

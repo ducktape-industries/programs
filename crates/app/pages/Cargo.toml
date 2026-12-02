@@ -25,6 +25,8 @@ conversations = { path = "../conversations" }
 # the records of the keys conversations takes over as the notes move (ownership Offer)
 ownership = { path = "../../system/ownership" }
 describe = { path = "../../sdk/describe" }
+# the link an edit entry gives the run it opens (`pages/<page>/run/<n>`)
+ducklink = { path = "../../sdk/ducklink" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # a block shape's hash, the same in the program and in the view

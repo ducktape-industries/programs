@@ -526,8 +526,8 @@ fn mention(start: u32, end: u32, account: u64) -> Marked {
 fn told(host: &MockHost) -> Vec<(String, Vec<u64>)> {
     host.take_emissions()
         .into_iter()
+        .filter(|message| message.target == attribution::PROGRAM)
         .map(|message| {
-            assert_eq!(message.target, attribution::PROGRAM);
             let attribution::Op::Attribute(update) = abi::decode(&message.payload).unwrap() else {
                 panic!()
             };
@@ -896,4 +896,54 @@ fn a_blocks_runs_come_with_its_latest_change_first_so_a_reader_stops_at_its_curs
         .map(|run| run.to_seq)
         .collect();
     assert_eq!(seqs, [5, 4, 3, 2, 1]);
+}
+
+fn edits_told(host: &MockHost) -> Vec<(u64, Option<String>)> {
+    let relayed = host.take_emissions().into_iter().filter_map(|message| {
+        let to_conversations = message.target == conversations::PROGRAM;
+        let op = to_conversations.then(|| abi::decode::<conversations::Op>(&message.payload));
+        match op?.unwrap() {
+            conversations::Op::Relay {
+                author: ::program::Principal::Account(by),
+                write: conversations::Carried::Notify { notice, .. },
+                ..
+            } => Some((by, notice.link)),
+            _ => None,
+        }
+    });
+    relayed.collect()
+}
+
+fn run_link(run: u64) -> Option<String> {
+    ducklink::path(PROGRAM, &[&PAGE.to_string(), "run", &run.to_string()])
+}
+
+#[test]
+fn an_edit_entry_is_told_once_each_time_the_pages_editor_changes() {
+    let host = MockHost::default();
+    shared_page(&host);
+    host.take_emissions();
+    edit(&host, ADA, 2, vec![paragraph(11, "one")]).unwrap();
+    edit(&host, ADA, 3, vec![typing(&host, 11, "a")]).unwrap();
+    edit(&host, ADA, 4, vec![paragraph(12, "two")]).unwrap();
+    edit(&host, BO, 5, vec![typing(&host, 12, "b")]).unwrap();
+    edit(&host, BO, 6, vec![typing(&host, 12, "b")]).unwrap();
+    edit(&host, ADA, 7, vec![typing(&host, 11, "a")]).unwrap();
+    assert_eq!(runs(&host).len(), 4);
+    assert_eq!(
+        edits_told(&host),
+        vec![(ADA, run_link(1)), (BO, run_link(3)), (ADA, run_link(4))]
+    );
+}
+
+#[test]
+fn a_run_link_is_named_by_its_page() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let ctx: QueryCtx = host.query(MockHost::env(PROGRAM));
+    let path = [PAGE.to_string(), "run".into(), "3".into()];
+    assert_eq!(
+        crate::rules::link_label(&ctx, &path).unwrap(),
+        Some("Notes".to_owned())
+    );
 }

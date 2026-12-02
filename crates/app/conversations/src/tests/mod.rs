@@ -41,6 +41,7 @@ mod rooms;
 mod saved;
 mod sealed;
 mod search;
+mod switches;
 mod tags;
 
 const ADA: Principal = Principal::Account(1);

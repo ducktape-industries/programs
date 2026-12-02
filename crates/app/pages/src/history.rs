@@ -40,6 +40,7 @@ enum Next {
         run: u64,
         seq: u64,
         row: RunRow,
+        tells_the_page: bool,
     },
 }
 
@@ -103,10 +104,10 @@ impl Plan {
         seq: u64,
         touched: &[BlockId],
     ) -> Result<(), Error> {
-        let run = RUNS
-            .scan(ctx, RUNS.prefix_of(&page).limit(1))?
-            .first()
-            .map_or(1, |((_, newest), _)| !newest + 1);
+        let newest = RUNS.scan(ctx, RUNS.prefix_of(&page).limit(1))?;
+        let newest = newest.first();
+        let run = newest.map_or(1, |((_, newest), _)| !newest + 1);
+        let tells_the_page = newest.is_none_or(|(_, row)| row.by != by);
         let mut blocks = Vec::new();
         for block in touched {
             let before = match self.shape_of(ctx, page, *block)? {
@@ -122,7 +123,13 @@ impl Plan {
             state: RunState::Open,
             blocks,
         };
-        self.next = Next::Open { by, run, seq, row };
+        self.next = Next::Open {
+            by,
+            run,
+            seq,
+            row,
+            tells_the_page,
+        };
         Ok(())
     }
 
@@ -154,7 +161,13 @@ impl Plan {
                 OPEN.put(ctx, &(page, by), &extended);
                 note_edits(ctx, page, by, open.run, seq, touched);
             }
-            Next::Open { by, run, seq, row } => {
+            Next::Open {
+                by,
+                run,
+                seq,
+                row,
+                tells_the_page,
+            } => {
                 for (block, ..) in &row.blocks {
                     OPEN_BLOCK.put(ctx, &(page, *block), &by);
                 }
@@ -163,6 +176,9 @@ impl Plan {
                 LATEST.insert(ctx, &(page, !seq, run));
                 let blocks = row.blocks.iter().map(|(block, ..)| *block);
                 note_edits(ctx, page, by, run, seq, blocks);
+                if tells_the_page {
+                    crate::discussed::tell_edited(ctx, page, by, run);
+                }
             }
         }
     }

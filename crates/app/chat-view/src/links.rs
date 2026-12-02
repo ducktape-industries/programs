@@ -249,10 +249,23 @@ pub fn pressed_link(link: String, chain: &str) -> Option<String> {
 }
 
 pub(crate) fn notice_link(chain: &str, link: &str) -> Option<String> {
-    match link.contains("://") {
-        true => Some(link.to_owned()),
-        false => ducklink::on_chain(chain, link),
+    let link = match link.contains("://") {
+        true => link.to_owned(),
+        false => ducklink::on_chain(chain, link)?,
+    };
+    Some(conversation_in_chat(chain, &link).unwrap_or(link))
+}
+
+fn conversation_in_chat(chain: &str, link: &str) -> Option<String> {
+    let parsed = ducklink::Link::parse(link).ok()?;
+    if parsed.program != conversations::PROGRAM {
+        return None;
     }
+    let tail: Vec<&str> = parsed.tail.iter().map(String::as_str).collect();
+    let (at, seq) = conversations::link::of(&tail)?;
+    let path = ::chat::conversation_path(&at, seq?);
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    ducklink::mint(chain, ::chat::PROGRAM, &path)
 }
 
 pub(crate) fn quoted_reference(chain: &str, block: &Block) -> Option<(String, (String, u64))> {
@@ -275,6 +288,28 @@ pub(crate) fn quoted_reference(chain: &str, block: &Block) -> Option<(String, (S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notice_linking_a_conversations_message_opens_its_place_in_chat() {
+        let chain = "duckpond-725bcad1";
+        let at = conversations::Address::at(
+            conversations::Resource::new("ducktape-industries/pages", "page", "7"),
+            vec![conversations::Part::new("block", "5")],
+        );
+        let path = conversations::link::path(&at, Some(3));
+        let segments: Vec<&str> = path.iter().map(String::as_str).collect();
+        let link = ducklink::path(conversations::PROGRAM, &segments).expect("a message's link");
+        let in_chat = ::chat::conversation_path(&at, 3);
+        let in_chat: Vec<&str> = in_chat.iter().map(String::as_str).collect();
+        let opened = ducklink::mint(chain, ::chat::PROGRAM, &in_chat);
+        assert!(opened.is_some());
+        assert_eq!(notice_link(chain, &link), opened);
+        let elsewhere = "forge/programs/12";
+        assert_eq!(
+            notice_link(chain, elsewhere),
+            ducklink::on_chain(chain, elsewhere)
+        );
+    }
 
     #[test]
     fn a_place_route_names_its_root_key_and_seq_and_a_room_called_at_stays_a_room() {

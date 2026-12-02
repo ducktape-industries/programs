@@ -279,6 +279,29 @@ pub(crate) fn place(
     thread: Option<u64>,
     in_timeline: bool,
 ) -> Result<MsgRow, Error> {
+    crate::opened::may_thread(ctx, &root_key, thread)?;
+    let row = placed(
+        ctx,
+        author,
+        root_key,
+        message_id,
+        blocks,
+        thread,
+        in_timeline,
+    )?;
+    crate::parent::tell(ctx, &row)?;
+    Ok(row)
+}
+
+pub(crate) fn placed(
+    ctx: &ExecCtx,
+    author: &Principal,
+    root_key: String,
+    message_id: String,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+    in_timeline: bool,
+) -> Result<MsgRow, Error> {
     crate::opened::unclaimed(ctx, &message_id)?;
     let seq = HEADS
         .get(ctx, &crate::state::seq_key(&root_key))?

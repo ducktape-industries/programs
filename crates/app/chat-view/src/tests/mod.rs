@@ -559,11 +559,22 @@ pub(crate) fn answer_both(
     );
     host.handle::<Ask<::conversations::Conversations>>(move |query| {
         listed_here(&query)?;
+        if let conversations::Query::Switches { program } = &query {
+            return Ok(switched(program));
+        }
         match (answer.borrow_mut())(Asked::Talk(query))? {
             Answer::Talk(reply) => Ok(reply),
             other => panic!("conversations asked, chat answered {other:?}"),
         }
     });
+}
+
+fn switched(program: &str) -> conversations::Reply {
+    let pages = program == "ducktape-industries/pages";
+    conversations::Reply::Switches(vec![
+        (conversations::Switch::NotifyParent, pages),
+        (conversations::Switch::Threads, !pages),
+    ])
 }
 
 fn every_room() -> Asked {

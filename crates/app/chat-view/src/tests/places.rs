@@ -306,8 +306,9 @@ fn a_part_of_another_resource_is_one_flat_thread_that_offers_no_thread_of_its_ow
         assert!(cx.has_text("row 3"), "{:?}", cx.texts());
         let offered = view.read(|chat| chat.offered(crate::Pane::Timeline, 3));
         assert!(!offered.thread, "{offered:?}");
-        assert!(!crate::place::threads(&crate::place::of_root_key(PART)));
-        assert!(crate::place::threads("general"));
+        assert_eq!(view.read(|chat| chat.takes_threads()), Some(false));
+        assert!(crate::place::is_part(&crate::place::of_root_key(PART)));
+        assert!(!crate::place::is_part("general"));
     }
 }
 

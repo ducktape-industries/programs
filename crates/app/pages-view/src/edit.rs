@@ -632,6 +632,10 @@ impl Pages {
                     self.compare_with(n, cx);
                 }
             }
+            Target::History(_) => {
+                self.side = Side::History;
+                self.read_history(cx);
+            }
         }
         cx.notify();
     }
@@ -643,6 +647,7 @@ pub(crate) enum Target {
     Page(pages::PageId),
     Block(pages::PageId, pages::BlockId),
     Version(pages::PageId, u64),
+    History(pages::PageId),
 }
 
 /// A page asked for and, when a link was followed to it, the page it left for the trail.
@@ -661,7 +666,10 @@ pub(crate) struct Left {
 impl Target {
     pub(crate) fn page(self) -> pages::PageId {
         match self {
-            Target::Page(page) | Target::Block(page, _) | Target::Version(page, _) => page,
+            Target::Page(page)
+            | Target::Block(page, _)
+            | Target::Version(page, _)
+            | Target::History(page) => page,
         }
     }
 }
@@ -699,6 +707,7 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
             ducklink::number(page)?,
             ducklink::number(n)?,
         )),
+        [page, "run", _] => Some(Target::History(ducklink::number(page)?)),
         [page, block] => Some(Target::Block(
             ducklink::number(page)?,
             ducklink::number(block)?,
@@ -734,6 +743,9 @@ mod tests {
         let version =
             ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "v", "3"]).expect("a link");
         assert_eq!(link_target(&version), Some(Target::Version(42, 3)));
+        let run = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "run", "5"])
+            .expect("a link");
+        assert_eq!(link_target(&run), Some(Target::History(42)));
         assert_eq!(link_target("https://x.y"), None);
         let picture = picture_path("/shared/pages/a.png");
         assert_eq!(picture.as_deref(), Some("/shared/pages/a.png"));

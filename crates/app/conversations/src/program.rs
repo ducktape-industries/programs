@@ -211,6 +211,7 @@ impl Program for Conversations {
             Op::PrepareLive { resource } => crate::live::prepare(ctx, &key(&resource)?),
             Op::Register { hooks } => crate::opened::register(ctx, hooks),
             Op::RegisterHearing { hearing } => crate::hearing::register(ctx, hearing),
+            Op::Switch { switch, on } => crate::opened::switch(ctx, switch, on),
             Op::Retell { kind, id } => crate::opened::retell(ctx, kind, id),
             Op::Move { program, limit } => crate::moved::run(ctx, &program, limit),
             Op::Relay {
@@ -562,6 +563,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
         }
         Query::Label { resource } => (Reply::Label(crate::opened::label(ctx, &resource)?), vec![]),
+        Query::Switches { program } => (
+            Reply::Switches(crate::opened::switches(ctx, &program)?),
+            vec![],
+        ),
         Query::Parts { resource, page } => {
             let root_key = key(&resource)?;
             reader.room(ctx, &root_key)?;

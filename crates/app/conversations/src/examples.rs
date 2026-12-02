@@ -270,6 +270,19 @@ pub(crate) fn label() -> Query {
     Query::Label { resource: room() }
 }
 
+pub(crate) fn switch() -> Op {
+    Op::Switch {
+        switch: crate::Switch::Threads,
+        on: false,
+    }
+}
+
+pub(crate) fn switches() -> Query {
+    Query::Switches {
+        program: "ducktape-industries/pages".into(),
+    }
+}
+
 pub(crate) fn move_history() -> Op {
     Op::Move {
         program: "chat".into(),
