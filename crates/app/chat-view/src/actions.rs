@@ -383,7 +383,7 @@ impl Chat {
                 row.seq == seq
                     && !row.deleted
                     && row.notice().is_none()
-                    && !crate::sealing::sealed_row(row)
+                    && !crate::member::sealed_row(row)
             })
     }
 

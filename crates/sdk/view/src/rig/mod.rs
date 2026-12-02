@@ -43,7 +43,7 @@ use programs::{Entry, Genesis as Roster, View};
 use valset_contract::{Genesis as Validators, Member};
 use view_wire::methods::{self, Method};
 
-use crate::testing::FakeHost;
+use crate::testing::{FakeHost, WeakHost};
 
 /// What the status says a block takes; the app polls heads at half of it.
 pub const BLOCK_TIME_MS: u64 = 2000;
@@ -74,6 +74,7 @@ struct State {
     pinned: Option<u64>,
     blocks: Vec<methods::Block>,
     changes: Vec<(String, wire::Change)>,
+    backed: Vec<WeakHost>,
     subscribers: Vec<(String, std::sync::mpsc::Sender<Vec<u8>>)>,
     spent: BTreeSet<[u8; 32]>,
     codes: BTreeMap<ProgramId, (abi::BlobId, Vec<u8>)>,
@@ -149,6 +150,7 @@ impl Network {
             pinned: None,
             blocks: vec![genesis],
             changes: Vec::new(),
+            backed: Vec::new(),
             subscribers: Vec::new(),
             spent: BTreeSet::new(),
             codes: BTreeMap::new(),
@@ -472,8 +474,9 @@ impl Network {
 
     /// The chain behind `host`: every node method a view asks that the
     /// test did not answer itself is answered here, and each submission's
-    /// writes reach the view's `program.changes` subscriptions after the
-    /// frame. A typed `handle` on `host` for one program still wins.
+    /// writes reach the `program.changes` subscriptions of every host it
+    /// backs after the next frame of any of them. A typed `handle` on
+    /// `host` for one program still wins.
     pub fn back(&self, host: &FakeHost) {
         self.found_roster();
         self.take_changes();
@@ -501,17 +504,9 @@ impl Network {
                 net.answer(kind, target_of(kind, payload).as_deref(), payload)
             });
         }
+        self.0.borrow_mut().backed.push(host.downgrade());
         let net = self.clone();
-        host.after_frame(move |host, _, _| {
-            for (program, change) in net.take_changes() {
-                let keys = change.writes.into_iter().map(|(key, _)| key).collect();
-                let item = Some(methods::Change {
-                    height: change.height,
-                    keys,
-                });
-                host.send_raw("program.changes", Some(&program), methods::encode(&item));
-            }
-        });
+        host.after_frame(move |_, _, _| net.tell_backed());
     }
 
     /// Puts `body` as a blob of `kind`, as the node's blob upload does:
@@ -946,6 +941,28 @@ impl Network {
 
     pub(crate) fn take_changes(&self) -> Vec<(String, wire::Change)> {
         std::mem::take(&mut self.0.borrow_mut().changes)
+    }
+
+    fn tell_backed(&self) {
+        let changes = self.take_changes();
+        if changes.is_empty() {
+            return;
+        }
+        let hosts: Vec<FakeHost> = {
+            let mut state = self.0.borrow_mut();
+            state.backed.retain(|host| host.upgrade().is_some());
+            state.backed.iter().filter_map(WeakHost::upgrade).collect()
+        };
+        for (program, change) in changes {
+            let item = Some(methods::Change {
+                height: change.height,
+                keys: change.writes.into_iter().map(|(key, _)| key).collect(),
+            });
+            let item = methods::encode(&item);
+            for host in &hosts {
+                host.send_raw("program.changes", Some(&program), item.clone());
+            }
+        }
     }
 
     pub(crate) fn run(&self, origin: Origin, target: String, payload: Vec<u8>) -> methods::Receipt {

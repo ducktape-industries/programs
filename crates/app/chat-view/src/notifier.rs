@@ -11,7 +11,9 @@ use conversations::notice::Why;
 use conversations::view::Names;
 use conversations::{Followed, MsgRow, Notices};
 use identity::Identity;
-use view::methods::{RecipientList, refusal};
+use view::methods::{
+    NoticeWorded, NotifyOpened, NotifyOpening, NotifySealed, RecipientList, refusal,
+};
 use view::prelude::*;
 use view::{Entity, Notifier, store};
 
@@ -64,7 +66,14 @@ struct Shared {
 
 enum Hosting {
     Asking(Option<Vec<Session>>),
-    Known(bool),
+    Known(Posting),
+}
+
+/// Which of the notice posts this host takes beside `notify.post`.
+#[derive(Clone, Copy, Default)]
+struct Posting {
+    about: bool,
+    sealed: bool,
 }
 
 impl Default for Hosting {
@@ -77,7 +86,7 @@ impl Default for Hosting {
 #[derive(Default)]
 pub(crate) struct Reader {
     host: Host,
-    about: bool,
+    posting: Posting,
     session: Session,
     run: u64,
     names: Option<Rc<Names>>,
@@ -101,6 +110,7 @@ pub(crate) struct Reader {
     at_screen: bool,
     in_app_since: Option<BTreeMap<String, u64>>,
     begun: Option<BTreeMap<String, u64>>,
+    seals: crate::member::Slot,
     meant_told: BTreeSet<String>,
 }
 
@@ -135,6 +145,7 @@ impl Notifier for ChatNotices {
         Capability::Notify,
         Capability::Store,
         Capability::Recipient,
+        Capability::Chain,
     ];
 
     fn new(cx: &mut Context<Self>) -> Self {
@@ -177,12 +188,22 @@ impl Notifier for ChatNotices {
             Err(refusal) => log_refused(cx, "the screen", &refusal),
         })
         .detach();
+        cx.follow::<NotifyOpening>((), |notices, carried, cx| match carried {
+            Ok(carried) => notices.open_carried(carried, cx),
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the notices to open here", &refused),
+        })
+        .detach();
         Self::follow_list_asks(cx);
         let hosted = cx.host().hosted();
         cx.spawn(async move |this, cx| {
-            let kind = <NotifyPostAbout as view::methods::Method>::KIND;
-            let about = hosted.await.is_some_and(|hosted| hosted.has(kind));
-            let _ = this.update(cx, |notices, cx| notices.hosted(about, cx));
+            let hosted = hosted.await;
+            let takes = |kind: &str| hosted.as_ref().is_some_and(|hosted| hosted.has(kind));
+            let posting = Posting {
+                about: takes(<NotifyPostAbout as view::methods::Method>::KIND),
+                sealed: takes(<NotifySealed as view::methods::Method>::KIND),
+            };
+            let _ = this.update(cx, |notices, cx| notices.hosted(posting, cx));
         })
         .detach();
         Self::default()
@@ -195,6 +216,19 @@ fn log_refused<T>(cx: &mut Context<T>, what: &str, refusal: &Error) {
 }
 
 impl ChatNotices {
+    fn open_carried(&mut self, carried: Notification, cx: &mut Context<Self>) {
+        let reader = (self.readers.values().next().cloned()).filter(|_| !self.fanned);
+        let Some(reader) = reader else {
+            cx.host().notify::<NotifyOpened>(NoticeWorded {
+                tag: carried.tag,
+                link: carried.link,
+                notice: None,
+            });
+            return;
+        };
+        reader.update(cx, |reader, cx| reader.open_carried(carried, cx));
+    }
+
     fn shared(&self) -> Shared {
         Shared {
             names: self.names.clone(),
@@ -203,8 +237,8 @@ impl ChatNotices {
         }
     }
 
-    fn hosted(&mut self, about: bool, cx: &mut Context<Self>) {
-        let held = std::mem::replace(&mut self.hosting, Hosting::Known(about));
+    fn hosted(&mut self, posting: Posting, cx: &mut Context<Self>) {
+        let held = std::mem::replace(&mut self.hosting, Hosting::Known(posting));
         if let Hosting::Asking(Some(sessions)) = held {
             self.seat(sessions, cx);
         }
@@ -264,8 +298,8 @@ impl ChatNotices {
     }
 
     fn seat(&mut self, sessions: Vec<Session>, cx: &mut Context<Self>) {
-        let about = match &mut self.hosting {
-            Hosting::Known(about) => *about,
+        let posting = match &mut self.hosting {
+            Hosting::Known(posting) => *posting,
             Hosting::Asking(held) => {
                 *held = Some(sessions);
                 return;
@@ -288,7 +322,7 @@ impl ChatNotices {
                     let at_screen = !self.fanned;
                     let reader = cx.new(|_| Reader {
                         host,
-                        about,
+                        posting,
                         at_screen,
                         ..Reader::default()
                     });
@@ -543,7 +577,7 @@ impl Reader {
             names: shared.names,
             rooms: shared.rooms,
             screen: shared.screen,
-            about: self.about,
+            posting: self.posting,
             badge: self.badge,
             whole: true,
             ..Self::default()
@@ -976,18 +1010,107 @@ impl Reader {
                     .get(&room)
                     .map(|count| count.position.clone())
                     .unwrap_or_else(|| conversations::ReadPosition::at(from));
+                let mut sealed = Vec::new();
                 for (row, why) in meant {
                     let read = position.has_read(row) || place_on_screen(&reader.screen, row);
                     if read {
                         continue;
                     }
                     let post = notice(row, why, me, &name, &reader.session.chain_id, names);
-                    tell(&reader.host, reader.about, post, &room, title.clone());
+                    match crate::member::sealed_row(row) {
+                        true => sealed.push((row.seq, post)),
+                        false => tell(
+                            &reader.host,
+                            reader.posting.about,
+                            post,
+                            &room,
+                            title.clone(),
+                        ),
+                    }
+                }
+                for (seq, post) in sealed {
+                    reader.post_opened(room.clone(), seq, post, title.clone(), me, cx);
                 }
                 reader.settle(cx);
             },
             cx,
         );
+    }
+
+    fn post_opened(
+        &mut self,
+        channel: String,
+        seq: u64,
+        post: Notification,
+        title: String,
+        me: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let host = self.host.clone();
+        let slot = self.seals.clone();
+        let item = channel.clone();
+        let opened =
+            async move { crate::member::opened_post(&host, &slot, me, &channel, seq).await };
+        cx.land(opened, move |reader, opened, cx| {
+            let mut post = post;
+            let opened = match opened {
+                Ok(opened) => opened,
+                Err(refused) => {
+                    if refused.code != refusal::NO_SECRET_STORE {
+                        log_refused(cx, "a sealed post", &refused);
+                    }
+                    None
+                }
+            };
+            match opened {
+                Some(blocks) => {
+                    post.body = reader.said(&blocks);
+                    tell(&reader.host, reader.posting.about, post, &item, title);
+                }
+                None => tell_unopened(&reader.host, reader.posting, post, &item, title),
+            }
+        })
+        .detach();
+    }
+
+    fn open_carried(&mut self, carried: Notification, cx: &mut Context<Self>) {
+        let route = links::room_route(&self.session.chain_id, &carried.link);
+        let (Some(me), Some((channel, seq))) = (self.session.account, route) else {
+            self.host.notify::<NotifyOpened>(NoticeWorded {
+                tag: carried.tag,
+                link: carried.link,
+                notice: None,
+            });
+            return;
+        };
+        let host = self.host.clone();
+        let slot = self.seals.clone();
+        let opened =
+            async move { crate::member::opened_post(&host, &slot, me, &channel, seq).await };
+        cx.land(opened, move |reader, opened, cx| {
+            let opened = match opened {
+                Ok(opened) => opened,
+                Err(refused) => {
+                    log_refused(cx, "a sealed post brought here", &refused);
+                    None
+                }
+            };
+            let notice = opened.map(|blocks| Notification {
+                body: reader.said(&blocks),
+                ..carried.clone()
+            });
+            reader.host.notify::<NotifyOpened>(NoticeWorded {
+                tag: carried.tag,
+                link: carried.link,
+                notice,
+            });
+        })
+        .detach();
+    }
+
+    fn said(&self, blocks: &[conversations::Block]) -> String {
+        let empty = Names::default();
+        message_body(blocks, self.names.as_deref().unwrap_or(&empty))
     }
 
     fn archived(&self, room: &str) -> bool {
@@ -1179,6 +1302,19 @@ fn notification_reason(
 ) -> Option<Why> {
     let (listening, cut) = choice.listening_and_cut();
     conversations::notice::why(row, me, followed, listening, cut, reader_in_app)
+}
+
+fn tell_unopened(host: &Host, posting: Posting, notice: Notification, item: &str, title: String) {
+    if posting.sealed {
+        let item = item.to_owned();
+        host.notify::<NotifySealed>(NoticeAbout {
+            notice,
+            item,
+            title,
+        });
+    } else {
+        tell(host, posting.about, notice, item, title);
+    }
 }
 
 fn tell(host: &Host, about: bool, notice: Notification, item: &str, title: String) {

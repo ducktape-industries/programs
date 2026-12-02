@@ -2598,6 +2598,73 @@
     "request": "rooms/"
   },
   {
+    "kind": "store.turn",
+    "reply": null,
+    "request": "mls/state"
+  },
+  {
+    "kind": "notify.sealed",
+    "reply": "Banner",
+    "request": {
+      "item": "dm-7-8",
+      "notice": {
+        "answers": [],
+        "attention": false,
+        "body": "🔒 Sealed message",
+        "end_link": "",
+        "kind": "Notice",
+        "link": "duck://net/chat/dm-7-8/3",
+        "tag": "@bo",
+        "title": "bo",
+        "until": 0
+      },
+      "title": "bo"
+    }
+  },
+  {
+    "kind": "notify.opening",
+    "reply": {
+      "answers": [],
+      "attention": false,
+      "body": "🔒 Sealed message",
+      "end_link": "",
+      "kind": "Notice",
+      "link": "duck://net/chat/dm-7-8/3",
+      "tag": "@bo",
+      "title": "bo",
+      "until": 0
+    },
+    "request": null
+  },
+  {
+    "kind": "notify.opened",
+    "reply": null,
+    "request": {
+      "link": "duck://net/chat/dm-7-8/3",
+      "notice": {
+        "answers": [],
+        "attention": false,
+        "body": "see you at six",
+        "end_link": "",
+        "kind": "Notice",
+        "link": "",
+        "tag": "",
+        "title": "bo",
+        "until": 0
+      },
+      "tag": "@bo"
+    }
+  },
+  {
+    "kind": "notify.opened",
+    "reply": null,
+    "request": {
+      "link": "duck://net/chat/dm-7-8/4",
+      "notice": null,
+      "tag": "@bo"
+    }
+  },
+  {
     "kind": "host.showing",
     "reply": null,
     "request": "general"

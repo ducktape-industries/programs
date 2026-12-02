@@ -5,9 +5,9 @@ use crate::{
 };
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     marker::PhantomData,
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 type Key = (String, Option<String>);
@@ -29,9 +29,29 @@ struct State {
     after_frame: Vec<Hook>,
     declared: Option<&'static [methods::Capability]>,
     pieces: Vec<Piece>,
+    store: Rc<RefCell<Store>>,
+    standing: HashMap<String, Vec<Watcher>>,
+}
+
+/// The program's store on this device, which hosts sharing it read and write as one.
+#[derive(Default)]
+struct Store {
     kept: BTreeMap<String, Vec<u8>>,
     secrets: BTreeMap<String, Vec<u8>>,
-    standing: HashMap<String, Vec<Watcher>>,
+    turns: BTreeMap<String, Turns>,
+}
+
+/// A store key's turn: who holds it, and who waits for it in order.
+#[derive(Default)]
+struct Turns {
+    holder: Option<Holder>,
+    waiting: VecDeque<Holder>,
+}
+
+/// A `store.turn` subscription, by its host and id.
+struct Holder {
+    host: Weak<RefCell<State>>,
+    id: u64,
 }
 
 struct Piece {
@@ -61,6 +81,16 @@ enum Opens {
 /// Every request is recorded: [`requests`](Self::requests).
 #[derive(Clone, Default)]
 pub struct FakeHost(Rc<RefCell<State>>);
+
+#[cfg(feature = "rig")]
+pub(crate) struct WeakHost(Weak<RefCell<State>>);
+
+#[cfg(feature = "rig")]
+impl WeakHost {
+    pub(crate) fn upgrade(&self) -> Option<FakeHost> {
+        self.0.upgrade().map(FakeHost)
+    }
+}
 
 fn key<C: Method>() -> Key {
     (C::KIND.to_owned(), C::TARGET.map(str::to_owned))
@@ -200,23 +230,32 @@ impl FakeHost {
     // as a view's `store.set` keeps it.
     pub fn keep<T: borsh::BorshSerialize>(&self, key: &str, value: &T) {
         let bytes = methods::encode(value);
-        self.0.borrow_mut().kept.insert(key.to_owned(), bytes);
+        let store = self.0.borrow().store.clone();
+        store.borrow_mut().kept.insert(key.to_owned(), bytes);
     }
 
     // What the host's own store keeps under `key`, read as `T`; `None`
     // where it keeps nothing.
     pub fn kept<T: borsh::BorshDeserialize>(&self, key: &str) -> Option<T> {
-        let bytes = self.0.borrow().kept.get(key).cloned()?;
+        let store = self.0.borrow().store.clone();
+        let bytes = store.borrow().kept.get(key).cloned()?;
         Some(methods::decode(&bytes).expect("a kept value reads as the type asked"))
+    }
+
+    pub fn share_store(&self, with: &FakeHost) {
+        let store = with.0.borrow().store.clone();
+        self.0.borrow_mut().store = store;
     }
 
     pub fn keep_secret<T: borsh::BorshSerialize>(&self, key: &str, value: &T) {
         let bytes = methods::encode(value);
-        self.0.borrow_mut().secrets.insert(key.to_owned(), bytes);
+        let store = self.0.borrow().store.clone();
+        store.borrow_mut().secrets.insert(key.to_owned(), bytes);
     }
 
     pub fn secret<T: borsh::BorshDeserialize>(&self, key: &str) -> Option<T> {
-        let bytes = self.0.borrow().secrets.get(key).cloned()?;
+        let store = self.0.borrow().store.clone();
+        let bytes = store.borrow().secrets.get(key).cloned()?;
         Some(methods::decode(&bytes).expect("a secret reads as the type asked"))
     }
     #[cfg(feature = "rig")]
@@ -268,6 +307,11 @@ impl FakeHost {
     #[cfg(feature = "scenario")]
     pub(crate) fn sent(&self) -> Vec<Request> {
         self.0.borrow().requests.clone()
+    }
+
+    #[cfg(feature = "rig")]
+    pub(crate) fn downgrade(&self) -> WeakHost {
+        WeakHost(Rc::downgrade(&self.0))
     }
 
     pub(crate) fn after_frame(&self, hook: impl FnMut(&FakeHost, &Frame, Option<&Node>) + 'static) {
@@ -389,6 +433,8 @@ impl FakeHost {
         state
             .held
             .retain(|request| !frame.cancels.contains(&request.id));
+        let granted = release(&state.store, &self.0, &frame.cancels);
+        state.events.extend(granted);
         for watchers in state.standing.values_mut() {
             watchers.retain(|watcher| !frame.cancels.contains(&watcher.id));
         }
@@ -458,6 +504,8 @@ impl FakeHost {
                 Shape::Subscription => {
                     if let Some(refuse) = find(&mut state.refusals, kind, target) {
                         refuse(request)
+                    } else if let Some(answer) = turned(&mut state, &self.0, request, target) {
+                        answer
                     } else if let Some(answer) = stood(&mut state, request, target) {
                         Some(answer)
                     } else {
@@ -522,8 +570,9 @@ fn answer<C: Method>(
 
 fn kept(state: &mut State, request: &Request) -> Option<Event> {
     use methods::{StoreGet, StoreList, StoreSecretGet, StoreSecretSet, StoreSet};
-    let kept = &mut state.kept;
-    let secrets = &mut state.secrets;
+    let store = state.store.clone();
+    let mut store = store.borrow_mut();
+    let Store { kept, secrets, .. } = &mut *store;
     let named = |key: &str| match key.is_empty() {
         true => Err(Error::new(
             methods::refusal::MALFORMED_REQUEST,
@@ -634,6 +683,88 @@ struct Watcher {
     id: u64,
     question: Request,
     last: Option<Vec<u8>>,
+}
+
+fn turned(
+    state: &mut State,
+    me: &Rc<RefCell<State>>,
+    request: &Request,
+    target: Option<&str>,
+) -> Option<Option<Event>> {
+    let fed = find(&mut state.streams, &request.kind, target).is_some();
+    let held_here = request.kind == methods::StoreTurn::KIND && !fed;
+    if !held_here {
+        return None;
+    }
+    let asked = methods::StoreTurn::decode_request(&request.payload)
+        .map_err(malformed)
+        .and_then(|key| match key.is_empty() {
+            true => Err(Error::new(
+                methods::refusal::MALFORMED_REQUEST,
+                "a store key is not empty",
+            )),
+            false => Ok(key),
+        });
+    let key = match asked {
+        Ok(key) => key,
+        Err(refused) => {
+            return Some(Some(Event::Response {
+                id: request.id,
+                result: Err(refused),
+                done: true,
+            }));
+        }
+    };
+    let holder = Holder {
+        host: Rc::downgrade(me),
+        id: request.id,
+    };
+    let mut store = state.store.borrow_mut();
+    let turns = store.turns.entry(key).or_default();
+    if turns.holder.is_some() {
+        turns.waiting.push_back(holder);
+        return Some(None);
+    }
+    turns.holder = Some(holder);
+    Some(Some(held(request.id)))
+}
+
+fn held(id: u64) -> Event {
+    Event::Response {
+        id,
+        result: Ok(methods::StoreTurn::encode_reply(&())),
+        done: false,
+    }
+}
+
+fn release(store: &Rc<RefCell<Store>>, me: &Rc<RefCell<State>>, cancels: &[u64]) -> Vec<Event> {
+    let mine = |holder: &Holder| {
+        let this_host = std::ptr::eq(holder.host.as_ptr(), Rc::as_ptr(me));
+        this_host && cancels.contains(&holder.id)
+    };
+    let mut here = Vec::new();
+    let mut store = store.borrow_mut();
+    for turns in store.turns.values_mut() {
+        turns.waiting.retain(|holder| !mine(holder));
+        let let_go = turns.holder.as_ref().is_some_and(mine);
+        if !let_go {
+            continue;
+        }
+        turns.holder = None;
+        while let Some(next) = turns.waiting.pop_front() {
+            let next_here = std::ptr::eq(next.host.as_ptr(), Rc::as_ptr(me));
+            if next_here {
+                here.push(held(next.id));
+            } else if let Some(other) = next.host.upgrade() {
+                other.borrow_mut().events.push(held(next.id));
+            } else {
+                continue;
+            }
+            turns.holder = Some(next);
+            break;
+        }
+    }
+    here
 }
 
 fn stood(state: &mut State, request: &Request, target: Option<&str>) -> Option<Event> {

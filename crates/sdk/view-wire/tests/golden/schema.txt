@@ -72,7 +72,10 @@ notify.folder_lists None () -> FolderAsked
 notify.list None ListAnswer -> ()
 notify.lists None () -> ListAsked
 notify.needs None Needs -> ()
+notify.opened None NoticeWorded -> ()
+notify.opening None () -> Notification
 notify.post None Notification -> Delivery
+notify.sealed None NoticeAbout -> Delivery
 notify.seen None String -> ()
 notify.title None TitleAnswer -> ()
 notify.titles None () -> TitleAsked
@@ -112,6 +115,7 @@ store.list None String -> Vec<String>
 store.secret_get None String -> Option<Vec<u8>>
 store.secret_set None (String, Option<Vec<u8>>) -> ()
 store.set None (String, Option<Vec<u8>>) -> ()
+store.turn None String -> ()
 voice.accept None VoiceAccept -> ()
 voice.answer None VoiceAnswer -> ()
 voice.farewell None VoiceFarewell -> ()
@@ -297,6 +301,7 @@ NoticeAnswer = Struct { fields: NamedFields([("key", "String"), ("label", "Strin
 NoticeKind = Enum { tag_width: 1, variants: [(0, "Notice", "NoticeKind__Notice"), (1, "Call", "NoticeKind__Call")] }
 NoticeKind__Call = Struct { fields: Empty }
 NoticeKind__Notice = Struct { fields: Empty }
+NoticeWorded = Struct { fields: NamedFields([("tag", "String"), ("link", "String"), ("notice", "Option<Notification>")]) }
 Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("answers", "Vec<NoticeAnswer>")]) }
 Offered = Struct { fields: NamedFields([("id", "String"), ("title", "String"), ("summary", "String"), ("roles", "Vec<String>"), ("view", "bool"), ("founded", "bool"), ("required", "bool"), ("needs", "Vec<String>"), ("needed_by", "Vec<String>"), ("code", "String"), ("code_len", "u64"), ("params", "Vec<u8>")]) }
 Option<(f32, f32)> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "(f32, f32)")] }
@@ -309,6 +314,7 @@ Option<HaloKey> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some",
 Option<Located> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Located")] }
 Option<Manifest> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifest")] }
 Option<Manifested> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifested")] }
+Option<Notification> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Notification")] }
 Option<ProgramReply> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "ProgramReply")] }
 Option<Receipt> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Receipt")] }
 Option<Seat> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Seat")] }

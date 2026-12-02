@@ -92,8 +92,7 @@ pub(crate) async fn commit(host: &Host, held: &Held, folder: &str) -> Result<(),
     }
     let epoch = sealed.group.epoch;
     let op = {
-        let turn = held.turn(folder);
-        let _turn = turn.lock().await;
+        let _turn = held.turn(host).await?;
         let (commit, welcome, left, opened) = {
             let mut member = held.member.borrow_mut();
             let (commit, welcome) = member

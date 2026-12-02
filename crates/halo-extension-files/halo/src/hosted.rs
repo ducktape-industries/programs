@@ -45,6 +45,15 @@ impl Node {
 
 impl Device for Node {
     const KIND: identity::DeviceKind = identity::DeviceKind::Node;
+    type Turn = ();
+
+    async fn shares_turns(&self) -> bool {
+        false
+    }
+
+    async fn turn(&self, _name: &str) -> Result<(), Error> {
+        Ok(())
+    }
 
     async fn status(&self) -> Result<Status, Error> {
         let env = self.ctx.env();

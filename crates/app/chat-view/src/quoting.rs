@@ -91,7 +91,7 @@ pub(crate) fn card(
 }
 
 impl Chat {
-    pub(crate) fn quoted(&self, within: &str, spans: &[Span]) -> Option<(String, Option<&MsgRow>)> {
+    pub(crate) fn quoted(&self, within: &str, spans: &[Span]) -> Option<(String, Option<MsgRow>)> {
         if within.contains(QUOTED_SOURCE) {
             return None;
         }
@@ -102,8 +102,34 @@ impl Chat {
             return None;
         };
         let source = links::room_route(&self.session.chain_id, link)?;
-        let row = self.quotes.rows.get(&source)?;
-        Some((link.clone(), row.as_ref()))
+        let row = self.quote_row(&source)?;
+        Some((link.clone(), row))
+    }
+
+    fn quote_row(&self, source: &(String, u64)) -> Option<Option<MsgRow>> {
+        if self.sealed(&source.0) {
+            return Some(self.shown_here(source).map(|row| self.opened_row(row)));
+        }
+        let row = self.quotes.rows.get(source)?;
+        Some(row.as_ref().map(|row| self.opened_row(row)))
+    }
+
+    fn shown_here(&self, source: &(String, u64)) -> Option<&MsgRow> {
+        let here = self.room.as_ref().is_some_and(|room| room.id == source.0);
+        if !here {
+            return None;
+        }
+        self.panes()
+            .into_iter()
+            .flat_map(|pane| self.shown(pane))
+            .find(|row| row.seq == source.1)
+    }
+
+    fn quote_preview(&self, link: Option<&str>) -> Option<String> {
+        let source = links::room_route(&self.session.chain_id, link?)?;
+        let row = self.quote_row(&source)??;
+        self.names.ready()?;
+        Some(self.quote_label(Some(&row)))
     }
 
     pub(crate) fn quotes_seen(&self, blocks: &[Block]) -> Vec<Option<MsgRow>> {
@@ -113,7 +139,7 @@ impl Chat {
                 Block::Quote(spans) => self.quoted("", spans),
                 _ => None,
             })
-            .map(|(_, row)| row.cloned())
+            .map(|(_, row)| row)
             .collect()
     }
 
@@ -172,7 +198,8 @@ impl Chat {
             .iter()
             .filter_map(|(source, row)| {
                 let link = links::channel_link(&self.session.chain_id, &source.0, Some(source.1))?;
-                let text = self.quote_label(row.as_ref());
+                let opened = row.as_ref().map(|row| self.opened_row(row));
+                let text = self.quote_label(opened.as_ref());
                 Some((
                     link.clone(),
                     vec![Span {
@@ -222,21 +249,13 @@ impl Chat {
             self.quotes.clear();
             self.quotes.wanted = wanted.clone();
         }
-        for draft in self.drafts.values_mut() {
-            draft.quote_preview = draft
-                .quote
-                .as_deref()
-                .and_then(|link| links::room_route(chain, link))
-                .and_then(|source| self.quotes.rows.get(&source))
-                .and_then(|row| row.as_ref())
-                .zip(self.names.ready())
-                .map(|(row, names)| {
-                    format!(
-                        "{} · {}",
-                        names.author(&row.author),
-                        crate::message::message_body(&row.blocks, names)
-                    )
-                });
+        let previews: Vec<_> = (self.drafts.iter())
+            .map(|(key, draft)| (key.clone(), self.quote_preview(draft.quote.as_deref())))
+            .collect();
+        for (key, preview) in previews {
+            if let Some(draft) = self.drafts.get_mut(&key) {
+                draft.quote_preview = preview;
+            }
         }
         let settled = wanted.is_empty()
             || self.quotes.pending

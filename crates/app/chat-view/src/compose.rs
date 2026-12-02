@@ -475,7 +475,7 @@ pub(crate) struct Route {
     sealer: Option<(crate::sealing::Shared, u64)>,
     direct: Option<(String, u64, u64, Option<bool>)>,
     unsigned: bool,
-    slot: crate::sealing::Slot,
+    slot: crate::member::Slot,
 }
 
 impl Chat {

@@ -57,6 +57,7 @@ mod listed;
 mod listing;
 #[cfg(not(feature = "notifier"))]
 mod markup;
+mod member;
 mod message;
 mod names;
 #[cfg(not(feature = "notifier"))]

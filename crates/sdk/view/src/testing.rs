@@ -501,6 +501,8 @@ pub fn applied(output: Vec<u8>) -> crate::methods::Submitted {
         output,
     }
 }
+#[cfg(feature = "rig")]
+pub(crate) use fake_host::WeakHost;
 pub use fake_host::{FakeHost, Standings, StreamSender};
 pub use notifier::TestNotifier;
 pub use relay::Relay;

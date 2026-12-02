@@ -280,6 +280,46 @@ fn the_chain_backs_a_fake_host() {
 }
 
 #[test]
+fn every_host_the_chain_backs_hears_each_change() {
+    use crate::methods::Changes;
+    use futures::StreamExt as _;
+    let net = Network::new();
+    let (first, second) = (FakeHost::default(), FakeHost::default());
+    net.back(&first);
+    net.back(&second);
+    let listening = |host: &FakeHost| {
+        let channel = crate::host::Host::default();
+        let changes = channel.subscribe::<Changes<identity::Identity>>(());
+        let frame = crate::wire::Frame {
+            requests: channel.drain_outbox(),
+            ..Default::default()
+        };
+        host.accept(&frame, &channel, None);
+        (channel, changes)
+    };
+    let (first_channel, mut first_changes) = listening(&first);
+    let (second_channel, mut second_changes) = listening(&second);
+    let made = identity::Op::CreateAgent { name: "bot".into() };
+    net.submit(net.me(), identity::PROGRAM, &made).unwrap();
+    first.accept(&crate::wire::Frame::default(), &first_channel, None);
+    for (host, channel) in [(&first, &first_channel), (&second, &second_channel)] {
+        for event in host.take_events() {
+            let crate::wire::Event::Response { id, result, done } = event else {
+                panic!("an answer")
+            };
+            channel.fulfill(id, result, done);
+        }
+    }
+    for changes in [&mut first_changes, &mut second_changes] {
+        let change = futures::executor::block_on(changes.next())
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(change.height, net.height());
+    }
+}
+
+#[test]
 fn a_typed_handler_on_the_host_wins_over_the_chain() {
     let net = Network::new();
     let host = FakeHost::default();

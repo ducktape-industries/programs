@@ -314,7 +314,7 @@ async fn devices(host: Host, accounts: Vec<u64>) -> Result<BTreeMap<u64, usize>,
 
 async fn seal(
     host: Host,
-    slot: crate::sealing::Slot,
+    slot: crate::member::Slot,
     picked: Vec<u64>,
     me: u64,
     text: String,
@@ -351,7 +351,7 @@ async fn seal(
     Ok(body(&picked, &armor::armor(&file)))
 }
 
-async fn open(host: Host, slot: crate::sealing::Slot, text: String) -> Result<Opened, Error> {
+async fn open(host: Host, slot: crate::member::Slot, text: String) -> Result<Opened, Error> {
     let device = mls_view::agreement(&host, &slot).await?;
     let Ok(file) = armor::dearmor(&text) else {
         return Ok(Opened::Unread);

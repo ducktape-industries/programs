@@ -1229,7 +1229,7 @@ fn block_view(
         }
         Block::Quote(spans) => match chat.quoted(&key, spans) {
             Some((link, row)) => {
-                let body = match row {
+                let body = match &row {
                     Some(row) => drawn(
                         chat,
                         &format!("{key}{}", crate::quoting::QUOTED_SOURCE),
@@ -1240,7 +1240,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &key, (link, row), body, cx, theme)
+                crate::quoting::card(chat, &key, (link, row.as_ref()), body, cx, theme)
             }
             None => div()
                 .border_l_2()

@@ -3,7 +3,7 @@
 //! MLS message the other person's device opens, and a device that came or went is committed in or out
 //! as soon as a device already in the room reads it.
 use super::*;
-use crate::sealing::Said;
+use crate::member::Said;
 use mls_member::{Heard, Member};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -24,7 +24,7 @@ fn talk_query(net: &Network, query: conversations::Query) -> conversations::Repl
 }
 
 fn sealed_id(chain: &[u8], room: &str) -> Vec<u8> {
-    <crate::sealing::Rooms as mls_view::Program>::group_id(chain, room)
+    <crate::member::Rooms as mls_view::Program>::group_id(chain, room)
 }
 
 fn group_of(net: &Network, room: &str) -> Option<conversations::Group> {
@@ -155,11 +155,15 @@ fn network() -> (Network, u64, u64) {
 fn rigged(net: &Network) -> TestAppContext {
     let mut cx = TestAppContext::new();
     quiet_methods(&mut cx);
-    net.back(&cx.host());
+    backing(net, &cx.host());
+    cx
+}
+
+fn backing(net: &Network, host: &view::testing::FakeHost) {
+    net.back(host);
     let asking = net.clone();
-    cx.host()
-        .handle::<Ask<Identity>>(move |query| asking.query(identity::PROGRAM, &query));
-    cx.host().handle::<Ask<ownership::Ownership>>(|query| {
+    host.handle::<Ask<Identity>>(move |query| asking.query(identity::PROGRAM, &query));
+    host.handle::<Ask<ownership::Ownership>>(|query| {
         Ok(match query {
             ownership::Query::Record { .. } => ownership::Reply::Record(None),
             ownership::Query::Effective { .. } => ownership::Reply::Policy(None),
@@ -168,26 +172,31 @@ fn rigged(net: &Network) -> TestAppContext {
     });
     let me = net.me();
     let signer = net.clone();
-    cx.host()
-        .handle::<KeySign>(move |signing| Ok(signer.view_sign(me, chat::PROGRAM, &signing)));
+    host.handle::<KeySign>(move |signing| Ok(signer.view_sign(me, chat::PROGRAM, &signing)));
     let status = net.clone();
-    cx.host().handle::<ChainStatus>(move |()| {
+    host.handle::<ChainStatus>(move |()| {
         Ok(NodeStatus {
             chain_id: "net".into(),
             ..status.status()
         })
     });
     let ids = Rc::new(Cell::new(0u64));
-    cx.host().handle::<HostId>(move |kind| {
+    host.handle::<HostId>(move |kind| {
         ids.set(ids.get() + 1);
         Ok(format!("{kind}-{}", ids.get()))
     });
-    cx
+}
+
+fn linked(net: &Network) -> view::methods::Session {
+    view::methods::Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..net.session()
+    }
 }
 
 fn opened(cx: &mut TestAppContext, net: &Network) -> Entity<Chat> {
     let view = cx.open::<Chat>();
-    cx.host().stream::<HostSession>().send(net.session());
+    cx.host().stream::<HostSession>().send(linked(net));
     cx.host().stream::<HostVisible>().send(true);
     cx.run_until_parked();
     view
@@ -270,6 +279,86 @@ fn a_dm_between_two_people_seals_on_mls_at_a_press_and_each_device_opens_the_oth
         "its own post opens from what it kept"
     );
     assert!(cx.has_text(words::SEALED_LOCK));
+}
+
+#[test]
+fn a_sealed_dm_notice_reads_its_text_where_the_notifier_shares_the_devices_member() {
+    let (net, me, bo) = network();
+    let mut theirs = phone(&net, bo);
+    let room = dm(&net, me, bo);
+    let (cx, _view) = backed(&net, &room);
+    theirs.join(&net, &room);
+    let mut notices = view::testing::TestNotifier::<crate::notifier::ChatNotices>::new();
+    let host = notices.host();
+    backing(&net, &host);
+    host.share_store(&cx.host());
+    notices.start();
+    host.stream::<HostSession>().send(linked(&net));
+    notices.run_until_parked();
+
+    theirs.say(&net, &room, "from-bo", "a sealed hello on the lock screen");
+    notices.run_until_parked();
+    let about = host.requests::<view::methods::NotifyPostAbout>();
+    let posted: Vec<_> = about.into_iter().map(|about| about.notice).collect();
+    assert!(
+        posted
+            .iter()
+            .any(|post| post.body.contains("a sealed hello on the lock screen")),
+        "{posted:?}"
+    );
+    assert!(
+        !posted
+            .iter()
+            .any(|post| post.body.contains(conversations::SEALED)),
+        "{posted:?}"
+    );
+
+    let worded_here = (posted.iter())
+        .find(|post| post.body.contains("a sealed hello on the lock screen"))
+        .cloned()
+        .unwrap();
+    let carried = view::methods::Notification {
+        body: conversations::SEALED.into(),
+        ..worded_here
+    };
+    host.stream::<view::methods::NotifyOpening>()
+        .send(carried.clone());
+    notices.run_until_parked();
+    let worded = host.requests::<view::methods::NotifyOpened>();
+    let opened_here = worded.iter().any(|worded| {
+        let named = worded.tag == carried.tag && worded.link == carried.link;
+        let reads = (worded.notice.as_ref())
+            .is_some_and(|notice| notice.body.contains("a sealed hello on the lock screen"));
+        named && reads
+    });
+    assert!(opened_here, "{worded:?}");
+}
+
+#[test]
+fn a_quote_of_a_sealed_post_reads_its_opened_text() {
+    let (net, me, bo) = network();
+    let mut theirs = phone(&net, bo);
+    let room = dm(&net, me, bo);
+    let (mut cx, view) = backed(&net, &room);
+    theirs.join(&net, &room);
+    theirs.say(&net, &room, "from-bo", "quote me under seal");
+    heard(&mut cx, &view);
+    let seq = view.read(|chat| chat.shown(Pane::Timeline).map(|row| row.seq).max());
+    let seq = seq.expect("bo's post shows");
+    cx.update(&view, |chat, window, cx| {
+        chat.quote_message(Pane::Timeline, seq, window, cx)
+    });
+    cx.run_until_parked();
+    let key = format!("draft-{room}");
+    let preview =
+        view.read(|chat| (chat.drafts.get(&key)).and_then(|draft| draft.quote_preview.clone()));
+    assert!(
+        preview
+            .as_deref()
+            .is_some_and(|preview| preview.contains("quote me under seal")),
+        "{preview:?}"
+    );
+    assert!(!preview.unwrap().contains(conversations::SEALED));
 }
 
 fn reopened(net: &Network, cx: &mut TestAppContext, view: &Entity<Chat>, room: &str) {
@@ -388,6 +477,40 @@ fn a_device_new_to_a_sealed_room_is_committed_in_when_a_device_in_the_room_reads
         said.contains("to the device that joined"),
         "{said:?}: {on_read} commits on read, {} in all, to {group:?}",
         commits(&cx, before)
+    );
+}
+
+#[test]
+fn a_second_instance_on_the_device_reads_on_from_the_member_the_first_moved() {
+    let (net, me, bo) = network();
+    let (mut first, view, room) = sealed_group(&net, me, bo);
+    let mut second = rigged(&net);
+    second.host().share_store(&first.host());
+    let pane = opened(&mut second, &net);
+    let id = room.clone();
+    second.update(&pane, |chat, _, cx| chat.choose(id, cx));
+    second.run_until_parked();
+    let (first_before, second_before) = (submitted(&first).len(), submitted(&second).len());
+
+    let mut theirs = phone(&net, bo);
+    heard(&mut first, &view);
+    heard(&mut second, &pane);
+    let committed = commits(&first, first_before) + commits(&second, second_before);
+    assert_eq!(committed, 1, "one instance commits the new device in, once");
+
+    theirs.join(&net, &room);
+    theirs.say(&net, &room, "from-bo", "read on past the commit");
+    heard(&mut second, &pane);
+    assert!(
+        second.has_text("read on past the commit"),
+        "{:?}",
+        second.texts()
+    );
+    heard(&mut first, &view);
+    assert!(
+        first.has_text("read on past the commit"),
+        "{:?}",
+        first.texts()
     );
 }
 

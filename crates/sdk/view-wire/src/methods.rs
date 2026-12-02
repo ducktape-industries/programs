@@ -969,6 +969,17 @@ pub struct NoticeAnswer {
     pub label: String,
     pub typed: bool,
 }
+/// A notifier's words for a notice `notify.opening` brought it, named by that notice's `tag` and
+/// `link` (`notify.opened`): `None` keeps the words the notice came with.
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeWorded {
+    pub tag: String,
+    pub link: String,
+    pub notice: Option<Notification>,
+}
 /// One answer the person picked on a notice this program posted (`notify.answered`): its `tag`,
 /// the [`NoticeAnswer`]'s `key`, and the words typed with it (empty when it took none).
 #[derive(
@@ -2151,6 +2162,20 @@ methods! {
     FrameTell, "host.frame_tell", FrameAsking, ();
     /// `host.frame_answer`: the embedder's answer to an ask its frame made (`Event::FrameAsked` with an `ask`), which ends that ask; an ask answered already, refused or whose frame is gone takes none.
     FrameAnswer, "host.frame_answer", FrameAnswering, ();
+    /// `store.turn`: a subscription that IS this instance's turn on a store key, exclusive across
+    /// every instance and process of its program on this device: its one item says the turn is
+    /// held, and dropping it lets the turn go. `unknown_request` before.
+    StoreTurn, "store.turn", String, ();
+    /// `notify.sealed`: `notify.about` of a notice whose words only a device holding the sealed
+    /// post can read: a carrier brings it to this person's devices to be worded there
+    /// (`notify.opening`). `unknown_request` before.
+    NotifySealed, "notify.sealed", NoticeAbout, Delivery;
+    /// `notify.opening`: a subscription, one item per `notify.sealed` notice of this program a
+    /// carrier brought this device, for the notifier to word here before it shows.
+    /// `unknown_request` before.
+    NotifyOpening, "notify.opening", (), Notification;
+    /// `notify.opened`: the notifier's words for a notice `notify.opening` brought.
+    NotifyOpened, "notify.opened", NoticeWorded, ();
 }
 
 /// A pane of `window` came to show `item` of `program`, titled `title`; or, `retitled`, the item it shows took that title.

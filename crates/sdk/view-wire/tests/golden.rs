@@ -1052,6 +1052,51 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<NotifyNeeds>(Needs::default(), ()),
         exchange::<StoreChanges>((), "reads/alice".into()),
         exchange::<StoreList>("rooms/".into(), vec!["rooms/collapsed".into()]),
+        exchange::<methods::StoreTurn>("mls/state".into(), ()),
+        exchange::<methods::NotifySealed>(
+            methods::NoticeAbout {
+                notice: methods::Notification {
+                    title: "bo".into(),
+                    body: "🔒 Sealed message".into(),
+                    tag: "@bo".into(),
+                    link: "duck://net/chat/dm-7-8/3".into(),
+                    ..methods::Notification::default()
+                },
+                item: "dm-7-8".into(),
+                title: "bo".into(),
+            },
+            methods::Delivery::Banner,
+        ),
+        exchange::<methods::NotifyOpening>(
+            (),
+            methods::Notification {
+                title: "bo".into(),
+                body: "🔒 Sealed message".into(),
+                tag: "@bo".into(),
+                link: "duck://net/chat/dm-7-8/3".into(),
+                ..methods::Notification::default()
+            },
+        ),
+        exchange::<methods::NotifyOpened>(
+            methods::NoticeWorded {
+                tag: "@bo".into(),
+                link: "duck://net/chat/dm-7-8/3".into(),
+                notice: Some(methods::Notification {
+                    title: "bo".into(),
+                    body: "see you at six".into(),
+                    ..methods::Notification::default()
+                }),
+            },
+            (),
+        ),
+        exchange::<methods::NotifyOpened>(
+            methods::NoticeWorded {
+                tag: "@bo".into(),
+                link: "duck://net/chat/dm-7-8/4".into(),
+                notice: None,
+            },
+            (),
+        ),
         exchange::<HostShowing>("general".into(), ()),
         exchange::<HostScreen>((), vec!["dm-3-5".into(), "general".into()]),
         exchange::<WatchSlotWindows>(

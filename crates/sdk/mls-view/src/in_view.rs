@@ -2,8 +2,10 @@
 //! its secrets, its randomness seeds it, its seated key signs the device entry and its submits
 //! publish it.
 use error::Error;
+use futures::StreamExt as _;
 use view::methods::{
-    ChainFacts, ChainStatus, FactsAsk, HostRandom, KeySign, Signing, Submit, Submitted,
+    self, ChainFacts, ChainStatus, FactsAsk, HostRandom, KeySign, Signing, StoreSet, StoreTurn,
+    Submit, Submitted,
 };
 use view::prelude::*;
 
@@ -11,6 +13,7 @@ use crate::{Device, Status, fault};
 
 impl Device for Host {
     const KIND: identity::DeviceKind = identity::DeviceKind::Person;
+    type Turn = std::pin::Pin<Box<dyn futures::Stream<Item = Result<(), Error>>>>;
 
     async fn status(&self) -> Result<Status, Error> {
         let status = self.ask::<ChainStatus>(()).await?;
@@ -48,8 +51,22 @@ impl Device for Host {
     }
 
     async fn keep(&self, name: &str, value: Vec<u8>) -> Result<(), Error> {
-        view::store::set(self, name, Some(&value));
-        Ok(())
+        let set = (name.to_owned(), Some(methods::encode(&value)));
+        self.ask::<StoreSet>(set).await
+    }
+
+    async fn shares_turns(&self) -> bool {
+        let kind = <StoreTurn as methods::Method>::KIND;
+        self.hosted().await.is_some_and(|hosted| hosted.has(kind))
+    }
+
+    async fn turn(&self, name: &str) -> Result<Self::Turn, Error> {
+        let mut turn = self.subscribe::<StoreTurn>(name.to_owned());
+        match turn.next().await {
+            Some(Ok(())) => Ok(Box::pin(turn)),
+            Some(Err(refusal)) => Err(refusal),
+            None => Err(fault("the host ended the store turn before it was held")),
+        }
     }
 
     async fn sign(&self, purpose: &str, message: Vec<u8>) -> Result<Vec<u8>, Error> {

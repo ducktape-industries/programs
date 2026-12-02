@@ -28,12 +28,15 @@ pub struct Status {
 
 pub trait Device {
     const KIND: identity::DeviceKind;
+    type Turn;
 
     fn status(&self) -> impl Future<Output = Result<Status, Error>>;
     fn random32(&self) -> impl Future<Output = Result<[u8; 32], Error>>;
     fn secret(&self, name: &str) -> impl Future<Output = Result<[u8; 32], Error>>;
     fn kept(&self, name: &str) -> impl Future<Output = Result<Option<Vec<u8>>, Error>>;
     fn keep(&self, name: &str, value: Vec<u8>) -> impl Future<Output = Result<(), Error>>;
+    fn shares_turns(&self) -> impl Future<Output = bool>;
+    fn turn(&self, name: &str) -> impl Future<Output = Result<Self::Turn, Error>>;
     fn sign(&self, purpose: &str, message: Vec<u8>)
     -> impl Future<Output = Result<Vec<u8>, Error>>;
     fn submit(&self, op: identity::Op) -> impl Future<Output = Result<(), Error>>;
@@ -99,7 +102,14 @@ pub struct Held<G: Program> {
     pub member: RefCell<Member>,
     pub local: G::Local,
     key: [u8; 32],
-    turns: RefCell<BTreeMap<String, Rc<Mutex<()>>>>,
+    kept: RefCell<Option<Vec<u8>>>,
+    shares: bool,
+    alone: Mutex<()>,
+}
+
+pub enum Turn<'a, T> {
+    Device(T),
+    Alone(futures::lock::MutexGuard<'a, ()>),
 }
 
 impl<G: Program> std::fmt::Debug for Held<G> {
@@ -161,9 +171,31 @@ pub fn network(chain_id: &str) -> String {
 }
 
 impl<G: Program> Held<G> {
-    pub fn turn(&self, place: &str) -> Rc<Mutex<()>> {
-        let mut turns = self.turns.borrow_mut();
-        turns.entry(place.to_owned()).or_default().clone()
+    pub async fn turn(&self, host: &G::Host) -> Result<Turn<'_, <G::Host as Device>::Turn>, Error> {
+        if !self.shares {
+            return Ok(Turn::Alone(self.alone.lock().await));
+        }
+        let device = host.turn(G::STATE).await?;
+        self.reload(host).await?;
+        Ok(Turn::Device(device))
+    }
+
+    async fn reload(&self, host: &G::Host) -> Result<(), Error> {
+        let kept = host.kept(G::STATE).await?;
+        let unmoved = *self.kept.borrow() == kept;
+        if unmoved {
+            return Ok(());
+        }
+        let Some(sealed) = kept.as_deref() else {
+            return Ok(());
+        };
+        let bytes = mls_member::kept::open(&self.key, G::STATE, sealed).ok_or_else(|| {
+            fault("the MLS state another instance kept does not open under this device's key")
+        })?;
+        let member = Member::load(&self.chain, self.account, G::group_id, &bytes);
+        *self.member.borrow_mut() = member.map_err(refused)?;
+        *self.kept.borrow_mut() = kept;
+        Ok(())
     }
 
     pub fn signature_key(&self) -> [u8; 32] {
@@ -183,7 +215,10 @@ impl<G: Program> Held<G> {
 
     pub async fn keep(&self, host: &G::Host) -> Result<(), Error> {
         let bytes = self.member.borrow().kept();
-        host.keep(G::STATE, self.sealed(G::STATE, &bytes)?).await
+        let sealed = self.sealed(G::STATE, &bytes)?;
+        host.keep(G::STATE, sealed.clone()).await?;
+        *self.kept.borrow_mut() = Some(sealed);
+        Ok(())
     }
 }
 
@@ -203,6 +238,11 @@ pub async fn ready<G: Program>(
     if let Some(held) = here {
         return Ok(held);
     }
+    let shares = host.shares_turns().await;
+    let _device = match shares {
+        true => Some(host.turn(G::STATE).await?),
+        false => None,
+    };
     let agreement = Agreement::of(host.secret(G::DEVICE_SECRET).await?);
     let key = host.secret(G::STATE_KEY).await?;
     let kept = host.kept(G::STATE).await?;
@@ -221,13 +261,31 @@ pub async fn ready<G: Program>(
         member: RefCell::new(member.map_err(refused)?),
         local: G::Local::default(),
         key,
-        turns: RefCell::default(),
+        kept: RefCell::new(kept.filter(|_| opened.is_some())),
+        shares,
+        alone: Mutex::default(),
     });
     if opened.is_none() {
         held.keep(host).await?;
     }
     *made = Some(held.clone());
     Ok(held)
+}
+
+pub async fn ready_shared<G: Program>(
+    host: &G::Host,
+    slot: &Slot<G>,
+    me: u64,
+) -> Result<Option<Rc<Held<G>>>, Error> {
+    let held_shares = slot.lock().await.as_ref().map(|held| held.shares);
+    let shared_across_instances = match held_shares {
+        Some(shares) => shares,
+        None => host.shares_turns().await,
+    };
+    if !shared_across_instances {
+        return Ok(None);
+    }
+    ready(host, slot, me).await.map(Some)
 }
 
 pub async fn agreement<G: Program>(host: &G::Host, slot: &Slot<G>) -> Result<Agreement, Error> {
@@ -261,6 +319,7 @@ pub async fn publish<G: Program>(
 }
 
 async fn publish_key_packages<G: Program>(host: &G::Host, held: &Held<G>) -> Result<(), Error> {
+    let _turn = held.turn(host).await?;
     let (key_packages, last_resort) = {
         let member = held.member.borrow();
         let one_time: Result<Vec<Vec<u8>>, Refused> = (0..KEY_PACKAGES)
@@ -457,8 +516,7 @@ pub async fn follow<G: Program>(
     place: &str,
     group: &Group,
 ) -> Result<bool, Error> {
-    let turn = held.turn(place);
-    let _turn = turn.lock().await;
+    let _turn = held.turn(host).await?;
     if !join(host, held, place, group).await? {
         return Ok(false);
     }
@@ -479,8 +537,7 @@ pub async fn seal<G: Program, T>(
     land: impl Future<Output = Result<T, Error>>,
 ) -> Result<Option<T>, Error> {
     {
-        let turn = held.turn(place);
-        let _turn = turn.lock().await;
+        let _turn = held.turn(host).await?;
         held.member.borrow_mut().found(place).map_err(refused)?;
         held.keep(host).await?;
     }
@@ -494,8 +551,7 @@ pub async fn seal<G: Program, T>(
             Ok(None)
         }
         None => {
-            let turn = held.turn(place);
-            let _turn = turn.lock().await;
+            let _turn = held.turn(host).await?;
             held.member.borrow_mut().forget(place);
             held.keep(host).await?;
             Err(refusal)
