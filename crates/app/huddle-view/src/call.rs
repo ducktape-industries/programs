@@ -47,12 +47,22 @@ pub(crate) enum Start {
     At(Place, Vec<u64>),
 }
 
-/// The voice you called into a call: the room lent to it, and since when
-/// it speaks there, by the view's clock.
+/// The voice you called into a call: the room lent to it, where it stands,
+/// and the link of the Speech pane it is picked in.
 pub(crate) struct Lend {
     pub(crate) call: String,
-    pub(crate) speaking_since: Option<u64>,
+    pub(crate) stage: LendStage,
+    speech: String,
     _lend: Task<()>,
+}
+
+/// Where the voice you called stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LendStage {
+    /// Lent: the Speech pane picks the agent, and its Talk takes the room.
+    InSpeech,
+    /// Speech's call took the room, its voice on your track from this tick.
+    Speaking { since: u64 },
 }
 
 /// How long the main tile stays with whoever took it before the next one
@@ -536,7 +546,7 @@ impl Huddle {
         };
         cx.land(thread, move |view, thread, cx| match thread {
             Ok(thread) => view.lend_room(id, channel, thread, cx),
-            Err(refusal) => view.call_failed(&refusal.message, cx),
+            Err(refusal) => view.agent_failed(&refusal.message, cx),
         })
         .detach();
     }
@@ -573,18 +583,26 @@ impl Huddle {
             .follow::<VoiceLendRoom>(lend, move |view, item, cx| view.heard_lend(&lent, item, cx));
         self.lend = Some(Lend {
             call: id,
-            speaking_since: None,
+            stage: LendStage::InSpeech,
+            speech: link,
             _lend: task,
         });
-        let opened = cx.host().ask::<LinkPane>(link);
-        cx.land(opened, |view, opened, cx| {
+        self.show_speech(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn show_speech(&mut self, cx: &mut Context<Self>) {
+        let Some(lend) = &self.lend else {
+            return;
+        };
+        let call = lend.call.clone();
+        let opened = cx.host().ask::<LinkPane>(lend.speech.clone());
+        cx.land(opened, move |view, opened, cx| {
             if let Err(refusal) = opened {
-                view.lend = None;
-                view.call_failed(&refusal.message, cx);
+                view.lend_failed(&call, &refusal.message, cx);
             }
         })
         .detach();
-        cx.notify();
     }
 
     fn heard_lend(&mut self, call: &str, item: Result<VoiceLent, Error>, cx: &mut Context<Self>) {
@@ -592,16 +610,27 @@ impl Huddle {
             return;
         };
         match item {
-            Ok(VoiceLent::Claimed) => lend.speaking_since = Some(self.ticks),
+            Ok(VoiceLent::Claimed) => lend.stage = LendStage::Speaking { since: self.ticks },
             Ok(VoiceLent::Ended { reason }) => {
                 self.lend = None;
                 self.say(words::voice_ended(&reason));
             }
-            Err(refusal) => {
-                self.lend = None;
-                self.call_failed(&refusal.message, cx);
-            }
+            Err(refusal) => return self.lend_failed(call, &refusal.message, cx),
         }
+        cx.notify();
+    }
+
+    fn lend_failed(&mut self, call: &str, why: &str, cx: &mut Context<Self>) {
+        let lent_for_this_call = self.lend.as_ref().is_some_and(|lend| lend.call == call);
+        if !lent_for_this_call {
+            return;
+        }
+        self.lend = None;
+        self.agent_failed(why, cx);
+    }
+
+    fn agent_failed(&mut self, why: &str, cx: &mut Context<Self>) {
+        self.say(words::agent_failed(why));
         cx.notify();
     }
 

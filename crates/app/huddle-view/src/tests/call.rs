@@ -2032,7 +2032,15 @@ fn calling_an_agent_lends_the_room_and_opens_the_speech_view_at_the_place() {
         &["huddle", MINTED, "lobby", "7"],
     );
     assert_eq!(opened.borrow().first().cloned(), speech_view);
-    assert!(line.cx.has_text("Your agent is joining\u{2026}"));
+    assert!(line.cx.has_text("Pick an agent in Speech, then Talk"));
+    line.cx.simulate_click("huddle-show-speech");
+    line.cx.run_until_parked();
+    assert_eq!(
+        opened.borrow().len(),
+        2,
+        "Open Speech opens the same pane again"
+    );
+    assert_eq!(opened.borrow().last().cloned(), speech_view);
     lent.send(view::methods::VoiceLent::Claimed);
     line.cx.run_until_parked();
     assert!(
@@ -2040,9 +2048,63 @@ fn calling_an_agent_lends_the_room_and_opens_the_speech_view_at_the_place() {
         "{:?}",
         line.cx.texts()
     );
+    assert!(!line.cx.has_text("Pick an agent in Speech, then Talk"));
     line.cx.simulate_click("huddle-dismiss-agent");
     line.cx.run_until_parked();
     assert!(!line.cx.has_text("Your agent \u{b7} 0:00"));
+    assert!(line.cx.has_text("Call an agent"));
+}
+
+#[test]
+fn a_speech_pane_the_host_will_not_open_says_why_and_offers_calling_again() {
+    let mut line = line(false);
+    line.cx
+        .host()
+        .refuse::<view::methods::LinkPane>("refused", "no pane opens here");
+    let _lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
+    line.route.send("place/lobby/7".into());
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx
+        .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
+    line.cx.simulate_click("huddle-call-agent");
+    line.cx.run_until_parked();
+    let note = line
+        .cx
+        .update(&line.view, |view, _, _| view.call_note.clone());
+    assert_eq!(
+        note.as_deref(),
+        Some("Couldn't call your agent: no pane opens here")
+    );
+    assert!(!line.cx.has_text("Pick an agent in Speech, then Talk"));
+    assert!(line.cx.has_text("Call an agent"));
+}
+
+#[test]
+fn a_lend_the_host_refuses_while_speech_picks_says_why_and_offers_calling_again() {
+    let mut line = line(false);
+    line.cx.host().handle::<view::methods::LinkPane>(|_| Ok(()));
+    let lent = line.cx.host().stream::<view::methods::VoiceLendRoom>();
+    line.route.send("place/lobby/7".into());
+    line.cx.run_until_parked();
+    line.cx.simulate_click("huddle-join");
+    line.cx.run_until_parked();
+    line.cx
+        .update(&line.view, |view, _, _| view.agent_hosted = Some(true));
+    line.cx.simulate_click("huddle-call-agent");
+    line.cx.run_until_parked();
+    assert!(line.cx.has_text("Pick an agent in Speech, then Talk"));
+    lent.refuse("refused", "room call-18f2c0a1-1 is lent already");
+    line.cx.run_until_parked();
+    let note = line
+        .cx
+        .update(&line.view, |view, _, _| view.call_note.clone());
+    assert_eq!(
+        note.as_deref(),
+        Some("Couldn't call your agent: room call-18f2c0a1-1 is lent already")
+    );
+    assert!(!line.cx.has_text("Pick an agent in Speech, then Talk"));
     assert!(line.cx.has_text("Call an agent"));
 }
 

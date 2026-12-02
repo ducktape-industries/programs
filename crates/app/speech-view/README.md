@@ -93,7 +93,10 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 ## In a huddle
 
 - **Where:** the route `huddle/<call>/<channel>[/<thread>]`, which the huddle
-  view opens when someone in a call presses its voice button. The agent is
+  view opens when someone in a call presses its voice button. Until Talk here
+  takes the lent room, the huddle's line says to pick the agent here, with Open
+  Speech to bring this pane back; a pane or lend the host refuses ends that
+  line, saying why. The agent is
   picked from the same list of agents the reader writes to; the session's
   room is the huddle's channel, `with` the agent. A members-only channel whose
   owner hasn't seated the agent (chat `Channel` and `Seated`, `admits`) offers

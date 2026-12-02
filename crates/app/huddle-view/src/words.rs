@@ -173,7 +173,12 @@ pub(crate) fn voice_of(caller: &str, spoken: &str) -> String {
 pub(crate) fn your_voice(spoken: &str) -> String {
     format!("Your agent \u{b7} {spoken}")
 }
-pub(crate) const VOICE_COMING: &str = "Your agent is joining\u{2026}";
+pub(crate) const VOICE_IN_SPEECH: &str = "Pick an agent in Speech, then Talk";
+pub(crate) const SHOW_SPEECH: &str = "Open Speech";
+
+pub(crate) fn agent_failed(why: &str) -> String {
+    format!("Couldn't call your agent: {why}")
+}
 
 /// Your agent's call ended, in the host's words.
 pub(crate) fn voice_ended(why: &str) -> String {

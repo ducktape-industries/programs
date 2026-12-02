@@ -9,7 +9,7 @@ use view::{Div, Stateful};
 use speech::words::Fragment;
 
 use crate::Huddle;
-use crate::call::Piece;
+use crate::call::{LendStage, Piece};
 use crate::look::{SPEAKING, black, glass, white};
 use crate::words;
 
@@ -84,15 +84,26 @@ pub(crate) fn agents(view: &Huddle, cx: &mut Context<Huddle>, theme: &Theme) -> 
     });
     let mine = match &view.lend {
         Some(lend) => {
-            let said = match lend.speaking_since {
-                Some(since) => words::your_voice(&spoken(view, since)),
-                None => words::VOICE_COMING.to_owned(),
-            };
             let dismiss = agent_button("huddle-dismiss-agent", words::DISMISS_AGENT, theme)
                 .on_click(
                     cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| view.dismiss_agent(cx)),
                 );
-            Some(agent_line("huddle-agent-mine".into(), said, theme).child(dismiss))
+            let line = match lend.stage {
+                LendStage::Speaking { since } => agent_line(
+                    "huddle-agent-mine".into(),
+                    words::your_voice(&spoken(view, since)),
+                    theme,
+                ),
+                LendStage::InSpeech => {
+                    let show = agent_button("huddle-show-speech", words::SHOW_SPEECH, theme)
+                        .on_click(cx.listener(|view: &mut Huddle, _: &ClickEvent, _, cx| {
+                            view.show_speech(cx)
+                        }));
+                    let said = words::VOICE_IN_SPEECH.to_owned();
+                    agent_line("huddle-agent-mine".into(), said, theme).child(show)
+                }
+            };
+            Some(line.child(dismiss))
         }
         None if call.voices.is_empty() => Some(
             agent_button("huddle-call-agent", words::CALL_AGENT, theme).on_click(
