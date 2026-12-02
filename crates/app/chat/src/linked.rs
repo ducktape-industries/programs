@@ -328,10 +328,9 @@ pub(crate) fn pond(
         ));
     };
     let id = crate::pond_channel_id(link);
-    if CHANNELS.has(ctx, &id) {
-        return Ok(());
+    if !CHANNELS.has(ctx, &id) {
+        open_pond(ctx, link)?;
     }
-    opened_pond(ctx, sender, &id, link)?;
     let message_id = crate::namespace::id(&crosspond, &format!("welcome-{link}"));
     crate::discussed::send(
         ctx,
@@ -348,8 +347,10 @@ pub(crate) fn pond(
     Ok(())
 }
 
-fn opened_pond(ctx: &ExecCtx, owner: &Principal, id: &str, link: LinkId) -> Result<(), Error> {
-    if CHANNELS.has(ctx, &id.to_owned()) {
+pub(crate) fn open_pond(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
+    if !ownership::by_itself(ctx)? {
+        let chat = ctx.env().program.clone();
+        ctx.emit(chat, &Op::OpenPond { link }, Answer::None);
         return Ok(());
     }
     let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
@@ -360,11 +361,53 @@ fn opened_pond(ctx: &ExecCtx, owner: &Principal, id: &str, link: LinkId) -> Resu
             row.name
         )));
     };
+    let owner = holder_of_links(ctx, &crosspond)?;
+    let id = crate::pond_channel_id(link);
+    let name = format!("pond/{}-{}", row.name, first_eight_hex_digits(&row.network));
     let peer = Peer {
         link,
         channel_id: crate::pond_channel_id(theirs),
     };
-    crate::ops::open_pond(ctx, owner, id, format!("pond/{}", row.name), peer)
+    crate::ops::open_pond(ctx, &owner, &id, name)?;
+    PEERS.put(ctx, &id, &peer);
+    record_handed_to(ctx, &id, &owner)
+}
+
+fn holder_of_links(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<Principal, Error> {
+    let holder = match ask(ctx, crosspond, &role::Query::Holder)? {
+        role::Reply::Holder(holder) => holder,
+        other => return Err(unexpected_reply(crosspond, "Holder", &other)),
+    };
+    Ok(match holder {
+        role::Holder::Vote => Principal::Root,
+        role::Holder::Account(account) => Principal::Account(account),
+        role::Holder::Accounts(accounts) => accounts
+            .first()
+            .map_or(Principal::Root, |first| Principal::Account(*first)),
+    })
+}
+
+fn first_eight_hex_digits(network: &[u8]) -> String {
+    network
+        .iter()
+        .take(4)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn record_handed_to(ctx: &ExecCtx, id: &str, owner: &Principal) -> Result<(), Error> {
+    let ownership_role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let to = match owner {
+        Principal::Account(account) => ownership::Party::Account(*account),
+        Principal::Root => ownership::Party::Vote,
+    };
+    let transfer = ownership::Op::Transfer {
+        program: ctx.env().program.clone(),
+        key: CHANNELS.key(&id.to_owned()),
+        to,
+    };
+    ctx.emit(ownership_role, &transfer, Answer::None);
+    Ok(())
 }
 
 pub(crate) fn delivered(
@@ -545,8 +588,9 @@ pub(crate) fn from_peer(
     {
         crate::ops::open_from_afar(ctx, &channel_id, account, *afar)?;
     }
-    if let Some(link) = crate::pond_link(&channel_id) {
-        opened_pond(ctx, &Principal::Root, &channel_id, link)?;
+    let pond_to_open = crate::pond_link(&channel_id).filter(|_| !CHANNELS.has(ctx, &channel_id));
+    if let Some(link) = pond_to_open {
+        open_pond(ctx, link)?;
     }
     let id_of = |named: &PeerMessage| match named {
         PeerMessage::Here(id) => id.clone(),

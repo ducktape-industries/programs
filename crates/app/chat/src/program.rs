@@ -113,6 +113,7 @@ impl Program for Chat {
             Op::Discuss => crate::discussed::discuss(ctx),
             Op::Handed { through } => crate::held::handed(ctx, through),
             Op::DeleteMessage { channel_id, seq } => crate::ops::moderate(ctx, &channel_id, seq),
+            Op::OpenPond { link } => crate::linked::open_pond(ctx, link),
         }
     }
 

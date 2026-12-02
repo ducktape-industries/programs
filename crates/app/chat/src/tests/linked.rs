@@ -44,6 +44,7 @@ fn chain() -> MockChain {
     chain.seat::<conversations::Conversations>(conversations::PROGRAM);
     chain.seat::<access::Access>("access");
     chain.seat::<Attribution>(attribution::PROGRAM);
+    chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     chain.register(crosspond::PROGRAM, 900);
     chain.register(crate::PROGRAM, 901);
     chain.register(attribution::PROGRAM, 902);
@@ -83,6 +84,13 @@ fn chain() -> MockChain {
         .submit(Origin::Program(validators), crosspond::PROGRAM, &open)
         .unwrap();
     assert_eq!(abi::decode::<LinkId>(&opened).unwrap(), LINK);
+    let held_by_ada = role::Op::Hold {
+        holder: role::Holder::Account(1),
+    };
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain
+        .submit(vote, crosspond::PROGRAM, &held_by_ada)
+        .unwrap();
     chain
         .submit(signed(ADA), crate::PROGRAM, &Op::Discuss)
         .unwrap();
@@ -747,14 +755,14 @@ fn a_post_sent_to_the_peer_is_owed_until_crosspond_tells_of_its_ack() {
 }
 
 #[test]
-fn crossponds_welcome_opens_the_links_pond_room_once_and_sends_its_greeting_to_the_peer() {
+fn crossponds_welcome_opens_the_links_pond_room_and_sends_its_greeting_to_the_peer() {
     let chain = chain();
     let pond = crate::pond_channel_id(LINK);
     let by_ada = chain.submit(signed(ADA), crate::PROGRAM, &welcome(LINK));
     assert_eq!(code_of(by_ada), code::UNAUTHORIZED);
     let crosspond = Origin::Program(crosspond::PROGRAM.into());
     chain
-        .submit(crosspond.clone(), crate::PROGRAM, &welcome(LINK))
+        .submit(crosspond, crate::PROGRAM, &welcome(LINK))
         .unwrap();
     let asked = Query::Channel {
         channel_id: pond.clone(),
@@ -762,7 +770,8 @@ fn crossponds_welcome_opens_the_links_pond_room_once_and_sends_its_greeting_to_t
     let Reply::Channel(Some(opened)) = chain.query(crate::PROGRAM, &asked).unwrap() else {
         panic!("the pond room is open");
     };
-    assert_eq!(opened.channel.name, "pond/there");
+    assert_eq!(opened.channel.name, "pond/there-22222222");
+    assert_eq!(opened.channel.owner, Principal::Account(1));
     let packets = outbound(&chain);
     let [packet] = packets.as_slice() else {
         panic!("the greeting sends one packet, not {}", packets.len());
@@ -773,10 +782,6 @@ fn crossponds_welcome_opens_the_links_pond_room_once_and_sends_its_greeting_to_t
         matches!(write_there, PeerWrite::Post { .. }),
         "{write_there:?}"
     );
-    chain
-        .submit(crosspond, crate::PROGRAM, &welcome(LINK))
-        .unwrap();
-    assert_eq!(outbound(&chain).len(), 1);
 }
 
 #[test]
@@ -785,6 +790,11 @@ fn the_first_write_from_a_link_opens_its_pond_room_here_and_no_other_link_writes
     let pond = crate::pond_channel_id(LINK);
     afar(&chain, CHIEF, &pond_post("w1", "Hello from duckpond.")).unwrap();
     assert!(lands_in(&by_id(&chain, &copy_id(LINK, "w1")), &pond));
+    let opened = pond_room(&chain);
+    assert_eq!(
+        (opened.name.as_str(), &opened.owner),
+        ("pond/there-22222222", &Principal::Account(1))
+    );
     write(&chain, ADA, &post(&pond, "a1", "thanks", None)).unwrap();
     let packets = outbound(&chain);
     let [packet] = packets.as_slice() else {
@@ -794,4 +804,162 @@ fn the_first_write_from_a_link_opens_its_pond_room_here_and_no_other_link_writes
     let elsewhere = afar(&chain, STRANGER, &pond_post("s1", "hi"));
     assert_eq!(code_of(elsewhere), code::UNAUTHORIZED);
     assert_eq!(crate::pond_link("pond@01"), None);
+}
+
+fn pond_room(chain: &MockChain) -> crate::ChannelRow {
+    let asked = Query::Channel {
+        channel_id: crate::pond_channel_id(LINK),
+    };
+    let Reply::Channel(Some(open)) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("the pond room is open");
+    };
+    open.channel
+}
+
+fn pond_key() -> Vec<u8> {
+    crate::state::CHANNELS.key(&crate::pond_channel_id(LINK))
+}
+
+fn record_of_the_pond_room(chain: &MockChain) -> ownership::Record {
+    let asked = ownership::Query::Record {
+        program: crate::PROGRAM.into(),
+        key: pond_key(),
+    };
+    match chain.query(ownership::PROGRAM, &asked).unwrap() {
+        ownership::Reply::Record(Some(record)) => record,
+        other => panic!("ownership records the pond room: {other:?}"),
+    }
+}
+
+type Opening<'a> = &'a dyn Fn(&MockChain) -> Result<(), Error>;
+
+#[test]
+fn the_welcome_the_first_write_and_anyone_open_one_pond_room_the_holder_holds() {
+    let crosspond = Origin::Program(crosspond::PROGRAM.into());
+    let welcomed = |chain: &MockChain| {
+        chain
+            .submit(crosspond.clone(), crate::PROGRAM, &welcome(LINK))
+            .map(|_| ())
+    };
+    let written = |chain: &MockChain| afar(chain, CHIEF, &pond_post("w1", "hi")).map(|_| ());
+    let asked = |chain: &MockChain| {
+        let open = Op::OpenPond { link: LINK };
+        chain.submit(signed(BO), crate::PROGRAM, &open).map(|_| ())
+    };
+    let openings: [Opening; 3] = [&welcomed, &written, &asked];
+    for opening in openings {
+        let chain = chain();
+        opening(&chain).unwrap();
+        let opened = pond_room(&chain);
+        assert_eq!(
+            (opened.name.as_str(), &opened.owner, opened.archived),
+            ("pond/there-22222222", &Principal::Account(1), false)
+        );
+        assert!(!opened.members_only());
+        let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+        let ada_seated = (opened.id.clone(), Principal::Account(1));
+        assert!(crate::state::MEMBERS.has(&ctx, &ada_seated));
+        let record = record_of_the_pond_room(&chain);
+        assert_eq!(record.owner, ownership::Party::Account(1));
+    }
+}
+
+#[test]
+fn a_pond_room_whose_links_the_vote_holds_is_roots_and_its_record_the_votes() {
+    let chain = chain();
+    let held_by_the_vote = role::Op::Hold {
+        holder: role::Holder::Vote,
+    };
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain
+        .submit(vote, crosspond::PROGRAM, &held_by_the_vote)
+        .unwrap();
+    let crosspond = Origin::Program(crosspond::PROGRAM.into());
+    chain
+        .submit(crosspond, crate::PROGRAM, &welcome(LINK))
+        .unwrap();
+    assert_eq!(pond_room(&chain).owner, Principal::Root);
+    let record = record_of_the_pond_room(&chain);
+    assert_eq!(record.owner, ownership::Party::Vote);
+}
+
+#[test]
+fn the_welcome_greets_a_pond_room_someone_opened_first() {
+    let chain = chain();
+    let open = Op::OpenPond { link: LINK };
+    chain.submit(signed(BO), crate::PROGRAM, &open).unwrap();
+    assert!(outbound(&chain).is_empty());
+    let crosspond = Origin::Program(crosspond::PROGRAM.into());
+    chain
+        .submit(crosspond, crate::PROGRAM, &welcome(LINK))
+        .unwrap();
+    assert_eq!(outbound(&chain).len(), 1);
+}
+
+#[test]
+fn a_pond_rooms_id_opens_only_as_that_links_pond_room() {
+    let chain = chain();
+    let create = Op::CreateChannel {
+        channel_id: crate::pond_channel_id(LINK),
+        name: "pond".into(),
+        post_policy: PostPolicy::Open,
+    };
+    let by_hand = chain.submit(signed(ADA), crate::PROGRAM, &create);
+    assert_eq!(code_of(by_hand), code::UNAUTHORIZED);
+    let unheld = Op::OpenPond { link: ELSEWHERE };
+    let unheld = chain.submit(signed(ADA), crate::PROGRAM, &unheld);
+    assert_eq!(code_of(unheld), code::NOT_FOUND);
+}
+
+#[test]
+fn open_pond_moves_a_pond_room_another_account_opened_once_its_record_is_chats() {
+    let chain = chain();
+    let pond = crate::pond_channel_id(LINK);
+    let ctx = chain.host(crate::PROGRAM).exec(chain.env(crate::PROGRAM));
+    let opened_by_crosspond = crate::ChannelRow {
+        id: pond.clone(),
+        name: "pond/there".into(),
+        created_at: 5,
+        post_policy: PostPolicy::Open,
+        owner: Principal::Account(900),
+        archived: false,
+    };
+    crate::state::CHANNELS.put(&ctx, &pond, &opened_by_crosspond);
+    let crossponds = ownership::Op::Adopt {
+        items: vec![ownership::Adopted {
+            key: pond_key(),
+            owner: ownership::Party::Account(900),
+            kind: Some("chat.channel".into()),
+            rule: ownership::Rule::OwnerOnly,
+        }],
+    };
+    let chat = Origin::Program(crate::PROGRAM.into());
+    chain.submit(chat, ownership::PROGRAM, &crossponds).unwrap();
+    let crossponds_policy = record_of_the_pond_room(&chain).policy;
+    let open = Op::OpenPond { link: LINK };
+    let refused = chain.submit(signed(BO), crate::PROGRAM, &open);
+    assert_eq!(code_of(refused), code::UNAUTHORIZED);
+    let kept = pond_room(&chain);
+    assert_eq!(
+        (kept.name.as_str(), &kept.owner),
+        ("pond/there", &Principal::Account(900))
+    );
+    let to_chat = ownership::Op::Transfer {
+        program: crate::PROGRAM.into(),
+        key: pond_key(),
+        to: ownership::Party::Account(901),
+    };
+    let vote = Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    chain.submit(vote, ownership::PROGRAM, &to_chat).unwrap();
+    chain.submit(signed(BO), crate::PROGRAM, &open).unwrap();
+    let moved = pond_room(&chain);
+    assert_eq!(
+        (moved.name.as_str(), &moved.owner, moved.created_at),
+        ("pond/there-22222222", &Principal::Account(1), 5)
+    );
+    let record = record_of_the_pond_room(&chain);
+    assert_eq!(
+        (record.owner, record.policy),
+        (ownership::Party::Account(1), crossponds_policy)
+    );
 }

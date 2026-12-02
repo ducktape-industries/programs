@@ -1874,6 +1874,11 @@
               76,
               "DeleteMessage",
               "Op__DeleteMessage"
+            ],
+            [
+              77,
+              "OpenPond",
+              "Op__OpenPond"
             ]
           ]
         }
@@ -2152,6 +2157,21 @@
               [
                 "peer",
                 "Option<Peer>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__OpenPond",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
               ]
             ]
           }

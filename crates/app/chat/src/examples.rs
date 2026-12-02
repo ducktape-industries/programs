@@ -244,6 +244,10 @@ pub(crate) fn pond() -> Op {
     }
 }
 
+pub(crate) fn open_pond() -> Op {
+    Op::OpenPond { link: 3 }
+}
+
 pub(crate) fn deliveries() -> Query {
     Query::Deliveries {
         channel_id: room(),

@@ -741,10 +741,7 @@ pub(crate) mod seed {
             "word/",
         ]
         .iter()
-        .map(|prefix| {
-            ctx.scan(::program::Range::prefix(prefix.as_bytes().to_vec()))
-                .len()
-        })
+        .map(|prefix| ctx.scan(::program::Range::prefix(prefix.as_bytes())).len())
         .sum()
     }
 }

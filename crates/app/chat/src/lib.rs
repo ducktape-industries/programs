@@ -168,7 +168,7 @@ pub enum Op {
         message_id: String,
         delivery: crosspond_contract::Delivery,
     } = 63,
-    #[tool_op(description = "Open the pond room of a link another network joined here over: pond@<link>, linked to pond@<their link> on that network, open to every poster, and post greeting there as crosspond, which carries it to the other network like any linked room's post. Only crosspond sends it, as its door's welcome once a Join is admitted, with the new link's handle appended (pond_welcome builds the welcome's op). A pond room opened already is left as it is.", example = examples::pond)]
+    #[tool_op(description = "Open the pond room of a link another network joined here over, as OpenPond opens it, and post greeting there as crosspond, which carries it to the other network like any linked room's post. Only crosspond sends it, as its door's welcome once a Join is admitted, with the new link's handle appended (pond_welcome builds the welcome's op). A pond room opened already is kept as it is, and greeting is posted there all the same.", example = examples::pond)]
     Pond { greeting: Vec<Block>, link: LinkId } = 64,
     #[tool_op(description = "From conversations: a write landed in a room, so chat seats its author and whom it mentions, and sends it on over the room's link.", example = examples::told)]
     Told(conversations::Told) = 73,
@@ -178,6 +178,8 @@ pub enum Op {
     Handed { through: Vec<u8> } = 75,
     #[tool_op(description = "Delete another's message in a room you moderate: its owner, or whom the owner lists. Chat judges the room and has conversations delete the message; your own message you delete with conversations' Delete.", example = examples::delete_message)]
     DeleteMessage { channel_id: String, seq: u64 } = 76,
+    #[tool_op(description = "Open the pond room of a link crosspond holds open and confirmed as an ordinary room plus its link, or bring the one open already to that shape: pond@<link>, owned by crosspond's holder of links (that account; Root when the holder is the validators' vote; the first account when several hold it) and seating it, named pond/<the link's name>-<the first 8 hex digits of its network id>, open to every poster and linked to pond@<their link> there. Anyone may: chat sends itself the op, opens the room as its own account and then transfers the room's ownership record to the holder, so a room whose record another account holds is refused. Pond and a link's first FromPeer into its pond room open it the same way.", example = examples::open_pond)]
+    OpenPond { link: LinkId } = 77,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -582,6 +584,7 @@ fn op_variants_only_append() {
             "Discuss",
             "Handed",
             "DeleteMessage",
+            "OpenPond",
         ]
     );
 }

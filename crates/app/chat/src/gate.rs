@@ -33,6 +33,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::UnjoinRevoked { .. }
         | Op::Delivered { .. }
         | Op::Pond { .. }
+        | Op::OpenPond { .. }
         | Op::Told(_)
         | Op::Discuss
         | Op::Handed { .. } => Vec::new(),

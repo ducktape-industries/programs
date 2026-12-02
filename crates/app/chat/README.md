@@ -200,14 +200,24 @@ local write.
 
 ### Pond rooms
 
-Each link another network joined here over has one room of its own, `pond@<link>`
-(`pond_channel_id`), linked to `pond@<their link>` there and open to every poster (eddy j-899:6/8/9:
-one room per linked network). crosspond's door welcome opens it: `Op::Pond { greeting, link }`,
-which chat takes only from crosspond, opens the room named `pond/<network>` and posts `greeting`
-there as crosspond's account, so it crosses the link like any linked post; a pond room open already
-is left as it is. `pond_welcome(greeting)` is the welcome's `op`, the link left for crosspond to
-append. On the joining network the room opens, owned by no account, on the first write that arrives
-in it, and only that link writes there from afar. The chat view leaves pond rooms out of its lists.
+Each link crosspond holds open and confirmed has one room of its own, `pond@<link>`
+(`pond_channel_id`), linked to `pond@<their link>` there (eddy j-899:6/8/9: one room per linked
+network). One function opens it, `Op::OpenPond { link }`, as an ordinary room (CreateChannel's) plus its
+link (Link's `PEERS` row): owned by crosspond's holder of links (that account; Root when the holder
+is the validators' vote; the first account when several hold it), who is seated there, named `pond/<the link's name>-<the first 8
+hex digits of its network id>` and open to every poster. Anyone may send it; chat sends itself the
+op, opens the room as its own account and then hands the room's ownership record to the holder
+(ownership `Transfer`, which keeps the record's policy: chat's Only me admits only the record's
+owner). A pond room open already is brought to that shape, a name changed by hand included;
+ownership allows that write only while the room's record is chat's or the room has none. CreateChannel refuses a `pond@<link>` id.
+
+The two ways a pond room comes to be both go through it. crosspond's door welcome, `Op::Pond {
+greeting, link }`, which chat takes only from crosspond, opens the room on the joined network and
+posts `greeting` there as crosspond's account, so it crosses the link like any linked post, whether or
+not the room was open already. `pond_welcome(greeting)` is the welcome's `op`, the link left for
+crosspond to append. On the joining network the first write that arrives in the room opens it, and
+only that link writes there from afar. The chat view lists a pond room like any room: whoever sits
+there sees it.
 
 The packet's `op` is the receiver's encoding of `Op::FromPeer`, so both networks must run a chat
 whose `FromPeer` tag and `PeerWrite` shapes match, `Block`, `Notice` and `Mark` within them. `Link`

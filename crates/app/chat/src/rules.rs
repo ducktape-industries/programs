@@ -43,6 +43,11 @@ pub(crate) fn channel_id(channel_id: &str, env: &Env) -> Result<(), Error> {
             "dm ids open only through CreateDmChannel or CreateForeignDm",
         ));
     }
+    if crate::pond_link(channel_id).is_some() {
+        return Err(unauthorized(
+            "pond@<link> ids open only through OpenPond, as that link's pond room",
+        ));
+    }
     Ok(())
 }
 

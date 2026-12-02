@@ -182,6 +182,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("link", Value::text(link.to_string()))],
             };
         }
+        Op::OpenPond { link } => {
+            return Description {
+                title: "Open a link's pond room".into(),
+                fields: vec![field("link", Value::text(link.to_string()))],
+            };
+        }
         Op::Told(told) => (
             "Hear a write in a room",
             &told.id,

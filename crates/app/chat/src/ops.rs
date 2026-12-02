@@ -27,11 +27,23 @@ pub(crate) fn create_channel(
     if CHANNELS.has(ctx, &id) {
         return Err(already_exists(format!("channel {id} exists")));
     }
-    CHANNELS.put(ctx, &id, &room(ctx, sender, &id, name, post_policy));
+    open_room(ctx, sender, &id, name, post_policy, meta);
+    seat(ctx, &id, sender.clone())
+}
+
+fn open_room(
+    ctx: &ExecCtx,
+    owner: &Principal,
+    id: &str,
+    name: String,
+    post_policy: PostPolicy,
+    meta: BTreeMap<String, String>,
+) {
+    let id = id.to_owned();
+    CHANNELS.put(ctx, &id, &room(ctx, owner, &id, name, post_policy));
     if !meta.is_empty() {
         CHANNEL_META.put(ctx, &id, &meta);
     }
-    seat(ctx, &id, sender.clone())
 }
 
 pub(crate) fn create_channel_inviting(
@@ -116,12 +128,24 @@ pub(crate) fn open_pond(
     owner: &Principal,
     id: &str,
     name: String,
-    peer: Peer,
 ) -> Result<(), Error> {
-    let channel = room(ctx, owner, id, name, PostPolicy::Open);
-    CHANNELS.put(ctx, &channel.id, &channel);
-    PEERS.put(ctx, &channel.id, &peer);
-    Ok(())
+    match CHANNELS.get(ctx, &id.to_owned())? {
+        Some(open) => {
+            let reshaped = ChannelRow {
+                name,
+                owner: owner.clone(),
+                post_policy: PostPolicy::Open,
+                ..open
+            };
+            CHANNELS.put(ctx, &reshaped.id, &reshaped);
+            crate::discussed::retell(ctx, id);
+        }
+        None => open_room(ctx, owner, id, name, PostPolicy::Open, BTreeMap::new()),
+    }
+    match owner {
+        Principal::Account(_) => seat(ctx, id, owner.clone()),
+        Principal::Root => Ok(()),
+    }
 }
 
 pub(crate) fn open_from_afar(
