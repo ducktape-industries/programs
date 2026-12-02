@@ -1,6 +1,6 @@
 // The rules: an account puts a numbered bundle and indexes each blob to it, a current
-// validator's key receipts it once, the receipt that reaches a quorum marks it held, and its
-// putter's Taken unindexes each blob a program holds.
+// validator's key receipts it once, the receipt that reaches a quorum marks it held, its putter's
+// Taken unindexes each blob a program holds, and its Release each blob of a kind over a range.
 
 use ::program::{
     Error, ExecCtx, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
@@ -127,6 +127,30 @@ pub(crate) fn taken(ctx: &ExecCtx, blobs: Vec<BlobId>) -> Result<(), Error> {
         }
     }
     ctx.set_return_data(abi::encode(&taken));
+    Ok(())
+}
+
+pub(crate) fn release(ctx: &ExecCtx, from: u64, to: u64, kind: String) -> Result<(), Error> {
+    let sender = ctx.sender_account()?;
+    let mut released: u64 = 0;
+    for n in from..to {
+        let Some(put) = bundle(ctx, n)? else {
+            continue;
+        };
+        let put_by_the_sender = put.putter == sender;
+        if !put_by_the_sender {
+            continue;
+        }
+        for entry in put.blobs.iter().filter(|entry| entry.kind == kind) {
+            let key = index_key(&entry.id, n);
+            let claimed = ctx.get(&key).is_some();
+            if claimed {
+                ctx.delete(key);
+                released += 1;
+            }
+        }
+    }
+    ctx.set_return_data(abi::encode(&released));
     Ok(())
 }
 

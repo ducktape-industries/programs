@@ -250,3 +250,45 @@ fn its_putter_ends_a_bundles_custody_only_of_the_blobs_a_program_holds() {
     assert!(bundle(&host, n).unwrap().held());
     assert_eq!(taken(&host, at(11), vec![id]), 0);
 }
+
+fn release(host: &MockHost, env: Env, from: u64, to: u64, kind: &str) -> u64 {
+    let op = Op::Release {
+        from,
+        to,
+        kind: kind.into(),
+    };
+    host.attempt(|| Blobs::execute(&host.exec(env), op.clone()))
+        .unwrap();
+    abi::decode(&host.take_output()).unwrap()
+}
+
+#[test]
+fn its_putter_releases_its_bundles_claims_on_one_kind_over_a_range() {
+    let host = host(&[1]);
+    let chunk = entry("chunk", b"CHUNK");
+    let code_blob = entry("program", b"\0asm");
+    let first = put(&host, vec![chunk.clone(), code_blob.clone()]).unwrap();
+    let later_chunk = entry("chunk", b"LATER");
+    let later = put(&host, vec![later_chunk.clone()]).unwrap();
+    for n in [first, later] {
+        receipt(&host, 1, n).unwrap();
+    }
+    let another_account = Env {
+        sender: Some(::program::Principal::Account(2)),
+        ..at(9)
+    };
+    assert_eq!(release(&host, another_account, 0, 2, "chunk"), 0);
+    assert_eq!(held(&host, chunk.id).map(|holding| holding.bundle), Some(first));
+    assert_eq!(release(&host, at(10), first, later, "chunk"), 1);
+    assert_eq!(held(&host, chunk.id), None);
+    assert_eq!(
+        held(&host, code_blob.id).map(|holding| holding.bundle),
+        Some(first)
+    );
+    assert_eq!(
+        held(&host, later_chunk.id).map(|holding| holding.bundle),
+        Some(later)
+    );
+    assert_eq!(release(&host, at(11), first, later, "chunk"), 0);
+    assert!(bundle(&host, first).unwrap().held());
+}

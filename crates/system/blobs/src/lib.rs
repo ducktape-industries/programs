@@ -1,6 +1,6 @@
 //! The `blobs` program: an account puts a bundle of blobs by id, length and kind, a quorum of
 //! validators' receipts marks it held, and the putter ends that custody with Taken once a program
-//! holds a blob. Types, rules and [`Blobs`] always build; `program` adds the exports.
+//! holds a blob, or with Release over a range. Types, rules and [`Blobs`] always build.
 mod program;
 mod rules;
 #[cfg(test)]
@@ -33,6 +33,14 @@ pub fn describe(op: &Op) -> describe::Description {
                 .map(|id| field("blob", Value::Hash(id.digest().to_vec())))
                 .collect(),
         ),
+        Op::Release { from, to, kind } => (
+            format!("Release · {kind} · bundles {from} to {to}"),
+            vec![
+                field("from", Value::Text(from.to_string())),
+                field("to", Value::Text(to.to_string())),
+                field("kind", Value::Text(kind.clone())),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -41,5 +49,5 @@ describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["Put", "Receipt", "Taken"]);
+    assert_eq!(describe::variants::<Op>(), ["Put", "Receipt", "Taken", "Release"]);
 }

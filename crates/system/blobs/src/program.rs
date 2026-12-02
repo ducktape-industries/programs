@@ -4,7 +4,7 @@ use ::program::schema::{Return, returns};
 use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
-use crate::rules::{bundle, held, put, receipt, taken};
+use crate::rules::{bundle, held, put, receipt, release, taken};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Blobs;
@@ -14,7 +14,11 @@ impl Program for Blobs {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[returns::<u64>("Put"), returns::<u64>("Taken")];
+    const RETURNS: &'static [Return] = &[
+        returns::<u64>("Put"),
+        returns::<u64>("Taken"),
+        returns::<u64>("Release"),
+    ];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()
@@ -25,6 +29,7 @@ impl Program for Blobs {
             Op::Put { blobs } => put(ctx, blobs),
             Op::Receipt { bundle } => receipt(ctx, bundle),
             Op::Taken { blobs } => taken(ctx, blobs),
+            Op::Release { from, to, kind } => release(ctx, from, to, kind),
         }
     }
 

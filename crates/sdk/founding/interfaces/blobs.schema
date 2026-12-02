@@ -222,6 +222,11 @@
               2,
               "Taken",
               "Op__Taken"
+            ],
+            [
+              3,
+              "Release",
+              "Op__Release"
             ]
           ]
         }
@@ -251,6 +256,29 @@
               [
                 "bundle",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Release",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "kind",
+                "String"
               ]
             ]
           }
@@ -418,6 +446,10 @@
               ],
               [
                 "Taken",
+                "u64"
+              ],
+              [
+                "Release",
                 "u64"
               ]
             ]

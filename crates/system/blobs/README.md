@@ -12,5 +12,11 @@ stays readable without it, which is when a program holds it on a line: from then
 program's lines alone keep it, and once they let go every node drops it. A listed blob no
 program holds keeps its bundles, and another account's bundles are left as they are. The
 putter sends Taken once the program it uploaded for holds what it put (compute's placed code
-does for a run's kept chunks and outputs). `Put` is any account's, `Receipt` a current
-validator's node key's, `Taken` any account's for its own bundles.
+does for a run's kept chunks and outputs).
+
+`Release { from, to, kind }` drops the sender's own claims, in its bundles numbered `from`
+up to but not including `to`, on every blob of `kind` they name, whether or not a program
+holds it, and returns how many it dropped: a putter lets go of what its older bundles still
+keep a range at a time, and every node drops a blob nothing else holds once its last claim
+goes. `Put` is any account's, `Receipt` a current validator's node key's, `Taken` and
+`Release` any account's for its own bundles.

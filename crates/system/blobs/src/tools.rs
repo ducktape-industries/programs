@@ -34,7 +34,7 @@ fn blob() -> BlobId {
 }
 
 impl Described for Ops {
-    const ABOUT: &'static str = "Custody of blobs: an account puts a numbered bundle of blobs by id, length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken.";
+    const ABOUT: &'static str = "Custody of blobs: an account puts a numbered bundle of blobs by id, length and kind, each current validator's node key receipts it once its node holds every blob, and a quorum of receipts marks the bundle held; once a program holds a blob, its putter ends its bundles' custody of it with Taken, or of every blob of a kind across a range of its bundles with Release.";
 
     fn tools() -> Vec<Tool> {
         vec![
@@ -58,6 +58,15 @@ impl Described for Ops {
                 "Taken",
                 "End the sender's own bundles' custody of each listed blob that stays readable without it, which is when a program holds it on a line; from then on the program's lines alone keep it, and a blob no program holds keeps its bundles. Only a bundle's putter ends its custody. Returns how many blobs left the sender's bundles.",
                 Op::Taken { blobs: vec![blob()] },
+            ),
+            op(
+                "Release",
+                "End the sender's own bundles' custody, over bundles numbered from up to but not including to, of every blob of kind they name, whether or not a program holds it; a blob nothing else holds is then dropped by every node. Bundles another account put are left as they are. Returns how many claims the sender's bundles dropped; walk a long run of bundles a range at a time.",
+                Op::Release {
+                    from: 0,
+                    to: 100,
+                    kind: "output".into(),
+                },
             ),
         ]
     }
