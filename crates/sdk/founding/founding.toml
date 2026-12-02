@@ -94,22 +94,13 @@ id = "model"
 code = "model.wasm"
 
 [[programs]]
-id = "workspace"
-code = "workspace.wasm"
-
-[[programs]]
 id = "rank"
 code = "rank.wasm"
 params = "rank.params"
 
 [[programs]]
-id = "actions"
-code = "actions.wasm"
-
-[[programs]]
-id = "actions-pods"
-code = "actions-pods.wasm"
-params = "actions-pods.params"
+id = "workspace"
+code = "workspace.wasm"
 
 [[programs]]
 id = "crosspond"
@@ -130,6 +121,31 @@ id = "harness"
 code = "harness.wasm"
 
 [[programs]]
+id = "actions"
+code = "actions.wasm"
+
+[[programs]]
+id = "actions-pods"
+code = "actions-pods.wasm"
+params = "actions-pods.params"
+
+[[programs]]
+id = "ducktape-industries/forge-chat"
+code = "forge-chat.wasm"
+
+[[programs]]
+id = "ducktape-industries/secrets"
+code = "secrets.wasm"
+
+[[programs]]
+id = "ducktape-industries/task"
+code = "task.wasm"
+
+[[programs]]
+id = "ducktape-industries/narrative"
+code = "narrative.wasm"
+
+[[programs]]
 id = "huddle"
 code = "huddle.wasm"
 roles = ["huddle"]
@@ -138,6 +154,10 @@ roles = ["huddle"]
 id = "sidebar"
 code = "sidebar.wasm"
 roles = ["sidebar"]
+
+[[programs]]
+id = "ducktape-industries/pages"
+code = "pages.wasm"
 
 [[views]]
 name = "explorer"
@@ -148,5 +168,13 @@ name = "ducktape-industries/apps"
 code = "apps_view.wasm"
 
 [[views]]
+name = "ducktape-industries/canvas"
+code = "canvas_view.wasm"
+
+[[views]]
 name = "ducktape-industries/browser"
 code = "browser_view.wasm"
+
+[[views]]
+name = "ducktape-industries/releases"
+code = "releases_view.wasm"

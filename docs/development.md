@@ -185,6 +185,9 @@ git sees stamps none), `forge.params`, a
 address are filled, and `catalog.toml`: every program and view a founder may pick, at founding
 or later from the app (`crates/sdk/founding/catalog.toml`, each with its title, line, needs and,
 written in, its code file, params and roles), every one it offers packed beside the founded ones.
+`founding.toml`'s programs are the default pick: they stand in the catalog's order, each after
+what its `init` calls, and hold every program each of them needs; the build refuses one that
+does not.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository: programs-lab's programs, chief-main's board) from their packed bodies in
 that dir; without `PACKED` they are left out of the bundle's catalog. `actions-pods.params`

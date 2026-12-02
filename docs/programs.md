@@ -1013,6 +1013,9 @@ To add poll to it:
    `params = …` if `init` takes any). poll fills no role, so its entry names no `roles`; a program that
    fills one names it there (`roles = ["scheduler"]`). The founding packs
    into it the view that rides it, poll-view.
+   poll is offered in `catalog.toml` too (title, line, needs), at the same place in
+   both files, after every program its `init` calls: the build refuses a founding
+   out of the catalog's order or one that leaves out a program a founded one needs.
 2. qa's `founding.toml`: the same entry with `code = "@PROGRAMS@/poll.wasm"`.
    `kit up NAME` founds a fresh network with the program admitted at
    genesis and its account registered with identity.

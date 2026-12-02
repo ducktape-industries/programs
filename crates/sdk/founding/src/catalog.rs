@@ -133,11 +133,33 @@ pub fn written(catalog: &str, founding: &str, packed: bool) -> Result<String, St
             ));
         }
     }
+    let place = |program: &Table| {
+        let id = named(program, "id").unwrap_or_default();
+        (offers.iter().position(|offer| offer.id == id), id)
+    };
+    for pair in programs.windows(2) {
+        let ((before, first), (after, then)) = (place(pair[0]), place(pair[1]));
+        if after < before {
+            return Err(format!(
+                "founding.toml founds {first} before {then}, which catalog.toml offers first: a founding founds in the catalog's order, each after what its init calls"
+            ));
+        }
+    }
     let founds = |id: &str| {
         let is = |entry: &Table, key: &str| named(entry, key).as_deref() == Some(id);
         programs.iter().any(|program| is(program, "id"))
             || views.iter().any(|view| is(view, "name"))
     };
+    let unmet = offers
+        .iter()
+        .filter(|offer| founds(&offer.id))
+        .find_map(|offer| Some((offer, offer.needs.iter().find(|need| !founds(need))?)));
+    if let Some((offer, need)) = unmet {
+        return Err(format!(
+            "founding.toml founds {}, which needs {need}, which it does not found",
+            offer.id
+        ));
+    }
     let unfounded = offers
         .iter()
         .find(|offer| !offer.id.contains('/') && !founds(&offer.id));
@@ -288,6 +310,30 @@ mod tests {
             written(&params, FOUNDING, true)
                 .unwrap_err()
                 .contains("params of forge")
+        );
+    }
+
+    #[test]
+    fn a_founding_out_of_the_catalogs_order_is_refused() {
+        let reordered = "[[programs]]\nid = \"forge\"\ncode = \"forge.wasm\"\n\n[[programs]]\nid = \"programs\"\ncode = \"programs.wasm\"\nroles = [\"programs\"]\n";
+        assert!(
+            written(CATALOG, reordered, true)
+                .unwrap_err()
+                .contains("founds forge before programs")
+        );
+    }
+
+    #[test]
+    fn a_founding_that_leaves_out_what_a_founded_program_needs_is_refused() {
+        let needing = CATALOG.replacen(
+            "title = \"Forge\"\n",
+            "title = \"Forge\"\nneeds = [\"o/town\"]\n",
+            1,
+        );
+        assert!(
+            written(&needing, FOUNDING, true)
+                .unwrap_err()
+                .contains("founds forge, which needs o/town")
         );
     }
 
