@@ -39,14 +39,19 @@ def configurations(front, assets, root):
     tokens = settings.get('max_tokens')
     if type(tokens) is not int or tokens <= 0:
         raise SetupFailure('max_tokens must be positive, as harness requires')
+    if 'single_conversation' in settings:
+        raise SetupFailure('single_conversation is set per agent by setup: chief keeps one, '
+                           'tech and reviewer keep one per task; leave it out of the model settings')
     paths = {'chief': f'{root}/chief.md', 'tech': f'{root}/templates/tech.md',
              'reviewer': f'{root}/templates/reviewer.md'}
+    fronts = {'chief': f'{front.strip()}\nsingle_conversation = true',
+              'tech': front.strip(), 'reviewer': front.strip()}
     rendered = []
     for role, path in paths.items():
         body = (assets / f'{role}.md').read_text()
         if not body.strip():
             raise SetupFailure(f'{role} prompt is empty')
-        rendered.append((path, f'+++\n{front.strip()}\n+++\n\n{body}'.encode()))
+        rendered.append((path, f'+++\n{fronts[role]}\n+++\n\n{body}'.encode()))
     return settings, rendered
 
 

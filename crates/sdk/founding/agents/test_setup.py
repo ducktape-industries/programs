@@ -120,6 +120,20 @@ class SetupTests(unittest.TestCase):
         self.assertFalse(any('set_manager' in call[-1] for call in network.calls))
         self.assertEqual(network.owner, {'account': 4})
 
+    def test_chief_alone_keeps_a_single_conversation_and_the_settings_cannot_name_it(self):
+        def fronts(rendered):
+            return {path.rsplit('/', 1)[-1]: setup.tomllib.loads(content.decode().split('+++')[1])
+                    for path, content in rendered}
+        _, rendered = self.prepared()
+        read = fronts(rendered)
+        self.assertIs(read['chief.md']['single_conversation'], True)
+        self.assertNotIn('single_conversation', read['tech.md'])
+        self.assertNotIn('single_conversation', read['reviewer.md'])
+        for named in ('true', 'false'):
+            with self.assertRaises(setup.SetupFailure):
+                setup.configurations(f'provider="local"\nmodel="chosen"\nmax_tokens=1\nsingle_conversation={named}',
+                                     Path(__file__).parent, '/shared/agents/default')
+
     def test_invalid_model_settings_are_rejected_locally(self):
         for front in ('model="a"', 'provider="a"\nmodel="b"\nmax_tokens=0'):
             with self.assertRaises(setup.SetupFailure):
