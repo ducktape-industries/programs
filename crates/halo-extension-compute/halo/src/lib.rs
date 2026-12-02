@@ -1,4 +1,4 @@
-//! Compute's placed code: each head claims the queued runs its offer covers that the host admits
+//! Compute's placed code: each head claims the queued runs its slot's terms take that the host admits
 //! by what the computer has free; it follows the runs claimed here and runs each new one confined,
 //! beating and sending what it kept; a load puts back in the queue what an earlier run left.
 mod inputs;
@@ -43,21 +43,28 @@ fn candidate(ctx: &Ctx, id: u64) -> Result<Candidate, Error> {
     Ok(Candidate { id, peak })
 }
 
-pub fn covered(queued: Vec<halo_queue::Queued>, offer: &Offer) -> Result<Vec<u64>, Error> {
+pub fn covered(
+    queued: Vec<halo_queue::Queued>,
+    terms: &halo_queue::Terms,
+) -> Result<Vec<u64>, Error> {
     let mut ids = Vec::new();
     for queued in queued {
         let run: compute::Run = abi::decode(&queued.ask).map_err(program::kernel::error_from)?;
-        if compute::covers(offer, &run.want) {
+        if terms.takes(&run.want.labels, Some(run.account)) {
             ids.push(queued.id);
         }
     }
     Ok(ids)
 }
 
-async fn admitted(ctx: &Ctx, offer: &Offer, unstarted: &[Row]) -> Result<Vec<u64>, Error> {
+async fn admitted(
+    ctx: &Ctx,
+    terms: &halo_queue::Terms,
+    unstarted: &[Row],
+) -> Result<Vec<u64>, Error> {
     let page = u64::from(abi::role::halo::MAX_PAGE);
     let queued = halo_queue::placed_queued(ctx, compute::PROGRAM, None, page)?;
-    let covered = covered(queued, offer)?;
+    let covered = covered(queued, terms)?;
     if covered.is_empty() {
         return Ok(Vec::new());
     }
@@ -123,24 +130,32 @@ fn first_refusal(ran: Vec<Result<(), Error>>) -> Result<(), Error> {
     ran.into_iter().collect()
 }
 
-async fn claims(ctx: &Ctx, node: &[u8], since: u64, height: u64) -> Result<(), Error> {
-    let Some(offer) = offer(ctx, node)? else {
+async fn claims(
+    ctx: &Ctx,
+    node: &[u8],
+    slot: abi::role::halo::PlacementId,
+    since: u64,
+    height: u64,
+) -> Result<(), Error> {
+    if offer(ctx, node)?.is_none() {
         return Ok(());
-    };
+    }
+    let terms = halo_queue::placed_terms(ctx, slot)?;
     let unstarted = halo_queue::placed_assigned_in(ctx, compute::PROGRAM, node, since, height)?;
-    let admitted = admitted(ctx, &offer, &unstarted).await?;
+    let admitted = admitted(ctx, &terms, &unstarted).await?;
     first_refusal(program::all(admitted.into_iter().map(|id| claimed(ctx, id))).await)
 }
 
 impl Awaiting for ComputeHalo {
     async fn execute(ctx: Ctx, event: Event) -> Result<(), Error> {
         let placement = placement(&ctx).await?;
+        let slot = placement.id;
         let node = placement.node;
         match event {
             Event::Placed { .. } | Event::Unfinished { .. } => {
                 halo_queue::placed_follow_assigned(&ctx, compute::PROGRAM, &node).await
             }
-            Event::Head { since, height } => claims(&ctx, &node, since, height).await,
+            Event::Head { since, height } => claims(&ctx, &node, slot, since, height).await,
             Event::Lane { .. } => Ok(()),
             event => {
                 let assigned = halo_queue::placed_assigned(&ctx, compute::PROGRAM, event)?;
@@ -176,7 +191,6 @@ mod covered_tests {
             body: Vec::new(),
             want: compute::Want {
                 labels: labels.iter().map(|label| (*label).to_owned()).collect(),
-                owners: None,
             },
             every: 1000,
             keep: "/shared/jobs/J-1-x/runs/r1".to_owned(),
@@ -191,14 +205,11 @@ mod covered_tests {
     }
 
     #[test]
-    fn runs_a_node_does_not_cover_at_the_queues_head_hold_back_none_behind_them() {
-        let offer = Offer {
+    fn runs_a_slot_does_not_take_at_the_queues_head_hold_back_none_behind_them() {
+        let terms = halo_queue::Terms {
             labels: vec!["linux".to_owned()],
             reserved: false,
-            read: Vec::new(),
-            toolchains: Vec::new(),
-            connect: None,
-            cache_bound: None,
+            callers: None,
         };
         let rows = vec![
             queued(1, &["mac"]),
@@ -206,6 +217,6 @@ mod covered_tests {
             queued(3, &["linux"]),
             queued(4, &["linux"]),
         ];
-        assert_eq!(covered(rows, &offer).unwrap(), [3, 4]);
+        assert_eq!(covered(rows, &terms).unwrap(), [3, 4]);
     }
 }

@@ -233,7 +233,7 @@ pub fn bundle(
     )?;
     fs::write(
         out.join("rank.params"),
-        abi::encode(&rank::Config { owners: None }),
+        abi::encode(&rank::Config { labels: Vec::new() }),
     )?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
     fs::write(

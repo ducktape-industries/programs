@@ -29,10 +29,15 @@ pub fn stream_end() -> Vec<u8> {
     })
 }
 
+/// compute's params: the labels a run's want names for compute to keep it where a folder's list
+/// names compute, once the slot that claimed it carries them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Config {
+    pub trusted: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Offer {
-    pub labels: Vec<String>,
-    pub reserved: bool,
     pub read: Vec<String>,
     pub toolchains: Vec<(String, String)>,
     pub connect: Option<Vec<u16>>,
@@ -42,7 +47,13 @@ pub struct Offer {
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Want {
     pub labels: Vec<String>,
-    pub owners: Option<u64>,
+}
+
+/// Where a Migrate goes on: the offers after a node's key, then the runs after an id.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Migrating {
+    Offers { after: Option<Vec<u8>> },
+    Runs { after: Option<u64> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -90,12 +101,12 @@ pub struct Kept {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Confined runs on the nodes whose owners offer them: a run waits queued until a placed node whose offer covers its want claims it, streams its beats to its caller, has its log and out committed to files where it keeps to, and ends passed, failed, errored or cancelled."
+    "Confined runs on the nodes whose owners offer them: a run waits queued until a placed node whose compute slot's terms take its want claims it, streams its beats to its caller, has its log and out committed to files where it keeps to, and ends passed, failed, errored or cancelled."
 )]
 pub enum Op {
-    #[tool_op(description = "The node's owner offers its confined runs: the labels a want must name, whether only a want naming one of them may take it (reserved), the paths a run may read, the toolchains it holds, the ports a run may connect to and its cache bound; no offer withdraws it.", example = crate::examples::offer)]
+    #[tool_op(description = "The node's owner offers its confined runs: the paths a run may read, the toolchains it holds, the ports a run may connect to and its cache bound; no offer withdraws it.", example = crate::examples::offer)]
     Offer { node: Vec<u8>, offer: Option<Offer> },
-    #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs), the want an offer must cover, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write), the tag its events are delivered to the caller under, how many blocks it may go unheard once claimed, and how many it may wait unclaimed (none: until a node claims it or it is cancelled). The call answers when the run ends.", example = crate::examples::run)]
+    #[tool_op(description = "Ask for one confined run, as the sender's account (a program asking as no account runs it as its own): its body (toolchain, command, env, inputs, outputs), the want (labels) the terms of its node's compute slot must take, how many milliseconds apart it beats, the absolute files folder its log and out are committed under (keep: nothing outside it, and only where its account may write), the tag its events are delivered to the caller under, how many blocks it may go unheard once claimed, and how many it may wait unclaimed (none: until a node claims it or it is cancelled). The call answers when the run ends.", example = crate::examples::run)]
     Run {
         body: Vec<u8>,
         want: Want,
@@ -107,11 +118,11 @@ pub enum Op {
     },
     #[tool_op(description = "The run's account or the program that asked it stops it: a queued run is withdrawn, a claimed one stops at its node's next beat and ends cancelled.", example = crate::examples::cancel)]
     Cancel { id: u64 },
-    #[tool_op(description = "A placed node whose offer covers a queued run takes it; its host admits runs by what its computer has free.", example = crate::examples::claim)]
+    #[tool_op(description = "A placed node that offers runs and whose compute slot's terms take a queued run's want (every label it names, a reserved slot only a want naming some, and its account when the terms name callers) takes it; its host admits runs by what its computer has free.", example = crate::examples::claim)]
     Claim { id: u64 },
     #[tool_op(description = "The node running a run sends its beats and notes, delivered to the caller in order.", example = crate::examples::events)]
     Events(Vec<Event>),
-    #[tool_op(description = "The node running a run says how it ended and what it kept: compute commits the log and out to files under the folder the run's asker named, where that account may write or where the folder's list names compute and the run's owners admit the node's owner, tells the caller its end and ends its stream.", example = crate::examples::kept)]
+    #[tool_op(description = "The node running a run says how it ended and what it kept: compute commits the log and out to files under the folder the run's asker named, where that account may write, or where the folder's list names compute and the run's want names a label compute's params trust, which the claiming slot's terms carry, tells the caller its end and ends its stream.", example = crate::examples::kept)]
     Kept { id: u64, events: u64, kept: Kept },
     #[tool_op(description = "The node running a run ends its stream after so many events, whole or cut short.", example = crate::examples::end)]
     End { id: u64, events: u64, end: End },
@@ -126,4 +137,6 @@ pub enum Op {
     },
     #[tool_op(description = "The node a run is assigned to lost it, as when its halo restarted while the run ran: compute tells its caller a `note` whose `requeued` names the node and why, and puts the run back in the queue under its id, where a node takes it again and runs it from its start; a run being cancelled ends cut instead.", example = crate::examples::requeue)]
     Requeue { id: u64, why: String },
+    #[tool_op(description = "Anyone: recode up to limit offers, then runs, kept in the shape before wants named labels alone, and answer where to go on (null once none is left). An old run whose want named owners names compute's trusted labels.", returns = Option<Migrating>, example = crate::examples::migrate)]
+    Migrate { rows: Migrating, limit: u32 },
 }

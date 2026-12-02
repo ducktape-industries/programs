@@ -3652,6 +3652,11 @@
               70,
               "RetireRoutes",
               "Op__RetireRoutes"
+            ],
+            [
+              71,
+              "RecodeComputeWatches",
+              "Op__RecodeComputeWatches"
             ]
           ]
         }
@@ -4092,6 +4097,25 @@
               [
                 "handoff",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RecodeComputeWatches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<u64>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -9335,6 +9359,10 @@
               [
                 "OpenWork",
                 "u64"
+              ],
+              [
+                "RecodeComputeWatches",
+                "Option<u64>"
               ]
             ]
           }
@@ -13806,10 +13834,6 @@
               [
                 "labels",
                 "Vec<String>"
-              ],
-              [
-                "owners",
-                "Option<u64>"
               ]
             ]
           }

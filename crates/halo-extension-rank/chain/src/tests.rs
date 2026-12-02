@@ -1,5 +1,5 @@
-//! The rank extension on a MockChain: a program's ask goes to a placed node its params' policy
-//! trusts that offers its ranker, stripped of its skipped items, passing over one whose ask expired;
+//! The rank extension on a MockChain: a program's ask goes to a placed node whose rank slot's terms
+//! take its params' labels that offers its ranker, stripped of its skipped items, passing over one whose ask expired;
 //! a malformed ask, a ranker no such node offers, and an offer not from the node's owner are refused.
 use ::program::{
     Awaiting, Ctx, Error, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
@@ -17,6 +17,7 @@ const UNPLACED: [u8; 32] = [3; 32];
 const OWNER_KEY: &[u8] = b"owner-key";
 const OTHER_KEY: &[u8] = b"other-key";
 const ASKER: &str = "asker";
+const TRUSTED: &str = "trusted";
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 struct Asks(Op);
@@ -77,8 +78,11 @@ fn founded(trust: bool) -> MockChain {
     chain.seat_awaiting::<Asker>(ASKER);
     let owner = user(&chain, OWNER_KEY, "Owner");
     user(&chain, OTHER_KEY, "Other");
-    let owners = trust.then(|| ours(&chain));
-    listed(&chain, Config { owners });
+    let labels = match trust {
+        true => vec![TRUSTED.to_owned()],
+        false => Vec::new(),
+    };
+    listed(&chain, Config { labels });
     for node in [NODE, UNPLACED] {
         let register = halo::Op::Register { owner };
         chain
@@ -256,12 +260,12 @@ fn a_ranker_no_placed_node_offers_and_a_malformed_ask_are_refused_and_queue_noth
     offer(&chain, OWNER_KEY, UNPLACED, &["jev"]).unwrap();
     assert_eq!(
         refusal(&chain, ask(Some("jev"), one())),
-        "no trusted node with a rank placement offers ranker jev"
+        "no node whose rank slot's terms take this ask offers ranker jev"
     );
     offer(&chain, OWNER_KEY, NODE, &["jev"]).unwrap();
     assert_eq!(
         refusal(&chain, ask(Some("other"), one())),
-        "no trusted node with a rank placement offers ranker other"
+        "no node whose rank slot's terms take this ask offers ranker other"
     );
     let mut blank = ask(None, one());
     blank.question = " ".into();
@@ -337,19 +341,31 @@ fn module() -> Vec<u8> {
     code
 }
 
-fn ours(chain: &MockChain) -> u64 {
-    let ours = ownership::Op::Create {
-        name: "ours".into(),
-        write: ownership::Writers::Owner,
+fn ruled(chain: &MockChain, node: &[u8], labels: &[&str]) {
+    let asked = halo::Query::Placements {
+        node: node.to_vec(),
+        after: None,
+        limit: None,
     };
-    let made = chain
-        .submit(
-            Origin::Signed(OWNER_KEY.to_vec()),
-            ownership::PROGRAM,
-            &ours,
-        )
-        .unwrap();
-    abi::decode(&made).unwrap()
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Placements answers a page")
+    };
+    let slot = placements
+        .iter()
+        .find(|placement| placement.program == PROGRAM)
+        .expect("rank is placed on the node");
+    let terms = halo::Terms {
+        labels: labels.iter().map(|label| label.to_string()).collect(),
+        reserved: false,
+        callers: None,
+    };
+    let rule = halo::Op::Terms {
+        id: slot.id,
+        terms: Some(terms),
+    };
+    let by_the_vote = Origin::Program("valset".into());
+    chain.submit(by_the_vote, halo::PROGRAM, &rule).unwrap();
 }
 
 fn listed(chain: &MockChain, config: Config) {
@@ -377,6 +393,9 @@ fn trusting() -> MockChain {
     let other = owner_account(&chain, OTHER_KEY);
     placed(&chain, RIVAL, other, OTHER_KEY);
     placed(&chain, SPARE, owner, OWNER_KEY);
+    ruled(&chain, &NODE, &[TRUSTED]);
+    ruled(&chain, &SPARE, &["host=spare", TRUSTED]);
+    ruled(&chain, &RIVAL, &["host=rival"]);
     chain
 }
 
@@ -411,7 +430,8 @@ fn waited(chain: &MockChain, wait: u64) {
 }
 
 #[test]
-fn an_ask_goes_only_to_a_node_its_params_policy_trusts_and_passes_over_one_whose_ask_expired() {
+fn an_ask_goes_only_to_a_node_whose_slot_carries_its_params_labels_and_passes_over_one_whose_ask_expired()
+ {
     let chain = trusting();
     offer(&chain, OTHER_KEY, RIVAL, &["jev"]).unwrap();
     offer(&chain, OWNER_KEY, NODE, &["jev"]).unwrap();

@@ -5,10 +5,10 @@ An actions runner that runs each check it is offered as one compute run (the `co
 confined, and reports how the run ended. The name is the program's own and stays; nothing in it
 is a pod any more.
 
-A check asks compute's default want (any offer covers it) unless its job runs on a label the
-params map (`Config.wants`, label to a compute `Want`: the labels an offer must carry and the
-ownership policy that must admit its node's owner), as a job that trusts only some providers
-does. Every mapped label is registered with actions besides `Config.labels`. The params are read
+A check asks compute's default want (any compute slot that names no reserved labels takes it)
+unless its job runs on a label the params map (`Config.wants`, label to a compute `Want`: the
+labels the terms of a node's compute slot must carry), as a job that runs only where the network
+named a slot `trusted` does. Every mapped label is registered with actions besides `Config.labels`. The params are read
 from the programs role at each run, so a Set naming other params changes the mapping from the
 next run on; a Set runs no `init`, so `Register` registers the labels they name.
 Shapes: `src/lib.rs`; checks: `src/rules.rs`.
@@ -35,8 +35,8 @@ whatever code of this program runs then, so a Set cuts nothing off. A refused or
 that comes back while its check is still held errs the check.
 
 No count holds a check back: every offered check asks compute for its run the block after. Which
-machine takes a run, and when, is compute's: a run waits queued until a node whose offer covers it
-claims it, and a node claims what its computer has free for. `Sweep`, and each `Run` before it
+machine takes a run, and when, is compute's: a run waits queued until a node whose compute slot's terms
+take it claims it, and a node claims what its computer has free for. `Sweep`, and each `Run` before it
 asks, settles the runs this runner holds: the run of a check that no longer runs is stopped and let
 go, one a later attempt superseded is retired, and one still unclaimed past its job's time limit
 fails its check.

@@ -260,6 +260,13 @@ pub(crate) fn retire_routes() -> Op {
     Op::RetireRoutes { limit: 64 }
 }
 
+pub(crate) fn recode_compute_watches() -> Op {
+    Op::RecodeComputeWatches {
+        after: None,
+        limit: 64,
+    }
+}
+
 pub(crate) fn set_context() -> Op {
     Op::SetContext {
         root: "/shared/network".into(),

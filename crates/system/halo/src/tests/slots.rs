@@ -571,3 +571,39 @@ fn a_node_registers_describes_reads_its_running_slots_and_unplaces_through_the_c
     as_node(&chain, 3, halo::Act::Unplace { id: 0 }).unwrap();
     assert!(running(None).0.is_empty());
 }
+
+#[test]
+fn terms_take_a_want_whose_labels_they_carry_a_reserved_one_only_a_want_naming_some_and_their_callers_alone()
+ {
+    let labels = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>()
+    };
+    let open = Terms {
+        labels: labels(&["host=a", "gpu"]),
+        reserved: false,
+        callers: None,
+    };
+    let reserved = Terms {
+        labels: labels(&["host=a"]),
+        reserved: true,
+        callers: None,
+    };
+    let called = Terms {
+        labels: Vec::new(),
+        reserved: false,
+        callers: Some(vec![21]),
+    };
+    assert!(open.takes(&[], Some(7)));
+    assert!(open.takes(&labels(&["gpu"]), None));
+    assert!(!open.takes(&labels(&["host=b"]), Some(7)));
+    assert!(!reserved.takes(&[], Some(7)));
+    assert!(reserved.takes(&labels(&["host=a"]), Some(7)));
+    assert!(called.takes(&[], Some(21)));
+    assert!(!called.takes(&[], Some(7)));
+    assert!(!called.takes(&[], None));
+    assert!(Terms::default().takes(&[], None));
+    assert!(!Terms::default().takes(&labels(&["host=a"]), None));
+}

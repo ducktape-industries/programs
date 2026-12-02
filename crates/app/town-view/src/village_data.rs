@@ -155,7 +155,7 @@ pub struct AgentRows {
 pub struct Rows {
     pub accounts: Vec<identity::Account>,
     pub agents: Vec<AgentRows>,
-    pub offers: Vec<(Vec<u8>, compute::Offer)>,
+    pub offers: Vec<(Vec<u8>, compute::Terms)>,
 }
 
 impl Snapshot {
@@ -202,11 +202,11 @@ impl Snapshot {
         }
         snapshot.agents.sort_by_key(|agent| agent.account);
         let mut offers = BTreeMap::new();
-        for (node, offer) in rows.offers {
+        for (node, terms) in rows.offers {
             let object = Object {
                 node: node.clone(),
-                reserved: offer.reserved,
-                labels: offer.labels,
+                reserved: terms.reserved,
+                labels: terms.labels,
             };
             if offers.insert(node.clone(), object).is_some() {
                 snapshot.warnings.push(Warning::DuplicateOffer(node));
@@ -374,10 +374,20 @@ async fn cards(host: &Host) -> Result<Vec<harness::AgentCard>, ReadError> {
         .map_err(|e| ReadError::at(ReadSource::Agents, e))
 }
 
-async fn offers(host: &Host) -> Result<Vec<(Vec<u8>, compute::Offer)>, ReadError> {
-    host.query_all(|after| compute::ask::Offers { page: page(after) })
+async fn offers(host: &Host) -> Result<Vec<(Vec<u8>, compute::Terms)>, ReadError> {
+    let offered = host
+        .query_all(|after| compute::ask::Offers { page: page(after) })
         .await
-        .map_err(|e| ReadError::at(ReadSource::ComputeOffers, e))
+        .map_err(|e| ReadError::at(ReadSource::ComputeOffers, e))?;
+    let mut ruled = Vec::with_capacity(offered.len());
+    for (node, _) in offered {
+        let terms = host
+            .query(compute::ask::Terms { node: node.clone() })
+            .await
+            .map_err(|e| ReadError::at(ReadSource::ComputeOffers, e))?;
+        ruled.push((node, terms));
+    }
+    Ok(ruled)
 }
 
 async fn agents(host: &Host, cards: Vec<harness::AgentCard>) -> Result<Vec<AgentRows>, ReadError> {

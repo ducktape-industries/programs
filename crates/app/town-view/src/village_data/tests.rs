@@ -91,10 +91,17 @@ fn agent_rows(agent: u64) -> AgentRows {
     }
 }
 
-fn offered(node: u8) -> (Vec<u8>, compute::Offer) {
-    let offer = compute::Offer {
+fn offered(node: u8) -> (Vec<u8>, compute::Terms) {
+    let terms = compute::Terms {
         labels: vec!["landlock".into()],
         reserved: false,
+        callers: None,
+    };
+    (vec![node; 4], terms)
+}
+
+fn offer_of(node: u8) -> (Vec<u8>, compute::Offer) {
+    let offer = compute::Offer {
         read: vec![],
         toolchains: vec![],
         connect: None,
@@ -372,10 +379,11 @@ fn net() -> TestAppContext {
             compute::Query::Offers { page } => {
                 let node = if page.after.is_none() { 104 } else { 105 };
                 Ok(compute::Reply::Offers(paged(
-                    vec![offered(node)],
+                    vec![offer_of(node)],
                     page.after.is_none(),
                 )))
             }
+            compute::Query::Terms { node } => Ok(compute::Reply::Terms(offered(node[0]).1)),
             _ => panic!("unexpected query: {query:?}"),
         });
     cx
@@ -405,7 +413,7 @@ fn failure_on_second_offer_page_does_not_return_a_partial_village() {
     cx.host()
         .handle::<Query<compute::Compute>>(|query| match query {
             compute::Query::Offers { page } if page.after.is_none() => {
-                Ok(compute::Reply::Offers(paged(vec![offered(104)], true)))
+                Ok(compute::Reply::Offers(paged(vec![offer_of(104)], true)))
             }
             _ => Err(Error::new("forbidden", "second page refused")),
         });
@@ -451,13 +459,14 @@ fn stale_cursor_restart_discards_the_abandoned_offer_page() {
                 if page.after.is_none() {
                     attempt += 1;
                     let node = if attempt == 1 { 99 } else { 104 };
-                    return Ok(compute::Reply::Offers(paged(vec![offered(node)], true)));
+                    return Ok(compute::Reply::Offers(paged(vec![offer_of(node)], true)));
                 }
                 if attempt == 1 {
                     return Err(Error::new("stale", "listing changed"));
                 }
-                Ok(compute::Reply::Offers(paged(vec![offered(105)], false)))
+                Ok(compute::Reply::Offers(paged(vec![offer_of(105)], false)))
             }
+            compute::Query::Terms { node } => Ok(compute::Reply::Terms(offered(node[0]).1)),
             _ => panic!("unexpected query: {query:?}"),
         });
     let result = run(cx).unwrap();
@@ -610,7 +619,7 @@ fn independent_domain_failures_are_errors_not_empty_replacements() {
     cx.host()
         .handle::<Query<compute::Compute>>(|query| match query {
             compute::Query::Offers { page } if page.after.is_none() => {
-                Ok(compute::Reply::Offers(paged(vec![offered(104)], true)))
+                Ok(compute::Reply::Offers(paged(vec![offer_of(104)], true)))
             }
             _ => Err(Error::new("forbidden", "second object page refused")),
         });

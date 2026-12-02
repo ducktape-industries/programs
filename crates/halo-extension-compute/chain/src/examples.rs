@@ -17,6 +17,12 @@ pub(crate) fn offer() -> Query {
     }
 }
 
+pub(crate) fn terms() -> Query {
+    Query::Terms {
+        node: NODE.to_vec(),
+    }
+}
+
 pub(crate) fn offers() -> Query {
     Query::Offers { page: page() }
 }

@@ -1,6 +1,6 @@
 //! The rank extension's chain side: a program's ask, checked and stripped of the items its
-//! skip_status names, goes to a placed node whose owner its params' policy admits and that offers
-//! its ranker, one whose last ask expired only when no other does; its answer or expiry answers.
+//! skip_status names, goes to a placed node whose rank slot's terms take its params' labels and
+//! that offers its ranker, one whose last ask expired only when no other does; its answer or expiry answers.
 #[cfg(test)]
 mod tests;
 
@@ -80,7 +80,8 @@ impl Awaiting for Rank {
         match op {
             Op::Rank { ask, wait } => {
                 let ask = kept(ask)?;
-                let (node, ranker) = chosen(&ctx, ask.ranker.as_deref())?;
+                let asker = ctx.sender_account().ok();
+                let (node, ranker) = chosen(&ctx, ask.ranker.as_deref(), asker)?;
                 let asked = Asked {
                     question: ask.question,
                     limit: ask.limit,
@@ -129,13 +130,6 @@ fn config(ctx: &QueryCtx) -> Result<Config, Error> {
     }
 }
 
-fn trusted(ctx: &QueryCtx, owners: Option<u64>, owner: u64) -> Result<bool, Error> {
-    match owners {
-        Some(policy) => halo_queue::admits(ctx, policy, owner),
-        None => Ok(true),
-    }
-}
-
 fn honoured(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Vec<Ranker>>, Error> {
     let Some(made) = OFFERS.get(ctx, &node.to_vec())? else {
         return Ok(None);
@@ -175,8 +169,12 @@ fn kept(mut ask: Ask) -> Result<Ask, Error> {
     Ok(ask)
 }
 
-fn chosen(ctx: &QueryCtx, named: Option<&str>) -> Result<(Vec<u8>, Ranker), Error> {
-    let owners = config(ctx)?.owners;
+fn chosen(
+    ctx: &QueryCtx,
+    named: Option<&str>,
+    asker: Option<AccountNumber>,
+) -> Result<(Vec<u8>, Ranker), Error> {
+    let labels = config(ctx)?.labels;
     let mut stalled = None;
     let mut page = PageRequest::first(MAX_PAGE.into());
     loop {
@@ -193,7 +191,9 @@ fn chosen(ctx: &QueryCtx, named: Option<&str>) -> Result<(Vec<u8>, Ranker), Erro
                 continue;
             }
             let placed = halo_queue::placed_on(ctx, &node)?.is_some();
-            if !placed || !trusted(ctx, owners, made.owner)? {
+            let taken = halo_queue::terms_on(ctx, &node)?.takes(&labels, asker);
+            let placed_and_taken = placed & taken;
+            if !placed_and_taken {
                 continue;
             }
             if !STALLED.has(ctx, &node) {
@@ -208,8 +208,10 @@ fn chosen(ctx: &QueryCtx, named: Option<&str>) -> Result<(Vec<u8>, Ranker), Erro
     }
     stalled.ok_or_else(|| {
         not_found(match named {
-            Some(name) => format!("no trusted node with a rank placement offers ranker {name}"),
-            None => "no trusted node with a rank placement offers a ranker".to_owned(),
+            Some(name) => {
+                format!("no node whose rank slot's terms take this ask offers ranker {name}")
+            }
+            None => "no node whose rank slot's terms take this ask offers a ranker".to_owned(),
         })
     })
 }

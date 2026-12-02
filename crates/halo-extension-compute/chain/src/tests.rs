@@ -111,10 +111,12 @@ fn world() -> World {
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
     chain.seat::<HoldsEveryBlobAsCode>("blobs");
+    chain.seat::<programs::Programs>(programs::PROGRAM);
     chain.seat_awaiting::<Compute>(PROGRAM);
     chain.seat_awaiting::<Caller>(CALLER);
     let owner = user(&chain, OWNER_KEY, "Owner");
     let other = user(&chain, OTHER_KEY, "Other");
+    listed(&chain, &[TRUSTED]);
     let register = abi::kernel::identity::Ask::RegisterProgram {
         program: CALLER.into(),
     };
@@ -138,28 +140,98 @@ fn world() -> World {
     World { chain, agent }
 }
 
-fn offer(labels: &[&str], reserved: bool) -> Offer {
-    Offer {
-        labels: labels.iter().map(|label| label.to_string()).collect(),
-        reserved,
+const TRUSTED: &str = "trusted";
+
+#[derive(Clone)]
+struct Offered {
+    offer: Offer,
+    terms: halo::Terms,
+}
+
+fn offer(labels: &[&str], reserved: bool) -> Offered {
+    let offer = Offer {
         read: vec!["/usr".into()],
         toolchains: vec![("rust-1.96.1".into(), "/opt/rust".into())],
         connect: None,
         cache_bound: None,
-    }
+    };
+    let terms = halo::Terms {
+        labels: labels.iter().map(|label| label.to_string()).collect(),
+        reserved,
+        callers: None,
+    };
+    Offered { offer, terms }
 }
 
 fn offered(
     chain: &MockChain,
     key: &[u8],
     node: [u8; 32],
-    made: Option<Offer>,
+    made: Option<Offered>,
 ) -> Result<Vec<u8>, Error> {
+    if let Some(made) = &made {
+        ruled(chain, &node, made.terms.clone());
+    }
     let op = Op::Offer {
         node: node.to_vec(),
-        offer: made,
+        offer: made.map(|made| made.offer),
     };
     chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &op)
+}
+
+fn ruled(chain: &MockChain, node: &[u8], terms: halo::Terms) {
+    let asked = halo::Query::Placements {
+        node: node.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Placements answers a page")
+    };
+    let slot = placements
+        .iter()
+        .find(|placement| placement.program == PROGRAM)
+        .expect("compute is placed on the node");
+    let rule = halo::Op::Terms {
+        id: slot.id,
+        terms: Some(terms),
+    };
+    let by_the_vote = Origin::Program("valset".into());
+    chain.submit(by_the_vote, halo::PROGRAM, &rule).unwrap();
+}
+
+fn module() -> Vec<u8> {
+    use ::program::section::{CUSTOM, MODULE};
+    let name = b"ducktape.build";
+    let mut body = vec![name.len() as u8];
+    body.extend(name);
+    let mut code = MODULE.to_vec();
+    code.extend([1, 1, 0, CUSTOM, body.len() as u8]);
+    code.extend(body);
+    code
+}
+
+fn listed(chain: &MockChain, trusted: &[&str]) {
+    let config = Config {
+        trusted: trusted.iter().map(|label| label.to_string()).collect(),
+    };
+    let entry = |program: &str, params: Vec<u8>| programs::Entry {
+        program: program.into(),
+        code: chain.put_blob(programs::CODE_KIND, module()).unwrap(),
+        params,
+    };
+    let genesis = programs::Genesis {
+        programs: vec![
+            entry(PROGRAM, abi::encode(&config)),
+            entry("valset", Vec::new()),
+        ],
+        views: Vec::new(),
+        hooks: Vec::new(),
+        roles: ::program::Roles::default(),
+        namespaces: Vec::new(),
+    };
+    chain.init(programs::PROGRAM, &genesis).unwrap();
 }
 
 fn caller(chain: &MockChain) -> (Answers, Vec<Event>) {
@@ -187,7 +259,6 @@ fn run(chain: &MockChain, agent: AccountNumber, labels: &[&str]) {
         body: br#"{"command":["true"]}"#.to_vec(),
         want: Want {
             labels: labels.iter().map(|label| label.to_string()).collect(),
-            owners: None,
         },
         every: 20_000,
         keep: "/shared/x".into(),
@@ -248,7 +319,7 @@ fn only_the_nodes_owner_offers_its_runs() {
         node: NODE.to_vec(),
     };
     let read: Reply = chain.query(PROGRAM, &query).unwrap();
-    assert_eq!(read, Reply::Offer(Some(made)));
+    assert_eq!(read, Reply::Offer(Some(made.offer)));
     offered(&chain, OWNER_KEY, NODE, None).unwrap();
     let read: Reply = chain.query(PROGRAM, &query).unwrap();
     assert_eq!(read, Reply::Offer(None));
@@ -265,7 +336,7 @@ fn a_run_waits_until_a_covering_node_claims_it_whatever_it_holds_and_its_beats_a
     let reserved = claimable(&chain, RESERVED);
     assert!(
         reserved.is_empty(),
-        "a reserved offer takes runs that want its labels"
+        "a reserved slot takes runs that want its labels"
     );
     let uncovered = claim(&chain, RESERVED, 1).unwrap_err();
     assert_eq!(uncovered.code, code::WRONG_STATE);
@@ -374,18 +445,24 @@ fn a_run_is_cancelled_through_its_caller_withdrawn_while_queued_and_stopping_onc
 }
 
 #[test]
-fn an_offer_covers_a_want_whose_labels_it_carries_and_a_reserved_one_only_a_want_that_names_some() {
-    let open = offer(&["host=a", "gpu"], false);
-    let reserved = offer(&["host=a"], true);
-    let want = |labels: &[&str]| Want {
-        labels: labels.iter().map(|label| label.to_string()).collect(),
-        owners: None,
+fn compute_trusts_a_run_that_names_a_trusted_label_its_slot_carries_and_no_other() {
+    let run = |labels: &[&str]| Run {
+        account: 21,
+        body: Vec::new(),
+        want: Want {
+            labels: labels.iter().map(|label| label.to_string()).collect(),
+        },
+        every: 1000,
+        keep: "/shared/x".into(),
     };
-    assert!(covers(&open, &want(&[])));
-    assert!(covers(&open, &want(&["gpu"])));
-    assert!(!covers(&open, &want(&["host=b"])));
-    assert!(!covers(&reserved, &want(&[])));
-    assert!(covers(&reserved, &want(&["host=a"])));
+    let trusted = vec![TRUSTED.to_owned()];
+    let carrying = offer(&["host=a", TRUSTED], false).terms;
+    let untrusted = offer(&["host=b"], false).terms;
+    assert!(trusts(&trusted, &carrying, &run(&[TRUSTED])));
+    assert!(trusts(&trusted, &carrying, &run(&["host=a", TRUSTED])));
+    assert!(!trusts(&trusted, &carrying, &run(&["host=a"])));
+    assert!(!trusts(&trusted, &untrusted, &run(&[TRUSTED])));
+    assert!(!trusts(&[], &carrying, &run(&[TRUSTED])));
 }
 
 #[test]

@@ -3,8 +3,8 @@ name = "rank"
 version.workspace = true
 edition.workspace = true
 
-# The rank extension's chain side: a program's ask over its items, named to a placed node its
-# params' owner policy admits that offers its ranker. `program` adds its wasm exports, which only its wasm build turns on.
+# The rank extension's chain side: a program's ask over its items, named to a placed node whose
+# rank slot's terms take its params' labels and that offers its ranker. `program` adds its wasm exports, which only its wasm build turns on.
 [lib]
 crate-type = ["cdylib", "rlib"]
 

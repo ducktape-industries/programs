@@ -274,6 +274,9 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
             page,
         };
         let pending = host.query(asked).await?;
+        let terms = host
+            .query(compute::ask::Terms { node: node.clone() })
+            .await?;
         let key = abi::hex(&node);
         let running = (pending.items.iter())
             .map(|row| {
@@ -287,8 +290,8 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
             .collect();
         board.offers.push(Offer {
             node: key,
-            labels: offer.labels,
-            reserved: offer.reserved,
+            labels: terms.labels,
+            reserved: terms.reserved,
             toolchains: offer.toolchains.into_iter().map(|(name, _)| name).collect(),
             read: offer.read,
             connect: offer.connect,

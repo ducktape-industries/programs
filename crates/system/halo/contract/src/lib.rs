@@ -87,6 +87,19 @@ pub struct Terms {
     pub callers: Option<Vec<AccountNumber>>,
 }
 
+impl Terms {
+    pub fn takes(&self, wanted: &[String], caller: Option<AccountNumber>) -> bool {
+        let carried = wanted.iter().all(|label| self.labels.contains(label));
+        let named_when_reserved = !self.reserved || !wanted.is_empty();
+        let called = match (&self.callers, caller) {
+            (None, _) => true,
+            (Some(callers), Some(caller)) => callers.contains(&caller),
+            (Some(_), None) => false,
+        };
+        carried & named_when_reserved & called
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Migrated {
     pub id: PlacementId,

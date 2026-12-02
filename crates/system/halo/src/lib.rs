@@ -8,7 +8,7 @@ mod tests;
 mod tools;
 
 pub use halo_contract::*;
-pub use placements::NODES;
+pub use placements::{NODES, TERMS};
 pub use program::Halo;
 
 pub fn describe(op: &Op) -> describe::Description {

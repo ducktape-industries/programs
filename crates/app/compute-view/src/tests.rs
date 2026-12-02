@@ -33,8 +33,6 @@ fn ask(account: u64) -> Vec<u8> {
 
 fn offered() -> Offered {
     Offered {
-        labels: vec!["host=lat1".into()],
-        reserved: false,
         read: vec!["/nix/store".into()],
         toolchains: vec![("rust-1.96.1".into(), "/opt/rust".into())],
         connect: Some(Vec::new()),
@@ -86,6 +84,11 @@ fn answer(query: Query, more: bool, offers: bool) -> Result<Reply, Error> {
             assert_eq!(asked.limit, Some(most), "a page of the node's runs");
             Ok(Reply::Pending(page(vec![row(41, 21)], false)))
         }
+        Query::Terms { node } if node == NODE => Ok(Reply::Terms(compute::Terms {
+            labels: vec!["host=lat1".into()],
+            reserved: false,
+            callers: None,
+        })),
         Query::Queued { .. } => Ok(Reply::Queued(page(
             match offers {
                 true => vec![queued(42, 17)],

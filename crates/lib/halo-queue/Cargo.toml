@@ -17,5 +17,6 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
+blob = { workspace = true }
 awaits = { path = "../../system/awaits" }
 scheduler = { path = "../../system/scheduler" }

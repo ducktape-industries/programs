@@ -1,14 +1,12 @@
 //! A working value of each compute op, as `#[tool_op]` names them: what an agent edits rather than
 //! build one from the schema.
-use crate::{End, Event, Kept, Offer, Op, Outcome, Want, stream_end};
+use crate::{End, Event, Kept, Migrating, Offer, Op, Outcome, Want, stream_end};
 
 const NODE: [u8; 32] = [0xab; 32];
 const RUN: u64 = 7;
 
 pub(crate) fn offer() -> Op {
     let offer = Offer {
-        labels: vec!["host=lat1".into()],
-        reserved: false,
         read: Vec::new(),
         toolchains: vec![("rust-1.96.1".into(), "/opt/toolchains/rust-1.96.1".into())],
         connect: Some(Vec::new()),
@@ -89,5 +87,12 @@ pub(crate) fn requeue() -> Op {
     Op::Requeue {
         id: RUN,
         why: "the halo restarted while this run ran".into(),
+    }
+}
+
+pub(crate) fn migrate() -> Op {
+    Op::Migrate {
+        rows: Migrating::Offers { after: None },
+        limit: 64,
     }
 }

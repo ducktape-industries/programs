@@ -279,19 +279,61 @@
       }
     ],
     [
-      "Offer",
+      "Migrating",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Offers",
+              "Migrating__Offers"
+            ],
+            [
+              1,
+              "Runs",
+              "Migrating__Runs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Migrating__Offers",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "labels",
-                "Vec<String>"
-              ],
+                "after",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Migrating__Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
-                "reserved",
-                "bool"
-              ],
+                "after",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Offer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "read",
                 "Vec<String>"
@@ -368,6 +410,11 @@
               9,
               "Requeue",
               "Op__Requeue"
+            ],
+            [
+              10,
+              "Migrate",
+              "Op__Migrate"
             ]
           ]
         }
@@ -504,6 +551,25 @@
       }
     ],
     [
+      "Op__Migrate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rows",
+                "Migrating"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Offer",
       {
         "struct": {
@@ -581,6 +647,26 @@
       }
     ],
     [
+      "Option<Migrating>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Migrating"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Offer>",
       {
         "enum": {
@@ -635,6 +721,26 @@
               1,
               "Some",
               "Vec<u16>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u64>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u64>"
             ]
           ]
         }
@@ -925,6 +1031,11 @@
             ],
             [
               5,
+              "Terms",
+              "Query__Terms"
+            ],
+            [
+              6,
               "Queued",
               "Query__Queued"
             ]
@@ -1031,6 +1142,21 @@
       }
     ],
     [
+      "Query__Terms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Queued",
       {
         "struct": {
@@ -1096,6 +1222,11 @@
               5,
               "Queued",
               "Reply__Queued"
+            ],
+            [
+              6,
+              "Terms",
+              "Reply__Terms"
             ]
           ]
         }
@@ -1174,11 +1305,28 @@
       }
     ],
     [
+      "Reply__Terms",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Terms"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
           "fields": {
-            "named_fields": []
+            "named_fields": [
+              [
+                "Migrate",
+                "Option<Migrating>"
+              ]
+            ]
           }
         }
       }
@@ -1341,6 +1489,29 @@
       }
     ],
     [
+      "Terms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "reserved",
+                "bool"
+              ],
+              [
+                "callers",
+                "Option<Vec<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<(String, String)>",
       {
         "sequence": {
@@ -1471,6 +1642,19 @@
       }
     ],
     [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<u8>",
       {
         "sequence": {
@@ -1492,10 +1676,6 @@
               [
                 "labels",
                 "Vec<String>"
-              ],
-              [
-                "owners",
-                "Option<u64>"
               ]
             ]
           }
@@ -1544,6 +1724,12 @@
       "u16",
       {
         "primitive": 2
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

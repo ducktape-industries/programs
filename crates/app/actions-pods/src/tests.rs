@@ -34,7 +34,6 @@ const BUILT: u64 = 11;
 const STRAYED: u64 = 12;
 const LIMITED: u64 = 16;
 const TRUSTING: u64 = 17;
-const TRUSTED: u64 = 150;
 
 const CLAIMED: Item<Vec<u64>> = Item::new("claimed");
 const REPORTS: Item<Vec<Report>> = Item::new("reports");
@@ -386,8 +385,7 @@ fn code(build: &[u8]) -> Vec<u8> {
 
 fn trusted() -> compute::Want {
     compute::Want {
-        labels: vec!["host=trusted".into()],
-        owners: Some(TRUSTED),
+        labels: vec!["trusted".into()],
     }
 }
 

@@ -166,17 +166,17 @@ included), or with `stream = true` on the last step as a service stream, paced b
 
 ## A step that runs on a compute machine
 
-A last step may name what a compute run wants of an offer instead: harness sends program
-`compute` a Run as the agent, which waits queued until a halo node whose offer covers it claims
-it (its labels carry every label the run wants, a `reserved` offer only runs that want some, and
-with `owners` the node's owner is one that ownership policy admits). The node's compute placement
+A last step may name the labels a compute run wants instead: harness sends program `compute` a
+Run as the agent, which waits queued until a halo node whose compute slot's terms take it claims
+it (the terms the placement ACL or the vote rules on the slot carry every label the run wants, a
+`reserved` slot takes only runs that want some, and terms that name callers only their runs). The node's compute placement
 runs it confined on that computer and the chain commits its log and `$OUT` under `keep.to`, which
 harness hands compute as the run's own folder (Run's `keep`, never the node's word): compute
 commits nothing outside it, and only where the agent itself may write.
 
 ```toml
 [[step]]
-compute = { labels = ["host=orthorymain"], owners = 150 }   # both optional: compute = {}
+compute = { labels = ["host=orthorymain"] }   # optional: compute = {}
 body = { toolchain = "$toolchain", command = "$command", inputs = "$inputs", keep = { to = "$keep_to", outputs = "files" } }
 ```
 

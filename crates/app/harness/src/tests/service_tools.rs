@@ -1040,9 +1040,26 @@ pub(super) fn computed(mut world: World) -> World {
     };
     chain.submit(signed(ADA), halo::PROGRAM, &claim).unwrap();
     crate::tests::placed_by_the_vote(chain, &COMPUTE_NODE, compute::PROGRAM);
+    let asked = halo::Query::Placements {
+        node: COMPUTE_NODE.to_vec(),
+        after: None,
+        limit: None,
+    };
+    let halo::Reply::Placements { placements, .. } = chain.query(halo::PROGRAM, &asked).unwrap()
+    else {
+        panic!("Placements answers a page")
+    };
+    let terms = halo::Op::Terms {
+        id: placements[0].id,
+        terms: Some(halo::Terms {
+            labels: vec!["host=a".into()],
+            reserved: false,
+            callers: None,
+        }),
+    };
+    let by_the_vote = ::program::Origin::Program("valset".into());
+    chain.submit(by_the_vote, halo::PROGRAM, &terms).unwrap();
     let offer = compute::Offer {
-        labels: vec!["host=a".into()],
-        reserved: false,
         read: Vec::new(),
         toolchains: Vec::new(),
         connect: None,

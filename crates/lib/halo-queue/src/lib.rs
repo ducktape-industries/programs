@@ -13,6 +13,7 @@ use ::program::{
 use abi::role::halo::{Event as Handed, FOLLOW, FollowAsk, MAX_PAGE, Placement, Seeding};
 use awaits_contract::Resolve as _;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use halo::Terms;
 use halo::{Query as HaloQuery, Reply as HaloReply};
 use programs_contract::renames::Renames;
 use scheduler_contract::EntryId;
@@ -229,6 +230,28 @@ pub fn placed_owner(ctx: &QueryCtx, node: &[u8]) -> Result<Option<u64>, Error> {
     let program = ctx.env().role(abi::role::HALO)?.clone();
     let listed = halo::NODES.row_of(ctx, &program, &node.to_vec())?;
     Ok(listed.and_then(|listed| listed.owner))
+}
+
+pub fn terms_on(ctx: &QueryCtx, node: &[u8]) -> Result<halo::Terms, Error> {
+    let Some(placement) = placed_on(ctx, node)? else {
+        return Ok(halo::Terms::default());
+    };
+    let halo = ctx.env().role(abi::role::HALO)?.clone();
+    let asked = HaloQuery::Terms { id: placement.id };
+    let answer = ctx.query_raw(halo, abi::encode(&asked))?;
+    match abi::decode(&answer).map_err(error_from)? {
+        HaloReply::Terms(terms) => Ok(terms.unwrap_or_default()),
+        _ => Err(wrong_state("halo answered Terms with another reply")),
+    }
+}
+
+pub fn placed_terms(
+    ctx: &QueryCtx,
+    id: abi::role::halo::PlacementId,
+) -> Result<halo::Terms, Error> {
+    let program = ctx.env().role(abi::role::HALO)?.clone();
+    let terms = halo::TERMS.row_of(ctx, &program, &id)?;
+    Ok(terms.unwrap_or_default())
 }
 
 pub const FOLLOWED: u32 = 0;
@@ -582,6 +605,32 @@ fn moved(ctx: &ExecCtx, id: u64, requester: &mut ProgramId, delivery: &Delivery,
 
 pub fn heard(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
     Ok(STREAMS.get(ctx, &id)?.is_some())
+}
+
+pub fn recode_asks(
+    ctx: &ExecCtx,
+    after: Option<u64>,
+    limit: u32,
+    recode: impl Fn(&[u8]) -> Result<Option<Vec<u8>>, Error>,
+) -> Result<Option<u64>, Error> {
+    let last = COUNT.get(ctx)?.unwrap_or(0);
+    let first = after.map_or(0, |after| after.saturating_add(1));
+    let through = first.saturating_add(u64::from(limit.max(1)) - 1).min(last);
+    for id in first..=through {
+        if let Some(mut stored) = REQUESTS.get(ctx, &id)?
+            && let Some(ask) = recode(&stored.row.ask)?
+        {
+            stored.row.ask = ask;
+            REQUESTS.put(ctx, &id, &stored);
+        }
+        if let Some(mut waiting) = QUEUED.get(ctx, &id)?
+            && let Some(ask) = recode(&waiting.queued.ask)?
+        {
+            waiting.queued.ask = ask;
+            QUEUED.put(ctx, &id, &waiting);
+        }
+    }
+    Ok((through < last).then_some(through))
 }
 
 pub fn row(ctx: &QueryCtx, id: u64) -> Result<Option<Row>, Error> {

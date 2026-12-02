@@ -1,10 +1,12 @@
 //! The compute extension's chain side: a node's owner offers confined runs, a run waits queued until
-//! a placed node whose offer covers it claims it, and that placement's beats, what it kept (committed
+//! a placed node whose compute slot's terms take it claims it, and that placement's beats, what it kept (committed
 //! to files under the asker's folder where the asker may write), its end, expiry or cancel answer.
 mod examples;
+mod migrate;
 #[cfg(test)]
 mod tests;
 
+use ::program::decoded;
 use ::program::kernel::error_from;
 use ::program::tools::Tools;
 use ::program::{
@@ -19,6 +21,7 @@ use serde_json::{Value, json};
 use store::{Map, Set};
 
 pub use contract::*;
+pub use halo_queue::Terms;
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum State {
@@ -54,6 +57,9 @@ pub enum Query {
     #[ask(Reply::Run(Option<State>))]
     #[tool_query(description = "A run still open: queued, or claimed with its node and whether it is stopping; null once it ended.", example = crate::examples::run)]
     Run { id: u64 },
+    #[ask(Reply::Terms(crate::Terms))]
+    #[tool_query(description = "The terms the placement ACL or the vote rules on a node's compute slot: the labels a want names it by, whether it takes only a want naming one of them, and the accounts that may call it; none ruled reads as no labels, open to anyone.", example = crate::examples::terms)]
+    Terms { node: Vec<u8> },
     #[ask(Reply::Queued(PageResponse<crate::Queued>))]
     #[tool_query(description = "The runs no node has claimed yet, oldest first, a page at a time.", example = crate::examples::queued)]
     Queued { page: PageRequest },
@@ -67,6 +73,7 @@ pub enum Reply {
     Pending(PageResponse<Row>),
     Run(Option<State>),
     Queued(PageResponse<Queued>),
+    Terms(Terms),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -89,6 +96,9 @@ impl Program for Compute {
 
     const TABLES: &'static [::program::schema::Table] =
         &[OFFERS.table(), STOPPING.table(), EVICTED.table()];
+
+    const RETURNS: &'static [::program::schema::Return] =
+        <Op as ::program::tools::Described>::RETURNS;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -118,6 +128,7 @@ impl Program for Compute {
             }
             Query::Run { id } => Ok(Reply::Run(state(ctx, id)?)),
             Query::Queued { page } => Ok(Reply::Queued(halo_queue::queued(ctx, &page)?)),
+            Query::Terms { node } => Ok(Reply::Terms(halo_queue::terms_on(ctx, &node)?)),
         }
     }
 }
@@ -182,6 +193,12 @@ impl Awaiting for Compute {
                 tail,
             } => evict(&ctx, id, events, peak, tail).await,
             Op::Requeue { id, why } => requeue(&ctx, id, why).await,
+            Op::Migrate { rows, limit } => {
+                let trusted = config(&ctx)?.trusted;
+                let next = migrate::migrate(&ctx, rows, limit, &trusted)?;
+                ctx.set_return_data(abi::encode(&next));
+                Ok(())
+            }
         }
     }
 }
@@ -231,16 +248,15 @@ fn honoured(ctx: &QueryCtx, node: &[u8]) -> Result<Option<Offer>, Error> {
     Ok(current.then_some(made.offer))
 }
 
-pub fn covers(offer: &Offer, want: &Want) -> bool {
-    let carried = want.labels.iter().all(|label| offer.labels.contains(label));
-    let asked = !offer.reserved || !want.labels.is_empty();
-    carried & asked
-}
-
-fn admitted(ctx: &QueryCtx, want: &Want, owner: AccountNumber) -> Result<bool, Error> {
-    match want.owners {
-        Some(policy) => halo_queue::admits(ctx, policy, owner),
-        None => Ok(true),
+pub fn config(ctx: &QueryCtx) -> Result<Config, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = programs_contract::Query::Program(ctx.env().program.clone());
+    match ctx.query::<programs_contract::Query, programs_contract::Reply>(programs, &asked)? {
+        programs_contract::Reply::Program {
+            entry: Some(entry), ..
+        } if !entry.params.is_empty() => decoded(PROGRAM, "Config", &entry.params),
+        programs_contract::Reply::Program { .. } => Ok(Config::default()),
+        _ => Err(wrong_state("programs answered Program with another reply")),
     }
 }
 
@@ -248,12 +264,9 @@ fn run_of(ask: &[u8]) -> Result<Run, Error> {
     abi::decode(ask).map_err(error_from)
 }
 
-fn takes(ctx: &QueryCtx, offer: &Offer, owner: AccountNumber, ask: &[u8]) -> Result<bool, Error> {
+fn takes(terms: &halo_queue::Terms, ask: &[u8]) -> Result<bool, Error> {
     let run = run_of(ask)?;
-    match covers(offer, &run.want) {
-        true => admitted(ctx, &run.want, owner),
-        false => Ok(false),
-    }
+    Ok(terms.takes(&run.want.labels, Some(run.account)))
 }
 
 fn offer_of(ctx: &QueryCtx, node: &[u8]) -> Result<Offer, Error> {
@@ -270,12 +283,12 @@ fn claimable(
     node: &[u8],
     page: &PageRequest,
 ) -> Result<PageResponse<Queued>, Error> {
-    let offer = offer_of(ctx, node)?;
-    let owner = halo_queue::owner_of(ctx, node)?;
+    offer_of(ctx, node)?;
+    let terms = halo_queue::terms_on(ctx, node)?;
     let mut queued = halo_queue::queued(ctx, page)?;
     let mut taken = Vec::new();
     for run in std::mem::take(&mut queued.items) {
-        if takes(ctx, &offer, owner, &run.ask)? {
+        if takes(&terms, &run.ask)? {
             taken.push(run);
         }
     }
@@ -285,13 +298,13 @@ fn claimable(
 
 async fn claim(ctx: &Ctx, id: u64, expire: impl Fn(u64) -> Op) -> Result<(), Error> {
     let node = ctx.env().signer()?;
-    let offer = offer_of(ctx, &node)?;
+    offer_of(ctx, &node)?;
     let queued = halo_queue::waiting(ctx, id)?
         .ok_or_else(|| not_found(format!("run {id} is not queued")))?;
-    let owner = halo_queue::owner_of(ctx, &node)?;
-    if !takes(ctx, &offer, owner, &queued.ask)? {
+    let terms = halo_queue::terms_on(ctx, &node)?;
+    if !takes(&terms, &queued.ask)? {
         return Err(wrong_state(format!(
-            "node {}'s offer does not cover run {id}",
+            "the terms of node {}'s compute slot do not take run {id}",
             abi::hex(&node)
         )));
     }
@@ -394,6 +407,18 @@ pub fn within(keep: &str, path: &str) -> bool {
     }
 }
 
+fn trusted_run(ctx: &QueryCtx, run: &Run, node: &[u8]) -> Result<bool, Error> {
+    let trusted = config(ctx)?.trusted;
+    let terms = halo_queue::terms_on(ctx, node)?;
+    Ok(trusts(&trusted, &terms, run))
+}
+
+pub fn trusts(trusted: &[String], terms: &halo_queue::Terms, run: &Run) -> bool {
+    let names_a_trusted_label = run.want.labels.iter().any(|label| trusted.contains(label));
+    let taken = terms.takes(&run.want.labels, Some(run.account));
+    names_a_trusted_label & taken
+}
+
 pub fn kept_by_compute(trusted: bool, policy: &ownership::Policy, program: &str) -> bool {
     let listed = match &policy.write {
         ownership::Writers::Listed(parties) => {
@@ -470,10 +495,7 @@ async fn committed(
             chunks.path, run.keep
         )));
     }
-    let trusted = match (run.want.owners, claimed_owner(ctx, node)?) {
-        (Some(owners), Some(owner)) => halo_queue::admits(ctx, owners, owner)?,
-        _ => false,
-    };
+    let trusted = trusted_run(ctx, run, node)?;
     writable(ctx, run.account, trusted, &kept.changes)?;
     let head = ctx.query_raw(files::PROGRAM, abi::encode(&files::Query::Head))?;
     let base = match abi::decode(&head).map_err(error_from)? {
@@ -585,8 +607,11 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Offer {
             offer: Some(offer), ..
         } => (
-            format!("Offer runs on {}", offer.labels.join(", ")),
-            vec![field("labels", Value::count(offer.labels.len() as u64))],
+            format!("Offer runs with {} toolchains", offer.toolchains.len()),
+            vec![field(
+                "toolchains",
+                Value::count(offer.toolchains.len() as u64),
+            )],
         ),
         Op::Offer { offer: None, .. } => ("Withdraw this node's offer".to_owned(), Vec::new()),
         Op::Run { body, .. } => (
@@ -604,6 +629,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Expire { id } => run(format!("Expire run {id}"), *id),
         Op::Evict { id, .. } => run(format!("Put evicted run {id} back in the queue"), *id),
         Op::Requeue { id, .. } => run(format!("Put lost run {id} back in the queue"), *id),
+        Op::Migrate { limit, .. } => (
+            format!("Recode at most {limit} offers or runs kept in the old shape"),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
     };
     describe::Description { title, fields }
 }

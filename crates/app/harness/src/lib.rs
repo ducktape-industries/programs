@@ -43,6 +43,7 @@ mod promises;
 mod prompts;
 mod providers;
 mod public_activity;
+mod recode;
 mod retired;
 pub use post_facts::{PostFacts, PostTurn};
 mod queries;
@@ -317,6 +318,8 @@ mod op {
         CloseBound { resource: ::conversations::Resource },
         #[tool_op(description = "Let go of the provider routes, pool switches, preferred services and passed-over services kept before the one network pool: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_routes)]
         RetireRoutes { limit: u64 },
+        #[tool_op(description = "Recode at most limit watches after a watch id kept while a compute run's want also named owners, so they read again. Anyone may. Returns the last watch read, or null when none is left.", returns = Option<u64>, example = examples::recode_compute_watches)]
+        RecodeComputeWatches { after: Option<u64>, limit: u64 },
     }
 }
 pub use op::Op;
@@ -2135,6 +2138,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Let go of the routes kept before the one pool".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::RecodeComputeWatches { limit, .. } => (
+            format!("Recode at most {limit} compute watches"),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2269,6 +2276,7 @@ fn op_variants_only_append() {
             "OpenWork",
             "CloseBound",
             "RetireRoutes",
+            "RecodeComputeWatches",
         ]
     );
 }

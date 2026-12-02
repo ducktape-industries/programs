@@ -3,7 +3,7 @@ name = "compute"
 version.workspace = true
 edition.workspace = true
 
-# The compute extension's chain side: offers, runs queued until a covering node claims them, and
+# The compute extension's chain side: offers, runs queued until a node whose slot's terms take them claims them, and
 # what each run kept committed to files. `program` adds its wasm exports, which only its wasm build
 # turns on.
 [lib]
@@ -25,12 +25,13 @@ files = { path = "../../app/files" }
 halo-queue = { path = "../../lib/halo-queue" }
 ownership = { path = "../../system/ownership" }
 program = { path = "../../sdk/program" }
+programs-contract = { path = "../../system/programs/contract" }
 serde_json = { workspace = true }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 blob = { workspace = true }
-programs-contract = { path = "../../system/programs/contract" }
+programs = { path = "../../system/programs" }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 halo = { path = "../../system/halo" }

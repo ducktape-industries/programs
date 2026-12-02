@@ -79,7 +79,6 @@ struct Step {
 struct Wanted {
     #[serde(default)]
     labels: Vec<String>,
-    owners: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -654,7 +653,6 @@ fn compute_sends(
     }
     let want = compute::Want {
         labels: wanted.labels,
-        owners: wanted.owners,
     };
     Ok((Sends::Compute { want }, compute::PROGRAM.to_owned()))
 }

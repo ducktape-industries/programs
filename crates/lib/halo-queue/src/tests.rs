@@ -136,6 +136,7 @@ fn chain() -> MockChain {
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
     chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
     chain.seat::<halo::Halo>(halo::PROGRAM);
+    chain.seat::<HoldsEveryBlobAsCode>("blobs");
     chain.seat_awaiting::<Worker>(WORKER);
     chain.seat_awaiting::<Asker>(ASKER);
     chain.hold(OWNER_KEY.to_vec(), OWNER);
@@ -639,4 +640,23 @@ fn the_calls_a_load_left_and_the_ones_a_refused_run_left_stay_apart_until_asked_
     assert_eq!(named, [(1, "restarted"), (2, "refused")]);
     assert_eq!(ids(assigned.due), [3]);
     assert!(assigned.left.is_empty() && assigned.refused.is_empty());
+}
+
+struct HoldsEveryBlobAsCode;
+
+impl Program for HoldsEveryBlobAsCode {
+    const NAME: &'static str = "blobs";
+    type Op = ();
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn query(_: &QueryCtx, _: blob::contract::Query) -> Result<blob::contract::Reply, Error> {
+        let holding = blob::contract::Holding {
+            bundle: 1,
+            len: 0,
+            kind: programs_contract::CODE_KIND.into(),
+            since: 1,
+        };
+        Ok(blob::contract::Reply::Held(Some(holding)))
+    }
 }
