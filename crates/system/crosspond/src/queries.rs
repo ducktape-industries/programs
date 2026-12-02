@@ -23,7 +23,7 @@ pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
 }
 
 pub(crate) fn genesis(ctx: &QueryCtx) -> Result<Option<Genesis>, Error> {
-    Ok(GENESIS.get(ctx)?)
+    GENESIS.get(ctx)
 }
 
 pub(crate) fn holder(ctx: &QueryCtx) -> Result<Holder, Error> {

@@ -1,6 +1,6 @@
 //! The budget strip: one row per account from its freshest read or as model holds it, grouped by
-//! provider with its gate's login, each window's bar with its share and when it resets, whether model
-//! holds each ready, limited or not at all, the calls placed on it, and a re-read on every write.
+//! provider with its gate's login, each window's bar with its share and when it resets, how model
+//! holds each, or that it does not, the calls placed on it, and a re-read on every write.
 use super::*;
 use harness::{AccountBudget, BudgetFact, BudgetReport, ServicePace, WindowOutlook};
 
@@ -512,6 +512,32 @@ fn an_account_is_ready_while_model_holds_it_limited_until_reset_and_spent_while_
 }
 
 #[test]
+fn an_account_model_holds_waiting_lapsed_or_failed_reads_so_whatever_its_windows_say() {
+    let fine = row(
+        "zk-claude",
+        "zk-dev-1",
+        NOW,
+        vec![outlook("5h", 100_000, at(60), None)],
+    );
+    let held = [
+        (model::State::Waiting, AccountState::Waiting),
+        (
+            model::State::Lapsed("the model answered 403".into()),
+            AccountState::Lapsed,
+        ),
+        (
+            model::State::Failed("the sealed value does not open".into()),
+            AccountState::Failed,
+        ),
+    ];
+    for (state, shown) in held {
+        let mut kept = model_account("zk-claude", "zk-dev-1", Some(NOW + MINUTE));
+        kept.account.state = state;
+        assert_eq!(account_state(&fine, Some(&kept), NOW), shown);
+    }
+}
+
+#[test]
 fn accounts_read_ready_then_limited_then_spent_then_not_held() {
     let fine = |name: &str| {
         row(
@@ -644,4 +670,29 @@ fn an_account_model_holds_that_harness_never_read_shows_ready_with_no_windows() 
     );
     let ready = shown.iter().filter(|text| *text == "Ready").count();
     assert_eq!(ready, 3, "{shown:?}");
+}
+
+#[test]
+fn an_account_model_holds_lapsed_or_failed_shows_so_and_never_ready() {
+    let budget = report(vec![row(
+        "zk-claude",
+        "zk-dev-1",
+        NOW,
+        vec![outlook("5h", 100_000, at(60), None)],
+    )]);
+    let mut lapsed = model_account("zk-claude", "zk-dev-2", None);
+    lapsed.account.state = model::State::Lapsed("the model answered 403".into());
+    let mut failed = model_account("zk-claude", "zk-dev-3", None);
+    failed.account.state = model::State::Failed("the sealed value does not open".into());
+    let net = Net {
+        budget,
+        models: vec![model_account("zk-claude", "zk-dev-1", None), lapsed, failed],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let shown = cx.texts();
+    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
+    assert_eq!(count("Ready"), 1, "{shown:?}");
+    assert_eq!(count("Lapsed"), 1, "{shown:?}");
+    assert_eq!(count("Failed"), 1, "{shown:?}");
 }

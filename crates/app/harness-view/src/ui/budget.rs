@@ -1,6 +1,6 @@
 //! The model budget atop the agents: one row per model account, from its freshest read or as model
-//! holds it, grouped by its provider, each with whether model holds it ready, limited or spent, its
-//! calls in flight and its windows.
+//! holds it, grouped by its provider, each with its state (waiting, ready, limited, lapsed, failed
+//! or spent), its calls in flight and its windows.
 use harness::{AccountBudget, BudgetFact, PlacedTurn, WHOLE_WINDOW, WindowOutlook};
 use model::Held;
 use view::design::{Ladder, space, text};
@@ -42,6 +42,9 @@ pub(crate) enum AccountState {
     Ready,
     Limited,
     Spent,
+    Waiting,
+    Lapsed,
+    Failed,
     Unheld,
 }
 
@@ -98,7 +101,10 @@ fn taken_first(state: AccountState) -> u8 {
         AccountState::Ready => 0,
         AccountState::Limited => 1,
         AccountState::Spent => 2,
-        AccountState::Unheld => 3,
+        AccountState::Waiting => 3,
+        AccountState::Lapsed => 4,
+        AccountState::Failed => 5,
+        AccountState::Unheld => 6,
     }
 }
 
@@ -110,11 +116,15 @@ pub(crate) fn in_order(members: &mut [&AccountBudget], held: &[Held], now: u64) 
 }
 
 pub(crate) fn account_state(row: &AccountBudget, held: Option<&Held>, now: u64) -> AccountState {
-    match (held.is_some(), limited(held, now), spent(row, now)) {
+    let state = held.map(|held| &held.account.state);
+    match (state, limited(held, now), spent(row, now)) {
+        (Some(model::State::Waiting), _, _) => AccountState::Waiting,
+        (Some(model::State::Lapsed(_)), _, _) => AccountState::Lapsed,
+        (Some(model::State::Failed(_)), _, _) => AccountState::Failed,
         (_, true, _) => AccountState::Limited,
         (_, false, true) => AccountState::Spent,
-        (true, false, false) => AccountState::Ready,
-        (false, false, false) => AccountState::Unheld,
+        (Some(model::State::Ready), false, false) => AccountState::Ready,
+        (None, false, false) => AccountState::Unheld,
     }
 }
 
@@ -432,6 +442,9 @@ fn badge(key: &str, state: AccountState, theme: &Theme, ladder: &Ladder) -> Stat
         AccountState::Ready => ("Ready", theme.success, theme.success_soft),
         AccountState::Limited => ("Limited", theme.warning, theme.warning_soft),
         AccountState::Spent => ("Spent", theme.danger, theme.danger_soft),
+        AccountState::Waiting => ("Waiting", theme.muted, theme.surface_raised),
+        AccountState::Lapsed => ("Lapsed", theme.warning, theme.warning_soft),
+        AccountState::Failed => ("Failed", theme.danger, theme.danger_soft),
         AccountState::Unheld => ("Not held", theme.muted, theme.surface_raised),
     };
     design::badge(
