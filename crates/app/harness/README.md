@@ -226,9 +226,9 @@ ready account serves asks no model. The routes, pool switches, preferred service
 passed-over services harness kept before the one pool are let go by `RetireRoutes { limit }`, at
 most limit rows a call, run again until it is refused as not_found.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
-as `prefer` the account that last answered the conversation. model gives the call to that account
-while it is ready, else to the provider's ready account used least recently, and assigns it to
-that account's node. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
+as `prefer` the account that last answered the conversation. model gives the call to the
+provider's first ready account by name, whatever `prefer` names, so calls stay on one account
+until its provider limits it and the pool never splits between two, and assigns it to that account's node. Every call speaks the harness wire (programs `docs/harness-wire.md`); the
 node adapts it to its provider with model-wire's `adapt` steps, so harness sends every model the
 same request and folds the same events, whoever serves it. A frame or summary stored under a
 retired wire still reads as the wire it carried.

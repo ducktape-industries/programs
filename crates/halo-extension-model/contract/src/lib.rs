@@ -60,7 +60,7 @@ pub struct Ask {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks a ready account (the one asked for first), names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a node that leaves a call unheard is passed over until it signs again."
+    "Model calls answered from one network pool of provider accounts: an account is added to any node model is placed on, sealed to that node's key, and is of the provider its base calls; the node keeps it ready, lapsed or failed. harness asks a provider in the harness wire, model picks the first ready account by name, whatever account the call names, so calls stay on one account until its provider limits it, names its node, and that node's answer, events and end answer the call; an account the provider limits is passed over until its reset or a 2xx answer from its provider, and is asked again first among the limited ones when no unlimited account is ready and its limit ends soonest; a node that leaves a call unheard is passed over until it signs again."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -81,7 +81,7 @@ pub enum Op {
         name: String,
         state: State,
     } = 3,
-    #[tool_op(description = "harness alone asks a provider: the account it prefers, the harness wire's head and body parts, how the answer is delivered and how many blocks it may go unheard. The call answers with the provider's answer.", example = crate::examples::request)]
+    #[tool_op(description = "harness alone asks a provider: an account it prefers, which model ignores and keeps only for the wire, the harness wire's head and body parts, how the answer is delivered and how many blocks it may go unheard. The call answers with the provider's answer.", example = crate::examples::request)]
     Request {
         provider: String,
         prefer: Option<String>,
@@ -104,6 +104,6 @@ pub enum Op {
     Refused { id: u64, why: String },
     #[tool_op(description = "A node model is placed on says, with its own key, that it serves calls again: model stops passing over its accounts. Any model op the node signs says the same, and one on a call that is no longer its own is dropped.", example = crate::examples::serving)]
     Serving,
-    #[tool_op(description = "Anyone moves up to limit accounts kept before the one network pool into it: each goes under the provider its base calls, keeps its node, credential, limit and last use, and names its adder (its node's owner where none was named). Run it again until it says none are left.", example = crate::examples::migrate)]
+    #[tool_op(description = "Anyone moves up to limit accounts kept before the one network pool into it: each goes under the provider its base calls, keeps its node, credential and limit, and names its adder (its node's owner where none was named); the room its page has left lets go of the switches and last picks the pool no longer reads. Run it again until it says none are left.", example = crate::examples::migrate)]
     Migrate { limit: u64 },
 }

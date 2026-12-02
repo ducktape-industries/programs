@@ -442,19 +442,19 @@ fn any_account_adds_under_its_bases_provider_and_moves_or_removes_only_its_own()
 }
 
 #[test]
-fn a_call_goes_to_its_preferred_ready_accounts_node_which_answers_the_program_that_asked() {
+fn a_call_goes_to_the_first_ready_accounts_node_which_answers_the_program_that_asked() {
     let chain = chain();
-    say(&chain, OWNER_KEY, NODE, "a");
-    add_as(&chain, OWNER_KEY, OTHER, "b", BASE).unwrap();
-    ask(&chain, HARNESS, Some("b"));
+    say(&chain, OWNER_KEY, NODE, "b");
+    add_as(&chain, OWNER_KEY, OTHER, "a", BASE).unwrap();
+    ask(&chain, HARNESS, None);
     assert_eq!(
         pending(&chain, NODE),
-        [(1, "a".to_owned())],
-        "b waits for its node"
+        [(1, "b".to_owned())],
+        "a waits for its node"
     );
-    took(&chain, OTHER, "anthropic", "b", State::Ready).unwrap();
-    ask(&chain, HARNESS, Some("b"));
-    assert_eq!(pending(&chain, OTHER), [(2, "b".to_owned())]);
+    took(&chain, OTHER, "anthropic", "a", State::Ready).unwrap();
+    ask(&chain, HARNESS, None);
+    assert_eq!(pending(&chain, OTHER), [(2, "a".to_owned())]);
     chain.at(2, 0);
     let done = Op::Answer {
         id: 2,
@@ -471,6 +471,54 @@ fn a_call_goes_to_its_preferred_ready_accounts_node_which_answers_the_program_th
     assert!(
         answers(&chain, STRANGER).is_empty(),
         "only the program that asked hears"
+    );
+}
+
+#[test]
+fn calls_stay_on_the_first_account_by_name_until_it_is_limited_then_come_back_after_its_reset() {
+    let chain = chain();
+    say(&chain, OWNER_KEY, OTHER, "b");
+    say(&chain, OWNER_KEY, NODE, "a");
+    ask(&chain, HARNESS, None);
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "a".to_owned()), (2, "a".to_owned())],
+        "two ready accounts: every call stays on the first by name"
+    );
+    assert!(pending(&chain, OTHER).is_empty());
+    chain.at(2, 0);
+    let limited = Op::Limited {
+        id: 2,
+        until: Some(100_000),
+    };
+    node_says(&chain, NODE, &limited).unwrap();
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, OTHER),
+        [(2, "b".to_owned()), (3, "b".to_owned())],
+        "a is limited: its call and the next go to b, the next by name"
+    );
+    chain.at(3, 100_000);
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, NODE),
+        [(1, "a".to_owned()), (4, "a".to_owned())],
+        "a's reset passed: calls come back to it"
+    );
+    ask(&chain, HARNESS, Some("b"));
+    assert_eq!(
+        pending(&chain, NODE),
+        [
+            (1, "a".to_owned()),
+            (4, "a".to_owned()),
+            (5, "a".to_owned())
+        ],
+        "a conversation that moved to b comes back to a too: the pool never splits"
+    );
+    assert_eq!(
+        pending(&chain, OTHER),
+        [(2, "b".to_owned()), (3, "b".to_owned())]
     );
 }
 
@@ -526,8 +574,17 @@ fn a_limited_account_is_handed_past_and_with_none_unlimited_the_soonest_limited_
         "a's reset passed, b waits to be added again"
     );
     say(&chain, OWNER_KEY, OTHER, "b");
-    ask(&chain, HARNESS, Some("b"));
-    assert_eq!(pending(&chain, OTHER), [(4, "b".to_owned())]);
+    assert_eq!(ready_count(&chain), Reply::Ready(2), "b is back");
+    ask(&chain, HARNESS, None);
+    assert_eq!(
+        pending(&chain, NODE),
+        [
+            (2, "a".to_owned()),
+            (3, "a".to_owned()),
+            (4, "a".to_owned())
+        ],
+        "calls stay on a, the first by name"
+    );
 }
 
 fn limits(chain: &MockChain) -> Vec<Option<u64>> {
@@ -571,7 +628,7 @@ fn both_limited_and_the_soonest_asked(chain: &MockChain) {
     assert_eq!(
         pending(chain, OTHER),
         [(2, "b".to_owned())],
-        "none is unlimited: b's limit ends first, whatever the preference"
+        "none is unlimited: b's limit ends first, though a is first by name"
     );
 }
 
@@ -838,6 +895,8 @@ fn migrate_moves_the_accounts_kept_before_into_the_pool_under_their_bases_provid
     kept_before(&chain, "openai.18", "chatgpt", codex, Some(other));
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     MEMBERS.insert(&ctx, &NODE.to_vec());
+    let last_pick = ("anthropic".to_owned(), "picked".to_owned());
+    USED.put(&ctx, &last_pick, &5);
     assert!(held(&chain).is_empty());
     migrate(&chain, 1).unwrap();
     let named = |account: Account| (account.provider, account.name, account.owner);
@@ -865,6 +924,7 @@ fn migrate_moves_the_accounts_kept_before_into_the_pool_under_their_bases_provid
     );
     let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
     assert!(!MEMBERS.has(&ctx, &NODE.to_vec()));
+    assert!(USED.get(&ctx, &last_pick).unwrap().is_none());
     let done = migrate(&chain, 1).unwrap_err();
     assert_eq!(done.code, code::NOT_FOUND);
 }

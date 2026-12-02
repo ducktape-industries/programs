@@ -147,7 +147,7 @@ impl Program for Model {
                 Ok(Reply::Pending(halo_queue::pending(ctx, &node, &page)?))
             }
             Query::Ready { provider } => {
-                let destinations = request_destinations(ctx, &provider, None)?;
+                let destinations = request_destinations(ctx, &provider)?;
                 Ok(Reply::Ready(destinations.len() as u64))
             }
             Query::Delivering {
@@ -181,13 +181,13 @@ impl Awaiting for Model {
             } => became(&ctx, (provider, name), state),
             Op::Request {
                 provider,
-                prefer,
+                prefer: _,
                 head,
                 body,
                 delivery,
                 wait,
             } => {
-                let (account, node) = picked_for_request(&ctx, &provider, prefer.as_deref())?;
+                let (account, node) = picked_for_request(&ctx, &provider)?;
                 let ask = Ask {
                     account,
                     provider,
@@ -396,7 +396,22 @@ fn migrate(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     for node in switches {
         MEMBERS.remove(ctx, &node);
     }
-    if moved + cleared == 0 {
+    let room_for_last_picks = room.saturating_sub(cleared);
+    let last_picks = match room_for_last_picks {
+        0 => Vec::new(),
+        _ => {
+            let last_picks_page = PageRequest {
+                after: None,
+                limit: Some(room_for_last_picks),
+            };
+            USED.range(ctx, &last_picks_page)?.items
+        }
+    };
+    let let_go = last_picks.len() as u64;
+    for (key, _) in last_picks {
+        USED.remove(ctx, &key);
+    }
+    if moved + cleared + let_go == 0 {
         return Err(not_found("no account is left to move into the pool"));
     }
     Ok(())
@@ -442,10 +457,7 @@ fn moved_into_the_pool(ctx: &ExecCtx, old: Key, before: Before) -> Result<(), Er
         LIMITS.remove(ctx, &old);
         LIMITS.put(ctx, &key, &until);
     }
-    if let Some(used) = USED.get(ctx, &old)? {
-        USED.remove(ctx, &old);
-        USED.put(ctx, &key, &used);
-    }
+    USED.remove(ctx, &old);
     Ok(())
 }
 
@@ -463,24 +475,16 @@ fn ready(ctx: &QueryCtx, key: &Key, kept: &Kept) -> Result<bool, Error> {
 fn ready_ones(
     ctx: &QueryCtx,
     provider: &str,
-    prefer: Option<&str>,
     passing: Option<&str>,
 ) -> Result<Vec<(Key, Vec<u8>)>, Error> {
-    let mut ready_ones = Vec::new();
+    let mut placed = Vec::new();
     for (key, kept) in provider_accounts(ctx, provider)? {
         let passed = passing == Some(key.1.as_str());
         if passed || UNHEARD.has(ctx, &kept.node) || !ready(ctx, &key, &kept)? {
             continue;
         }
-        let preferred = prefer == Some(key.1.as_str());
-        let used = USED.get(ctx, &key)?;
-        ready_ones.push((!preferred, used, key, kept.node));
-    }
-    ready_ones.sort_by_key(|ready| (ready.0, ready.1));
-    let mut placed = Vec::new();
-    for (_, _, key, node) in ready_ones {
-        if halo_queue::placed_on(ctx, &node)?.is_some() {
-            placed.push((key, node));
+        if halo_queue::placed_on(ctx, &kept.node)?.is_some() {
+            placed.push((key, kept.node));
         }
     }
     Ok(placed)
@@ -496,12 +500,11 @@ fn soonest_limited_ready_one(
             continue;
         };
         if kept.state == State::Ready && !UNHEARD.has(ctx, &kept.node) {
-            let used = USED.get(ctx, &key)?;
-            limited_ones.push((until, used, key, kept.node));
+            limited_ones.push((until, key, kept.node));
         }
     }
-    limited_ones.sort_by_key(|limited| (limited.0, limited.1));
-    for (_, _, key, node) in limited_ones {
+    limited_ones.sort_by_key(|limited| limited.0);
+    for (_, key, node) in limited_ones {
         if halo_queue::placed_on(ctx, &node)?.is_some() {
             return Ok(Some((key, node)));
         }
@@ -509,12 +512,8 @@ fn soonest_limited_ready_one(
     Ok(None)
 }
 
-fn request_destinations(
-    ctx: &QueryCtx,
-    provider: &str,
-    prefer: Option<&str>,
-) -> Result<Vec<(Key, Vec<u8>)>, Error> {
-    let unlimited = ready_ones(ctx, provider, prefer, None)?;
+fn request_destinations(ctx: &QueryCtx, provider: &str) -> Result<Vec<(Key, Vec<u8>)>, Error> {
+    let unlimited = ready_ones(ctx, provider, None)?;
     if !unlimited.is_empty() {
         return Ok(unlimited);
     }
@@ -522,15 +521,9 @@ fn request_destinations(
     Ok(soonest_limited.into_iter().collect())
 }
 
-fn picked_for_request(
-    ctx: &ExecCtx,
-    provider: &str,
-    prefer: Option<&str>,
-) -> Result<(String, Vec<u8>), Error> {
-    let destination = request_destinations(ctx, provider, prefer)?
-        .into_iter()
-        .next();
-    used_for_the_call(ctx, provider, destination)
+fn picked_for_request(ctx: &ExecCtx, provider: &str) -> Result<(String, Vec<u8>), Error> {
+    let destination = request_destinations(ctx, provider)?.into_iter().next();
+    used_for_the_call(provider, destination)
 }
 
 fn picked_to_hand_on(
@@ -538,14 +531,11 @@ fn picked_to_hand_on(
     provider: &str,
     passing: &str,
 ) -> Result<(String, Vec<u8>), Error> {
-    let unlimited = ready_ones(ctx, provider, None, Some(passing))?
-        .into_iter()
-        .next();
-    used_for_the_call(ctx, provider, unlimited)
+    let unlimited = ready_ones(ctx, provider, Some(passing))?.into_iter().next();
+    used_for_the_call(provider, unlimited)
 }
 
 fn used_for_the_call(
-    ctx: &ExecCtx,
     provider: &str,
     ready: Option<(Key, Vec<u8>)>,
 ) -> Result<(String, Vec<u8>), Error> {
@@ -554,7 +544,6 @@ fn used_for_the_call(
             "no ready {provider} account is held by a node model is placed on"
         )));
     };
-    USED.put(ctx, &key, &ctx.env().height);
     Ok((key.1, node))
 }
 
