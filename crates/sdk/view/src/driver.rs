@@ -1,8 +1,11 @@
+mod older_host;
+
 use crate::context::Callback;
 use crate::web::PageSocket;
 use crate::{
     App, Context, Entity, Host, IntoElement, Lowering, Theme, View, executor, px, slots, wire,
 };
+use older_host::OlderHost;
 
 pub(crate) struct Driver<V: View> {
     pub(crate) app: App,
@@ -11,7 +14,7 @@ pub(crate) struct Driver<V: View> {
     pub(crate) busy: bool,
     pub(crate) renders: u64,
     pub(crate) spent: Spent,
-    pub(crate) lacking: bool,
+    older_host: OlderHost,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -69,6 +72,7 @@ impl<V: View> Driver<V> {
             value.attach(&mut window, &mut cx);
             *entity.value.borrow_mut() = Some(value);
         });
+        let keeps_closed = V::CAPABILITIES.contains(&crate::methods::Capability::Store);
         Self {
             app,
             entity,
@@ -76,7 +80,7 @@ impl<V: View> Driver<V> {
             busy: false,
             renders: 0,
             spent: Spent::default(),
-            lacking: false,
+            older_host: OlderHost::new(keeps_closed),
         }
     }
     pub fn entity(&self) -> Entity<V> {
@@ -142,13 +146,8 @@ impl<V: View> Driver<V> {
                 })
                 .detach();
         }
-        let lacked = host.lacked();
-        let lacking = !lacked.is_empty();
-        if lacking != self.lacking {
-            self.lacking = lacking;
-            if lacking {
-                host.log(format!("{OLDER_HOST} This app answers none of {lacked:?}."));
-            }
+        self.older_host.heard(&self.app, &host.lacked());
+        if self.older_host.draws_anew() {
             self.app.inner.memos.borrow_mut().forget();
             self.app.notify();
         }
@@ -502,7 +501,8 @@ impl<V: View> Driver<V> {
         slots::begin_frame(&self.app.inner.slots);
         self.app.inner.memos.borrow_mut().begin_frame();
         self.app.inner.uniform_lists.begin_frame();
-        let (entity, spent, lacking) = (&self.entity, &mut self.spent, self.lacking);
+        let (entity, spent, older_host) = (&self.entity, &mut self.spent, &self.older_host);
+        let draws_older_host = older_host.draws();
         let root = self.app.update(|app| {
             let mut window = app.window();
             let started = Clock::now();
@@ -517,15 +517,15 @@ impl<V: View> Driver<V> {
                     .render(&mut window, &mut cx)
                     .into_any_element()
             };
-            let element = match lacking {
-                true => older_host(element, app.global::<Theme>(), app.inner.touch.get()),
+            let element = match draws_older_host {
+                true => older_host.above(element, app.global::<Theme>(), app.inner.touch.get()),
                 false => element,
             };
             spent.render += started.elapsed();
             let started = Clock::now();
             let mut lowering = Lowering::new(&mut window, app);
             let mut root = lowering.entity(entity.id, |lowering| lowering.lower_element(element));
-            if lacking {
+            if draws_older_host {
                 back_at_the_root(&mut root);
             }
             if let Some(back) = lowering.child_back() {
@@ -610,32 +610,6 @@ impl<V: View> Driver<V> {
     fn settle(&mut self) {
         self.busy |= self.app.settle();
     }
-}
-
-const OLDER_HOST: &str = "This app is older than this view. Update the app to see everything.";
-
-fn older_host(view: crate::AnyElement, theme: &Theme, touch: bool) -> crate::AnyElement {
-    use crate::prelude::*;
-    let line = div()
-        .id("older-host")
-        .flex_none()
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .when(touch, |line| line.pr(design::CAPSULE_CLEARANCE))
-        .bg(theme.warning_soft)
-        .text_color(theme.foreground)
-        .text_size(design::text::SECONDARY)
-        .role(Role::Status)
-        .aria_live(crate::accesskit::Live::Polite)
-        .aria_label(OLDER_HOST)
-        .child(OLDER_HOST);
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .child(line)
-        .child(div().flex_1().min_h_0().flex().flex_col().child(view))
-        .into_any_element()
 }
 
 fn back_at_the_root(root: &mut wire::Node) {

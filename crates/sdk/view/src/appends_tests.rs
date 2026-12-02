@@ -56,6 +56,8 @@ fn press_route(node: &wire::Node) -> Option<u32> {
 }
 
 const OLDER: &str = "This app is older than this view. Update the app to see everything.";
+const DISMISS: &str = "Dismiss";
+const CLOSED_FOR: &str = "view-sdk/older-host-closed-for";
 
 #[derive(Default, Serialize, Deserialize)]
 struct Draws;
@@ -78,6 +80,110 @@ impl Render for Draws {
                 cx.spawn(async move |_, _| drawn.await).detach();
             }))
     }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Keeps;
+impl View for Keeps {
+    const NAME: &'static str = "Keeps";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Store];
+    fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+        Self
+    }
+}
+impl Render for Keeps {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("draw")
+            .role(Role::Button)
+            .focusable()
+            .aria_label("Draw")
+            .on_click(cx.listener(|_, _, _, cx| {
+                let drawn = cx.host().ask::<HostRandom>(4);
+                cx.spawn(async move |_, _| drawn.await).detach();
+            }))
+    }
+}
+
+fn lacking_random_at(cx: &TestAppContext, level: u32) {
+    cx.host().handle::<HostMethods>(move |_| {
+        Ok(Hosted {
+            level,
+            ..hosting_without(HostRandom::KIND)
+        })
+    });
+    cx.host().refuse::<HostRandom>(
+        methods::refusal::UNKNOWN_REQUEST,
+        "unknown request `host.random`",
+    );
+}
+
+#[test]
+fn the_person_closes_the_line_and_the_same_app_and_view_keep_it_closed() {
+    let mut cx = TestAppContext::new();
+    lacking_random_at(&cx, wire::WIRE_LEVEL - 1);
+    cx.open::<Keeps>();
+    cx.simulate_click("Draw");
+    assert!(cx.has_text(OLDER), "{:?}", cx.texts());
+    assert_eq!(cx.interactivity("older-host").role, Some(Role::Status));
+    cx.simulate_click(DISMISS);
+    assert!(!cx.has_text(OLDER), "{:?}", cx.texts());
+    cx.simulate_click("Draw");
+    assert!(!cx.has_text(OLDER), "{:?}", cx.texts());
+    cx.open::<Keeps>();
+    cx.simulate_click("Draw");
+    assert!(
+        !cx.has_text(OLDER),
+        "the same app opens the same view again: {:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_line_closed_for_one_app_level_shows_again_for_another() {
+    let mut closed = TestAppContext::new();
+    lacking_random_at(&closed, wire::WIRE_LEVEL - 1);
+    closed.open::<Keeps>();
+    closed.simulate_click("Draw");
+    closed.simulate_click(DISMISS);
+    assert!(!closed.has_text(OLDER), "{:?}", closed.texts());
+    let mut cx = TestAppContext::new();
+    cx.host().share_store(&closed.host());
+    lacking_random_at(&cx, wire::WIRE_LEVEL - 2);
+    cx.open::<Keeps>();
+    cx.simulate_click("Draw");
+    assert!(cx.has_text(OLDER), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_line_closed_for_another_view_level_shows_again() {
+    let mut cx = TestAppContext::new();
+    let host_level = wire::WIRE_LEVEL - 1;
+    cx.host()
+        .keep(CLOSED_FOR, &(Some(host_level), wire::WIRE_LEVEL - 1));
+    lacking_random_at(&cx, host_level);
+    cx.open::<Keeps>();
+    cx.simulate_click("Draw");
+    assert!(cx.has_text(OLDER), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_view_that_declares_no_store_keeps_the_line_closed_for_its_run() {
+    let mut cx = TestAppContext::new();
+    lacking_random_at(&cx, wire::WIRE_LEVEL - 1);
+    cx.open::<Draws>();
+    cx.simulate_click("Draw");
+    cx.simulate_click(DISMISS);
+    assert!(!cx.has_text(OLDER), "{:?}", cx.texts());
+    cx.simulate_click("Draw");
+    assert!(!cx.has_text(OLDER), "{:?}", cx.texts());
+    cx.open::<Draws>();
+    cx.simulate_click("Draw");
+    assert!(
+        cx.has_text(OLDER),
+        "a run that kept nothing draws it again: {:?}",
+        cx.texts()
+    );
 }
 
 fn hosting_without(lacked: &str) -> Hosted {

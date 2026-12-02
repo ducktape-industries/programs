@@ -355,6 +355,9 @@ impl Host {
         };
         registry.unknown.iter().filter(unlisted).cloned().collect()
     }
+    pub(crate) fn hosted_level(&self) -> Option<u32> {
+        self.0.borrow().hosted.as_ref().map(|hosted| hosted.level)
+    }
     pub fn log(&self, message: impl AsRef<str>) {
         self.notify::<methods::HostLog>(message.as_ref().to_owned());
     }

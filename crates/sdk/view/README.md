@@ -816,8 +816,14 @@ The first time the host refuses a request `unknown_request`, the SDK asks
 or does not list the refused kind while its level is below the view's, the
 view has asked for something the host lacks, and from then on the SDK draws
 one line above the view's root:
-"This app is older than this view. Update the app to see everything." A
-refusal of a kind the host lists is that request's own (no reader's account
+"This app is older than this view. Update the app to see everything.", a
+status with a close button named "Dismiss". Closed, it stays closed for this
+host's level and the view's own (`WIRE_LEVEL`): where the view declares
+`store`, the SDK keeps the two in the view's store under
+`view-sdk/older-host-closed-for`, so the same app opening the same view again
+draws nothing, and a host or a view of another level draws it again; a view
+that declares no `store` keeps it closed for its run. A refusal of a kind the
+host lists is that request's own (no reader's account
 to show), and a host whose level is below the view's says nothing while the
 view asks for nothing it lacks. A host at the view's level or above that
 does not list a kind has none of it on its platform (a phone or a web page
