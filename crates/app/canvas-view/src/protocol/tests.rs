@@ -40,7 +40,7 @@ fn a_push_without_a_diff_grida_writes_or_its_clock_does_not_read() {
 fn server_messages_write_as_grida_reads_them() {
     let document = Document {
         clock: 3,
-        nodes: json!({"a": {"type": "rect"}}).as_object().unwrap().clone(),
+        nodes: serde_json::from_value(json!({"a": {"type": "rect"}})).unwrap(),
         scenes: vec!["s".into()],
     };
     let whole = json!({"type": "connect_ok", "clock": 3, "state": {"a": {"type": "rect"}}, "scenes": ["s"]});

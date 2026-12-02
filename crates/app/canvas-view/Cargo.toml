@@ -13,7 +13,7 @@ files = { path = "../files" }
 canvas-files = { path = "../../lib/canvas-files" }
 futures.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 base64.workspace = true
 
 [package.metadata.ducktape]

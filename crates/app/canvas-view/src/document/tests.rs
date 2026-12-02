@@ -4,11 +4,7 @@ use serde_json::{Value, json};
 use super::*;
 
 fn document(nodes: Value, scenes: &[&str]) -> Document {
-    Document {
-        clock: 0,
-        nodes: nodes.as_object().unwrap().clone(),
-        scenes: scenes.iter().map(|scene| scene.to_string()).collect(),
-    }
+    serde_json::from_value(json!({"clock": 0, "nodes": nodes, "scenes": scenes})).unwrap()
 }
 
 fn diff(value: Value) -> DocumentDiff {
@@ -95,8 +91,49 @@ fn a_frames_stamp_moves_with_what_it_holds_and_only_with_that() {
     let mut moved = before.clone();
     moved
         .nodes
-        .insert("r".into(), json!({"type": "rectangle", "x": 2}));
+        .insert("r".into(), Node::of(&json!({"type": "rectangle", "x": 2})).unwrap());
     let after = moved.frames();
     assert_ne!(after[0].stamp, frames[0].stamp, "a child of f moved");
     assert_eq!(after[1].stamp, frames[1].stamp, "nothing in g moved");
+}
+
+#[test]
+fn a_node_reads_as_its_compact_text_whatever_order_and_spacing_the_file_wrote() {
+    let file = r#"{"clock": 1, "nodes": {"a": { "y": 2, "type": "rect", "x": 1.5 }}, "scenes": []}"#;
+    let read: Document = serde_json::from_str(file).unwrap();
+    assert_eq!(read.nodes["a"].text(), r#"{"type":"rect","x":1.5,"y":2}"#);
+    let same = diff(json!({"nodes": {"a": {"op": "put", "node": {"x": 1.5, "y": 2, "type": "rect"}}}}));
+    assert!(read.holds(&same));
+    assert!(read.diff_to(&read.applied(&same)).is_empty());
+    let written = serde_json::to_string(&read).unwrap();
+    assert_eq!(written, r#"{"clock":1,"nodes":{"a":{"type":"rect","x":1.5,"y":2}},"scenes":[]}"#);
+}
+
+#[test]
+fn a_copy_shares_its_nodes_and_a_diff_replaces_only_the_nodes_it_names() {
+    let before = document(json!({"a": {"type": "rect"}, "b": {"type": "text"}}), &["s"]);
+    let copy = before.clone();
+    assert!(Arc::ptr_eq(&copy.nodes["a"].0, &before.nodes["a"].0));
+    let after = before.applied(&diff(json!({"nodes": {"b": {"op": "remove"}}})));
+    assert!(Arc::ptr_eq(&after.nodes["a"].0, &before.nodes["a"].0));
+}
+
+#[test]
+fn the_grida_file_carries_the_meta_fields_the_nodes_and_the_scene_order() {
+    let nodes = json!({
+        "__doc_meta__": {"type": "__doc_meta__", "id": "__doc_meta__", "links": {"s": ["f"]}, "images": {"i": 1}},
+        "f": {"type": "container", "name": "Home"}
+    });
+    let file = serde_json::to_value(document(nodes, &["s"]).grida1()).unwrap();
+    let expected = json!({
+        "version": GRIDA_SCHEMA,
+        "document": {
+            "links": {"s": ["f"]},
+            "images": {"i": 1},
+            "bitmaps": {},
+            "nodes": {"f": {"type": "container", "name": "Home"}},
+            "scenes_ref": ["s"]
+        }
+    });
+    assert_eq!(file, expected);
 }

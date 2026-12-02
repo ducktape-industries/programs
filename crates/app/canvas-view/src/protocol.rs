@@ -1,9 +1,10 @@
 //! Grida's room protocol as JSON text: what the page's sync client sends a room server
 //! (`Inbound`) and what the server answers (`Outbound`).
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
-use crate::document::{Document, DocumentDiff};
+use serde::{Deserialize, Serialize};
+
+use crate::document::{Document, DocumentDiff, Node};
 
 #[derive(Debug, PartialEq)]
 pub enum Inbound {
@@ -89,7 +90,7 @@ pub enum Outbound {
     ConnectOk {
         clock: u64,
         #[serde(skip_serializing_if = "Option::is_none")]
-        state: Option<Map<String, Value>>,
+        state: Option<BTreeMap<String, Node>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         scenes: Option<Vec<String>>,
     },

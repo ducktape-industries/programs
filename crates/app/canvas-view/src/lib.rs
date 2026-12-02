@@ -632,7 +632,7 @@ async fn read_file(
         Some(files::Node::File { file, size, .. }) => (file, size),
         _ => return Ok(None),
     };
-    let mut bytes = Vec::new();
+    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
     let mut eof = false;
     while !eof {
         let read = files::ask::Read {

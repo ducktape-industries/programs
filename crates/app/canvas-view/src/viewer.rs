@@ -7,7 +7,7 @@ use files::BlobId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::document::{Document, Frame};
+use crate::document::{Document, Frame, Grida1};
 
 pub const VIEWS: &str = "wss://canvas.ducktape.invalid/view/";
 const PAGE: &str = include_str!("viewer.html");
@@ -21,9 +21,9 @@ pub fn page(room: &str) -> String {
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
-pub enum Told {
+pub enum Told<'a> {
     Show {
-        document: Value,
+        document: Grida1<'a>,
     },
     Focus {
         scene: Option<String>,
@@ -34,14 +34,14 @@ pub enum Told {
     },
 }
 
-impl Told {
-    pub fn show(document: &Document) -> Told {
+impl<'a> Told<'a> {
+    pub fn show(document: &'a Document) -> Told<'a> {
         Told::Show {
             document: document.grida1(),
         }
     }
 
-    pub fn focus(frame: Option<&Frame>) -> Told {
+    pub fn focus(frame: Option<&Frame>) -> Told<'a> {
         Told::Focus {
             scene: frame.map(|frame| frame.scene.clone()),
             frame: frame.map(|frame| frame.id.clone()),

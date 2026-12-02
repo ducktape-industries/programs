@@ -1,19 +1,19 @@
 //! A room as Grida's sync client and files meet it: joining from the file, saving each push into
 //! it, and catching up with what others wrote.
-use serde_json::{Value, json};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+use serde_json::{Map, Value, json};
 
 use super::*;
 use crate::protocol::parse;
+use crate::viewer::Told;
 
 const PAGE: u32 = 1;
 const OTHER: u32 = 2;
 
 fn document(clock: u64, nodes: Value) -> Document {
-    Document {
-        clock,
-        nodes: nodes.as_object().unwrap().clone(),
-        scenes: vec!["s".into()],
-    }
+    serde_json::from_value(json!({"clock": clock, "nodes": nodes, "scenes": ["s"]})).unwrap()
 }
 
 fn at(object: u8, document: Document) -> Found {
@@ -248,4 +248,124 @@ fn a_viewer_is_shown_each_change_and_only_a_landed_write_of_its_own_asks_for_pic
     assert!(read.contains(&Command::Show(OTHER, theirs)));
     let asked = (read.iter()).any(|command| matches!(command, Command::Export(_)));
     assert!(!asked, "another client's save is that client's to draw");
+}
+
+struct Counting;
+
+thread_local! {
+    static HELD: Cell<isize> = const { Cell::new(0) };
+    static MOST_HELD: Cell<isize> = const { Cell::new(0) };
+}
+
+fn grew(by: usize) {
+    let _ = HELD.try_with(|held| {
+        let now = held.get() + by as isize;
+        held.set(now);
+        let _ = MOST_HELD.try_with(|most| most.set(most.get().max(now)));
+    });
+}
+
+fn shrank(by: usize) {
+    let _ = HELD.try_with(|held| held.set(held.get() - by as isize));
+}
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let at = unsafe { System.alloc(layout) };
+        if !at.is_null() {
+            grew(layout.size());
+        }
+        at
+    }
+
+    unsafe fn dealloc(&self, at: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(at, layout) };
+        shrank(layout.size());
+    }
+
+    unsafe fn realloc(&self, at: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        let moved = unsafe { System.realloc(at, layout, size) };
+        if !moved.is_null() {
+            grew(size);
+            shrank(layout.size());
+        }
+        moved
+    }
+}
+
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
+fn most_held_by<T>(work: impl FnOnce() -> T) -> (T, usize) {
+    let before = HELD.with(Cell::get);
+    MOST_HELD.with(|most| most.set(before));
+    let done = work();
+    let most = MOST_HELD.with(Cell::get) - before;
+    (done, usize::try_from(most).unwrap_or_default())
+}
+
+fn grida_file(frames: usize, children: usize) -> Vec<u8> {
+    let mut nodes = Map::new();
+    let mut links = Map::new();
+    let mut scene = Vec::new();
+    for frame in 0..frames {
+        let id = format!("frame-{frame}");
+        let ids: Vec<String> = (0..children).map(|child| format!("{id}-{child}")).collect();
+        for (at, child) in ids.iter().enumerate() {
+            let node = json!({
+                "type": "rectangle", "id": child, "name": format!("Layer {at}"),
+                "left": at * 8, "top": at * 4, "width": 120, "height": 32,
+                "fill": {"type": "solid", "color": {"r": 32, "g": 64, "b": 96, "a": 1.0}},
+                "stroke": {"type": "solid", "color": {"r": 0, "g": 0, "b": 0, "a": 0.1}},
+                "corner_radius": {"tl": 4, "tr": 4, "bl": 4, "br": 4},
+                "opacity": 1.0, "rotation": 0, "active": true, "locked": false
+            });
+            nodes.insert(child.clone(), node);
+        }
+        let container = json!({"type": "container", "id": id, "name": format!("Frame {frame}")});
+        nodes.insert(id.clone(), container);
+        links.insert(id.clone(), json!(ids));
+        scene.push(id);
+    }
+    links.insert("page".into(), json!(scene));
+    let meta = json!({"type": "__doc_meta__", "id": "__doc_meta__", "links": links});
+    nodes.insert("__doc_meta__".into(), meta);
+    serde_json::to_vec(&json!({"clock": 1, "nodes": nodes, "scenes": ["page"]})).unwrap()
+}
+
+const FILE_SIZES_AN_OPEN_HOLDS_AT_MOST: usize = 5;
+
+#[test]
+fn a_large_document_opens_for_a_page_and_a_viewer_in_memory_proportional_to_its_file() {
+    let file = grida_file(200, 40);
+    let ((room, sent, shown), most_held) = most_held_by(|| {
+        let document: Document = serde_json::from_slice(&file).unwrap();
+        let mut room = Room::default();
+        room.step(Input::Viewed(OTHER));
+        room.step(Input::Opened(PAGE));
+        connect(&mut room, PAGE, 0);
+        let (mut sent, mut shown) = (0, 0);
+        for command in room.step(Input::Read(Ok(at(1, document)))) {
+            match command {
+                Command::Send(_, message) => {
+                    sent += message.text().unwrap().len();
+                }
+                Command::Show(_, document) => {
+                    shown += Told::show(&document).text().len();
+                    shown += document.frames().len();
+                }
+                _ => {}
+            }
+        }
+        (room, sent, shown)
+    });
+    let file_size = file.len();
+    assert!(sent > file_size / 2, "the page was sent the document");
+    assert!(shown > file_size / 2, "the viewer was shown the document");
+    assert_eq!(room.frames().len(), 200);
+    println!("an open of a {file_size}-byte file held at most {most_held} bytes");
+    assert!(
+        most_held <= FILE_SIZES_AN_OPEN_HOLDS_AT_MOST * file_size,
+        "an open of a {file_size}-byte file held {most_held} bytes"
+    );
 }

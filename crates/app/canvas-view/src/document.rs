@@ -1,18 +1,26 @@
-//! A Grida document as its sync layer holds it, kept whole in one file: its nodes by id, its scene
-//! order and the clock of the last diff written into it; Grida's diffs applied to it and taken
-//! between two of them.
+//! A Grida document as its sync layer holds it, kept whole in one file: its nodes by id, each as
+//! its compact JSON text shared by every copy, its scene order and the clock of the last diff
+//! written into it; Grida's diffs applied to it and taken between two of them.
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Map, Value};
 
 /// A room's document.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Document {
     pub clock: u64,
-    pub nodes: Map<String, Value>,
+    pub nodes: BTreeMap<String, Node>,
     pub scenes: Vec<String>,
 }
+
+/// One node as compact JSON text with its keys in order, shared by every document holding it.
+#[derive(Clone, Debug)]
+pub struct Node(Arc<RawValue>);
 
 /// Grida's `DocumentDiff`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -28,7 +36,7 @@ pub struct DocumentDiff {
 #[serde(tag = "op", rename_all = "lowercase")]
 pub enum NodeOp {
     /// The node, whole.
-    Put { node: Value },
+    Put { node: Node },
     /// Some of its fields, if it is there.
     Patch { fields: BTreeMap<String, FieldOp> },
     /// Gone.
@@ -57,6 +65,39 @@ pub enum SceneOp {
     Reorder { ids: Vec<String> },
 }
 
+impl Node {
+    pub fn of(value: &Value) -> Result<Node, serde_json::Error> {
+        Ok(Node(Arc::from(to_raw_value(value)?)))
+    }
+
+    pub fn text(&self) -> &str {
+        self.0.get()
+    }
+
+    fn read<T: for<'de> Deserialize<'de> + Default>(&self) -> T {
+        serde_json::from_str(self.text()).unwrap_or_default()
+    }
+}
+
+impl PartialEq for Node {
+    fn eq(&self, other: &Node) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.text() == other.text()
+    }
+}
+
+impl Serialize for Node {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Node {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Node, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        Node::of(&value).map_err(D::Error::custom)
+    }
+}
+
 impl DocumentDiff {
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty() && self.scenes.is_empty()
@@ -72,8 +113,9 @@ impl Document {
                     nodes.insert(id.clone(), node.clone());
                 }
                 NodeOp::Patch { fields } => {
-                    if let Some(Value::Object(node)) = nodes.get_mut(id) {
-                        patched(node, fields);
+                    let patched = nodes.get(id).and_then(|node| patched(node, fields));
+                    if let Some(node) = patched {
+                        nodes.insert(id.clone(), node);
                     }
                 }
                 NodeOp::Remove => {
@@ -81,28 +123,26 @@ impl Document {
                 }
             }
         }
-        let mut scenes = self.scenes.clone();
-        for op in &diff.scenes {
-            match op {
-                SceneOp::Add { id } => {
-                    if !scenes.contains(id) {
-                        scenes.push(id.clone());
-                    }
-                }
-                SceneOp::Remove { id } => scenes.retain(|scene| scene != id),
-                SceneOp::Reorder { ids } => scenes.clone_from(ids),
-            }
-        }
         Document {
             clock: self.clock,
             nodes,
-            scenes,
+            scenes: scenes_after(&self.scenes, &diff.scenes),
         }
     }
 
     pub fn holds(&self, diff: &DocumentDiff) -> bool {
-        let applied = self.applied(diff);
-        applied.nodes == self.nodes && applied.scenes == self.scenes
+        let nodes_held = (diff.nodes.iter()).all(|(id, op)| self.holds_node(id, op));
+        nodes_held && scenes_after(&self.scenes, &diff.scenes) == self.scenes
+    }
+
+    fn holds_node(&self, id: &str, op: &NodeOp) -> bool {
+        let held = self.nodes.get(id);
+        match op {
+            NodeOp::Put { node } => held == Some(node),
+            NodeOp::Patch { fields } => (held.and_then(|node| patched(node, fields)))
+                .is_none_or(|patched| held == Some(&patched)),
+            NodeOp::Remove => held.is_none(),
+        }
     }
 
     pub fn diff_to(&self, after: &Document) -> DocumentDiff {
@@ -142,30 +182,50 @@ pub struct Frame {
     pub stamp: String,
 }
 
+/// The links the document's meta node keeps: each node's children by id.
+#[derive(Default, Deserialize)]
+struct Meta {
+    #[serde(default)]
+    links: Map<String, Value>,
+}
+
+/// A node's name, if it has one.
+#[derive(Default, Deserialize)]
+struct Named {
+    #[serde(default)]
+    name: Value,
+}
+
+/// The document as a Grida file, written from its nodes' texts.
+#[derive(Debug, PartialEq)]
+pub struct Grida1<'a>(&'a Document);
+
+/// The file's `document`: the meta node's fields, the nodes and the scene order.
+struct Grida1Document<'a>(&'a Document);
+
+/// The file's nodes: every node but the meta node.
+struct Grida1Nodes<'a>(&'a Document);
+
 impl Document {
     pub fn frames(&self) -> Vec<Frame> {
-        let links = self.nodes.get(META).and_then(|meta| meta.get("links"));
+        let links = (self.nodes.get(META)).map_or_else(Map::new, |meta| meta.read::<Meta>().links);
         let mut frames = Vec::new();
         for scene in &self.scenes {
-            let children = links.and_then(|links| links.get(scene));
-            let ids = children.and_then(Value::as_array).into_iter().flatten();
-            for id in ids.filter_map(Value::as_str) {
-                let node = self.nodes.get(id);
-                let name = node
-                    .and_then(|node| node.get("name"))
-                    .and_then(Value::as_str);
+            let children = links.get(scene).and_then(Value::as_array);
+            for id in children.into_iter().flatten().filter_map(Value::as_str) {
+                let named: Named = self.nodes.get(id).map(Node::read).unwrap_or_default();
                 frames.push(Frame {
                     id: id.to_owned(),
-                    name: name.unwrap_or(id).to_owned(),
+                    name: named.name.as_str().unwrap_or(id).to_owned(),
                     scene: scene.clone(),
-                    stamp: self.stamp(id, links),
+                    stamp: self.stamp(id, &links),
                 });
             }
         }
         frames
     }
 
-    fn stamp(&self, id: &str, links: Option<&Value>) -> String {
+    fn stamp(&self, id: &str, links: &Map<String, Value>) -> String {
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
         let mut seen = std::collections::BTreeSet::new();
         let mut stack = vec![id.to_owned()];
@@ -173,63 +233,102 @@ impl Document {
             if !seen.insert(at.clone()) {
                 continue;
             }
-            let node = self
-                .nodes
-                .get(&at)
-                .map(Value::to_string)
-                .unwrap_or_default();
+            let node = self.nodes.get(&at).map_or("", Node::text);
             for byte in at.bytes().chain([0]).chain(node.bytes()).chain([0]) {
                 hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
             }
-            let children = links
-                .and_then(|links| links.get(&at))
-                .and_then(Value::as_array);
+            let children = links.get(&at).and_then(Value::as_array);
             let ids = children.into_iter().flatten().filter_map(Value::as_str);
             stack.extend(ids.map(str::to_owned));
         }
         format!("{hash:016x}")
     }
 
-    pub fn grida1(&self) -> Value {
-        let meta = self.nodes.get(META).and_then(Value::as_object);
-        let mut document: Map<String, Value> = (meta.into_iter().flatten())
-            .filter(|(key, _)| !matches!(key.as_str(), "type" | "id"))
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect();
-        let nodes: Map<String, Value> = (self.nodes.iter())
-            .filter(|(id, _)| id.as_str() != META)
-            .map(|(id, node)| (id.clone(), node.clone()))
-            .collect();
-        document.insert("nodes".into(), Value::Object(nodes));
-        document.insert("scenes_ref".into(), Value::from(self.scenes.clone()));
-        for repository in ["images", "bitmaps"] {
-            (document.entry(repository)).or_insert_with(|| Value::Object(Map::new()));
-        }
-        serde_json::json!({ "version": GRIDA_SCHEMA, "document": document })
+    pub fn grida1(&self) -> Grida1<'_> {
+        Grida1(self)
     }
 }
 
-fn patched(node: &mut Map<String, Value>, fields: &BTreeMap<String, FieldOp>) {
+impl Serialize for Grida1<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut file = serializer.serialize_map(Some(2))?;
+        file.serialize_entry("version", GRIDA_SCHEMA)?;
+        file.serialize_entry("document", &Grida1Document(self.0))?;
+        file.end()
+    }
+}
+
+impl Serialize for Grida1Document<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let meta: Map<String, Value> = self.0.nodes.get(META).map(Node::read).unwrap_or_default();
+        let mut document = serializer.serialize_map(None)?;
+        for (key, value) in &meta {
+            let written_below = matches!(key.as_str(), "type" | "id" | "nodes" | "scenes_ref");
+            if !written_below {
+                document.serialize_entry(key, value)?;
+            }
+        }
+        for repository in ["images", "bitmaps"] {
+            if !meta.contains_key(repository) {
+                document.serialize_entry(repository, &Map::new())?;
+            }
+        }
+        document.serialize_entry("nodes", &Grida1Nodes(self.0))?;
+        document.serialize_entry("scenes_ref", &self.0.scenes)?;
+        document.end()
+    }
+}
+
+impl Serialize for Grida1Nodes<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let nodes = self.0.nodes.iter().filter(|(id, _)| id.as_str() != META);
+        serializer.collect_map(nodes)
+    }
+}
+
+fn scenes_after(scenes: &[String], ops: &[SceneOp]) -> Vec<String> {
+    let mut scenes = scenes.to_vec();
+    for op in ops {
+        match op {
+            SceneOp::Add { id } => {
+                if !scenes.contains(id) {
+                    scenes.push(id.clone());
+                }
+            }
+            SceneOp::Remove { id } => scenes.retain(|scene| scene != id),
+            SceneOp::Reorder { ids } => scenes.clone_from(ids),
+        }
+    }
+    scenes
+}
+
+fn patched(node: &Node, fields: &BTreeMap<String, FieldOp>) -> Option<Node> {
+    let Value::Object(mut object) = serde_json::from_str(node.text()).ok()? else {
+        return None;
+    };
     for (key, field) in fields {
         match field {
             FieldOp::Put { value } => {
-                node.insert(key.clone(), value.clone());
+                object.insert(key.clone(), value.clone());
             }
             FieldOp::Delete => {
-                node.remove(key);
+                object.remove(key);
             }
         }
     }
+    Node::of(&Value::Object(object)).ok()
 }
 
-fn node_patch(before: &Value, after: &Value) -> Option<NodeOp> {
+fn node_patch(before: &Node, after: &Node) -> Option<NodeOp> {
     if before == after {
         return None;
     }
     let whole = Some(NodeOp::Put {
         node: after.clone(),
     });
-    let (Value::Object(was), Value::Object(is)) = (before, after) else {
+    let was: Value = serde_json::from_str(before.text()).ok()?;
+    let is: Value = serde_json::from_str(after.text()).ok()?;
+    let (Value::Object(was), Value::Object(is)) = (was, is) else {
         return whole;
     };
     let retyped = was.get("type") != is.get("type");
@@ -237,7 +336,7 @@ fn node_patch(before: &Value, after: &Value) -> Option<NodeOp> {
         return whole;
     }
     let mut fields = BTreeMap::new();
-    for (key, value) in is {
+    for (key, value) in &is {
         let changed = was.get(key) != Some(value);
         if changed {
             let value = value.clone();
