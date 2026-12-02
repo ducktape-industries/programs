@@ -1,6 +1,6 @@
 //! The sidebar: the user's opened and pushed items on this network, starred first, then the
-//! network's programs with their lists folded under them. A row opens its item through the host,
-//! which raises the window already showing it or opens one.
+//! network's programs, each group of them under one folded row, with their lists folded under them.
+//! A row opens its item through the host, which raises the window showing it or opens one.
 mod model;
 #[cfg(test)]
 mod tests;
@@ -15,9 +15,9 @@ use view::design;
 use view::methods::{
     BlobManifest, CloseSlotItem, Findable, FolderAsk, FolderListing, FolderPage, FolderRow,
     HostSession, ListAsk, ListRow, Listing, SetSlotFindable, SlotFindable, SlotFolderList,
-    SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotTitles, SlotWindows, StoreChanges,
-    TitleAsk, Titles, WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices, WatchSlotOpened,
-    WatchSlotRail, WatchSlotTitled, WatchSlotWindows, refusal,
+    SlotItem, SlotList, SlotNotices, SlotOpened, SlotRail, SlotRow, SlotTitles, SlotWindows,
+    StoreChanges, TitleAsk, Titles, WatchSlotFolderListed, WatchSlotListed, WatchSlotNotices,
+    WatchSlotOpened, WatchSlotRail, WatchSlotTitled, WatchSlotWindows, refusal,
 };
 use view::prelude::*;
 use view::store::Store;
@@ -32,6 +32,8 @@ pub struct Sidebar {
     unfolded: BTreeSet<String>,
     #[serde(default)]
     unfolded_folders: BTreeSet<(String, String)>,
+    #[serde(default)]
+    unfolded_groups: BTreeSet<String>,
     #[serde(skip)]
     loaded: bool,
     #[serde(skip)]
@@ -68,6 +70,7 @@ const UNLISTED: &str = "This program keeps no list now.";
 const GONE: &str = "Its list went away. It comes back when its program does.";
 const LOADING: &str = "Loading…";
 const MORE: &str = "More";
+const SETTINGS_GROUP: &str = "Settings";
 
 /// A program, and the path of one of its folders or none for the top of its list.
 type Level = (String, Option<String>);
@@ -195,6 +198,7 @@ impl View for Sidebar {
             Ok(rail) => {
                 view.rail = rail;
                 view.ask_icons(cx);
+                view.follow_unfolded(cx);
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the slot's rail", &refusal),
@@ -499,12 +503,21 @@ impl Sidebar {
             }
             false => {
                 self.unfolded.insert(program.to_owned());
-                if let Some(by_level) = self.by_level(program) {
+                let by_level = self.by_level(program).filter(|_| self.shows_list(program));
+                if let Some(by_level) = by_level {
                     let top = (program.to_owned(), None);
                     self.follow_level(top, by_level, self.fits.max(1), cx);
                 }
             }
         }
+        cx.notify();
+    }
+
+    fn fold_group(&mut self, group: &str, cx: &mut Context<Self>) {
+        if !self.unfolded_groups.remove(group) {
+            self.unfolded_groups.insert(group.to_owned());
+        }
+        self.follow_unfolded(cx);
         cx.notify();
     }
 
@@ -526,15 +539,31 @@ impl Sidebar {
         cx.notify();
     }
 
+    fn shows_list(&self, program: &str) -> bool {
+        let row = self.rail.rows.iter().find(|row| row.program == program);
+        let on_shelf = row.filter(|row| shelved(row)).is_some_and(|row| {
+            (row.group.as_ref()).is_none_or(|group| self.unfolded_groups.contains(group))
+        });
+        on_shelf && self.unfolded.contains(program)
+    }
+
     fn follow_unfolded(&mut self, cx: &mut Context<Self>) {
+        let shown: BTreeSet<String> = (self.unfolded.iter())
+            .filter(|program| self.shows_list(program))
+            .cloned()
+            .collect();
+        let held = self.lists.len();
+        (self.lists).retain(|(program, folder), _| {
+            shown.contains(program) && (folder.is_none() || self.folder_listed.contains(program))
+        });
+        if self.lists.len() < held {
+            self.offer_findable(cx);
+        }
         if self.fits == 0 {
             return;
         }
-        (self.lists).retain(|(program, folder), _| {
-            folder.is_none() || self.folder_listed.contains(program)
-        });
         let mut due: Vec<(Level, bool)> = Vec::new();
-        for program in &self.unfolded {
+        for program in &shown {
             let Some(by_level) = self.by_level(program) else {
                 continue;
             };
@@ -548,8 +577,7 @@ impl Sidebar {
         for (program, path) in &self.unfolded_folders {
             let level = (program.clone(), Some(path.clone()));
             let followed = self.lists.get(&level).is_some_and(|fold| !fold.ended());
-            let shown = self.unfolded.contains(program) && self.shows_folder(program, path);
-            let is_due = shown && !followed;
+            let is_due = shown.contains(program) && self.shows_folder(program, path) && !followed;
             if is_due {
                 due.push((level, true));
             }
@@ -561,7 +589,9 @@ impl Sidebar {
 
     fn follow_folders(&mut self, program: &str, cx: &mut Context<Self>) {
         let due: Vec<Level> = (self.unfolded_folders.iter())
-            .filter(|(of, path)| of == program && self.shows_folder(of, path))
+            .filter(|(of, path)| {
+                of == program && self.shows_list(of) && self.shows_folder(of, path)
+            })
             .map(|(of, path)| (of.clone(), Some(path.clone())))
             .filter(|level| !self.lists.contains_key(level))
             .collect();
@@ -773,14 +803,12 @@ impl Render for Sidebar {
         }
         column = column.child(div().flex_1());
         column = column.child(design::section_head("programs", "Programs", ladder, &theme));
-        for row in &self.rail.rows {
-            if row.program == sidebar::PROGRAM {
-                continue;
-            }
-            column = column.child(self.program_row(&row.program, &row.label, row.badge, cx));
-            if self.unfolded.contains(&row.program) {
-                column = self.level_rows(column, &row.program, None, 1, cx);
-            }
+        let listed: Vec<&SlotRow> = (self.rail.rows.iter()).filter(|row| shelved(row)).collect();
+        for shelved in shelf(&listed) {
+            column = match shelved {
+                Shelved::Program(row) => self.program_rows(column, row, 0, cx),
+                Shelved::Group(group, members) => self.group_rows(column, group, &members, cx),
+            };
         }
         column
     }
@@ -873,6 +901,7 @@ impl Sidebar {
         program: &str,
         label: &str,
         badge: i64,
+        depth: u32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let theme = *cx.global::<Theme>();
@@ -883,6 +912,9 @@ impl Sidebar {
             ladder,
             &theme,
         );
+        if depth > 0 {
+            row = row.pl(indent(depth));
+        }
         if self.by_level(program).is_some() {
             let fold = program.to_owned();
             let (chevron, fold_name) = match self.unfolded.contains(program) {
@@ -914,6 +946,81 @@ impl Sidebar {
             ));
         }
         row
+    }
+
+    fn program_rows(
+        &self,
+        column: Stateful<Div>,
+        row: &SlotRow,
+        depth: u32,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let program = &row.program;
+        let column = column.child(self.program_row(program, &row.label, row.badge, depth, cx));
+        match self.shows_list(program) {
+            true => self.level_rows(column, program, None, depth + 1, cx),
+            false => column,
+        }
+    }
+
+    fn group_rows(
+        &self,
+        column: Stateful<Div>,
+        group: &str,
+        members: &[&SlotRow],
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let unfolded = self.unfolded_groups.contains(group);
+        let mut column = column.child(self.group_row(group, members, unfolded, cx));
+        if unfolded {
+            for row in members {
+                column = self.program_rows(column, row, 1, cx);
+            }
+        }
+        column
+    }
+
+    fn group_row(
+        &self,
+        group: &str,
+        members: &[&SlotRow],
+        unfolded: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let theme = *cx.global::<Theme>();
+        let ladder = &design::POINTER;
+        let (chevron, fold_name) = match unfolded {
+            true => ("chevron-down", "Hide its programs"),
+            false => ("chevron-right", "Show its programs"),
+        };
+        let row = design::row(SharedString::from(format!("group:{group}")), ladder, &theme);
+        let folded_by_chevron = group.to_owned();
+        let folds = div()
+            .id(SharedString::from(format!("fold-group:{group}")))
+            .cursor_pointer()
+            .child(design::icon(chevron, ladder.icon_row))
+            .on_click(cx.listener(move |view, _, _, cx| view.fold_group(&folded_by_chevron, cx)));
+        let folded_by_name = group.to_owned();
+        let opens = div()
+            .id(SharedString::from(format!("open-group:{group}")))
+            .flex_1()
+            .min_w_0()
+            .cursor_pointer()
+            .on_click(cx.listener(move |view, _, _, cx| view.fold_group(&folded_by_name, cx)))
+            .child(design::row_title(group.to_owned(), ladder, &theme));
+        let row =
+            (row.child(pressable(folds, fold_name))).child(pressable(opens, group.to_owned()));
+        let unread: i64 = members.iter().map(|member| member.badge).sum();
+        match unfolded || unread <= 0 {
+            true => row,
+            false => row.child(design::badge(
+                SharedString::from(format!("badge-group:{group}")),
+                unread.to_string(),
+                ladder,
+                theme.background,
+                theme.foreground,
+            )),
+        }
     }
 
     fn level_rows(
@@ -1055,6 +1162,34 @@ fn pressable(press: Stateful<Div>, name: impl Into<SharedString>) -> Stateful<Di
 
 fn indent(depth: u32) -> view::Rems {
     view::Rems(design::space::XL.0 * depth as f32)
+}
+
+enum Shelved<'a> {
+    Program(&'a SlotRow),
+    Group(&'a str, Vec<&'a SlotRow>),
+}
+
+fn shelved(row: &SlotRow) -> bool {
+    row.program != sidebar::PROGRAM && row.group.as_deref() != Some(SETTINGS_GROUP)
+}
+
+fn shelf<'a>(rows: &[&'a SlotRow]) -> Vec<Shelved<'a>> {
+    let mut shelf: Vec<Shelved<'a>> = Vec::new();
+    for &row in rows {
+        let Some(group) = row.group.as_deref() else {
+            shelf.push(Shelved::Program(row));
+            continue;
+        };
+        let held = shelf.iter_mut().find_map(|shelved| match shelved {
+            Shelved::Group(name, members) if *name == group => Some(members),
+            _ => None,
+        });
+        match held {
+            Some(members) => members.push(row),
+            None => shelf.push(Shelved::Group(group, vec![row])),
+        }
+    }
+    shelf
 }
 
 fn level_id(program: &str, folder: Option<&str>) -> String {

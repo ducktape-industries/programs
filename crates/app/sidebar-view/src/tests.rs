@@ -753,6 +753,7 @@ fn a_sidebar_kept_before_folders_restores_its_unfolded_programs() {
     view.read(|sidebar| {
         assert!(sidebar.unfolded.contains("chat"));
         assert!(sidebar.unfolded_folders.is_empty());
+        assert!(sidebar.unfolded_groups.is_empty());
     });
 }
 
@@ -957,4 +958,161 @@ fn a_room_row_draws_the_chat_lists_sidebar_row_and_a_folder_row_keeps_the_list_r
         Some(theme.accent),
         "a pushed item lights its mark in the accent"
     );
+}
+
+fn grouped_rail() -> SlotRail {
+    let row = |program: &str, group: Option<&str>, badge: i64| SlotRow {
+        program: program.into(),
+        label: program.into(),
+        group: group.map(Into::into),
+        badge,
+    };
+    SlotRail {
+        rows: vec![
+            row("chat", None, 0),
+            row("compute", Some("Monitor"), 2),
+            row("forge", None, 0),
+            row("valset", Some("Monitor"), 3),
+            row("programs", Some("Settings"), 0),
+        ],
+    }
+}
+
+#[test]
+fn a_group_stands_as_one_row_where_its_first_program_stood() {
+    let rail = grouped_rail();
+    let rows: Vec<&SlotRow> = rail.rows.iter().collect();
+    let drawn: Vec<(&str, Vec<&str>)> = crate::shelf(&rows)
+        .iter()
+        .map(|shelved| match shelved {
+            crate::Shelved::Program(row) => (row.program.as_str(), Vec::new()),
+            crate::Shelved::Group(group, members) => (
+                *group,
+                members.iter().map(|row| row.program.as_str()).collect(),
+            ),
+        })
+        .collect();
+    assert_eq!(
+        drawn,
+        [
+            ("chat", Vec::<&str>::new()),
+            ("Monitor", vec!["compute", "valset"]),
+            ("forge", Vec::new()),
+            ("Settings", vec!["programs"]),
+        ]
+    );
+}
+
+#[test]
+fn a_folded_group_sums_its_badges_and_unfolds_to_its_programs_and_settings_is_left_to_the_app() {
+    let mut cx = TestAppContext::new();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    cx.host().never::<Asked<Programs>>();
+    let view = cx.open::<Sidebar>();
+    cx.run_until_parked();
+    rail.send(grouped_rail());
+    cx.run_until_parked();
+    assert!(cx.find("group:Monitor").is_some());
+    assert!(cx.find("program-chat").is_some());
+    assert!(
+        cx.find("program-compute").is_none(),
+        "a group starts folded"
+    );
+    assert!(
+        cx.find("badge-group:Monitor").is_some(),
+        "a folded group shows its programs' unread"
+    );
+    assert!(
+        cx.find("program-programs").is_none() && cx.find("group:Settings").is_none(),
+        "the app's Settings lists the Settings group"
+    );
+
+    cx.simulate_click("fold-group:Monitor");
+    cx.run_until_parked();
+    assert!(cx.find("program-compute").is_some());
+    assert!(cx.find("program-valset").is_some());
+    assert!(
+        cx.find("badge-group:Monitor").is_none(),
+        "unfolded, each program shows its own"
+    );
+    assert!(cx.find("badge-compute").is_some());
+    view.read(|sidebar| assert!(sidebar.unfolded_groups.contains("Monitor")));
+
+    cx.simulate_click("open-group:Monitor");
+    cx.run_until_parked();
+    assert!(
+        cx.find("program-compute").is_none(),
+        "its name folds it again"
+    );
+    view.read(|sidebar| assert!(sidebar.unfolded_groups.is_empty()));
+}
+
+#[test]
+fn a_folded_group_follows_none_of_its_programs_lists_and_offers_none_to_search() {
+    use view::methods::{
+        FolderListing, FolderPage, FolderRow, HostSession, ListRow, Session, SetSlotFindable,
+        SlotFolderList, SlotListed, WatchSlotFolderListed, WatchSlotListed,
+    };
+    let kept = Sidebar {
+        unfolded: ["compute".to_owned()].into(),
+        ..Sidebar::default()
+    };
+    let bytes = view::wire::try_encode(&kept).expect("the sidebar encodes");
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let listed = cx.host().stream::<WatchSlotListed>();
+    let by_level = cx.host().stream::<WatchSlotFolderListed>();
+    let levels = cx.host().stream::<SlotFolderList>();
+    cx.host().never::<Asked<Programs>>();
+    let view = cx.restore::<Sidebar>(&bytes).expect("the sidebar restores");
+    cx.run_until_parked();
+    session.send(Session {
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    rail.send(grouped_rail());
+    let compute = || SlotListed {
+        programs: vec!["compute".into()],
+    };
+    listed.send(compute());
+    by_level.send(compute());
+    cx.run_until_parked();
+    assert!(
+        levels_asked(&cx).is_empty(),
+        "a folded group follows none of its programs' lists, unfolded or not"
+    );
+    let searched = |cx: &TestAppContext| -> Vec<String> {
+        (cx.host().requests::<SetSlotFindable>().last())
+            .map(|offer| (offer.rows.iter()).map(|row| row.title.clone()).collect())
+            .unwrap_or_default()
+    };
+    assert!(searched(&cx).is_empty());
+
+    cx.simulate_click("fold-group:Monitor");
+    cx.run_until_parked();
+    assert_eq!(levels_asked(&cx), [("compute".to_owned(), None)]);
+    levels.send(FolderListing::Page(FolderPage {
+        rows: vec![FolderRow::Item(ListRow {
+            item: "run-7".into(),
+            title: "run 7".into(),
+        })],
+        more: false,
+    }));
+    cx.run_until_parked();
+    assert_eq!(searched(&cx), ["run 7".to_owned()]);
+
+    cx.simulate_click("fold-group:Monitor");
+    cx.run_until_parked();
+    view.read(|sidebar| {
+        assert!(
+            sidebar.lists.is_empty(),
+            "folding the group lets go of its programs' lists"
+        );
+        assert!(
+            sidebar.unfolded.contains("compute"),
+            "and keeps the program's own fold"
+        );
+    });
+    assert!(searched(&cx).is_empty(), "and takes them out of Search");
 }

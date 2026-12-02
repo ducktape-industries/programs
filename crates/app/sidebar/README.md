@@ -55,12 +55,15 @@ that program, asks afresh when those rows change, and lets the ask go when the p
 
 The rows show Starred, then Open, each in the order the user put them, with the item in front
 highlighted: a new row goes last, and a row dragged onto another of its section takes its place. Below
-them, Programs folds the list of each program `slot.listed` or `slot.folder_listed` names. An
+them, Programs lists the programs `slot.rail` names, in its order. The programs of one group (their
+view's `GROUP`) stand as one row where the first of them stood, folded at first, showing their
+unread badges summed while folded; unfolded, they show one step in. A group named `Settings` is left
+to the app's Settings, as the view SDK's `GROUP` says. Programs folds the list of each program `slot.listed` or `slot.folder_listed` names. An
 unfolded list follows `slot.folder_list` for its top where its notifier answers by level, else
 `slot.list`, for as many rows as the column fits, and More follows that many more in its place. A
 folder row folds too, starting folded: unfolded, it follows its own level the same way, under its
-row, with its own More, and its name opens the folder's own row where it has one. Which programs
-and folders are unfolded is kept with the view's state on the device. Chat's notifier lists
+row, with its own More, and its name opens the folder's own row where it has one. Which groups,
+programs and folders are unfolded is kept with the view's state on the device. Chat's notifier lists
 the account's rooms as Chat's room list holds them (its seats and the rooms holding what is meant
 for it, under the folders a `/` in a name files, direct rooms newest first), by level and flat
 from the same tree, Pages' its trees in reading order, Files' the reader's home and
