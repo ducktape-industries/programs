@@ -99,7 +99,6 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
         }
         return Ok(());
     }
-    STARTED.put(&ctx, &check, &ctx.env().time);
     let kept = RunRow {
         check,
         run: None,
@@ -183,22 +182,6 @@ async fn swept(ctx: &Ctx, check: u64, held: &PodRow) {
     if found.state != State::Running {
         stop(ctx, held).await;
         let_go(ctx, check);
-        return;
-    }
-    if held.run.is_none()
-        && let Some((minutes, ran)) = overdue(ctx, check)
-    {
-        let summary = format!(
-            "waited {} s for a machine, past the job's time limit (timeout-minutes = {minutes})",
-            ran / 1000
-        );
-        let ending = Ending {
-            state: State::Failed,
-            summary,
-            log: None,
-        };
-        let_go(ctx, check);
-        report(ctx, check, ending).await;
         return;
     }
     let newest = checks_of_commit(ctx, &found)
@@ -571,6 +554,11 @@ pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Err
             row.run = Some(event.id);
             RUNS.put(ctx, &check, &row);
         }
+    }
+    if data.get("requeued").is_some() || data.get("evicted").is_some() {
+        STARTED.remove(ctx, &check);
+    } else if STARTED.get(ctx, &check)?.is_none() {
+        STARTED.put(ctx, &check, &ctx.env().time);
     }
     match name.as_str() {
         "ended" => {

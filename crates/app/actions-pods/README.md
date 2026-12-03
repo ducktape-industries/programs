@@ -38,8 +38,10 @@ No count holds a check back: every offered check asks compute for its run the bl
 machine takes a run, and when, is compute's: a run waits queued until a node whose compute slot's terms
 take it claims it, and a node claims what its computer has free for. `Sweep`, and each `Run` before it
 asks, settles the runs this runner holds: the run of a check that no longer runs is stopped and let
-go, one a later attempt superseded is retired, and one still unclaimed past its job's time limit
-fails its check.
+go, and one a later attempt superseded is retired. A check's time limit counts from when a machine
+claims its run (the run's first event): a queued run waits, whatever its limit, until a machine
+takes it or a later attempt supersedes it. A run compute queues again (its node lost it, or evicted
+it for memory) starts its count over at the next machine's first event.
 
 Every query is answered for anyone.
 
@@ -84,9 +86,8 @@ with or without the space after its colon, as Server-Sent Events allow.
 ## A check past its time limit
 
 A check whose job states `timeout-minutes` (actions `Query::TimeLimit`) is timed by block time from
-its claim. Each event of its run other than its end, alive beats included, cancels the run of a
+its run's first event on the machine running it now. Each event of its run other than its end, alive beats included, cancels the run of a
 check that has run that long; the run then ends cancelled, and the check is reported failed, its
 summary saying how long it ran, the limit, and the log's last lines the run's end carries. Beats
-come every `every` seconds, so a check ends about one beat past its limit. A check whose run no
-machine claimed by its limit fails at the next `Sweep`, saying how long it waited, with no log. A
-job that states no limit runs until its run ends.
+come every `every` seconds, so a check ends about one beat past its limit. A job that states no
+limit runs until its run ends.
