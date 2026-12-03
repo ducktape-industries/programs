@@ -62,7 +62,6 @@ pub(crate) async fn links_page(
         })
         .await?;
     let card = |(link, linked): (String, Option<::task::Stamp>)| Card {
-        label: crate::words::link_label(&link),
         link,
         linked: linked.map(|stamp| (stamp.by, stamp.time)),
     };
@@ -112,6 +111,7 @@ pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<
         steps: row.steps,
         opened: Said {
             what: String::new(),
+            link: None,
             by: row.created.by,
             time: row.created.time,
             sets_now: false,
@@ -126,6 +126,7 @@ pub(crate) async fn read_brief(host: Host, opened: Option<u32>) -> Result<Option
     let brief = host.query(::task::ask::Brief { task }).await?;
     Ok(brief.map(|brief| Said {
         what: brief.text,
+        link: None,
         by: brief.at.by,
         time: brief.at.time,
         sets_now: false,
@@ -135,6 +136,7 @@ pub(crate) async fn read_brief(host: Host, opened: Option<u32>) -> Result<Option
 fn said(step: &Step) -> Said {
     Said {
         what: step_words(&step.what),
+        link: step_link(&step.what),
         by: step.at.by,
         time: step.at.time,
         sets_now: matches!(step.what, What::Now(_)),
@@ -155,19 +157,23 @@ fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
 }
 
-fn happened_words(link: &Option<String>, happened: &Happened) -> String {
-    let on = match link {
-        Some(link) => crate::words::link_label(link),
-        None => "this task".to_owned(),
-    };
+fn happened_words(happened: &Happened) -> String {
     match happened {
-        Happened::Opened { head } => format!("{on} opened at {}", short(head)),
-        Happened::Pushed { head } => format!("{on} pushed {}", short(head)),
-        Happened::Reviewed { verdict } => format!("{on} reviewed: {verdict}"),
-        Happened::Merged { commit } => format!("{on} merged as {}", short(commit)),
-        Happened::Closed => format!("{on} closed"),
-        Happened::Checked { context, state, .. } => format!("{on} {context}: {state}"),
-        Happened::Said { seq, .. } => format!("Message {seq} on {on}"),
+        Happened::Opened { head } => format!("opened at {}", short(head)),
+        Happened::Pushed { head } => format!("pushed {}", short(head)),
+        Happened::Reviewed { verdict } => format!("reviewed: {verdict}"),
+        Happened::Merged { commit } => format!("merged as {}", short(commit)),
+        Happened::Closed => "closed".to_owned(),
+        Happened::Checked { context, state, .. } => format!("{context}: {state}"),
+        Happened::Said { seq, .. } => format!("message {seq}"),
+    }
+}
+
+fn step_link(what: &What) -> Option<String> {
+    match what {
+        What::Linked(link) | What::Unlinked(link) => Some(link.clone()),
+        What::Happened { link, .. } => link.clone(),
+        _ => None,
     }
 }
 
@@ -179,10 +185,11 @@ fn step_words(what: &What) -> String {
         What::Owner(Some(owner)) => format!("Owner account {owner}"),
         What::Owner(None) => "No owner".to_owned(),
         What::Title(title) => format!("Renamed: {title}"),
-        What::Linked(link) => format!("Linked {}", crate::words::link_label(link)),
-        What::Unlinked(link) => format!("Unlinked {}", crate::words::link_label(link)),
+        What::Linked(_) => "linked".to_owned(),
+        What::Unlinked(_) => "unlinked".to_owned(),
         What::Note(note) => note.clone(),
         What::Brief(_) => "Brief changed".to_owned(),
-        What::Happened { link, happened } => happened_words(link, happened),
+        What::Happened { link: Some(_), happened } => happened_words(happened),
+        What::Happened { link: None, happened } => format!("This task: {}", happened_words(happened)),
     }
 }

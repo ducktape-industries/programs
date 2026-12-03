@@ -16,9 +16,13 @@ view = { path = "../../sdk/view" }
 # names it by, no host import.
 task = { path = "../task" }
 identity = { path = "../../system/identity" }
-# a row opens its task's window by the task's duck:// link
+# a row opens its task by the task's duck:// link
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
+
+[dev-dependencies]
+# the fake host answers the program lookups a link's label reads
+programs-contract = { path = "../../system/programs/contract" }
 
 [package.metadata.ducktape]
 ships = true

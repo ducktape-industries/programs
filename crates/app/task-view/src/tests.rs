@@ -1,9 +1,9 @@
 //! The task views against a fake host: the list grid and its river, the period choice, a row
-//! opening its task's window, and a task's window with its brief, participants, links and steps.
+//! opening its task through the host, and a task's window with its brief, participants, links
+//! and steps.
 use ::task::{BriefRow, Happened, PageResponse, Query, Reply, Stamp, Status, Step, TaskRow, What};
 use view::methods::{
-    ChainStatus, HostRoute, HostSession, HostShowing, HostTitle, LinkOpen, LinkWindow, NodeStatus,
-    Session, refusal,
+    ChainStatus, HostRoute, HostSession, HostShowing, HostTitle, LinkOpen, NodeStatus, Session,
 };
 use view::prelude::{Changes, Error, Query as Asked};
 use view::testing::TestAppContext;
@@ -148,8 +148,15 @@ fn answer_the_host(cx: &TestAppContext) {
             ..NodeStatus::default()
         })
     });
-    cx.host().handle::<LinkWindow>(|_| Ok(()));
     cx.host().handle::<LinkOpen>(|_| Ok(()));
+    cx.host()
+        .handle::<Asked<programs_contract::Contract>>(|query| match query {
+            programs_contract::Query::Program(_) => Ok(programs_contract::Reply::Program {
+                height: 1,
+                entry: None,
+            }),
+            other => panic!("unexpected programs query: {other:?}"),
+        });
 }
 
 fn routed(touch: bool, route: &str) -> TestAppContext {
@@ -265,27 +272,48 @@ fn the_axis_runs_from_the_earliest_shown_opening_to_now_and_a_period_narrows_it(
 }
 
 #[test]
-fn pressing_a_row_opens_its_task_in_a_window_of_its_own() {
+fn pressing_a_row_asks_the_host_to_open_its_task() {
     let mut cx = opened_with(false, false);
     cx.simulate_click("task-1111");
     cx.run_until_parked();
-    let opened = cx.host().requests::<LinkWindow>();
-    assert_eq!(opened.len(), 1);
-    assert!(opened[0].ends_with("task/1111"), "{opened:?}");
-    assert!(cx.host().requests::<LinkOpen>().is_empty());
+    let opened = cx.host().requests::<LinkOpen>();
+    assert_eq!(opened, ["duck://duckpond-725bcad1/@ducktape-industries/task/1111"]);
     has(&cx, &["T-1112 · halo light proof"]);
 }
 
 #[test]
-fn a_host_without_windows_opens_the_task_in_place() {
-    let mut cx = opened_with(false, false);
-    cx.host()
-        .refuse::<LinkWindow>(refusal::UNKNOWN_REQUEST, "unknown request `link.window`");
-    cx.simulate_click("task-1111");
+fn every_row_keeps_its_content_height_after_more_load() {
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    cx.host().handle::<Asked<::task::Task>>(|query| match query {
+        Query::River { page } if page.after.is_none() => Ok(Reply::Tasks(PageResponse {
+            height: 140,
+            items: vec![
+                row(1112, "halo light proof", Status::Todo, "", 98 * DAY),
+                row(1111, "Op cards", Status::Active, "reading the schema", 90 * DAY),
+            ],
+            next: Some(vec![1]),
+        })),
+        Query::River { .. } => Ok(Reply::Tasks(page(vec![row(
+            1105,
+            "Design boards",
+            Status::Done,
+            "",
+            60 * DAY,
+        )]))),
+        query => answer(query, false),
+    });
+    answer_the_host(&cx);
+    cx.open::<Tasks>();
     cx.run_until_parked();
-    let opened = cx.host().requests::<LinkOpen>();
-    assert_eq!(opened.len(), 1);
-    assert!(opened[0].ends_with("task/1111"), "{opened:?}");
+    cx.simulate_click("more-tasks");
+    cx.run_until_parked();
+    has(&cx, &["T-1105 · Design boards"]);
+    for row in ["task-1112", "task-1111", "task-1105"] {
+        let style = cx.style(row);
+        assert_eq!(style.flex_shrink, Some(0.), "{row} shrinks below its content");
+        assert!(style.size.height.is_none(), "{row} has a fixed height");
+    }
 }
 
 #[test]
@@ -298,12 +326,10 @@ fn a_tasks_window_shows_its_head_people_brief_now_links_and_steps_newest_first()
             "Ops read as cards",
             "NOW",
             "Links",
-            "programs change 1490",
-            CHANGE,
-            "page 1796200001",
-            "linked before links kept who and when",
+            "forge · programs/change/1490",
+            "ducktape-industries/pages · 1796200001",
             "Steps",
-            "programs change 1490 reviewed: approve",
+            "reviewed: approve",
             "Status Active",
             "Opened: Op cards",
         ],
@@ -315,6 +341,8 @@ fn a_tasks_window_shows_its_head_people_brief_now_links_and_steps_newest_first()
     let linked = format!("linked by tech · {}", view::design::date(91 * DAY));
     let reviewed = format!("reviewer · {}", view::design::date(92 * DAY));
     has(&cx, &[&head, &linked, &reviewed]);
+    lacks(&cx, &[CHANGE, PAGE_LINK, "linked before links kept who and when"]);
+    let _ = cx.style("step-link-0");
     for person in ["person-15", "person-17", "person-21"] {
         let _ = cx.style(person);
     }
@@ -370,5 +398,5 @@ fn a_phone_draws_each_rows_river_under_its_item_and_opens_a_task_by_its_link() {
     let _ = cx.style("bar-1111");
     cx.simulate_click("task-1111");
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<LinkWindow>().len(), 1);
+    assert_eq!(cx.host().requests::<LinkOpen>().len(), 1);
 }

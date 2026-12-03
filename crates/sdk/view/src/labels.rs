@@ -63,6 +63,16 @@ impl Labels {
             .collect()
     }
 
+    pub fn shown(&self, link: &str) -> String {
+        if let Some(label) = self.label(link) {
+            return label.to_owned();
+        }
+        match ducklink::Link::parse(link) {
+            Ok(link) => program_path(&link.program, &link.tail),
+            Err(_) => link.to_owned(),
+        }
+    }
+
     pub fn show<V: 'static>(
         &mut self,
         chain: &str,
@@ -247,8 +257,12 @@ async fn read(host: Host, target: String, paths: Vec<Path>, limit: u64) -> Read 
 fn unlabelled(program: &str, paths: &[Path]) -> BTreeMap<Path, String> {
     paths
         .iter()
-        .map(|path| (path.clone(), format!("{program} · {}", path.join("/"))))
+        .map(|path| (path.clone(), program_path(program, path)))
         .collect()
+}
+
+fn program_path(program: &str, path: &[String]) -> String {
+    format!("{program} · {}", path.join("/"))
 }
 
 #[cfg(test)]

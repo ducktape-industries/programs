@@ -12,9 +12,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use view::Paged;
-use view::methods::{
-    ChainStatus, HostRoute, HostSession, HostShowing, HostTitle, LinkOpen, LinkWindow, refusal,
-};
+use view::methods::{ChainStatus, HostRoute, HostSession, HostShowing, HostTitle, LinkOpen};
 use view::prelude::*;
 
 use crate::read::{links_page, people_page, read_brief, read_head, river_page, steps_page};
@@ -49,6 +47,8 @@ pub struct Tasks {
     title: Option<String>,
     #[serde(skip)]
     showing: Option<String>,
+    #[serde(skip)]
+    pub(crate) labels: view::labels::Labels,
 }
 
 /// One task as the list shows it: its item and what its bar spans.
@@ -89,20 +89,21 @@ pub struct Head {
     pub opened: Said,
 }
 
-/// One step or stamp: what it says, who wrote it, when, and whether it set the NOW.
+/// One step or stamp: what it says, the link it is about, who wrote it, when, and whether it set
+/// the NOW.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Said {
     pub what: String,
+    pub link: Option<String>,
     pub by: u64,
     pub time: u64,
     pub sets_now: bool,
 }
 
-/// One linked address as its card reads: the address, how it reads, and who linked it and when.
+/// One linked address: the address, and who linked it and when where that was kept.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Card {
     pub link: String,
-    pub label: String,
     pub linked: Option<(u64, u64)>,
 }
 
@@ -168,7 +169,7 @@ pub(crate) fn held<T: Clone + PartialEq + 'static>(listed: Option<&Listed<T>>) -
 impl View for Tasks {
     const NAME: &'static str = "Tasks";
     const DESCRIPTION: &'static str =
-        "Every task on one time axis, and each task's links, steps and brief in a window of its own.";
+        "Every task on one time axis, and each task's links, steps and brief.";
     const ICON: &'static str = "icons/list-checks.svg";
     const TINT: Tint = Tint::Green;
     const GROUP: &'static str = "Work";
@@ -177,6 +178,8 @@ impl View for Tasks {
         Capability::Program,
         Capability::Chain,
         Capability::Link,
+        Capability::Store,
+        Capability::Blob,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -298,7 +301,7 @@ impl Tasks {
         cx.notify();
     }
 
-    pub(crate) fn open_window(&mut self, task: u32, cx: &mut Context<Self>) {
+    pub(crate) fn open_task(&mut self, task: u32, cx: &mut Context<Self>) {
         let Some(chain) = &self.chain else {
             return;
         };
@@ -306,21 +309,24 @@ impl Tasks {
         let Some(link) = ducklink::mint(chain, ::task::PROGRAM, &[number.as_str()]) else {
             return;
         };
-        let window = cx.host().ask::<LinkWindow>(link.clone());
-        cx.land(window, move |_, opened, cx| match opened {
-            Ok(()) => {}
-            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
-                let here = cx.host().ask::<LinkOpen>(link);
-                cx.land(here, |_, opened, cx| {
-                    if let Err(refused) = opened {
-                        cx.log_refused("the task", &refused);
-                    }
-                })
-                .detach();
+        let opened = cx.host().ask::<LinkOpen>(link);
+        cx.land(opened, |_, opened, cx| {
+            if let Err(refused) = opened {
+                cx.log_refused("the task", &refused);
             }
-            Err(refused) => cx.log_refused("the task's window", &refused),
         })
         .detach();
+    }
+
+    pub(crate) fn show_labels(&mut self, cx: &mut Context<Self>) {
+        let Some(chain) = self.chain.clone() else {
+            return;
+        };
+        let cards = held(self.links.as_ref()).rows.into_iter().map(|card| card.link);
+        let steps = held(self.steps.as_ref()).rows.into_iter().filter_map(|said| said.link);
+        let links: Vec<String> = cards.chain(steps).collect();
+        self.labels
+            .show(&chain, links, PAGE, cx, |view: &mut Tasks| &mut view.labels);
     }
 
     pub(crate) fn more_rows(&mut self, cx: &mut Context<Self>) {
