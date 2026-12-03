@@ -308,8 +308,8 @@ pub struct ShallowInfo {
     pub unshallow: Vec<Oid>,
 }
 
-// `respond_entries` with the boundary: a fetch that deepens, or that comes from a shallow client,
-// hears it in a `shallow-info` section before the pack.
+// `respond_entries` with the boundary: a fetch that deepens, that comes from a shallow client, or
+// that the boundary names a shallow commit for, hears it in a `shallow-info` section before the pack.
 pub fn respond_shallow<I>(
     command: &Fetch,
     info: &ShallowInfo,
@@ -334,7 +334,7 @@ where
         sink(pktline::delim());
     }
     let shallow_client = command.deepen.is_some() || !command.shallows.is_empty();
-    if shallow_client {
+    if shallow_client || !info.shallow.is_empty() {
         sink(&shallow_info(info));
         sink(pktline::delim());
     }

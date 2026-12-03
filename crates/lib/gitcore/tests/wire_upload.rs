@@ -615,7 +615,24 @@ fn a_shallow_fetch_names_its_boundary_before_the_pack() {
         done: true,
         ..Fetch::default()
     };
-    assert_eq!(answer(&whole, &boundary).sections, ["packfile", "<flush>"]);
+    assert_eq!(
+        answer(&whole, &ShallowInfo::default()).sections,
+        ["packfile", "<flush>"]
+    );
+    let seeded = ShallowInfo {
+        shallow: vec![tip],
+        unshallow: Vec::new(),
+    };
+    assert_eq!(
+        answer(&whole, &seeded).sections,
+        [
+            "shallow-info".to_string(),
+            format!("shallow {tip}"),
+            "<delim>".into(),
+            "packfile".into(),
+            "<flush>".into(),
+        ]
+    );
 
     let negotiating = Fetch {
         wants: vec![tip],
