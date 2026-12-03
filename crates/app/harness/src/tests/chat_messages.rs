@@ -26,7 +26,7 @@ fn chat_messages_with_a_limit_reads_the_newest_that_many_and_its_cursor_reads_on
     let thread = world.opened("m1", "read the tail", Some(WINDOW));
     chain.at(3, 0);
     let asked = ::conversations::Query::Roots {
-        at: ::conversations::Address::of(chat::room(&"tail")),
+        at: ::conversations::Address::of(chat::room("tail")),
         viewer: Vec::new(),
         page: PageRequest::first(2),
     };

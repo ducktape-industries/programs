@@ -202,7 +202,7 @@ pub(crate) fn said_to_by(
     row: &MsgRow,
     unknown_before: Option<AccountNumber>,
 ) -> Result<Vec<AccountNumber>, Error> {
-    let key = (crate::rooms::room(&row).clone(), root(row));
+    let key = (crate::rooms::room(row).clone(), root(row));
     let before = FLOORS.get(ctx, &key)?;
     let (said, moved) = floor_after(before.as_ref(), row, unknown_before);
     if let Some(floor) = moved {
@@ -337,7 +337,7 @@ pub(crate) fn hold(
     row: &MsgRow,
     text: String,
 ) -> Result<(), Error> {
-    let key = (agent, crate::rooms::room(&row).clone(), root(row));
+    let key = (agent, crate::rooms::room(row).clone(), root(row));
     let mut held = HELD_TAGS.get(ctx, &key)?.unwrap_or_default();
     let already = held.iter().any(|tag| tag.seq == row.seq);
     if !already {
@@ -357,7 +357,7 @@ pub(crate) fn take_held(
     agent: AccountNumber,
     row: &MsgRow,
 ) -> Result<Vec<HeldTag>, Error> {
-    let key = (agent, crate::rooms::room(&row).clone(), root(row));
+    let key = (agent, crate::rooms::room(row).clone(), root(row));
     let held = HELD_TAGS.get(ctx, &key)?.unwrap_or_default();
     if !held.is_empty() {
         HELD_TAGS.remove(ctx, &key);

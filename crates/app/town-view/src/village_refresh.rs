@@ -16,9 +16,6 @@ fn harness_affects_directory(key: &[u8]) -> bool {
         .iter()
         .any(|prefix| key.starts_with(prefix)),
         Some(harness::Written::Topic(_)) => true,
-        Some(harness::Written::Route) => [b"provider-route/".as_slice(), b"managed-service/"]
-            .iter()
-            .any(|prefix| key.starts_with(prefix)),
         _ => false,
     }
 }
@@ -328,6 +325,7 @@ mod invalidation_tests {
             harness::Written::Held(7),
             harness::Written::Withheld(7),
             harness::Written::Armed(7),
+            harness::Written::Route,
         ] {
             assert!(!harness_affects_directory(&write.key()));
         }
@@ -341,11 +339,7 @@ mod invalidation_tests {
             key.extend_from_slice(&7u64.to_be_bytes());
             assert!(!harness_affects_directory(&key));
         }
-        for write in [
-            harness::Written::Agent(17),
-            harness::Written::Topic(7),
-            harness::Written::Route,
-        ] {
+        for write in [harness::Written::Agent(17), harness::Written::Topic(7)] {
             assert!(harness_affects_directory(&write.key()));
         }
     }
@@ -364,6 +358,5 @@ mod invalidation_tests {
             key.extend_from_slice(&17u64.to_be_bytes());
             assert!(harness_affects_directory(&key));
         }
-        assert!(harness_affects_directory(b"managed-service/test"));
     }
 }

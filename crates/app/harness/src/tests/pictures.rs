@@ -91,7 +91,7 @@ fn mentioned(world: &World, files: Vec<::conversations::Block>) -> u64 {
     let mut blocks = ::conversations::parse_message(&format!("<@{}> look at this", world.agent));
     blocks.extend(files);
     let op = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: "m1".into(),
         blocks,
         in_timeline: false,
@@ -421,7 +421,7 @@ fn a_picture_is_read_and_scaled_off_the_block_path_before_the_request_that_first
 fn said_again(world: &World, message: &str, at: u64) {
     let blocks = ::conversations::parse_message(&format!("<@{}> and this", world.agent));
     let op = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: message.into(),
         blocks,
         in_timeline: false,

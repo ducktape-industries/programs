@@ -644,9 +644,9 @@ fn tagged_agent_is_told(
     let Some(agent) = running(ctx, account)? else {
         return Ok(false);
     };
-    let direct = chat::is_direct(&crate::rooms::room(&row));
+    let direct = chat::is_direct(&crate::rooms::room(row));
     let turned_off = matches!(
-        chosen(ctx, account, &crate::rooms::room(&row))?,
+        chosen(ctx, account, &crate::rooms::room(row))?,
         (false, Some(conversations::Notices::Off))
     );
     let silenced = turned_off && !direct;
@@ -1282,7 +1282,7 @@ fn not_delivered(
         kind: "delivery".into(),
         group: format!("undelivered {} {message_id}", agent.number),
         subject: format!("message {} to {}", row.seq, agent.name),
-        link: Some(format!("chat/{}/{}", crate::rooms::room(&row), row.seq)),
+        link: Some(format!("chat/{}/{}", crate::rooms::room(row), row.seq)),
         status: conversations::message::Status::Failed,
         detail: format!(
             "{} (account {}) doesn't take messages from you (identity: Answers), so it never read this one",

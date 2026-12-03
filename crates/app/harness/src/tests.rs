@@ -468,7 +468,7 @@ fn world_founded(id: &str, roles: ::program::Roles) -> World {
 impl World {
     fn post(&self, key: &[u8], channel: &str, id: &str, text: &str) {
         let op = ::conversations::Op::Post {
-            at: ::conversations::Address::in_thread(chat::room(&channel), None),
+            at: ::conversations::Address::in_thread(chat::room(channel), None),
             message_id: id.into(),
             blocks: ::conversations::parse_message(text),
             in_timeline: false,
@@ -987,7 +987,7 @@ fn a_heard_post_names_the_client_its_poster_signed_from() {
     let world = world();
     let chain = &world.chain;
     let op = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: "m1".into(),
         blocks: ::conversations::parse_message(&format!("<@{}> from the app", world.agent)),
         in_timeline: false,
@@ -1035,7 +1035,7 @@ fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
     });
     host.borrow_mut().siblings.insert(said_id, older);
     let op = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: "m1".into(),
         blocks: ::conversations::parse_message(&format!("<@{}> from the app", world.agent)),
         in_timeline: false,
@@ -1226,7 +1226,7 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     );
     chain.at(7, 0);
     let in_adas_thread = |id: &str, text: String| ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
         message_id: id.into(),
         blocks: ::conversations::parse_message(&text),
         in_timeline: false,
@@ -1291,7 +1291,7 @@ fn an_agent_that_answers_a_program_hears_what_that_program_posts_as_itself() {
     let chain = &world.chain;
     manager_only(&world);
     let post = |id: &str| ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: id.into(),
         blocks: ::conversations::parse_message(&format!("<@{}> from egress", world.agent)),
         in_timeline: false,

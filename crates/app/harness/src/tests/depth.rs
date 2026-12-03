@@ -86,7 +86,7 @@ fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that
     says_as(chain, thread, "a", "0.25");
     assert_eq!(route_now(chain, thread), on("a"));
     let post = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: "deep".into(),
         blocks: ::conversations::parse_message(&format!("<@{}> merged", world.agent)),
         in_timeline: false,

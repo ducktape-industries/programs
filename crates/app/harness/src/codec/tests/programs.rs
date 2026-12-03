@@ -60,7 +60,7 @@ fn chat_round_trips() {
 fn conversations_round_trips() {
     let conversations = roots(interface::<::conversations::Conversations>());
     let posted = conversations.op(&::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(4)),
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(4)),
         message_id: "m1".into(),
         blocks: ::conversations::parse_message("hi **all** <@3>\n\n- one\n- two"),
         in_timeline: false,

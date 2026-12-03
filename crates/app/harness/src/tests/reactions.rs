@@ -45,7 +45,7 @@ fn react(world: &World, key: &[u8], seq: u64, on: bool) {
 
 fn own_post(world: &World) -> u64 {
     let asked = ::conversations::Query::Roots {
-        at: ::conversations::Address::of(chat::room(&"general")),
+        at: ::conversations::Address::of(chat::room("general")),
         viewer: Vec::new(),
         page: PageRequest::every(),
     };

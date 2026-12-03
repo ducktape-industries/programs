@@ -10,7 +10,7 @@ fn harness_claims_its_agents_conversations_and_the_routes_it_keeps_until_retired
 
 fn kept_routes(world: &World) {
     let chain = &world.chain;
-    let ctx = chain.host(&harness()).exec(chain.env(&harness()));
+    let ctx = chain.host(&harness()).exec(chain.env(harness()));
     let relay = RouteService {
         service: "relay".into(),
         wire: Wire::Harness,
@@ -29,7 +29,7 @@ fn kept_routes(world: &World) {
 
 fn left(world: &World) -> usize {
     let chain = &world.chain;
-    let ctx = chain.host(&harness()).query(chain.env(&harness()));
+    let ctx = chain.host(&harness()).query(chain.env(harness()));
     let every = PageRequest::every();
     PROVIDER_ROUTES.range(&ctx, &every).unwrap().items.len()
         + PREFERRED_SERVICES.range(&ctx, &every).unwrap().items.len()

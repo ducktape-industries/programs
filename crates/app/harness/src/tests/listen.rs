@@ -97,7 +97,7 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
 
     let back = ::conversations::Op::ChooseForMany {
         accounts: vec![world.agent],
-        resource: chat::room(&"general"),
+        resource: chat::room("general"),
         listening: false,
         notices: None,
     };
@@ -304,7 +304,7 @@ fn a_thread_reply_reaches_only_an_agent_in_the_thread_and_a_follow_up_wakes_whom
     };
     let reply = |id: &str, text: &str| {
         let op = ::conversations::Op::Post {
-            at: ::conversations::Address::in_thread(chat::room(&"general"), Some(root.seq)),
+            at: ::conversations::Address::in_thread(chat::room("general"), Some(root.seq)),
             message_id: id.into(),
             blocks: ::conversations::parse_message(text),
             in_timeline: false,

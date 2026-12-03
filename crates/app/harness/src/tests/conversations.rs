@@ -83,7 +83,7 @@ fn say_in(world: &World, channel: &str, id: &str, text: &str) {
 
 fn reply_in(world: &World, channel: &str, id: &str, root: u64, text: &str) {
     let op = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&channel), Some(root)),
+        at: ::conversations::Address::in_thread(chat::room(channel), Some(root)),
         message_id: id.into(),
         blocks: ::conversations::parse_message(&format!("<@{}> {text}", world.agent)),
         in_timeline: false,

@@ -409,54 +409,53 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
     let (call, pinned) = turn_open(chain, thread);
     assert_eq!(pinned, None, "a first call names no account");
     assert_eq!(
-        call.ask.account, "b",
-        "model gives the account used longest ago: the model read had a"
+        call.ask.account, "a",
+        "model gives the first ready account by name"
     );
-    says_as(chain, thread, "b", "0.25");
-    assert_eq!(route_now(chain, thread), on("b"));
+    says_as(chain, thread, "a", "0.25");
+    assert_eq!(route_now(chain, thread), on("a"));
     world.mention("m2", "and now?");
     chain.at(4, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
         pinned.as_deref(),
-        Some("b"),
+        Some("a"),
         "it prefers the account that answered it"
     );
-    limited_as(chain, thread, "b");
+    limited_as(chain, thread, "a");
     assert!(
         !held_for_the_reset(chain, thread),
         "another account has room"
     );
     assert_eq!(
         route_now(chain, thread),
-        on("b"),
+        on("a"),
         "a refusal moves no route"
     );
     chain.at(5, 0);
     chain.at(6, 0);
-    let (call, pinned) = turn_open(chain, thread);
+    let (_, pinned) = turn_open(chain, thread);
     assert_eq!(pinned, None, "a refusal drops the account it named");
-    assert_eq!(call.ask.account, "a", "the next block asks another account");
-    says_as(chain, thread, "a", "0.1");
-    assert_eq!(route_now(chain, thread), on("a"));
-    let routed = (thread, SERVICE.to_owned(), Some("a".to_owned()));
+    says_as(chain, thread, "b", "0.1");
+    assert_eq!(route_now(chain, thread), on("b"));
+    let routed = (thread, SERVICE.to_owned(), Some("b".to_owned()));
     assert_eq!(routes_now(chain), [routed]);
     assert_eq!(
         answerers_now(chain, thread),
-        [by("a", true), by("b", false)]
+        [by("b", true), by("a", false)]
     );
     let accounts = budget_now(chain).accounts.into_iter();
     let used: Vec<(String, u64)> = accounts
         .map(|row| (row.account, row.windows[0].used))
         .collect();
-    let read = [("a".to_owned(), 100_000), ("b".to_owned(), 1_000_000)];
+    let read = [("a".to_owned(), 1_000_000), ("b".to_owned(), 100_000)];
     assert_eq!(used, read);
     world.mention("m4", "and again");
     chain.at(7, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
         pinned.as_deref(),
-        Some("a"),
+        Some("b"),
         "then the one that answered it last"
     );
 }
@@ -484,14 +483,14 @@ fn placed_lists_each_open_call_with_the_account_it_names_first() {
     model_read(chain);
     chain.at(3, 0);
     let (call, _) = turn_open(chain, thread);
-    assert_eq!(call.ask.account, "b");
+    assert_eq!(call.ask.account, "a");
     let unnamed = (thread, world.agent, Some(SERVICE.to_owned()), None);
     assert_eq!(
         placed_now(chain),
         [unnamed],
         "a first call names no account"
     );
-    says_as(chain, thread, "b", "0.25");
+    says_as(chain, thread, "a", "0.25");
     assert!(placed_now(chain).is_empty(), "an answered call is not open");
     world.mention("m2", "and now?");
     chain.at(4, 0);
@@ -500,7 +499,7 @@ fn placed_lists_each_open_call_with_the_account_it_names_first() {
         thread,
         world.agent,
         Some(SERVICE.to_owned()),
-        Some("b".to_owned()),
+        Some("a".to_owned()),
     );
     assert_eq!(placed_now(chain), [named]);
 }

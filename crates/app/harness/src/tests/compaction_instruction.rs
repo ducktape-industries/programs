@@ -279,7 +279,7 @@ fn interleaved_summaries(second_instruction: Option<&str>) {
     chain.at(2, 0);
     super::accounts::model_read_on(chain, CODEX, MODEL, CODEX);
     let post = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: "s1".into(),
         blocks: ::conversations::parse_message(&format!("<@{second}> remember second")),
         in_timeline: false,
@@ -308,7 +308,7 @@ fn interleaved_summaries(second_instruction: Option<&str>) {
     let first = summary_for(chain, first_thread);
     let first_body = body(chain, &first);
     let post = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: "s2".into(),
         blocks: ::conversations::parse_message(&format!("<@{second}> summarize second")),
         in_timeline: false,

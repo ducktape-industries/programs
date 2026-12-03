@@ -192,7 +192,7 @@ fn closing_one_of_the_same_agents_conversations_does_not_clear_the_other() {
             signed(ADA),
             ::conversations::PROGRAM,
             &::conversations::Op::Post {
-                at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
+                at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
                 message_id: "second".into(),
                 blocks: ::conversations::parse_message(&format!("<@{}> second", world.agent)),
                 in_timeline: false,
@@ -245,7 +245,7 @@ fn a_duplicate_call_does_not_replace_the_running_call() {
 fn a_notice_starts_public_preparation() {
     let world = bound_world();
     let notify = ::conversations::Op::Notify {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: "activity-notice".into(),
         notice: ::conversations::Notice {
             kind: "pod".into(),
@@ -285,7 +285,7 @@ fn a_held_notice_changes_the_display_place_only_when_consumed() {
         panic!()
     };
     let notify = ::conversations::Op::Notify {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(post.seq)),
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(post.seq)),
         message_id: "held-notice".into(),
         notice: ::conversations::Notice {
             kind: "pod".into(),
@@ -466,7 +466,7 @@ fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
             signed(ADA),
             ::conversations::PROGRAM,
             &::conversations::Op::Post {
-                at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+                at: ::conversations::Address::in_thread(chat::room("general"), None),
                 message_id: "root".into(),
                 blocks: ::conversations::parse_message("root"),
                 in_timeline: false,
@@ -508,7 +508,7 @@ fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
             signed(ADA),
             ::conversations::PROGRAM,
             &::conversations::Op::Post {
-                at: ::conversations::Address::in_thread(chat::room(&"general"), Some(root)),
+                at: ::conversations::Address::in_thread(chat::room("general"), Some(root)),
                 message_id: "bound-input".into(),
                 blocks: ::conversations::parse_message(&format!("<@{}> work", world.agent)),
                 in_timeline: false,
@@ -830,7 +830,7 @@ fn activity_continuation_reaches_preparing_thread_after_waiting_channel() {
             signed(ADA),
             ::conversations::PROGRAM,
             &::conversations::Op::Post {
-                at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
+                at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
                 message_id: "second".into(),
                 blocks: ::conversations::parse_message(&format!("<@{}> second", world.agent)),
                 in_timeline: false,
@@ -1290,7 +1290,7 @@ fn canonical_new_turn_uses_its_exact_thread_and_private_input_clears_public_scop
             signed(ADA),
             ::conversations::PROGRAM,
             &::conversations::Op::Post {
-                at: ::conversations::Address::in_thread(chat::room(&"general"), Some(root.seq)),
+                at: ::conversations::Address::in_thread(chat::room("general"), Some(root.seq)),
                 message_id: "canonical-thread".into(),
                 blocks: ::conversations::parse_message(&format!("<@{}> here", world.agent)),
                 in_timeline: false,
@@ -1425,7 +1425,7 @@ fn canonical_public_notice_ending_a_wait_uses_its_actual_pane() {
                 signed(BO),
                 ::conversations::PROGRAM,
                 &::conversations::Op::Notify {
-                    at: ::conversations::Address::in_thread(chat::room(&"general"), pane),
+                    at: ::conversations::Address::in_thread(chat::room("general"), pane),
                     message_id: "ended-notice".into(),
                     notice: ::conversations::Notice {
                         kind: "pod".into(),

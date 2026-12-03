@@ -334,7 +334,7 @@ fn direct_and_nested_posts_use_normal_unique_call_identities() {
     assert_eq!(result["results"][0]["failed"], false);
     assert_eq!(result["results"][1]["failed"], false);
     let asked = ::conversations::Query::Roots {
-        at: ::conversations::Address::of(chat::room(&"general")),
+        at: ::conversations::Address::of(chat::room("general")),
         viewer: Vec::new(),
         page: PageRequest::every(),
     };

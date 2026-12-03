@@ -94,7 +94,7 @@ pub(crate) fn review_requested(
         return Ok(None);
     }
     let asked = forge_chat::Query::ChangeOfRoom {
-        room: crate::rooms::room(&row).clone(),
+        room: crate::rooms::room(row).clone(),
     };
     let change_of_room = match ctx.query(forge_chat::PROGRAM, &asked)? {
         forge_chat::Reply::ChangeOfRoom(change) => change,
@@ -127,7 +127,7 @@ pub(crate) fn review_requested(
         return Ok(None);
     }
     let place = Place::Channel {
-        channel: crate::rooms::room(&row).clone(),
+        channel: crate::rooms::room(row).clone(),
     };
     let key = place.key();
     if let Some(found) = bound_at(ctx, agent.number, std::slice::from_ref(&key))? {

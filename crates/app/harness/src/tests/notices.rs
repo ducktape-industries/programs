@@ -19,7 +19,7 @@ fn choose(world: &World, channel: &str, choice: Choice) {
     let account = world.agent;
     let choose = |listening, notices| ::conversations::Op::ChooseForMany {
         accounts: vec![account],
-        resource: chat::room(&channel),
+        resource: chat::room(channel),
         listening,
         notices,
     };
@@ -85,7 +85,7 @@ fn talk(world: &World, choice: Choice) {
     let mention = format!("<@{}> {MENTIONED}", world.agent);
     world.post(ADA, "general", "m1", &mention);
     let reply = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(1)),
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),
         message_id: "t1".into(),
         blocks: ::conversations::parse_message(THREADED),
         in_timeline: false,
@@ -162,7 +162,7 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
         panic!()
     };
     let reply = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), Some(root.seq)),
+        at: ::conversations::Address::in_thread(chat::room("general"), Some(root.seq)),
         message_id: "t1".into(),
         blocks: ::conversations::parse_message(THREADED),
         in_timeline: false,
@@ -243,7 +243,7 @@ fn a_notice_reaches_the_agent_it_concerns_at_once_and_never_one_that_only_listen
     let chain = &world.chain;
     choose(&world, "general", Choice::Every);
     let notify = |id: &str, concerns: Vec<u64>| ::conversations::Op::Notify {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: id.into(),
         notice: ::conversations::Notice {
             kind: "pod".into(),

@@ -262,7 +262,7 @@ fn watches(chain: &MockChain, agent: AccountNumber, channel: &str) -> bool {
 fn cut(chain: &MockChain, agent: AccountNumber, channel: &str) -> Option<::conversations::Notices> {
     let asked = ::conversations::Query::Chosen {
         account: agent,
-        resource: chat::room(&channel),
+        resource: chat::room(channel),
     };
     let ::conversations::Reply::Chosen { listening, notices } =
         chain.query(::conversations::PROGRAM, &asked).unwrap()
@@ -440,7 +440,7 @@ fn a_wait_in_a_room_turned_off_ends_with_its_message_and_nothing_else_arrives() 
     channel(&world, "random");
     let off = ::conversations::Op::ChooseForMany {
         accounts: vec![world.agent],
-        resource: chat::room(&"random"),
+        resource: chat::room("random"),
         listening: false,
         notices: Some(::conversations::Notices::Off),
     };
@@ -810,7 +810,7 @@ fn a_post_into_a_place_bound_to_another_conversation_is_refused_naming_it() {
     channel(&world, "ops");
     world.post(ADA, "ops", "o1", "a thread");
     let reply = ::conversations::Op::Post {
-        at: ::conversations::Address::in_thread(chat::room(&"ops"), Some(1)),
+        at: ::conversations::Address::in_thread(chat::room("ops"), Some(1)),
         message_id: "o2".into(),
         blocks: ::conversations::parse_message("in it"),
         in_timeline: false,

@@ -86,7 +86,7 @@ fn text_of(row: &::conversations::MsgRow) -> String {
 
 fn posts_by(chain: &MockChain, author: AccountNumber) -> Vec<::conversations::MsgRow> {
     let asked = ::conversations::Query::Roots {
-        at: ::conversations::Address::of(chat::room(&"general")),
+        at: ::conversations::Address::of(chat::room("general")),
         viewer: Vec::new(),
         page: PageRequest::every(),
     };

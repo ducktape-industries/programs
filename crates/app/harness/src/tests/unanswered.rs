@@ -190,7 +190,7 @@ fn what_the_agent_only_listens_to_is_never_carried() {
     ends(chain, "Said hi.");
     let listen = ::conversations::Op::ChooseForMany {
         accounts: vec![world.agent],
-        resource: chat::room(&"general"),
+        resource: chat::room("general"),
         listening: true,
         notices: None,
     };

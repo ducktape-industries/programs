@@ -275,7 +275,7 @@ fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
 
 fn notified(world: &World, id: &str) {
     let op = ::conversations::Op::Notify {
-        at: ::conversations::Address::in_thread(chat::room(&"general"), None),
+        at: ::conversations::Address::in_thread(chat::room("general"), None),
         message_id: id.into(),
         notice: ::conversations::Notice {
             kind: "pod".into(),

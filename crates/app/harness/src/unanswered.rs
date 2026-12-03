@@ -25,7 +25,7 @@ pub(crate) fn kept(
     at: u64,
 ) {
     let queued = Unanswered {
-        channel: crate::rooms::room(&row).clone(),
+        channel: crate::rooms::room(row).clone(),
         thread: row.thread,
         text: text.to_owned(),
         held_by: Some(at),

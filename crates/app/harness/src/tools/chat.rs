@@ -349,7 +349,7 @@ fn hit(ctx: &QueryCtx, row: &MsgRow, terms: &[String], around: Option<usize>) ->
         }
     }
     json!({
-        "channel": crate::rooms::room(&row),
+        "channel": crate::rooms::room(row),
         "seq": row.seq,
         "author": principal(ctx, &row.author),
         "time": row.time,
