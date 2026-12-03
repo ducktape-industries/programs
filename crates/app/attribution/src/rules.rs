@@ -9,7 +9,9 @@ use ::program::{Error, ExecCtx, QueryCtx, Range, Reply, invalid, stale, unexpect
 use identity_contract::{Kind as Account, Profile, Standing};
 use programs_contract::renames::Renames;
 
-use crate::state::{CHANGES, FOLLOWS, OBJECTS, OF, ObjectKey, REGISTERED, SEQ, TO};
+use crate::state::{
+    CHANGES, FOLLOWS, LIVE, LIVE_WALK, OBJECTS, OF, ObjectKey, REGISTERED, SEQ, TO, Walk,
+};
 use crate::{
     AccountNumber, Actor, Change, Kind, PageRequest, PageResponse, ProgramId, Reason, Relation,
     Relations, Rows, Source, Transfer, Update,
@@ -49,6 +51,22 @@ fn move_object(ctx: &ExecCtx, at: &ObjectKey, to: &ObjectKey) -> Result<(), Erro
         OF.insert(ctx, &(to.0.clone(), to.1.clone(), to.2.clone(), seq));
     }
     Ok(())
+}
+
+fn newest_first(seq: u64) -> u64 {
+    u64::MAX - seq
+}
+
+fn added_at(ctx: &QueryCtx, key: &ObjectKey) -> Result<BTreeMap<(AccountNumber, Reason), u64>, Error> {
+    let mut added = BTreeMap::new();
+    for (_, _, _, seq) in OF.scan(ctx, OF.prefix_of(key))? {
+        let change = change(ctx, seq)?;
+        let holds = matches!(change.kind, Kind::Added | Kind::TransferredIn { .. });
+        if holds {
+            added.insert((change.recipient, change.reason), seq);
+        }
+    }
+    Ok(added)
 }
 
 fn named(text: &str) -> bool {
@@ -202,6 +220,13 @@ fn attribute_one(ctx: &ExecCtx, program: &ProgramId, update: Update) -> Result<(
         .unwrap_or_default();
     let after = held(&update.relations);
     let kinds = kinds(&before, &after, &update.transfers)?;
+    let lets_go = kinds
+        .values()
+        .any(|kind| matches!(kind, Kind::Withdrawn | Kind::TransferredOut { .. }));
+    let added = match lets_go {
+        true => added_at(ctx, &key)?,
+        false => BTreeMap::new(),
+    };
     let mut relations = update.relations;
     relations.sort_by(|a, b| (a.recipient, &a.reason).cmp(&(b.recipient, &b.reason)));
     let row = Relations {
@@ -230,13 +255,56 @@ fn attribute_one(ctx: &ExecCtx, program: &ProgramId, update: Update) -> Result<(
             height: ctx.env().height,
         };
         CHANGES.put(ctx, &seq, &change);
-        TO.insert(ctx, &(recipient, seq));
+        TO.insert(ctx, &(change.recipient, seq));
+        match change.kind {
+            Kind::Added | Kind::TransferredIn { .. } => {
+                LIVE.insert(ctx, &(change.recipient, newest_first(seq)));
+            }
+            Kind::Withdrawn | Kind::TransferredOut { .. } => {
+                let held = added.get(&(change.recipient, change.reason.clone()));
+                if let Some(&since) = held {
+                    LIVE.remove(ctx, &(change.recipient, newest_first(since)));
+                }
+            }
+        }
         OF.insert(ctx, &(key.0.clone(), key.1.clone(), key.2.clone(), seq));
-        if let Some((calls, deliver)) = handed_to(ctx, recipient)? {
+        if let Some((calls, deliver)) = handed_to(ctx, change.recipient)? {
             ctx.emit_raw(calls, Change::payload(&deliver, &change), Reply::Wanted);
         }
     }
     SEQ.put(ctx, &seq);
+    Ok(())
+}
+
+pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    if limit == 0 {
+        return Err(invalid("an index walk reads at least one object"));
+    }
+    let after = match LIVE_WALK.get(ctx)? {
+        Some(Walk::Done) => {
+            ctx.set_return_data(abi::encode(&true));
+            return Ok(());
+        }
+        Some(Walk::After(after)) => Some(after),
+        None => None,
+    };
+    let batch = OBJECTS.batch(ctx, after.as_deref(), limit)?;
+    for (key, row) in &batch.rows {
+        let added = added_at(ctx, key)?;
+        for relation in &row.relations {
+            let held = added.get(&(relation.recipient, relation.reason.clone()));
+            if let Some(&since) = held {
+                LIVE.insert(ctx, &(relation.recipient, newest_first(since)));
+            }
+        }
+    }
+    let walk = match batch.next {
+        Some(next) => Walk::After(next),
+        None => Walk::Done,
+    };
+    let done = matches!(walk, Walk::Done);
+    LIVE_WALK.put(ctx, &walk);
+    ctx.set_return_data(abi::encode(&done));
     Ok(())
 }
 
@@ -348,6 +416,15 @@ fn change(ctx: &QueryCtx, seq: u64) -> Result<Change, Error> {
 
 pub(crate) fn change_at(ctx: &QueryCtx, seq: u64) -> Result<Option<Change>, Error> {
     CHANGES.get(ctx, &seq)
+}
+
+pub(crate) fn live_to(
+    ctx: &QueryCtx,
+    recipient: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<Change>, Error> {
+    LIVE.range_of(ctx, &recipient, page)?
+        .try_map(|(_, since)| change(ctx, newest_first(since)))
 }
 
 pub(crate) fn changes_to(

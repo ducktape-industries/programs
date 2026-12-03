@@ -446,6 +446,11 @@
               3,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              4,
+              "Index",
+              "Op__Index"
             ]
           ]
         }
@@ -472,6 +477,21 @@
               [
                 "updates",
                 "Vec<Update>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Index",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -776,6 +796,11 @@
               5,
               "Change",
               "Query__Change"
+            ],
+            [
+              6,
+              "LiveTo",
+              "Query__LiveTo"
             ]
           ]
         }
@@ -832,6 +857,25 @@
     ],
     [
       "Query__ChangesTo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "recipient",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LiveTo",
       {
         "struct": {
           "fields": {

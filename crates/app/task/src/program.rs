@@ -5,6 +5,7 @@ use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
+use crate::attributed::index;
 use crate::discussed::{discussable, label, register};
 use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
@@ -87,6 +88,7 @@ impl Program for Task {
             Op::Forged(event) => forged(ctx, event),
             Op::Posted(event) => posted(ctx, event),
             Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
+            Op::Index { limit } => index(ctx, limit).map(|_| ()),
         }
     }
 

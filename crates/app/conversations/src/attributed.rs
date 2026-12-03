@@ -1,6 +1,6 @@
-//! What chat tells attribution as a message is posted, edited or deleted: the accounts it
-//! mentions, in a direct message the counterpart it is written to, and in a thread reply the
-//! accounts that started it, replied in it or were mentioned in it before that reply.
+//! What conversations tells attribution as a message is posted, edited or deleted: who it is for
+//! (mentioned, a direct message's counterpart, a thread's people, listeners, a notice's concerns),
+//! none of them where they turned the conversation off, and who watches it.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, unexpected_reply};
@@ -83,6 +83,7 @@ pub fn relations(
     listeners: &[AccountNumber],
     agents: &[AccountNumber],
     watchers: &[AccountNumber],
+    muted: &BTreeSet<AccountNumber>,
 ) -> Vec<Relation> {
     if row.deleted {
         return Vec::new();
@@ -120,6 +121,7 @@ pub fn relations(
             }
         }
     }
+    held.retain(|(number, _)| !muted.contains(number));
     for number in watchers {
         let related = held.iter().any(|(account, _)| account == number);
         if !related {
@@ -155,9 +157,16 @@ pub(crate) fn report(
         false => Vec::new(),
     };
     let peers = crate::opened::peers(ctx, &row.root_key)?.unwrap_or_default();
-    let after = relations(row, &peers, &thread, &listening, &agents, &watching);
-    let before = old.map(|old| relations(old, &peers, &thread, &listening, &agents, &watching));
-    let unrelated = after.is_empty() && before.is_none_or(|before| before.is_empty());
+    let related = |row: &MsgRow, muted: &BTreeSet<AccountNumber>| {
+        relations(row, &peers, &thread, &listening, &agents, &watching, muted)
+    };
+    let asked: BTreeSet<AccountNumber> = related(row, &BTreeSet::new())
+        .into_iter()
+        .map(|relation| relation.recipient)
+        .collect();
+    let muted = crate::hearing::muted(ctx, &row.root_key, &asked)?;
+    let after = related(row, &muted);
+    let unrelated = after.is_empty() && (old.is_none() || !held(ctx, row)?);
     if unrelated {
         return Ok(());
     }
@@ -181,6 +190,24 @@ pub(crate) fn report(
         Reply::Wanted,
     );
     Ok(())
+}
+
+fn held(ctx: &QueryCtx, row: &MsgRow) -> Result<bool, Error> {
+    let source = attribution::Source {
+        program: ctx.env().program.clone(),
+        object: Object {
+            kind: MESSAGE.into(),
+            id: row.message_id.clone(),
+        },
+    };
+    let asked = attribution::Query::Relations { source };
+    match ctx.query(attribution::PROGRAM, &asked) {
+        Ok(attribution::Reply::Relations(held)) => {
+            Ok(held.is_some_and(|held| !held.relations.is_empty()))
+        }
+        Ok(other) => Err(unexpected_reply(attribution::PROGRAM, "Relations", &other)),
+        Err(_) => Ok(false),
+    }
 }
 
 pub fn reaction_id(root_key: &str, seq: u64, reactor: AccountNumber, emoji: &str) -> String {
@@ -216,14 +243,17 @@ pub(crate) fn reaction(
         Err(_) => return Ok(None),
     };
     let related = held.as_ref().is_some_and(|held| !held.relations.is_empty());
-    if related == on {
+    let author_hears = !crate::hearing::muted(ctx, &row.root_key, &BTreeSet::from([*author]))?
+        .contains(author);
+    let relates = on && author_hears;
+    if related == relates {
         return Ok(None);
     }
     let reacted = Reacted {
         message_id: row.message_id.clone(),
         emoji: emoji.to_owned(),
     };
-    let relations = match on {
+    let relations = match relates {
         true => vec![Relation {
             recipient: *author,
             reason: Reason::Defined(REACTION.into()),

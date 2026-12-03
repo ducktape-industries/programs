@@ -28,6 +28,19 @@ At init task sends conversations `Register` with two hooks, `Discussable` and `L
 
 `Create` and `Open` send `Follow` for the owner and the requester, and `Assign` for the new owner. A move into or out of done or cancelled, and a rename, send `Retell` so conversations reads the task again. A move into done or cancelled from an open status also sends harness `CloseBound { resource: task/<n> }`, which closes every agent conversation bound to the task's conversation or a thread in it; harness refusing it refuses the move.
 
+## Who it relates to
+
+task tells attribution who each task relates to, as object kind `task` and id its number at
+revision its step count: the owner as `Assignment` and the requester as the defined reason
+`requester` (`task::REQUESTER`) while the task is open, and neither once it is done or cancelled.
+Open, Assign and a Status change into or out of finished report it, so each reaches that
+account's `ChangesTo` and `LiveTo`, the app's one notify stream. `Index { limit }` reports, from
+where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner
+or requester that attribution holds nothing for, as one `AttributeBatch` whose actor is the task
+program itself: a relation that already held before task reported it is no account's act, so the
+stream does not read it as new. It writes no step and wakes no one, returns true once the walk has
+passed every open task, and the next call starts a new walk, which reports only what is still unheld.
+
 ## What it hears
 
 At init, and on the first page of `Hear`, task sends forge `Watch` (delivered as `Forged`) and conversations `WatchPosts` (delivered as `Posted`). A forge event on a change goes to the open tasks in `kc/` under it. A check that ends goes to those under the repo's changes whose source head, as forge's `Change` answers it, is the checked commit; a pending check is no step. A post goes to the open tasks in `kp/` under its resource and, in a thread, to those in `kt/` under its resource and the thread's first seq; a post in `task/<n>` goes to task n with `link` none. Each gets one `Happened` step, stamped with who acted (the forge event's actor, the post's author). Notices are not steps, so the notices task posts never come back as steps. Edits, deletes and reactions are not steps.

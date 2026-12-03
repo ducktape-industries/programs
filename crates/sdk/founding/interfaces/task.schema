@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(u8, Option<Vec<u8>>)",
+      {
+        "tuple": {
+          "elements": [
+            "u8",
+            "Option<Vec<u8>>"
+          ]
+        }
+      }
+    ],
+    [
       "Access",
       {
         "struct": {
@@ -435,6 +446,11 @@
               12,
               "Hear",
               "Op__Hear"
+            ],
+            [
+              13,
+              "Index",
+              "Op__Index"
             ]
           ]
         }
@@ -504,6 +520,21 @@
     ],
     [
       "Op__Hear",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Index",
       {
         "struct": {
           "fields": {
@@ -694,6 +725,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<(u8, Option<Vec<u8>>)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u8, Option<Vec<u8>>)"
+            ]
+          ]
         }
       }
     ],
@@ -1785,6 +1836,10 @@
               [
                 "Hear",
                 "bool"
+              ],
+              [
+                "Index",
+                "bool"
               ]
             ]
           }
@@ -2065,6 +2120,10 @@
               [
                 "heard",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "reporting",
+                "Option<(u8, Option<Vec<u8>>)>"
               ]
             ]
           }

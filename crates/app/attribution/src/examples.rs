@@ -54,6 +54,10 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
+pub(crate) fn index() -> Op {
+    Op::Index { limit: 500 }
+}
+
 pub(crate) fn relations() -> Query {
     Query::Relations { source: source() }
 }
@@ -84,4 +88,11 @@ pub(crate) fn registered() -> Query {
 
 pub(crate) fn change() -> Query {
     Query::Change { seq: 1 }
+}
+
+pub(crate) fn live_to() -> Query {
+    Query::LiveTo {
+        recipient: 17,
+        page: PageRequest::default(),
+    }
 }

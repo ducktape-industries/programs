@@ -890,3 +890,140 @@ fn a_change_link_of_another_network_is_kept_and_unheard() {
     from_program(&host, forge::PROGRAM, reviewed(REVIEWER)).unwrap();
     assert_eq!(task(&host, id).steps, before);
 }
+
+fn attributed(host: &MockHost) -> Vec<attribution::Update> {
+    sent_to(host, attribution::PROGRAM)
+        .iter()
+        .filter_map(|payload| match abi::decode(payload) {
+            Ok(attribution::Op::Attribute(update)) => Some(update),
+            _ => None,
+        })
+        .collect()
+}
+
+fn held(update: &attribution::Update) -> Vec<(u64, attribution::Reason)> {
+    let held = update.relations.iter();
+    held.map(|relation| (relation.recipient, relation.reason.clone()))
+        .collect()
+}
+
+#[test]
+fn a_task_relates_its_owner_and_requester_while_open_and_withdraws_both_as_it_finishes() {
+    let host = host_numbered_from(1);
+    open(&host, "first").unwrap();
+    let requester = attribution::Reason::Defined(REQUESTER.into());
+    let opened = attributed(&host);
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].object.kind, TASK);
+    assert_eq!(opened[0].object.id, "1");
+    assert_eq!(opened[0].actor, attribution::Actor::Account(ORTHORY));
+    assert_eq!(
+        held(&opened[0]),
+        [
+            (TECH, attribution::Reason::Assignment),
+            (ORTHORY, requester.clone())
+        ]
+    );
+
+    send(&host, ORTHORY, Op::Assign { task: 1, owner: Some(17) }).unwrap();
+    let reassigned = attributed(&host);
+    assert_eq!(
+        held(&reassigned[0]),
+        [(17, attribution::Reason::Assignment), (ORTHORY, requester.clone())]
+    );
+    assert!(reassigned[0].revision > opened[0].revision);
+
+    send(&host, 17, Op::SetNow { task: 1, now: "building".into() }).unwrap();
+    assert!(attributed(&host).is_empty(), "NOW changes no relation");
+
+    let done = Op::SetStatus {
+        task: 1,
+        status: Status::Done,
+    };
+    send(&host, 17, done).unwrap();
+    let finished = attributed(&host);
+    assert!(held(&finished[0]).is_empty());
+    assert_eq!(finished[0].actor, attribution::Actor::Account(17));
+
+    let reopened = Op::SetStatus {
+        task: 1,
+        status: Status::Active,
+    };
+    send(&host, 17, reopened).unwrap();
+    assert_eq!(held(&attributed(&host)[0]).len(), 2);
+}
+
+fn attribution_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
+    let Ok(attribution::Query::Relations { source }) = abi::decode(asked) else {
+        return Err(::program::invalid("this attribution answers Relations alone"));
+    };
+    let held = (source.object.id == "2").then(|| attribution::Relations {
+        source,
+        revision: 9,
+        relations: Vec::new(),
+    });
+    Ok(abi::encode(&attribution::Reply::Relations(held)))
+}
+
+#[test]
+fn index_reports_each_open_task_attribution_holds_nothing_for_once_as_the_program() {
+    let host = host_numbered_from(1);
+    let answers = Box::new(attribution_answers);
+    host.borrow_mut()
+        .siblings
+        .insert(attribution::PROGRAM.into(), answers);
+    for title in ["kept before", "assigned after", "finished", "waiting"] {
+        open(&host, title).unwrap();
+    }
+    let done = Op::SetStatus {
+        task: 3,
+        status: Status::Done,
+    };
+    send(&host, TECH, done).unwrap();
+    let waiting = Op::SetStatus {
+        task: 4,
+        status: Status::Waiting,
+    };
+    send(&host, TECH, waiting).unwrap();
+    host.take_emitted();
+    let before: Vec<u32> = (1..=4).map(|id| task(&host, id).steps).collect();
+    assert!(send(&host, TECH, Op::Index { limit: 0 }).is_err());
+
+    let mut emitted = Vec::new();
+    let mut ended = false;
+    for _ in 0..8 {
+        send(&host, TECH, Op::Index { limit: 1 }).unwrap();
+        ended = abi::decode::<bool>(&host.take_output()).unwrap();
+        emitted.extend(host.take_emitted());
+        if ended {
+            break;
+        }
+    }
+    assert!(ended, "the walk ends once it passes every open status");
+    let to = ProgramId::from(attribution::PROGRAM);
+    assert!(emitted.iter().all(|sent| sent.message.target == to), "no notice, no wake");
+    let reported: Vec<attribution::Update> = emitted
+        .iter()
+        .flat_map(|sent| match abi::decode(&sent.message.payload) {
+            Ok(attribution::Op::AttributeBatch { updates }) => updates,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let ids: Vec<&str> = reported.iter().map(|update| update.object.id.as_str()).collect();
+    assert_eq!(ids, ["1", "4"], "held and finished tasks are not reported");
+    let requester = attribution::Reason::Defined(REQUESTER.into());
+    for update in &reported {
+        assert_eq!(update.actor, attribution::Actor::Program(ProgramId::from(PROGRAM)));
+        let id: TaskId = update.object.id.parse().unwrap();
+        assert_eq!(update.revision, u64::from(task(&host, id).steps));
+        assert_eq!(
+            held(update),
+            [
+                (TECH, attribution::Reason::Assignment),
+                (ORTHORY, requester.clone())
+            ]
+        );
+    }
+    let after: Vec<u32> = (1..=4).map(|id| task(&host, id).steps).collect();
+    assert_eq!(after, before, "Index writes no step");
+}

@@ -1,6 +1,7 @@
 //! The `task` program: one row per piece of work (title, status, owner, requester, NOW), the
 //! duck:// resources it links, its append-only steps, and its conversation at `task/<n>`, which
 //! conversations opens by asking task's hooks (README.md).
+mod attributed;
 mod discussed;
 mod examples;
 mod heard;
@@ -11,6 +12,7 @@ mod state;
 mod tests;
 
 pub use ::program::AccountNumber;
+pub use attributed::{REQUESTER, relations};
 pub use discussed::{TASK, resource};
 pub use program::Task;
 pub use store::{PageRequest, PageResponse};
@@ -199,6 +201,8 @@ pub enum Op {
     Posted(conversations::Posted),
     #[tool_op(description = "Subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
     Hear { limit: u32 },
+    #[tool_op(description = "Report to attribution, as the task program and from where the last call stopped, up to limit open tasks (todo, then active, then waiting) with an owner or requester that attribution holds nothing for yet; it writes no step and wakes no one. Returns whether the walk has passed every open task: send it again until it answers true, and the call after that starts a new walk. Anyone.", returns = bool, example = crate::examples::index)]
+    Index { limit: u32 },
 }
 
 #[derive(
@@ -333,6 +337,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Hear events for linked resources".to_owned(),
             vec![field("limit", Value::count(u64::from(*limit)))],
         ),
+        Op::Index { limit } => (
+            "Report open tasks to attribution".to_owned(),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -356,7 +364,8 @@ fn op_variants_only_append() {
             "SetBrief",
             "Forged",
             "Posted",
-            "Hear"
+            "Hear",
+            "Index"
         ]
     );
 }

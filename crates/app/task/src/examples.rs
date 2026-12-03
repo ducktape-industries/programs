@@ -105,6 +105,10 @@ pub(crate) fn hear() -> Op {
     Op::Hear { limit: 200 }
 }
 
+pub(crate) fn index() -> Op {
+    Op::Index { limit: 200 }
+}
+
 pub(crate) fn note() -> Op {
     Op::Note {
         task: 1104,

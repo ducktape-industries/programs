@@ -102,7 +102,43 @@ pub(crate) fn level(
     if let Some(level) = chosen(ctx, account, resource_key)? {
         return Ok(level);
     }
-    let Some(stated) = stated(ctx, resource_key)? else {
+    let stated = stated(ctx, resource_key)?;
+    by_default(ctx, account, resource_key, stated.as_ref())
+}
+
+pub(crate) fn muted(
+    ctx: &QueryCtx,
+    root_key: &str,
+    accounts: &BTreeSet<AccountNumber>,
+) -> Result<BTreeSet<AccountNumber>, Error> {
+    let resource_key = crate::address::resource_key(root_key);
+    let mut said: Option<Option<Hearing>> = None;
+    let mut muted = BTreeSet::new();
+    for &account in accounts {
+        let level = match chosen(ctx, account, resource_key)? {
+            Some(level) => level,
+            None => {
+                let stated = match &said {
+                    Some(stated) => stated,
+                    None => said.insert(stated(ctx, resource_key)?),
+                };
+                by_default(ctx, account, resource_key, stated.as_ref())?
+            }
+        };
+        if level == Level::Off {
+            muted.insert(account);
+        }
+    }
+    Ok(muted)
+}
+
+fn by_default(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    resource_key: &str,
+    stated: Option<&Hearing>,
+) -> Result<Level, Error> {
+    let Some(stated) = stated else {
         return Ok(Level::Mentions);
     };
     let owns = stated.owner == Some(account);

@@ -16,7 +16,9 @@ reads, who posts, whether it is moving) as its conversation opens and whenever t
 program takes for each write that lands (a post, an edit, a delete, a reaction); `link` maps a
 link's tail to the resource and seq it names, which `Query::Linked { link }` brokers for a
 whole link of this network beside a link in conversations' own form; `label` answers a resource's title and link path,
-which `Query::Label { resource }` brokers for readers such as harness; `hand` names the query
+which `Query::Label { resource }` brokers for readers such as harness and the app's notifications.
+For this program's own `message` kind (the object attribution's changes name, by message id) it
+answers the title of the message's conversation and `link::path` of its place and seq; `hand` names the query
 and op a program hands its old messages over through (below). A resource whose program
 registered nothing takes no post. `Delete` is its author's, or the resource's program's, which
 carries its moderators' deletes (chat's `DeleteMessage`).

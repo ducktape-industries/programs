@@ -3,6 +3,7 @@
 //! conversation.
 use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
 
+use crate::attributed::report;
 use crate::discussed::{close_bound, follow, retell, wake};
 use crate::heard::{hear_link, hear_links, unhear_link};
 use crate::state::{
@@ -24,7 +25,7 @@ fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
     })
 }
 
-fn stored(ctx: &QueryCtx, task: TaskId) -> Result<TaskRow, Error> {
+pub(crate) fn stored(ctx: &QueryCtx, task: TaskId) -> Result<TaskRow, Error> {
     TASKS
         .get(ctx, &task)?
         .ok_or_else(|| not_found(format!("there is no task {task}")))
@@ -178,6 +179,7 @@ pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
         involve(ctx, id, account);
     }
     kept(ctx, &task, at, &[], &opened);
+    report(ctx, &task);
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -217,6 +219,7 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
     kept(ctx, &task, at, &[], &what);
     if was_finished != finishes {
         hear_links(ctx, id, !finishes)?;
+        report(ctx, &task);
         retell(ctx, id);
         for account in task.owner.into_iter().chain(task.requester) {
             if finishes {
@@ -255,6 +258,7 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
         follow(ctx, id, account);
     }
     kept(ctx, &task, at, &[], &what);
+    report(ctx, &task);
     Ok(())
 }
 

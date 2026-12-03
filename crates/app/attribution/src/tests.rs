@@ -482,3 +482,93 @@ fn migrate_moves_a_renamed_programs_objects_their_changes_and_its_registration()
         "a second run writes nothing"
     );
 }
+
+fn live_to(chain: &MockChain, recipient: AccountNumber) -> Vec<(String, Reason, Kind)> {
+    let asked = Query::LiveTo {
+        recipient,
+        page: PageRequest::default(),
+    };
+    let Reply::Changes(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    page.items
+        .into_iter()
+        .map(|change| (change.source.object.id, change.reason, change.kind))
+        .collect()
+}
+
+#[test]
+fn an_account_holds_each_relation_newest_first_until_it_is_withdrawn_or_handed_on() {
+    let chain = chain();
+    report(&chain, update("t", 1, vec![owner(1)], Vec::new())).unwrap();
+    report(&chain, update("u", 1, vec![owner(1)], Vec::new())).unwrap();
+    assert_eq!(
+        live_to(&chain, 1),
+        [
+            ("u".into(), Reason::Ownership, Kind::Added),
+            ("t".into(), Reason::Ownership, Kind::Added)
+        ]
+    );
+    report(&chain, update("t", 2, Vec::new(), Vec::new())).unwrap();
+    assert_eq!(
+        live_to(&chain, 1),
+        [("u".into(), Reason::Ownership, Kind::Added)]
+    );
+    let handed = Transfer {
+        reason: Reason::Ownership,
+        from: 1,
+        to: 2,
+    };
+    report(&chain, update("u", 2, vec![owner(2)], vec![handed])).unwrap();
+    assert!(live_to(&chain, 1).is_empty());
+    assert_eq!(
+        live_to(&chain, 2),
+        [(
+            "u".into(),
+            Reason::Ownership,
+            Kind::TransferredIn { from: 1 }
+        )]
+    );
+    report(&chain, update("t", 3, vec![owner(1)], Vec::new())).unwrap();
+    assert_eq!(
+        live_to(&chain, 1),
+        [("t".into(), Reason::Ownership, Kind::Added)],
+        "added again, it holds from its new change"
+    );
+}
+
+#[test]
+fn index_lists_the_relations_reported_before_attribution_kept_them_by_account() {
+    let chain = chain();
+    report(&chain, update("t", 1, vec![owner(1)], Vec::new())).unwrap();
+    report(&chain, update("u", 1, vec![owner(1), owner(2)], Vec::new())).unwrap();
+    report(&chain, update("v", 1, vec![owner(1)], Vec::new())).unwrap();
+    report(&chain, update("v", 2, Vec::new(), Vec::new())).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for held in crate::state::LIVE.scan(&ctx, crate::state::LIVE.prefix_of(&())).unwrap() {
+        crate::state::LIVE.remove(&ctx, &held);
+    }
+    assert!(live_to(&chain, 1).is_empty(), "as before the rows were kept");
+
+    let index = || {
+        let out = chain
+            .submit(signed(ADA), PROGRAM, &Op::Index { limit: 1 })
+            .unwrap();
+        ::program::abi::decode::<bool>(&out).unwrap()
+    };
+    while !index() {}
+    assert_eq!(
+        live_to(&chain, 1),
+        [
+            ("u".into(), Reason::Ownership, Kind::Added),
+            ("t".into(), Reason::Ownership, Kind::Added)
+        ]
+    );
+    assert_eq!(
+        live_to(&chain, 2),
+        [("u".into(), Reason::Ownership, Kind::Added)]
+    );
+    assert!(index(), "a walk that ended answers done");
+    let refused = chain.submit(signed(ADA), PROGRAM, &Op::Index { limit: 0 });
+    assert_eq!(refused.unwrap_err().code, code::INVALID_INPUT);
+}

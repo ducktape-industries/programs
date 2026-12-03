@@ -22,3 +22,17 @@ fn a_resource_is_named_as_its_program_names_it() {
     let unheard = Resource::new("elsewhere", "room", GENERAL);
     assert_eq!(label(&talk, unheard), None);
 }
+
+#[test]
+fn a_message_is_named_as_its_conversation_and_links_to_its_place_there() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.post(&super::ADA, "m1", "hello", None);
+    let message = Resource::new(crate::PROGRAM, crate::attributed::MESSAGE, "m1");
+    let named = Label {
+        title: format!("Room {GENERAL}"),
+        path: crate::link::path(&super::at(GENERAL, None), Some(1)),
+    };
+    assert_eq!(label(&talk, message), Some(named));
+    let unknown = Resource::new(crate::PROGRAM, crate::attributed::MESSAGE, "absent");
+    assert_eq!(label(&talk, unknown), None);
+}

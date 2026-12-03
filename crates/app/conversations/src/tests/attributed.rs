@@ -498,7 +498,8 @@ fn a_watcher_is_related_to_new_messages_and_its_choice_stays() {
     post(&chain, ADA, "general", "m2", "hi <@2>");
     assert_eq!(
         held(&chain, chat_source("m2")),
-        [(2, Reason::Mention), (3, listening())]
+        [(2, watching()), (3, listening())],
+        "Bo turned general off: a mention there is not for Bo, who still watches it"
     );
     watch(&chain, BO, "general", false).unwrap();
     assert!(watched(&chain, 2).is_empty());
@@ -508,6 +509,53 @@ fn a_watcher_is_related_to_new_messages_and_its_choice_stays() {
     assert_eq!(
         watch(&chain, BO, "nowhere", true),
         Err(code::NOT_FOUND.to_owned())
+    );
+}
+
+#[test]
+fn an_account_that_turned_a_conversation_off_is_related_to_nothing_said_there() {
+    let chain = chain();
+    open_general(&chain);
+    chain.at(2, 0);
+    set_notices(&chain, BO, "general", Some(Notices::Off));
+    set_notices(&chain, CY, "general", Some(Notices::Mentions));
+    post(&chain, ADA, "general", "m1", "hi <@2> and <@3>");
+    assert_eq!(held(&chain, chat_source("m1")), [(3, Reason::Mention)]);
+    assert!(changes_to(&chain, 2).is_empty());
+
+    set_notices(&chain, BO, "general", None);
+    post(&chain, ADA, "general", "m2", "again <@2>");
+    assert_eq!(held(&chain, chat_source("m2")), [(2, Reason::Mention)]);
+}
+
+fn live_to(chain: &MockChain, recipient: u64) -> Vec<String> {
+    let asked = attribution::Query::LiveTo {
+        recipient,
+        page: PageRequest::every(),
+    };
+    changes(chain, asked)
+        .into_iter()
+        .map(|change| change.source.object.id)
+        .collect()
+}
+
+#[test]
+fn a_message_deleted_after_its_recipient_turned_the_conversation_off_lets_the_recipient_go() {
+    let chain = chain();
+    open_general(&chain);
+    chain.at(2, 0);
+    post(&chain, ADA, "general", "m1", "hi <@2>");
+    assert_eq!(live_to(&chain, 2), ["m1"]);
+    set_notices(&chain, BO, "general", Some(Notices::Off));
+    let delete = Op::Delete {
+        resource: room("general"),
+        seq: 1,
+    };
+    chain.submit(signed(ADA), crate::PROGRAM, &delete).unwrap();
+    assert!(held(&chain, chat_source("m1")).is_empty());
+    assert!(
+        live_to(&chain, 2).is_empty(),
+        "attribution lets the mention go though Bo turned general off before the delete"
     );
 }
 
@@ -984,6 +1032,22 @@ fn a_reaction_relates_its_reactor_to_the_messages_author_until_it_is_taken_back(
         (4, Vec::new()),
         "a deleted message takes its reactions back"
     );
+}
+
+#[test]
+fn a_reaction_tells_nothing_to_an_author_who_turned_the_conversation_off() {
+    let chain = chain();
+    open_general(&chain);
+    chain.at(2, 0);
+    post(&chain, BO, "general", "m1", "a topic");
+    set_notices(&chain, BO, "general", Some(Notices::Off));
+    react(&chain, ADA, 1, true);
+    assert_eq!(
+        relations(&chain, reaction_source("rooms room general:1:1:f09f918d")),
+        None
+    );
+    assert!(changes_to(&chain, 2).is_empty());
+    assert!(live_to(&chain, 2).is_empty());
 }
 
 #[test]

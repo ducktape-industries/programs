@@ -15,6 +15,8 @@ abi = { workspace = true }
 borsh = { workspace = true }
 # a task's conversation: task registers its hooks, answers them and says who follows it
 conversations = { path = "../conversations" }
+# a task's owner and requester are its relations, told to attribution while it is open
+attribution = { path = "../attribution" }
 # a finished task asks harness to close the conversations bound there
 harness = { path = "../harness" }
 # task hears forge's change events for the changes its tasks link, named by forge's change links

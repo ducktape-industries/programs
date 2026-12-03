@@ -121,6 +121,8 @@ pub enum Op {
     Register { deliver: Vec<u8> },
     #[tool_op(description = "Rewrite the program ids attribution stores by the programs role's Renames at height, over one table's rows from first to last (null: from the first, or to the last), a call each: Objects (each [program, kind, id]) moves a renamed program's objects to its new id, an object reported there since staying; Of (each [program, kind, id, seq]) moves the index of those objects' changes, so ChangesOf under the new id lists them, while each change keeps the ids it was recorded with; Registered (each a program id) moves a renamed program's registration, one made under the new id since staying. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = crate::examples::migrate)]
     Migrate { height: u64, rows: Rows },
+    #[tool_op(description = "Index the relations reported before attribution kept them by the account that holds them, limit objects after the last this walk reached, so LiveTo lists them too. Returns whether the walk is done. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
+    Index { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -179,6 +181,13 @@ pub enum Query {
     #[reads(state::CHANGES)]
     #[tool_query(description = "One change by its number; null for none.", example = crate::examples::change)]
     Change { seq: u64 },
+    #[ask(Reply::Changes(PageResponse<Change>))]
+    #[reads(state::LIVE, state::CHANGES)]
+    #[tool_query(description = "A page of the relations one account holds now, newest first, each as the change that added it: one withdrawn or transferred out since is gone. Where a device that never read ChangesTo starts.", example = crate::examples::live_to)]
+    LiveTo {
+        recipient: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -265,6 +274,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::Index { limit } => (
+            format!("Index the relations each account holds · {limit} objects"),
+            Vec::new(),
+        ),
     };
     describe::Description { title, fields }
 }
@@ -275,7 +288,7 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Attribute", "AttributeBatch", "Register", "Migrate"]
+        ["Attribute", "AttributeBatch", "Register", "Migrate", "Index"]
     );
 }
 

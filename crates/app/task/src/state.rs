@@ -19,6 +19,7 @@ pub const CHANGES_LINKED: Map<(String, u64, TaskId), String> = Map::new("kc/");
 pub const PLACES_LINKED: Map<(String, TaskId), String> = Map::new("kp/");
 pub const THREADS_LINKED: Map<(String, u64, TaskId), String> = Map::new("kt/");
 pub const HEARD: Item<Option<Vec<u8>>> = Item::new("heard");
+pub const REPORTING: Item<Option<(u8, Option<Vec<u8>>)>> = Item::new("reporting");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     TASKS.table(),
@@ -35,4 +36,5 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PLACES_LINKED.table(),
     THREADS_LINKED.table(),
     HEARD.table(),
+    REPORTING.table(),
 ];

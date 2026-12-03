@@ -353,6 +353,11 @@ pub(crate) fn follows(ctx: &QueryCtx, root_key: &str, account: AccountNumber) ->
 }
 
 pub(crate) fn label(ctx: &QueryCtx, resource: &Resource) -> Result<Option<crate::Label>, Error> {
+    let a_message = resource.program == ctx.env().program
+        && resource.kind == crate::attributed::MESSAGE;
+    if a_message {
+        return message_label(ctx, &resource.id);
+    }
     let Some(tags) = HOOKS
         .get(ctx, &resource.program)?
         .and_then(|hooks| hooks.label)
@@ -361,4 +366,20 @@ pub(crate) fn label(ctx: &QueryCtx, resource: &Resource) -> Result<Option<crate:
     };
     let fields = abi::encode(&(resource.kind.clone(), resource.id.clone()));
     ask(ctx, &resource.program, &tags, fields, "label")
+}
+
+fn message_label(ctx: &QueryCtx, message_id: &str) -> Result<Option<crate::Label>, Error> {
+    let Some((root_key, seq)) = MESSAGE_IDS.get(ctx, &message_id.to_owned())? else {
+        return Ok(None);
+    };
+    let Some(at) = crate::Address::of_root_key(&root_key) else {
+        return Ok(None);
+    };
+    let Some(named) = label(ctx, &at.resource)? else {
+        return Ok(None);
+    };
+    Ok(Some(crate::Label {
+        title: named.title,
+        path: crate::link::path(&at, Some(seq)),
+    }))
 }
