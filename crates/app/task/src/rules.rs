@@ -5,9 +5,11 @@ use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
 
 use crate::discussed::{close_bound, follow, retell, wake};
 use crate::heard::{hear_link, hear_links, unhear_link};
-use crate::state::{BRIEFS, BY_STATUS, INVOLVED, LINKS, NEWEST, NEXT, PARTICIPANTS, STEPS, TASKS};
+use crate::state::{
+    BRIEFS, BY_STATUS, INVOLVED, LINKED_AT, LINKS, NEWEST, NEXT, PARTICIPANTS, STEPS, TASKS,
+};
 use crate::{
-    AccountNumber, BriefRow, LinkedAt, PageRequest, PageResponse, Params, Stamp, Status, Step,
+    AccountNumber, BriefRow, PageRequest, PageResponse, Params, Stamp, Status, Step,
     TaskId, TaskLine, TaskRow, What,
 };
 
@@ -82,7 +84,9 @@ fn address(link: String) -> Result<String, Error> {
 }
 
 fn keep_link(ctx: &ExecCtx, id: TaskId, link: &str, at: Stamp) {
-    LINKS.put(ctx, &(id, link.to_owned()), &LinkedAt(Some(at)));
+    let key = (id, link.to_owned());
+    LINKS.insert(ctx, &key);
+    LINKED_AT.put(ctx, &key, &at);
 }
 
 fn involve(ctx: &ExecCtx, id: TaskId, account: AccountNumber) {
@@ -294,6 +298,7 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
         return Ok(());
     }
     LINKS.remove(ctx, &key);
+    LINKED_AT.remove(ctx, &key);
     if !task.status.is_finished() {
         unhear_link(ctx, id, &link)?;
     }
@@ -367,9 +372,7 @@ pub(crate) fn links(
     id: TaskId,
     page: &PageRequest,
 ) -> Result<PageResponse<String>, Error> {
-    Ok(LINKS
-        .range_of(ctx, &id, page)?
-        .map(|((_, link), _)| link))
+    Ok(LINKS.range_of(ctx, &id, page)?.map(|(_, link)| link))
 }
 
 pub(crate) fn link_stamps(
@@ -377,9 +380,10 @@ pub(crate) fn link_stamps(
     id: TaskId,
     page: &PageRequest,
 ) -> Result<PageResponse<(String, Option<Stamp>)>, Error> {
-    Ok(LINKS
-        .range_of(ctx, &id, page)?
-        .map(|((_, link), linked)| (link, linked.0)))
+    LINKS.range_of(ctx, &id, page)?.try_map(|key| {
+        let at = LINKED_AT.get(ctx, &key)?;
+        Ok((key.1, at))
+    })
 }
 
 pub(crate) fn brief(ctx: &QueryCtx, id: TaskId) -> Result<Option<BriefRow>, Error> {

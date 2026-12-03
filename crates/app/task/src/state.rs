@@ -1,13 +1,14 @@
-//! Every table task keeps: the tasks by number, the next number, each task's links (with who linked
-//! them and when), steps, brief and participants, the indexes its listings page over, and the open
+//! Every table task keeps: the tasks by number, the next number, each task's links and who linked
+//! each and when, steps, brief and participants, the indexes its listings page over, and the open
 //! tasks linking each change, place and message thread, which events are matched by.
 use store::{Item, Map, Set};
 
-use crate::{AccountNumber, BriefRow, LinkedAt, Step, TaskId, TaskRow};
+use crate::{AccountNumber, BriefRow, Stamp, Step, TaskId, TaskRow};
 
 pub const TASKS: Map<TaskId, TaskRow> = Map::new("t/");
 pub const NEXT: Item<TaskId> = Item::new("next");
-pub const LINKS: Map<(TaskId, String), LinkedAt> = Map::new("l/");
+pub const LINKS: Set<(TaskId, String)> = Set::new("l/");
+pub const LINKED_AT: Map<(TaskId, String), Stamp> = Map::new("la/");
 pub const STEPS: Map<(TaskId, u32), Step> = Map::new("s/");
 pub const BY_STATUS: Set<(u8, TaskId)> = Set::new("b/");
 pub const NEWEST: Set<TaskId> = Set::new("n/");
@@ -23,6 +24,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     TASKS.table(),
     NEXT.table(),
     LINKS.table(),
+    LINKED_AT.table(),
     STEPS.table(),
     BY_STATUS.table(),
     NEWEST.table(),

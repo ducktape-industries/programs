@@ -179,6 +179,46 @@ fn lacks(cx: &TestAppContext, lines: &[&str]) {
 }
 
 #[test]
+fn a_task_created_while_the_list_is_open_is_listed_once() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    let created = Arc::new(AtomicBool::new(false));
+    let seen = created.clone();
+    cx.host().handle::<Asked<::task::Task>>(move |query| match query {
+        Query::River { .. } if seen.load(Ordering::SeqCst) => {
+            let mut rows = vec![row(1113, "new task", Status::Todo, "", 99 * DAY)];
+            match answer(query, false)? {
+                Reply::Tasks(listed) => rows.extend(listed.items),
+                other => return Ok(other),
+            }
+            Ok(Reply::Tasks(page(rows)))
+        }
+        query => answer(query, false),
+    });
+    answer_the_host(&cx);
+    cx.open::<Tasks>();
+    cx.run_until_parked();
+    created.store(true, Ordering::SeqCst);
+    cx.host().stream::<Changes<::task::Task>>().send(None);
+    cx.run_until_parked();
+    let rows: Vec<String> = (cx.texts().into_iter())
+        .filter(|text| text.starts_with("T-"))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "T-1113 · new task",
+            "T-1112 · halo light proof",
+            "T-1111 · Op cards",
+            "T-1105 · Design boards"
+        ]
+    );
+    let _ = cx.style("bar-1113");
+}
+
+#[test]
 fn the_list_shows_every_task_newest_first_each_row_its_item_and_its_bar() {
     let cx = opened_with(false, false);
     has(

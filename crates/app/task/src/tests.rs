@@ -855,11 +855,11 @@ fn hear_subscribes_and_indexes_links_kept_before_so_their_events_reach_the_task(
     from_program(&host, forge::PROGRAM, reviewed(REVIEWER)).unwrap();
     assert_eq!(task(&host, id).steps, before);
     send(&host, 17, Op::Hear { limit: 1 }).unwrap();
-    assert_eq!(abi::decode::<bool>(&host.take_output()).unwrap(), false);
+    assert!(!abi::decode::<bool>(&host.take_output()).unwrap());
     let watched: Vec<Vec<u8>> = sent_to(&host, forge::PROGRAM);
     assert_eq!(watched.len(), 1);
     send(&host, 17, Op::Hear { limit: 1 }).unwrap();
-    assert_eq!(abi::decode::<bool>(&host.take_output()).unwrap(), true);
+    assert!(abi::decode::<bool>(&host.take_output()).unwrap());
     from_program(&host, forge::PROGRAM, reviewed(REVIEWER)).unwrap();
     assert_eq!(task(&host, id).steps, before + 1);
 }

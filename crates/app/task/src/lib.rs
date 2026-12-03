@@ -54,46 +54,6 @@ pub struct Stamp {
     pub time: u64,
 }
 
-/// Who linked an address to a task and when, kept as the Stamp alone; a link kept before links
-/// carried one is an empty row and reads as none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LinkedAt(pub Option<Stamp>);
-
-impl BorshSerialize for LinkedAt {
-    fn serialize<W: std::io::Write>(&self, writer: &mut W) -> std::io::Result<()> {
-        match &self.0 {
-            Some(stamp) => stamp.serialize(writer),
-            None => Ok(()),
-        }
-    }
-}
-
-impl BorshDeserialize for LinkedAt {
-    fn deserialize_reader<R: std::io::Read>(reader: &mut R) -> std::io::Result<Self> {
-        let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes)?;
-        if bytes.is_empty() {
-            return Ok(LinkedAt(None));
-        }
-        Stamp::try_from_slice(&bytes).map(|stamp| LinkedAt(Some(stamp)))
-    }
-}
-
-impl BorshSchema for LinkedAt {
-    fn declaration() -> borsh::schema::Declaration {
-        <Option<Stamp>>::declaration()
-    }
-
-    fn add_definitions_recursively(
-        definitions: &mut std::collections::BTreeMap<
-            borsh::schema::Declaration,
-            borsh::schema::Definition,
-        >,
-    ) {
-        <Option<Stamp>>::add_definitions_recursively(definitions);
-    }
-}
-
 /// A task's brief, what it is for, and who wrote it last and when.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct BriefRow {
@@ -306,7 +266,7 @@ pub enum Query {
     #[tool_query(description = "A task's brief and who wrote it last and when; null for none.", example = crate::examples::brief)]
     Brief { task: TaskId },
     #[ask(Reply::LinkStamps(PageResponse<(String, Option<Stamp>)>))]
-    #[reads(state::LINKS)]
+    #[reads(state::LINKS, state::LINKED_AT)]
     #[tool_query(description = "A page of the duck:// addresses a task links, in address order, each with who linked it and when; null for a link kept before links carried it.", example = crate::examples::link_stamps)]
     LinkStamps { task: TaskId, page: PageRequest },
     #[ask(Reply::Accounts(PageResponse<AccountNumber>))]

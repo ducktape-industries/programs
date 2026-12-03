@@ -1,7 +1,7 @@
 //! What task hears: forge's change events and every post conversations tells, each written as a
 //! step to the open tasks linking what it is about. The program a link names says which resource it
 //! names, once, as the link is kept or its task reopens; only an open task's links are kept.
-use ::program::{Error, ExecCtx, Principal, ProgramId, QueryCtx, code, unauthorized};
+use ::program::{Error, ExecCtx, Principal, QueryCtx, code, unauthorized};
 use ::program::unexpected_reply;
 use conversations::Posted;
 use forge::{CheckState, Verdict, Watched};
@@ -91,7 +91,7 @@ pub(crate) fn unhear_link(ctx: &ExecCtx, id: TaskId, address: &str) -> Result<()
 }
 
 pub(crate) fn hear_links(ctx: &ExecCtx, id: TaskId, hearing: bool) -> Result<(), Error> {
-    for ((_, address), _) in LINKS.scan(ctx, LINKS.prefix_of(&id))? {
+    for (_, address) in LINKS.scan(ctx, LINKS.prefix_of(&id))? {
         match hearing {
             true => hear_link(ctx, id, &address)?,
             false => unhear_link(ctx, id, &address)?,
@@ -147,7 +147,7 @@ fn stamped(ctx: &ExecCtx, by: Option<&Principal>) -> Result<Stamp, Error> {
 
 fn from(ctx: &ExecCtx, program: &str) -> Result<(), Error> {
     let sender = ctx.env().sending_program()?;
-    let sent_by_it = sender == ProgramId::from(program);
+    let sent_by_it = sender == program;
     if !sent_by_it {
         return Err(unauthorized(format!("only {program} tells task this")));
     }
@@ -288,7 +288,7 @@ pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
     }
     let at = stamped(ctx, Some(&author))?;
     let said = Happened::Said { seq, thread };
-    let is_this_program = resource.program == ctx.env().program.to_string();
+    let is_this_program = resource.program == ctx.env().program;
     let is_a_task_room = resource.kind == TASK;
     let own_room = is_this_program && is_a_task_room;
     if own_room {
@@ -320,7 +320,7 @@ pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
         limit: Some(u64::from(limit)),
     };
     let listed = LINKS.range(ctx, &page)?;
-    for ((id, address), _) in listed.items {
+    for (id, address) in listed.items {
         let open = TASKS.get(ctx, &id)?.is_some_and(|task| !task.status.is_finished());
         if open {
             hear_link(ctx, id, &address)?;

@@ -10,7 +10,8 @@ One row per piece of work. A task has a number, a title, a status, an owner and 
 
 - `t/` n → `TaskRow { id, title, status, owner, requester, now, created, updated, finished, steps }`. `created`, `updated` and `finished` are `Stamp { by, height, time }`; `finished` is the first move into done or cancelled, cleared by a move out of them; `steps` counts the task's steps.
 - `next` → the number the next task takes.
-- `l/` (n, address) → the `Stamp` of who linked it and when, kept as the Stamp alone; a link kept before links carried one is an empty row and reads as none. The linked side stores nothing.
+- `l/` (n, address): the addresses a task links. The linked side stores nothing.
+- `la/` (n, address) → the `Stamp` of who linked it and when; a link kept before stamps were kept has none.
 - `s/` (n, seq) → `Step { task, seq, at, what }`, append-only: `Opened`, `Now`, `Status`, `Owner`, `Title`, `Linked`, `Unlinked`, `Note`, `Brief`, `Happened { link, happened }` (what happened on a linked address, or in the task's own conversation when `link` is none: `Opened`, `Pushed`, `Reviewed`, `Merged`, `Closed`, `Checked`, `Said`).
 - `r/` n → `BriefRow { text, at }`: the task's brief, what it is for.
 - `p/` (n, account): the task's participants: its owner, its requester and everyone who changed it with an op. What task hears from forge and conversations makes no participant.
