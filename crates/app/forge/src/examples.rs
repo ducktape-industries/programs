@@ -418,6 +418,13 @@ pub(crate) fn archived_repos() -> Query {
     Query::ArchivedRepos { page: page() }
 }
 
+pub(crate) fn boundaries() -> Query {
+    Query::Boundaries {
+        repo: repo(),
+        oids: vec!["4b825dc642cb6eb9a060e54bf8d69288fbee4904".to_owned()],
+    }
+}
+
 pub(crate) fn history() -> Query {
     Query::History {
         repo: repo(),

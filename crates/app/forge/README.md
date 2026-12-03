@@ -132,6 +132,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Bounds` | the founded bounds `Repo` answers beside a repository, with no repository named |
 | `Archived { repo: r }` | `archived`: whether the repository is archived (`Archive`) |
 | `ArchivedRepos { page }` | `page<RepoInfo>`: the archived repositories, which `Repos` leaves out, in name order |
+| `Boundaries { repo, oids }` | `boundaries: Vec<String>`: which of `oids` (at most `Bounds.page_size`) are commits forge holds without a parent. Only a push whose request names a commit `shallow` (git's own line from a shallow clone) lands one so; every history walk stops there, `Shallow` names one it reaches `shallow`, and once the parents land, by a push to any repository, it is no boundary |
 | `RepoCards { page }` | `page<RepoCard>`: `Repos` as a listing shows it, the most recently active first: each repository's record, its branch and tag counts, its open changes from a branch, and its head branch's commit (oid, summary, author, the statuses the repository requires (`RequireStatus`) counted on it as passed/failed/pending, a required one not reported yet counted pending, and the README's first paragraph there, each at most 350 characters), `None` while the head is unborn or this node cannot read it |
 
 `Advertise` and `Upload` speak Git's own smart-HTTP framing, so they carry no

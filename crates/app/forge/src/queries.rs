@@ -49,6 +49,46 @@ pub(crate) fn archived_repos(
     })
 }
 
+// Which of `oids` are commits held without a parent: the boundaries a shallow push left.
+pub(crate) fn boundaries(
+    ctx: &QueryCtx,
+    repo: &str,
+    oids: &[String],
+) -> Result<Vec<String>, Error> {
+    let hash = repo_hash(&load_repo(ctx, repo)?);
+    let bounds = load_bounds(ctx)?;
+    let page_size = bounds.page_size;
+    let asked_more_than_a_page = oids.len() > page_size as usize;
+    if asked_more_than_a_page {
+        return Err(invalid(format!(
+            "Boundaries asks of at most {page_size} commits, the founded page size; ask the rest in another query"
+        )));
+    }
+    let store = ObjectStore::querying(ctx, &bounds, bounds.tree_walk);
+    let mut held_without_a_parent = Vec::new();
+    for text in oids {
+        let id = parse_oid(hash, text)?;
+        let held = gitcore::Objects::has(&store, &id).map_err(refusal_of)?;
+        if !held {
+            continue;
+        }
+        let header = store.header(&id).map_err(refusal_of)?;
+        if header.kind != gitcore::Kind::Commit.as_str() {
+            continue;
+        }
+        let Some(object) = gitcore::Objects::get(&store, &id).map_err(refusal_of)? else {
+            continue;
+        };
+        let commit = gitcore::Commit::parse(&object.body, hash).map_err(refusal_of)?;
+        let shallow_boundary =
+            gitcore::walk::held_without_parents(&store, &commit).map_err(refusal_of)?;
+        if shallow_boundary {
+            held_without_a_parent.push(text.clone());
+        }
+    }
+    Ok(held_without_a_parent)
+}
+
 /// A repository's refs in byte-name order.
 pub(crate) fn refs(
     ctx: &QueryCtx,

@@ -536,6 +536,9 @@ pub enum Query {
     #[ask(Reply::Review { height: u64, review: Review })]
     #[tool_query(description = "One review of a change, by its id.", example = crate::examples::review_query)]
     Review { repo: String, n: u64, id: u64 },
+    #[ask(Reply::Boundaries { height: u64, boundaries: Vec<String> })]
+    #[tool_query(description = "Which of the commits asked of (at most the founded page size) forge holds without a parent, each a shallow boundary a push named that every history walk stops at; the others, and oids it holds no commit for, are left out.", example = crate::examples::boundaries)]
+    Boundaries { repo: String, oids: Vec<String> },
 }
 
 impl Query {
@@ -570,6 +573,7 @@ impl Query {
             | Query::Lines { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&ask.page),
             Query::Advertise { .. }
+            | Query::Boundaries { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
             | Query::Blob { .. }
@@ -610,6 +614,7 @@ impl Query {
             | Query::Lines { page, .. } => Some(page),
             Query::LinkPreviews(ask) => Some(&mut ask.page),
             Query::Advertise { .. }
+            | Query::Boundaries { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
             | Query::Blob { .. }
@@ -807,6 +812,10 @@ pub enum Reply {
     Review {
         height: u64,
         review: Review,
+    },
+    Boundaries {
+        height: u64,
+        boundaries: Vec<String>,
     },
 }
 

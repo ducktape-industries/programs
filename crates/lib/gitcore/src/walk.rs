@@ -16,9 +16,28 @@ pub enum Verdict {
     CapReached,
 }
 
+pub fn held_without_parents<S: Objects + ?Sized>(store: &S, commit: &Commit) -> Result<bool> {
+    for parent in &commit.parents {
+        let held = store.has(parent)?;
+        if !held {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub fn commit_walked<S: Objects + ?Sized>(store: &S, id: &Oid, body: &[u8]) -> Result<Commit> {
+    let mut commit = Commit::parse(body, id.hash())?;
+    let shallow_boundary = held_without_parents(store, &commit)?;
+    if shallow_boundary {
+        commit.parents.clear();
+    }
+    Ok(commit)
+}
+
 pub(crate) fn commit_of<S: Objects + ?Sized>(store: &S, id: &Oid) -> Result<Commit> {
     let object = load_kind(store, id, Kind::Commit)?;
-    Commit::parse(&object.body, id.hash())
+    commit_walked(store, id, &object.body)
 }
 
 pub(crate) fn tree_of<S: Objects + ?Sized>(store: &S, id: &Oid) -> Result<Tree> {
@@ -515,12 +534,12 @@ impl<'a, S: Objects + ?Sized> Page<'a, S> {
     }
 
     // A commit as this walk sees it: a cut one (a shallow boundary) has no parents.
-    fn info_of(&self, id: &Oid, commit: &Commit) -> Info {
-        let mut info = Info::of(commit);
+    fn info_of(&self, id: &Oid, body: &[u8]) -> Result<Info> {
+        let mut info = Info::of(&commit_walked(self.store, id, body)?);
         if self.cut.contains(id) {
             info.parents.clear();
         }
-        info
+        Ok(info)
     }
 
     fn info(&mut self, id: &Oid) -> Result<Option<&Info>> {
@@ -530,7 +549,7 @@ impl<'a, S: Objects + ?Sized> Page<'a, S> {
                 .get(id)?
                 .filter(|object| object.kind == Kind::Commit);
             let info = match commit {
-                Some(object) => Some(self.info_of(id, &Commit::parse(&object.body, id.hash())?)),
+                Some(object) => Some(self.info_of(id, &object.body)?),
                 None => None,
             };
             self.infos.insert(*id, info);
@@ -552,7 +571,7 @@ impl<'a, S: Objects + ?Sized> Page<'a, S> {
         let object = load(self.store, &id)?;
         match object.kind {
             Kind::Commit => {
-                let info = self.info_of(&id, &Commit::parse(&object.body, id.hash())?);
+                let info = self.info_of(&id, &object.body)?;
                 let time = info.time;
                 self.infos.insert(id, Some(info));
                 self.enqueue(id, time, false);
@@ -752,9 +771,15 @@ impl Depths {
                 self.frontier.push_back((target, depth));
             }
             Kind::Commit => {
-                let parents = Commit::parse(&object.body, id.hash())?.parents;
-                self.known.insert(id, depth);
-                let boundary = depth >= deepen;
+                let commit = Commit::parse(&object.body, id.hash())?;
+                let shallow_boundary = held_without_parents(store, &commit)?;
+                let parents = commit.parents;
+                let depth_seen = match shallow_boundary {
+                    true => deepen,
+                    false => depth,
+                };
+                self.known.insert(id, depth_seen);
+                let boundary = depth_seen >= deepen;
                 if boundary {
                     return Ok(());
                 }

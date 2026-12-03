@@ -15,6 +15,16 @@ pub fn admit_pack<S: WriteObjects + ?Sized>(
     hash: Hash,
     limits: &Limits,
 ) -> Result<Vec<Oid>> {
+    admit_pack_with_boundaries(store, pack, &BTreeSet::new(), hash, limits)
+}
+
+pub fn admit_pack_with_boundaries<S: WriteObjects + ?Sized>(
+    store: &mut S,
+    pack: &[u8],
+    shallow: &BTreeSet<Oid>,
+    hash: Hash,
+    limits: &Limits,
+) -> Result<Vec<Oid>> {
     let objects = pack::read(pack, hash, limits, |id| store.get(id))?;
     let in_pack: BTreeSet<Oid> = objects.iter().map(|(id, _)| *id).collect();
     for (id, object) in &objects {
@@ -27,7 +37,13 @@ pub fn admit_pack<S: WriteObjects + ?Sized>(
         }
         for referenced in references(object, hash)? {
             let held = in_pack.contains(&referenced) || store.has(&referenced)?;
-            if !held {
+            if held {
+                continue;
+            }
+            let named_shallow = shallow.contains(id);
+            let at_named_boundary =
+                named_shallow && parents_of(object, hash)?.contains(&referenced);
+            if !at_named_boundary {
                 return Err(Error::MissingObject(referenced));
             }
         }
@@ -38,6 +54,13 @@ pub fn admit_pack<S: WriteObjects + ?Sized>(
         stored.push(id);
     }
     Ok(stored)
+}
+
+fn parents_of(object: &Object, hash: Hash) -> Result<Vec<Oid>> {
+    match object.kind {
+        Kind::Commit => Ok(Commit::parse(&object.body, hash)?.parents),
+        Kind::Blob | Kind::Tree | Kind::Tag => Ok(Vec::new()),
+    }
 }
 
 fn references(object: &Object, hash: Hash) -> Result<Vec<Oid>> {
@@ -228,8 +251,9 @@ pub fn push<S: WriteObjects + ?Sized>(
         request.has_capability(b"report-status") || request.has_capability(b"report-status-v2");
     let sideband = request.has_capability(b"side-band-64k");
     let has_pack = !pack.is_empty();
+    let shallow: BTreeSet<Oid> = request.shallow.iter().copied().collect();
     let admitted = if has_pack {
-        admit_pack(store, pack, hash, limits)
+        admit_pack_with_boundaries(store, pack, &shallow, hash, limits)
     } else {
         Ok(Vec::new())
     };

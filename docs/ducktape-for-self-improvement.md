@@ -221,6 +221,8 @@ strip = true
 
 The `[patch]` table and `[profile.release]` are copied from this repository's root `Cargo.toml` at the same commit. Cargo reads `[patch]` only from the manifest it builds, so a workspace outside repeats it. The release profile is what makes the bytes a founding's bytes. Copy `rust-toolchain.toml` too: the wasm differs between compilers. And copy `.cargo/config.toml`: its `[net] git-fetch-with-cli = true` has cargo fetch the duck:// dependencies with the git CLI, which runs git-remote-duck; cargo's built-in fetcher doesn't.
 
+On a network founded with this repository, its forge holds `programs`, `core` and `fluent31` as one commit each: the founding's commit and the ones its `Cargo.lock` names. cargo can't fetch from a forge that holds only that commit (git refuses a fetch into an empty repository from a shallow server), so build against checkouts instead. From a checkout of your network's `programs`, `tools/local-deps.sh <workspace> <dir>` clones each git source `<workspace>/Cargo.lock` names from the network `<workspace>`'s `origin` is on, at its locked commit, into `<dir>`, and writes `<dir>/patch.toml`, a `[patch]` of each locked package to its checkout; build with `cargo --config <dir>/patch.toml build`. The manifests keep their `duck://duckpond-725bcad1/forge/` addresses, and cargo rewrites the patched packages as path entries in your local `Cargo.lock`.
+
 The program's crate, [`examples/tally/Cargo.toml`](../examples/tally/Cargo.toml):
 
 ```toml

@@ -4257,6 +4257,11 @@
               39,
               "Review",
               "Query__Review"
+            ],
+            [
+              40,
+              "Boundaries",
+              "Query__Boundaries"
             ]
           ]
         }
@@ -4328,6 +4333,25 @@
               [
                 "range",
                 "Option<ByteRange>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Boundaries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "oids",
+                "Vec<String>"
               ]
             ]
           }
@@ -5211,6 +5235,11 @@
               36,
               "Review",
               "Reply__Review"
+            ],
+            [
+              37,
+              "Boundaries",
+              "Reply__Boundaries"
             ]
           ]
         }
@@ -5267,6 +5296,25 @@
               [
                 "blob",
                 "BlobView"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Boundaries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "boundaries",
+                "Vec<String>"
               ]
             ]
           }

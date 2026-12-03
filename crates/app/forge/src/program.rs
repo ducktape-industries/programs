@@ -226,6 +226,10 @@ impl Program for Forge {
                 height,
                 page: crate::queries::archived_repos(ctx, &listing(page)?)?,
             },
+            Query::Boundaries { repo, oids } => Reply::Boundaries {
+                height,
+                boundaries: crate::queries::boundaries(ctx, repo, oids)?,
+            },
             Query::ReviewRequired { repo } => {
                 load_repo(ctx, repo)?;
                 Reply::ReviewRequired {

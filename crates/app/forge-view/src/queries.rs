@@ -96,6 +96,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Collection { .. }
         | Reply::LinkPreview(_)
         | Reply::Review { .. }
+        | Reply::Boundaries { .. }
         | Reply::Tool { .. } => None,
     }
 }
