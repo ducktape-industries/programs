@@ -189,7 +189,13 @@ fn step_words(what: &What) -> String {
         What::Unlinked(_) => "unlinked".to_owned(),
         What::Note(note) => note.clone(),
         What::Brief(_) => "Brief changed".to_owned(),
-        What::Happened { link: Some(_), happened } => happened_words(happened),
-        What::Happened { link: None, happened } => format!("This task: {}", happened_words(happened)),
+        What::Happened {
+            link: Some(_),
+            happened,
+        } => happened_words(happened),
+        What::Happened {
+            link: None,
+            happened,
+        } => format!("This task: {}", happened_words(happened)),
     }
 }

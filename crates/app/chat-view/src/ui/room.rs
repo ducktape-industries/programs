@@ -548,13 +548,13 @@ fn hit_list(
 
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
     let names = chat.names.ready();
-    let room = match chat::is_direct(&crate::message::room_id(&row)) {
+    let room = match chat::is_direct(&crate::message::room_id(row)) {
         true => names.zip(chat.my_account()).and_then(|(names, me)| {
-            let peer = crate::names::direct_peer_of(names, me, &crate::message::room_id(&row))?;
+            let peer = crate::names::direct_peer_of(names, me, &crate::message::room_id(row))?;
             Some(names.member(&peer))
         }),
         false => chat
-            .info(&crate::message::room_id(&row))
+            .info(&crate::message::room_id(row))
             .map(|info| format!("#{}", info.channel.name)),
     };
     let author = names.map(|names| names.member(&row.author));
@@ -563,7 +563,7 @@ fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyE
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-    let id = crate::message::room_id(&row).clone();
+    let id = crate::message::room_id(row).clone();
     let seq = row.seq;
     let key = format!("chat-search-hit-{id}-{seq}");
     let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {

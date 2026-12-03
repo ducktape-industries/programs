@@ -15,7 +15,10 @@ fn told(chat: &Talk) -> Vec<(Resource, u64, Principal, Option<u64>, bool)> {
     let emitted = chat.store.take_emissions().into_iter();
     let told = emitted.filter(|told| told.target == "forge");
     told.map(|told| {
-        assert!(told.reply, "the watcher's answer comes back to conversations");
+        assert!(
+            told.reply,
+            "the watcher's answer comes back to conversations"
+        );
         let (deliver, posted) = told.payload.split_first().expect("deliver leads");
         assert_eq!(*deliver, DELIVER);
         let posted: Posted = borsh::from_slice(posted).expect("the post follows deliver");

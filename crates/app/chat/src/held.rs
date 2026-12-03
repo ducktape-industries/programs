@@ -614,7 +614,12 @@ fn swept(ctx: &QueryCtx, page: &mut Page) -> Result<(), Error> {
     for (place, prefix) in (2u8..).zip(LET_GO) {
         raw(ctx, HandStage::Swept(place), prefix, page);
     }
-    raw(ctx, HandStage::Swept(2 + LET_GO.len() as u8), "mls-swept", page);
+    raw(
+        ctx,
+        HandStage::Swept(2 + LET_GO.len() as u8),
+        "mls-swept",
+        page,
+    );
     Ok(())
 }
 

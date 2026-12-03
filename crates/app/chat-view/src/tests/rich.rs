@@ -33,7 +33,7 @@ fn rich_message_keeps_styles_and_dispatches_each_link_by_value() {
             .ready_mut()
             .unwrap()
             .push(MsgRow {
-                root_key: ::chat::room(&"general").key(),
+                root_key: ::chat::room("general").key(),
                 seq: 3,
                 message_id: "rich".into(),
                 height: 2,
@@ -542,7 +542,7 @@ fn a_notice_draws_as_one_line_naming_whom_it_is_for() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(MsgRow {
-            root_key: ::chat::room(&"general").key(),
+            root_key: ::chat::room("general").key(),
             seq: 3,
             message_id: "notice".into(),
             height: 2,
@@ -593,7 +593,7 @@ fn a_notices_path_link_opens_on_the_sessions_own_chain() {
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
         room.messages.ready_mut().unwrap().push(MsgRow {
-            root_key: ::chat::room(&"general").key(),
+            root_key: ::chat::room("general").key(),
             seq: 3,
             message_id: "notice".into(),
             height: 2,

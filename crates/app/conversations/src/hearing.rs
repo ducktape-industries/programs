@@ -74,12 +74,10 @@ fn chosen(
     if LISTENING.has(ctx, &by_account) {
         return Ok(Some(Level::All));
     }
-    Ok(NOTICES
-        .get(ctx, &by_account)?
-        .map(|notices| match notices {
-            Notices::Mentions => Level::Mentions,
-            Notices::Off => Level::Off,
-        }))
+    Ok(NOTICES.get(ctx, &by_account)?.map(|notices| match notices {
+        Notices::Mentions => Level::Mentions,
+        Notices::Off => Level::Off,
+    }))
 }
 
 fn posters(ctx: &QueryCtx, resource_key: &str) -> Result<Vec<AccountNumber>, Error> {
@@ -142,10 +140,7 @@ fn by_default(
         return Ok(Level::Mentions);
     };
     let owns = stated.owner == Some(account);
-    let posted_there = POSTED.has(
-        ctx,
-        &(resource_key.to_owned(), Principal::Account(account)),
-    );
+    let posted_there = POSTED.has(ctx, &(resource_key.to_owned(), Principal::Account(account)));
     let hears_by_default = owns || posted_there;
     Ok(match hears_by_default {
         true => stated.level,

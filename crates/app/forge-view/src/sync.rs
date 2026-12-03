@@ -167,7 +167,7 @@ impl Forge {
         let touched = |room: &str| {
             change.is_none_or(|change| {
                 change.touches::<::conversations::Conversations, _>(&conversations::ask::Roots {
-                    at: conversations::Address::of(chat::room(&room)),
+                    at: conversations::Address::of(chat::room(room)),
                     viewer: viewer.clone(),
                     page: PageRequest::every(),
                 })

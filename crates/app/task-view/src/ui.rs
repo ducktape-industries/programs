@@ -94,19 +94,41 @@ fn river_track(row: &Row, axis: &Axis, theme: &Theme) -> Div {
     track.child(drawn)
 }
 
-fn axis_head(view: &Tasks, axis: &Axis, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
-    let picked = Period::EVERY.iter().position(|period| *period == view.period);
-    let choices = Period::EVERY
+fn axis_head(
+    view: &Tasks,
+    axis: &Axis,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
+    let picked = Period::EVERY
         .iter()
-        .map(|period| (ElementId::from(format!("period-{}", period.word())), period.word().into()));
-    let entity = cx.entity().downgrade();
-    let periods = design::segmented("period", "Period", ladder, theme, picked, choices, move |index, _, cx| {
-        let period = Period::EVERY[index];
-        let _ = entity.update(cx, |view, cx| view.pick_period(period, cx));
+        .position(|period| *period == view.period);
+    let choices = Period::EVERY.iter().map(|period| {
+        (
+            ElementId::from(format!("period-{}", period.word())),
+            period.word().into(),
+        )
     });
+    let entity = cx.entity().downgrade();
+    let periods = design::segmented(
+        "period",
+        "Period",
+        ladder,
+        theme,
+        picked,
+        choices,
+        move |index, _, cx| {
+            let period = Period::EVERY[index];
+            let _ = entity.update(cx, |view, cx| view.pick_period(period, cx));
+        },
+    );
     let mut ticks = div().relative().w_full().h(ladder.row_tall / 2.);
     for (at, time) in axis.ticks() {
-        let label = caption(when(time, axis), ladder, theme).absolute().top_0().left(relative(at));
+        let label = caption(when(time, axis), ladder, theme)
+            .absolute()
+            .top_0()
+            .left(relative(at));
         ticks = ticks.child(label);
     }
     div()
@@ -117,14 +139,25 @@ fn axis_head(view: &Tasks, axis: &Axis, ladder: &Ladder, theme: &Theme, cx: &mut
         .child(ticks)
 }
 
-fn item(view: &mut Tasks, row: &Row, now: u64, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+fn item(
+    view: &mut Tasks,
+    row: &Row,
+    now: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
     let writer = view.who(Some(row.updated_by), cx);
     let first = div()
         .flex()
         .items_center()
         .gap(design::space::SM)
         .min_w(px(0.))
-        .child(design::row_title(task_title(row.id, &row.title), ladder, theme))
+        .child(design::row_title(
+            task_title(row.id, &row.title),
+            ladder,
+            theme,
+        ))
         .child(caption(design::ago(now, row.updated), ladder, theme));
     let second = div()
         .flex()
@@ -158,7 +191,8 @@ fn task_row(
     cx: &mut Context<Tasks>,
 ) -> Stateful<Div> {
     let id = row.id;
-    let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.open_task(id, cx));
+    let pressed =
+        cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.open_task(id, cx));
     let item = item(view, row, now, ladder, theme, cx);
     let river = river_track(row, axis, theme);
     let element = design::row(format!("task-{id}"), ladder, theme)
@@ -166,7 +200,12 @@ fn task_row(
         .flex_none()
         .py(design::space::MD);
     let element = match ladder.touch {
-        true => element.flex_col().items_stretch().gap(design::space::SM).child(item).child(river),
+        true => element
+            .flex_col()
+            .items_stretch()
+            .gap(design::space::SM)
+            .child(item)
+            .child(river),
         false => element
             .items_center()
             .child(item.w_1_2().flex_none().pr(design::space::BLOCK))
@@ -179,8 +218,16 @@ fn task_row(
         .on_click(pressed)
 }
 
-fn list(view: &mut Tasks, rows: &Held<Row>, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Stateful<Div> {
-    let now = view.now.unwrap_or_else(|| rows.rows.iter().map(|row| row.updated).max().unwrap_or(0));
+fn list(
+    view: &mut Tasks,
+    rows: &Held<Row>,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Stateful<Div> {
+    let now = view
+        .now
+        .unwrap_or_else(|| rows.rows.iter().map(|row| row.updated).max().unwrap_or(0));
     let axis = axis(rows.rows.iter().map(|row| row.opened), now, view.period);
     let head = axis_head(view, &axis, ladder, theme, cx);
     let head = match ladder.touch {
@@ -191,10 +238,16 @@ fn list(view: &mut Tasks, rows: &Held<Row>, ladder: &Ladder, theme: &Theme, cx: 
             .p(design::space::BLOCK)
             .border_b_1()
             .border_color(theme.border)
-            .child(div().w_1_2().flex_none().child(caption("Task", ladder, theme)))
+            .child(
+                div()
+                    .w_1_2()
+                    .flex_none()
+                    .child(caption("Task", ladder, theme)),
+            )
             .child(div().w_1_2().flex_none().child(head)),
     };
-    let mut grid = (div().id("tasks-list").flex().flex_col().overflow_y_scroll()).child(head.flex_none());
+    let mut grid =
+        (div().id("tasks-list").flex().flex_col().overflow_y_scroll()).child(head.flex_none());
     if let Some(state) = listing_state(rows, theme) {
         grid = grid.child(state);
     }
@@ -224,22 +277,50 @@ fn stamp(view: &mut Tasks, by: u64, time: u64, cx: &mut Context<Tasks>) -> Strin
     format!("{} · {}", view.who(Some(by), cx), design::date(time))
 }
 
-fn linked_link(view: &Tasks, id: String, link: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn linked_link(
+    view: &Tasks,
+    id: String,
+    link: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
     design::link(id, view.labels.shown(link), link.to_owned(), ladder, theme)
 }
 
-fn card(view: &mut Tasks, card: &Card, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
-    let kept = card
-        .linked
-        .map(|(by, time)| caption(format!("linked by {}", stamp(view, by, time, cx)), ladder, theme));
+fn card(
+    view: &mut Tasks,
+    card: &Card,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
+    let kept = card.linked.map(|(by, time)| {
+        caption(
+            format!("linked by {}", stamp(view, by, time, cx)),
+            ladder,
+            theme,
+        )
+    });
     div()
         .flex()
         .flex_col()
-        .child(linked_link(view, format!("link-{}", card.link), &card.link, ladder, theme))
+        .child(linked_link(
+            view,
+            format!("link-{}", card.link),
+            &card.link,
+            ladder,
+            theme,
+        ))
         .children(kept)
 }
 
-fn body(view: &mut Tasks, task: &Head, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+fn body(
+    view: &mut Tasks,
+    task: &Head,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
     view.show_labels(cx);
     let owner = view.who(task.owner, cx);
     let requester = view.who(task.requester, cx);
@@ -247,10 +328,19 @@ fn body(view: &mut Tasks, task: &Head, ladder: &Ladder, theme: &Theme, cx: &mut 
     let people = held(view.people.as_ref());
     let links = held(view.links.as_ref());
     let steps = held(view.steps.as_ref());
-    let mut stack = div().id("participants").flex().items_center().gap(design::space::XS);
+    let mut stack = div()
+        .id("participants")
+        .flex()
+        .items_center()
+        .gap(design::space::XS);
     for account in &people.rows {
         let name = view.who(Some(*account), cx);
-        stack = stack.child(design::avatar(&name, ladder.icon_row, theme).id(format!("person-{account}")).role(Role::Image).aria_label(name));
+        stack = stack.child(
+            design::avatar(&name, ladder.icon_row, theme)
+                .id(format!("person-{account}"))
+                .role(Role::Image)
+                .aria_label(name),
+        );
     }
     if people.more {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
@@ -270,8 +360,17 @@ fn body(view: &mut Tasks, task: &Head, ladder: &Ladder, theme: &Theme, cx: &mut 
                 .items_center()
                 .justify_between()
                 .gap(design::space::SM)
-                .child(design::row_title(task_title(task.id, &task.title), ladder, theme))
-                .child(design::status("task-status", status_word(task.status), tone(task.status), theme)),
+                .child(design::row_title(
+                    task_title(task.id, &task.title),
+                    ladder,
+                    theme,
+                ))
+                .child(design::status(
+                    "task-status",
+                    status_word(task.status),
+                    tone(task.status),
+                    theme,
+                )),
         )
         .child(design::row_caption(
             format!("owner {owner} · asked by {requester} · opened by {opened}"),
@@ -322,7 +421,13 @@ fn body(view: &mut Tasks, task: &Head, ladder: &Ladder, theme: &Theme, cx: &mut 
             .gap(design::space::XS)
             .children(about)
             .child(div().child(step.what.clone()));
-        said = said.child(div().flex().flex_col().child(words).child(caption(by, ladder, theme)));
+        said = said.child(
+            div()
+                .flex()
+                .flex_col()
+                .child(words)
+                .child(caption(by, ladder, theme)),
+        );
     }
     if steps.more {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_steps(cx));
@@ -338,7 +443,13 @@ fn body(view: &mut Tasks, task: &Head, ladder: &Ladder, theme: &Theme, cx: &mut 
         .child(said)
 }
 
-fn opened(view: &mut Tasks, id: u32, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+fn opened(
+    view: &mut Tasks,
+    id: u32,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Tasks>,
+) -> Div {
     match &*view.task {
         Loadable::Ready(Some(task)) | Loadable::Reloading(Some(task), _) => {
             let task = task.clone();
@@ -349,7 +460,13 @@ fn opened(view: &mut Tasks, id: u32, ladder: &Ladder, theme: &Theme, cx: &mut Co
             .child(design::quiet(format!("No task {id}."), theme)),
         Loadable::Failed(refusal) => {
             let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread_task(cx));
-            div().child(design::refused("task", design::sentence(refusal), ladder, theme, retry))
+            div().child(design::refused(
+                "task",
+                design::sentence(refusal),
+                ladder,
+                theme,
+                retry,
+            ))
         }
         _ => quiet_line("Reading…", theme),
     }
@@ -382,8 +499,15 @@ impl Render for Tasks {
                 let read_and_empty = !rows.loading && rows.rows.is_empty();
                 match &rows.failed {
                     Some(refusal) if rows.rows.is_empty() => {
-                        let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread(cx));
-                        listing.child(design::refused("tasks", design::sentence(refusal), ladder, &theme, retry))
+                        let retry =
+                            cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread(cx));
+                        listing.child(design::refused(
+                            "tasks",
+                            design::sentence(refusal),
+                            ladder,
+                            &theme,
+                            retry,
+                        ))
                     }
                     _ if read_and_empty => listing.child(design::empty_state(
                         "tasks-empty",

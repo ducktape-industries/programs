@@ -100,20 +100,18 @@ impl Program for Task {
             Query::Steps { task, page } => Reply::Steps(steps(ctx, task, &page)?),
             Query::River { page } => Reply::Tasks(river(ctx, &page)?),
             Query::Lines { page } => Reply::Lines(lines(ctx, &page)?),
-            Query::LinkPreviews(ask) => Reply::LinkPreviews(::store::labels::answer(
-                ctx,
-                ask,
-                |path| link_label(ctx, path),
-            )?),
+            Query::LinkPreviews(ask) => {
+                Reply::LinkPreviews(::store::labels::answer(ctx, ask, |path| {
+                    link_label(ctx, path)
+                })?)
+            }
             Query::Discussable { kind, id } => Reply::Discussable(discussable(ctx, &kind, &id)?),
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Involved { account, page } => Reply::Tasks(involved(ctx, account, &page)?),
             Query::NewestSteps { task, page } => Reply::Steps(newest_steps(ctx, task, &page)?),
             Query::Brief { task } => Reply::Brief(brief(ctx, task)?),
             Query::LinkStamps { task, page } => Reply::LinkStamps(link_stamps(ctx, task, &page)?),
-            Query::Participants { task, page } => {
-                Reply::Accounts(participants(ctx, task, &page)?)
-            }
+            Query::Participants { task, page } => Reply::Accounts(participants(ctx, task, &page)?),
         })
     }
 }

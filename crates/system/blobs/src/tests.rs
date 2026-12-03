@@ -243,7 +243,10 @@ fn its_putter_ends_a_bundles_custody_only_of_the_blobs_a_program_holds() {
     assert_eq!(taken(&host, another_account, vec![id]), 0);
     assert_eq!(held(&host, id).map(|holding| holding.bundle), Some(n));
     let never_put = BlobId::Sha256([9; 32]);
-    assert_eq!(taken(&host, at(10), vec![id, uploaded_only.id, never_put]), 1);
+    assert_eq!(
+        taken(&host, at(10), vec![id, uploaded_only.id, never_put]),
+        1
+    );
     assert_eq!(held(&host, id), None);
     assert_eq!(
         held(&host, uploaded_only.id).map(|holding| holding.bundle),
@@ -251,7 +254,11 @@ fn its_putter_ends_a_bundles_custody_only_of_the_blobs_a_program_holds() {
     );
     let kept = bundle(&host, n).unwrap();
     assert!(kept.held());
-    assert_eq!(kept.blobs, vec![uploaded_only.clone()], "the bundle names what it keeps");
+    assert_eq!(
+        kept.blobs,
+        vec![uploaded_only.clone()],
+        "the bundle names what it keeps"
+    );
     assert_eq!(taken(&host, at(11), vec![id]), 0);
 }
 
@@ -363,7 +370,11 @@ fn release_counts_each_claim_it_ends_toward_the_page_and_cuts_after_a_whole_bund
         }
     );
     let cut = bundle(&host, per_page - 1).expect("a bundle naming another kind stays");
-    assert_eq!(cut.blobs.len(), 1, "the last bundle of the page is released whole");
+    assert_eq!(
+        cut.blobs.len(),
+        1,
+        "the last bundle of the page is released whole"
+    );
     let past = bundle(&host, per_page).expect("past the page is left");
     assert_eq!(past.blobs.len() as u64, per_put + 1);
     let rest = release_page(&host, at(11), per_page, u64::MAX, "chunk");
@@ -392,7 +403,10 @@ fn its_putter_releases_its_bundles_claims_on_one_kind_over_a_range() {
         ..at(9)
     };
     assert_eq!(release(&host, another_account, 0, 2, "chunk"), 0);
-    assert_eq!(held(&host, chunk.id).map(|holding| holding.bundle), Some(first));
+    assert_eq!(
+        held(&host, chunk.id).map(|holding| holding.bundle),
+        Some(first)
+    );
     assert_eq!(release(&host, at(10), first, later, "chunk"), 1);
     assert_eq!(held(&host, chunk.id), None);
     assert_eq!(
@@ -406,9 +420,17 @@ fn its_putter_releases_its_bundles_claims_on_one_kind_over_a_range() {
     assert_eq!(release(&host, at(11), first, later, "chunk"), 0);
     let kept = bundle(&host, first).unwrap();
     assert!(kept.held());
-    assert_eq!(kept.blobs, vec![code_blob], "the bundle names what it keeps");
+    assert_eq!(
+        kept.blobs,
+        vec![code_blob],
+        "the bundle names what it keeps"
+    );
     assert_eq!(release(&host, at(12), later, later + 1, "chunk"), 1);
-    assert_eq!(bundle(&host, later), None, "a bundle left naming nothing is gone");
+    assert_eq!(
+        bundle(&host, later),
+        None,
+        "a bundle left naming nothing is gone"
+    );
     assert_eq!(held(&host, later_chunk.id), None);
 }
 

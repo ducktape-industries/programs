@@ -322,8 +322,14 @@ impl Tasks {
         let Some(chain) = self.chain.clone() else {
             return;
         };
-        let cards = held(self.links.as_ref()).rows.into_iter().map(|card| card.link);
-        let steps = held(self.steps.as_ref()).rows.into_iter().filter_map(|said| said.link);
+        let cards = held(self.links.as_ref())
+            .rows
+            .into_iter()
+            .map(|card| card.link);
+        let steps = held(self.steps.as_ref())
+            .rows
+            .into_iter()
+            .filter_map(|said| said.link);
         let links: Vec<String> = cards.chain(steps).collect();
         self.labels
             .show(&chain, links, PAGE, cx, |view: &mut Tasks| &mut view.labels);

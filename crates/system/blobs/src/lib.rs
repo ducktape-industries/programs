@@ -49,5 +49,8 @@ describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["Put", "Receipt", "Taken", "Release"]);
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["Put", "Receipt", "Taken", "Release"]
+    );
 }

@@ -1,8 +1,8 @@
 //! What task hears: forge's change events and every post conversations tells, each written as a
 //! step to the open tasks linking what it is about. The program a link names says which resource it
 //! names, once, as the link is kept or its task reopens; only an open task's links are kept.
-use ::program::{Error, ExecCtx, Principal, QueryCtx, code, unauthorized};
 use ::program::unexpected_reply;
+use ::program::{Error, ExecCtx, Principal, QueryCtx, code, unauthorized};
 use conversations::Posted;
 use forge::{CheckState, Verdict, Watched};
 
@@ -305,7 +305,11 @@ pub(crate) fn posted(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
         .collect();
     if let Some(first) = thread {
         let threads = THREADS_LINKED.scan(ctx, THREADS_LINKED.prefix_of(&(key, first)))?;
-        linking.extend(threads.into_iter().map(|((_, _, id), address)| (id, address)));
+        linking.extend(
+            threads
+                .into_iter()
+                .map(|((_, _, id), address)| (id, address)),
+        );
     }
     happened(ctx, linking, said, at, &mentions)
 }
@@ -321,7 +325,9 @@ pub(crate) fn hear(ctx: &ExecCtx, limit: u32) -> Result<bool, Error> {
     };
     let listed = LINKS.range(ctx, &page)?;
     for (id, address) in listed.items {
-        let open = TASKS.get(ctx, &id)?.is_some_and(|task| !task.status.is_finished());
+        let open = TASKS
+            .get(ctx, &id)?
+            .is_some_and(|task| !task.status.is_finished());
         if open {
             hear_link(ctx, id, &address)?;
         }

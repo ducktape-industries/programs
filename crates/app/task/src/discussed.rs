@@ -50,7 +50,11 @@ fn send(ctx: &ExecCtx, target: &str, op: &impl BorshSerialize) {
 }
 
 pub(crate) fn register(ctx: &ExecCtx) {
-    send(ctx, CONVERSATIONS, &conversations::Op::Register { hooks: hooks() });
+    send(
+        ctx,
+        CONVERSATIONS,
+        &conversations::Op::Register { hooks: hooks() },
+    );
 }
 
 pub(crate) fn follow(ctx: &ExecCtx, task: TaskId, account: AccountNumber) {
@@ -98,7 +102,13 @@ fn told(what: &What) -> String {
     }
 }
 
-pub(crate) fn wake(ctx: &ExecCtx, task: &TaskRow, at: Stamp, said_to: &[AccountNumber], what: &What) {
+pub(crate) fn wake(
+    ctx: &ExecCtx,
+    task: &TaskRow,
+    at: Stamp,
+    said_to: &[AccountNumber],
+    what: &What,
+) {
     let Some(owner) = task.owner else {
         return;
     };

@@ -217,7 +217,7 @@ fn no_emoji_is_added_while_a_program_still_hands_its_history() {
     let chain = handing();
     let image = picture(&chain, b"duck");
     assert_eq!(
-        run(&chain, ADA, add("duck", image.clone())),
+        run(&chain, ADA, add("duck", image)),
         Err(code::WRONG_STATE.to_string())
     );
     let ended = Op::Move {

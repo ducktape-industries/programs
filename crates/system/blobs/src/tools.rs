@@ -57,7 +57,9 @@ impl Described for Ops {
             op(
                 "Taken",
                 "End the sender's own bundles' custody of each listed blob that stays readable without it, which is when a program holds it on a line; from then on the program's lines alone keep it, and a blob no program holds keeps its bundles. Each bundle it leaves names it no more, and one left naming nothing is deleted. Only a bundle's putter ends its custody. Returns how many blobs left the sender's bundles.",
-                Op::Taken { blobs: vec![blob()] },
+                Op::Taken {
+                    blobs: vec![blob()],
+                },
             ),
             op(
                 "Release",

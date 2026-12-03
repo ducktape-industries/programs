@@ -469,9 +469,7 @@ impl Chat {
 }
 
 async fn read_op(host: &Host, proposed: Proposed) -> Read {
-    proposal(host, proposed)
-        .await
-        .unwrap_or_else(Read::Unread)
+    proposal(host, proposed).await.unwrap_or_else(Read::Unread)
 }
 
 async fn proposal(host: &Host, proposed: Proposed) -> Result<Read, String> {

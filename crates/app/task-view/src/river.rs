@@ -113,7 +113,13 @@ mod tests {
         );
         assert_eq!(axis(openings, NOW, Period::Week).from, 93 * DAY);
         assert_eq!(axis(openings, NOW, Period::Day).from, 99 * DAY);
-        assert_eq!(axis([], NOW, Period::All), Axis { from: NOW, to: NOW + 1 });
+        assert_eq!(
+            axis([], NOW, Period::All),
+            Axis {
+                from: NOW,
+                to: NOW + 1
+            }
+        );
     }
 
     #[test]

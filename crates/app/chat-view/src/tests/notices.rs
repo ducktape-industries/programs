@@ -314,7 +314,7 @@ fn the_details_choose_a_rooms_notices() {
     assert_eq!(
         sent(&cx).last(),
         Some(&conversations::Op::SetNotices {
-            resource: chat::room(&"general"),
+            resource: chat::room("general"),
             notices: Some(conversations::Notices::Off),
         })
     );
@@ -327,11 +327,11 @@ fn the_details_choose_a_rooms_notices() {
         sent[sent.len() - 2..],
         [
             conversations::Op::Listen {
-                resource: chat::room(&"general"),
+                resource: chat::room("general"),
                 listening: true,
             },
             conversations::Op::SetNotices {
-                resource: chat::room(&"general"),
+                resource: chat::room("general"),
                 notices: Some(conversations::Notices::Off),
             },
         ]

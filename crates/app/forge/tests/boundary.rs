@@ -74,7 +74,10 @@ fn line() -> Seeded {
 
 fn seeded() -> Seeded {
     let seeded = line();
-    let pack = pack_of(&seeded.source, &listed(&seeded.source, seeded.middle, &[seeded.root]));
+    let pack = pack_of(
+        &seeded.source,
+        &listed(&seeded.source, seeded.middle, &[seeded.root]),
+    );
     let commands = [(Hash::Sha1.zero(), seeded.middle, "refs/heads/main")];
     let report = shallow_push(&seeded.sandbox, REPO, &[seeded.middle], &commands, &pack);
     assert_eq!(report, ["unpack ok", "ok refs/heads/main"]);
@@ -85,37 +88,59 @@ fn seeded() -> Seeded {
 fn a_shallow_push_lands_a_commit_without_its_parents() {
     let seeded = seeded();
     let asked = [seeded.middle, seeded.root, seeded.tip];
-    assert_eq!(boundaries(&seeded.sandbox, &asked), [seeded.middle.to_hex()]);
+    assert_eq!(
+        boundaries(&seeded.sandbox, &asked),
+        [seeded.middle.to_hex()]
+    );
 }
 
 #[test]
 fn a_tree_named_is_no_boundary() {
     let seeded = seeded();
-    let middle = gitcore::Objects::get(&seeded.source, &seeded.middle).unwrap().unwrap();
-    let tree = gitcore::Commit::parse(&middle.body, Hash::Sha1).unwrap().tree;
+    let middle = gitcore::Objects::get(&seeded.source, &seeded.middle)
+        .unwrap()
+        .unwrap();
+    let tree = gitcore::Commit::parse(&middle.body, Hash::Sha1)
+        .unwrap()
+        .tree;
     let asked = [tree, seeded.middle];
-    assert_eq!(boundaries(&seeded.sandbox, &asked), [seeded.middle.to_hex()]);
+    assert_eq!(
+        boundaries(&seeded.sandbox, &asked),
+        [seeded.middle.to_hex()]
+    );
 }
 
 #[test]
 fn a_push_on_top_of_the_boundary_moves_the_branch() {
     let seeded = seeded();
-    let pack = pack_of(&seeded.source, &listed(&seeded.source, seeded.tip, &[seeded.middle]));
+    let pack = pack_of(
+        &seeded.source,
+        &listed(&seeded.source, seeded.tip, &[seeded.middle]),
+    );
     let commands = [(seeded.middle, seeded.tip, "refs/heads/main")];
     let report = shallow_push(&seeded.sandbox, REPO, &[seeded.middle], &commands, &pack);
     assert_eq!(report, ["unpack ok", "ok refs/heads/main"]);
     let asked = [seeded.middle, seeded.tip];
-    assert_eq!(boundaries(&seeded.sandbox, &asked), [seeded.middle.to_hex()]);
+    assert_eq!(
+        boundaries(&seeded.sandbox, &asked),
+        [seeded.middle.to_hex()]
+    );
 }
 
 #[test]
 fn a_sibling_of_the_tip_over_the_boundary_is_no_fast_forward() {
     let mut seeded = seeded();
-    let pack = pack_of(&seeded.source, &listed(&seeded.source, seeded.tip, &[seeded.middle]));
+    let pack = pack_of(
+        &seeded.source,
+        &listed(&seeded.source, seeded.tip, &[seeded.middle]),
+    );
     let commands = [(seeded.middle, seeded.tip, "refs/heads/main")];
     shallow_push(&seeded.sandbox, REPO, &[seeded.middle], &commands, &pack);
     let side = file_commit(&mut seeded.source, &[seeded.middle], 4, &[("a", b"4")]);
-    let pack = pack_of(&seeded.source, &listed(&seeded.source, side, &[seeded.middle]));
+    let pack = pack_of(
+        &seeded.source,
+        &listed(&seeded.source, side, &[seeded.middle]),
+    );
     let commands = [(seeded.tip, side, "refs/heads/main")];
     let report = shallow_push(&seeded.sandbox, REPO, &[seeded.middle], &commands, &pack);
     assert_eq!(report, ["unpack ok", "ng refs/heads/main non-fast-forward"]);
@@ -135,7 +160,10 @@ fn the_boundary_lifts_once_its_parents_land_in_another_repository() {
 #[test]
 fn the_same_push_without_the_shallow_line_is_refused() {
     let seeded = line();
-    let pack = pack_of(&seeded.source, &listed(&seeded.source, seeded.middle, &[seeded.root]));
+    let pack = pack_of(
+        &seeded.source,
+        &listed(&seeded.source, seeded.middle, &[seeded.root]),
+    );
     let commands = [(Hash::Sha1.zero(), seeded.middle, "refs/heads/main")];
     let report = shallow_push(&seeded.sandbox, REPO, &[], &commands, &pack);
     let unpacked = report[0] == "unpack ok";

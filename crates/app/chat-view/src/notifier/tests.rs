@@ -143,7 +143,7 @@ impl World {
             query => panic!("unexpected identity query: {query:?}"),
         });
         let world = self.clone();
-        answer_both(&host, move |query| {
+        answer_both(host, move |query| {
             Ok(match query {
                 Asked::Chat(Query::Channels { .. }) => {
                     Answer::Rooms(page(world.rooms.borrow().clone()))
@@ -174,7 +174,7 @@ impl World {
                             .rows
                             .borrow()
                             .iter()
-                            .filter(|row| crate::message::room_id(&row) == channel_id)
+                            .filter(|row| crate::message::room_id(row) == channel_id)
                             .filter(|row| row.seq + half >= seq && row.seq <= seq + half)
                             .cloned()
                             .collect(),
@@ -242,7 +242,7 @@ impl World {
                             let unread: Vec<_> = rows
                                 .iter()
                                 .filter(|row| {
-                                    crate::message::room_id(&row) == channel_id
+                                    crate::message::room_id(row) == channel_id
                                         && !position.has_read(row)
                                         && row.author != Principal::Account(account)
                                 })
@@ -281,7 +281,7 @@ impl World {
                             let choices = world.choices.borrow();
                             let choice = choices.get(&channel_id).copied().unwrap_or_default();
                             let meant = (world.rows.borrow().iter())
-                                .filter(|row| crate::message::room_id(&row) == channel_id)
+                                .filter(|row| crate::message::room_id(row) == channel_id)
                                 .filter(|row| row.seq > since && row.seq <= head)
                                 .filter(|row| {
                                     notification_reason(row, account, &followed, choice, true)

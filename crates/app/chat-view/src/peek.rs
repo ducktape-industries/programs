@@ -163,11 +163,7 @@ fn web_host(link: &str) -> &str {
         .unwrap_or(link)
 }
 
-async fn read(
-    host: view::Host,
-    link: ducklink::Link,
-    lines: u64,
-) -> Option<Preview> {
+async fn read(host: view::Host, link: ducklink::Link, lines: u64) -> Option<Preview> {
     let interface = crate::program_schema::read(&host, &link.program)
         .await
         .ok()?;

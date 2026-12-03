@@ -369,7 +369,7 @@ fn a_link_to_a_forge_room_lands_in_it() {
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "forge:web:3"));
     cx.update(&view, |chat, _, cx| {
         let line = conversations::MsgRow {
-            root_key: ::chat::room(&"forge:web:3").key(),
+            root_key: ::chat::room("forge:web:3").key(),
             seq: 1,
             message_id: "forge-line".into(),
             height: 2,

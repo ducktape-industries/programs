@@ -706,7 +706,7 @@ mod tests {
         let hit: gpui::Length = ladder.hit.into();
         assert_eq!(
             (back.min_size.width, back.margin.left),
-            (Some(hit.into()), Some((-ladder.hit).into())),
+            (Some(hit), Some((-ladder.hit).into())),
             "Back's room shrinks to its arrow, and the arrow stands in the lead's inset"
         );
         let named = look("room-named");

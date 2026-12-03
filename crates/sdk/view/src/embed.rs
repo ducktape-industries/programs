@@ -148,8 +148,10 @@ mod tests {
         );
     }
 
+    type Ask = (Option<u64>, String, Vec<u8>);
+
     thread_local! {
-        static ASKED: RefCell<Vec<(Option<u64>, String, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
+        static ASKED: RefCell<Vec<Ask>> = const { RefCell::new(Vec::new()) };
     }
 
     #[derive(Default, serde::Deserialize, serde::Serialize)]

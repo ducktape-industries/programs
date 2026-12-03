@@ -61,7 +61,13 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
         Query::River { .. } if empty => Ok(Reply::Tasks(page(Vec::new()))),
         Query::River { .. } => Ok(Reply::Tasks(page(vec![
             row(1112, "halo light proof", Status::Todo, "", 98 * DAY),
-            row(1111, "Op cards", Status::Active, "reading the schema", 90 * DAY),
+            row(
+                1111,
+                "Op cards",
+                Status::Active,
+                "reading the schema",
+                90 * DAY,
+            ),
             row(1105, "Design boards", Status::Done, "", 60 * DAY),
         ]))),
         Query::Task { task: 1111 } => Ok(Reply::Task(Some(row(
@@ -193,17 +199,18 @@ fn a_task_created_while_the_list_is_open_is_listed_once() {
     named(&cx);
     let created = Arc::new(AtomicBool::new(false));
     let seen = created.clone();
-    cx.host().handle::<Asked<::task::Task>>(move |query| match query {
-        Query::River { .. } if seen.load(Ordering::SeqCst) => {
-            let mut rows = vec![row(1113, "new task", Status::Todo, "", 99 * DAY)];
-            match answer(query, false)? {
-                Reply::Tasks(listed) => rows.extend(listed.items),
-                other => return Ok(other),
+    cx.host()
+        .handle::<Asked<::task::Task>>(move |query| match query {
+            Query::River { .. } if seen.load(Ordering::SeqCst) => {
+                let mut rows = vec![row(1113, "new task", Status::Todo, "", 99 * DAY)];
+                match answer(query, false)? {
+                    Reply::Tasks(listed) => rows.extend(listed.items),
+                    other => return Ok(other),
+                }
+                Ok(Reply::Tasks(page(rows)))
             }
-            Ok(Reply::Tasks(page(rows)))
-        }
-        query => answer(query, false),
-    });
+            query => answer(query, false),
+        });
     answer_the_host(&cx);
     cx.open::<Tasks>();
     cx.run_until_parked();
@@ -264,10 +271,16 @@ fn the_list_shows_every_task_newest_first_each_row_its_item_and_its_bar() {
 #[test]
 fn the_axis_runs_from_the_earliest_shown_opening_to_now_and_a_period_narrows_it() {
     let mut cx = opened_with(false, false);
-    has(&cx, &[&view::design::day(60 * DAY), &view::design::day(NOW)]);
+    has(
+        &cx,
+        &[&view::design::day(60 * DAY), &view::design::day(NOW)],
+    );
     cx.simulate_click("period-Day");
     cx.run_until_parked();
-    has(&cx, &[&view::design::clock(NOW - DAY), &view::design::clock(NOW)]);
+    has(
+        &cx,
+        &[&view::design::clock(NOW - DAY), &view::design::clock(NOW)],
+    );
     lacks(&cx, &[&view::design::day(60 * DAY)]);
 }
 
@@ -277,7 +290,10 @@ fn pressing_a_row_asks_the_host_to_open_its_task() {
     cx.simulate_click("task-1111");
     cx.run_until_parked();
     let opened = cx.host().requests::<LinkOpen>();
-    assert_eq!(opened, ["duck://duckpond-725bcad1/@ducktape-industries/task/1111"]);
+    assert_eq!(
+        opened,
+        ["duck://duckpond-725bcad1/@ducktape-industries/task/1111"]
+    );
     has(&cx, &["T-1112 · halo light proof"]);
 }
 
@@ -285,24 +301,31 @@ fn pressing_a_row_asks_the_host_to_open_its_task() {
 fn every_row_keeps_its_content_height_after_more_load() {
     let mut cx = TestAppContext::new();
     named(&cx);
-    cx.host().handle::<Asked<::task::Task>>(|query| match query {
-        Query::River { page } if page.after.is_none() => Ok(Reply::Tasks(PageResponse {
-            height: 140,
-            items: vec![
-                row(1112, "halo light proof", Status::Todo, "", 98 * DAY),
-                row(1111, "Op cards", Status::Active, "reading the schema", 90 * DAY),
-            ],
-            next: Some(vec![1]),
-        })),
-        Query::River { .. } => Ok(Reply::Tasks(page(vec![row(
-            1105,
-            "Design boards",
-            Status::Done,
-            "",
-            60 * DAY,
-        )]))),
-        query => answer(query, false),
-    });
+    cx.host()
+        .handle::<Asked<::task::Task>>(|query| match query {
+            Query::River { page } if page.after.is_none() => Ok(Reply::Tasks(PageResponse {
+                height: 140,
+                items: vec![
+                    row(1112, "halo light proof", Status::Todo, "", 98 * DAY),
+                    row(
+                        1111,
+                        "Op cards",
+                        Status::Active,
+                        "reading the schema",
+                        90 * DAY,
+                    ),
+                ],
+                next: Some(vec![1]),
+            })),
+            Query::River { .. } => Ok(Reply::Tasks(page(vec![row(
+                1105,
+                "Design boards",
+                Status::Done,
+                "",
+                60 * DAY,
+            )]))),
+            query => answer(query, false),
+        });
     answer_the_host(&cx);
     cx.open::<Tasks>();
     cx.run_until_parked();
@@ -311,7 +334,11 @@ fn every_row_keeps_its_content_height_after_more_load() {
     has(&cx, &["T-1105 · Design boards"]);
     for row in ["task-1112", "task-1111", "task-1105"] {
         let style = cx.style(row);
-        assert_eq!(style.flex_shrink, Some(0.), "{row} shrinks below its content");
+        assert_eq!(
+            style.flex_shrink,
+            Some(0.),
+            "{row} shrinks below its content"
+        );
         assert!(style.size.height.is_none(), "{row} has a fixed height");
     }
 }
@@ -341,7 +368,10 @@ fn a_tasks_window_shows_its_head_people_brief_now_links_and_steps_newest_first()
     let linked = format!("linked by tech · {}", view::design::date(91 * DAY));
     let reviewed = format!("reviewer · {}", view::design::date(92 * DAY));
     has(&cx, &[&head, &linked, &reviewed]);
-    lacks(&cx, &[CHANGE, PAGE_LINK, "linked before links kept who and when"]);
+    lacks(
+        &cx,
+        &[CHANGE, PAGE_LINK, "linked before links kept who and when"],
+    );
     let _ = cx.style("step-link-0");
     for person in ["person-15", "person-17", "person-21"] {
         let _ = cx.style(person);

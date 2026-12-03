@@ -254,7 +254,7 @@ async fn read_room(
     let targets = targets_of::<Rooms>(host, &accounts, PEOPLE).await?;
     let group = host
         .query(conversations::ask::Group {
-            resource: crate::place::resource(&channel),
+            resource: crate::place::resource(channel),
         })
         .await?;
     let sealing = host
@@ -286,7 +286,7 @@ async fn read_room(
         Some(_) => {
             let wraps = host
                 .query(conversations::ask::Wraps {
-                    resource: crate::place::resource(&channel),
+                    resource: crate::place::resource(channel),
                     devices: vec![held.agreement.public],
                 })
                 .await?;
@@ -338,7 +338,7 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool
     let accounts = readers(host, channel).await?.unwrap_or_default();
     let targets = targets_of::<Rooms>(host, &accounts, PEOPLE).await?;
     let asked = conversations::ask::Group {
-        resource: crate::place::resource(&channel),
+        resource: crate::place::resource(channel),
     };
     let group = host
         .query(asked)
@@ -366,7 +366,7 @@ async fn commit(host: &Host, held: &Held, channel: &str, me: u64) -> Result<bool
     };
     let epoch = group.epoch;
     let op = conversations::Op::Commit {
-        resource: crate::place::resource(&channel),
+        resource: crate::place::resource(channel),
         commit,
         welcome,
     };
@@ -400,7 +400,7 @@ async fn landed(
 async fn seal_room(host: &Host, slot: &Slot, channel: &str, me: u64) -> Result<(), Error> {
     let held = ready(host, slot, me).await?;
     let seal = conversations::Op::SealGroup {
-        resource: crate::place::resource(&channel),
+        resource: crate::place::resource(channel),
     };
     let land = landed(host, seal, channel, |_| true);
     match mls_view::seal(host, &held, channel, land).await? {
@@ -587,7 +587,7 @@ impl Chat {
         let opened = self
             .seals
             .rooms
-            .get(&crate::message::room_id(&row))
+            .get(&crate::message::room_id(row))
             .filter(|_| sealed_row(row))
             .and_then(|seal| seal.borrow().opened.get(&row.seq).cloned());
         match opened {

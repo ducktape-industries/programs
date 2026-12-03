@@ -6,9 +6,7 @@ use ::program::{Error, QueryCtx};
 use store::{PageRequest, PageResponse};
 
 use crate::attributed::{mentioned, room_mentions};
-use crate::state::{
-    FOLLOWING, HEADS, MENTIONED, PARTICIPANTS, Stored, stored, stored_between,
-};
+use crate::state::{FOLLOWING, HEADS, MENTIONED, PARTICIPANTS, Stored, stored, stored_between};
 use crate::{AccountNumber, MsgRow, Principal};
 
 pub(crate) fn concerned(

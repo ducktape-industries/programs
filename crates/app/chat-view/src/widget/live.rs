@@ -318,13 +318,7 @@ struct Reader {
 
 // The widget at `path` as it is now: its file looked at, read again when
 // it moved, and its source asked when `ask` says or the file moved.
-async fn read(
-    host: &Host,
-    path: &str,
-    known: Option<File>,
-    ask: bool,
-    reader: &Reader,
-) -> Landed {
+async fn read(host: &Host, path: &str, known: Option<File>, ask: bool, reader: &Reader) -> Landed {
     let failed = |file: Option<File>, title: Option<String>, why: String| Landed {
         file,
         shown: Some(Shown::Failed { title, why }),

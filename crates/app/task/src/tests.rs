@@ -43,7 +43,9 @@ fn conversations_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
         Ok(conversations::Query::Linked { link }) => {
             Ok(abi::encode(&conversations::Reply::Linked(named(&link))))
         }
-        _ => Err(::program::invalid("this conversations answers Linked alone")),
+        _ => Err(::program::invalid(
+            "this conversations answers Linked alone",
+        )),
     }
 }
 
@@ -52,7 +54,9 @@ fn forge_answers(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
         return Err(::program::invalid("this forge answers Change alone"));
     };
     if (repo.as_str(), n) != ("programs", 1500) {
-        return Err(::program::not_found(format!("there is no change {repo} #{n}")));
+        return Err(::program::not_found(format!(
+            "there is no change {repo} #{n}"
+        )));
     }
     let change = forge::Change {
         n,
@@ -101,7 +105,10 @@ fn hosted() -> MockHost {
     {
         let mut held = host.borrow_mut();
         let siblings = &mut held.siblings;
-        siblings.insert(conversations::PROGRAM.into(), Box::new(conversations_answers));
+        siblings.insert(
+            conversations::PROGRAM.into(),
+            Box::new(conversations_answers),
+        );
         siblings.insert(forge::PROGRAM.into(), Box::new(forge_answers));
         siblings.insert("crosspond".into(), Box::new(crosspond_answers));
     }
@@ -153,7 +160,13 @@ fn task(host: &MockHost, id: TaskId) -> TaskRow {
 }
 
 fn steps(host: &MockHost, id: TaskId) -> Vec<What> {
-    match ask(host, Query::Steps { task: id, page: page() }) {
+    match ask(
+        host,
+        Query::Steps {
+            task: id,
+            page: page(),
+        },
+    ) {
         Reply::Steps(steps) => steps.items.into_iter().map(|step| step.what).collect(),
         other => panic!("{other:?}"),
     }
@@ -206,7 +219,11 @@ fn a_network_with_no_params_numbers_from_one_and_zero_is_refused() {
     assert_eq!(task(&host, 1).title, "first");
     let zero = abi::encode(&Params { first: 0 });
     let fresh = MockHost::default();
-    assert!(fresh.attempt(|| Task::init(&fresh.exec(env()), &zero)).is_err());
+    assert!(
+        fresh
+            .attempt(|| Task::init(&fresh.exec(env()), &zero))
+            .is_err()
+    );
 }
 
 #[test]
@@ -354,7 +371,13 @@ fn links_are_addresses_only_and_relinking_or_unlinking_twice_writes_nothing() {
     };
     send(&host, TECH, link()).unwrap();
     send(&host, TECH, link()).unwrap();
-    match ask(&host, Query::Links { task: 1104, page: page() }) {
+    match ask(
+        &host,
+        Query::Links {
+            task: 1104,
+            page: page(),
+        },
+    ) {
         Reply::Links(links) => {
             let mut linked = links.items;
             linked.sort();
@@ -386,7 +409,10 @@ fn listings_page_by_status_newest_first_and_as_lines() {
     };
     assert_eq!(ids(ask(&host, in_status(Status::Todo))), [1104, 1106]);
     assert_eq!(ids(ask(&host, in_status(Status::Active))), [1105]);
-    assert_eq!(ids(ask(&host, Query::River { page: page() })), [1106, 1105, 1104]);
+    assert_eq!(
+        ids(ask(&host, Query::River { page: page() })),
+        [1106, 1105, 1104]
+    );
     let two = PageRequest {
         after: None,
         limit: Some(2),
@@ -442,7 +468,15 @@ fn label_and_link_previews_read_the_title() {
 fn involved_lists_owners_and_requesters_and_follows_a_new_owner() {
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();
-    let of = |account| ids(ask(&host, Query::Involved { account, page: page() }));
+    let of = |account| {
+        ids(ask(
+            &host,
+            Query::Involved {
+                account,
+                page: page(),
+            },
+        ))
+    };
     assert_eq!(of(TECH), [1104]);
     assert_eq!(of(ORTHORY), [1104]);
     let to_ada = Op::Assign {
@@ -470,7 +504,15 @@ fn involved_lists_owners_and_requesters_and_follows_a_new_owner() {
 fn a_finished_task_leaves_its_owners_and_requesters_lists_and_comes_back_reopened() {
     let host = host_numbered_from(1104);
     open(&host, "t").unwrap();
-    let of = |account| ids(ask(&host, Query::Involved { account, page: page() }));
+    let of = |account| {
+        ids(ask(
+            &host,
+            Query::Involved {
+                account,
+                page: page(),
+            },
+        ))
+    };
     let status = |status| Op::SetStatus { task: 1104, status };
     send(&host, TECH, status(Status::Done)).unwrap();
     assert!(of(TECH).is_empty());
@@ -508,7 +550,13 @@ fn newest_steps_page_back_from_the_latest_and_end_at_the_first() {
         let Reply::Steps(steps) = ask(&host, Query::NewestSteps { task: 1104, page }) else {
             panic!("not steps");
         };
-        pages.push(steps.items.into_iter().map(|step| step.seq).collect::<Vec<_>>());
+        pages.push(
+            steps
+                .items
+                .into_iter()
+                .map(|step| step.seq)
+                .collect::<Vec<_>>(),
+        );
         match steps.next {
             Some(next) => after = Some(next),
             None => break,
@@ -586,12 +634,7 @@ fn post_in(
     })
 }
 
-fn post_at(
-    resource: conversations::Resource,
-    author: u64,
-    mentions: Vec<u64>,
-    notice: bool,
-) -> Op {
+fn post_at(resource: conversations::Resource, author: u64, mentions: Vec<u64>, notice: bool) -> Op {
     post_in(resource, None, author, mentions, notice)
 }
 
@@ -617,15 +660,34 @@ fn open_keeps_the_brief_as_a_step_and_set_brief_steps_each_change() {
         }
         other => panic!("{other:?}"),
     }
-    send(&host, TECH, Op::SetBrief { task: id, brief: "rows".into() }).unwrap();
-    send(&host, TECH, Op::SetBrief { task: id, brief: "rows".into() }).unwrap();
+    send(
+        &host,
+        TECH,
+        Op::SetBrief {
+            task: id,
+            brief: "rows".into(),
+        },
+    )
+    .unwrap();
+    send(
+        &host,
+        TECH,
+        Op::SetBrief {
+            task: id,
+            brief: "rows".into(),
+        },
+    )
+    .unwrap();
     let briefs: Vec<What> = steps(&host, id)
         .into_iter()
         .filter(|what| matches!(what, What::Brief(_)))
         .collect();
     assert_eq!(
         briefs,
-        [What::Brief("tasks read as a river".into()), What::Brief("rows".into())]
+        [
+            What::Brief("tasks read as a river".into()),
+            What::Brief("rows".into())
+        ]
     );
 }
 
@@ -651,11 +713,20 @@ fn a_link_keeps_who_linked_it_and_when_and_a_row_kept_before_reads_none() {
     let old = "duck://duckpond-725bcad1/files/shared/notes.md".to_owned();
     host.attempt(|| {
         let ctx = host.exec(env());
-        ctx.set(crate::state::LINKS.key(&(id, old.clone())), Vec::<u8>::new());
+        ctx.set(
+            crate::state::LINKS.key(&(id, old.clone())),
+            Vec::<u8>::new(),
+        );
         Ok(())
     })
     .unwrap();
-    let stamps = match ask(&host, Query::LinkStamps { task: id, page: page() }) {
+    let stamps = match ask(
+        &host,
+        Query::LinkStamps {
+            task: id,
+            page: page(),
+        },
+    ) {
         Reply::LinkStamps(stamps) => stamps.items,
         other => panic!("{other:?}"),
     };
@@ -663,7 +734,13 @@ fn a_link_keeps_who_linked_it_and_when_and_a_row_kept_before_reads_none() {
     assert_eq!(stamps[0].0, PAGE);
     assert_eq!(stamps[0].1.map(|stamp| stamp.by), Some(ORTHORY));
     assert_eq!(stamps[1], (old.clone(), None));
-    match ask(&host, Query::Links { task: id, page: page() }) {
+    match ask(
+        &host,
+        Query::Links {
+            task: id,
+            page: page(),
+        },
+    ) {
         Reply::Links(links) => assert_eq!(links.items, [PAGE.to_owned(), old]),
         other => panic!("{other:?}"),
     }
@@ -673,11 +750,25 @@ fn a_link_keeps_who_linked_it_and_when_and_a_row_kept_before_reads_none() {
 fn participants_are_the_owner_the_requester_and_who_changed_it_not_who_acted_on_its_links() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
-    send(&host, 17, Op::Note { task: id, text: "go".into() }).unwrap();
+    send(
+        &host,
+        17,
+        Op::Note {
+            task: id,
+            text: "go".into(),
+        },
+    )
+    .unwrap();
     from_program(&host, forge::PROGRAM, reviewed(REVIEWER)).unwrap();
     let in_its_room = post_at(resource(id), 18, Vec::new(), false);
     from_program(&host, conversations::PROGRAM, in_its_room).unwrap();
-    match ask(&host, Query::Participants { task: id, page: page() }) {
+    match ask(
+        &host,
+        Query::Participants {
+            task: id,
+            page: page(),
+        },
+    ) {
         Reply::Accounts(accounts) => assert_eq!(accounts.items, [ORTHORY, 17, TECH]),
         other => panic!("{other:?}"),
     }
@@ -687,12 +778,28 @@ fn participants_are_the_owner_the_requester_and_who_changed_it_not_who_acted_on_
 fn a_write_by_someone_else_wakes_the_owner_and_the_owners_own_does_not() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE);
-    send(&host, ORTHORY, Op::SetNow { task: id, now: "look".into() }).unwrap();
+    send(
+        &host,
+        ORTHORY,
+        Op::SetNow {
+            task: id,
+            now: "look".into(),
+        },
+    )
+    .unwrap();
     let woken = told_owner(&host);
     assert_eq!(woken.len(), 1);
     assert_eq!(woken[0].concerns, [TECH]);
     assert_eq!(woken[0].detail, "NOW: look");
-    send(&host, TECH, Op::SetNow { task: id, now: "looking".into() }).unwrap();
+    send(
+        &host,
+        TECH,
+        Op::SetNow {
+            task: id,
+            now: "looking".into(),
+        },
+    )
+    .unwrap();
     assert!(told_owner(&host).is_empty());
 }
 
@@ -745,17 +852,49 @@ fn a_finished_task_hears_nothing_until_reopened_and_an_unlinked_change_reaches_n
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     let before = task(&host, id).steps;
-    send(&host, TECH, Op::Unlink { task: id, link: CHANGE.into() }).unwrap();
+    send(
+        &host,
+        TECH,
+        Op::Unlink {
+            task: id,
+            link: CHANGE.into(),
+        },
+    )
+    .unwrap();
     from_program(&host, forge::PROGRAM, reviewed(REVIEWER)).unwrap();
     assert_eq!(task(&host, id).steps, before + 1);
-    send(&host, TECH, Op::Link { task: id, link: CHANGE.into() }).unwrap();
-    send(&host, TECH, Op::SetStatus { task: id, status: Status::Done }).unwrap();
+    send(
+        &host,
+        TECH,
+        Op::Link {
+            task: id,
+            link: CHANGE.into(),
+        },
+    )
+    .unwrap();
+    send(
+        &host,
+        TECH,
+        Op::SetStatus {
+            task: id,
+            status: Status::Done,
+        },
+    )
+    .unwrap();
     let finished = task(&host, id).steps;
     host.take_emitted();
     from_program(&host, forge::PROGRAM, reviewed(REVIEWER)).unwrap();
     assert_eq!(task(&host, id).steps, finished);
     assert!(told_owner(&host).is_empty());
-    send(&host, TECH, Op::SetStatus { task: id, status: Status::Active }).unwrap();
+    send(
+        &host,
+        TECH,
+        Op::SetStatus {
+            task: id,
+            status: Status::Active,
+        },
+    )
+    .unwrap();
     let reopened = task(&host, id).steps;
     from_program(&host, forge::PROGRAM, reviewed(REVIEWER)).unwrap();
     assert_eq!(task(&host, id).steps, reopened + 1);
@@ -819,9 +958,8 @@ fn a_post_in_its_own_conversation_is_a_step_and_one_that_mentions_the_owner_send
 fn a_post_on_a_page_linked_in_conversations_form_is_a_step_and_one_elsewhere_is_not() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, PAGE_TALK);
-    let page_of = |page: &str| {
-        conversations::Resource::new("ducktape-industries/pages", "page", page)
-    };
+    let page_of =
+        |page: &str| conversations::Resource::new("ducktape-industries/pages", "page", page);
     let linked = post_at(page_of("1795920001"), 18, Vec::new(), false);
     from_program(&host, conversations::PROGRAM, linked).unwrap();
     assert_eq!(last(&host, id), said(Some(PAGE_TALK)));
@@ -847,7 +985,10 @@ fn hear_subscribes_and_indexes_links_kept_before_so_their_events_reach_the_task(
     let id = open_linking(&host, PAGE);
     host.attempt(|| {
         let ctx = host.exec(env());
-        ctx.set(crate::state::LINKS.key(&(id, CHANGE.to_owned())), Vec::<u8>::new());
+        ctx.set(
+            crate::state::LINKS.key(&(id, CHANGE.to_owned())),
+            Vec::<u8>::new(),
+        );
         Ok(())
     })
     .unwrap();
@@ -875,7 +1016,15 @@ fn a_message_link_hears_its_thread_alone_and_a_room_link_nothing_yet() {
     let at_top = || post_at(general(), 18, Vec::new(), false);
     from_program(&host, conversations::PROGRAM, at_top()).unwrap();
     assert_eq!(task(&host, id).steps, before);
-    send(&host, TECH, Op::Link { task: id, link: ROOM.into() }).unwrap();
+    send(
+        &host,
+        TECH,
+        Op::Link {
+            task: id,
+            link: ROOM.into(),
+        },
+    )
+    .unwrap();
     let linked = task(&host, id).steps;
     from_program(&host, conversations::PROGRAM, at_top()).unwrap();
     assert_eq!(task(&host, id).steps, linked);

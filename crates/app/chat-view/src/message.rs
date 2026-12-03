@@ -724,6 +724,10 @@ pub(crate) fn citation_spans(citation: &conversations::Citation, index: usize) -
     spans
 }
 
+pub(crate) fn room_id(row: &MsgRow) -> String {
+    chat::room_of(&row.root_key).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -850,8 +854,4 @@ mod tests {
             blocks
         );
     }
-}
-
-pub(crate) fn room_id(row: &MsgRow) -> String {
-    chat::room_of(&row.root_key).unwrap_or_default()
 }

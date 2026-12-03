@@ -416,12 +416,11 @@ pub fn found(
 fn take_key_package(
     ctx: &ExecCtx,
     program: &::program::ProgramId,
-    group: &Group,
+    epoch: u64,
     readers: &BTreeSet<AccountNumber>,
     admits: Admits,
-    taken: &mut BTreeSet<Vec<u8>>,
+    seated: &mut BTreeSet<Vec<u8>>,
     add: &mls_check::Added,
-    removes: &[u32],
 ) -> Result<Leaf, Error> {
     let hash: [u8; 32] = Sha256::digest(&add.key_package_bytes).into();
     let Some(row) = KEY_PACKAGES.get(ctx, &hash)? else {
@@ -445,13 +444,7 @@ fn take_key_package(
             "account {account} does not read this group's place"
         )));
     }
-    let staying = |index: usize| !removes.iter().any(|removed| *removed as usize == index);
-    let a_leaf_already = (group.leaves.iter().enumerate()).any(|(index, leaf)| {
-        leaf.as_ref().is_some_and(|leaf| leaf.device == row.device) && staying(index)
-    });
-    let added_twice = !taken.insert(row.device.clone());
-    let held = a_leaf_already || added_twice;
-    if held {
+    if !seated.insert(row.device.clone()) {
         return Err(invalid(format!(
             "device {} is added twice",
             abi::hex(&row.device)
@@ -478,7 +471,7 @@ fn take_key_package(
         device: row.device,
         account,
         mls_signature_key,
-        added: group.epoch,
+        added: epoch,
         rejoining: false,
     })
 }
@@ -547,20 +540,28 @@ pub fn commit(
         ));
     }
     let readers = readers()?;
-    let mut taken = BTreeSet::new();
+    let mut seated: BTreeSet<Vec<u8>> = (group.leaves.iter().enumerate())
+        .filter(|(index, _)| {
+            !read
+                .removes
+                .iter()
+                .any(|removed| *removed as usize == *index)
+        })
+        .filter_map(|(_, leaf)| leaf.as_ref().map(|leaf| leaf.device.clone()))
+        .collect();
     let mut added = Vec::new();
     for add in &read.adds {
         added.push(take_key_package(
             ctx,
             program,
-            &group,
+            group.epoch,
             &readers,
             admits,
-            &mut taken,
+            &mut seated,
             add,
-            &read.removes,
         )?);
     }
+    let taken: BTreeSet<Vec<u8>> = added.iter().map(|leaf| leaf.device.clone()).collect();
     let removed: Vec<Vec<u8>> = read
         .removes
         .iter()

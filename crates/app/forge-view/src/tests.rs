@@ -720,7 +720,7 @@ fn a_reader_change_shows_the_conversation_being_read_until_the_names_land() {
     }
     let id = conversation.expect("the conversation is read again for the new reader");
     let rows = chat_answer(conversations::Query::Roots {
-        at: conversations::Address::of(chat::room(&"forge:project:1")),
+        at: conversations::Address::of(chat::room("forge:project:1")),
         viewer: Vec::new(),
         page: chat::PageRequest::default(),
     });

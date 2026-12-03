@@ -35,7 +35,7 @@ fn post(channel: &str, id: &str, text: &str) -> conversations::Op {
 
 fn reply(channel: &str, id: &str, text: &str, thread: Option<u64>) -> conversations::Op {
     conversations::Op::Post {
-        at: conversations::Address::in_thread(chat::room(&channel), thread),
+        at: conversations::Address::in_thread(chat::room(channel), thread),
         message_id: id.into(),
         blocks: conversations::parse_message(text),
         in_timeline: false,

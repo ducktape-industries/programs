@@ -10,8 +10,8 @@ use crate::state::{
     BRIEFS, BY_STATUS, INVOLVED, LINKED_AT, LINKS, NEWEST, NEXT, PARTICIPANTS, STEPS, TASKS,
 };
 use crate::{
-    AccountNumber, BriefRow, PageRequest, PageResponse, Params, Stamp, Status, Step,
-    TaskId, TaskLine, TaskRow, What,
+    AccountNumber, BriefRow, PageRequest, PageResponse, Params, Stamp, Status, Step, TaskId,
+    TaskLine, TaskRow, What,
 };
 
 const DUCK: &str = "duck://";
@@ -329,7 +329,10 @@ pub(crate) fn note(ctx: &ExecCtx, id: TaskId, text: String) -> Result<(), Error>
 pub(crate) fn set_brief(ctx: &ExecCtx, id: TaskId, brief: String) -> Result<(), Error> {
     let mut task = stored(ctx, id)?;
     let brief = brief.trim().to_owned();
-    let was = BRIEFS.get(ctx, &id)?.map(|row| row.text).unwrap_or_default();
+    let was = BRIEFS
+        .get(ctx, &id)?
+        .map(|row| row.text)
+        .unwrap_or_default();
     if was == brief {
         return Ok(());
     }
@@ -431,7 +434,11 @@ pub(crate) fn newest_steps(
         .rev()
         .map(|seq| {
             STEPS.get(ctx, &(id, seq))?.ok_or_else(|| {
-                corrupt(STEPS.prefix(), &STEPS.key(&(id, seq)), "is counted but has no row")
+                corrupt(
+                    STEPS.prefix(),
+                    &STEPS.key(&(id, seq)),
+                    "is counted but has no row",
+                )
             })
         })
         .collect::<Result<Vec<_>, Error>>()?;

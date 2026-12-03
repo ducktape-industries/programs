@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use ::program::{Error, QueryCtx};
 
 use crate::attributed::{mentioned, room_mentions};
-use crate::listen::followed;
 use crate::hearing::Level;
+use crate::listen::followed;
 use crate::state::{HEADS, Stored, stored_between};
 use crate::{AccountNumber, Followed, MsgRow, Notices, Principal, RoomMention, UnreadCount};
 

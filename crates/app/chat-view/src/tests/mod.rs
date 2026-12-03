@@ -536,6 +536,7 @@ pub(crate) enum Asked {
 }
 
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Answer {
     Chat(Reply),
     Talk(conversations::Reply),
@@ -658,7 +659,7 @@ fn chat_reply(query: Asked) -> Answer {
             Answer::Talk(conversations::Reply::TextHits(page(vec![
                 row(1, 7, "hello"),
                 MsgRow {
-                    root_key: ::chat::room(&"dm-7-8").key(),
+                    root_key: ::chat::room("dm-7-8").key(),
                     ..row(1, 8, "hello")
                 },
             ])))

@@ -1289,7 +1289,7 @@ fn place_on_screen(screen: &BTreeSet<String>, row: &MsgRow) -> bool {
         .iter()
         .filter_map(|route| links::route_target(route))
         .any(|(room, seq)| {
-            room == crate::message::room_id(&row) && row.thread == (seq != 0).then_some(seq)
+            room == crate::message::room_id(row) && row.thread == (seq != 0).then_some(seq)
         })
 }
 
@@ -1333,7 +1333,7 @@ fn tell(host: &Host, about: bool, notice: Notification, item: &str, title: Strin
 fn notice(row: &MsgRow, why: Why, me: u64, name: &str, chain: &str, names: &Names) -> Notification {
     let sender = names.author(&row.author);
     let tag = place_tag(
-        tag(me, &crate::message::room_id(&row), name, names),
+        tag(me, &crate::message::room_id(row), name, names),
         row.thread,
     );
     Notification {
@@ -1347,7 +1347,7 @@ fn notice(row: &MsgRow, why: Why, me: u64, name: &str, chain: &str, names: &Name
         },
         body: message_body(&row.blocks, names),
         tag,
-        link: links::channel_link(chain, &crate::message::room_id(&row), Some(row.seq))
+        link: links::channel_link(chain, &crate::message::room_id(row), Some(row.seq))
             .unwrap_or_default(),
         ..Notification::default()
     }

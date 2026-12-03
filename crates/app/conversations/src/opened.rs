@@ -310,7 +310,8 @@ pub(crate) fn follow(
     let by_program = from_its_program(ctx, resource).is_ok();
     let by_self = matches!(sender, Principal::Account(number) if *number == account);
     let kept_to_members = access.posting == Posting::Asked;
-    if !by_program && !(by_self && !kept_to_members) {
+    let for_itself_where_anyone_posts = by_self && !kept_to_members;
+    if !by_program && !for_itself_where_anyone_posts {
         return Err(unauthorized(
             "you follow for yourself where anyone posts; a resource's program follows for anyone in it",
         ));

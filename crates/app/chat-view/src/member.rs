@@ -45,7 +45,7 @@ impl mls_view::Program for Rooms {
 
     async fn welcome(host: &Host, place: &str, epoch: u64) -> Result<Option<Vec<u8>>, Error> {
         let asked = conversations::ask::Welcome {
-            resource: crate::place::resource(&place),
+            resource: crate::place::resource(place),
             epoch,
         };
         host.query(asked).await
@@ -58,7 +58,7 @@ impl mls_view::Program for Rooms {
         limit: u32,
     ) -> Result<Vec<(u64, Vec<u8>)>, Error> {
         let asked = conversations::ask::Commits {
-            resource: crate::place::resource(&place),
+            resource: crate::place::resource(place),
             from,
             limit,
         };
@@ -86,7 +86,7 @@ impl mls_view::Program for Rooms {
 
     async fn rejoin(host: &Host, place: &str) -> Result<(), Error> {
         let op = conversations::Op::Rejoin {
-            resource: crate::place::resource(&place),
+            resource: crate::place::resource(place),
         };
         submit(host, op).await.map(|_| ())
     }
@@ -172,7 +172,7 @@ pub(crate) async fn read_on(
     loop {
         let after = held.member.borrow().cursor(channel);
         let asked = conversations::ask::MlsSealed {
-            resource: crate::place::resource(&channel),
+            resource: crate::place::resource(channel),
             after,
             limit: PAGE,
         };

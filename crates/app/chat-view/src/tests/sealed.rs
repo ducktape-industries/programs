@@ -132,7 +132,7 @@ impl Phone {
             .say(room, &borsh::to_vec(&said).unwrap())
             .unwrap();
         let post = conversations::Op::PostMls {
-            at: conversations::Address::in_thread(::chat::room(&room), None),
+            at: conversations::Address::in_thread(::chat::room(room), None),
             message_id: message_id.into(),
             message,
             in_timeline: false,
