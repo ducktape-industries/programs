@@ -3,6 +3,8 @@
 //! object chat holds for each, else by its path and snapshot: each one's chunks to save, its picture.
 pub(crate) mod gallery;
 
+pub(crate) use view::pictures::Picture;
+
 use conversations::Block;
 use conversations::message::Attachment;
 use files::{BlobId, Change, Content};
@@ -71,12 +73,6 @@ pub(crate) enum Unread {
 enum Found {
     Shown(Shown),
     Absent(Option<BlobId>),
-}
-
-#[derive(Clone, PartialEq)]
-pub(crate) struct Picture {
-    pub(crate) blobs: Vec<String>,
-    pub(crate) size: (u32, u32),
 }
 
 pub(crate) struct Opening {
@@ -1041,7 +1037,7 @@ async fn read_attachment(
         metadata(chunks.clone());
     }
     let picture = match drawn {
-        true => picture(&host, &object.chunks).await?,
+        true => view::pictures::picture_in_chunks(&host, &object.chunks).await?,
         false => None,
     };
     let snippet = crate::snippets::is_snippet(file);
@@ -1146,26 +1142,7 @@ fn names_an_index_page(entries: &[u8]) -> bool {
     false
 }
 
-fn blob_name(id: &BlobId) -> String {
-    let hash = match id {
-        BlobId::Sha256(_) => "sha256",
-        BlobId::Sha1(_) => "sha1",
-    };
-    format!("{hash}:{}", abi::hex(id.digest()))
-}
-
 pub(crate) async fn blob(host: &Host, id: &BlobId) -> Result<Vec<u8>, Error> {
-    let bytes = host.ask::<BlobGet>(blob_name(id)).await?;
+    let bytes = host.ask::<BlobGet>(view::pictures::blob_get_id(id)).await?;
     bytes.ok_or_else(|| view::host::malformed(words::NOT_THERE.into()))
-}
-
-pub(crate) async fn picture(host: &Host, chunks: &[BlobId]) -> Result<Option<Picture>, Error> {
-    let Some(first) = chunks.first() else {
-        return Ok(None);
-    };
-    let size = view::picture::picture_size(&blob(host, first).await?);
-    Ok(size.map(|size| Picture {
-        blobs: chunks.iter().map(blob_name).collect(),
-        size,
-    }))
 }

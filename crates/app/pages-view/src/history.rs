@@ -32,100 +32,6 @@ pub(crate) struct History {
     pub(crate) viewing: Option<u64>,
     pub(crate) viewed: Loadable<Vec<FrozenBlock>>,
     pub(crate) read_through: Option<u64>,
-    pub(crate) tinted: BTreeMap<BlockId, Option<String>>,
-}
-
-/// A run of a block's words against what the reader last read: kept, cut, or added.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Change {
-    Kept,
-    Cut,
-    Added,
-}
-
-fn tokens(text: &str) -> Vec<&str> {
-    let mut found = Vec::new();
-    let mut start = 0;
-    let mut spacing = None;
-    for (at, character) in text.char_indices() {
-        let space = character.is_whitespace();
-        if spacing.is_some_and(|was| was != space) {
-            found.push(&text[start..at]);
-            start = at;
-        }
-        spacing = Some(space);
-    }
-    if start < text.len() {
-        found.push(&text[start..]);
-    }
-    found
-}
-
-fn pushed(runs: &mut Vec<(Change, String)>, change: Change, said: &str) {
-    match runs.last_mut() {
-        Some((last, text)) if *last == change => text.push_str(said),
-        _ => runs.push((change, said.to_owned())),
-    }
-}
-
-pub(crate) fn word_diff(before: &str, after: &str) -> Vec<(Change, String)> {
-    let (was, is) = (tokens(before), tokens(after));
-    let same_start = (was.iter().zip(&is)).take_while(|(a, b)| a == b).count();
-    let same_end = (was[same_start..].iter().rev())
-        .zip(is[same_start..].iter().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
-    let cut = &was[same_start..was.len() - same_end];
-    let added = &is[same_start..is.len() - same_end];
-    let mut longest = vec![vec![0usize; added.len() + 1]; cut.len() + 1];
-    for i in (0..cut.len()).rev() {
-        for j in (0..added.len()).rev() {
-            longest[i][j] = match cut[i] == added[j] {
-                true => longest[i + 1][j + 1] + 1,
-                false => longest[i + 1][j].max(longest[i][j + 1]),
-            };
-        }
-    }
-    let mut runs = Vec::new();
-    for said in &was[..same_start] {
-        pushed(&mut runs, Change::Kept, said);
-    }
-    let (mut i, mut j) = (0, 0);
-    loop {
-        match (cut.get(i), added.get(j)) {
-            (None, None) => break,
-            (Some(said), None) => {
-                pushed(&mut runs, Change::Cut, said);
-                i += 1;
-            }
-            (None, Some(said)) => {
-                pushed(&mut runs, Change::Added, said);
-                j += 1;
-            }
-            (Some(gone), Some(new)) => {
-                let cutting_keeps_more = longest[i + 1][j] >= longest[i][j + 1];
-                match (gone == new, cutting_keeps_more) {
-                    (true, _) => {
-                        pushed(&mut runs, Change::Kept, gone);
-                        i += 1;
-                        j += 1;
-                    }
-                    (false, true) => {
-                        pushed(&mut runs, Change::Cut, gone);
-                        i += 1;
-                    }
-                    (false, false) => {
-                        pushed(&mut runs, Change::Added, new);
-                        j += 1;
-                    }
-                }
-            }
-        }
-    }
-    for said in &was[was.len() - same_end..] {
-        pushed(&mut runs, Change::Kept, said);
-    }
-    runs
 }
 
 /// One block of a run as the side draws it: its text before and after.
@@ -247,6 +153,7 @@ pub(crate) fn version_lines(
                 marks: shape.marks.clone(),
                 checked: shape.checked,
                 rev: 0,
+                by: None,
             };
             Some((kept.block, node))
         })
@@ -312,62 +219,6 @@ async fn unseen(host: Host, account: u64, page: PageId) -> Result<Vec<Run>, Erro
     Ok(answered.items)
 }
 
-async fn before_read(
-    host: Host,
-    page: PageId,
-    blocks: Vec<BlockId>,
-    through: u64,
-) -> Result<BTreeMap<BlockId, Option<String>>, Error> {
-    let mut before: BTreeMap<BlockId, Before> = BTreeMap::new();
-    for block in blocks {
-        let mut list = PageRequest::default();
-        loop {
-            let answered = host
-                .query(pages::ask::BlockRuns { page, block, list })
-                .await?;
-            let read = answered.items.len();
-            let past_the_cursor: Vec<pages::BlockRun> = (answered.items.into_iter())
-                .take_while(|part| part.to_seq > through)
-                .collect();
-            let reached_the_cursor = past_the_cursor.len() < read;
-            if let Some(earliest) = past_the_cursor.last() {
-                before.insert(block, earliest.before.clone());
-            }
-            match answered.next.filter(|_| !reached_the_cursor) {
-                Some(next) => {
-                    list = PageRequest {
-                        after: Some(next),
-                        limit: None,
-                    }
-                }
-                None => break,
-            }
-        }
-    }
-    let hashes: Vec<Hash> = (before.values())
-        .filter_map(|was| match was {
-            Before::Shape(hash) => Some(*hash),
-            Before::New => None,
-        })
-        .collect();
-    let kept = match hashes.is_empty() {
-        true => Vec::new(),
-        false => shapes(host, hashes).await?,
-    };
-    let texts: BTreeMap<Hash, String> = (kept.into_iter())
-        .filter_map(|each| Some((each.hash, each.shape?.text)))
-        .collect();
-    Ok((before.into_iter())
-        .map(|(block, was)| {
-            let text = match was {
-                Before::New => None,
-                Before::Shape(hash) => texts.get(&hash).cloned(),
-            };
-            (block, text)
-        })
-        .collect())
-}
-
 impl Pages {
     pub(crate) fn read_cursor(&mut self, cx: &mut Context<Self>) {
         let (Some(doc), Some(me)) = (&self.doc, self.me) else {
@@ -394,32 +245,6 @@ impl Pages {
         }
     }
 
-    pub(crate) fn tint_changes(&mut self, cx: &mut Context<Self>) {
-        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
-            return;
-        };
-        let Some(through) = self.history.read_through else {
-            return;
-        };
-        let blocks = crate::sections::unread_on_page(&self.sections());
-        let read = before_read(cx.host(), page, blocks, through);
-        cx.land(read, move |view, answer, cx| {
-            let same_page = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
-            if !same_page {
-                return;
-            }
-            match answer {
-                Ok(before) => {
-                    view.history.tinted.extend(before);
-                    view.mark_read(cx);
-                }
-                Err(refusal) => cx.log_refused("what changed since you last read", &refusal),
-            }
-            cx.notify();
-        })
-        .detach();
-    }
-
     pub(crate) fn read_history(&mut self, cx: &mut Context<Self>) {
         let Some(doc) = &self.doc else { return };
         let page = doc.page.id;
@@ -440,6 +265,7 @@ impl Pages {
                 Ok(answered) => {
                     view.history.more = answered.next;
                     view.history.runs = Loadable::Ready(answered.items);
+                    view.reach_the_open_run(cx);
                 }
                 Err(refusal) => cx.log_refused("the page's history", &refusal),
             }
@@ -465,30 +291,43 @@ impl Pages {
     }
 
     pub(crate) fn more_runs(&mut self, cx: &mut Context<Self>) {
-        let (Some(doc), Some(next)) = (&self.doc, self.history.more.clone()) else {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
             return;
         };
-        let page = doc.page.id;
+        let Some(next) = self.history.more.take() else {
+            return;
+        };
         let host = cx.host();
+        let after = next.clone();
         let read = async move {
             host.query(pages::ask::Runs {
                 page,
                 list: PageRequest {
-                    after: Some(next),
+                    after: Some(after),
                     limit: None,
                 },
             })
             .await
         };
-        cx.land(read, |view, answer, cx| {
+        cx.land(read, move |view, answer, cx| {
+            let same_page = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
+            let cursor_still_taken = view.history.more.is_none();
+            let extends_the_runs_shown = same_page && cursor_still_taken;
+            if !extends_the_runs_shown {
+                return;
+            }
             match answer {
                 Ok(answered) => {
                     view.history.more = answered.next;
                     let mut runs = view.history.runs.ready().cloned().unwrap_or_default();
                     runs.extend(answered.items);
                     view.history.runs = Loadable::Ready(runs);
+                    view.reach_the_open_run(cx);
                 }
-                Err(refusal) => cx.log_refused("the page's history", &refusal),
+                Err(refusal) => {
+                    view.history.more = Some(next);
+                    cx.log_refused("the page's history", &refusal);
+                }
             }
             cx.notify();
         })
@@ -556,12 +395,35 @@ impl Pages {
         .detach();
     }
 
+    fn reach_the_open_run(&mut self, cx: &mut Context<Self>) {
+        let Some(run) = self.history.expanded else {
+            return;
+        };
+        let runs = self
+            .history
+            .runs
+            .ready()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let loaded = runs.iter().any(|found| found.run == run);
+        match loaded {
+            true => self.read_run(run, cx),
+            false => self.more_runs(cx),
+        }
+    }
+
     pub(crate) fn expand(&mut self, run: u64, cx: &mut Context<Self>) {
         let same = self.history.expanded == Some(run);
         self.history.expanded = (!same).then_some(run);
         cx.notify();
+        if !same {
+            self.read_run(run, cx);
+        }
+    }
+
+    fn read_run(&mut self, run: u64, cx: &mut Context<Self>) {
         let runs = self.history.runs.ready().cloned().unwrap_or_default();
-        let Some(found) = runs.iter().find(|found| found.run == run).filter(|_| !same) else {
+        let Some(found) = runs.iter().find(|found| found.run == run) else {
             return;
         };
         let missing: Vec<Hash> = named_hashes(found)
@@ -706,6 +568,7 @@ mod tests {
             marks: Vec::new(),
             checked: false,
             rev: 3,
+            by: None,
         }
     }
 
@@ -713,26 +576,6 @@ mod tests {
         Tree {
             nodes: blocks.iter().map(|(id, text)| (*id, node(text))).collect(),
         }
-    }
-
-    #[test]
-    fn a_blocks_words_read_against_what_was_read_as_kept_cut_and_added_runs() {
-        use super::Change::{Added, Cut, Kept};
-        let runs = super::word_diff;
-        let said = |change, text: &str| (change, text.to_owned());
-        assert_eq!(
-            runs("the quick fox", "the slow fox jumps"),
-            [
-                said(Kept, "the "),
-                said(Cut, "quick"),
-                said(Added, "slow"),
-                said(Kept, " fox"),
-                said(Added, " jumps"),
-            ]
-        );
-        assert_eq!(runs("", "all new"), [said(Added, "all new")]);
-        assert_eq!(runs("same", "same"), [said(Kept, "same")]);
-        assert_eq!(runs("gone words", ""), [said(Cut, "gone words")]);
     }
 
     #[test]

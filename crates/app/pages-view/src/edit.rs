@@ -632,8 +632,9 @@ impl Pages {
                     self.compare_with(n, cx);
                 }
             }
-            Target::History(_) => {
+            Target::Run(_, run) => {
                 self.side = Side::History;
+                self.history.expanded = Some(run);
                 self.read_history(cx);
             }
         }
@@ -641,13 +642,13 @@ impl Pages {
     }
 }
 
-/// Where a pages link points: a page, one of its blocks, or one of its versions.
+/// Where a pages link points: a page, one of its blocks, one of its versions or one of its runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Page(pages::PageId),
     Block(pages::PageId, pages::BlockId),
     Version(pages::PageId, u64),
-    History(pages::PageId),
+    Run(pages::PageId, u64),
 }
 
 /// A page asked for and, when a link was followed to it, the page it left for the trail.
@@ -669,7 +670,7 @@ impl Target {
             Target::Page(page)
             | Target::Block(page, _)
             | Target::Version(page, _)
-            | Target::History(page) => page,
+            | Target::Run(page, _) => page,
         }
     }
 }
@@ -707,7 +708,7 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
             ducklink::number(page)?,
             ducklink::number(n)?,
         )),
-        [page, "run", _] => Some(Target::History(ducklink::number(page)?)),
+        [page, "run", run] => Some(Target::Run(ducklink::number(page)?, ducklink::number(run)?)),
         [page, block] => Some(Target::Block(
             ducklink::number(page)?,
             ducklink::number(block)?,
@@ -745,7 +746,7 @@ mod tests {
         assert_eq!(link_target(&version), Some(Target::Version(42, 3)));
         let run = ducklink::mint("duckpond-725bcad1", pages::PROGRAM, &["42", "run", "5"])
             .expect("a link");
-        assert_eq!(link_target(&run), Some(Target::History(42)));
+        assert_eq!(link_target(&run), Some(Target::Run(42, 5)));
         assert_eq!(link_target("https://x.y"), None);
         let picture = picture_path("/shared/pages/a.png");
         assert_eq!(picture.as_deref(), Some("/shared/pages/a.png"));

@@ -10,9 +10,17 @@ use view::prelude::*;
 use crate::Pages;
 use crate::inline::Names;
 
+/// Who commented on one block, newest head of its conversation asked, oldest commenter first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Commenters {
+    pub(crate) asked: u64,
+    pub(crate) by: Vec<u64>,
+}
+
 #[derive(Default)]
 pub(crate) struct Talk {
     pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
+    pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     pub(crate) open: Option<BlockId>,
     pub(crate) panel_h: f32,
 }
@@ -63,6 +71,43 @@ async fn parts(host: Host, page: PageId) -> Result<Vec<conversations::PartHead>,
     .await
 }
 
+async fn commenters(host: Host, page: PageId, block: BlockId) -> Result<Vec<u64>, Error> {
+    let at = pages::discussed::block_address(page, block);
+    let roots: Vec<conversations::MsgRow> = host
+        .query_all(|after| conversations::ask::Roots {
+            at: at.clone(),
+            viewer: Vec::new(),
+            page: conversations::PageRequest {
+                after,
+                ..conversations::PageRequest::every()
+            },
+        })
+        .await?;
+    let threaded: Vec<u64> = (roots.iter())
+        .filter(|row| row.reply_count > 0)
+        .map(|row| row.seq)
+        .collect();
+    let replies = match threaded.is_empty() {
+        true => Vec::new(),
+        false => {
+            host.query(conversations::ask::Repliers {
+                resource: pages::discussed::resource(page),
+                roots: threaded,
+            })
+            .await?
+        }
+    };
+    let rows = (roots.iter().rev()).chain(replies.iter().flat_map(|(_, rows)| rows.iter()));
+    let authors = (rows.filter(|row| !row.deleted)).filter_map(|row| row.author.account());
+    let mut by = Vec::new();
+    for author in authors {
+        if !by.contains(&author) {
+            by.push(author);
+        }
+    }
+    Ok(by)
+}
+
 async fn editing(host: Host, page: PageId) -> Result<Vec<pages::Editor>, Error> {
     host.query_all(|after| pages::ask::Editing {
         page,
@@ -100,7 +145,47 @@ impl Pages {
             return;
         };
         let read = parts(cx.host(), page);
-        cx.load(self, read, |view| &mut view.talk.parts);
+        cx.load_then(
+            self,
+            read,
+            |view| &mut view.talk.parts,
+            |view, cx| view.read_commenters(cx),
+        );
+    }
+
+    fn read_commenters(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.doc.as_ref().map(|doc| doc.page.id) else {
+            return;
+        };
+        let heads: Vec<(BlockId, u64)> = (self.talk.parts.ready().into_iter().flatten())
+            .filter_map(|part| Some((block_of(part)?, part.head)))
+            .collect();
+        let discussed = |block: &BlockId| heads.iter().any(|(held, _)| held == block);
+        self.talk.commenters.retain(|block, _| discussed(block));
+        for (block, head) in heads {
+            let known = self.talk.commenters.entry(block).or_default();
+            if known.asked >= head {
+                continue;
+            }
+            known.asked = head;
+            let read = commenters(cx.host(), page, block);
+            cx.land(read, move |view, answer, cx| {
+                let same_page = view.doc.as_ref().is_some_and(|doc| doc.page.id == page);
+                let known = view.talk.commenters.get_mut(&block);
+                let Some(known) = known.filter(|_| same_page) else {
+                    return;
+                };
+                match answer {
+                    Ok(by) if known.asked == head => {
+                        known.by = by;
+                        cx.notify();
+                    }
+                    Ok(_) => {}
+                    Err(refusal) => cx.log_refused("who commented on a block", &refusal),
+                }
+            })
+            .detach();
+        }
     }
 
     pub(crate) fn discussed_blocks(&self) -> BTreeMap<BlockId, usize> {

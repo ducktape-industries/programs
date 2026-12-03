@@ -74,26 +74,25 @@ pub(crate) fn pages_under(title: &str) -> String {
     format!("Pages under {title}")
 }
 
-pub(crate) const CHANGED_SINCE_READ: &str = "What changed since you last read";
 pub(crate) const CONTENTS: &str = "Contents";
 
 pub(crate) fn editing_here(name: &str) -> String {
     format!("{name} is editing in this section")
 }
 
-pub(crate) fn unread(n: usize) -> String {
-    format!("+{n}")
+pub(crate) fn written_by(name: &str) -> String {
+    format!("Written by {name}")
 }
 
-pub(crate) fn changed_since_read(n: usize) -> String {
-    match n {
-        1 => "1 block changed since you last read".to_owned(),
-        n => format!("{n} blocks changed since you last read"),
+pub(crate) fn byline(author: &str, changer: Option<&str>) -> String {
+    match changer {
+        Some(changer) => format!("Written by {author} · changed by {changer}"),
+        None => written_by(author),
     }
 }
 
-pub(crate) fn written_by(name: &str) -> String {
-    format!("Written by {name}")
+pub(crate) fn commented(name: &str) -> String {
+    format!("{name} commented")
 }
 
 pub(crate) fn editing(name: &str) -> String {

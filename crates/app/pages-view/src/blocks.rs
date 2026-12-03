@@ -140,15 +140,19 @@ fn block_of(tree: &Tree, id: BlockId) -> Option<(Block, Lines)> {
     Some((block, lines))
 }
 
-pub(crate) fn row_of(tree: &Tree, id: BlockId) -> Option<Row> {
+pub(crate) fn lone_row_of(tree: &Tree, id: BlockId) -> Option<Row> {
     let (block, lines) = block_of(tree, id)?;
-    let is_a_table = matches!(block.kind, Kind::Table { .. });
-    let children = match is_a_table {
-        true => Vec::new(),
-        false => rows_under(tree, Some(id)),
-    };
-    let mut row = Row::at(id, block, children);
+    let mut row = Row::at(id, block, Vec::new());
     row.lines = lines;
+    Some(row)
+}
+
+pub(crate) fn row_of(tree: &Tree, id: BlockId) -> Option<Row> {
+    let mut row = lone_row_of(tree, id)?;
+    let is_a_table = matches!(row.block.kind, Kind::Table { .. });
+    if !is_a_table {
+        row.children = rows_under(tree, Some(id));
+    }
     Some(row)
 }
 

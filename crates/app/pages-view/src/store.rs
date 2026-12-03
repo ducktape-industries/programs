@@ -1,15 +1,16 @@
 //! The reads and writes of pages in the pages program: the pages in each place, a page's blocks
 //! and what landed on it since, an edit's op and its frame, pictures from duckfs, and names.
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
-use files::BlobId;
 use pages::{BlockEdit, Listed, PageId, Place};
 use view::methods::{ChainTx, Submit, Submitted, TxAsk, TxRef};
+use view::pictures::{picture_in_chunks, read_blob};
 use view::prelude::*;
 
 use crate::inline::Names;
 use crate::sync::{Sync, Tree};
+
+pub(crate) use view::pictures::Picture;
 
 /// One page in a place's tree, in reading order: the page it is under, how deep it sits, its
 /// title and whether pages sit under it.
@@ -78,20 +79,7 @@ pub(crate) async fn open(host: Host, page: PageId) -> Result<Option<(pages::Page
             },
         })
         .await?;
-    let authors = host
-        .query_all(|after| pages::ask::Authors {
-            page,
-            list: pages::PageRequest {
-                after,
-                ..pages::PageRequest::every()
-            },
-        })
-        .await?;
-    let mut sync = Sync::of(page, row.seq, Tree::of(blocks));
-    for author in authors {
-        let by = sync.authors.entry(author.block).or_default();
-        by.insert(author.by, author.to_seq);
-    }
+    let sync = Sync::of(page, row.seq, Tree::of(blocks));
     Ok(Some((row, sync)))
 }
 
@@ -171,39 +159,14 @@ pub(crate) async fn random(host: Host) -> Result<u64, Error> {
     Ok(u64::from_le_bytes(word))
 }
 
-async fn whole(host: &Host, path: &str, at: Option<BlobId>, size: u64) -> Result<Vec<u8>, Error> {
-    let mut bytes = Vec::with_capacity(size as usize);
-    while (bytes.len() as u64) < size {
-        let contents = host
-            .query(files::ask::Read {
-                path: path.to_owned(),
-                at,
-                offset: bytes.len() as u64,
-                len: size - bytes.len() as u64,
-            })
-            .await?;
-        let empty = contents.bytes.is_empty();
-        bytes.extend(contents.bytes);
-        if contents.eof | empty {
-            break;
-        }
-    }
-    Ok(bytes)
-}
-
-pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Arc<Image>>, Error> {
-    let (snapshot, entry) = host
-        .query(files::ask::Stat {
-            path: path.clone(),
-            at: None,
-        })
-        .await?;
-    let Some(files::Node::File { size, .. }) = entry.map(|entry| entry.node) else {
+pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>, Error> {
+    let (_, entry) = host.query(files::ask::Stat { path, at: None }).await?;
+    let Some(files::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
         return Ok(None);
     };
-    let bytes = whole(&host, &path, snapshot, size).await?;
-    Ok(view::picture::picture_format(&bytes)
-        .map(|format| Arc::new(Image::from_bytes(format, bytes))))
+    let object: files::FileObj = abi::decode(&read_blob(&host, &file).await?)
+        .map_err(|refusal| view::host::malformed(refusal.sentence))?;
+    picture_in_chunks(&host, &object.chunks).await
 }
 
 pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Error> {

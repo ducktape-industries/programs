@@ -17,6 +17,7 @@ pub(crate) struct Node {
     pub(crate) marks: Vec<Marked>,
     pub(crate) checked: bool,
     pub(crate) rev: u64,
+    pub(crate) by: Option<pages::AccountNumber>,
 }
 
 /// A block as the page shows it, in reading order: its parent and the sibling before it.
@@ -216,6 +217,7 @@ impl Tree {
                     marks: marks.clone(),
                     checked: false,
                     rev: 0,
+                    by: None,
                 };
                 self.nodes.insert(*block, node);
                 true
@@ -307,6 +309,7 @@ fn node(block: PageBlock) -> Node {
         marks: block.marks,
         checked: block.checked,
         rev: block.rev,
+        by: Some(block.by),
     }
 }
 
@@ -539,11 +542,8 @@ pub(crate) enum Shown {
     Placed(Change),
 }
 
-/// Who edited each block, and the seq of each one's last edit to it.
-pub(crate) type Authors = BTreeMap<BlockId, BTreeMap<u64, u64>>;
-
-/// The open page's sync: what was heard of it, the edit in flight, the blocks as they will
-/// stand once it lands, and who edited each block.
+/// The open page's sync: what was heard of it, the edit in flight, and the blocks as they will
+/// stand once it lands.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Sync {
     pub(crate) page: PageId,
@@ -551,7 +551,6 @@ pub(crate) struct Sync {
     pub(crate) heard: Tree,
     pub(crate) shadow: Tree,
     pub(crate) flight: Option<Flight>,
-    pub(crate) authors: Authors,
 }
 
 impl Sync {
@@ -562,7 +561,6 @@ impl Sync {
             shadow: heard.clone(),
             heard,
             flight: None,
-            authors: Authors::new(),
         }
     }
 
@@ -595,11 +593,6 @@ impl Sync {
         mut shown: BTreeMap<BlockId, String>,
     ) -> Result<Vec<Shown>, Gap> {
         self.seq = event.seq;
-        for change in &event.changes {
-            let by = self.authors.entry(block_of(change)).or_default();
-            let last = by.entry(event.by).or_default();
-            *last = (*last).max(event.seq);
-        }
         let ours = self
             .flight
             .as_ref()

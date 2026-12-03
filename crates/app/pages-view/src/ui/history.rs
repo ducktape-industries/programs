@@ -288,7 +288,10 @@ fn run_row(view: &Pages, run: &Run, cx: Cx, k: &Kit) -> AnyElement {
                 .gap(space::SM)
                 .cursor_pointer()
                 .on_click(expand)
+                .role(Role::Button)
+                .focusable()
                 .aria_label(words::OPEN_RUN)
+                .aria_expanded(open)
                 .child(design::avatar(&who, k.ladder.avatar, &theme))
                 .child(
                     div()

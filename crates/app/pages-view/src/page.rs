@@ -731,7 +731,6 @@ mod tests {
             Query::Page { page } => Ok(Reply::Page(made.get().then(|| made_page(page)))),
             Query::Blocks { .. } => Ok(Reply::Blocks(answered(vec![title()]))),
             Query::Tree { .. } => Ok(Reply::Pages(answered(Vec::new()))),
-            Query::Authors { .. } => Ok(Reply::Authors(answered(Vec::new()))),
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
         host.handle::<ChainTx>(move |_| Ok(landed.get().then(carried)));
@@ -824,6 +823,257 @@ mod tests {
         let told = cx.host().requests::<Submit<pages::Pages>>();
         let seen = |op: &pages::Op| matches!(op, pages::Op::Seen { page: 3, seq: 9 });
         assert!(told.iter().any(seen), "{} ops told", told.len());
+    }
+
+    fn written(
+        id: pages::BlockId,
+        parent: Option<pages::BlockId>,
+        pos: Vec<u8>,
+        kind: pages::Kind,
+        by: u64,
+    ) -> pages::PageBlock {
+        pages::PageBlock {
+            id,
+            parent,
+            pos,
+            kind,
+            text: format!("words {id}"),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by,
+        }
+    }
+
+    #[test]
+    fn blocks_another_moves_into_a_toggle_made_in_the_same_edit_stay_in_it_and_nothing_is_sent() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<conversations::Conversations>>();
+        host.handle::<HostRandom>(|_| Ok(vec![14, 0, 0, 0, 0, 0, 0, 0]));
+        host.handle::<Submit<pages::Pages>>(|_| {
+            Ok(Submitted::Applied {
+                frame: FRAME,
+                until: UNTIL,
+                output: Vec::new(),
+            })
+        });
+        let toggle = written(
+            9,
+            None,
+            vec![1, 128],
+            pages::Kind::Toggle { open: true },
+            18,
+        );
+        let into_the_toggle = |block, pos| pages::Change::Moved {
+            block,
+            rev: 2,
+            parent: Some(9),
+            pos: vec![pos],
+        };
+        let wrapped = pages::Event {
+            seq: 1,
+            height: 3,
+            by: 18,
+            tag: 4,
+            changes: vec![
+                pages::Change::Inserted(toggle),
+                into_the_toggle(5, 1),
+                into_the_toggle(6, 2),
+            ],
+        };
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::Since { .. } => Ok(Reply::Since(pages::Since::Events {
+                events: vec![wrapped.clone()],
+                more: false,
+            })),
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        });
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        let paragraph = pages::Kind::Paragraph;
+        let blocks = vec![
+            title(),
+            written(5, None, vec![2], paragraph.clone(), 15),
+            written(6, None, vec![3], paragraph, 15),
+        ];
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            let sync = crate::sync::Sync::of(3, 0, crate::sync::Tree::of(blocks));
+            view.doc = Some(crate::doc::Doc::of(made_page(3), sync, 100));
+            view.pages_moved(cx);
+        });
+        cx.run_until_parked();
+        let shown = cx.update(&pages, |view, _, _| {
+            let rows = &view.doc.as_ref().expect("the page stays open").rows;
+            let top: Vec<u64> = rows.iter().map(|row| row.id).collect();
+            let inside: Vec<u64> = (rows.iter())
+                .flat_map(|row| row.children.iter().map(|child| child.id))
+                .collect();
+            (top, inside)
+        });
+        assert_eq!(shown, (vec![pages::TITLE, 9], vec![5, 6]));
+        let sent = cx.host().requests::<Submit<pages::Pages>>();
+        assert!(
+            sent.is_empty(),
+            "{} ops sent for edits made elsewhere",
+            sent.len()
+        );
+    }
+
+    fn ran(run: u64) -> pages::Run {
+        pages::Run {
+            run,
+            by: 18,
+            from_seq: run,
+            to_seq: run,
+            height: run,
+            state: pages::RunState::Closed,
+            blocks: vec![(5, pages::Before::Shape([run as u8; 32]), pages::After::Open)],
+        }
+    }
+
+    #[test]
+    fn a_run_link_opens_history_at_its_run_reading_on_until_the_run_is_loaded() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<conversations::Conversations>>();
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::Runs { list, .. } => Ok(Reply::Runs(match list.after {
+                None => PageResponse {
+                    height: 3,
+                    items: vec![ran(9)],
+                    next: Some(vec![1]),
+                },
+                Some(_) => answered(vec![ran(3)]),
+            })),
+            Query::Versions { .. } => Ok(Reply::Versions(answered(Vec::new()))),
+            Query::Shapes { .. } => Ok(Reply::Shapes(answered(Vec::new()))),
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        });
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            let sync = crate::sync::Sync::of(3, 9, crate::sync::Tree::of(vec![title()]));
+            view.doc = Some(crate::doc::Doc::of(made_page(3), sync, 100));
+            view.arrive(crate::edit::Target::Run(3, 3), cx);
+        });
+        cx.run_until_parked();
+        let opened = cx.update(&pages, |view, _, _| (view.side, view.history.expanded));
+        assert_eq!(opened, (Side::History, Some(3)));
+        assert!(cx.find("pages-run-3").is_some());
+        let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
+        let shaped = |query: &Query| match query {
+            Query::Shapes { hashes, .. } => hashes.contains(&[3; 32]),
+            _ => false,
+        };
+        assert!(asked.iter().any(shaped), "the run's blocks are read");
+    }
+
+    #[test]
+    fn the_next_page_of_runs_is_read_once_however_many_ask_for_it() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<conversations::Conversations>>();
+        host.handle::<view::methods::Query<pages::Pages>>(move |query| match query {
+            Query::Runs { .. } => Ok(Reply::Runs(answered(vec![ran(3)]))),
+            _ => Err(view::host::malformed("not asked in this test".to_owned())),
+        });
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            let sync = crate::sync::Sync::of(3, 9, crate::sync::Tree::of(vec![title()]));
+            view.doc = Some(crate::doc::Doc::of(made_page(3), sync, 100));
+            view.history.runs = Loadable::Ready(vec![ran(9)]);
+            view.history.more = Some(vec![1]);
+            view.more_runs(cx);
+            view.more_runs(cx);
+        });
+        cx.run_until_parked();
+        let listed = pages.read(|view| {
+            let runs = view.history.runs.ready().cloned().unwrap_or_default();
+            runs.iter().map(|run| run.run).collect::<Vec<u64>>()
+        });
+        assert_eq!(listed, vec![9, 3]);
+        let asked = cx.host().requests::<view::methods::Query<pages::Pages>>();
+        let runs_read = asked
+            .iter()
+            .filter(|query| matches!(query, Query::Runs { .. }))
+            .count();
+        assert_eq!(runs_read, 1);
+    }
+
+    fn part_at(block: u64, head: u64) -> conversations::PartHead {
+        let at = conversations::Part::new(pages::discussed::BLOCK, &block.to_string());
+        conversations::PartHead {
+            anchor: vec![at],
+            count: 1,
+            head,
+        }
+    }
+
+    #[test]
+    fn a_blocks_commenters_are_read_again_only_when_its_conversation_moves() {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Query<pages::Pages>>();
+        let block_five_head = Rc::new(Cell::new(1));
+        let head = block_five_head.clone();
+        host.handle::<view::methods::Query<conversations::Conversations>>(
+            move |query| match query {
+                conversations::Query::Parts { .. } => {
+                    let items = vec![part_at(5, head.get()), part_at(6, 1)];
+                    Ok(conversations::Reply::Parts(conversations::PageResponse {
+                        height: 1,
+                        items,
+                        next: None,
+                    }))
+                }
+                conversations::Query::Roots { .. } => {
+                    Ok(conversations::Reply::Roots(conversations::PageResponse {
+                        height: 1,
+                        items: Vec::new(),
+                        next: None,
+                    }))
+                }
+                _ => Err(view::host::malformed("not asked in this test".to_owned())),
+            },
+        );
+        let pages = cx.open::<Pages>();
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| {
+            let sync = crate::sync::Sync::of(3, 9, crate::sync::Tree::of(vec![title()]));
+            view.doc = Some(crate::doc::Doc::of(made_page(3), sync, 100));
+            view.read_parts(cx);
+        });
+        cx.run_until_parked();
+        cx.update(&pages, |view, _, cx| view.read_parts(cx));
+        cx.run_until_parked();
+        block_five_head.set(2);
+        cx.update(&pages, |view, _, cx| view.read_parts(cx));
+        cx.run_until_parked();
+        let asked = cx
+            .host()
+            .requests::<view::methods::Query<conversations::Conversations>>();
+        let roots_read = |block| {
+            let at = pages::discussed::block_address(3, block);
+            let of_block = |query: &&conversations::Query| match query {
+                conversations::Query::Roots { at: held, .. } => *held == at,
+                _ => false,
+            };
+            asked.iter().filter(of_block).count()
+        };
+        assert_eq!((roots_read(5), roots_read(6)), (2, 1));
     }
 
     fn link_to(page: PageId) -> String {

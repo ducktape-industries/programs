@@ -5289,6 +5289,7 @@ dependencies = [
 name = "pages-view"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "chat",
  "conversations",
  "ducklink",

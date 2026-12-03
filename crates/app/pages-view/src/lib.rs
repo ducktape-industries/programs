@@ -2,6 +2,7 @@
 //! as they land, with history, versions and conversations. Model `doc.rs`, sync `sync.rs`/`blocks.rs`,
 //! the program `page.rs`/`store.rs`, history `history.rs`, discussion `discussion.rs`, tree `tree.rs`.
 mod blocks;
+mod byline;
 mod discussion;
 mod doc;
 mod edit;
@@ -20,7 +21,6 @@ mod ui;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use view::TextField;
@@ -157,7 +157,7 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) contents: sections::Contents,
     #[serde(skip)]
-    pub(crate) pictures: std::collections::BTreeMap<String, Loadable<Option<Arc<Image>>>>,
+    pub(crate) pictures: std::collections::BTreeMap<String, Loadable<Option<store::Picture>>>,
     #[serde(skip)]
     pub(crate) note: Option<String>,
     #[serde(skip)]

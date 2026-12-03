@@ -1,12 +1,14 @@
-//! Pictures a view draws by blob id, a person's avatar first: each id read
-//! once with `blob.get` and kept for as long as the view holds the entity.
+//! Pictures a view draws by blob id: an avatar read once with `blob.get` and
+//! kept for as long as the view holds the entity, and a file's picture named
+//! by its chunks, its size told by the first one's header.
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use program::abi::{self, BlobId};
 
+use crate::host::{Error, malformed};
 use crate::methods::BlobGet;
-use crate::{Context, Image, Task};
+use crate::{Context, Host, Image, Task};
 
 // An entity (`cx.new(|_| Pictures::default())`): a view asks it for each
 // picture it draws, and redraws when one lands.
@@ -52,4 +54,27 @@ pub fn blob_get_id(blob: &BlobId) -> String {
         BlobId::Sha1(_) => "sha1",
     };
     format!("{hash}:{}", abi::hex(blob.digest()))
+}
+
+// A file's picture: each chunk's id as `blob.get` takes it, and its size.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub blobs: Vec<String>,
+    pub size: (u32, u32),
+}
+
+pub async fn read_blob(host: &Host, blob: &BlobId) -> Result<Vec<u8>, Error> {
+    let bytes = host.ask::<BlobGet>(blob_get_id(blob)).await?;
+    bytes.ok_or_else(|| malformed(format!("blob {} is not held", blob_get_id(blob))))
+}
+
+pub async fn picture_in_chunks(host: &Host, chunks: &[BlobId]) -> Result<Option<Picture>, Error> {
+    let Some(first) = chunks.first() else {
+        return Ok(None);
+    };
+    let size = crate::picture::picture_size(&read_blob(host, first).await?);
+    Ok(size.map(|size| Picture {
+        blobs: chunks.iter().map(blob_get_id).collect(),
+        size,
+    }))
 }

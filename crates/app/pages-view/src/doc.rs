@@ -474,7 +474,7 @@ impl Doc {
         if self.locate(id).is_some() {
             return;
         }
-        if let Some(row) = row.or_else(|| blocks::row_of(&self.sync.shadow, id)) {
+        if let Some(row) = row.or_else(|| blocks::lone_row_of(&self.sync.shadow, id)) {
             self.put(row);
         }
     }

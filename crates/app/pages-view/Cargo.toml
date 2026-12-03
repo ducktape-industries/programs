@@ -25,8 +25,9 @@ view = { path = "../../sdk/view" }
 serde.workspace = true
 # each page's blocks, the edits sent and what landed on it
 pages = { path = "../pages" }
-# a picture block's image, read from duckfs
+# a picture block's image: its file's chunks, which the host reads and decodes at the size drawn
 files = { path = "../files" }
+abi.workspace = true
 # who reads, whose home holds their pages, and every name a mention shows
 identity = { path = "../../system/identity" }
 # a page's and a comment's `duck://` link
