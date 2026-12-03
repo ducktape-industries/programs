@@ -152,7 +152,7 @@ mod op {
             description = "Harness's own scheduled entry only: runs a booked op at its block."
         )]
         RunBooked,
-        #[tool_op(description = "Kick a conversation that stopped, without replenishing an exhausted retry allowance. Use Retry explicitly for exhaustion. Anyone may.", example = examples::resume)]
+        #[tool_op(description = "Kick a conversation that stopped: sent by someone, it also asks again the input a failed step gave up on, without replenishing an exhausted retry allowance. Use Retry explicitly for exhaustion. Anyone may.", example = examples::resume)]
         Resume { thread: u64 },
         #[tool_op(
             description = "Harness's own: posts the lines it kept for a manager about its agents' conversations."
@@ -189,7 +189,7 @@ mod op {
         Renew { thread: u64 },
         #[tool_op(description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
         RetirePromises { after: Option<u64>, limit: u64 },
-        #[tool_op(description = "Explicitly pick up an exhausted conversation with a fresh initial attempt and three automatic retries, preserving its context. Anyone may, as with Resume; closed conversations or inactive agents cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
+        #[tool_op(description = "Explicitly pick up a conversation whose model ask failed (retrying, exhausted or given up) with a fresh initial attempt and three automatic retries, preserving its context: the input a step gave up on is asked again, and a failed idle compaction compacts again. Anyone may, as with Resume; closed conversations, inactive agents and conversations with no failed ask cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
         Retry { thread: u64 },
         #[tool_op(
             description = "Request an in-place model change. Anyone may. The expected kept settings prevent stale replacement, and a destination provider harness has no route for is refused; the destination is applied only after its answered turn, and a change that fails leaves the conversation asking on its kept settings. Existing tools, history and waits remain in this conversation."

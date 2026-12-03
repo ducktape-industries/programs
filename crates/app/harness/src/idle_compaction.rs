@@ -35,6 +35,10 @@ pub(crate) fn taken(ctx: &ExecCtx, id: u64) {
     DUE.remove(ctx, &id);
 }
 
+pub(crate) fn again(ctx: &ExecCtx, id: u64) {
+    DUE.insert(ctx, &id);
+}
+
 pub(crate) async fn arm(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if CHECKS.get(ctx, &id)?.is_some() {
         return Ok(());

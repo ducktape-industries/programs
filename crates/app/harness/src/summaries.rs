@@ -119,7 +119,7 @@ pub(crate) fn read(
 
 pub(crate) fn failed(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     crate::turns::unhold(ctx, thread)?;
-    crate::turns::give_up(
+    crate::turns::give_up_compacting(
         ctx,
         thread,
         format!("the conversation could not compact: {text}"),

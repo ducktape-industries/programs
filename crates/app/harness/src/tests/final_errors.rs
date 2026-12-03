@@ -14,7 +14,7 @@ fn rate_limited() -> Vec<u8> {
     response(429, error)
 }
 
-fn final_errors(world: &World) -> Vec<FinalError> {
+pub(super) fn final_errors(world: &World) -> Vec<FinalError> {
     let asked = Query::FinalErrors {
         agent: world.agent,
         page: PageRequest::every(),
@@ -256,4 +256,81 @@ fn model_usage_outcomes_follow_the_actual_failure_decision_not_error_prose() {
             }
         }
     }
+}
+
+#[test]
+fn a_turn_that_gave_up_is_asked_again_by_retry() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    answer(chain, &request, Answer::Output(refused_for_good()));
+    assert_eq!(only(&world).thread, thread);
+    assert!(called(chain).is_empty(), "a given-up turn asks nothing by itself");
+    chain.at(4, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (again, _) = open_request(chain);
+    let sent = provider_body(chain, &again)["messages"].to_string();
+    assert!(sent.contains("hello"), "{sent}");
+    chain.at(5, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Back." }]),
+        "end_turn",
+    );
+    assert!(final_errors(&world).is_empty());
+}
+
+#[test]
+fn a_call_its_node_lost_is_asked_again_at_the_next_block_with_no_final_error() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    let lost = "the halo restarted while this call was answered";
+    answer(chain, &request, Answer::Lost(lost.into()));
+    assert!(called(chain).is_empty(), "asked again by the booked wake");
+    assert!(final_errors(&world).is_empty());
+    chain.at(5, 0);
+    let (again, _) = open_request(chain);
+    assert_ne!(again.id, request.id);
+    chain.at(6, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Back." }]),
+        "end_turn",
+    );
+    assert!(final_errors(&world).is_empty());
+}
+
+#[test]
+fn retry_asks_a_retrying_conversation_at_once_and_refuses_one_with_nothing_failed() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let (request, _) = open_request(chain);
+    let lost = "the halo restarted while this call was answered";
+    answer(chain, &request, Answer::Lost(lost.into()));
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (again, _) = open_request(chain);
+    chain.at(4, 0);
+    let [still]: [Called; 1] = called(chain)
+        .try_into()
+        .expect("the booked re-ask asks nothing more");
+    assert_eq!(still.id, again.id);
+    chain.at(5, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Back." }]),
+        "end_turn",
+    );
+    let nothing_failed = chain.submit(signed(ADA), PROGRAM, &Op::Retry { thread });
+    assert!(nothing_failed.is_err());
 }

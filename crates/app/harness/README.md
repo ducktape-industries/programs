@@ -257,9 +257,15 @@ provider answers, until the model answers. Each recorded `FinalErrors` entry als
 manager harness runs a report identifying the conversation, the error and `Retry { thread }`, in
 its canonical conversation; a person who manages is sent nothing, reads `FinalErrors`, and no
 chat notice of a failure concerns them. Scheduler/board wakes, notifications and Resume don't ask spent work
-before its next ceiling retry. A valid answered turn resets the allowance. `Retry { thread }`
-asks an exhausted open conversation of an active agent at once with a fresh allowance; anyone
-may, as with `Resume`.
+before its next ceiling retry. A valid answered turn resets the allowance. A step that gives up (a final
+answer, a failed or expired summary, a configuration harness can't read) is listed in
+`FinalErrors` the same way, and harness asks nothing more of that conversation until new input
+comes. `Retry { thread }` picks up every open conversation of an active agent whose model ask
+failed, retrying, spent or given up, at once with a fresh allowance: the input the step gave up
+on is asked again, and a failed idle compaction compacts again, its listing cleared once the
+summary lands. A conversation with no failed
+ask is refused. Anyone may, as with `Resume`. A `Resume` someone sends asks the input a step gave
+up on again too, but never replenishes a spent allowance.
 A turn the model refuses (stop reason `refusal`) is not kept: what it said leaves the
 conversation, as the provider asks, and harness asks the model once more at once, with a notice
 in the conversation and a chat notice where it lives (its bound place, else the public room its

@@ -404,3 +404,91 @@ fn data_after_a_summary_terminal_is_a_final_error_not_a_committed_summary() {
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(errors(&world).len(), 1);
 }
+
+#[test]
+fn a_summary_after_a_tool_result_the_model_did_not_make_waits_for_retry_which_asks_it_again() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "one", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Ok one." }]),
+        "end_turn",
+    );
+    world.mention("m2", "two");
+    chain.at(4, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Ok two." }]),
+        "end_turn",
+    );
+    world.mention("m3", "write it down");
+    chain.at(5, 0);
+    let wait = tool_use("w1", "wait_for", json!({ "event": { "height": 100_000 } }));
+    model_says_after(chain, json!([wait]), "tool_use", WINDOW);
+    chain.at(6, 0);
+    let_call_run(chain, "w1");
+    assert!(matches!(
+        thread_row(chain, thread).asking,
+        Asking::Compacting { .. }
+    ));
+    let (request, _) = open_request(chain);
+    chain.at(request.made + 1, 0);
+    let unsummarized = model_wire::SummaryEvent::Failed(model_wire::Failure::new(
+        model_wire::Class::Provider,
+        "the model did not summarize the thread: it stopped with tool_use",
+    ));
+    event(
+        chain,
+        &request,
+        0,
+        model_wire::summary_sse(&unsummarized).unwrap().into_bytes(),
+    );
+    finish(chain, &request, 1);
+    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    assert_eq!(errors(&world).len(), 1);
+    assert!(called(chain).is_empty(), "a given-up step asks nothing by itself");
+    chain.at(request.made + 2, 0);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (again, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    assert_eq!(body(chain, &again), body(chain, &request));
+    let told = notices(chain, thread);
+    let last = told.last().unwrap();
+    assert!(last.starts_with("re-asked by account "), "{last}");
+    chain.at(again.made + 1, 0);
+    summarized(chain, "summary after retry");
+    assert!(thread_row(chain, thread).summary.is_some());
+    let (turn, _) = open_request(chain);
+    chain.at(turn.made + 1, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Written." }]),
+        "end_turn",
+    );
+    assert!(errors(&world).is_empty());
+}
+
+#[test]
+fn an_expired_summary_waits_for_retry_which_asks_it_again() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = compacting(&world);
+    let (request, _) = open_request(chain);
+    chain.at(request.made + egress::DEFAULT_WAIT + 1, 0);
+    assert_eq!(errors(&world).len(), 1);
+    assert!(called(chain).is_empty());
+    chain.at(request.made + egress::DEFAULT_WAIT + 2, 0);
+    by_node(chain, &model::Op::Serving).unwrap();
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (again, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    chain.at(again.made + 1, 0);
+    summarized(chain, "summary after the expiry");
+    assert!(thread_row(chain, thread).summary.is_some());
+}

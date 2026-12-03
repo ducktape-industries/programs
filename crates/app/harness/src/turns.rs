@@ -194,6 +194,23 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 }
 
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
+    gave_up(ctx, thread, false, text)
+}
+
+pub(crate) fn give_up_compacting(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    text: String,
+) -> Result<(), Error> {
+    gave_up(ctx, thread, true, text)
+}
+
+fn gave_up(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    compacting: bool,
+    text: String,
+) -> Result<(), Error> {
     if crate::model_change::failed(ctx, thread.id, text.clone())? {
         append(ctx, thread, Body::Notice { text: text.clone() })?;
         crate::usage::model_failed(ctx, thread, &text)?;
@@ -203,7 +220,7 @@ pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Re
         unpause(ctx, thread)?;
     }
     append(ctx, thread, Body::Notice { text: text.clone() })?;
-    crate::failures::failed(ctx, thread, text)?;
+    crate::failures::gave_up(ctx, thread, compacting, text)?;
     thread.seen = thread.seen.max(thread.last_input);
     thread.last_stop = None;
     RETRIES.remove(ctx, &thread.id);
@@ -1485,6 +1502,7 @@ fn summarize(
     thread.base = through + 1;
     thread.compact_before = None;
     crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
+    crate::failures::compacted(ctx, thread)?;
     crate::model_change::prepared(ctx, thread.id)?;
     pictures::let_go_through(ctx, thread.id, through)?;
     unseal(ctx, thread)

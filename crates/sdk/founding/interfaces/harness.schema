@@ -10686,6 +10686,10 @@
                 "u32"
               ],
               [
+                "compaction-gave-up/",
+                "()"
+              ],
+              [
                 "retry-since/",
                 "u64"
               ],

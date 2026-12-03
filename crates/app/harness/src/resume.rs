@@ -4,7 +4,7 @@
 use ::program::{
     BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, ProgramId, QueryCtx, all, code,
 };
-use ::program::{Range, unexpected_reply, wrong_state};
+use ::program::{unexpected_reply, wrong_state};
 use egress_contract::{self as egress, DEFAULT_WAIT, http};
 use identity_contract::AccountNumber;
 use scheduler_contract::Schedule as _;
@@ -16,7 +16,7 @@ use crate::conversations::{binding, conversation};
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CALLS, CUT_WATCHES, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS, FRAMES,
+    ASKED, AWAITED, Awaited, CALLS, CUT_WATCHES, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS,
     Flight, MODEL_FAILURES, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS, RETRIES, RUNNING, Retry,
     STREAMING, Streamed, THREADS, WATCHES, WITH_OPEN_CALLS,
 };
@@ -982,10 +982,10 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
             "a conversation whose agent is not active cannot be retried",
         ));
     }
-    let exhausted = past_allowance(&ctx, id)?;
-    if !exhausted {
+    let failed = crate::failures::unresolved(&ctx, &row)?;
+    if !failed {
         return Err(wrong_state(
-            "Retry picks up an exhausted conversation; use Resume for an outstanding attempt, or ChangeModel again to retry a failed model change",
+            "Retry picks up a conversation whose model ask failed and this one has none; use Resume to kick one that stopped, or ChangeModel again to retry a failed model change",
         ));
     }
     MODEL_FAILURES.remove(&ctx, &id);
@@ -1002,7 +1002,7 @@ pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     repace(&ctx, id).await;
     crate::idle_compaction::checked(&ctx, id).await?;
     let_go(&ctx, id);
-    reask(&ctx, id)?;
+    picked_up(&ctx, id)?;
     converse(&ctx, id).await;
     spent(&ctx, id)
 }
@@ -1026,28 +1026,15 @@ fn let_go(ctx: &ExecCtx, id: u64) {
     }
 }
 
-fn reask(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    let env = ctx.env();
-    if matches!(env.cause, Cause::Scheduled { .. }) {
+fn picked_up(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let scheduled = matches!(ctx.env().cause, Cause::Scheduled { .. });
+    let retry_booked = RETRIES.get(ctx, &id)?.is_some();
+    let left_to_its_own_wake = scheduled || retry_booked;
+    if left_to_its_own_wake {
         return Ok(());
     }
     let mut row = thread(ctx, id)?;
-    let idle = !row.closed && row.asking == Asking::Idle && row.last_input > 0;
-    if !idle || row.due() || RETRIES.get(ctx, &id)?.is_some() {
-        return Ok(());
-    }
-    let since = Range::new(FRAMES.key(&(id, row.last_input)), FRAMES.prefix_of(&id).end);
-    let answered = FRAMES
-        .scan(ctx, since)?
-        .into_iter()
-        .any(|(_, frame)| matches!(frame.body, Body::Turn { .. }));
-    if answered {
-        return Ok(());
-    }
-    let by = crate::agents::sender_words(ctx);
-    row.seen = row.last_input - 1;
-    let text = format!("re-asked by {by} after a turn that gave up");
-    append(ctx, &mut row, Body::Notice { text })?;
+    crate::failures::picked_up(ctx, &mut row)?;
     THREADS.put(ctx, &id, &row);
     Ok(())
 }

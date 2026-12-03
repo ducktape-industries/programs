@@ -1,14 +1,39 @@
-//! A conversation's model asks with no answer in a row (`FINAL_ERRORS`, by agent and thread):
-//! each unanswered input (`turns::give_up`) and each busy retry from its backoff's ceiling on
-//! counts one; the next answered turn or a close clears them; `FinalErrors`, `AllFinalErrors` read.
-use ::program::{Error, ExecCtx, QueryCtx};
+//! A conversation's failed model asks (`FINAL_ERRORS`, by agent and thread) and their pickup: `Retry`
+//! or a person's `Resume` asks the input a step gave up on again, or compacts again after a failed idle
+//! compaction; an answered turn, a summary after a compaction that gave up, or a close clears them.
+use ::program::{Error, ExecCtx, QueryCtx, Range};
 use identity_contract::AccountNumber;
 use store::{PageRequest, PageResponse};
 
-use crate::state::{FINAL_ERRORS, RETRY_SINCE};
-use crate::{FinalError, ThreadRow};
+use crate::state::{COMPACTION_GAVE_UP, FINAL_ERRORS, FRAMES, MODEL_FAILURES, RETRY_SINCE};
+use crate::turns::append;
+use crate::{Asking, Body, FinalError, ThreadRow};
+
+enum Next {
+    AskingAtTheCeiling,
+    Stopped,
+}
 
 pub(crate) fn failed(ctx: &ExecCtx, thread: &ThreadRow, text: String) -> Result<(), Error> {
+    recorded(ctx, thread, text, Next::AskingAtTheCeiling)
+}
+
+pub(crate) fn gave_up(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    compacting: bool,
+    text: String,
+) -> Result<(), Error> {
+    if thread.closed {
+        return Ok(());
+    }
+    if compacting {
+        COMPACTION_GAVE_UP.insert(ctx, &thread.id);
+    }
+    recorded(ctx, thread, text, Next::Stopped)
+}
+
+fn recorded(ctx: &ExecCtx, thread: &ThreadRow, text: String, next: Next) -> Result<(), Error> {
     if thread.closed {
         return Ok(());
     }
@@ -17,7 +42,7 @@ pub(crate) fn failed(ctx: &ExecCtx, thread: &ThreadRow, text: String) -> Result<
         RETRY_SINCE.remove(ctx, &thread.id);
     }
     crate::usage::model_failed(ctx, thread, &text)?;
-    put(ctx, thread, text, first, 1)
+    put(ctx, thread, text, first, 1, next)
 }
 
 pub(crate) fn retrying(
@@ -44,7 +69,8 @@ pub(crate) fn retrying(
     if !shown {
         return Ok(());
     }
-    put(ctx, thread, text, Some(first), u64::from(attempt))
+    let next = Next::AskingAtTheCeiling;
+    put(ctx, thread, text, Some(first), u64::from(attempt), next)
 }
 
 fn put(
@@ -53,6 +79,7 @@ fn put(
     text: String,
     first: Option<u64>,
     count: u64,
+    next: Next,
 ) -> Result<(), Error> {
     let key = (thread.agent, thread.id);
     let env = ctx.env();
@@ -68,17 +95,84 @@ fn put(
         count: run.map_or(count, |run| run.count.saturating_add(1)),
     };
     FINAL_ERRORS.put(ctx, &key, &error);
+    let then = match next {
+        Next::AskingAtTheCeiling => format!(
+            "harness keeps asking at its retry ceiling, and Retry {{ thread: {} }} asks at once",
+            thread.id
+        ),
+        Next::Stopped => format!(
+            "harness asks nothing more until new input comes, and Retry {{ thread: {} }} asks again at once",
+            thread.id
+        ),
+    };
     let line = format!(
-        "thread {} ({}, agent {}): {}; inspect FinalErrors; harness keeps asking at its retry ceiling, and Retry {{ thread: {} }} asks at once",
-        thread.id, thread.title, thread.agent, error.text, thread.id
+        "thread {} ({}, agent {}): {}; inspect FinalErrors; {then}",
+        thread.id, thread.title, thread.agent, error.text
     );
     crate::resume::queue_report(ctx, thread.manager, thread.id, line)?;
     Ok(())
 }
 
+pub(crate) fn unresolved(ctx: &QueryCtx, thread: &ThreadRow) -> Result<bool, Error> {
+    let listed = FINAL_ERRORS.get(ctx, &(thread.agent, thread.id))?.is_some();
+    let retrying = MODEL_FAILURES.get(ctx, &thread.id)?.is_some();
+    Ok(listed || retrying)
+}
+
+pub(crate) fn picked_up(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+    let idle = !thread.closed && thread.asking == Asking::Idle;
+    let stopped = idle && !thread.due();
+    if !stopped {
+        return Ok(());
+    }
+    let compaction = COMPACTION_GAVE_UP.has(ctx, &thread.id);
+    if !answered(ctx, thread)? {
+        COMPACTION_GAVE_UP.remove(ctx, &thread.id);
+        thread.seen = thread.last_input - 1;
+        let by = crate::agents::sender_words(ctx);
+        let text = format!("re-asked by {by} after a turn that gave up");
+        return append(ctx, thread, Body::Notice { text });
+    }
+    if compaction {
+        crate::idle_compaction::again(ctx, thread.id);
+        return Ok(());
+    }
+    cleared(ctx, thread)
+}
+
+fn answered(ctx: &ExecCtx, thread: &ThreadRow) -> Result<bool, Error> {
+    if thread.last_input == 0 {
+        return Ok(true);
+    }
+    let since = Range::new(
+        FRAMES.key(&(thread.id, thread.last_input)),
+        FRAMES.prefix_of(&thread.id).end,
+    );
+    let frames = FRAMES.scan(ctx, since)?;
+    Ok(frames
+        .into_iter()
+        .any(|(_, frame)| matches!(frame.body, Body::Turn { .. })))
+}
+
+pub(crate) fn compacted(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
+    if !COMPACTION_GAVE_UP.has(ctx, &thread.id) {
+        return Ok(());
+    }
+    COMPACTION_GAVE_UP.remove(ctx, &thread.id);
+    let key = (thread.agent, thread.id);
+    if FINAL_ERRORS.get(ctx, &key)?.is_some() {
+        FINAL_ERRORS.remove(ctx, &key);
+    }
+    if RETRY_SINCE.get(ctx, &thread.id)?.is_some() {
+        RETRY_SINCE.remove(ctx, &thread.id);
+    }
+    Ok(())
+}
+
 pub(crate) fn cleared(ctx: &ExecCtx, thread: &ThreadRow) -> Result<(), Error> {
     let key = (thread.agent, thread.id);
-    crate::state::MODEL_FAILURES.remove(ctx, &thread.id);
+    MODEL_FAILURES.remove(ctx, &thread.id);
+    COMPACTION_GAVE_UP.remove(ctx, &thread.id);
     crate::refusals::REFUSED_ONCE.remove(ctx, &thread.id);
     crate::refusals::STOP_DETAILS.remove(ctx, &thread.id);
     if FINAL_ERRORS.get(ctx, &key)?.is_some() {

@@ -89,6 +89,7 @@ pub const WAKE_WAITS: Map<u64, u64> = Map::new("wake-wait/");
 pub const FLIGHTS: Map<u64, Flight> = Map::new("flight/");
 pub const RETRIES: Map<u64, Retry> = Map::new("retry/");
 pub const MODEL_FAILURES: Map<u64, u32> = Map::new("model-failures/");
+pub(crate) const COMPACTION_GAVE_UP: Set<u64> = Set::new("compaction-gave-up/");
 pub const RETRY_SINCE: Map<u64, u64> = Map::new("retry-since/");
 pub const SWEEP_AT: Item<u64> = Item::new("sweep-at");
 pub const REPORTS: Map<(AccountNumber, u64), String> = Map::new("report/");
@@ -547,6 +548,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     FLIGHTS.table(),
     RETRIES.table(),
     MODEL_FAILURES.table(),
+    COMPACTION_GAVE_UP.table(),
     RETRY_SINCE.table(),
     SWEEP_AT.table(),
     REPORTS.table(),

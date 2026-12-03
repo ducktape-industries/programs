@@ -1,3 +1,4 @@
+use super::final_errors::final_errors;
 use super::schedule::schemed;
 use super::*;
 
@@ -134,5 +135,35 @@ fn an_idle_current_conversation_with_no_wait_compacts_then_sends_the_prompt_as_i
     assert_eq!(
         sent["system"][0]["text"], "Answer in French.",
         "after its summary the conversation is sent the prompt as it reads now"
+    );
+}
+
+#[test]
+fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = waiting_with(&world, 150_000);
+    let asked = first_ask(chain, 5, 200).expect("it compacts within the hour");
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    chain.at(asked + 1, (asked + 1) * BLOCK_MS);
+    let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "bad summary" } });
+    answer(chain, &request, Answer::Output(response(400, refused)));
+    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    assert!(!compacted(chain, thread));
+    assert!(called(chain).is_empty(), "a given-up compaction asks nothing by itself");
+    assert_eq!(final_errors(&world).len(), 1);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (again, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    chain.at(again.made + 1, (asked + 2) * BLOCK_MS);
+    summarized(chain, "Waiting for block 100000.");
+    assert!(compacted(chain, thread));
+    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    assert!(
+        final_errors(&world).is_empty(),
+        "the summary that lands resolves the compaction that gave up"
     );
 }
