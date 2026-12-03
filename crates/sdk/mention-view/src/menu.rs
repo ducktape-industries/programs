@@ -1,69 +1,18 @@
-//! The menu a name being typed opens at its field: above or below it, wherever has more room, each
-//! choice a row with its picture and hint, the picked one drawn as chosen.
+//! The menu a name being typed opens above its field, as wide as it and at most twelve rows tall,
+//! each choice a row with its picture and hint, the picked one drawn as chosen.
 use std::ops::Range;
 use std::rc::Rc;
 
-use serde::{Deserialize, Serialize};
 use view::prelude::*;
 use view::wire::keyboard::{Key, Named};
 use view::{
-    Anchor, AnchoredPositionMode, Bounds, Deferred, Edges, FontWeight, HighlightStyle, Img,
-    Modifiers, Pixels, Point, Rems, StyledText, UniformList, UniformListScrollHandle, wire,
+    Deferred, FontWeight, HighlightStyle, Img, Modifiers, Rems, StyledText, UniformList,
+    UniformListScrollHandle, wire,
 };
 
 use crate::MentionChoice;
 
 pub const MENU_ROWS: f32 = 12.;
-
-/// Where an element was drawn, in window pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Place {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
-impl From<&Bounds<Pixels>> for Place {
-    fn from(bounds: &Bounds<Pixels>) -> Self {
-        Self {
-            x: bounds.origin.x.into(),
-            y: bounds.origin.y.into(),
-            width: bounds.size.width.into(),
-            height: bounds.size.height.into(),
-        }
-    }
-}
-
-/// Where the menu opens: its corner, the corner it hangs from, its width and the room it has.
-pub struct Opening {
-    pub at: Point<Pixels>,
-    pub anchor: Anchor,
-    pub width: Pixels,
-    pub room: Pixels,
-}
-
-pub fn opening(field: Place, pane: Place, rem: f32, row: Rems) -> Option<Opening> {
-    let margin = f32::from(design::space::SM.to_pixels(px(rem)));
-    let above = field.y - pane.y - margin;
-    let below = pane.y + pane.height - (field.y + field.height) - margin;
-    let upward = above >= below;
-    let (anchor, y, room) = match upward {
-        true => (Anchor::BottomLeft, field.y, above),
-        false => (Anchor::TopLeft, field.y + field.height, below),
-    };
-    let fits = room > 0.;
-    let most = f32::from(row.to_pixels(px(rem))) * MENU_ROWS + 2.;
-    fits.then(|| Opening {
-        at: Point {
-            x: px(field.x),
-            y: px(y),
-        },
-        anchor,
-        width: px(field.width),
-        room: px(room.min(most)),
-    })
-}
 
 pub fn height(text: design::Type) -> Rems {
     text.line.unwrap_or(Rems(text.size.0 * 1.25))
@@ -164,7 +113,7 @@ impl RenderOnce for Item {
             .items_center()
             .justify_between()
             .gap_2()
-            .min_h(design::size::ROW)
+            .h(design::size::ROW)
             .px_2()
             .bg(ground)
             .text_color(ink)
@@ -226,7 +175,7 @@ impl RenderOnce for Head {
             .w_full()
             .flex()
             .items_center()
-            .min_h(design::size::ROW)
+            .h(design::size::ROW)
             .px_2()
             .bg(theme.background)
             .text_color(theme.muted)
@@ -238,7 +187,6 @@ impl RenderOnce for Head {
 
 pub fn menu(
     key: &str,
-    opening: Opening,
     matches: Rc<[MentionChoice]>,
     selected: usize,
     on_pick: Option<Pick>,
@@ -248,9 +196,10 @@ pub fn menu(
     let menu_key = key.to_owned();
     let groups = matches.iter().map(|choice| choice.group.as_deref());
     let shown: Rc<[MenuRow]> = menu_rows(groups).into();
+    let count = shown.len();
     let rows = uniform_list(
         ElementId::Name(format!("{key}/mentions").into()),
-        shown.len(),
+        count,
         move |range, _, _| {
             range
                 .map(|row| {
@@ -290,34 +239,24 @@ pub fn menu(
         },
     )
     .track_scroll(scroll);
-    popup(key, opening, rows, theme)
+    popup(key, rows, count, design::size::ROW, theme)
 }
 
-pub fn popup(key: &str, opening: Opening, rows: UniformList, theme: &Theme) -> Deferred {
-    let rows = rows
-        .with_sizing_behavior(ListSizingBehavior::Infer)
-        .flex_shrink(1.)
-        .min_h(px(0.));
+pub fn popup(key: &str, rows: UniformList, count: usize, row: Rems, theme: &Theme) -> Deferred {
+    let shown = (count as f32).min(MENU_ROWS);
     let frame = div()
         .id(ElementId::Name(format!("{key}/mention-menu").into()))
         .role(Role::ListBox)
         .aria_label("People")
-        .w(opening.width)
-        .max_h(opening.room)
-        .flex()
-        .flex_col()
+        .absolute()
+        .bottom_full()
+        .left_0()
+        .right_0()
         .border_1()
         .border_color(theme.border)
         .bg(theme.background)
         .shadow_lg()
         .occlude()
-        .child(rows);
-    deferred(
-        anchored()
-            .position(opening.at)
-            .anchor(opening.anchor)
-            .position_mode(AnchoredPositionMode::Window)
-            .snap_to_window_with_margin(Edges::all(design::space::SM))
-            .child(frame),
-    )
+        .child(rows.h(Rems(row.0 * shown)));
+    deferred(frame)
 }

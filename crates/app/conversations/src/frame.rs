@@ -9,6 +9,10 @@ pub fn decode<T: BorshDeserialize>(body: &[u8]) -> Option<T> {
     T::deserialize(&mut &body[..]).ok()
 }
 
+pub fn encode<T: BorshSerialize>(body: &T) -> Vec<u8> {
+    borsh::to_vec(body).expect("a frame body writes to memory")
+}
+
 pub const THREAD_OPEN: &str = "conversations.thread.open";
 
 pub const SHOWN: &str = "conversations.shown";

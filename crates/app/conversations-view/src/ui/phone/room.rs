@@ -19,16 +19,12 @@ pub(super) fn screen(
         thread: None,
     };
     let hint = chat.composer_hint(room);
-    let fits = chat.fits_content();
     let band = composer::band(chat, Pane::Timeline, post, &hint, cx, theme, ladder);
-    let placed = crate::ui::room::composer_placed(cx);
-    let band = sensor("chat-room-composer", band).on_bounds(placed);
     let place = div()
         .id("chat-room-place")
         .flex()
         .flex_col()
-        .when(fits, |place| place.w_full())
-        .when(!fits, |place| place.size_full())
+        .size_full()
         .children(parts::names_notice(chat, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
         .children(parts::confirmation(chat, cx, theme, ladder))

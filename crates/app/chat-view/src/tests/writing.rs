@@ -885,7 +885,6 @@ fn an_edit_cancelled_leaves_no_draft_and_opens_from_the_message_again() {
 fn the_desktop_mention_menu_is_a_list_box_every_frame_passes() {
     let (mut cx, _) = opened();
     cx.simulate_bounds("chat-pane", (260., 0.), (840., 760.));
-    cx.simulate_bounds("draft-general", (276., 640.), (808., 104.));
     cx.simulate_input("draft-general/editor", "@");
     let Some(wire::Node::UniformList { count, .. }) = cx.find("draft-general/mentions") else {
         panic!("the choices are a list: {:?}", cx.texts())
@@ -906,7 +905,6 @@ fn the_desktop_mention_menu_is_a_list_box_every_frame_passes() {
 fn hash_offers_the_rooms_and_a_pick_is_a_link_to_one() {
     let (mut cx, _) = opened();
     cx.simulate_bounds("chat-pane", (260., 0.), (840., 760.));
-    cx.simulate_bounds("draft-general", (276., 640.), (808., 104.));
     cx.simulate_input("draft-general/editor", "#");
     assert!(
         cx.find("draft-general/mentions").is_none(),
@@ -992,7 +990,6 @@ fn a_letter_after_hash_offers_every_listed_room_it_starts_but_archived_direct_an
         .send(block(5, posted("design")));
     cx.run_until_parked();
     cx.simulate_bounds("chat-pane", (260., 0.), (840., 760.));
-    cx.simulate_bounds("draft-general", (276., 640.), (808., 104.));
     cx.simulate_input("draft-general/editor", "#");
     cx.run_until_parked();
     assert!(
@@ -1141,7 +1138,6 @@ fn hash_offers_channels_then_jobs_each_under_its_head() {
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     cx.simulate_bounds("chat-pane", (260., 0.), (840., 760.));
-    cx.simulate_bounds("draft-general", (276., 640.), (808., 104.));
     cx.simulate_input("draft-general/editor", "#g");
     cx.run_until_parked();
     let offered = view.read(|chat| {

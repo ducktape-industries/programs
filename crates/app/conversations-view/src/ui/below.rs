@@ -1,6 +1,6 @@
-//! A thread open below its message, drawn as Pages draws a block's discussion: an indented box
-//! under its root, one grey with it, holding the side pane's body; its replies list as tall as it
-//! is up to the height its reader left (`Chat::thread_cap`), with an edge dragged to resize it.
+//! A thread open below its message: in a place with threads an indented box under its root, one
+//! grey with it, holding the side pane's body, its replies as tall as its edge is dragged; in a
+//! place without them its replies, drawn as rows in the conversation's own flow under their root.
 use view::design::{Ladder, space};
 use view::prelude::*;
 
@@ -20,29 +20,23 @@ pub(crate) fn thread(
     let pane = crate::Pane::Thread(root);
     let body = match (flat, phone) {
         (true, true) => vec![super::phone::thread_replies(chat, root, cx, theme, ladder)],
-        (true, false) => {
-            let replies = super::timeline::list(chat, pane, px(0.), cx, theme, ladder);
-            vec![replies.into_any_element()]
-        }
+        (true, false) => vec![in_flow(chat, pane, cx, theme, ladder)],
         (false, true) => super::phone::thread_body(chat, room, root, cx, theme, ladder),
         (false, false) => body(chat, room, thread, cx, theme, ladder),
     };
     let mut body = body.into_iter();
     let replies = body.next();
-    let replies_settled = thread.replies.ready().is_some() && thread.paging.is_none();
-    let id = room.id.clone();
-    let drawn = cx.listener(move |chat, bounds: &Bounds<Pixels>, _, _| {
-        let height = f32::from(bounds.size.height);
-        chat.threads_open.drawn(&id, root, height, replies_settled);
-    });
-    let replies = sensor(
-        format!("chat-thread-below-{root}-replies"),
-        div().w_full().flex().flex_col().children(replies),
-    )
-    .on_bounds(drawn);
+    let replies = div()
+        .id(format!("chat-thread-below-{root}-replies"))
+        .w_full()
+        .flex()
+        .flex_col()
+        .children(replies);
     if flat {
         return Some(replies.into_any_element());
     }
+    let tall = (chat.threads_open).tallest(&room.id, root, chat.room_height());
+    let replies = replies.h(px(tall));
     let boxed = div()
         .id(format!("chat-thread-below-{root}"))
         .w_full()
@@ -98,7 +92,7 @@ fn edge(
         theme,
         cx,
         move |chat: &mut Conversation, dy| {
-            let pane = chat.room_place().map_or(0., |room| room.height);
+            let pane = chat.room_height();
             chat.threads_open.drag(&room, root, dy, pane);
         },
     )
@@ -113,7 +107,7 @@ fn body(
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
     let pane = crate::Pane::Thread(thread_state.root);
-    let list = super::timeline::list(chat, pane, px(0.), cx, theme, ladder);
+    let list = super::timeline::list(chat, pane, cx, theme, ladder);
     let mut body = vec![list.into_any_element()];
     if thread_state.replies.is_loading() {
         let loading = div()
@@ -145,4 +139,27 @@ fn body(
     };
     body.push(field);
     body
+}
+
+fn in_flow(
+    chat: &Conversation,
+    pane: crate::Pane,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let replies = chat.messages(pane);
+    let count = replies.len();
+    let mut rows = Vec::with_capacity(count);
+    for (at, reply) in replies.iter().enumerate() {
+        let (body, _) = super::message::card(chat, reply.clone(), pane, None, cx, theme, ladder);
+        let set = (at + 1, count);
+        rows.push(super::message::row(chat, reply, pane, set, body, cx));
+    }
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .children(rows)
+        .into_any_element()
 }

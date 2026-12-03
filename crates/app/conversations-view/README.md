@@ -15,6 +15,13 @@ embedding this view at the place's conversations link. Framed, the view draws th
 with no header of its own and the embedder draws whatever surrounds it. Opened in a pane of its
 own, it names the conversation by the label its program gives, with no Back.
 
+Framed at a part of a resource (a page's block, or the page's own comments at its title block),
+the conversation is a linear comment list. It fills the box its embedder lays out, and its list is
+the one thing that scrolls: the rows grow inside it and overflow, its list state owns the offset,
+and nothing measures the content to set a height. A room's parts stay out
+of it: no Jump to latest. A thread an older post holds draws its
+replies as rows under their root, in the same list.
+
 What the two say to each other is `conversations::frame`, each in borsh:
 
 - `Given { entry }`: the embedder's read position for this reader, where the unread line stands.

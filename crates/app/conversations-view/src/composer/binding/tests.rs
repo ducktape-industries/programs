@@ -12,7 +12,6 @@ mod placement;
 struct ComposerView {
     draft: Draft,
     choices: Vec<MentionChoice>,
-    pane: Option<Place>,
     #[serde(skip)]
     events: Vec<String>,
 }
@@ -44,15 +43,12 @@ impl Render for ComposerView {
             true,
             false,
             &choices,
-            self.pane,
-            view::design::ROOT as f32,
             cx,
             |view, event, window, cx| {
                 view.events.push(match &event {
                     Event::Action(tag) => format!("action:{tag}"),
                     Event::Changed(_) => "changed".into(),
                     Event::Key(..) => "key".into(),
-                    Event::Placed(_) => "placed".into(),
                     Event::Dropped(_) => "dropped".into(),
                 });
                 let choices = view.choices.clone();
@@ -107,8 +103,6 @@ fn lowered_styled(
             true,
             false,
             choices,
-            Some(PANE),
-            view::design::ROOT as f32,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -159,25 +153,10 @@ fn roster() -> Vec<MentionChoice> {
 }
 
 fn caret(body: &str, at: usize) -> Draft {
-    let mut draft = Draft::from_body(body, &roster());
+    let draft = Draft::from_body(body, &roster());
     host::selects(&draft.field, at..at);
-    draft.placed = Some(COMPOSER);
     draft
 }
-
-const PANE: Place = Place {
-    x: 0.,
-    y: 0.,
-    width: 800.,
-    height: 600.,
-};
-
-const COMPOSER: Place = Place {
-    x: 20.,
-    y: 480.,
-    width: 760.,
-    height: 100.,
-};
 
 fn claimed(draft: &Draft) -> Vec<wire::KeyClaim> {
     // the key claims, with the menu open or shut
@@ -428,8 +407,6 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             false,
             false,
             &roster(),
-            None,
-            view::design::ROOT as f32,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -608,7 +585,8 @@ fn a_mark_pressed_asks_the_host_for_the_edit_and_hands_the_keys_back() {
     let mut cx = TestAppContext::new();
     let view = cx.open::<ComposerView>();
     view.read(|view| host::selects(&view.draft.field, 0..5));
-    cx.simulate_bounds("c", (0., 0.), (400., 100.));
+    cx.update(&view, |_, _, cx| cx.notify());
+    cx.run_until_parked();
     cx.simulate_click("c/bold");
     view.read(|view| assert!(view.events.iter().any(|event| event == "action:bold")));
     // the press focused the mark; the keys go back to the editor, named
@@ -670,8 +648,6 @@ impl Render for LazyDraft {
             true,
             false,
             &[],
-            None,
-            view::design::ROOT as f32,
             cx,
             |view: &mut LazyDraft, event, window, cx| {
                 let draft = view.draft.get_or_insert_default();

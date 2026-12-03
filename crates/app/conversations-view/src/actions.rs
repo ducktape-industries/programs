@@ -207,7 +207,6 @@ impl Conversation {
                 let root = shown.and_then(|row| row.thread).unwrap_or(seq);
                 self.reply_in_thread(root, cx)
             }
-            Control::Fold(id) => self.toggle_fold(pane, &id, cx),
             Control::Approve => self.approve_proposal(pane, seq, cx),
             Control::Decline => self.decline_proposal(pane, seq, cx),
             Control::PostOutcome => self.post_proposal_outcome(pane, seq, cx),

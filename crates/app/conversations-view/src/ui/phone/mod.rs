@@ -34,10 +34,6 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
             cx.notify();
         })
     });
-    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        chat.layout.placed(bounds.into());
-        cx.notify();
-    });
     let screen = div()
         .id("chat-root")
         .relative()
@@ -51,20 +47,12 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> AnyElement
         .aria_label(words::CHAT)
         .child(screen(chat, cx, &theme, ladder))
         .children(sheet)
-        .child(
-            sensor("chat-pane", div().size_full())
-                .absolute()
-                .inset_0()
-                .on_bounds(placed),
-        )
         .into_any_element();
     let screen = actions::with_confirm(screen, confirm, cx, &theme);
     let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
-    let fits = chat.room.is_some() && chat.fits_content();
     div()
         .id("chat")
-        .when(fits, |root| root.w_full())
-        .when(!fits, |root| root.size_full())
+        .size_full()
         .when_some(back, |root, back| root.on_back(back))
         .child(screen)
         .into_any_element()

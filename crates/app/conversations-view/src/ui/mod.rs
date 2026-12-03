@@ -54,17 +54,11 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
             cx.notify();
         }
     });
-    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        chat.layout.placed(bounds.into());
-        cx.notify();
-    });
-    let fits = chat.fits_content();
     let screen = div()
         .id("chat-root")
         .relative()
         .flex()
-        .when(fits, |screen| screen.w_full())
-        .when(!fits, |screen| screen.size_full())
+        .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
@@ -88,26 +82,12 @@ pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoE
             )
             .into_any_element()
         })
-        .child(
-            sensor("chat-pane", div().size_full())
-                .absolute()
-                .inset_0()
-                .on_bounds(placed),
-        )
         .children(crate::policies::sheet(chat, cx, ladder, &theme))
         .into_any_element();
     let screen = with_menu(chat, screen, cx, &theme, ladder);
     let screen = attachment::over(chat, screen, cx, &theme, ladder);
     let screen = crate::peek::over(chat, screen, cx, &theme, ladder);
-    let screen = with_adding(chat, screen, cx, &theme, ladder);
-    match fits {
-        true => div()
-            .id("chat-fit")
-            .w_full()
-            .child(screen)
-            .into_any_element(),
-        false => screen,
-    }
+    with_adding(chat, screen, cx, &theme, ladder)
 }
 
 fn with_adding(

@@ -1,6 +1,6 @@
 //! A page's discussion, kept by conversations: the page's own conversation and one at each block
-//! (`pages::discussed`), each drawn by chat-view: a block's in a box under the block, the page's
-//! in the side panel; each block's count from `Parts`; `@name` marks.
+//! (`pages::discussed`), each drawn by conversations-view: a block's in a box under the block, the
+//! page's in the side panel; each block's count from `Parts`; `@name` marks.
 use std::collections::BTreeMap;
 
 use mention_view::MentionChoice;
@@ -22,7 +22,6 @@ pub(crate) struct Talk {
     pub(crate) parts: Loadable<Vec<conversations::PartHead>>,
     pub(crate) commenters: BTreeMap<BlockId, Commenters>,
     pub(crate) open: Option<BlockId>,
-    pub(crate) panel_h: f32,
 }
 
 fn name_ends(byte: u8) -> bool {
@@ -214,9 +213,13 @@ impl Pages {
     pub(crate) fn embedded_conversation_link(&self, block: Option<BlockId>) -> Option<String> {
         let page = self.doc.as_ref()?.page.id;
         let at = pages::discussed::block_address(page, block.unwrap_or(TITLE));
-        let path = chat::embedded_path(&at, 0);
+        let path = conversations::link::path(&at, None);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(&self.chain, chat::PROGRAM, &path)
+        ducklink::mint(&self.chain, conversations::PROGRAM, &path)
+    }
+
+    pub(crate) fn framing(&self) -> Vec<u8> {
+        conversations::frame::encode(&conversations::frame::Given::default())
     }
 
     pub(crate) fn open_comments(&mut self, block: BlockId, cx: &mut Context<Self>) {
@@ -254,6 +257,10 @@ impl Pages {
             .iter()
             .map(|person| person.menu_choice())
             .collect()
+    }
+
+    pub(crate) fn drag_comments(&mut self, dy: f32) {
+        self.comments_h = Some((crate::ui::discussion::comments_h(self) + dy).max(0.));
     }
 
     pub(crate) fn drag_side(&mut self, dx: f32) {

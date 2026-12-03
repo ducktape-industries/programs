@@ -149,6 +149,8 @@ pub struct Pages {
     pub(crate) talk: discussion::Talk,
     #[serde(default)]
     pub(crate) side_w: f32,
+    #[serde(default)]
+    pub(crate) comments_h: Option<f32>,
     #[serde(skip)]
     pub(crate) history: History,
     #[serde(skip)]
@@ -212,6 +214,7 @@ impl Default for Pages {
             side: Side::None,
             talk: discussion::Talk::default(),
             side_w: 0.,
+            comments_h: None,
             history: History::default(),
             landing: None,
             reveal: None,

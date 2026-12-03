@@ -16,81 +16,22 @@ fn roster_of(count: usize) -> Vec<MentionChoice> {
         .collect()
 }
 
-fn typed_at(composer: Place) -> Draft {
-    let mut draft = caret("@", 1);
-    draft.placed = Some(composer);
-    draft
-}
-
-fn lowered_in(draft: &Draft, choices: &[MentionChoice], pane: Place) -> (wire::Node, wire::Styles) {
-    let (tree, styles, _) = testing::lower(|cx| {
-        view(
-            draft,
-            "c",
-            "New message",
-            "Message #general",
-            "Send",
-            None,
-            true,
-            false,
-            choices,
-            Some(pane),
-            view::design::ROOT as f32,
-            cx,
-            |_: &mut ComposerView, _, _, _| {},
-        )
-    });
-    (tree, styles)
-}
-
-fn opened_at(root: &wire::Node) -> Option<(wire::Anchor, Option<[f32; 2]>)> {
-    let mut found = None;
-    walk(root, &mut |node| {
-        if let wire::Node::Anchored {
-            anchor, position, ..
-        } = node
-        {
-            found = Some((*anchor, *position));
-        }
-    });
-    found
-}
-
-fn menu_style(root: &wire::Node, styles: &wire::Styles) -> StyleRefinement {
-    let frame = node(root, "c/mention-menu").expect("the menu is open");
-    styles[frame.style().expect("a styled frame")].clone()
-}
-
-fn margin() -> f32 {
-    f32::from(design::space::SM.to_pixels(px(view::design::ROOT as f32)))
-}
-
-#[test]
-fn the_composer_hears_where_it_is() {
-    let mut cx = TestAppContext::new();
-    let view = cx.open::<ComposerView>();
-    cx.simulate_bounds("c", (20., 480.), (760., 100.));
-    view.read(|view| assert_eq!(view.draft.placed, Some(COMPOSER)));
+fn style_of(root: &wire::Node, styles: &wire::Styles, key: &str) -> StyleRefinement {
+    let found = node(root, key).unwrap_or_else(|| panic!("{key} is not drawn"));
+    styles[found.style().expect("a styled node")].clone()
 }
 
 #[test]
 fn many_accounts_scroll_inside_twelve_rows_above_the_composer() {
     let choices = roster_of(2_000);
-    let (root, styles) = lowered_in(&typed_at(COMPOSER), &choices, PANE);
-    let room = COMPOSER.y - PANE.y - margin();
-    let row = f32::from(design::size::ROW.to_pixels(px(view::design::ROOT as f32)));
-    let rows = row * mention_view::MENU_ROWS + 2.;
-    assert!(
-        rows < room,
-        "the pane has room for more than the menu shows"
-    );
-    let frame = menu_style(&root, &styles);
-    assert_eq!(frame.max_size.height, Some(px(rows).into()));
-    assert_eq!(frame.size.width, Some(px(COMPOSER.width).into()));
-    assert_eq!(
-        opened_at(&root),
-        Some((wire::Anchor::BottomLeft, Some([COMPOSER.x, COMPOSER.y])))
-    );
+    let (root, styles) = lowered_styled(&caret("@", 1), "c", &choices);
+    let frame = style_of(&root, &styles, "c/mention-menu");
+    assert_eq!(frame.inset.bottom, Some(view::relative(1.).into()));
+    assert_eq!(frame.inset.left, Some(px(0.).into()));
+    assert_eq!(frame.inset.right, Some(px(0.).into()));
+    let list = style_of(&root, &styles, "c/mentions");
+    let most = view::Rems(design::size::ROW.0 * mention_view::MENU_ROWS);
+    assert_eq!(list.size.height, Some(most.into()));
     let Some(wire::Node::UniformList {
         count, children, ..
     }) = node(&root, "c/mentions")
@@ -106,10 +47,18 @@ fn many_accounts_scroll_inside_twelve_rows_above_the_composer() {
 }
 
 #[test]
+fn a_few_matches_take_only_their_rows() {
+    let (root, styles) = lowered_styled(&caret("@", 1), "c", &roster_of(3));
+    let list = style_of(&root, &styles, "c/mentions");
+    let three = view::Rems(design::size::ROW.0 * 3.);
+    assert_eq!(list.size.height, Some(three.into()));
+}
+
+#[test]
 fn the_arrows_reach_the_last_match_and_bring_it_into_view() {
     let choices = roster_of(300);
     let last = choices.len() - 1;
-    let mut draft = typed_at(COMPOSER);
+    let mut draft = caret("@", 1);
     let press = |draft: &mut Draft, keystroke: &'static str| {
         let tag = draft
             .key_tag(&key(keystroke), false, &choices, false)
@@ -125,7 +74,7 @@ fn the_arrows_reach_the_last_match_and_bring_it_into_view() {
         "past the last, down stays there"
     );
     let selected = |draft: &Draft, index: usize| {
-        let (root, _) = lowered_in(draft, &choices, PANE);
+        let (root, _) = lowered_styled(draft, "c", &choices);
         let key = format!("c/mention/<@{index}>");
         let Some(wire::Node::Container(wire::ContainerNode {
             interactivity: Some(interactivity),
@@ -140,53 +89,4 @@ fn the_arrows_reach_the_last_match_and_bring_it_into_view() {
     press(&mut draft, "up");
     assert_eq!(draft.highlight.picked(choices.len()), Some(last - 1));
     assert_eq!(selected(&draft, last - 1), Some(true));
-}
-
-#[test]
-fn the_menu_opens_on_the_side_with_more_room() {
-    let pane = Place {
-        x: 0.,
-        y: 0.,
-        width: 400.,
-        height: 300.,
-    };
-    let choices = roster_of(50);
-    let low = Place {
-        x: 10.,
-        y: 200.,
-        width: 380.,
-        height: 90.,
-    };
-    let (root, styles) = lowered_in(&typed_at(low), &choices, pane);
-    assert_eq!(
-        opened_at(&root),
-        Some((wire::Anchor::BottomLeft, Some([10., 200.])))
-    );
-    let above = px(200. - margin()).into();
-    assert_eq!(menu_style(&root, &styles).max_size.height, Some(above));
-    let high = Place { y: 10., ..low };
-    let (root, styles) = lowered_in(&typed_at(high), &choices, pane);
-    assert_eq!(
-        opened_at(&root),
-        Some((wire::Anchor::TopLeft, Some([10., 100.])))
-    );
-    let below = px(300. - 100. - margin()).into();
-    assert_eq!(menu_style(&root, &styles).max_size.height, Some(below));
-}
-
-#[test]
-fn the_menu_waits_for_its_place() {
-    let mut draft = typed_at(COMPOSER);
-    draft.placed = None;
-    let (root, _) = lowered_in(&draft, &roster_of(3), PANE);
-    assert!(node(&root, "c/mention-menu").is_none());
-    let squeezed = Place {
-        height: PANE.height,
-        ..PANE
-    };
-    let (root, _) = lowered_in(&typed_at(squeezed), &roster_of(3), PANE);
-    assert!(
-        node(&root, "c/mention-menu").is_none(),
-        "no room on either side"
-    );
 }

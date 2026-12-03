@@ -9,7 +9,7 @@ use super::parts::{HAIRLINE, face};
 use super::rich;
 use crate::message::{ChatMessage, SystemLine};
 use crate::words;
-use crate::{Control, Conversation, Mode, Pane};
+use crate::{Conversation, Mode, Pane};
 use conversations::Reaction;
 use view::design::Ladder;
 
@@ -82,7 +82,7 @@ pub(super) fn row(
         })
         .pb(design::space::HAIR)
         .when(pointed == crate::state::Pointed::Hover, |row| {
-            row.bg(crate::threads_open::shade(chat.threaded(pane, seq), &theme).hover)
+            row.bg(crate::threads_open::shade(chat.threaded(pane, seq), theme).hover)
         })
         .when(
             pointed == crate::state::Pointed::Clicked || chat.message_focused(pane, seq),
@@ -344,26 +344,16 @@ fn body(
         (Some(post), false) => vec![program_line(chat, message, post, cx, theme)],
         (None, false) => {
             let pieces = rich::blocks(chat, message, pane, cx, theme, ladder);
-            let column = || div().flex().flex_col().gap(design::space::XXS);
-            vec![crate::folds::body(chat, pane, message, pieces, column, cx)]
+            let column = div().flex().flex_col().gap(design::space::XXS);
+            vec![column.children(pieces).into_any_element()]
         }
     };
-    let fold = crate::folds::toggle(chat, pane, message).map(|said| {
-        let control = Control::Fold(message.id.clone());
-        let click = crate::ui::message::acts(pane, message.seq, message.rev, control, cx);
-        let id = format!("chat-message-{}-fold-toggle", message.id);
-        let button = design::button(id, said, ladder, theme, click)
-            .kind(design::Kind::Quiet)
-            .small();
-        div().flex().child(button)
-    });
     div()
         .flex()
         .flex_col()
         .gap(design::space::XXS)
         .when(message.pending, |body| body.opacity(FADED))
         .children(said)
-        .children(fold)
         .children((message.edited && !message.deleted).then(|| {
             div()
                 .text_type(ladder.caption)

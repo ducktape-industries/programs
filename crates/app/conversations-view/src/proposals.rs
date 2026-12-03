@@ -253,7 +253,17 @@ impl Conversation {
         live_root.then(|| self.card(seq, &row.blocks)).flatten()
     }
 
+    fn keep_held_proposals(&mut self) {
+        let held: std::collections::BTreeSet<FileKey> = (self.room.iter())
+            .flat_map(|room| room.held_rows())
+            .filter_map(|row| proposed(&row.blocks))
+            .map(|file| (file.path.clone(), file.snapshot))
+            .collect();
+        self.proposals.read.retain(|key, _| held.contains(key));
+    }
+
     pub(crate) fn settle_proposals(&mut self, cx: &mut Context<Self>) {
+        self.keep_held_proposals();
         if !self.proposes_here() {
             return;
         }
@@ -583,6 +593,16 @@ mod tests {
             answered: Some(answered),
             ..Answering::default()
         }
+    }
+
+    #[test]
+    fn a_proposals_read_goes_once_the_view_holds_its_row_no_longer() {
+        let mut chat = Conversation::default();
+        chat.proposals
+            .read
+            .insert(("/proposals/gone".to_owned(), [0; 32]), Read::Reading);
+        chat.keep_held_proposals();
+        assert!(chat.proposals.read.is_empty());
     }
 
     #[test]

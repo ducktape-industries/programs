@@ -648,7 +648,9 @@ fn a_page_link_draws_as_a_card_that_unfolds_into_its_page_a_third_of_the_pane_ta
         let placed = chat.layout.pane.as_ref().map(|pane| pane.height);
         placed.unwrap_or(chat.layout.viewport.1)
     });
-    assert_eq!(cx.style(id).max_size.height, Some(px(pane / 3.).into()));
+    let frame = cx.style(&format!("{id}-frame"));
+    assert_eq!(frame.size.height, Some(px(pane / 3.).into()));
+    assert_eq!(cx.style(id).flex_grow, Some(1.), "the frame fills its box");
     cx.simulate_click(&unfold);
     cx.run_until_parked();
     assert!(cx.find(id).is_none(), "the chevron folds it again");

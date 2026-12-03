@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use view::prelude::*;
 
-use crate::composer::{Draft, Place};
+use crate::composer::Draft;
 use crate::message::ChatMessage;
 use crate::stamped::Stamped;
 use conversations::view::Names;
@@ -418,13 +418,6 @@ pub struct Layout {
     pub(crate) thread: f32,
     /// where the pointer last pressed: a menu opens there
     pub(crate) press: (f32, f32),
-    #[serde(default)]
-    pub(crate) pane: Option<Place>,
-    #[serde(skip)]
-    pub(crate) tallest: f32,
-    /// the room composer's height: the timeline's last rows scroll up from under it
-    #[serde(skip)]
-    pub(crate) composer: f32,
 }
 
 impl Default for Layout {
@@ -435,9 +428,6 @@ impl Default for Layout {
             details: 320.,
             thread: 330.,
             press: (0., 0.),
-            pane: None,
-            tallest: 0.,
-            composer: 0.,
         }
     }
 }
@@ -470,22 +460,6 @@ impl Layout {
             thread,
             ..*self
         }
-    }
-
-    pub(crate) fn room(&self, fits: bool) -> Option<Place> {
-        let pane = self.pane?;
-        Some(match fits {
-            true => Place {
-                height: self.viewport.1.max(pane.height),
-                ..pane
-            },
-            false => pane,
-        })
-    }
-
-    pub(crate) fn placed(&mut self, pane: Place) {
-        self.tallest = self.tallest.max(pane.height);
-        self.pane = Some(pane);
     }
 
     /// Whether a side pane `side` wide fits beside the room's
@@ -601,8 +575,6 @@ pub enum Control {
     More,
     /// the bookmark: saves the message, or takes it out of Saved
     Save,
-    /// a long message's Show more or Show less, by the message's id
-    Fold(String),
     /// a proposal's Approve: signs and sends its op as the reader
     Approve,
     /// a proposal's Decline

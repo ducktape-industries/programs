@@ -326,10 +326,17 @@ fn shown_body(
             div()
                 .w_full()
                 .h(px(chat.embed_cap()))
+                .flex()
+                .flex_col()
                 .overflow_hidden()
                 .border_t_1()
                 .border_color(theme.border)
-                .child(embed("chat-peek-page", peeking.link.clone()).size_full())
+                .child(
+                    embed("chat-peek-page", peeking.link.clone())
+                        .flex_1()
+                        .min_h_0()
+                        .w_full(),
+                )
                 .into_any_element(),
         ),
     }

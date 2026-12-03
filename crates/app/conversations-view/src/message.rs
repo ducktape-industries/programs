@@ -196,11 +196,14 @@ pub(crate) fn notice_spans(notice: &Notice, chain: &str) -> Vec<Span> {
         text: notice.subject.clone(),
         marks: link.into_iter().map(Mark::Link).collect(),
     };
-    let status = Span {
-        text: notice.status.word().to_owned(),
-        marks: vec![Mark::Bold],
-    };
-    let mut spans = vec![subject, Span::plain(" "), status];
+    let mut spans = vec![subject];
+    if notice.status != conversations::message::Status::Note {
+        spans.push(Span::plain(" "));
+        spans.push(Span {
+            text: notice.status.word().to_owned(),
+            marks: vec![Mark::Bold],
+        });
+    }
     if !notice.detail.is_empty() {
         spans.push(Span::plain(format!(" — {}", notice.detail)));
     }
@@ -716,6 +719,10 @@ pub(crate) fn citation_spans(citation: &conversations::Citation, index: usize) -
     spans
 }
 
+pub(crate) fn room_id(row: &MsgRow) -> String {
+    chat::room_of(&row.root_key).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -728,6 +735,35 @@ mod tests {
             ..MsgRow::by(Principal::Account(7))
         };
         chat_message(row, &Names::empty(), &crate::links::Rooms::default())
+    }
+
+    #[test]
+    fn a_note_draws_no_status_word_and_a_run_draws_its_own_in_bold() {
+        use conversations::message::Status;
+        let notice = |status| Notice {
+            kind: "page".into(),
+            group: "pages".into(),
+            subject: "Edited".into(),
+            link: None,
+            status,
+            detail: String::new(),
+            concerns: vec![],
+        };
+        let words = |status| {
+            notice_spans(&notice(status), "testnet#0a1b2c3d")
+                .into_iter()
+                .map(|span| (span.text, span.marks))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(words(Status::Note), vec![("Edited".to_owned(), vec![])]);
+        assert_eq!(
+            words(Status::Passed),
+            vec![
+                ("Edited".to_owned(), vec![]),
+                (" ".to_owned(), vec![]),
+                ("passed".to_owned(), vec![Mark::Bold]),
+            ]
+        );
     }
 
     #[test]
@@ -842,8 +878,4 @@ mod tests {
             blocks
         );
     }
-}
-
-pub(crate) fn room_id(row: &MsgRow) -> String {
-    chat::room_of(&row.root_key).unwrap_or_default()
 }

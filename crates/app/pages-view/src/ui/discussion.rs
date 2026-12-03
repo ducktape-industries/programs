@@ -1,14 +1,18 @@
-//! A page's discussion: a block's conversation, chat-view in an embed, in a box in the page's flow
-//! right under its block, as tall as its content up to a cap; and the side panel at the page's own
-//! conversation, where the page's activity is told.
+//! A page's discussion: a block's conversation, conversations-view in an embed, in a box of the
+//! page's flow right under its block, as tall as the person drags it; and the side panel at the
+//! page's own conversation, where the page's activity is told.
 use pages::BlockId;
-use view::design::{self, rem, space};
+use view::design::{self, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::{Cx, Kit, Pages, Side, words};
 
-const FRAME_MAX_H: f64 = 440.;
+const COMMENTS_H: f32 = 440.;
+
+pub(crate) fn comments_h(view: &Pages) -> f32 {
+    view.comments_h.unwrap_or(COMMENTS_H)
+}
 
 pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let link = view.embedded_conversation_link(Some(block))?;
@@ -40,11 +44,14 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
             close,
         ));
     let frame = view::embed(id("-frame"), link)
-        .w_full()
-        .max_h(rem(FRAME_MAX_H));
+        .given(view.framing())
+        .flex_1()
+        .min_h_0()
+        .w_full();
     let bubble = div()
         .id(id(""))
         .w_full()
+        .h(px(comments_h(view)))
         .flex()
         .flex_col()
         .bg(theme.surface_raised)
@@ -57,31 +64,34 @@ pub(crate) fn bubble(view: &Pages, block: BlockId, cx: Cx, k: &Kit) -> Option<An
         .aria_label(words::COMMENTS)
         .child(head)
         .child(frame);
-    Some(bubble.into_any_element())
-}
-
-pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
-    let heard = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, _, cx| {
-        view.talk.panel_h = f32::from(bounds.size.height);
-        cx.notify();
-    });
-    let cap = view.talk.panel_h;
-    let frame = (view.embedded_conversation_link(None)).map(|link| {
-        let frame = view::embed("pages-discussion-frame", link)
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .when(cap > 0., |frame| frame.max_h(px(cap)));
-        sensor("pages-discussion-room", frame)
-            .flex_1()
-            .min_h_0()
+    let resize = design::edge(
+        id("-resize"),
+        words::RESIZE_COMMENTS,
+        &theme,
+        cx,
+        |view: &mut Pages, dy| view.drag_comments(dy),
+    );
+    Some(
+        div()
             .w_full()
             .flex()
             .flex_col()
-            .on_bounds(heard)
+            .child(bubble)
+            .child(resize)
+            .into_any_element(),
+    )
+}
+
+pub(crate) fn panel(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
+    let frame = (view.embedded_conversation_link(None)).map(|link| {
+        view::embed("pages-discussion-frame", link)
+            .given(view.framing())
+            .flex_1()
+            .min_h_0()
+            .w_full()
     });
     div()
-        .id("pages-discussion")
+        .id("pages-discussion-panel")
         .flex_1()
         .min_h_0()
         .flex()

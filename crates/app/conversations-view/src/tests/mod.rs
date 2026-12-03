@@ -14,6 +14,9 @@ use view::methods::{HostRoute, HostSession, HostVisible, Session, Submit};
 
 mod frame;
 mod gates;
+mod held;
+mod linear;
+mod phone;
 mod writing;
 
 const KEY: &str = "ducktape-industries/pages page 7\0block:5";
@@ -61,7 +64,9 @@ fn rows() -> Vec<MsgRow> {
 // What the fake conversation answers: its rows, its head, and the access its program tells.
 #[derive(Clone)]
 struct Talk {
+    rows: Rc<RefCell<Vec<MsgRow>>>,
     access: Rc<RefCell<Option<Access>>>,
+    replies: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     posted: Rc<RefCell<Vec<conversations::Op>>>,
 }
@@ -69,27 +74,47 @@ struct Talk {
 impl Talk {
     fn new() -> Self {
         Self {
+            rows: Rc::new(RefCell::new(rows())),
             access: Rc::new(RefCell::new(Some(Access::OPEN))),
+            replies: Rc::default(),
             sealing: Rc::default(),
             posted: Rc::default(),
         }
     }
 
+    fn roots(&self) -> Vec<MsgRow> {
+        let replies = self.replies.borrow();
+        let under = |seq: u64| {
+            replies
+                .iter()
+                .filter(move |reply| reply.thread == Some(seq))
+        };
+        (self.rows.borrow().clone().into_iter())
+            .map(|row| MsgRow {
+                reply_count: under(row.seq).count() as u64,
+                last_reply_seq: under(row.seq).map(|reply| reply.seq).max(),
+                ..row
+            })
+            .collect()
+    }
+
     fn answer(&self, query: conversations::Query) -> conversations::Reply {
         use conversations::{Query, Reply};
         match query {
-            Query::Roots { .. } => Reply::Roots(page(rows())),
-            Query::MessagesAroundAt { .. } => Reply::Messages(rows()),
+            Query::Roots { .. } => Reply::Roots(page(self.roots())),
+            Query::MessagesAroundAt { .. } => Reply::Messages(self.roots()),
             Query::Thread { .. } => Reply::Thread {
                 root: None,
-                replies: page(Vec::new()),
+                replies: page(self.replies.borrow().clone()),
             },
-            Query::Heads { resources } => Reply::Heads(
-                resources
-                    .into_iter()
-                    .map(|resource| (resource, 3))
-                    .collect(),
-            ),
+            Query::Heads { resources } => {
+                let head = (self.rows.borrow().iter()).map(|row| row.seq).max();
+                Reply::Heads(
+                    (resources.into_iter())
+                        .map(|resource| (resource, head.unwrap_or(0)))
+                        .collect(),
+                )
+            }
             Query::Access { .. } => Reply::Access(self.access.borrow().clone()),
             Query::Group { .. } => Reply::Group(None),
             Query::Sealing { resources } => Reply::Sealing(

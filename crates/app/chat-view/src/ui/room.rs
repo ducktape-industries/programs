@@ -703,8 +703,6 @@ pub fn composer(
         offers_channel,
         armors,
         &choices,
-        chat.room_place(),
-        chat.layout.rem,
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

@@ -19,15 +19,13 @@ pub(super) fn list(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let fits = chat.drawn_to_content(pane);
     let frame = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
             Pane::Thread(_) => "chat-thread-messages",
         })
         .relative()
-        .when(fits, |frame| frame.flex_initial())
-        .when(!fits, |frame| frame.flex_1())
+        .flex_1()
         .min_h(px(0.))
         .flex()
         .flex_col();
@@ -115,11 +113,6 @@ fn rows(
         held_draft,
     } = listing(chat, pane, &messages, cx);
     let (theme, ladder) = (*theme, *ladder);
-    let fits = chat.drawn_to_content(pane);
-    let sizing = match fits {
-        true => ListSizingBehavior::Infer,
-        false => ListSizingBehavior::Auto,
-    };
     gpui_list(
         shape.id(),
         state,
@@ -211,14 +204,11 @@ fn rows(
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx)
         }),
     )
-    .with_sizing_behavior(sizing)
-    .when_some(chat.list_cap(pane), |list, cap| list.max_h(cap))
     .map(|list| match pane {
         Pane::Timeline => list.py(design::space::SM),
         Pane::Thread(_) => list.pb(design::space::LG),
     })
-    .when(fits, |list| list.flex_initial())
-    .when(!fits, |list| list.flex_1())
+    .flex_1()
     .min_h(px(0.))
     .w_full()
 }

@@ -355,8 +355,12 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
             | (view.talk.open == Some(id))
             | view.reveal.is_some_and(|(row, _)| row == id)
     };
+    let whole_id = ElementId::Name(format!("pages-row-{}-whole", row.id).into());
     if rows.iter().any(|row| acted_on(row.id)) {
-        return block(view, row, 0, marks, cx, k);
+        return div()
+            .id(whole_id)
+            .child(block(view, row, 0, marks, cx, k))
+            .into_any_element();
     }
     let look = RowLook {
         lane: lane_shown(view),
@@ -376,12 +380,11 @@ fn kept_row(view: &Pages, row: &Row, marks: &Marks, cx: Cx, k: &Kit) -> AnyEleme
             .collect(),
     };
     let (id, k) = (row.id, *k);
-    let kept_id = ElementId::Name(format!("pages-row-{id}-kept").into());
-    cx.memo(kept_id.clone(), look, move |view, _, cx| {
+    cx.memo(whole_id.clone(), look, move |view, _, cx| {
         let view = &*view;
         let row = view.doc.as_ref().and_then(|doc| doc.row(id));
         div()
-            .id(kept_id)
+            .id(whole_id)
             .children(row.map(|row| block(view, row, 0, &kept, cx, &k)))
     })
     .into_any_element()
@@ -1436,12 +1439,16 @@ mod row_tests {
         cx.run_until_parked();
         let kept = cx.memos_kept();
         assert!(
-            kept.iter().any(|memo| memo == "pages-row-6-kept"),
+            kept.iter().any(|memo| memo == "pages-row-6-whole"),
             "{kept:?}"
         );
         assert!(
-            !kept.iter().any(|memo| memo == "pages-row-5-kept"),
+            !kept.iter().any(|memo| memo == "pages-row-5-whole"),
             "{kept:?}"
+        );
+        assert!(
+            cx.find("pages-row-5-whole").is_some(),
+            "a row drawn anew sits at the path its kept self holds, so its field stays the one it was"
         );
     }
 
@@ -1911,15 +1918,23 @@ mod row_tests {
 
     fn conversation(block: u64) -> Option<String> {
         let at = pages::discussed::block_address(1, block);
-        let path = chat::embedded_path(&at, 0);
+        let path = conversations::link::path(&at, None);
         let path: Vec<&str> = path.iter().map(String::as_str).collect();
-        ducklink::mint(CHAIN, chat::PROGRAM, &path)
+        ducklink::mint(CHAIN, conversations::PROGRAM, &path)
     }
 
     fn framed(cx: &mut TestAppContext, key: &str) -> Option<String> {
         cx.find(key)?;
         match cx.node(key).clone() {
-            Node::Embed { link, .. } => Some(link),
+            Node::Embed { link, given, .. } => {
+                let given = conversations::frame::decode::<conversations::frame::Given>(&given);
+                assert_eq!(
+                    given,
+                    Some(Default::default()),
+                    "the frame is told it is framed"
+                );
+                Some(link)
+            }
             _ => None,
         }
     }
@@ -1959,23 +1974,29 @@ mod row_tests {
     }
 
     #[test]
-    fn a_conversations_frame_is_capped_in_the_box_and_the_panel_never_fixed() {
+    fn a_blocks_comments_are_as_tall_as_dragged_and_the_panels_take_the_column_measuring_nothing() {
         let mut cx = discussed(2000., |view| {
             view.side = crate::Side::Discussion;
             view.talk.parts = Loadable::Ready(vec![heard(5, 2)]);
         });
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
-        assert_eq!(cx.style("pages-bubble-5").size.height, None);
+        let tall =
+            |cx: &TestAppContext| view::testing::drawn_px(cx.style("pages-bubble-5").size.height);
+        assert_eq!(tall(&cx), Some(440.));
         let frame = cx.style("pages-bubble-5-frame");
-        assert_eq!(frame.size.height, None);
-        assert!(frame.max_size.height.is_some());
-        let cap = cx.style("pages-discussion-frame").max_size.height;
-        assert_eq!(cap, None);
-        cx.simulate_bounds("pages-discussion-room", (0., 0.), (360., 612.));
+        assert_eq!(frame.flex_grow, Some(1.));
+        assert_eq!((frame.size.height, frame.max_size.height), (None, None));
+        cx.simulate_drag("pages-bubble-5-resize", 0., 120.);
         cx.run_until_parked();
-        let cap = cx.style("pages-discussion-frame").max_size.height;
-        assert_eq!(cap, Some(px(612.).into()));
+        assert_eq!(tall(&cx), Some(560.));
+        cx.simulate_drag("pages-bubble-5-resize", 0., -900.);
+        cx.run_until_parked();
+        assert_eq!(tall(&cx), Some(0.));
+        let panel = cx.style("pages-discussion-frame");
+        assert_eq!(panel.max_size.height, None);
+        assert_eq!(panel.flex_grow, Some(1.));
+        assert!(cx.find("pages-discussion-room").is_none());
     }
 
     #[test]
@@ -2029,11 +2050,26 @@ mod row_tests {
         assert_eq!(framed(&mut cx, "pages-bubble-5-frame"), conversation(5));
         let frame = cx.style("pages-bubble-5-frame");
         assert_eq!(frame.size.width, full);
-        assert!(frame.max_size.height.is_some());
+        assert_eq!(frame.flex_grow, Some(1.), "the box less its head");
+        assert!(cx.style("pages-bubble-5").size.height.is_some());
         cx.simulate_click("pages-row-5-comments");
         cx.run_until_parked();
         let shut = cx.find("pages-bubble-5").is_none();
         assert!(shut, "the count shuts it again");
+    }
+
+    #[test]
+    fn on_a_phone_the_discussion_sheets_body_fills_the_sheet_and_holds_the_pages_conversation() {
+        let mut full = div().h_full();
+        let full = full.style().size.height;
+        let mut cx = discussed_on(390., true, |view| view.side = crate::Side::Discussion);
+        assert!(cx.find("pages-discussion-sheet").is_some());
+        assert_eq!(cx.style("pages-discussion-panel").size.height, full);
+        assert_eq!(
+            framed(&mut cx, "pages-discussion-frame"),
+            conversation(pages::TITLE)
+        );
+        assert_eq!(cx.style("pages-discussion-frame").flex_grow, Some(1.));
     }
 
     #[test]

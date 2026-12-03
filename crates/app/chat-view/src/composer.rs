@@ -10,8 +10,8 @@ mod preview;
 pub use attachments::{Attaching, Upload, Waiting};
 pub use binding::{Click, Event, Outcome, view};
 pub(crate) use binding::{
-    Handle, Presses, chips, dropped, editor, mention_popup, opening, picks, press, presses,
-    quote_preview, to_channel,
+    Handle, Presses, chips, dropped, editor, mention_popup, picks, press, presses, quote_preview,
+    to_channel,
 };
 pub use draft::{Draft, HeldSend, MentionChoice, Place, Send, focus};
 pub(crate) use draft::{editor_id, matching_choices};

@@ -33,15 +33,11 @@ impl Conversation {
         }
     }
 
-    pub(crate) fn room_place(&self) -> Option<crate::composer::Place> {
-        self.layout.room(self.fits_content())
-    }
-
     pub(crate) fn room_height(&self) -> f32 {
-        (self.room_place()).map_or(self.layout.viewport.1, |room| room.height)
+        self.layout.viewport.1
     }
 
-    pub(crate) fn fits_content(&self) -> bool {
+    pub(crate) fn linear(&self) -> bool {
         let Some(room) = &self.room else {
             return false;
         };
@@ -188,7 +184,7 @@ impl Conversation {
     pub(crate) fn latest_offered(&self, pane: Pane) -> bool {
         let Some(room) = &self.room else { return false };
         match pane {
-            Pane::Timeline => room.landed || !room.at_tail,
+            Pane::Timeline => !self.linear() && (room.landed || !room.at_tail),
             Pane::Thread(root) => room.threads.get(&root).is_some_and(|thread| {
                 thread.replies.ready().is_some()
                     && (thread.scroll == ThreadScroll::Reading || thread.has_more)
@@ -722,17 +718,12 @@ impl Conversation {
         }));
     }
 
-    // The rows of the shortest height one pane shows: the tallest pane placed this session, and
-    // before any is placed the window's own height, which no pane outgrows. Every read of rows
-    // is one; a list short of its pane reads the page before (`listing::edged`).
+    // The rows of the shortest height one pane shows: the body the host lays the view out in,
+    // which no pane outgrows. Every read of rows is one; a list short of its pane reads the page
+    // before (`listing::edged`).
     pub(crate) fn screenful(&self) -> usize {
         let row = design::height::ROW as f32;
-        let placed = self.room_place().map_or(0., |room| room.height);
-        let height = match placed.max(self.layout.tallest) {
-            height if height >= row => height,
-            _ => self.layout.viewport.1,
-        };
-        (height / row).ceil() as usize + 1
+        (self.room_height() / row).ceil() as usize + 1
     }
 
     // What a block wrote of the open room, read again and nothing more: each
@@ -997,15 +988,23 @@ impl Conversation {
                     cx.notify();
                 }
                 let drawn = self.timeline_drawn.borrow();
+                let drawn_whole = event.count == drawn.keys.len();
                 let stood = (drawn.keys.get(event.visible_range.start..))
-                    .filter(|_| event.count == drawn.keys.len())
+                    .filter(|_| drawn_whole)
                     .and_then(|below| below.iter().find_map(|key| room.seq_of(key)));
+                let shown_to = (drawn.keys.get(..event.visible_range.end))
+                    .filter(|_| drawn_whole)
+                    .and_then(|above| above.iter().rev().find_map(|key| room.seq_of(key)));
                 drop(drawn);
                 if stood.is_some_and(|stood| room.hold_from(stood, page)) {
                     cx.notify();
                 }
+                let kept_below = shown_to.and_then(|shown_to| room.held_past(shown_to, page));
                 if room.landed && at_foot {
                     self.page_landed(Side::Newer, cx);
+                }
+                if let Some(kept) = kept_below {
+                    self.hold_to(kept, cx);
                 }
                 let drawn = self.timeline_drawn.borrow().list.is_some();
                 if drawn {
@@ -1036,6 +1035,18 @@ impl Conversation {
                 }
             }
         }
+    }
+
+    fn hold_to(&mut self, kept: u64, cx: &mut Context<Self>) {
+        let anchor = self.anchor(Pane::Timeline);
+        let Some(room) = &mut self.room else { return };
+        let was_at_head = !room.landed;
+        room.keep_to(kept);
+        if was_at_head {
+            self.timeline_drawn.borrow_mut().aim =
+                anchor.map(|anchor| crate::Aim::Anchor(anchor.id, anchor.offset));
+        }
+        cx.notify();
     }
 
     /// The thread under `root`, read and shown; the keys stay where they
@@ -1352,9 +1363,6 @@ impl Conversation {
         if let Some(stood) = stood {
             self.timeline_drawn.borrow_mut().aim = Some(crate::Aim::Anchor(stood.id, stood.offset));
         }
-        if let Some(room) = self.room.as_ref() {
-            self.threads_open.closed(&room.id, root);
-        }
         let pane = Pane::Thread(root);
         if self.menu.as_ref().is_some_and(|menu| menu.pane == pane) {
             self.menu = None;
@@ -1633,6 +1641,36 @@ impl Room {
         self.has_older = true;
         self.settle();
         true
+    }
+
+    pub(crate) fn held_past(&self, shown_to: u64, page: usize) -> Option<u64> {
+        let rows = self.messages.ready()?;
+        let below: Vec<u64> = (rows.iter())
+            .skip_while(|row| row.seq <= shown_to)
+            .filter(|row| self.in_timeline(row))
+            .map(|row| row.seq)
+            .collect();
+        if below.len() <= 2 * page {
+            return None;
+        }
+        let kept = below[page.saturating_sub(1)];
+        let kept = (self.threads.keys().next_back()).map_or(kept, |root| kept.max(*root));
+        let newest = rows.last()?.seq;
+        (newest > kept).then_some(kept)
+    }
+
+    pub(crate) fn keep_to(&mut self, kept: u64) {
+        let Some(rows) = self.messages.ready_mut() else {
+            return;
+        };
+        let staying = rows.partition_point(|row| row.seq <= kept);
+        rows.truncate(staying);
+        self.landed = true;
+        self.at_tail = false;
+        self.target = 0;
+        self.read_to = 0;
+        self.newer = None;
+        self.settle();
     }
 
     pub(crate) fn held_rows(&self) -> impl Iterator<Item = &MsgRow> {

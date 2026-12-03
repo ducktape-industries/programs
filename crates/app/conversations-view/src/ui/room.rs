@@ -18,75 +18,30 @@ pub fn render(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let fits = chat.fits_content();
     let pane = div()
         .id("chat-room")
         .flex_1()
         .min_w(px(0.))
-        .when(!fits, |pane| pane.h_full())
+        .h_full()
         .flex()
         .flex_col()
         .bg(theme.background)
         .text_color(theme.foreground);
-    let over_the_timeline = !fits && chat.write_gate().is_none();
-    let beneath = match over_the_timeline {
-        true => px(chat.layout.composer),
-        false => px(0.),
-    };
-    let body = timeline::list(chat, Pane::Timeline, beneath, cx, theme, ladder).into_any_element();
+    let body = timeline::list(chat, Pane::Timeline, cx, theme, ladder).into_any_element();
     let compose = compose(chat, room, cx, theme, ladder);
-    let compose = match fits {
-        true => in_flow(compose, cx),
-        false => compose,
-    };
-    let pane = pane
-        .when(!chat.framed, |pane| {
-            pane.child(place_header(chat, room, theme, ladder))
-        })
+    let above = div()
+        .flex()
+        .flex_col()
         .children(super::find::bar(chat, cx, theme, ladder))
         .children(names_unread(chat, theme))
         .children(notice(chat, cx, theme, ladder))
         .children(confirmation(chat, cx, theme, ladder));
-    match over_the_timeline {
-        true => pane.child(
-            div()
-                .id("chat-room-under-composer")
-                .relative()
-                .flex_1()
-                .min_h(px(0.))
-                .flex()
-                .flex_col()
-                .child(body)
-                .child(floating(compose, cx)),
-        ),
-        false => pane.child(body).child(compose),
-    }
-}
-
-fn floating(compose: AnyElement, cx: &mut Context<Conversation>) -> impl IntoElement {
-    let placed = composer_placed(cx);
-    sensor("chat-room-composer", compose)
-        .absolute()
-        .left_0()
-        .right(design::size::SCROLLBAR)
-        .bottom_0()
-        .on_bounds(placed)
-}
-
-fn in_flow(compose: AnyElement, cx: &Context<Conversation>) -> AnyElement {
-    let placed = composer_placed(cx);
-    sensor("chat-room-composer", compose)
-        .on_bounds(placed)
-        .into_any_element()
-}
-
-pub(crate) fn composer_placed(
-    cx: &Context<Conversation>,
-) -> impl Fn(&Bounds<Pixels>, &mut Window, &mut App) + 'static + use<> {
-    cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
-        chat.layout.composer = f32::from(bounds.size.height);
-        cx.notify();
-    })
+    let pane = pane
+        .when(!chat.framed, |pane| {
+            pane.child(place_header(chat, room, theme, ladder))
+        })
+        .child(above);
+    pane.child(body).child(compose)
 }
 
 fn names_unread(chat: &Conversation, theme: &Theme) -> Option<impl IntoElement> {
@@ -325,8 +280,6 @@ pub fn composer(
         editable,
         offers_channel,
         &choices,
-        chat.room_place(),
-        chat.layout.rem,
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

@@ -1,6 +1,7 @@
 //! A thread (Expo `app/(tabs)/chat/[channel]/thread/[root].tsx`, boards 50/51): "Thread" over the
 //! channel's name, the root, its replies and the composer that replies in it; the same body drawn
-//! under its root when threads open below their message.
+//! under its root when threads open below their message, and only the replies, in flow, where the
+//! place has no threads.
 use view::prelude::*;
 
 use super::{composer, timeline};
@@ -44,5 +45,18 @@ pub(crate) fn replies(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    timeline::list(chat, Pane::Thread(root), cx, theme, ladder)
+    let pane = Pane::Thread(root);
+    let replies = chat.messages(pane);
+    let count = replies.len();
+    let mut rows = Vec::with_capacity(count);
+    for (at, reply) in replies.iter().enumerate() {
+        let row = super::message::row(chat, reply, pane, (at + 1, count), cx, theme, ladder);
+        rows.push(row);
+    }
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .children(rows)
+        .into_any_element()
 }

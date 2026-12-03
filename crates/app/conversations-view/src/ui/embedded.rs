@@ -1,6 +1,6 @@
 //! A link a view opens, under its block: a card whose chevron unfolds it in place into the frame
-//! that view draws, a third of the pane tall at most, and folds it again, and whose open button
-//! opens it in a pane.
+//! that view draws, a third of the pane tall, and folds it again, and whose open button opens it
+//! in a pane.
 use view::design::Ladder;
 use view::prelude::*;
 
@@ -55,7 +55,14 @@ pub(crate) fn view(
         .child(unfold)
         .child(words)
         .child(pane);
-    let frame = open.then(|| embed(id.clone(), link).w_full().max_h(px(chat.embed_cap())));
+    let frame = open.then(|| {
+        div()
+            .w_full()
+            .h(px(chat.embed_cap()))
+            .flex()
+            .flex_col()
+            .child(embed(id.clone(), link).flex_1().min_h_0().w_full())
+    });
     div()
         .id(format!("{id}-card"))
         .w_full()

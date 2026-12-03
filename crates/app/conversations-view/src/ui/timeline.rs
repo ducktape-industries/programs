@@ -21,63 +21,49 @@ use view::{Div, Stateful};
 pub fn list(
     chat: &Conversation,
     pane: Pane,
-    beneath: Pixels,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
     let messages = chat.messages(pane);
-    let fits = chat.drawn_to_content(pane);
     let content = div()
         .id(match pane {
             Pane::Timeline => "chat-timeline",
             Pane::Thread(_) => "chat-thread-messages",
         })
-        .when(fits, |el| el.flex_initial())
-        .when(!fits, |el| el.flex_1())
+        .flex_1()
         .min_h(px(0.))
         .flex()
         .flex_col();
     if messages.is_empty()
         && let Some(nothing) = nothing_yet(chat, pane, theme)
     {
-        return content
-            .pb(beneath)
-            .child(nothing)
-            .child(crate::activity::draw(
-                chat,
-                pane,
-                theme,
-                ladder,
-                cx,
-                |row| row.px_4(),
-                |chat, author, cx| message::still_face(chat, author, cx, theme),
-            ));
+        return content.child(nothing).child(crate::activity::draw(
+            chat,
+            pane,
+            theme,
+            ladder,
+            cx,
+            |row| row.px_4(),
+            |chat, author, cx| message::still_face(chat, author, cx, theme),
+        ));
     }
     let timeline = pane == Pane::Timeline;
     let selecting = timeline && chat.copy.is_some_and(|copy| copy.pane == pane);
     let editing = super::menu::editing(chat, pane, cx);
-    let rows_under_the_list = selecting || editing.is_some();
-    let inset = match rows_under_the_list {
-        true => px(0.),
-        false => beneath,
-    };
     content
-        .when(rows_under_the_list, |el| el.pb(beneath))
         .when(!messages.is_empty(), |el| {
             el.child(
                 div()
                     .relative()
                     .flex()
                     .flex_col()
-                    .when(fits, |el| el.flex_initial())
-                    .when(!fits, |el| el.flex_1())
+                    .flex_1()
                     .min_h(px(0.))
-                    .child(rows(chat, pane, messages.clone(), inset, cx, theme, ladder))
-                    .when_some(
-                        jump_to_latest(chat, pane, inset, cx, theme, ladder),
-                        |el, jump| el.child(jump),
-                    )
+                    .child(rows(chat, pane, messages.clone(), cx, theme, ladder))
+                    .when_some(jump_to_latest(chat, pane, cx, theme, ladder), |el, jump| {
+                        el.child(jump)
+                    })
                     .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
                         el.child(older)
                     }),
@@ -238,17 +224,11 @@ fn rows(
     chat: &Conversation,
     pane: Pane,
     _messages: Rc<[ChatMessage]>,
-    inset: Pixels,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
     let ladder = *ladder;
-    let fits = chat.drawn_to_content(pane);
-    let sizing = match fits {
-        true => ListSizingBehavior::Infer,
-        false => ListSizingBehavior::Auto,
-    };
     let projection = chat.burst_projection(pane);
     let groups = projection.groups;
     let original_indices = projection.original_indices;
@@ -380,19 +360,10 @@ fn rows(
             crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
         }),
     )
-    .with_sizing_behavior(sizing)
-    .when_some(chat.list_cap(pane), |list, cap| list.max_h(cap))
-    .when(fits, |list| list.flex_initial())
-    .when(!fits, |list| list.flex_1())
+    .flex_1()
     .min_h(px(0.))
-    .w_full()
-    .pb(inset);
-    let grid = grid.flex().flex_col();
-    let grid = match fits {
-        true => grid.flex_initial(),
-        false => grid.flex_1(),
-    };
-    grid.min_h(px(0.)).child(list)
+    .w_full();
+    grid.flex().flex_col().flex_1().min_h(px(0.)).child(list)
 }
 
 fn body_of(
@@ -439,7 +410,6 @@ fn marked(
 fn jump_to_latest(
     chat: &Conversation,
     pane: Pane,
-    inset: Pixels,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -457,7 +427,7 @@ fn jump_to_latest(
         .absolute()
         .left_0()
         .right_0()
-        .bottom(inset)
+        .bottom_0()
         .pb_3()
         .flex()
         .justify_center()

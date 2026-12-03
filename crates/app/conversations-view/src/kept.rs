@@ -1,6 +1,6 @@
 //! What conversations-view keeps on this device between runs (`store`), per network by the host
-//! and per reader by the key: the recent reactions and skin tone, whether long messages fold, and
-//! the spec ops settled.
+//! and per reader by the key: the recent reactions and skin tone, and the spec ops
+//! settled.
 use view::prelude::*;
 use view::store;
 
@@ -9,7 +9,6 @@ use crate::Conversation;
 const EMOJI: &str = "emoji";
 const TONE: &str = "tone";
 const SETTLED: &str = "settled";
-const FOLDING: &str = "fold";
 
 impl Conversation {
     fn reader_key(&self) -> Option<String> {
@@ -42,15 +41,6 @@ impl Conversation {
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the kept skin tone", &refusal),
-        })
-        .detach();
-        let folding = store::get::<bool>(&cx.host(), FOLDING);
-        cx.land(folding, |chat, folding, cx| match folding {
-            Ok(on) => {
-                chat.folds.on = on.unwrap_or_default();
-                cx.notify();
-            }
-            Err(refusal) => cx.log_refused("the fold setting", &refusal),
         })
         .detach();
         self.load_settled(cx);

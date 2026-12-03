@@ -9,8 +9,8 @@ use view::{Deferred, Div, Stateful};
 
 use super::parts::{self, NoticeKind, face};
 use crate::composer::{
-    Click, Draft, Event, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
-    matching_choices, mention_popup, opening, picks, press, presses, to_channel,
+    Click, Draft, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
+    matching_choices, mention_popup, picks, press, presses, to_channel,
 };
 use crate::words;
 use crate::{Conversation, Pane};
@@ -141,7 +141,7 @@ pub(super) fn band(
                 ladder,
             )
         }));
-    let column = match edits {
+    match edits {
         true => column.into_any_element(),
         false => {
             let (edge, ground) = (theme.primary, theme.accent_soft);
@@ -151,16 +151,7 @@ pub(super) fn band(
                 .file_drag_over(move |style| style.border_color(edge).bg(ground))
                 .into_any_element()
         }
-    };
-    let placed = handle.clone();
-    sensor(ElementId::Name(key.into()), column)
-        .on_bounds(
-            cx.listener(move |chat, bounds: &Bounds<Pixels>, window, cx| {
-                placed(chat, Event::Placed(bounds.into()), window, cx);
-                cx.notify();
-            }),
-        )
-        .into_any_element()
+    }
 }
 
 fn original(chat: &Conversation, pane: Pane) -> Option<String> {
@@ -180,12 +171,6 @@ fn mentions(
     ladder: &Ladder,
 ) -> Option<Deferred> {
     let (sigil, partial) = draft.typed()?;
-    let opening = opening(
-        draft.placed?,
-        chat.room_place()?,
-        chat.layout.rem,
-        ladder.row,
-    )?;
     let names = chat.names.ready();
     let matches: Rc<[(MentionChoice, bool)]> = matching_choices(choices, sigil, &partial)
         .into_iter()
@@ -197,9 +182,10 @@ fn mentions(
     let row_key = key.to_owned();
     let (row_theme, row_ladder) = (*theme, *ladder);
     let faces = chat.faces.clone();
+    let count = matches.len();
     let rows = uniform_list(
         ElementId::Name(format!("{key}/mentions").into()),
-        matches.len(),
+        count,
         move |range, _, cx| {
             range
                 .map(|index| {
@@ -222,7 +208,7 @@ fn mentions(
         },
     )
     .track_scroll(draft.highlight.scroll());
-    Some(mention_popup(key, opening, rows, theme))
+    Some(mention_popup(key, rows, count, ladder.row, theme))
 }
 
 fn agent(names: Option<&conversations::view::Names>, choice: &MentionChoice) -> bool {

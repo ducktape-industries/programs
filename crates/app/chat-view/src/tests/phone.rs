@@ -1672,7 +1672,6 @@ fn parent<'a>(node: &'a wire::Node, key: &str) -> Option<&'a wire::Node> {
 
 fn placed(cx: &mut TestAppContext) {
     cx.simulate_bounds("chat-pane", (0., 0.), (390., 844.));
-    cx.simulate_bounds("draft-general", (0., 700.), (390., 144.));
 }
 
 #[test]
@@ -1692,14 +1691,11 @@ fn at_lists_every_match_in_the_room_above_the_band() {
         panic!("the matches are a list: {:?}", cx.texts())
     };
     assert_eq!(*count, 40, "every match, not the first six");
-    let room = 700. - f32::from(design::space::SM.to_pixels(cx.rem_size()));
-    let rows = f32::from(design::TOUCH.row.to_pixels(cx.rem_size())) * 12. + 2.;
-    assert!(
-        rows < room,
-        "the screen has room for more than the menu shows"
-    );
+    let list = cx.style("draft-general/mentions");
+    let most = view::Rems(design::TOUCH.row.0 * mention_view::MENU_ROWS);
+    assert_eq!(list.size.height, Some(most.into()), "twelve rows show");
     let frame = cx.style("draft-general/mention-menu");
-    assert_eq!(frame.max_size.height, Some(px(rows).into()));
+    assert_eq!(frame.inset.bottom, Some(view::relative(1.).into()));
     let dense = cx.dense().to_vec();
     view::testing::assert_fits(cx.root(), cx.styles(), &dense, 390., &design::TOUCH);
 }

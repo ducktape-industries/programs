@@ -135,7 +135,7 @@ impl Conversation {
     fn prepare_typing(&mut self, channel: &str, cx: &mut Context<Self>) {
         let asked = cx.host().ask::<Submit<::conversations::Conversations>>(
             conversations::Op::PrepareLive {
-                resource: crate::place::resource(&channel),
+                resource: crate::place::resource(channel),
             },
         );
         cx.land(asked, |_, result, cx| {

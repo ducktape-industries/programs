@@ -356,7 +356,6 @@ fn the_mention_menu_of_a_short_flat_place_opens_in_the_body_it_was_given() {
     let id = view.read(|chat| chat.room.as_ref().unwrap().id.clone());
     cx.simulate_bounds("chat-pane", (0., 0.), (1280., 140.));
     let draft = format!("draft-{id}");
-    cx.simulate_bounds(&draft, (16., 30.), (1248., 96.));
     cx.run_until_parked();
     let room = view.read(|chat| chat.room_place().map(|room| room.height));
     assert_eq!(

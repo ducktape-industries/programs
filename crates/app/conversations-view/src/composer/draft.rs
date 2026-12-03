@@ -21,7 +21,7 @@ pub fn focus(window: &mut Window, key: &str) {
     window.focus(ElementId::Name(editor_id(key).into()));
 }
 
-pub use mention_view::{MentionChoice, Place};
+pub use mention_view::MentionChoice;
 
 // The length of the token `text` opens with: an account's `<@n>`, or a
 // room's `[#name](link)`.
@@ -75,8 +75,6 @@ pub struct Draft {
     #[serde(rename = "menu_index")]
     pub highlight: mention_view::Highlight,
     pub menu_dismissed: bool,
-    #[serde(default)]
-    pub placed: Option<Place>,
     /// Bytes of the field a send asked the host to clear, where they now
     /// lie: spoken for, not the draft's to send again, until the host's word
     /// shows them gone. A replacement view starts with none: the old

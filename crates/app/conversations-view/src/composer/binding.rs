@@ -2,7 +2,7 @@
 //! refusal's notice, the Restore banner and the toolbar. Every press and key goes through
 //! [`Draft::handle`], which asks the host for the edits.
 
-use super::draft::{Draft, MentionChoice, Place, matching_choices};
+use super::draft::{Draft, MentionChoice, matching_choices};
 use crate::words;
 use std::rc::Rc;
 use view::design::Ladder;
@@ -17,7 +17,6 @@ pub enum Event {
     Changed(wire::TextChange),
     Key(wire::keyboard::KeyState, bool),
     Action(String),
-    Placed(Place),
     // files dropped on the composer, which the host holds
     Dropped(Vec<Picked>),
 }
@@ -60,10 +59,6 @@ impl Draft {
                 None => return Outcome::Unchanged,
             },
             Event::Action(tag) => tag,
-            Event::Placed(place) => {
-                self.placed = Some(place);
-                return Outcome::Updated;
-            }
             Event::Dropped(_) => return Outcome::Updated,
         };
         let (edits, outcome) = self.act(&tag, &format!("{key}/editor"), choices);
@@ -294,22 +289,18 @@ pub(crate) fn editor<V: 'static>(
     area.w_full().whitespace_normal()
 }
 
-pub(crate) use mention_view::{opening, popup as mention_popup};
+pub(crate) use mention_view::popup as mention_popup;
 
-#[allow(clippy::too_many_arguments)]
 fn mention_menu<V: 'static>(
     draft: &Draft,
     key: &str,
     editor: &str,
     editable: bool,
     choices: &[MentionChoice],
-    pane: Option<Place>,
-    rem: f32,
     handle: &Handle<V>,
     cx: &Context<V>,
 ) -> Option<Deferred> {
     let (sigil, partial) = draft.typed()?;
-    let opening = opening(draft.placed?, pane?, rem, design::size::ROW)?;
     let matches: Rc<[MentionChoice]> = matching_choices(choices, sigil, &partial)
         .into_iter()
         .cloned()
@@ -323,7 +314,6 @@ fn mention_menu<V: 'static>(
     });
     Some(mention_view::menu(
         key,
-        opening,
         matches,
         selected,
         on_pick,
@@ -349,8 +339,6 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     editable: bool,
     offers_channel: bool,
     choices: &[MentionChoice],
-    pane: Option<Place>,
-    rem: f32,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -366,9 +354,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let mut rows: Vec<AnyElement> = Vec::new();
     rows.extend(quote_preview(draft, key, &handle, cx));
 
-    let menu = mention_menu(
-        draft, key, &editor_id, editable, choices, pane, rem, &handle, cx,
-    );
+    let menu = mention_menu(draft, key, &editor_id, editable, choices, &handle, cx);
     rows.extend(menu.map(IntoElement::into_any_element));
     rows.push(editor.into_any_element());
     let attaches = !super::Target::edits(key);
@@ -493,13 +479,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
 
     let notice = (!draft.note.is_empty()).then(|| {
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
-        refusal(
-            key,
-            &draft.note,
-            draft.placed,
-            dismiss,
-            cx.global::<Theme>(),
-        )
+        refusal(key, &draft.note, dismiss, cx.global::<Theme>())
     });
     let column = div()
         .relative()
@@ -514,37 +494,19 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .children(formats)
         .children(notice);
     let theme = *cx.global::<Theme>();
-    let column = match attaches {
+    match attaches {
         true => column
             .id(ElementId::Name(format!("{key}/drop").into()))
             .on_file_drop(dropped(&handle, cx))
             .file_drag_over(move |style| style.border_color(theme.primary).bg(theme.accent_soft))
             .into_any_element(),
         false => column.into_any_element(),
-    };
-    let placed = handle.clone();
-    sensor(ElementId::Name(key.into()), column).on_bounds(cx.listener(
-        move |view, bounds: &Bounds<Pixels>, window, cx| {
-            placed(view, Event::Placed(Place::from(bounds)), window, cx);
-            cx.notify();
-        },
-    ))
+    }
 }
 
-// A refusal, floating over the composer's top-left corner on one line, the
-// whole of it under the pointer, as wide as the composer at most; a click
-// lets it go.
-fn refusal(
-    key: &str,
-    note: &str,
-    placed: Option<Place>,
-    dismiss: Option<Click>,
-    theme: &Theme,
-) -> Stateful<Div> {
+fn refusal(key: &str, note: &str, dismiss: Option<Click>, theme: &Theme) -> Stateful<Div> {
     let theme = *theme;
     let said = SharedString::from(note.to_owned());
-    let tip = said.clone();
-    let width = placed.map(|place| px(place.width));
     let notice = div()
         .id(ElementId::Name(format!("{key}/note").into()))
         .absolute()
@@ -567,44 +529,15 @@ fn refusal(
         .aria_label(said.clone())
         .focusable()
         .cursor_pointer()
-        .child(div().min_w(px(0.)).truncate().child(said))
+        .child(div().min_w(px(0.)).child(said))
         .child(
             div()
                 .flex_none()
                 .child(design::icon("x", design::text::BODY)),
-        )
-        .tooltip(move |_, cx| {
-            cx.new(|_| Whole {
-                said: tip.clone(),
-                width,
-                theme,
-            })
-            .into()
-        });
+        );
     match dismiss {
         Some(dismiss) => notice.on_click(dismiss),
         None => notice,
-    }
-}
-
-struct Whole {
-    said: SharedString,
-    width: Option<Pixels>,
-    theme: Theme,
-}
-
-impl Render for Whole {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .when_some(self.width, |tip, width| tip.max_w(width))
-            .px(design::space::SM)
-            .py(design::space::XXS)
-            .border_1()
-            .border_color(self.theme.border_strong)
-            .bg(self.theme.background)
-            .text_color(self.theme.foreground)
-            .text_size(design::text::CAPTION)
-            .child(self.said.clone())
     }
 }
 

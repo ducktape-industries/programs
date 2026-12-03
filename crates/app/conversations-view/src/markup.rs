@@ -28,15 +28,6 @@ impl Piece<'_> {
         matches!(self, Piece::Conversation(Block::Attachment(file)) if card == Some(file))
     }
 
-    pub(crate) fn folds(&self, chat: &Conversation) -> bool {
-        match self {
-            Piece::Conversation(Block::Attachment(_) | Block::Details { .. }) => false,
-            Piece::Conversation(Block::Quote(spans)) => chat.quoted("", spans).is_none(),
-            Piece::Conversation(_) | Piece::Markdown(_) => true,
-            Piece::Gallery(_) | Piece::Embed(..) | Piece::Spec(_) => false,
-        }
-    }
-
     pub(crate) fn id(&self, key: &str, index: usize) -> String {
         match self {
             Piece::Gallery(_) => format!("{key}-gallery"),
