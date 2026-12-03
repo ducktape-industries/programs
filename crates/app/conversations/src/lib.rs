@@ -3,7 +3,7 @@
 //! A write is an [`Op`], a read a [`Query`] answered by a [`Reply`], all borsh.
 pub mod access;
 pub use access::{
-    Access, Carried, Event, Hand, Hooks, Label, Posting, Readers, Switch, Tags, Told,
+    Access, Carried, Event, Hand, Hooks, Label, Posted, Posting, Readers, Switch, Tags, Told,
 };
 pub mod address;
 pub use address::{Address, Part, Resource};
@@ -25,6 +25,7 @@ pub use hearing::{Hearing, Level};
 pub mod frame;
 mod index;
 mod leases;
+mod watchers;
 pub mod link;
 mod listen;
 mod live;
@@ -45,6 +46,7 @@ mod previews;
 mod program;
 mod queries;
 mod quoted;
+pub use quoted::this_chain;
 mod reader;
 mod rules;
 mod saved;
@@ -243,6 +245,8 @@ pub enum Op {
     RegisterHearing { hearing: Tags } = 30,
     #[tool_op(description = "From a program, as itself: turn a switch of its resources' conversations on or off; sent again, it replaces the value. notify_parent (off unless turned on): a new message at a part of one of its resources also leaves an activity notice, as its author, in the conversation one part above, linking the message. threads (on unless turned off): off, a thread reply in any of its resources' conversations is refused.", example = examples::switch)]
     Switch { switch: Switch, on: bool } = 31,
+    #[tool_op(description = "From a program: be told every post at any resource, delivered as deliver followed by the borsh of Posted (the resource, the message's seq and id, its author, the first seq of its thread, its mentions, and whether it is a notice; not its blocks). An empty deliver stops it.", example = examples::watch_posts)]
+    WatchPosts { deliver: Vec<u8> } = 32,
 }
 
 #[derive(
@@ -635,6 +639,10 @@ pub enum Query {
     #[reads(state::SWITCHES)]
     #[tool_query(description = "Each switch of a program's resources' conversations and whether it is on: the value the program turned, else the switch's default (notify_parent off, threads on).", example = examples::switches)]
     Switches { program: String } = 48,
+    #[ask(Reply::Linked(Option<(Resource, Option<u64>)>))]
+    #[reads(state::HOOKS)]
+    #[tool_query(description = "The resource a duck:// link of this network names, and the seq of the message it names where it names one: a message link as its program's link hook says, or a link in conversations' own form; null where it names none.", example = examples::linked)]
+    Linked { link: String } = 49,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -696,6 +704,7 @@ pub enum Reply {
     Label(Option<Label>) = 43,
     Parts(PageResponse<PartHead>) = 44,
     Switches(Vec<(Switch, bool)>) = 45,
+    Linked(Option<(Resource, Option<u64>)>) = 46,
 }
 
 #[derive(
@@ -1062,6 +1071,7 @@ fn op_variants_only_append() {
             "Move",
             "RegisterHearing",
             "Switch",
+            "WatchPosts",
         ]
     );
 }

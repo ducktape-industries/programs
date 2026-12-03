@@ -6,8 +6,10 @@ use ::program::{
     invalid, not_found, unauthorized,
 };
 
-use crate::state::{ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, SWITCHES};
-use crate::{Access, AccountNumber, Hooks, Posting, Resource, Switch, Tags, Told};
+use crate::state::{
+    ACCESS, FOLLOWED, FOLLOWING, HANDING, HOOKS, MESSAGE_IDS, POST_WATCHERS, SWITCHES,
+};
+use crate::{Access, AccountNumber, Hooks, Posted, Posting, Resource, Switch, Tags, Told};
 
 fn access_key(root_key: &str) -> String {
     crate::address::resource_key(root_key).to_owned()
@@ -171,6 +173,22 @@ pub(crate) fn linked(
     Ok(named.map(|(kind, id, seq)| (Resource::new(program, &kind, &id), seq)))
 }
 
+pub(crate) fn named(ctx: &QueryCtx, link: &str) -> Result<Option<(Resource, Option<u64>)>, Error> {
+    let Ok(link) = ducklink::Link::parse(link) else {
+        return Ok(None);
+    };
+    let here = crate::quoted::this_chain(ctx);
+    if here.as_ref() != Some(&link.chain) {
+        return Ok(None);
+    }
+    if link.program == crate::PROGRAM {
+        let tail: Vec<&str> = link.tail.iter().map(String::as_str).collect();
+        return Ok(crate::link::of(&tail).map(|(at, seq)| (at.resource, seq)));
+    }
+    let named = linked(ctx, &link.program, &link.tail)?;
+    Ok(named.map(|(resource, seq)| (resource, Some(seq))))
+}
+
 pub(crate) fn told(ctx: &QueryCtx, root_key: &str) -> Result<Option<Access>, Error> {
     ACCESS.get(ctx, &access_key(root_key))
 }
@@ -254,6 +272,10 @@ pub(crate) fn admits(ctx: &QueryCtx, root_key: &str, sender: &Principal) -> Resu
             }
         }
     }
+}
+
+pub(crate) fn tell_watchers(ctx: &ExecCtx, posted: Posted) -> Result<(), Error> {
+    crate::watchers::tell(ctx, &POST_WATCHERS, || Ok(abi::encode(&posted)))
 }
 
 pub(crate) fn tell_program(ctx: &ExecCtx, root_key: &str, told: Told) -> Result<(), Error> {

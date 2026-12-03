@@ -1,6 +1,7 @@
 //! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
 use crate::{Op, PageRequest, Query, Status};
+use ::program::Principal;
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -50,15 +51,58 @@ pub(crate) fn retitle() -> Op {
 pub(crate) fn link() -> Op {
     Op::Link {
         task: 1104,
-        link: "duck://duckpond-725bcad1/forge/programs/changes/1500".into(),
+        link: "duck://duckpond-725bcad1/forge/programs/change/1500".into(),
     }
 }
 
 pub(crate) fn unlink() -> Op {
     Op::Unlink {
         task: 1104,
-        link: "duck://duckpond-725bcad1/forge/programs/changes/1500".into(),
+        link: "duck://duckpond-725bcad1/forge/programs/change/1500".into(),
     }
+}
+
+pub(crate) fn open() -> Op {
+    Op::Open {
+        title: "Inline video playback in chat".into(),
+        owner: Some(21),
+        requester: Some(18),
+        now: "reading files-view's player".into(),
+        links: vec!["duck://duckpond-725bcad1/@ducktape-industries/pages/1795920001".into()],
+        brief: "Videos in chat play in place, without opening a file window.".into(),
+    }
+}
+
+pub(crate) fn set_brief() -> Op {
+    Op::SetBrief {
+        task: 1104,
+        brief: "Videos in chat and pages play in place.".into(),
+    }
+}
+
+pub(crate) fn forged() -> Op {
+    Op::Forged(forge::Watched::Merged {
+        repo: "programs".into(),
+        n: 1500,
+        oid: "0123456789abcdef0123456789abcdef01234567".into(),
+        by: Principal::Account(21),
+    })
+}
+
+pub(crate) fn posted() -> Op {
+    Op::Posted(conversations::Posted {
+        resource: conversations::Resource::new("ducktape-industries/pages", "page", "1795920001"),
+        seq: 12,
+        message_id: "message-1".into(),
+        author: Principal::Account(18),
+        thread: None,
+        mentions: vec![21],
+        notice: false,
+    })
+}
+
+pub(crate) fn hear() -> Op {
+    Op::Hear { limit: 200 }
 }
 
 pub(crate) fn note() -> Op {
@@ -131,6 +175,24 @@ pub(crate) fn involved() -> Query {
 
 pub(crate) fn newest_steps() -> Query {
     Query::NewestSteps {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn brief() -> Query {
+    Query::Brief { task: 1104 }
+}
+
+pub(crate) fn link_stamps() -> Query {
+    Query::LinkStamps {
+        task: 1104,
+        page: first_page(),
+    }
+}
+
+pub(crate) fn participants() -> Query {
+    Query::Participants {
         task: 1104,
         page: first_page(),
     }

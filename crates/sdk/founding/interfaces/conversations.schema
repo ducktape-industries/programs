@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(Resource, Option<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "Resource",
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "(Resource, ReadPosition)",
       {
         "tuple": {
@@ -1443,6 +1454,11 @@
               31,
               "Switch",
               "Op__Switch"
+            ],
+            [
+              32,
+              "WatchPosts",
+              "Op__WatchPosts"
             ]
           ]
         }
@@ -2101,6 +2117,41 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__WatchPosts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<(Resource, Option<u64>)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(Resource, Option<u64>)"
+            ]
+          ]
         }
       }
     ],
@@ -3237,6 +3288,11 @@
               48,
               "Switches",
               "Query__Switches"
+            ],
+            [
+              49,
+              "Linked",
+              "Query__Linked"
             ]
           ]
         }
@@ -3637,6 +3693,21 @@
           "fields": {
             "unnamed_fields": [
               "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Linked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ]
             ]
           }
         }
@@ -4582,6 +4653,11 @@
               45,
               "Switches",
               "Reply__Switches"
+            ],
+            [
+              46,
+              "Linked",
+              "Reply__Linked"
             ]
           ]
         }
@@ -4829,6 +4905,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Linked",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(Resource, Option<u64>)>"
             ]
           }
         }
@@ -5649,6 +5737,10 @@
               ],
               [
                 "place-watcher/",
+                "Vec<u8>"
+              ],
+              [
+                "post-watcher/",
                 "Vec<u8>"
               ],
               [

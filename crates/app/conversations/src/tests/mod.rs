@@ -32,6 +32,7 @@ mod moved;
 mod order;
 mod origin;
 mod parts;
+mod posts_watched;
 mod previews;
 mod properties;
 mod quotes;

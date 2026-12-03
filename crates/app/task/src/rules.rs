@@ -1,12 +1,14 @@
-//! What each op writes and each query answers: every change to a task is a step of its own, and
-//! finishing a task closes its conversation.
+//! What each op writes and each query answers: every change to a task is a step of its own, every
+//! write wakes the task's owner unless the owner made it, and finishing a task closes its
+//! conversation.
 use ::program::{Error, ExecCtx, QueryCtx, corrupt, invalid, not_found};
 
-use crate::discussed::{close_bound, follow, retell};
-use crate::state::{BY_STATUS, INVOLVED, LINKS, NEWEST, NEXT, STEPS, TASKS};
+use crate::discussed::{close_bound, follow, retell, wake};
+use crate::heard::{hear_link, hear_links, unhear_link};
+use crate::state::{BRIEFS, BY_STATUS, INVOLVED, LINKS, NEWEST, NEXT, PARTICIPANTS, STEPS, TASKS};
 use crate::{
-    AccountNumber, PageRequest, PageResponse, Params, Stamp, Status, Step, TaskId, TaskLine,
-    TaskRow, What,
+    AccountNumber, BriefRow, LinkedAt, PageRequest, PageResponse, Params, Stamp, Status, Step,
+    TaskId, TaskLine, TaskRow, What,
 };
 
 const DUCK: &str = "duck://";
@@ -30,7 +32,7 @@ fn newest_first(task: TaskId) -> TaskId {
     TaskId::MAX - task
 }
 
-fn step(ctx: &ExecCtx, task: &mut TaskRow, at: Stamp, what: What) {
+pub(crate) fn step(ctx: &ExecCtx, task: &mut TaskRow, at: Stamp, what: What) {
     let row = Step {
         task: task.id,
         seq: task.steps,
@@ -40,6 +42,22 @@ fn step(ctx: &ExecCtx, task: &mut TaskRow, at: Stamp, what: What) {
     STEPS.put(ctx, &(task.id, task.steps), &row);
     task.steps += 1;
     task.updated = at;
+}
+
+pub(crate) fn recorded(
+    ctx: &ExecCtx,
+    task: &TaskRow,
+    at: Stamp,
+    told: &[AccountNumber],
+    woke_by: &What,
+) {
+    TASKS.put(ctx, &task.id, task);
+    wake(ctx, task, at, told, woke_by);
+}
+
+fn kept(ctx: &ExecCtx, task: &TaskRow, at: Stamp, told: &[AccountNumber], woke_by: &What) {
+    PARTICIPANTS.insert(ctx, &(task.id, at.by));
+    recorded(ctx, task, at, told, woke_by);
 }
 
 fn titled(title: String) -> Result<String, Error> {
@@ -63,6 +81,16 @@ fn address(link: String) -> Result<String, Error> {
     Ok(link)
 }
 
+fn keep_link(ctx: &ExecCtx, id: TaskId, link: &str, at: Stamp) {
+    LINKS.put(ctx, &(id, link.to_owned()), &LinkedAt(Some(at)));
+}
+
+fn involve(ctx: &ExecCtx, id: TaskId, account: AccountNumber) {
+    INVOLVED.insert(ctx, &(account, id));
+    PARTICIPANTS.insert(ctx, &(id, account));
+    follow(ctx, id, account);
+}
+
 pub(crate) fn first_number(params: &[u8]) -> Result<TaskId, Error> {
     if params.is_empty() {
         return Ok(1);
@@ -82,16 +110,19 @@ pub(crate) fn number_from(ctx: &ExecCtx, first: TaskId) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn create(
-    ctx: &ExecCtx,
-    title: String,
-    owner: Option<AccountNumber>,
-    requester: Option<AccountNumber>,
-    now: String,
-    links: Vec<String>,
-) -> Result<TaskId, Error> {
-    let title = titled(title)?;
-    let links = links
+pub(crate) struct Opening {
+    pub title: String,
+    pub owner: Option<AccountNumber>,
+    pub requester: Option<AccountNumber>,
+    pub now: String,
+    pub links: Vec<String>,
+    pub brief: String,
+}
+
+pub(crate) fn open(ctx: &ExecCtx, opening: Opening) -> Result<TaskId, Error> {
+    let title = titled(opening.title)?;
+    let links = opening
+        .links
         .into_iter()
         .map(address)
         .collect::<Result<Vec<_>, Error>>()?;
@@ -102,34 +133,47 @@ pub(crate) fn create(
         id,
         title: title.clone(),
         status: Status::Todo,
-        owner,
-        requester,
+        owner: opening.owner,
+        requester: opening.requester,
         now: String::new(),
         created: at,
         updated: at,
         finished: None,
         steps: 0,
     };
-    step(ctx, &mut task, at, What::Opened(title));
-    let now = now.trim().to_owned();
+    let opened = What::Opened(title);
+    step(ctx, &mut task, at, opened.clone());
+    let now = opening.now.trim().to_owned();
     if !now.is_empty() {
         task.now = now.clone();
         step(ctx, &mut task, at, What::Now(now));
+    }
+    let brief = opening.brief.trim().to_owned();
+    if !brief.is_empty() {
+        BRIEFS.put(
+            ctx,
+            &id,
+            &BriefRow {
+                text: brief.clone(),
+                at,
+            },
+        );
+        step(ctx, &mut task, at, What::Brief(brief));
     }
     for link in links {
         if LINKS.has(ctx, &(id, link.clone())) {
             continue;
         }
-        LINKS.insert(ctx, &(id, link.clone()));
+        keep_link(ctx, id, &link, at);
+        hear_link(ctx, id, &link)?;
         step(ctx, &mut task, at, What::Linked(link));
     }
-    TASKS.put(ctx, &id, &task);
     BY_STATUS.insert(ctx, &(task.status.tag(), id));
     NEWEST.insert(ctx, &newest_first(id));
-    for account in owner.into_iter().chain(requester) {
-        INVOLVED.insert(ctx, &(account, id));
-        follow(ctx, id, account);
+    for account in opening.owner.into_iter().chain(opening.requester) {
+        involve(ctx, id, account);
     }
+    kept(ctx, &task, at, &[], &opened);
     ctx.set_return_data(abi::encode(&id));
     Ok(id)
 }
@@ -141,8 +185,10 @@ pub(crate) fn set_now(ctx: &ExecCtx, id: TaskId, now: String) -> Result<(), Erro
         return Ok(());
     }
     task.now = now.clone();
-    step(ctx, &mut task, stamp(ctx)?, What::Now(now));
-    TASKS.put(ctx, &id, &task);
+    let at = stamp(ctx)?;
+    let what = What::Now(now);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &[], &what);
     Ok(())
 }
 
@@ -162,9 +208,11 @@ pub(crate) fn set_status(ctx: &ExecCtx, id: TaskId, status: Status) -> Result<()
         (false, true) => Some(at),
         (_, false) => None,
     };
-    step(ctx, &mut task, at, What::Status(status));
-    TASKS.put(ctx, &id, &task);
+    let what = What::Status(status);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &[], &what);
     if was_finished != finishes {
+        hear_links(ctx, id, !finishes)?;
         retell(ctx, id);
         for account in task.owner.into_iter().chain(task.requester) {
             if finishes {
@@ -188,8 +236,9 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
     }
     let was_owner = task.owner;
     task.owner = owner;
-    step(ctx, &mut task, stamp(ctx)?, What::Owner(owner));
-    TASKS.put(ctx, &id, &task);
+    let at = stamp(ctx)?;
+    let what = What::Owner(owner);
+    step(ctx, &mut task, at, what.clone());
     let still_asked = was_owner.is_some() && was_owner == task.requester;
     if let Some(account) = was_owner.filter(|_| !still_asked) {
         INVOLVED.remove(ctx, &(account, id));
@@ -198,8 +247,10 @@ pub(crate) fn assign(ctx: &ExecCtx, id: TaskId, owner: Option<AccountNumber>) ->
         if !task.status.is_finished() {
             INVOLVED.insert(ctx, &(account, id));
         }
+        PARTICIPANTS.insert(ctx, &(id, account));
         follow(ctx, id, account);
     }
+    kept(ctx, &task, at, &[], &what);
     Ok(())
 }
 
@@ -210,8 +261,10 @@ pub(crate) fn retitle(ctx: &ExecCtx, id: TaskId, title: String) -> Result<(), Er
         return Ok(());
     }
     task.title = title.clone();
-    step(ctx, &mut task, stamp(ctx)?, What::Title(title));
-    TASKS.put(ctx, &id, &task);
+    let at = stamp(ctx)?;
+    let what = What::Title(title);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &[], &what);
     retell(ctx, id);
     Ok(())
 }
@@ -219,13 +272,17 @@ pub(crate) fn retitle(ctx: &ExecCtx, id: TaskId, title: String) -> Result<(), Er
 pub(crate) fn link(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Error> {
     let mut task = stored(ctx, id)?;
     let link = address(link)?;
-    let key = (id, link.clone());
-    if LINKS.has(ctx, &key) {
+    if LINKS.has(ctx, &(id, link.clone())) {
         return Ok(());
     }
-    LINKS.insert(ctx, &key);
-    step(ctx, &mut task, stamp(ctx)?, What::Linked(link));
-    TASKS.put(ctx, &id, &task);
+    let at = stamp(ctx)?;
+    keep_link(ctx, id, &link, at);
+    if !task.status.is_finished() {
+        hear_link(ctx, id, &link)?;
+    }
+    let what = What::Linked(link);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &[], &what);
     Ok(())
 }
 
@@ -237,8 +294,13 @@ pub(crate) fn unlink(ctx: &ExecCtx, id: TaskId, link: String) -> Result<(), Erro
         return Ok(());
     }
     LINKS.remove(ctx, &key);
-    step(ctx, &mut task, stamp(ctx)?, What::Unlinked(link));
-    TASKS.put(ctx, &id, &task);
+    if !task.status.is_finished() {
+        unhear_link(ctx, id, &link)?;
+    }
+    let at = stamp(ctx)?;
+    let what = What::Unlinked(link);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &[], &what);
     Ok(())
 }
 
@@ -248,8 +310,35 @@ pub(crate) fn note(ctx: &ExecCtx, id: TaskId, text: String) -> Result<(), Error>
     if text.is_empty() {
         return Err(invalid("a note needs text"));
     }
-    step(ctx, &mut task, stamp(ctx)?, What::Note(text));
-    TASKS.put(ctx, &id, &task);
+    let at = stamp(ctx)?;
+    let what = What::Note(text);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &[], &what);
+    Ok(())
+}
+
+pub(crate) fn set_brief(ctx: &ExecCtx, id: TaskId, brief: String) -> Result<(), Error> {
+    let mut task = stored(ctx, id)?;
+    let brief = brief.trim().to_owned();
+    let was = BRIEFS.get(ctx, &id)?.map(|row| row.text).unwrap_or_default();
+    if was == brief {
+        return Ok(());
+    }
+    let at = stamp(ctx)?;
+    match brief.is_empty() {
+        true => BRIEFS.remove(ctx, &id),
+        false => BRIEFS.put(
+            ctx,
+            &id,
+            &BriefRow {
+                text: brief.clone(),
+                at,
+            },
+        ),
+    }
+    let what = What::Brief(brief);
+    step(ctx, &mut task, at, what.clone());
+    kept(ctx, &task, at, &[], &what);
     Ok(())
 }
 
@@ -278,7 +367,33 @@ pub(crate) fn links(
     id: TaskId,
     page: &PageRequest,
 ) -> Result<PageResponse<String>, Error> {
-    Ok(LINKS.range_of(ctx, &id, page)?.map(|(_, link)| link))
+    Ok(LINKS
+        .range_of(ctx, &id, page)?
+        .map(|((_, link), _)| link))
+}
+
+pub(crate) fn link_stamps(
+    ctx: &QueryCtx,
+    id: TaskId,
+    page: &PageRequest,
+) -> Result<PageResponse<(String, Option<Stamp>)>, Error> {
+    Ok(LINKS
+        .range_of(ctx, &id, page)?
+        .map(|((_, link), linked)| (link, linked.0)))
+}
+
+pub(crate) fn brief(ctx: &QueryCtx, id: TaskId) -> Result<Option<BriefRow>, Error> {
+    BRIEFS.get(ctx, &id)
+}
+
+pub(crate) fn participants(
+    ctx: &QueryCtx,
+    id: TaskId,
+    page: &PageRequest,
+) -> Result<PageResponse<AccountNumber>, Error> {
+    Ok(PARTICIPANTS
+        .range_of(ctx, &id, page)?
+        .map(|(_, account)| account))
 }
 
 pub(crate) fn steps(

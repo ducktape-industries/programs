@@ -41,6 +41,7 @@ pub const WATCHERS: Map<(RootKey, AccountNumber), u64> = Map::new("watcher/");
 pub const WATCHING: Set<(AccountNumber, RootKey)> = Set::new("watching/");
 pub const LEASES: Map<(RootKey, Option<Seq>), Lease> = Map::new("lease/");
 pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
+pub const POST_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("post-watcher/");
 pub const WORDS: Set<(String, u64, Seq, RootKey)> = Set::new("word/");
 pub const ROOM_WORDS: Set<(RootKey, String, u64, Seq)> = Set::new("room-word/");
 pub const ROOM_EPOCHS: Map<RootKey, u64> = Map::new("room-epoch/");
@@ -75,6 +76,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WATCHERS.table(),
     LEASES.table(),
     PLACE_WATCHERS.table(),
+    POST_WATCHERS.table(),
     ROOM_EPOCHS.table(),
     WRAPS.table(),
     SEALED_BODIES.table(),

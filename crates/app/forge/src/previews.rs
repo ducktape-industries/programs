@@ -3,12 +3,7 @@ use ::program::preview::{Preview, PreviewBody};
 use ::program::{Error, QueryCtx};
 
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    let (repo, number) = match path {
-        [repo, number] => (repo, number),
-        [repo, kind, number] if kind == "change" => (repo, number),
-        _ => return Ok(None),
-    };
-    let Ok(n) = number.parse::<u64>() else {
+    let Some((repo, n)) = crate::change_link(path) else {
         return Ok(None);
     };
     let Some(change) = crate::state::CHANGES.get(ctx, &(repo.clone(), n))? else {

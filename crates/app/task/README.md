@@ -1,6 +1,6 @@
 # task
 
-One row per piece of work. A task has a number, a title, a status, an owner and a requester, and NOW: the one line saying what is being done on it now. It links duck:// resources (a page, a file, a forge change, another task) by address alone, and every change to it lands as a step, so its steps read as how the work went. Its conversation is the conversations program's conversation at `task/<n>`: task never opens it, it answers the hooks conversations asks, and a finished task's conversation takes no more posts.
+One row per piece of work. A task has a number, a title, a status, an owner and a requester, and NOW: the one line saying what is being done on it now. It links duck:// resources (a page, a file, a forge change, another task) by address alone, and every change to it lands as a step, so its steps read as how the work went. While a task is open, what happens on the resources it links (a change opened, pushed, reviewed, merged or closed, a check on its head ending, a post in a linked resource's conversation) and every post in its own conversation lands as a step too, and every step wakes its owner unless the owner made it. Its conversation is the conversations program's conversation at `task/<n>`: task never opens it, it answers the hooks conversations asks, and a finished task's conversation takes no more posts.
 
 ## Params
 
@@ -10,29 +10,43 @@ One row per piece of work. A task has a number, a title, a status, an owner and 
 
 - `t/` n → `TaskRow { id, title, status, owner, requester, now, created, updated, finished, steps }`. `created`, `updated` and `finished` are `Stamp { by, height, time }`; `finished` is the first move into done or cancelled, cleared by a move out of them; `steps` counts the task's steps.
 - `next` → the number the next task takes.
-- `l/` (n, address): the duck:// addresses a task links. The linked side stores nothing.
-- `s/` (n, seq) → `Step { task, seq, at, what }`, append-only: `Opened`, `Now`, `Status`, `Owner`, `Title`, `Linked`, `Unlinked`, `Note`.
+- `l/` (n, address) → the `Stamp` of who linked it and when, kept as the Stamp alone; a link kept before links carried one is an empty row and reads as none. The linked side stores nothing.
+- `s/` (n, seq) → `Step { task, seq, at, what }`, append-only: `Opened`, `Now`, `Status`, `Owner`, `Title`, `Linked`, `Unlinked`, `Note`, `Brief`, `Happened { link, happened }` (what happened on a linked address, or in the task's own conversation when `link` is none: `Opened`, `Pushed`, `Reviewed`, `Merged`, `Closed`, `Checked`, `Said`).
+- `r/` n → `BriefRow { text, at }`: the task's brief, what it is for.
+- `p/` (n, account): the task's participants: its owner, its requester and everyone who changed it with an op. What task hears from forge and conversations makes no participant.
+- `kc/` (repo, change, n), `kp/` (resource, n) and `kt/` (resource, seq, n) → address: the open tasks linking each change, each place and each message's thread. Which one a link names is its owner's to say, asked once as the link is kept: forge's change link (`<repo>/<n>` or `<repo>/change/<n>`, on this network alone) for `duck://<network>/forge/…`, and conversations' `Linked` for any other: a message link through its program's link hook, naming the message's thread, or a link in conversations' own form. Room, page and task links name nothing yet. A link no owner names stays in `l/` and is heard by none. Finishing a task drops its rows; reopening it keeps them again.
+- `heard` → where `Hear` stopped in `l/`.
 - `b/` (status, n): tasks by status. `n/` (u32::MAX − n): tasks newest first, for the river. `i/` (account, n): the open tasks each account owns or asked for; an owner leaves it when another takes the task, unless it is also the requester, and both leave it while the task is done or cancelled.
 
 ## Its conversation
 
-At every Set task sends conversations `Register` with two hooks, `Discussable` and `Label`, for kind `task` and id `<n>`:
+At init task sends conversations `Register` with two hooks, `Discussable` and `Label`, for kind `task` and id `<n>`:
 
 - `Discussable` answers anyone reads it, and posting `Anyone` while the task is open, `Closed` once it is done or cancelled. That status is the one owner of whether the conversation is closed; task registers no `MayPost`.
 - `Label` answers the task's title and the path `[n]`.
 
-`Create` sends `Follow` for the owner and the requester, and `Assign` for the new owner. A move into or out of done or cancelled, and a rename, send `Retell` so conversations reads the task again. A move into done or cancelled from an open status also sends harness `CloseBound { resource: task/<n> }`, which closes every agent conversation bound to the task's conversation or a thread in it; harness refusing it refuses the move.
+`Create` and `Open` send `Follow` for the owner and the requester, and `Assign` for the new owner. A move into or out of done or cancelled, and a rename, send `Retell` so conversations reads the task again. A move into done or cancelled from an open status also sends harness `CloseBound { resource: task/<n> }`, which closes every agent conversation bound to the task's conversation or a thread in it; harness refusing it refuses the move.
+
+## What it hears
+
+At init, and on the first page of `Hear`, task sends forge `Watch` (delivered as `Forged`) and conversations `WatchPosts` (delivered as `Posted`). A forge event on a change goes to the open tasks in `kc/` under it. A check that ends goes to those under the repo's changes whose source head, as forge's `Change` answers it, is the checked commit; a pending check is no step. A post goes to the open tasks in `kp/` under its resource and, in a thread, to those in `kt/` under its resource and the thread's first seq; a post in `task/<n>` goes to task n with `link` none. Each gets one `Happened` step, stamped with who acted (the forge event's actor, the post's author). Notices are not steps, so the notices task posts never come back as steps. Edits, deletes and reactions are not steps.
+
+Every write to a task (an op or a heard event) that is not its owner's sends conversations `Notify` at `task/<n>` with `concerns: [owner]`, unless the task is finished, it has no owner, or the post it records already mentions the owner. harness hears the notice, which wakes the conversation bound to `task/<n>` or else the owner's account.
 
 ## Who may call each op
 
-Anyone may call every op, on any task (no check in the code reads the sender beyond stamping it).
+Anyone may call every op on any task except `Forged` (forge only) and `Posted` (conversations only), checked by the sending program.
 
-- `Create { title, owner, requester, now, links }`: anyone. A blank title, or a link that is not a duck:// address naming something, is refused. Returns the task's number.
+- `Create { title, owner, requester, now, links }`: `Open` with an empty brief.
+- `Open { title, owner, requester, now, links, brief }`: anyone. A blank title, or a link that is not a duck:// address naming something, is refused. Returns the task's number.
+- `SetBrief { task, brief }`: anyone; a step; unchanged writes nothing, empty removes the brief.
+- `Forged(Watched)`: forge only. `Posted(Posted)`: conversations only.
+- `Hear { limit }`: anyone. On its first page subscribes as init does, then keeps up to `limit` more `l/` rows of open tasks in `kc/`, `kp/` and `kt/` from where the last call stopped, writing only what `l/` holds; returns whether it reached the end. A Set that adds the event stream to a running network is followed by `Hear` until it answers true.
 - `SetNow { task, now }`, `SetStatus { task, status }`, `Assign { task, owner }`: anyone. Unchanged writes nothing.
 - `Retitle { task, title }`: anyone; a blank title is refused.
-- `Link { task, link }`, `Unlink { task, link }`: anyone. Linking one already linked, or unlinking one not linked, writes nothing.
+- `Link { task, link }`, `Unlink { task, link }`: anyone. Linking one already linked, or unlinking one not linked, writes nothing. An open task's link is named by its owner as it is kept or dropped.
 - `Note { task, text }`: anyone; a blank note is refused.
 
 ## Queries
 
-Answered for anyone, each bounded by its page: `Task { task }`, `Tasks { status, page }`, `Links { task, page }`, `Steps { task, page }` (oldest first), `NewestSteps { task, page }` (newest first, read without the older ones), `River { page }` (newest first), `Lines { page }` (what a ranker reads, in rank's item shape: id, title, status, and the NOW as `note`), `LinkPreviews` (a link `[n]` reads as the task's title), `Involved { account, page }` (the open tasks an account owns or asked for, which its sidebar lists). `Discussable` and `Label` are conversations' hooks.
+Answered for anyone, each bounded by its page: `Task { task }`, `Tasks { status, page }`, `Links { task, page }`, `Steps { task, page }` (oldest first), `NewestSteps { task, page }` (newest first, read without the older ones), `River { page }` (newest first), `Lines { page }` (what a ranker reads, in rank's item shape: id, title, status, and the NOW as `note`), `LinkPreviews` (a link `[n]` reads as the task's title), `Involved { account, page }` (the open tasks an account owns or asked for), `Brief { task }`, `LinkStamps { task, page }` (each link with its Stamp or none), `Participants { task, page }`. `Discussable` and `Label` are conversations' hooks.

@@ -1,16 +1,23 @@
-//! Every table task keeps: the tasks by number, the next number, each task's links and steps,
-//! and the indexes its listings page over (by status, newest first, by owner and requester).
+//! Every table task keeps: the tasks by number, the next number, each task's links (with who linked
+//! them and when), steps, brief and participants, the indexes its listings page over, and the open
+//! tasks linking each change, place and message thread, which events are matched by.
 use store::{Item, Map, Set};
 
-use crate::{AccountNumber, Step, TaskId, TaskRow};
+use crate::{AccountNumber, BriefRow, LinkedAt, Step, TaskId, TaskRow};
 
 pub const TASKS: Map<TaskId, TaskRow> = Map::new("t/");
 pub const NEXT: Item<TaskId> = Item::new("next");
-pub const LINKS: Set<(TaskId, String)> = Set::new("l/");
+pub const LINKS: Map<(TaskId, String), LinkedAt> = Map::new("l/");
 pub const STEPS: Map<(TaskId, u32), Step> = Map::new("s/");
 pub const BY_STATUS: Set<(u8, TaskId)> = Set::new("b/");
 pub const NEWEST: Set<TaskId> = Set::new("n/");
 pub const INVOLVED: Set<(AccountNumber, TaskId)> = Set::new("i/");
+pub const BRIEFS: Map<TaskId, BriefRow> = Map::new("r/");
+pub const PARTICIPANTS: Set<(TaskId, AccountNumber)> = Set::new("p/");
+pub const CHANGES_LINKED: Map<(String, u64, TaskId), String> = Map::new("kc/");
+pub const PLACES_LINKED: Map<(String, TaskId), String> = Map::new("kp/");
+pub const THREADS_LINKED: Map<(String, u64, TaskId), String> = Map::new("kt/");
+pub const HEARD: Item<Option<Vec<u8>>> = Item::new("heard");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     TASKS.table(),
@@ -20,4 +27,10 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     BY_STATUS.table(),
     NEWEST.table(),
     INVOLVED.table(),
+    BRIEFS.table(),
+    PARTICIPANTS.table(),
+    CHANGES_LINKED.table(),
+    PLACES_LINKED.table(),
+    THREADS_LINKED.table(),
+    HEARD.table(),
 ];

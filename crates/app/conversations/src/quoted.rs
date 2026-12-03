@@ -98,7 +98,7 @@ fn quoted_link(spans: &[Span]) -> Option<&str> {
     Some(target)
 }
 
-fn this_chain(ctx: &QueryCtx) -> Option<ChainId> {
+pub fn this_chain(ctx: &QueryCtx) -> Option<ChainId> {
     let crosspond = crate::foreign::crosspond(ctx)?;
     let genesis = crate::foreign::home(ctx, &crosspond).ok()?;
     let label = String::from_utf8_lossy(&ctx.env().chain_id).into_owned();

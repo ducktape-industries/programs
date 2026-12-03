@@ -1,12 +1,10 @@
-//! What the view reads from task: a page of one status's tasks, of a task's links or of its steps
-//! newest first, and the opened task's own row.
+//! What the view reads from task: a page of the river (every task, newest first), and of an opened
+//! task's links with who linked each, its participants and its steps newest first, and the opened
+//! task's own row and brief.
 use view::prelude::*;
 
-use crate::{Head, Line, PAGE, Said, Word};
-use ::task::{PageRequest, Status, Step, TaskRow, What};
-
-pub(crate) const OPEN: [Word; 3] = [Word::Active, Word::Waiting, Word::Todo];
-pub(crate) const FINISHED: [Word; 2] = [Word::Done, Word::Cancelled];
+use crate::{Card, Head, PAGE, Row, Said, Word};
+use ::task::{Happened, PageRequest, Status, Step, TaskRow, What};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
 
@@ -22,18 +20,6 @@ impl From<Status> for Word {
     }
 }
 
-impl From<Word> for Status {
-    fn from(word: Word) -> Status {
-        match word {
-            Word::Active => Status::Active,
-            Word::Waiting => Status::Waiting,
-            Word::Todo => Status::Todo,
-            Word::Done => Status::Done,
-            Word::Cancelled => Status::Cancelled,
-        }
-    }
-}
-
 fn after(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest {
         after,
@@ -41,32 +27,55 @@ fn after(after: Option<Vec<u8>>) -> PageRequest {
     }
 }
 
-pub(crate) async fn shelf_page(
-    host: Host,
-    word: Word,
-    cursor: Option<Vec<u8>>,
-) -> Result<Page<Line>, Error> {
+fn row(task: TaskRow) -> Row {
+    Row {
+        id: task.id,
+        title: task.title,
+        status: task.status.into(),
+        owner: task.owner,
+        now: task.now,
+        opened: task.created.time,
+        finished: task.finished.map(|stamp| stamp.time),
+        updated: task.updated.time,
+        updated_by: task.updated.by,
+    }
+}
+
+pub(crate) async fn river_page(host: Host, cursor: Option<Vec<u8>>) -> Result<Page<Row>, Error> {
     let found = host
-        .query(::task::ask::Tasks {
-            status: word.into(),
+        .query(::task::ask::River {
             page: after(cursor),
         })
         .await?;
-    let line = |row: TaskRow| Line {
-        id: row.id,
-        title: row.title,
-        now: row.now,
-    };
-    Ok((found.items.into_iter().map(line).collect(), found.next))
+    Ok((found.items.into_iter().map(row).collect(), found.next))
 }
 
 pub(crate) async fn links_page(
     host: Host,
     task: u32,
     cursor: Option<Vec<u8>>,
-) -> Result<Page<String>, Error> {
+) -> Result<Page<Card>, Error> {
     let found = host
-        .query(::task::ask::Links {
+        .query(::task::ask::LinkStamps {
+            task,
+            page: after(cursor),
+        })
+        .await?;
+    let card = |(link, linked): (String, Option<::task::Stamp>)| Card {
+        label: crate::words::link_label(&link),
+        link,
+        linked: linked.map(|stamp| (stamp.by, stamp.time)),
+    };
+    Ok((found.items.into_iter().map(card).collect(), found.next))
+}
+
+pub(crate) async fn people_page(
+    host: Host,
+    task: u32,
+    cursor: Option<Vec<u8>>,
+) -> Result<Page<u64>, Error> {
+    let found = host
+        .query(::task::ask::Participants {
             task,
             page: after(cursor),
         })
@@ -104,9 +113,22 @@ pub(crate) async fn read_head(host: Host, opened: Option<u32>) -> Result<Option<
         opened: Said {
             what: String::new(),
             by: row.created.by,
-            height: row.created.height,
+            time: row.created.time,
             sets_now: false,
         },
+    }))
+}
+
+pub(crate) async fn read_brief(host: Host, opened: Option<u32>) -> Result<Option<Said>, Error> {
+    let Some(task) = opened else {
+        return Ok(None);
+    };
+    let brief = host.query(::task::ask::Brief { task }).await?;
+    Ok(brief.map(|brief| Said {
+        what: brief.text,
+        by: brief.at.by,
+        time: brief.at.time,
+        sets_now: false,
     }))
 }
 
@@ -114,18 +136,38 @@ fn said(step: &Step) -> Said {
     Said {
         what: step_words(&step.what),
         by: step.at.by,
-        height: step.at.height,
+        time: step.at.time,
         sets_now: matches!(step.what, What::Now(_)),
     }
 }
 
 pub(crate) fn status_word(word: Word) -> &'static str {
     match word {
-        Word::Active => "active",
-        Word::Waiting => "waiting",
-        Word::Todo => "todo",
-        Word::Done => "done",
-        Word::Cancelled => "cancelled",
+        Word::Active => "Active",
+        Word::Waiting => "Waiting",
+        Word::Todo => "Todo",
+        Word::Done => "Done",
+        Word::Cancelled => "Cancelled",
+    }
+}
+
+fn short(commit: &str) -> &str {
+    commit.get(..12).unwrap_or(commit)
+}
+
+fn happened_words(link: &Option<String>, happened: &Happened) -> String {
+    let on = match link {
+        Some(link) => crate::words::link_label(link),
+        None => "this task".to_owned(),
+    };
+    match happened {
+        Happened::Opened { head } => format!("{on} opened at {}", short(head)),
+        Happened::Pushed { head } => format!("{on} pushed {}", short(head)),
+        Happened::Reviewed { verdict } => format!("{on} reviewed: {verdict}"),
+        Happened::Merged { commit } => format!("{on} merged as {}", short(commit)),
+        Happened::Closed => format!("{on} closed"),
+        Happened::Checked { context, state, .. } => format!("{on} {context}: {state}"),
+        Happened::Said { seq, .. } => format!("Message {seq} on {on}"),
     }
 }
 
@@ -137,8 +179,10 @@ fn step_words(what: &What) -> String {
         What::Owner(Some(owner)) => format!("Owner account {owner}"),
         What::Owner(None) => "No owner".to_owned(),
         What::Title(title) => format!("Renamed: {title}"),
-        What::Linked(link) => format!("Linked {link}"),
-        What::Unlinked(link) => format!("Unlinked {link}"),
+        What::Linked(link) => format!("Linked {}", crate::words::link_label(link)),
+        What::Unlinked(link) => format!("Unlinked {}", crate::words::link_label(link)),
         What::Note(note) => note.clone(),
+        What::Brief(_) => "Brief changed".to_owned(),
+        What::Happened { link, happened } => happened_words(link, happened),
     }
 }

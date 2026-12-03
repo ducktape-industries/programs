@@ -1,13 +1,16 @@
 //! The program: one match over every op and one over every query, each handed to its rule; at
-//! every Set it registers its hooks with conversations and keeps the numbering it has.
+//! init it registers its hooks with conversations, subscribes to the events it hears and keeps
+//! the numbering it has.
 use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::discussed::{discussable, label, register};
+use crate::heard::{forged, hear, posted, subscribe};
 use crate::rules::{
-    assign, create, first_number, involved, lines, link, link_label, links, newest_steps, note,
-    number_from, retitle, river, set_now, set_status, steps, task, tasks, unlink,
+    Opening, assign, brief, first_number, involved, lines, link, link_label, link_stamps, links,
+    newest_steps, note, number_from, open, participants, retitle, river, set_brief, set_now,
+    set_status, steps, task, tasks, unlink,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -28,6 +31,7 @@ impl Program for Task {
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         number_from(ctx, first_number(params)?)?;
         register(ctx);
+        subscribe(ctx);
         Ok(())
     }
 
@@ -43,7 +47,35 @@ impl Program for Task {
                 requester,
                 now,
                 links,
-            } => create(ctx, title, owner, requester, now, links).map(|_| ()),
+            } => {
+                let opening = Opening {
+                    title,
+                    owner,
+                    requester,
+                    now,
+                    links,
+                    brief: String::new(),
+                };
+                open(ctx, opening).map(|_| ())
+            }
+            Op::Open {
+                title,
+                owner,
+                requester,
+                now,
+                links,
+                brief,
+            } => {
+                let opening = Opening {
+                    title,
+                    owner,
+                    requester,
+                    now,
+                    links,
+                    brief,
+                };
+                open(ctx, opening).map(|_| ())
+            }
             Op::SetNow { task, now } => set_now(ctx, task, now),
             Op::SetStatus { task, status } => set_status(ctx, task, status),
             Op::Assign { task, owner } => assign(ctx, task, owner),
@@ -51,6 +83,10 @@ impl Program for Task {
             Op::Link { task, link: to } => link(ctx, task, to),
             Op::Unlink { task, link } => unlink(ctx, task, link),
             Op::Note { task, text } => note(ctx, task, text),
+            Op::SetBrief { task, brief } => set_brief(ctx, task, brief),
+            Op::Forged(event) => forged(ctx, event),
+            Op::Posted(event) => posted(ctx, event),
+            Op::Hear { limit } => hear(ctx, limit).map(|_| ()),
         }
     }
 
@@ -71,6 +107,11 @@ impl Program for Task {
             Query::Label { kind, id } => Reply::Label(label(ctx, &kind, &id)?),
             Query::Involved { account, page } => Reply::Tasks(involved(ctx, account, &page)?),
             Query::NewestSteps { task, page } => Reply::Steps(newest_steps(ctx, task, &page)?),
+            Query::Brief { task } => Reply::Brief(brief(ctx, task)?),
+            Query::LinkStamps { task, page } => Reply::LinkStamps(link_stamps(ctx, task, &page)?),
+            Query::Participants { task, page } => {
+                Reply::Accounts(participants(ctx, task, &page)?)
+            }
         })
     }
 }

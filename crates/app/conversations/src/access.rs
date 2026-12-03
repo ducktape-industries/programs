@@ -220,6 +220,30 @@ pub struct Told {
     pub event: Event,
 }
 
+/// A post at any resource as a program watching every post is told it: where, which message, who
+/// wrote it, the seq of its thread's first message, whom it mentions, and whether it is a notice.
+/// Its blocks stay in conversations.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+pub struct Posted {
+    pub resource: crate::Resource,
+    pub seq: u64,
+    pub message_id: String,
+    pub author: Principal,
+    pub thread: Option<u64>,
+    pub mentions: Vec<AccountNumber>,
+    pub notice: bool,
+}
+
 #[derive(
     BorshSerialize,
     BorshDeserialize,

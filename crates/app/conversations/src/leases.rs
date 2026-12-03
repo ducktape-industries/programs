@@ -1,12 +1,9 @@
 //! A place's hold: `Take` grants an account a conversation's foot or one thread while no one else holds
 //! it; its post there, `Release`, `Break`, or losing the right to post there ends
 //! it, `Busy` names who else is there and `Holders` everyone, and each end is told to watchers.
-use programs_contract::renames::ReadRenames as _;
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, wrong_state};
-
-use programs_contract::renames::Renames;
+use ::program::{Error, ExecCtx, QueryCtx, wrong_state};
 
 use crate::rules;
 use crate::state::{LEASES, Lease, PLACE_WATCHERS, rooted};
@@ -139,64 +136,10 @@ fn everyone(
     Ok(held.collect())
 }
 
-pub(crate) fn watch_places(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
-    let program = ctx.env().sending_program()?;
-    match deliver.is_empty() {
-        true => PLACE_WATCHERS.remove(ctx, &program),
-        false => PLACE_WATCHERS.put(ctx, &program, &deliver),
-    }
-    Ok(())
-}
-
 pub(crate) fn cleared(ctx: &ExecCtx, root_key: &str, thread: Option<u64>) -> Result<(), Error> {
     let event = PlaceEvent::Cleared {
         root_key: root_key.to_owned(),
         thread,
     };
-    let encoded = abi::encode(&event);
-    for (program, deliver) in PLACE_WATCHERS.all(ctx)? {
-        let mut payload = deliver;
-        payload.extend_from_slice(&encoded);
-        ctx.emit_raw(program, payload, Reply::Wanted);
-    }
-    Ok(())
-}
-
-pub(crate) fn migrate(
-    ctx: &ExecCtx,
-    height: u64,
-    first: Option<ProgramId>,
-    last: Option<ProgramId>,
-) -> Result<(), Error> {
-    follow(ctx, &ctx.renames(height)?, first, last)
-}
-
-pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-    let only = Some(from.to_owned());
-    follow(ctx, &Renames::of(from, to), only.clone(), only)
-}
-
-fn follow(
-    ctx: &ExecCtx,
-    renamed: &Renames,
-    first: Option<ProgramId>,
-    last: Option<ProgramId>,
-) -> Result<(), Error> {
-    let mut range = PLACE_WATCHERS.prefix_of(&());
-    if let Some(first) = first {
-        range.start = PLACE_WATCHERS.key(&first);
-    }
-    if let Some(last) = last {
-        range.end = Some([PLACE_WATCHERS.key(&last), vec![0]].concat());
-    }
-    for (program, deliver) in PLACE_WATCHERS.scan(ctx, range)? {
-        let Some(to) = renamed.moved(&program) else {
-            continue;
-        };
-        PLACE_WATCHERS.remove(ctx, &program);
-        if !PLACE_WATCHERS.has(ctx, to) {
-            PLACE_WATCHERS.put(ctx, to, &deliver);
-        }
-    }
-    Ok(())
+    crate::watchers::tell(ctx, &PLACE_WATCHERS, || Ok(abi::encode(&event)))
 }

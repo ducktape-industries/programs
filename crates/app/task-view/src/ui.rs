@@ -1,14 +1,15 @@
-//! How tasks read on screen: on a desktop the tasks by status beside the opened task (its head, NOW,
-//! links and steps); on a phone one page at a time.
+//! How tasks read on screen. The list window is one grid of rows: the head row holds the time axis
+//! and the period choice, and each task row is one element whose item half and river half share
+//! its height; on a phone the river is a strip under the item. A task's window shows its head and
+//! participants, brief, NOW, links and steps.
 use view::design::{Ladder, Nav, Page, Tone};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Stateful, relative};
 
 use crate::read::status_word;
+use crate::river::{Axis, Period, axis};
 use crate::words::task_title;
-use crate::{Head, Held, Line, Said, Tasks, Word};
-
-type Shelves = [(Word, Held<Line>)];
+use crate::{Card, Head, Held, Row, Tasks, Word, held};
 
 fn tone(word: Word) -> Tone {
     match word {
@@ -18,48 +19,31 @@ fn tone(word: Word) -> Tone {
     }
 }
 
-fn shelf_title(word: Word) -> &'static str {
+fn ink(word: Word, theme: &Theme) -> Hsla {
     match word {
-        Word::Active => "Active",
-        Word::Waiting => "Waiting",
-        Word::Todo => "To do",
-        Word::Done => "Done",
-        Word::Cancelled => "Cancelled",
+        Word::Active => theme.success,
+        Word::Waiting => theme.warning,
+        Word::Todo => theme.accent,
+        Word::Done | Word::Cancelled => theme.faint,
     }
 }
 
-fn counted<T>(held: &Held<T>) -> String {
-    let count = design::grouped(held.rows.len() as u64);
-    match held.more {
-        true => format!("{count}+"),
-        false => count,
-    }
-}
-
-fn label(text: String, count: Option<String>, ladder: &Ladder, theme: &Theme) -> Div {
-    let head = div()
-        .flex()
-        .justify_between()
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
+fn caption(text: impl Into<SharedString>, ladder: &Ladder, theme: &Theme) -> Div {
+    div()
         .text_type(ladder.caption)
         .text_color(theme.muted)
-        .child(text);
-    match count {
-        Some(count) => head.child(count),
-        None => head,
-    }
+        .child(text.into())
 }
 
 fn quiet_line(text: &'static str, theme: &Theme) -> Div {
     div()
         .px(design::space::BLOCK)
-        .pb(design::space::SM)
+        .py(design::space::SM)
         .child(design::quiet(text, theme))
 }
 
 fn more_button(
-    id: String,
+    id: &'static str,
     ladder: &Ladder,
     theme: &Theme,
     pressed: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -69,112 +53,13 @@ fn more_button(
         .child(design::button(id, "Show more", ladder, theme, pressed).small())
 }
 
-fn line_row(line: &Line, picked: bool, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    let row = design::row(format!("task-{}", line.id), ladder, theme)
-        .flex_none()
-        .items_start()
-        .min_h(ladder.row_tall);
-    let row = match picked {
-        true => row.bg(theme.accent_soft),
-        false => row,
-    };
-    let words = design::row_words(design::row_title(
-        task_title(line.id, &line.title),
-        ladder,
-        theme,
-    ))
-    .min_w(px(0.));
-    let words = match line.now.is_empty() {
-        true => words,
-        false => words.child(design::row_caption(line.now.clone(), ladder, theme)),
-    };
-    row.child(design::lead(
-        design::icon("list-checks", ladder.icon_row).text_color(theme.muted),
-    ))
-    .child(words)
-}
-
-fn shelves_pane(
-    view: &Tasks,
-    shelves: &Shelves,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Stateful<Div> {
-    let mut pane = div().id("tasks-list").flex().flex_col().overflow_y_scroll();
-    for (word, shelf) in shelves {
-        let word = *word;
-        pane = pane.child(label(
-            shelf_title(word).to_owned(),
-            Some(counted(shelf)),
-            ladder,
-            theme,
-        ));
-        if shelf.loading {
-            pane = pane.child(quiet_line("Reading…", theme));
-        } else if shelf.rows.is_empty() {
-            pane = pane.child(quiet_line("None.", theme));
-        }
-        for line in &shelf.rows {
-            let id = line.id;
-            let is_picked = view.opened == Some(id);
-            let pressed =
-                cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.open(Some(id), cx));
-            pane = pane.child(
-                design::pressed(line_row(line, is_picked, ladder, theme), ladder)
-                    .role(Role::Button)
-                    .aria_label(format!("Open task {id}"))
-                    .focusable()
-                    .on_click(pressed),
-            );
-        }
-        if shelf.more {
-            let more =
-                cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.more_of(word, cx));
-            let id = format!("more-{}", status_word(word));
-            pane = pane.child(more_button(id, ladder, theme, more));
-        }
-    }
-    let words = match view.finished {
-        true => "Hide done and cancelled",
-        false => "Show done and cancelled",
-    };
-    let toggle = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.show_finished(cx));
-    pane.child(
-        div()
-            .p(design::space::BLOCK)
-            .child(design::button("finished", words, ladder, theme, toggle).small()),
-    )
-}
-
-fn stamp(view: &mut Tasks, said: &Said, cx: &mut Context<Tasks>) -> String {
-    format!(
-        "block {} · {}",
-        design::grouped(said.height),
-        view.who(Some(said.by), cx)
-    )
-}
-
-fn held<T: Clone + PartialEq + 'static>(listed: Option<&crate::Listed<T>>) -> Held<T> {
-    match listed {
-        Some(listed) => listed.held(),
-        None => Held {
-            rows: Vec::new(),
-            more: false,
-            loading: true,
-            failed: None,
-        },
-    }
-}
-
 fn listing_state<T>(held: &Held<T>, theme: &Theme) -> Option<Div> {
     if let Some(refusal) = &held.failed {
-        let words = design::sentence(refusal);
         return Some(
             div()
                 .px(design::space::BLOCK)
-                .pb(design::space::SM)
-                .child(design::quiet(words, theme)),
+                .py(design::space::SM)
+                .child(design::quiet(design::sentence(refusal), theme)),
         );
     }
     match (held.loading, held.rows.is_empty()) {
@@ -184,18 +69,197 @@ fn listing_state<T>(held: &Held<T>, theme: &Theme) -> Option<Div> {
     }
 }
 
-fn task_panel(
+fn when(time: u64, axis: &Axis) -> String {
+    match axis.within_a_day() {
+        true => design::clock(time),
+        false => design::day(time),
+    }
+}
+
+fn river_track(row: &Row, axis: &Axis, theme: &Theme) -> Div {
+    let track = div().relative().w_full().h(design::space::SM);
+    let Some(bar) = axis.bar(row.opened, row.finished) else {
+        return track;
+    };
+    let width = (bar.end - bar.start).max(0.005);
+    let drawn = div()
+        .id(format!("bar-{}", row.id))
+        .absolute()
+        .top_0()
+        .h_full()
+        .left(relative(bar.start))
+        .w(relative(width))
+        .bg(ink(row.status, theme))
+        .when(!bar.cut, |drawn| drawn.rounded_full());
+    track.child(drawn)
+}
+
+fn axis_head(view: &Tasks, axis: &Axis, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+    let picked = Period::EVERY.iter().position(|period| *period == view.period);
+    let choices = Period::EVERY
+        .iter()
+        .map(|period| (ElementId::from(format!("period-{}", period.word())), period.word().into()));
+    let entity = cx.entity().downgrade();
+    let periods = design::segmented("period", "Period", ladder, theme, picked, choices, move |index, _, cx| {
+        let period = Period::EVERY[index];
+        let _ = entity.update(cx, |view, cx| view.pick_period(period, cx));
+    });
+    let mut ticks = div().relative().w_full().h(ladder.row_tall / 2.);
+    for (at, time) in axis.ticks() {
+        let label = caption(when(time, axis), ladder, theme).absolute().top_0().left(relative(at));
+        ticks = ticks.child(label);
+    }
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::SM)
+        .child(div().flex().justify_end().child(periods))
+        .child(ticks)
+}
+
+fn item(view: &mut Tasks, row: &Row, now: u64, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+    let writer = view.who(Some(row.updated_by), cx);
+    let first = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .min_w(px(0.))
+        .child(design::row_title(task_title(row.id, &row.title), ladder, theme))
+        .child(caption(design::ago(now, row.updated), ladder, theme));
+    let second = div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .min_w(px(0.))
+        .child(design::status(
+            format!("status-{}", row.id),
+            status_word(row.status),
+            tone(row.status),
+            theme,
+        ))
+        .child(design::avatar(&writer, ladder.icon_row, theme))
+        .child(caption(row.now.clone(), ladder, theme).truncate());
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .min_w(px(0.))
+        .child(first)
+        .child(second)
+}
+
+fn task_row(
     view: &mut Tasks,
-    task: &Head,
+    row: &Row,
+    axis: &Axis,
+    now: u64,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Tasks>,
-) -> Div {
+) -> Stateful<Div> {
+    let id = row.id;
+    let pressed = cx.listener(move |view: &mut Tasks, _: &ClickEvent, _, cx| view.open_window(id, cx));
+    let item = item(view, row, now, ladder, theme, cx);
+    let river = river_track(row, axis, theme);
+    let element = design::row(format!("task-{id}"), ladder, theme).min_h(ladder.row_tall);
+    let element = match ladder.touch {
+        true => element.flex_col().items_stretch().gap(design::space::SM).child(item).child(river),
+        false => element
+            .items_center()
+            .child(item.w_1_2().flex_none().pr(design::space::BLOCK))
+            .child(div().w_1_2().flex_none().child(river)),
+    };
+    design::pressed(element, ladder)
+        .role(Role::Button)
+        .aria_label(format!("Open task {id} in its own window"))
+        .focusable()
+        .on_click(pressed)
+}
+
+fn list(view: &mut Tasks, rows: &Held<Row>, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Stateful<Div> {
+    let now = view.now.unwrap_or_else(|| rows.rows.iter().map(|row| row.updated).max().unwrap_or(0));
+    let axis = axis(rows.rows.iter().map(|row| row.opened), now, view.period);
+    let head = axis_head(view, &axis, ladder, theme, cx);
+    let head = match ladder.touch {
+        true => div().p(design::space::BLOCK).child(head),
+        false => div()
+            .flex()
+            .items_end()
+            .p(design::space::BLOCK)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(div().w_1_2().flex_none().child(caption("Task", ladder, theme)))
+            .child(div().w_1_2().flex_none().child(head)),
+    };
+    let mut grid = div().id("tasks-list").flex().flex_col().overflow_y_scroll().child(head);
+    if let Some(state) = listing_state(rows, theme) {
+        grid = grid.child(state);
+    }
+    for row in &rows.rows {
+        grid = grid.child(task_row(view, row, &axis, now, ladder, theme, cx));
+    }
+    if rows.more {
+        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_rows(cx));
+        grid = grid.child(more_button("more-tasks", ladder, theme, more));
+    }
+    grid
+}
+
+fn section(title: &'static str, theme: &Theme, ladder: &Ladder) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
+        .py(design::space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(caption(title, ladder, theme))
+}
+
+fn stamp(view: &mut Tasks, by: u64, time: u64, cx: &mut Context<Tasks>) -> String {
+    format!("{} · {}", view.who(Some(by), cx), design::date(time))
+}
+
+fn card(view: &mut Tasks, card: &Card, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
+    let linked = match card.linked {
+        Some((by, time)) => format!("linked by {}", stamp(view, by, time, cx)),
+        None => "linked before links kept who and when".to_owned(),
+    };
+    div()
+        .flex()
+        .flex_col()
+        .p(design::space::SM)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .child(design::row_title(card.label.clone(), ladder, theme))
+        .child(design::link(
+            format!("link-{}", card.link),
+            card.link.clone(),
+            card.link.clone(),
+            ladder,
+            theme,
+        ))
+        .child(caption(linked, ladder, theme))
+}
+
+fn body(view: &mut Tasks, task: &Head, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
     let owner = view.who(task.owner, cx);
     let requester = view.who(task.requester, cx);
-    let opened = stamp(view, &task.opened, cx);
-    let links_held = held(view.links.as_ref());
-    let steps_held = held(view.steps.as_ref());
+    let opened = stamp(view, task.opened.by, task.opened.time, cx);
+    let people = held(view.people.as_ref());
+    let links = held(view.links.as_ref());
+    let steps = held(view.steps.as_ref());
+    let mut stack = div().id("participants").flex().items_center().gap(design::space::XS);
+    for account in &people.rows {
+        let name = view.who(Some(*account), cx);
+        stack = stack.child(design::avatar(&name, ladder.icon_row, theme).id(format!("person-{account}")).role(Role::Image).aria_label(name));
+    }
+    if people.more {
+        let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_people(cx));
+        stack = stack.child(design::button("more-people", "More", ladder, theme, more).small());
+    }
     let head = div()
         .flex()
         .flex_col()
@@ -210,184 +274,85 @@ fn task_panel(
                 .items_center()
                 .justify_between()
                 .gap(design::space::SM)
-                .child(design::row_title(
-                    task_title(task.id, &task.title),
-                    ladder,
-                    theme,
-                ))
-                .child(design::status(
-                    "task-status",
-                    status_word(task.status),
-                    tone(task.status),
-                    theme,
-                )),
+                .child(design::row_title(task_title(task.id, &task.title), ladder, theme))
+                .child(design::status("task-status", status_word(task.status), tone(task.status), theme)),
         )
         .child(design::row_caption(
-            format!("owner {owner} · asked by {requester} · opened at {opened}"),
+            format!("owner {owner} · asked by {requester} · opened by {opened}"),
             ladder,
             theme,
-        ));
-    let mut now = div()
-        .flex()
-        .flex_col()
-        .gap(design::space::SM)
-        .px(design::space::BLOCK)
-        .py(design::space::MD)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child("NOW"),
-        );
+        ))
+        .child(stack);
+    let brief = match view.opened_brief().cloned() {
+        Some(brief) => {
+            let by = stamp(view, brief.by, brief.time, cx);
+            section("Brief", theme, ladder)
+                .child(div().child(brief.what))
+                .child(caption(by, ladder, theme))
+        }
+        None => section("Brief", theme, ladder).child(design::quiet("No brief yet.", theme)),
+    };
+    let mut now = section("NOW", theme, ladder);
     now = match task.now.is_empty() {
         true => now.child(design::quiet("Nothing said yet.", theme)),
         false => now.child(div().child(task.now.clone())),
     };
-    if let Some(at) = steps_held.rows.iter().find(|step| step.sets_now) {
-        now = now.child(design::row_caption(stamp(view, at, cx), ladder, theme));
+    if let Some(at) = steps.rows.iter().find(|step| step.sets_now).cloned() {
+        now = now.child(caption(stamp(view, at.by, at.time, cx), ladder, theme));
     }
-    let mut links = div().flex().flex_col().child(label(
-        "Links".to_owned(),
-        Some(counted(&links_held)),
-        ladder,
-        theme,
-    ));
-    if let Some(state) = listing_state(&links_held, theme) {
-        links = links.child(state);
+    let mut linked = section("Links", theme, ladder);
+    if let Some(state) = listing_state(&links, theme) {
+        linked = linked.child(state);
     }
-    for link in &links_held.rows {
-        links = links.child(
-            div()
-                .px(design::space::BLOCK)
-                .pb(design::space::SM)
-                .child(design::row_caption(link.clone(), ladder, theme)),
-        );
+    for each in &links.rows {
+        linked = linked.child(card(view, each, ladder, theme, cx));
     }
-    if links_held.more {
+    if links.more {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_links(cx));
-        links = links.child(more_button("more-links".to_owned(), ladder, theme, more));
+        linked = linked.child(more_button("more-links", ladder, theme, more));
     }
-    let mut steps = div().flex().flex_col().child(label(
-        "Steps".to_owned(),
-        Some(design::grouped(u64::from(task.steps))),
-        ladder,
-        theme,
-    ));
-    if let Some(state) = listing_state(&steps_held, theme) {
-        steps = steps.child(state);
+    let mut said = section("Steps", theme, ladder);
+    if let Some(state) = listing_state(&steps, theme) {
+        said = said.child(state);
     }
-    for step in &steps_held.rows {
-        let when = stamp(view, step, cx);
-        steps = steps.child(
+    for step in &steps.rows {
+        let by = stamp(view, step.by, step.time, cx);
+        said = said.child(
             div()
                 .flex()
                 .flex_col()
-                .px(design::space::BLOCK)
-                .pb(design::space::SM)
                 .child(div().child(step.what.clone()))
-                .child(design::row_caption(when, ladder, theme)),
+                .child(caption(by, ladder, theme)),
         );
     }
-    if steps_held.more {
+    if steps.more {
         let more = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.more_steps(cx));
-        steps = steps.child(more_button("more-steps".to_owned(), ladder, theme, more));
+        said = said.child(more_button("more-steps", ladder, theme, more));
     }
     div()
         .flex()
         .flex_col()
         .child(head)
+        .child(brief)
         .child(now)
-        .child(links)
-        .child(steps)
+        .child(linked)
+        .child(said)
 }
 
-fn opened_pane(view: &mut Tasks, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
-    let Some(id) = view.opened else {
-        return div().p(design::space::BLOCK).child(design::quiet(
-            "Pick a task to see its NOW and steps.",
-            theme,
-        ));
-    };
+fn opened(view: &mut Tasks, id: u32, ladder: &Ladder, theme: &Theme, cx: &mut Context<Tasks>) -> Div {
     match &*view.task {
         Loadable::Ready(Some(task)) | Loadable::Reloading(Some(task), _) => {
             let task = task.clone();
-            task_panel(view, &task, ladder, theme, cx)
+            body(view, &task, ladder, theme, cx)
         }
         Loadable::Ready(None) | Loadable::Reloading(None, _) => div()
             .p(design::space::BLOCK)
             .child(design::quiet(format!("No task {id}."), theme)),
         Loadable::Failed(refusal) => {
             let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread_task(cx));
-            div().child(design::refused(
-                "task",
-                design::sentence(refusal),
-                ladder,
-                theme,
-                retry,
-            ))
+            div().child(design::refused("task", design::sentence(refusal), ladder, theme, retry))
         }
-        _ => div()
-            .p(design::space::BLOCK)
-            .child(design::quiet("Reading…", theme)),
-    }
-}
-
-fn desktop(
-    view: &mut Tasks,
-    shelves: &Shelves,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Div {
-    let left = shelves_pane(view, shelves, ladder, theme, cx)
-        .w(design::widths::SIDE)
-        .flex_none()
-        .border_r_1()
-        .border_color(theme.border);
-    let right = div()
-        .id("tasks-opened")
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_w(px(0.))
-        .overflow_y_scroll()
-        .child(opened_pane(view, ladder, theme, cx));
-    div().flex().flex_1().min_h(px(0.)).child(left).child(right)
-}
-
-fn back(cx: &mut Context<Tasks>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    let entity = cx.entity().downgrade();
-    move |_, _, cx| {
-        let _ = entity.update(cx, |view, cx| view.open(None, cx));
-    }
-}
-
-fn phone(
-    view: &mut Tasks,
-    shelves: &Shelves,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Tasks>,
-) -> Page {
-    match view.opened {
-        Some(id) => {
-            let title = match view.opened_task() {
-                Some(task) => task_title(task.id, &task.title),
-                None => format!("T-{id}"),
-            };
-            design::page("task-page", title, Nav::back(1, back(cx)), ladder, theme).child(
-                div()
-                    .id("tasks-opened")
-                    .flex_1()
-                    .min_h(px(0.))
-                    .overflow_y_scroll()
-                    .child(opened_pane(view, ladder, theme, cx)),
-            )
-        }
-        None => design::page("tasks-page", "Tasks", Nav::Child, ladder, theme)
-            .child(shelves_pane(view, shelves, ladder, theme, cx)),
+        _ => quiet_line("Reading…", theme),
     }
 }
 
@@ -397,52 +362,47 @@ impl Render for Tasks {
         let touch = window.touch();
         let ladder = &design::ladder(touch);
         self.settle(cx);
-        let shelves: Vec<(Word, Held<Line>)> = (self.shelves.iter())
-            .map(|(word, shelf)| (*word, shelf.held()))
-            .collect();
-        let refused = shelves.iter().find_map(|(_, shelf)| shelf.failed.clone());
-        let reading = shelves.iter().all(|(_, shelf)| shelf.loading);
-        let no_rows = (shelves.iter()).all(|(_, shelf)| shelf.rows.is_empty() && !shelf.more);
-        let nothing_to_show = no_rows && self.opened.is_none() && !self.finished;
-        let listing = || design::page("tasks-page", "Tasks", Nav::Child, ladder, &theme);
-        let page = match (refused, reading) {
-            (Some(refusal), _) => {
-                let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread(cx));
-                listing().child(design::refused(
-                    "tasks",
-                    design::sentence(&refusal),
-                    ladder,
-                    &theme,
-                    retry,
-                ))
+        let page: Page = match self.opened {
+            Some(id) => {
+                let title = match self.opened_task() {
+                    Some(task) => task_title(task.id, &task.title),
+                    None => format!("T-{id}"),
+                };
+                design::page("task-page", title, Nav::Child, ladder, &theme).child(
+                    div()
+                        .id("task-body")
+                        .flex_1()
+                        .min_h(px(0.))
+                        .overflow_y_scroll()
+                        .child(opened(self, id, ladder, &theme, cx)),
+                )
             }
-            (None, true) => listing().child(
-                div()
-                    .p(design::space::BLOCK)
-                    .child(design::quiet("Reading…", &theme)),
-            ),
-            (None, false) if nothing_to_show => listing().child(design::empty_state(
-                "tasks-empty",
-                "list-checks",
-                "No open tasks",
-                "A task shows here once someone opens one.",
-                ladder,
-                &theme,
-            )),
-            (None, false) if touch => phone(self, &shelves, ladder, &theme, cx),
-            (None, false) => listing().child(desktop(self, &shelves, ladder, &theme, cx)),
+            None => {
+                let rows = held(self.rows.as_ref());
+                let listing = design::page("tasks-page", "Tasks", Nav::Child, ladder, &theme);
+                let read_and_empty = !rows.loading && rows.rows.is_empty();
+                match &rows.failed {
+                    Some(refusal) if rows.rows.is_empty() => {
+                        let retry = cx.listener(|view: &mut Tasks, _: &ClickEvent, _, cx| view.reread(cx));
+                        listing.child(design::refused("tasks", design::sentence(refusal), ladder, &theme, retry))
+                    }
+                    _ if read_and_empty => listing.child(design::empty_state(
+                        "tasks-empty",
+                        "list-checks",
+                        "No tasks",
+                        "A task shows here once someone opens one.",
+                        ladder,
+                        &theme,
+                    )),
+                    _ => listing.child(list(self, &rows, ladder, &theme, cx)),
+                }
+            }
         };
-        let deeper = touch && self.opened.is_some();
         div()
             .id("tasks")
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .when(deeper, |root| {
-                root.on_back(
-                    cx.listener(|view: &mut Tasks, _: &BackEvent, _, cx| view.open(None, cx)),
-                )
-            })
             .child(page)
     }
 }

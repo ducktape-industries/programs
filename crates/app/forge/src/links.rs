@@ -1,5 +1,5 @@
-//! A forge link's line range, a final `L<a>` or `L<a>-L<b>` segment after a file's path, and the
-//! code link that names lines of a file at a commit.
+//! A forge link's line range, a final `L<a>` or `L<a>-L<b>` segment after a file's path, the code
+//! link that names lines of a file at a commit, and the change a change link names.
 
 use crate::contract::LineRead;
 
@@ -58,6 +58,15 @@ pub fn code_link(tail: &[String]) -> Option<CodeLink> {
     })
 }
 
+pub fn change_link(tail: &[String]) -> Option<(String, u64)> {
+    let (repo, number) = match tail {
+        [repo, number] => (repo, number),
+        [repo, kind, number] if kind == "change" => (repo, number),
+        _ => return None,
+    };
+    Some((repo.clone(), number.parse().ok()?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,5 +120,15 @@ mod tests {
             code_link(&tail(&format!("programs/blob/{commit}/src/lib.rs"))),
             None
         );
+    }
+
+    #[test]
+    fn a_change_link_names_its_repo_and_number() {
+        let programs_1524 = Some(("programs".to_owned(), 1524));
+        assert_eq!(change_link(&tail("programs/1524")), programs_1524);
+        assert_eq!(change_link(&tail("programs/change/1524")), programs_1524);
+        for not_a_change in ["programs/changes/1524", "programs/change/x", "programs"] {
+            assert_eq!(change_link(&tail(not_a_change)), None, "{not_a_change}");
+        }
     }
 }

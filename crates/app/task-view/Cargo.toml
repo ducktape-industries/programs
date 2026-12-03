@@ -10,18 +10,14 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-# Builds task's notifier alone (`notifier.rs`, `export_notifier!`) in place
-# of the view: what a founding packs as the program's `ducktape.notify`
-# section. Never on in the view's build.
-notifier = []
-
 [dependencies]
 view = { path = "../../sdk/view" }
 # The program with `program` off: its types and the program this view
 # names it by, no host import.
 task = { path = "../task" }
 identity = { path = "../../system/identity" }
+# a row opens its task's window by the task's duck:// link
+ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
 
 [package.metadata.ducktape]

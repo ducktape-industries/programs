@@ -170,6 +170,21 @@ fn tell(ctx: &ExecCtx, author: &Principal, row: &MsgRow, event: Event) -> Result
     let Some(resource) = Resource::of_key(&row.root_key) else {
         return Ok(());
     };
+    if let Event::Posted {
+        notice, mentions, ..
+    } = &event
+    {
+        let posted = crate::Posted {
+            resource: resource.clone(),
+            seq: row.seq,
+            message_id: row.message_id.clone(),
+            author: author.clone(),
+            thread: row.thread,
+            mentions: mentions.clone(),
+            notice: *notice,
+        };
+        crate::opened::tell_watchers(ctx, posted)?;
+    }
     let told = Told {
         kind: resource.kind,
         id: resource.id,

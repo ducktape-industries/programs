@@ -56,6 +56,7 @@ fn in_conversation(op: &Op) -> Option<(&Resource, Takes<'_>)> {
         Op::Relay { resource, .. } => (resource, Takes::Never),
         Op::Edit { resource, .. } => (resource, Takes::Never),
         Op::WatchPlaces { .. }
+        | Op::WatchPosts { .. }
         | Op::PublishKeyPackages { .. }
         | Op::Sweep { .. }
         | Op::AddEmoji { .. }

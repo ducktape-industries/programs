@@ -17,6 +17,14 @@ borsh = { workspace = true }
 conversations = { path = "../conversations" }
 # a finished task asks harness to close the conversations bound there
 harness = { path = "../harness" }
+# task hears forge's change events for the changes its tasks link, named by forge's change links
+forge = { path = "../forge" }
+# a link's network, program and tail, to ask the program it names which resource it names
+ducklink = { path = "../../sdk/ducklink" }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
+
+[dev-dependencies]
+# a fake crosspond says which network the tests' links are on
+crosspond-contract = { path = "../../system/crosspond/contract" }

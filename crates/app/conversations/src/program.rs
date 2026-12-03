@@ -171,7 +171,12 @@ impl Program for Conversations {
             Op::Break { resource, thread } => {
                 crate::leases::break_place(ctx, &sender, &key(&resource)?, thread)
             }
-            Op::WatchPlaces { deliver } => crate::leases::watch_places(ctx, deliver),
+            Op::WatchPlaces { deliver } => {
+                crate::watchers::watch(ctx, &crate::state::PLACE_WATCHERS, deliver)
+            }
+            Op::WatchPosts { deliver } => {
+                crate::watchers::watch(ctx, &crate::state::POST_WATCHERS, deliver)
+            }
             Op::PublishKeyPackages {
                 program,
                 key_packages,
@@ -226,7 +231,7 @@ impl Program for Conversations {
                 height,
                 first,
                 last,
-            } => crate::leases::migrate(ctx, height, first, last),
+            } => crate::watchers::migrate(ctx, height, first, last),
         }
     }
 
@@ -247,7 +252,7 @@ impl Program for Conversations {
     }
 
     fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
-        crate::leases::renamed(ctx, from, to)
+        crate::watchers::renamed(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -563,6 +568,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Sealing(crate::sealed::sealing(ctx, &keys)?), vec![])
         }
         Query::Label { resource } => (Reply::Label(crate::opened::label(ctx, &resource)?), vec![]),
+        Query::Linked { link } => (Reply::Linked(crate::opened::named(ctx, &link)?), vec![]),
         Query::Switches { program } => (
             Reply::Switches(crate::opened::switches(ctx, &program)?),
             vec![],

@@ -51,7 +51,7 @@ pub use collect::STAGE_ROOTED_BLOCKS;
 pub use conflicts::merge_conflict_message;
 pub use contract::*;
 pub use description::describe;
-pub use links::{CodeLink, code_link, line_range};
+pub use links::{CodeLink, change_link, code_link, line_range};
 pub use objects::{blob_id_of, hash_of};
 pub use ops::PROGRAM;
 pub use program::Forge;

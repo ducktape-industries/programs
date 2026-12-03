@@ -13,7 +13,7 @@ pub use gpui::{
     MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Rems, Resource, Role,
     ScrollEvent, ScrollEvent as ScrollWheelEvent, ScrollStrategy, SharedString, StrikethroughStyle,
     StyleRefinement, Styled, Subscription, TextRun, TextStyle, Toggled, UnderlineStyle, hsla, px,
-    rems, rgb,
+    relative, rems, rgb,
 };
 pub use view_derive::IntoElement;
 pub use view_wire as wire;

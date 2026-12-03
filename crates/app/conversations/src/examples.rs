@@ -190,6 +190,10 @@ pub(crate) fn watch_places() -> Op {
     Op::WatchPlaces { deliver: vec![0] }
 }
 
+pub(crate) fn watch_posts() -> Op {
+    Op::WatchPosts { deliver: vec![0] }
+}
+
 pub(crate) fn publish_key_packages() -> Op {
     Op::PublishKeyPackages {
         program: "chat".into(),
@@ -274,6 +278,12 @@ pub(crate) fn switch() -> Op {
     Op::Switch {
         switch: crate::Switch::Threads,
         on: false,
+    }
+}
+
+pub(crate) fn linked() -> Query {
+    Query::Linked {
+        link: "duck://duckpond-725bcad1/chat/design/42".into(),
     }
 }
 

@@ -1,12 +1,12 @@
 //! What task answers conversations about a task's conversation (it exists, anyone reads it, it
 //! closes to posts once the task is finished, its title) and the ops it sends there and to
-//! harness: Register, Follow, Retell, and CloseBound as a task finishes.
+//! harness: Register, Follow, Retell, the notice that wakes an owner, and CloseBound.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};
 use borsh::BorshSerialize;
-use conversations::{Access, Hooks, Label, Posting, Readers, Tags};
+use conversations::{Access, Address, Hooks, Label, Notice, Posting, Readers, Tags};
 
 use crate::state::TASKS;
-use crate::{Query, Reply, TaskId};
+use crate::{Happened, Query, Reply, Stamp, TaskId, TaskRow, What};
 
 pub const TASK: &str = "task";
 const CONVERSATIONS: &str = conversations::PROGRAM;
@@ -66,6 +66,67 @@ pub(crate) fn retell(ctx: &ExecCtx, task: TaskId) {
     let op = conversations::Op::Retell {
         kind: TASK.to_owned(),
         id: task.to_string(),
+    };
+    send(ctx, CONVERSATIONS, &op);
+}
+
+fn short(commit: &str) -> &str {
+    commit.get(..12).unwrap_or(commit)
+}
+
+fn told(what: &What) -> String {
+    match what {
+        What::Opened(_) => "opened".to_owned(),
+        What::Now(now) => format!("NOW: {now}"),
+        What::Status(status) => format!("status: {status:?}"),
+        What::Owner(Some(owner)) => format!("assigned to {owner}"),
+        What::Owner(None) => "unassigned".to_owned(),
+        What::Title(title) => format!("renamed: {title}"),
+        What::Linked(link) => format!("linked {link}"),
+        What::Unlinked(link) => format!("unlinked {link}"),
+        What::Note(note) => format!("note: {note}"),
+        What::Brief(_) => "brief changed".to_owned(),
+        What::Happened { happened, .. } => match happened {
+            Happened::Opened { head } => format!("change opened at {}", short(head)),
+            Happened::Pushed { head } => format!("pushed {}", short(head)),
+            Happened::Reviewed { verdict } => format!("reviewed: {verdict}"),
+            Happened::Merged { commit } => format!("merged as {}", short(commit)),
+            Happened::Closed => "change closed".to_owned(),
+            Happened::Checked { context, state, .. } => format!("{context}: {state}"),
+            Happened::Said { .. } => "new message".to_owned(),
+        },
+    }
+}
+
+pub(crate) fn wake(ctx: &ExecCtx, task: &TaskRow, at: Stamp, said_to: &[AccountNumber], what: &What) {
+    let Some(owner) = task.owner else {
+        return;
+    };
+    let finished = task.status.is_finished();
+    let made_by_the_owner = at.by == owner;
+    let the_post_already_tells_them = said_to.contains(&owner);
+    let stays_asleep = finished || made_by_the_owner || the_post_already_tells_them;
+    if stays_asleep {
+        return;
+    }
+    let link = match what {
+        What::Happened { link, .. } => link.clone(),
+        _ => None,
+    };
+    let op = conversations::Op::Notify {
+        at: Address::of(resource(task.id)),
+        message_id: format!("task-{}-step-{}", task.id, task.steps.saturating_sub(1)),
+        notice: Notice {
+            kind: TASK.to_owned(),
+            group: format!("task-{}", task.id),
+            subject: task.title.clone(),
+            link,
+            status: conversations::message::Status::Note,
+            detail: told(what),
+            concerns: vec![owner],
+        },
+        by: None,
+        text: None,
     };
     send(ctx, CONVERSATIONS, &op);
 }

@@ -14,7 +14,8 @@ its own queries and ops conversations calls. `discussable` answers a resource's 
 reads, who posts, whether it is moving) as its conversation opens and whenever the program
 `Retell`s it; `may_post` answers one sender for a resource that asks; `told` is the op the
 program takes for each write that lands (a post, an edit, a delete, a reaction); `link` maps a
-link's tail to the resource and seq it names; `label` answers a resource's title and link path,
+link's tail to the resource and seq it names, which `Query::Linked { link }` brokers for a
+whole link of this network beside a link in conversations' own form; `label` answers a resource's title and link path,
 which `Query::Label { resource }` brokers for readers such as harness; `hand` names the query
 and op a program hands its old messages over through (below). A resource whose program
 registered nothing takes no post. `Delete` is its author's, or the resource's program's, which
@@ -267,7 +268,11 @@ through archiving, membership or post-policy changes. No hold expires on time.
 that exact place. Each `Holder` carries `Holding::Lease` and its starting height.
 `WatchPlaces` sends `deliver ++ borsh(PlaceEvent::Cleared)` when a hold ends.
 An empty deliver removes the watcher. A watcher rereads Busy after notification.
-`Migrate { height, first, last }` moves each watcher the programs role renamed
+`WatchPosts`, from a program, sends `deliver ++ borsh(Posted { resource, seq,
+message_id, author, thread, mentions, notice })` for every post at any resource,
+`thread` being the seq of its thread's first message; the blocks stay here. An empty
+deliver removes the watcher.
+`Migrate { height, first, last }` moves each watcher (of places and of posts) the programs role renamed
 by `height` to its new id, keeping a watch the new id set since; anyone may run it.
 
 ## Each reader's own lists

@@ -188,6 +188,7 @@ pub fn describe(op: &Op) -> Description {
         Op::Release { resource, thread } => ("Let go of a place", place(resource, thread)),
         Op::Break { resource, thread } => ("End the holds on a place", place(resource, thread)),
         Op::WatchPlaces { .. } => ("Be told when holds end", vec![]),
+        Op::WatchPosts { .. } => ("Be told every post", vec![]),
         Op::PublishKeyPackages { key_packages, .. } => (
             "Publish key packages",
             vec![field(

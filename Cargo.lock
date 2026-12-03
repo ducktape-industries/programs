@@ -7048,7 +7048,10 @@ dependencies = [
  "abi",
  "borsh",
  "conversations",
+ "crosspond-contract",
  "describe",
+ "ducklink",
+ "forge",
  "harness",
  "program",
  "store",
@@ -7058,6 +7061,7 @@ dependencies = [
 name = "task-view"
 version = "0.1.0"
 dependencies = [
+ "ducklink",
  "identity",
  "serde",
  "task",

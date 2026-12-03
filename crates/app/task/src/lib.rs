@@ -3,6 +3,7 @@
 //! conversations opens by asking task's hooks (README.md).
 mod discussed;
 mod examples;
+mod heard;
 mod program;
 mod rules;
 mod state;
@@ -53,6 +54,76 @@ pub struct Stamp {
     pub time: u64,
 }
 
+/// Who linked an address to a task and when, kept as the Stamp alone; a link kept before links
+/// carried one is an empty row and reads as none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkedAt(pub Option<Stamp>);
+
+impl BorshSerialize for LinkedAt {
+    fn serialize<W: std::io::Write>(&self, writer: &mut W) -> std::io::Result<()> {
+        match &self.0 {
+            Some(stamp) => stamp.serialize(writer),
+            None => Ok(()),
+        }
+    }
+}
+
+impl BorshDeserialize for LinkedAt {
+    fn deserialize_reader<R: std::io::Read>(reader: &mut R) -> std::io::Result<Self> {
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes)?;
+        if bytes.is_empty() {
+            return Ok(LinkedAt(None));
+        }
+        Stamp::try_from_slice(&bytes).map(|stamp| LinkedAt(Some(stamp)))
+    }
+}
+
+impl BorshSchema for LinkedAt {
+    fn declaration() -> borsh::schema::Declaration {
+        <Option<Stamp>>::declaration()
+    }
+
+    fn add_definitions_recursively(
+        definitions: &mut std::collections::BTreeMap<
+            borsh::schema::Declaration,
+            borsh::schema::Definition,
+        >,
+    ) {
+        <Option<Stamp>>::add_definitions_recursively(definitions);
+    }
+}
+
+/// A task's brief, what it is for, and who wrote it last and when.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct BriefRow {
+    pub text: String,
+    pub at: Stamp,
+}
+
+/// What happened on a resource a task links, or in the task's own conversation.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Happened {
+    /// A linked change opened at this head.
+    Opened { head: String },
+    /// A linked change's source moved to this head.
+    Pushed { head: String },
+    /// A linked change was reviewed with this verdict.
+    Reviewed { verdict: String },
+    /// A linked change merged as this commit.
+    Merged { commit: String },
+    /// A linked change closed unmerged.
+    Closed,
+    /// A check on a linked change's head ended in this state.
+    Checked {
+        commit: String,
+        context: String,
+        state: String,
+    },
+    /// A message was posted at this seq, at the top or in the thread its first message's seq names.
+    Said { seq: u64, thread: Option<u64> },
+}
+
 /// One task; its links and steps are tables of their own.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct TaskRow {
@@ -87,6 +158,13 @@ pub enum What {
     Unlinked(String),
     /// A note.
     Note(String),
+    /// The brief became this.
+    Brief(String),
+    /// Something happened on this linked address, or in the task's own conversation (none).
+    Happened {
+        link: Option<String>,
+        happened: Happened,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -144,6 +222,23 @@ pub enum Op {
     Unlink { task: TaskId, link: String },
     #[tool_op(description = "Add a note to a task's steps. A blank note is refused. Anyone.", example = crate::examples::note)]
     Note { task: TaskId, text: String },
+    #[tool_op(description = "Open a task with its brief, what it is for: its title, owner, requester, first NOW, duck:// links and brief. It takes the next number and its first step; owner and requester follow its conversation, and the owner is woken unless they opened it. Returns its number. A blank title, or a link that is not a duck:// address, is refused. Anyone.", returns = u32, example = crate::examples::open)]
+    Open {
+        title: String,
+        owner: Option<AccountNumber>,
+        requester: Option<AccountNumber>,
+        now: String,
+        links: Vec<String>,
+        brief: String,
+    },
+    #[tool_op(description = "Set a task's brief, what it is for; each change is a step. Writes nothing when it is unchanged. Anyone.", example = crate::examples::set_brief)]
+    SetBrief { task: TaskId, brief: String },
+    #[tool_op(description = "From forge only: a change event (opened, pushed, reviewed, merged, closed, or a check on its head ended), written as a step on every open task that links the change, waking each one's owner.", example = crate::examples::forged)]
+    Forged(forge::Watched),
+    #[tool_op(description = "From conversations only: a post at any resource, written as a step on every open task that links the resource (or whose own conversation it is), waking each one's owner unless they wrote it or it mentions them. Notices are not steps.", example = crate::examples::posted)]
+    Posted(conversations::Posted),
+    #[tool_op(description = "Subscribe task to forge's and conversations' events, and index up to limit more kept links by the resource each names, from where the last call stopped; it writes only what the links already hold. Returns whether every link is indexed: send it again until it answers true. Anyone.", returns = bool, example = crate::examples::hear)]
+    Hear { limit: u32 },
 }
 
 #[derive(
@@ -206,6 +301,18 @@ pub enum Query {
     #[reads(state::TASKS, state::STEPS)]
     #[tool_query(description = "A page of a task's steps, newest first: the latest of its history without reading the rest.", example = crate::examples::newest_steps)]
     NewestSteps { task: TaskId, page: PageRequest },
+    #[ask(Reply::Brief(Option<BriefRow>))]
+    #[reads(state::BRIEFS)]
+    #[tool_query(description = "A task's brief and who wrote it last and when; null for none.", example = crate::examples::brief)]
+    Brief { task: TaskId },
+    #[ask(Reply::LinkStamps(PageResponse<(String, Option<Stamp>)>))]
+    #[reads(state::LINKS)]
+    #[tool_query(description = "A page of the duck:// addresses a task links, in address order, each with who linked it and when; null for a link kept before links carried it.", example = crate::examples::link_stamps)]
+    LinkStamps { task: TaskId, page: PageRequest },
+    #[ask(Reply::Accounts(PageResponse<AccountNumber>))]
+    #[reads(state::PARTICIPANTS)]
+    #[tool_query(description = "A page of the accounts in a task, by number: its owner, its requester and everyone who changed it.", example = crate::examples::participants)]
+    Participants { task: TaskId, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -218,6 +325,9 @@ pub enum Reply {
     LinkPreviews(::store::labels::Labels),
     Discussable(Option<conversations::Access>),
     Label(Option<conversations::Label>),
+    Brief(Option<BriefRow>),
+    LinkStamps(PageResponse<(String, Option<Stamp>)>),
+    Accounts(PageResponse<AccountNumber>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -249,6 +359,20 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Note on task {task}"),
             vec![field("note", Value::text(text.clone()))],
         ),
+        Op::Open { title, links, .. } => (
+            format!("Open task {title:?}"),
+            vec![field("links", Value::count(links.len() as u64))],
+        ),
+        Op::SetBrief { task, brief } => (
+            format!("Set task {task}'s brief"),
+            vec![field("brief", Value::text(brief.clone()))],
+        ),
+        Op::Forged(_) => ("Tell tasks of a change event".to_owned(), Vec::new()),
+        Op::Posted(_) => ("Tell tasks of a post".to_owned(), Vec::new()),
+        Op::Hear { limit } => (
+            "Hear events for linked resources".to_owned(),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -267,7 +391,12 @@ fn op_variants_only_append() {
             "Retitle",
             "Link",
             "Unlink",
-            "Note"
+            "Note",
+            "Open",
+            "SetBrief",
+            "Forged",
+            "Posted",
+            "Hear"
         ]
     );
 }
@@ -287,7 +416,10 @@ fn query_and_reply_variants_only_append() {
             "Discussable",
             "Label",
             "Involved",
-            "NewestSteps"
+            "NewestSteps",
+            "Brief",
+            "LinkStamps",
+            "Participants"
         ]
     );
     assert_eq!(
@@ -300,7 +432,10 @@ fn query_and_reply_variants_only_append() {
             "Lines",
             "LinkPreviews",
             "Discussable",
-            "Label"
+            "Label",
+            "Brief",
+            "LinkStamps",
+            "Accounts"
         ]
     );
 }
@@ -314,7 +449,8 @@ fn status_and_what_variants_only_append() {
     assert_eq!(
         describe::variants::<What>(),
         [
-            "Opened", "Now", "Status", "Owner", "Title", "Linked", "Unlinked", "Note"
+            "Opened", "Now", "Status", "Owner", "Title", "Linked", "Unlinked", "Note", "Brief",
+            "Happened"
         ]
     );
 }
