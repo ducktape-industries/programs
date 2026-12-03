@@ -56,6 +56,8 @@ pub(crate) const NOT_SAVED: &str = "The last edit was refused: the next one send
 pub(crate) const OPEN_PAGE: &str = "Open page";
 pub(crate) const SUB_PAGE: &str = "Sub-page";
 pub(crate) const COPY_MARKDOWN: &str = "Copy as markdown";
+pub(crate) const MORE_ACTIONS: &str = "More actions";
+pub(crate) const PAGE_ACTIONS: &str = "Page actions";
 
 pub(crate) const WIDE: &str = "Wide page";
 pub(crate) const DELETE_PAGE: &str = "Delete page";

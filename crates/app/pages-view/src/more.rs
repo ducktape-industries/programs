@@ -1,0 +1,201 @@
+//! The open page's ⋯ menu, where the header keeps Copy as markdown: it opens under its button once
+//! the button says where it is, holds the keys while open, and gives them back to the button.
+use view::Point;
+use view::methods::ClipboardWrite;
+use view::prelude::*;
+
+use crate::Pages;
+
+pub(crate) const BUTTON: &str = "pages-more";
+pub(crate) const ANCHOR: &str = "pages-more-anchor";
+pub(crate) const OVERLAY: &str = "pages-more-overlay";
+pub(crate) const MENU: &str = "pages-more-menu";
+pub(crate) const COPY_ITEM: &str = "pages-more-menu/copy-markdown";
+
+/// The ⋯ menu while open: where it hangs once its button said, and the item the keys are on.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PageMenu {
+    pub(crate) at: Option<Point<Pixels>>,
+    pub(crate) active: usize,
+}
+
+impl Pages {
+    pub(crate) fn open_page_menu(&mut self, cx: &mut Context<Self>) {
+        self.page_menu = Some(PageMenu::default());
+        cx.notify();
+    }
+
+    pub(crate) fn place_page_menu(
+        &mut self,
+        button: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = &mut self.page_menu else {
+            return;
+        };
+        if menu.at.is_none() {
+            menu.at = Some(button.bottom_right());
+            window.focus(MENU);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn move_in_page_menu(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(menu) = &mut self.page_menu {
+            menu.active = index;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn close_page_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page_menu.take().is_some() {
+            window.focus(BUTTON);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn copy_markdown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_page_menu(window, cx);
+        if let Some(doc) = &self.doc {
+            cx.host().notify::<ClipboardWrite>(doc.markdown());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use view::methods::{ClipboardWrite, Submit};
+    use view::testing::TestAppContext;
+    use view::wire::Node;
+
+    use super::{ANCHOR, BUTTON, COPY_ITEM, MENU, OVERLAY};
+    use crate::Pages;
+    use crate::doc::Doc;
+    use crate::sync::{Sync, Tree};
+
+    fn doc() -> Doc {
+        let block = |id, kind, text: &str, pos| pages::PageBlock {
+            id,
+            parent: None,
+            pos: vec![pos],
+            kind,
+            text: text.into(),
+            marks: Vec::new(),
+            checked: false,
+            rev: 1,
+            by: 15,
+        };
+        let page = pages::Page {
+            id: 1,
+            place: pages::Place::Shared,
+            parent: None,
+            by: 15,
+            made: 0,
+            seq: 0,
+        };
+        let tree = Tree::of(vec![
+            block(pages::TITLE, pages::Kind::Title, "Plan", 1),
+            block(2, pages::Kind::Paragraph, "words", 2),
+        ]);
+        Doc::of(page, Sync::of(1, 0, tree), 100)
+    }
+
+    fn opened(cx: &mut TestAppContext) -> view::Entity<Pages> {
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1400., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(doc());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        pages
+    }
+
+    fn menu(cx: &TestAppContext) -> Option<((f32, f32), Vec<String>)> {
+        fn items(menu: &Node) -> Vec<String> {
+            let keys = menu.children().iter().filter_map(Node::key);
+            keys.map(str::to_owned).collect()
+        }
+        fn find(node: &Node) -> Option<((f32, f32), Vec<String>)> {
+            let here = match node {
+                Node::Anchored {
+                    position: Some([x, y]),
+                    children,
+                    ..
+                } => (children.iter())
+                    .find(|child| child.key() == Some(MENU))
+                    .map(|menu| ((*x, *y), items(menu))),
+                _ => None,
+            };
+            here.or_else(|| node.children().iter().find_map(find))
+        }
+        find(cx.root())
+    }
+
+    fn focused(cx: &TestAppContext) -> Option<&str> {
+        cx.focused().and_then(Node::key)
+    }
+
+    fn opened_under_the_button(cx: &mut TestAppContext) {
+        cx.simulate_click(BUTTON);
+        cx.run_until_parked();
+        assert_eq!(menu(cx), None, "not before the button says where it is");
+        cx.simulate_bounds(ANCHOR, (900., 10.), (32., 32.));
+        cx.run_until_parked();
+        assert_eq!(menu(cx), Some(((932., 42.), vec![COPY_ITEM.to_owned()])));
+        assert_eq!(focused(cx), Some(MENU), "the menu takes the keys");
+    }
+
+    #[test]
+    fn copy_as_markdown_waits_in_the_more_menu_and_copies_the_page_without_writing_it() {
+        let mut cx = TestAppContext::new();
+        let pages = opened(&mut cx);
+        assert!(
+            cx.find("pages-copy").is_none(),
+            "the header shows no copy button"
+        );
+        assert!(cx.find(BUTTON).is_some());
+        assert_eq!(menu(&cx), None);
+        opened_under_the_button(&mut cx);
+        let written = cx.host().requests::<Submit<pages::Pages>>().len();
+        cx.simulate_key_down(MENU, "enter");
+        cx.run_until_parked();
+        let markdown = cx.update(&pages, |view, _, _| {
+            view.doc.as_ref().map(|doc| doc.markdown())
+        });
+        assert_eq!(
+            cx.host().requests::<ClipboardWrite>(),
+            Vec::from_iter(markdown)
+        );
+        assert_eq!(
+            cx.host().requests::<Submit<pages::Pages>>().len(),
+            written,
+            "copying writes nothing to the page"
+        );
+        assert_eq!(menu(&cx), None);
+        assert_eq!(focused(&cx), Some(BUTTON));
+    }
+
+    #[test]
+    fn escape_or_a_press_outside_closes_the_more_menu_and_copies_nothing() {
+        let mut cx = TestAppContext::new();
+        opened(&mut cx);
+        opened_under_the_button(&mut cx);
+        cx.simulate_key_down(MENU, "escape");
+        cx.run_until_parked();
+        assert_eq!(menu(&cx), None);
+        assert_eq!(focused(&cx), Some(BUTTON));
+        opened_under_the_button(&mut cx);
+        cx.simulate_dismiss(OVERLAY);
+        cx.run_until_parked();
+        assert_eq!(menu(&cx), None);
+        assert_eq!(focused(&cx), Some(BUTTON));
+        assert!(cx.host().requests::<ClipboardWrite>().is_empty());
+    }
+}

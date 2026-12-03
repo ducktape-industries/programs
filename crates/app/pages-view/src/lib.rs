@@ -11,6 +11,7 @@ mod inline;
 mod keys;
 mod lists;
 mod md;
+mod more;
 mod page;
 mod pointer;
 mod sections;
@@ -141,6 +142,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) menu: Option<Menu>,
     #[serde(skip)]
+    pub(crate) page_menu: Option<more::PageMenu>,
+    #[serde(skip)]
     pub(crate) side: Side,
     #[serde(skip)]
     pub(crate) talk: discussion::Talk,
@@ -205,6 +208,7 @@ impl Default for Pages {
             drag: None,
             drawn_rows: BTreeMap::new(),
             menu: None,
+            page_menu: None,
             side: Side::None,
             talk: discussion::Talk::default(),
             side_w: 0.,

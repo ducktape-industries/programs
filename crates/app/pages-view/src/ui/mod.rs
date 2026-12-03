@@ -6,7 +6,7 @@ use view::prelude::*;
 use view::{Anchor, Div, Edges, Stateful};
 
 use crate::store::Found;
-use crate::{Cx, Kit, Pages, Saving, Side, words};
+use crate::{Cx, Kit, Pages, Saving, Side, more, words};
 
 pub(crate) mod blocks;
 pub(crate) mod contents;
@@ -80,6 +80,10 @@ pub(crate) fn render(view: &Pages, cx: Cx) -> AnyElement {
                 )))
                 .children(side(view, cx, k)),
         );
+    let menu = page_menu(view, cx, k);
+    let close =
+        cx.listener(|view: &mut Pages, _: &(), window, cx| view.close_page_menu(window, cx));
+    let main = modal_overlay(more::OVERLAY, words::PAGE_ACTIONS, main, menu).on_dismiss(close);
     div()
         .id("pages")
         .size_full()
@@ -207,12 +211,6 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         view.wide = !view.wide;
         cx.notify();
     });
-    let copy = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
-        if let Some(doc) = &view.doc {
-            cx.host()
-                .notify::<view::methods::ClipboardWrite>(doc.markdown());
-        }
-    });
     let remove = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
         view.removing = !view.removing;
         cx.notify();
@@ -231,14 +229,6 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     design::page_header("pages-head", title, &k.ladder, &theme)
         .back_to(view.back_label(), back)
         .state(design::quiet(state, &theme))
-        .action(action(
-            "pages-copy",
-            "copy",
-            words::COPY_MARKDOWN,
-            false,
-            copy,
-            k,
-        ))
         .action(action(
             "pages-wide",
             "maximize",
@@ -264,6 +254,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             k,
         ))
         .when_some(removable, |head, removable| head.action(removable))
+        .action(more_button(view, cx, k))
         .into_any_element()
 }
 
@@ -327,6 +318,59 @@ fn action(
         press,
     )
     .toggled(on)
+}
+
+fn more_button(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
+    let open = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.open_page_menu(cx));
+    let waits = view.page_menu.is_some_and(|menu| menu.at.is_none());
+    let placed = cx.listener(|view: &mut Pages, bounds: &Bounds<Pixels>, window, cx| {
+        view.place_page_menu(*bounds, window, cx)
+    });
+    let shown = view.page_menu.is_some();
+    let button = action(
+        more::BUTTON,
+        "ellipsis",
+        words::MORE_ACTIONS,
+        shown,
+        open,
+        k,
+    );
+    div()
+        .relative()
+        .child(button)
+        .when(waits, |slot| {
+            slot.child(
+                sensor(more::ANCHOR, div().size_full())
+                    .absolute()
+                    .inset_0()
+                    .on_bounds(placed),
+            )
+        })
+        .into_any_element()
+}
+
+fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<design::Menu> {
+    view.doc.as_ref()?;
+    let menu = view.page_menu?;
+    let at = menu.at?;
+    let copy =
+        cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.copy_markdown(window, cx));
+    let moved =
+        cx.processor(|view: &mut Pages, index: usize, _, cx| view.move_in_page_menu(index, cx));
+    let copy = design::menu_item(
+        more::COPY_ITEM,
+        words::COPY_MARKDOWN,
+        &k.ladder,
+        &k.theme,
+        copy,
+    )
+    .icon("copy");
+    Some(
+        design::menu(more::MENU, words::PAGE_ACTIONS, at, &k.theme)
+            .active(menu.active)
+            .on_move(moved)
+            .item(copy),
+    )
 }
 
 fn note(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {

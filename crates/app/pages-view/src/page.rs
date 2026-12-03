@@ -205,6 +205,7 @@ impl Pages {
         self.reading = Some(page);
         self.removing = false;
         self.menu = None;
+        self.page_menu = None;
         self.selected.clear();
         self.talk = Default::default();
         self.history = Default::default();
@@ -245,6 +246,7 @@ impl Pages {
         self.trail.clear();
         self.focus = None;
         self.menu = None;
+        self.page_menu = None;
         self.side = crate::Side::None;
         self.talk = Default::default();
         self.history = Default::default();
