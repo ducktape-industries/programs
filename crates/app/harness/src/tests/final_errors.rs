@@ -267,7 +267,10 @@ fn a_turn_that_gave_up_is_asked_again_by_retry() {
     let (request, _) = open_request(chain);
     answer(chain, &request, Answer::Output(refused_for_good()));
     assert_eq!(only(&world).thread, thread);
-    assert!(called(chain).is_empty(), "a given-up turn asks nothing by itself");
+    assert!(
+        called(chain).is_empty(),
+        "a given-up turn asks nothing by itself"
+    );
     chain.at(4, 0);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Retry { thread })

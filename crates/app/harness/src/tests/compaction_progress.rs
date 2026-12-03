@@ -448,7 +448,10 @@ fn a_summary_after_a_tool_result_the_model_did_not_make_waits_for_retry_which_as
     finish(chain, &request, 1);
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert_eq!(errors(&world).len(), 1);
-    assert!(called(chain).is_empty(), "a given-up step asks nothing by itself");
+    assert!(
+        called(chain).is_empty(),
+        "a given-up step asks nothing by itself"
+    );
     chain.at(request.made + 2, 0);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Retry { thread })

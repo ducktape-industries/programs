@@ -314,9 +314,10 @@ fn a_watch_kept_before_its_stream_changed_shape_wakes_its_conversation_once_afte
     let (thread, _) = streaming(&world);
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let watches = crate::state::WATCHES
+        .0
         .scan(&ctx, ::program::Range::prefix(b"watched/"))
         .unwrap();
-    let [(watch, row)]: [(u64, crate::state::Watching); 1] = watches.try_into().unwrap();
+    let [(watch, row)]: [(u64, crate::recode::KeptWatching); 1] = watches.try_into().unwrap();
     let head = crate::state::WatchHead {
         thread: row.thread,
         agent: row.agent,
@@ -777,9 +778,10 @@ fn a_compute_watch_kept_while_its_want_named_owners_reads_as_its_labels_and_reco
     streaming(&world);
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let watches = crate::state::WATCHES
+        .0
         .scan(&ctx, ::program::Range::prefix(b"watched/"))
         .unwrap();
-    let [(watch, row)]: [(u64, crate::state::Watching); 1] = watches.try_into().unwrap();
+    let [(watch, row)]: [(u64, crate::recode::KeptWatching); 1] = watches.try_into().unwrap();
     let old = crate::recode::KeptWatching {
         thread: row.thread,
         agent: row.agent,
@@ -797,7 +799,7 @@ fn a_compute_watch_kept_while_its_want_named_owners_reads_as_its_labels_and_reco
         },
     };
     ctx.set(
-        crate::state::WATCHES.key(&watch),
+        crate::state::WATCHES.0.key(&watch),
         borsh::to_vec(&old).unwrap(),
     );
     let today = crate::state::Streamed::Compute {
@@ -811,7 +813,7 @@ fn a_compute_watch_kept_while_its_want_named_owners_reads_as_its_labels_and_reco
     let read = crate::state::WATCHES.get(&ctx, &watch).unwrap().unwrap();
     assert_eq!(read.request, today, "the kept row reads as today's want");
     crate::recode::recode(&ctx, None, 10).unwrap();
-    let stored = ctx.get(crate::state::WATCHES.key(&watch)).unwrap();
+    let stored = ctx.get(crate::state::WATCHES.0.key(&watch)).unwrap();
     let stored: crate::recode::KeptWatching = borsh::from_slice(&stored).unwrap();
     assert!(
         matches!(stored.request, crate::recode::KeptStreamed::Labelled { .. }),

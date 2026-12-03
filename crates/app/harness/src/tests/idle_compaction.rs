@@ -151,7 +151,10 @@ fn a_failed_idle_compaction_waits_for_retry_which_compacts_again() {
     answer(chain, &request, Answer::Output(response(400, refused)));
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     assert!(!compacted(chain, thread));
-    assert!(called(chain).is_empty(), "a given-up compaction asks nothing by itself");
+    assert!(
+        called(chain).is_empty(),
+        "a given-up compaction asks nothing by itself"
+    );
     assert_eq!(final_errors(&world).len(), 1);
     chain
         .submit(signed(ADA), PROGRAM, &Op::Retry { thread })

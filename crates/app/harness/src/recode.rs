@@ -44,7 +44,7 @@ pub(crate) struct KeptWatching {
     pub request: KeptStreamed,
 }
 
-pub struct Watches(Map<u64, KeptWatching>);
+pub struct Watches(pub(crate) Map<u64, KeptWatching>);
 
 impl Watches {
     pub const fn new(prefix: &'static str) -> Self {
@@ -55,24 +55,12 @@ impl Watches {
         self.0.table()
     }
 
-    pub fn key(&self, watch: &u64) -> Vec<u8> {
-        self.0.key(watch)
-    }
-
     pub fn get(&self, ctx: &QueryCtx, watch: &u64) -> Result<Option<Watching>, Error> {
         Ok(self.0.get(ctx, watch)?.map(watching))
     }
 
     pub fn has(&self, ctx: &QueryCtx, watch: &u64) -> bool {
         self.0.has(ctx, watch)
-    }
-
-    pub fn scan(&self, ctx: &QueryCtx, range: Range) -> Result<Vec<(u64, Watching)>, Error> {
-        let rows = self.0.scan(ctx, range)?;
-        Ok(rows
-            .into_iter()
-            .map(|(watch, row)| (watch, watching(row)))
-            .collect())
     }
 
     pub fn put(&self, ctx: &ExecCtx, watch: &u64, row: &Watching) {
