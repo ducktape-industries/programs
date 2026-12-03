@@ -85,6 +85,19 @@ image = "toolchain"
 steps = ["make review"]
 "#;
 
+const EVERY: &str = r#"
+[on]
+push = ["main"]
+change = ["opened", "updated"]
+dispatch = ["nightly"]
+
+[[jobs]]
+id = "gates"
+runs-on = ["pods"]
+image = "toolchain"
+steps = ["make check"]
+"#;
+
 const SIXTEEN: &str = r#"
 [on]
 push = ["main"]
@@ -564,41 +577,30 @@ fn a_job_that_states_what_its_runner_asks_keeps_it_as_written_for_every_attempt(
 }
 
 #[test]
-fn a_job_that_states_its_time_limit_keeps_it_for_every_attempt_and_actions_sets_none() {
+fn a_workflow_that_states_timeout_minutes_is_an_errored_run() {
     let mut world = world();
     let root = world.commit(&[], &[("timed.toml", TIMED)]);
     world.push(None, root, "main");
-    let limit = |world: &World, check: u64| {
-        let Reply::TimeLimit(limit) = world
-            .chain
-            .query(PROGRAM, &Query::TimeLimit { check })
-            .unwrap()
-        else {
-            panic!("time_limit answers TimeLimit");
-        };
-        limit
-    };
-    assert_eq!(limit(&world, 1), Some(30));
-    assert_eq!(
-        limit(&world, 2),
-        None,
-        "lint states none and actions sets none"
-    );
-    world.act(&Op::Claim { check: 1 }).unwrap();
-    world.act(&Op::Rerun { check: 1 }).unwrap();
-    assert_eq!(world.check(3).attempt, 2);
-    assert_eq!(limit(&world, 3), Some(30), "a rerun keeps the limit");
+    assert!(world.checks(root).is_empty());
+    let error = world.run(1).error.unwrap_or_default();
+    assert!(error.contains("unknown field `timeout-minutes`"), "{error}");
 }
 
 #[test]
-fn a_time_limit_of_no_minutes_is_an_errored_run() {
-    let mut world = world();
-    let text = TIMED.replace("timeout-minutes = 30", "timeout-minutes = 0");
-    let root = world.commit(&[], &[("timed.toml", text.as_str())]);
-    world.push(None, root, "main");
-    assert!(world.checks(root).is_empty());
-    let why = "job \"gates\": timeout-minutes is at least 1; leave it out for no limit";
-    assert_eq!(world.run(1).error.as_deref(), Some(why));
+fn migrate_deletes_the_time_limit_rows_a_page_at_a_time_and_says_how_many() {
+    let world = world();
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(::program::MockHost::env(PROGRAM));
+    for check in [2, 4, 7] {
+        crate::state::TIME_LIMITS.put(&ctx, &check, &30);
+    }
+    let migrate = |limit| {
+        let said = world.act(&Op::Migrate { limit }).unwrap();
+        u32::try_from_slice(&said).unwrap()
+    };
+    assert_eq!([migrate(2), migrate(2), migrate(2)], [2, 1, 0]);
+    let read = host.query(::program::MockHost::env(PROGRAM));
+    assert!(crate::state::TIME_LIMITS.all(&read).unwrap().is_empty());
 }
 
 #[test]
@@ -2112,7 +2114,7 @@ fn a_dispatched_run_that_errs_before_it_queues_says_so_in_the_workflow_channel()
 }
 
 #[test]
-fn opening_and_updating_a_change_never_schedules_synthetic_checks() {
+fn opening_and_updating_a_change_runs_its_change_workflows_at_its_source_head() {
     let mut world = world();
     let root = world.commit(&[], &[("changes.toml", CHANGES)]);
     world.push(None, root, "main");
@@ -2129,17 +2131,17 @@ fn opening_and_updating_a_change_never_schedules_synthetic_checks() {
         })
         .unwrap();
     world.tick();
-    assert!(world.checks(feature).is_empty());
-    assert!(
-        world
-            .runs(Event::Preview { n: 1 }, PageRequest::first(1))
-            .items
-            .is_empty()
-    );
+    assert_eq!(jobs(&world.checks(feature)), [("review", State::Queued)]);
+    assert_eq!(world.run(1).event, Event::Opened { n: 1 });
     let later = world.commit(&[feature], &[("changes.toml", CHANGES)]);
     world.push(Some(feature), later, "feature");
     world.tick();
-    assert!(world.checks(later).is_empty());
+    assert_eq!(
+        jobs(&world.checks(feature)),
+        [("review", State::Superseded)]
+    );
+    assert_eq!(jobs(&world.checks(later)), [("review", State::Queued)]);
+    assert_eq!(world.run(2).event, Event::Updated { n: 1 });
     assert!(
         world
             .runs(Event::Preview { n: 1 }, PageRequest::first(1))
@@ -2159,9 +2161,71 @@ fn opening_and_updating_a_change_never_schedules_synthetic_checks() {
             commit: later.to_hex(),
         })
         .unwrap();
-    assert_eq!(jobs(&world.checks(later)), [("review", State::Queued)]);
-    assert_eq!(world.run(1).event, Event::Manual);
-    assert!(world.checks(feature).is_empty());
+    assert_eq!(
+        jobs(&world.checks(later)),
+        [("review", State::Queued), ("review", State::Queued)]
+    );
+    assert_eq!(world.run(3).event, Event::Manual);
+}
+
+#[test]
+fn every_trigger_a_workflow_declares_starts_a_run() {
+    let mut world = world();
+    let root = world.commit(&[], &[("every.toml", EVERY)]);
+    world.push(None, root, "main");
+    let feature = world.commit(&[root], &[("every.toml", EVERY)]);
+    world.push(None, feature, "feature");
+    let declared = [
+        Event::Push {
+            reference: b"refs/heads/main".to_vec(),
+        },
+        Event::Opened { n: 1 },
+        Event::Updated { n: 1 },
+        Event::Manual,
+        Event::Dispatch {
+            event_type: "nightly".into(),
+        },
+    ];
+    for event in &declared {
+        match event {
+            Event::Push { .. } => {}
+            Event::Opened { .. } => {
+                let open = forge::Op::ChangeOpen {
+                    repo: REPO.into(),
+                    from: forge::Revision::Ref(b"refs/heads/feature".to_vec()),
+                    into: b"refs/heads/main".to_vec(),
+                    title: "Feature".into(),
+                    body: String::new(),
+                    reviewers: Vec::new(),
+                };
+                world.forge(&open).unwrap();
+            }
+            Event::Updated { .. } => {
+                let later = world.commit(&[feature], &[("every.toml", EVERY)]);
+                world.push(Some(feature), later, "feature");
+            }
+            Event::Manual => {
+                let trigger = Op::Trigger {
+                    repo: REPO.into(),
+                    commit: root.to_hex(),
+                };
+                world.act(&trigger).unwrap();
+            }
+            Event::Dispatch { .. } => {
+                world.forge(&dispatch("main", b"")).unwrap();
+            }
+            Event::Preview { .. } => unreachable!("no workflow declares a Preview"),
+        }
+        world.tick();
+        let ran = world.runs(event.clone(), PageRequest::first(1)).items;
+        assert_eq!(
+            ran.len(),
+            1,
+            "{event:?}, which every.toml declares, starts a run"
+        );
+    }
+    let every = crate::workflow::parse(EVERY).unwrap();
+    assert!(!every.starts_on(&Event::Preview { n: 1 }));
 }
 
 #[test]

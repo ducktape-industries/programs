@@ -32,6 +32,10 @@ pub(crate) fn register() -> Op {
     Op::Register
 }
 
+pub(crate) fn migrate() -> Op {
+    Op::Migrate { limit: 100 }
+}
+
 pub(crate) fn run_of() -> Query {
     Query::Run { check: CHECK }
 }

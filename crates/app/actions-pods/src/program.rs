@@ -3,7 +3,7 @@
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, Reply as Wanted, decoded};
 
-use crate::rules::{PODS, PROGRESS, RUNS, heard, offered, register, run, sweep};
+use crate::rules::{PODS, PROGRESS, RUNS, heard, migrate, offered, register, run, sweep};
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
 pub struct ActionsPods;
@@ -45,6 +45,7 @@ impl Awaiting for ActionsPods {
             Op::Heard { check, event } => heard(&ctx, check, event).await,
             Op::Sweep => sweep(ctx).await,
             Op::Register => register(ctx).await,
+            Op::Migrate { limit } => migrate(&ctx, limit),
         }
     }
 }

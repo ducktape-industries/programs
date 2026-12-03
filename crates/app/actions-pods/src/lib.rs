@@ -29,12 +29,14 @@ pub enum Op {
     Offer(actions::Offer) = 0,
     #[tool_op(description = "This program's own scheduled run alone: claim an offered check and ask compute for its run, which machines whose offer covers the check's want take. No count holds a check back: compute's machines admit runs by what they have free.", example = crate::examples::run)]
     Run { check: u64 } = 1,
-    #[tool_op(description = "From compute only: an event of a check's run. Its alive beats keep how far the check got, and stop a run whose check no longer runs or ran past its job's time limit; its ended or refused event finishes the check.", example = crate::examples::heard)]
+    #[tool_op(description = "From compute only: an event of a check's run. Its alive beats keep how far the check got, and stop a run whose check no longer runs; its ended or refused event finishes the check.", example = crate::examples::heard)]
     Heard { check: u64, event: Event } = 2,
-    #[tool_op(description = "Settle every run this runner holds against its check: a run whose check no longer runs is stopped and let go, one a later attempt superseded is retired, and one unclaimed past its job's time limit fails. Open to anyone.", example = crate::examples::sweep)]
+    #[tool_op(description = "Settle every run this runner holds against its check: a run whose check no longer runs is stopped and let go, and one a later attempt superseded is retired. Open to anyone.", example = crate::examples::sweep)]
     Sweep = 3,
     #[tool_op(description = "Register this runner with actions again, under the labels its params in the programs role name now (each of `labels`, and each label `wants` maps), as `init` did, since a Set runs no `init`. Open to anyone: it reads the labels from the programs role, never from its sender.", example = crate::examples::register)]
     Register = 6,
+    #[tool_op(description = "Anyone: delete up to limit of the started/ rows this runner kept for checks in flight while checks had a time limit, and answer how many it deleted (0 once none is left).", returns = u32, example = crate::examples::migrate)]
+    Migrate { limit: u32 } = 7,
 }
 
 // The tag actions offers checks under, and the one compute delivers a check's run events under.
@@ -164,6 +166,10 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Sweep => ("Settle the runs of checks".to_owned(), Vec::new()),
         Op::Register => ("Register with actions again".to_owned(), Vec::new()),
+        Op::Migrate { limit } => (
+            format!("Delete up to {limit} time-limit rows"),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -179,11 +185,16 @@ fn the_tags_are_the_ops_own() {
         data: Vec::new(),
     };
     let heard = Op::Heard { check: 9, event };
-    let tags = [Op::Run { check: 1 }, Op::Sweep, Op::Register];
+    let tags = [
+        Op::Run { check: 1 },
+        Op::Sweep,
+        Op::Register,
+        Op::Migrate { limit: 1 },
+    ];
     assert_eq!(abi::encode(&offer)[..1], offered_as());
     assert_eq!(abi::encode(&heard)[..9], heard_as(9));
     let firsts: Vec<u8> = tags.iter().map(|op| abi::encode(op)[0]).collect();
-    assert_eq!(firsts, [1, 3, 6]);
+    assert_eq!(firsts, [1, 3, 6, 7]);
     assert!(
         Op::try_from_slice(&[5]).is_err(),
         "SetConcurrent's tag stays retired"

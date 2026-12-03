@@ -164,6 +164,11 @@
               6,
               "Register",
               "Op__Register"
+            ],
+            [
+              7,
+              "Migrate",
+              "Op__Migrate"
             ]
           ]
         }
@@ -182,6 +187,21 @@
               [
                 "event",
                 "Event"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Migrate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -527,6 +547,12 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

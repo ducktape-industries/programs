@@ -56,6 +56,12 @@ pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
             commit,
             by,
         } => dispatched(ctx, &repo, event_type, payload, &commit, by),
+        Watched::Opened {
+            repo, n, head, by, ..
+        } => changed(ctx, &repo, n, &head, Event::Opened { n }, Some(by)),
+        Watched::Head { repo, n, head, by } => {
+            changed(ctx, &repo, n, &head, Event::Updated { n }, by)
+        }
         _ => Ok(()),
     }
 }
@@ -81,6 +87,19 @@ fn dispatched(
         ..started(repo, commit, event, Some(by))
     };
     start_matching_workflows(ctx, &started)
+}
+
+fn changed(
+    ctx: &ExecCtx,
+    repo: &str,
+    n: u64,
+    head: &str,
+    event: Event,
+    by: Option<Principal>,
+) -> Result<(), Error> {
+    let why = format!("superseded by change {n}'s head {}", short(head));
+    supersede_earlier_runs(ctx, repo, &change_line(n), &why)?;
+    start_matching_workflows(ctx, &started(repo, head, event, by))
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
@@ -344,7 +363,6 @@ fn queue(ctx: &ExecCtx, run: &RunRow, planned: Planned, attempt: u32) -> Result<
         asks,
         needs,
         runners,
-        limit,
     } = planned;
     let id = next(ctx, &LAST_CHECK)?;
     let waits = !needs.is_empty();
@@ -371,9 +389,6 @@ fn queue(ctx: &ExecCtx, run: &RunRow, planned: Planned, attempt: u32) -> Result<
     }
     if !runners.is_empty() {
         NAMED.put(ctx, &id, &runners);
-    }
-    if let Some(minutes) = limit {
-        TIME_LIMITS.put(ctx, &id, &minutes);
     }
     BY_COMMIT.insert(ctx, &(check.repo.clone(), check.commit.clone(), id));
     BY_RUN.insert(ctx, &(run.id, id));
@@ -692,8 +707,13 @@ fn superseding_ref(event: &Event) -> Option<Vec<u8>> {
         Event::Push { reference } => Some(reference.clone()),
         Event::Preview { .. } => None,
         Event::Dispatch { event_type } => Some(dispatch_line(event_type)),
-        Event::Opened { .. } | Event::Updated { .. } | Event::Manual => None,
+        Event::Opened { n } | Event::Updated { n } => Some(change_line(*n)),
+        Event::Manual => None,
     }
+}
+
+fn change_line(n: u64) -> Vec<u8> {
+    format!("change/{n}").into_bytes()
 }
 
 fn dispatch_line(event_type: &str) -> Vec<u8> {
@@ -916,7 +936,6 @@ fn queue_again(
         asks: ASKS.get(ctx, &check.id)?.unwrap_or_default(),
         needs: NEEDS.get(ctx, &check.id)?.unwrap_or_default(),
         runners: NAMED.get(ctx, &check.id)?.unwrap_or_default(),
-        limit: TIME_LIMITS.get(ctx, &check.id)?,
     };
     queue(ctx, run, planned, attempt)
 }
@@ -995,6 +1014,15 @@ pub(crate) fn release_old_outputs(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn migrate(ctx: &ExecCtx, limit: u32) -> Result<(), Error> {
+    let limits = TIME_LIMITS.batch(ctx, None, u64::from(limit))?;
+    for (check, _) in &limits.rows {
+        TIME_LIMITS.remove(ctx, check);
+    }
+    ctx.set_return_data(::program::abi::encode(&(limits.rows.len() as u32)));
+    Ok(())
+}
+
 fn load(ctx: &QueryCtx, id: u64) -> Result<CheckRow, Error> {
     CHECKS
         .get(ctx, &id)?
@@ -1007,10 +1035,6 @@ pub(crate) fn check(ctx: &QueryCtx, id: u64) -> Result<Option<CheckRow>, Error> 
 
 pub(crate) fn asks(ctx: &QueryCtx, id: u64) -> Result<Option<Asks>, Error> {
     ASKS.get(ctx, &id)
-}
-
-pub(crate) fn time_limit(ctx: &QueryCtx, id: u64) -> Result<Option<u64>, Error> {
-    TIME_LIMITS.get(ctx, &id)
 }
 
 pub(crate) fn checks(

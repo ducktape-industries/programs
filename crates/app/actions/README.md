@@ -18,6 +18,7 @@ commit's status. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 | `Preview { repo, n }` | retired; always refuses |
 | `Outputs { check, files }` | the account that claimed the check, while it is running; who sent them is kept |
 | `ReleaseOldOutputs` | any account; sent once after the runs started before outputs were held per run have ended, it lets go of every line held per lane (prefix `o`), and of nothing after that |
+| `Migrate { limit }` | any account; it deletes up to `limit` of the time-limit rows (prefix `time_limits/`) kept for checks before workflows stopped stating `timeout-minutes`, and answers how many it deleted, 0 once none is left |
 
 Every query is answered for anyone.
 
@@ -27,11 +28,9 @@ A job's `cpu`, `memory` and `scratch` keys are kept as written and answered by `
 for every attempt of its check. actions reads none of them: what they mean is the runner's
 (actions-pods honors none of them: a compute run has its machine's CPU and memory).
 
-A job's `timeout-minutes` is how many minutes its check may run, at least 1 (a workflow stating
-0 is an errored run). It is kept and answered by `Query::TimeLimit` for every attempt of the check.
-A job that leaves it out has no limit: actions sets no default and no cap of its own. Ending a
-check that runs past it is the runner's: actions-pods, the mac relay and the signer report it
-failed.
+No check has a time limit: it ends when its runner reports it passed, failed or errored, or a
+later attempt supersedes it. A job takes no `timeout-minutes`: a workflow stating one is an errored
+run, as one stating any key a job does not take is.
 
 ## What it tells chat
 
@@ -54,8 +53,10 @@ is what says so. A channel that refuses a notice leaves the report standing.
 
 ## Exact-source execution
 
-Opening or updating a change schedules nothing.
-`Trigger` names the exact source commit to test; no synthetic merge commit is created.
+Opening a change runs the workflows whose `on.change` names "opened" at the change's source head,
+and each move of that head runs those naming "updated" at the new head, superseding the change's
+earlier runs as a push supersedes its branch's.
+`Trigger` names an exact source commit to test by hand; no synthetic merge commit is created.
 Results belong to that commit and never prove another source or target pair.
 Push and dispatch workflows still run on their event's exact commit.
 The legacy `Preview` operation always refuses.
@@ -63,10 +64,9 @@ The legacy `Preview` operation always refuses.
 ## Repository overview
 
 CI on forge.
-`actions` watches pushes and dispatches, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches, where a name ending in `*` takes every branch that starts with what comes before it, and `on.dispatch` event types).
+`actions` watches pushes, dispatches and changes opened or moved, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches, where a name ending in `*` takes every branch that starts with what comes before it, `on.change` events, and `on.dispatch` event types).
 Manual `Trigger` reads the named commit.
 Each dispatched job receives its payload as `DISPATCH_PAYLOAD`.
-Legacy `on.change` metadata does not schedule work.
 `on.trigger` (false: `Trigger` passes the file over), `on.supersede` ("unstarted",
 below), `[notify] channel`, `[[jobs]]` with `id`, `runs-on`, `image` (what the job runs in, as
 its runner reads it: for actions-pods the name of a toolchain the compute machine holds;

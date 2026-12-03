@@ -22,8 +22,9 @@ Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 | `Heard { check, event }` | compute only |
 | `Sweep` | anyone |
 | `Register` | anyone; it reads the labels from this program's params in the programs role, never from its sender |
+| `Migrate { limit }` | anyone; it deletes up to `limit` of the `started/` rows kept for checks in flight while checks had a time limit, and answers how many it deleted, 0 once none is left |
 
-The op tags are explicit (`Offer` 0, `Run` 1, `Heard` 2, `Sweep` 3, `Register` 6; 4 and 5
+The op tags are explicit (`Offer` 0, `Run` 1, `Heard` 2, `Sweep` 3, `Register` 6, `Migrate` 7; 4 and 5
 are refused, 5 once `SetConcurrent`), so the runs this program booked and the deliver tags it gave
 keep their meaning across a Set. The query and reply tags are explicit too (`Run` 0, `Pods` 1,
 `Progress` 4; 2 and 3, once `Waiting` and `Concurrent`, are refused).
@@ -38,10 +39,10 @@ No count holds a check back: every offered check asks compute for its run the bl
 machine takes a run, and when, is compute's: a run waits queued until a node whose compute slot's terms
 take it claims it, and a node claims what its computer has free for. `Sweep`, and each `Run` before it
 asks, settles the runs this runner holds: the run of a check that no longer runs is stopped and let
-go, and one a later attempt superseded is retired. A check's time limit counts from when a machine
-claims its run (the run's first event): a queued run waits, whatever its limit, until a machine
-takes it or a later attempt supersedes it. A run compute queues again (its node lost it, or evicted
-it for memory) starts its count over at the next machine's first event.
+go, and one a later attempt superseded is retired. No clock ends a check: it ends when its run
+passes, fails or is lost. A queued run waits until a machine takes it or a later attempt
+supersedes it, and a run compute queues again (its node lost it, or evicted it for memory) runs
+from its start on the next machine.
 
 Every query is answered for anyone.
 
@@ -82,12 +83,3 @@ time it was heard, until the check ends. A beat comes every `every` seconds (hal
 read time that stops moving while the check still runs says its run is lost; compute expires a
 run whose beats stop for a whole wait, and that errs the check. An event's `data:` field reads
 with or without the space after its colon, as Server-Sent Events allow.
-
-## A check past its time limit
-
-A check whose job states `timeout-minutes` (actions `Query::TimeLimit`) is timed by block time from
-its run's first event on the machine running it now. Each event of its run other than its end, alive beats included, cancels the run of a
-check that has run that long; the run then ends cancelled, and the check is reported failed, its
-summary saying how long it ran, the limit, and the log's last lines the run's end carries. Beats
-come every `every` seconds, so a check ends about one beat past its limit. A job that states no
-limit runs until its run ends.

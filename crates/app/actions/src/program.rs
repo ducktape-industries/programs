@@ -4,8 +4,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, Reply as Wanted};
 
 use crate::rules::{
-    asks, check, checks, claim, needs, outputs, outputs_of, queued, register, release_old_outputs,
-    replied, report, rerun, run, runners, runs, time_limit, trigger, watched,
+    asks, check, checks, claim, migrate, needs, outputs, outputs_of, queued, register,
+    release_old_outputs, replied, report, rerun, run, runners, runs, trigger, watched,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -47,6 +47,7 @@ impl Program for Actions {
             )),
             Op::Outputs { check, files } => outputs(ctx, check, files),
             Op::ReleaseOldOutputs => release_old_outputs(ctx),
+            Op::Migrate { limit } => migrate(ctx, limit),
         }
     }
 
@@ -67,7 +68,6 @@ impl Program for Actions {
             Query::Needs { check } => Reply::Needs(needs(ctx, check)?),
             Query::Outputs { check } => Reply::Outputs(outputs_of(ctx, check)?),
             Query::Runs { repo, event, page } => Reply::Runs(runs(ctx, &repo, &event, &page)?),
-            Query::TimeLimit { check } => Reply::TimeLimit(time_limit(ctx, check)?),
         })
     }
 }

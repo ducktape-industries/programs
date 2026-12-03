@@ -522,6 +522,11 @@
               8,
               "ReleaseOldOutputs",
               "Op__ReleaseOldOutputs"
+            ],
+            [
+              9,
+              "Migrate",
+              "Op__Migrate"
             ]
           ]
         }
@@ -536,6 +541,21 @@
               [
                 "check",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Migrate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
               ]
             ]
           }
@@ -1060,11 +1080,6 @@
               8,
               "Runs",
               "Query__Runs"
-            ],
-            [
-              9,
-              "TimeLimit",
-              "Query__TimeLimit"
             ]
           ]
         }
@@ -1222,21 +1237,6 @@
       }
     ],
     [
-      "Query__TimeLimit",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "check",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply",
       {
         "enum": {
@@ -1286,11 +1286,6 @@
               8,
               "Runs",
               "Reply__Runs"
-            ],
-            [
-              9,
-              "TimeLimit",
-              "Reply__TimeLimit"
             ]
           ]
         }
@@ -1399,18 +1394,6 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<RunRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__TimeLimit",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<u64>"
             ]
           }
         }

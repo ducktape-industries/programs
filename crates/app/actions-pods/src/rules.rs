@@ -1,6 +1,6 @@
 //! A check run on a compute machine: booked when actions offers it, run the block after, claimed,
 //! and asked of compute as one run whose events `heard` takes alone: it keeps the run's progress,
-//! stops a run whose check no longer runs or ran past its limit, and finishes the check at its end.
+//! stops a run whose check no longer runs, and finishes the check at its end.
 use ::program::{
     BlobId, Cause, Ctx, Error, QueryCtx, code, decoded, invalid, unauthorized, unexpected_reply,
     wrong_state,
@@ -168,6 +168,15 @@ pub(crate) async fn sweep(ctx: Ctx) -> Result<(), Error> {
     settle(&ctx).await
 }
 
+pub(crate) fn migrate(ctx: &Ctx, limit: u32) -> Result<(), Error> {
+    let started = STARTED.batch(ctx, None, u64::from(limit))?;
+    for (check, _) in &started.rows {
+        STARTED.remove(ctx, check);
+    }
+    ctx.set_return_data(abi::encode(&(started.rows.len() as u32)));
+    Ok(())
+}
+
 async fn settle(ctx: &Ctx) -> Result<(), Error> {
     for (check, held) in PODS.all(ctx)? {
         swept(ctx, check, &held).await;
@@ -233,7 +242,6 @@ async fn finish(ctx: &Ctx, check: u64, ending: Ending) {
 
 fn let_go(ctx: &Ctx, check: u64) {
     PODS.remove(ctx, &check);
-    STARTED.remove(ctx, &check);
     PROGRESS.remove(ctx, &check);
 }
 
@@ -274,12 +282,6 @@ async fn ended(ctx: &Ctx, check: u64, ended: &Value) -> Ending {
         Ok(row) => row,
         Err(refused) => return Ending::errored(refused.message),
     };
-    let tail = ended["tail"].as_str().unwrap_or_default();
-    if ended["outcome"] == "cancelled"
-        && let Some((minutes, ran)) = overdue(ctx, check)
-    {
-        return past_its_limit(ctx, &row, minutes, ran, tail);
-    }
     let mut state = match ended["outcome"].as_str() {
         Some("passed") => State::Passed,
         Some("failed") => State::Failed,
@@ -309,17 +311,6 @@ async fn ended(ctx: &Ctx, check: u64, ended: &Value) -> Ending {
     }
 }
 
-fn limit_reached(minutes: u64, ran: u64) -> bool {
-    ran >= minutes.saturating_mul(60_000)
-}
-
-fn overdue(ctx: &QueryCtx, check: u64) -> Option<(u64, u64)> {
-    let minutes = time_limit(ctx, check).ok().flatten()?;
-    let started = STARTED.get(ctx, &check).ok().flatten()?;
-    let ran = ctx.env().time.saturating_sub(started);
-    limit_reached(minutes, ran).then_some((minutes, ran))
-}
-
 pub(crate) fn alive_every(block_ms: u64) -> Result<u64, String> {
     let wait = compute::DEFAULT_WAIT;
     let lasts = wait.saturating_mul(block_ms);
@@ -329,27 +320,6 @@ pub(crate) fn alive_every(block_ms: u64) -> Result<u64, String> {
         ));
     }
     Ok(lasts / 2 / 1000)
-}
-
-fn time_limit(ctx: &QueryCtx, check: u64) -> Result<Option<u64>, String> {
-    let asked = actions::Query::TimeLimit { check };
-    match ctx.query::<actions::Query, actions::Reply>(actions::PROGRAM, &asked) {
-        Ok(actions::Reply::TimeLimit(limit)) => Ok(limit),
-        Ok(other) => Err(unexpected_reply(actions::PROGRAM, "TimeLimit", &other).message),
-        Err(refused) => Err(refused.message),
-    }
-}
-
-fn past_its_limit(ctx: &QueryCtx, check: &CheckRow, minutes: u64, ran: u64, tail: &str) -> Ending {
-    let summary = format!(
-        "ran {} s, past the job's time limit (timeout-minutes = {minutes}); the log ends:\n{tail}",
-        ran / 1000
-    );
-    Ending {
-        state: State::Failed,
-        summary,
-        log: Some(log_at(ctx, check)),
-    }
 }
 
 fn run_body(check: &CheckRow, needed: Vec<Value>) -> Value {
@@ -555,11 +525,6 @@ pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Err
             RUNS.put(ctx, &check, &row);
         }
     }
-    if data.get("requeued").is_some() || data.get("evicted").is_some() {
-        STARTED.remove(ctx, &check);
-    } else if STARTED.get(ctx, &check)?.is_none() {
-        STARTED.put(ctx, &check, &ctx.env().time);
-    }
     match name.as_str() {
         "ended" => {
             let ending = ended(ctx, check, &data).await;
@@ -575,7 +540,7 @@ pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Err
                 PROGRESS.put(ctx, &check, &Progress { height, time, log });
             }
             let running = check_row(ctx, check).is_ok_and(|row| row.state == State::Running);
-            if !running || overdue(ctx, check).is_some() {
+            if !running {
                 stop(ctx, &held).await;
             }
         }

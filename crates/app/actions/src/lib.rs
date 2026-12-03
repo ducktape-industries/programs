@@ -15,9 +15,7 @@ pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::state::{
-    ASKS, BY_COMMIT, BY_EVENT, CHECKS, MET, NEEDS, OUTPUTS, QUEUED, RUNNERS, RUNS, TIME_LIMITS,
-};
+use crate::state::{ASKS, BY_COMMIT, BY_EVENT, CHECKS, MET, NEEDS, OUTPUTS, QUEUED, RUNNERS, RUNS};
 
 pub const PROGRAM: &str = "actions";
 // Where a repository keeps its workflows, one TOML file each.
@@ -27,10 +25,10 @@ pub const WORKFLOWS: &str = ".forge/workflows";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "forge's CI: on a push, a change's Preview, a dispatch or a hand trigger it reads the repository's workflows in .forge/workflows at that commit, queues a check per job, offers each to the runners whose labels cover its runs-on, and records how the runner that claimed it says it ended, as a forge commit status."
+    "forge's CI: on a push, a change opened or its source head moved, a dispatch or a hand trigger it reads the repository's workflows in .forge/workflows at that commit, queues a check per job, offers each to the runners whose labels cover its runs-on, and records how the runner that claimed it says it ended, as a forge commit status."
 )]
 pub enum Op {
-    #[tool_op(description = "From forge only: one event it tells its watchers. A push starts the workflows that run on it and supersedes the branch's earlier runs, leaving one whose workflow sets on.supersede = \"unstarted\" to finish once a check of it has started; a dispatch does the same for its event type's earlier runs. Every other event changes nothing.", example = crate::examples::watched)]
+    #[tool_op(description = "From forge only: one event it tells its watchers. A push starts the workflows that run on it and supersedes the branch's earlier runs, leaving one whose workflow sets on.supersede = \"unstarted\" to finish once a check of it has started; a dispatch does the same for its event type's earlier runs, and a change opened or whose source head moved does the same for the change's earlier runs, at its source head, for the workflows whose on.change names that event. Every other event changes nothing.", example = crate::examples::watched)]
     Watched(forge::Watched),
     #[tool_op(description = "Run every workflow of repo at commit but those whose on.trigger is false, as a Manual run by the sender.", example = crate::examples::trigger)]
     Trigger { repo: String, commit: String },
@@ -56,6 +54,8 @@ pub enum Op {
     Outputs { check: u64, files: Vec<Output> },
     #[tool_op(description = "Let go of every output line held per repository, workflow, event, job and path before outputs were held per run: sent once, after the runs started before that ended. Open to anyone; once sent it lets go of nothing more.", example = crate::examples::release_old_outputs)]
     ReleaseOldOutputs,
+    #[tool_op(description = "Anyone: delete up to limit of the time-limit rows actions kept for checks before workflows stopped stating one, and answer how many it deleted (0 once none is left).", returns = u32, example = crate::examples::migrate)]
+    Migrate { limit: u32 },
 }
 
 // What forge puts before each event it tells actions: `Op::Watched`'s tag.
@@ -258,10 +258,6 @@ pub enum Query {
         event: Event,
         page: PageRequest,
     },
-    #[ask(Reply::TimeLimit(Option<u64>))]
-    #[reads(TIME_LIMITS)]
-    #[tool_query(description = "How many minutes a check's job may run, as its workflow's timeout-minutes states it, for every attempt; null for a job that states none, as actions sets no limit of its own. Ending a check that runs past it is its runner's (actions-pods reports it failed).", example = crate::examples::time_limit)]
-    TimeLimit { check: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -275,7 +271,6 @@ pub enum Reply {
     Needs(Vec<Need>),
     Outputs(Option<OutputsRow>),
     Runs(PageResponse<RunRow>),
-    TimeLimit(Option<u64>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -346,6 +341,10 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![check(id), field("files", Value::count(files.len() as u64))],
         ),
         Op::ReleaseOldOutputs => ("Let go of the outputs held per lane".to_owned(), Vec::new()),
+        Op::Migrate { limit } => (
+            format!("Delete up to {limit} time-limit rows"),
+            vec![field("limit", Value::count(u64::from(*limit)))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -366,6 +365,7 @@ fn op_variants_only_append() {
             "Preview",
             "Outputs",
             "ReleaseOldOutputs",
+            "Migrate",
         ]
     );
 }

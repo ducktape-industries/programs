@@ -32,7 +32,6 @@ const NEEDY: u64 = 5;
 const ASTRAY: u64 = 6;
 const BUILT: u64 = 11;
 const STRAYED: u64 = 12;
-const LIMITED: u64 = 16;
 const TRUSTING: u64 = 17;
 
 const CLAIMED: Item<Vec<u64>> = Item::new("claimed");
@@ -126,9 +125,6 @@ impl Program for Stand {
             }
             actions::Query::Needs { check } => Ok(actions::Reply::Needs(needs_of(check))),
             actions::Query::Outputs { check } => Ok(actions::Reply::Outputs(outputs_of(check))),
-            actions::Query::TimeLimit { check } => {
-                Ok(actions::Reply::TimeLimit((check == LIMITED).then_some(2)))
-            }
             _ => Err(invalid("the stand-in answers checks")),
         }
     }
@@ -845,57 +841,36 @@ fn a_needed_output_that_would_leave_its_folder_errs_the_check_and_asks_no_run() 
 }
 
 #[test]
-fn a_check_past_its_time_limit_is_stopped_and_fails_naming_the_limit_and_its_tail() {
+fn a_run_that_keeps_beating_is_never_stopped_for_how_long_it_runs() {
     let mut node = node();
-    node.started(LIMITED);
+    node.started(1);
     let (id, _) = node.ask();
     node.claim(id);
     node.beat(id, 0, json!({"bytes": 0, "line": ""}));
-    node.after(120_000);
-    node.beat(id, 1, json!({"bytes": 9, "line": "compiling"}));
-    assert_eq!(node.cancelled(), [id]);
-    let mut stopped = end("cancelled", "run 1 ended: cancelled");
-    stopped["tail"] = json!("compiling\nstill compiling");
-    node.ended(id, 2, stopped);
-    let reports = node.reports();
-    assert_eq!(reports.len(), 1, "{reports:?}");
-    let (check, state, summary, log) = &reports[0];
-    assert_eq!((*check, *state), (LIMITED, State::Failed));
-    let said = "ran 120 s, past the job's time limit (timeout-minutes = 2); the log ends:\n\
-                compiling\nstill compiling";
-    assert_eq!(summary, said);
-    assert_eq!(log.as_deref(), Some(kept_log().as_str()));
-    assert!(node.held().is_empty());
-}
-
-#[test]
-fn a_checks_time_limit_counts_from_the_machines_claim_not_its_wait_in_the_queue() {
-    let mut node = node();
-    node.started(LIMITED);
-    let (id, _) = node.ask();
-    node.after(120_000);
+    node.after(86_400_000);
     node.sweep();
-    assert!(node.reports().is_empty(), "a queued run waits for a machine");
-    assert_eq!(node.held(), [LIMITED]);
-    node.claim(id);
-    node.beat(id, 0, json!({"bytes": 9, "line": "compiling"}));
-    assert!(node.cancelled().is_empty(), "its limit starts at the claim");
+    node.beat(id, 1, json!({"bytes": 9, "line": "compiling"}));
+    assert!(node.cancelled().is_empty() && node.reports().is_empty());
+    assert_eq!(node.held(), [1]);
 }
 
 #[test]
-fn a_requeued_runs_time_limit_counts_again_from_the_next_machines_claim() {
-    let mut node = node();
-    node.started(LIMITED);
-    let (id, _) = node.ask();
-    node.claim(id);
-    node.beat(id, 0, json!({"bytes": 0, "line": ""}));
-    let lost = json!({"run": id, "node": "ada", "why": "its node left"});
-    let line = format!("run {id} was lost by node ada (its node left) and is queued again");
-    node.say(id, 1, "note", json!({"line": line, "requeued": lost}));
-    node.after(120_000);
-    node.claim(id);
-    node.beat(id, 2, json!({"bytes": 9, "line": "compiling"}));
-    assert!(node.cancelled().is_empty(), "the lost attempt and its wait count for nothing");
+fn migrate_deletes_the_started_rows_a_page_at_a_time_and_says_how_many() {
+    let node = node();
+    let host = node.chain.host(PROGRAM);
+    let ctx = host.exec(MockHost::env(PROGRAM));
+    for check in [3, 5, 8] {
+        crate::rules::STARTED.put(&ctx, &check, &0);
+    }
+    let migrate = |limit| {
+        let anyone = Origin::Signed(OWNER.to_vec());
+        let op = Op::Migrate { limit };
+        let said = node.chain.submit(anyone, PROGRAM, &op).unwrap();
+        u32::try_from_slice(&said).unwrap()
+    };
+    assert_eq!([migrate(2), migrate(2), migrate(2)], [2, 1, 0]);
+    let read = host.query(MockHost::env(PROGRAM));
+    assert!(crate::rules::STARTED.all(&read).unwrap().is_empty());
 }
 
 #[test]
