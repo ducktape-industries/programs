@@ -1218,12 +1218,6 @@ fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answe
     model_says(chain, json!([in_thread("toolu_a", "on it")]), "tool_use");
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    chain.at(5, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Posted." }]),
-        "end_turn",
-    );
     chain.at(7, 0);
     let in_adas_thread = |id: &str, text: String| ::conversations::Op::Post {
         at: ::conversations::Address::in_thread(chat::room("general"), Some(1)),

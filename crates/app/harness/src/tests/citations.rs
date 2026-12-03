@@ -100,6 +100,7 @@ fn a_post_carries_explicit_source_data_into_the_message_block() {
     assert!(!row.text.contains("[^recorded]"));
     assert!(row.text.contains("https://docs.example/source"));
     assert_eq!(row.author, chat::Principal::Account(world.agent));
+    world.mention("more", "now edit it");
     for (height, call, text, expected) in [
         (6, "keep-source", "Edited [^recorded].", vec![citation]),
         (9, "remove-source", "No reference now.", Vec::new()),

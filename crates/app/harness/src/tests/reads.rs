@@ -93,11 +93,6 @@ fn conversations_answers_each_row_with_its_topic_and_tally_in_the_order_threads_
     chain.at(4, 0);
     let_call_run(chain, "toolu_t");
     chain.at(5, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Noted." }]),
-        "end_turn",
-    );
     let fork = Op::ForkThread { agent: world.agent };
     let output = chain.submit(signed(ADA), PROGRAM, &fork).unwrap();
     let forked: u64 = abi::decode(&output).unwrap();
@@ -150,6 +145,7 @@ fn only_a_turn_moves_last_turn_never_a_heard_post_a_result_a_notice_or_a_summary
         Some(3),
         "a tool result is no turn"
     );
+    world.mention("m1b", "go on");
     chain.at(5, 0);
     let (request, _) = open_request(chain);
     let overloaded = json!({ "type": "error", "error": { "type": "overloaded_error", "message": "Overloaded" } });

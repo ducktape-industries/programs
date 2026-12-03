@@ -40,6 +40,7 @@ fn successful_posts_keep_their_origin_and_recorded_answer_after_later_turns_and_
     );
     assert_eq!(turn.window, Some(WINDOW));
     assert_eq!(turn.context, Context::Measured(18));
+    world.mention("later", "and then?");
     world.chain.at(5, 0);
     model_says_after(
         &world.chain,
@@ -96,6 +97,7 @@ fn a_post_names_where_its_conversation_is_bound_its_topic_and_whether_it_is_stil
     assert_eq!(post.bound, None, "the agent's inbox is bound to no place");
     assert!(post.current);
     assert_eq!(post.topic.as_deref(), Some("Finding why payments is slow"));
+    world.mention("later", "and then?");
     world.chain.at(5, 0);
     model_says_after(
         &world.chain,
@@ -170,6 +172,7 @@ fn reused_tool_id_cannot_relabel_a_successful_posts_answer() {
     super::schedule::turn(&world, 3, &[("post", "post", input.clone())]);
     let messages = vec![format!("harness-{thread}-post")];
     let before = facts(&world.chain, messages.clone(), PageRequest::first(1));
+    world.mention("later", "and then?");
     world.chain.at(5, 0);
     model_says_after(
         &world.chain,

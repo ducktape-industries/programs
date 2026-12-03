@@ -295,8 +295,10 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     );
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(!failed, "{text}");
-    let (_, head) = open_request(chain);
-    assert_eq!(path(&head), model_wire::TURN);
+    assert!(
+        called(chain).is_empty(),
+        "a turn of the post alone ends there"
+    );
 }
 
 #[test]
@@ -1058,6 +1060,7 @@ fn newer_public_post_keeps_its_text_while_an_older_post_is_still_running() {
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
     assert_eq!(drafts(chain), [writing("First")]);
+    world.mention("m9", "and another");
     let (next, _) = open_request(chain);
     chain.at(4, 0);
     let second = post_events(
@@ -1093,6 +1096,7 @@ fn completed_newer_post_does_not_revive_an_older_post_before_its_turn_ends() {
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
     assert_eq!(drafts(chain), [writing("First")]);
+    world.mention("m9", "and another");
     let (next, _) = open_request(chain);
     chain.at(4, 0);
     let second = post_events(
@@ -1130,6 +1134,7 @@ fn restarted_newer_post_does_not_revive_an_older_pending_post() {
     from(chain, &request, &first, 0);
     end(chain, &request, first.len() as u64);
     assert_eq!(drafts(chain), [writing("First")]);
+    world.mention("m9", "and another");
     let (next, _) = open_request(chain);
     chain.at(4, 0);
     let second = post_events(

@@ -34,6 +34,7 @@ fn change_review_pages_bound_encoded_replies_and_reconstruct_every_body() {
                 json!({"repo":"notes", "number":1, "body":body}),
             )],
         );
+        world.mention(&format!("go-{index}"), "go on");
         height += 2;
     }
     for limit in [Value::Null, json!(1)] {

@@ -58,8 +58,8 @@ fn a_message_tagging_two_agents_wakes_the_first_and_the_second_gets_it_with_the_
     let_call_run(chain, "toolu_a");
     assert_eq!(
         called(chain).len(),
-        2,
-        "the handoff wakes the second beside the first's going turn"
+        1,
+        "the handoff wakes the second; the first's turn ended on its post"
     );
     let heard = posts(chain, only_thread(chain, ranger));
     let [held, handed] = &heard[..] else {
@@ -89,7 +89,6 @@ fn an_agents_untagged_reply_to_another_agent_wakes_no_one() {
     chain.at(5, 0);
     let_call_run(chain, "toolu_r");
     chain.at(6, 0);
-    model_says(chain, says("Said."), "end_turn");
     assert!(called(chain).is_empty(), "no turn follows");
     let unheard = posts(chain, scout)
         .iter()

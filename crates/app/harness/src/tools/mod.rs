@@ -276,7 +276,10 @@ pub(crate) enum Answer {
     Nil,
 }
 
-pub(crate) const NIL_ANSWER: &str = "Sent. Nothing more comes back unless it is refused.";
+pub(crate) const NIL_ANSWER: &str = "Sent. This turn ends here unless it also called another tool; nothing more comes back unless it is refused.";
+
+pub(crate) const ENDS_TURN: &str =
+    "A turn that calls only tools like this one ends here: call your next tool in the same turn.";
 
 const DETACH: &str = "true to go on once the other calls answer, without waiting for this one: its result arrives later as a message of its own";
 
@@ -285,6 +288,13 @@ pub(crate) fn answer(ctx: &dyn Keeps, agent: AccountNumber, name: &str) -> Answe
         Ok(Some(Resolved::Native(entry))) => entry.answer,
         Ok(Some(Resolved::File(tool))) => tool.answer,
         Ok(None) | Err(_) => Answer::Result,
+    }
+}
+
+pub(crate) fn described(description: &str, answer: Answer) -> String {
+    match answer {
+        Answer::Result => description.to_owned(),
+        Answer::Nil => format!("{description} {ENDS_TURN}"),
     }
 }
 

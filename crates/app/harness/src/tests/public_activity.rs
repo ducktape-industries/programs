@@ -1013,11 +1013,14 @@ fn successful_post_tracks_same_turn_then_clears_before_next_turn() {
     super::schedule::turn(
         &world,
         3,
-        &[(
-            "post",
-            "post",
-            json!({"ends":true,"at":room_at("general"),"text":"working"}),
-        )],
+        &[
+            (
+                "post",
+                "post",
+                json!({"ends":true,"at":room_at("general"),"text":"working"}),
+            ),
+            ("look", "chat_channels", json!({})),
+        ],
     );
     let work = posted_work(&world.chain);
     assert_eq!(
@@ -1072,19 +1075,17 @@ fn failed_post_never_attaches_and_wait_clears_a_successful_post() {
     super::schedule::turn(
         &world,
         5,
-        &[(
-            "ok",
-            "post",
-            json!({"ends":true,"at":room_at("general"),"text":"working"}),
-        )],
+        &[
+            (
+                "ok",
+                "post",
+                json!({"ends":true,"at":room_at("general"),"text":"working"}),
+            ),
+            ("wait", "wait_for", json!({"event":{"height":100}})),
+        ],
     );
     assert!(posted_work(&world.chain).items[0].message.is_some());
-    super::schedule::turn(
-        &world,
-        7,
-        &[("wait", "wait_for", json!({"event":{"height":100}}))],
-    );
-    super::schedule::rested(&world, 9);
+    super::schedule::rested(&world, 7);
     assert!(
         posted_work(&world.chain)
             .items
@@ -1131,11 +1132,14 @@ fn a_later_successful_post_replaces_only_its_conversations_attachment_and_close_
     super::schedule::turn(
         &world,
         3,
-        &[(
-            "first",
-            "post",
-            json!({"ends":true,"at":room_at("general"),"text":"first"}),
-        )],
+        &[
+            (
+                "first",
+                "post",
+                json!({"ends":true,"at":room_at("general"),"text":"first"}),
+            ),
+            ("look-1", "chat_channels", json!({})),
+        ],
     );
     assert_eq!(
         posted_work(&world.chain).items[0].message,
@@ -1144,11 +1148,14 @@ fn a_later_successful_post_replaces_only_its_conversations_attachment_and_close_
     super::schedule::turn(
         &world,
         5,
-        &[(
-            "second",
-            "post",
-            json!({"ends":true,"at":room_at("general"),"text":"second"}),
-        )],
+        &[
+            (
+                "second",
+                "post",
+                json!({"ends":true,"at":room_at("general"),"text":"second"}),
+            ),
+            ("look-2", "chat_channels", json!({})),
+        ],
     );
     assert_eq!(
         posted_work(&world.chain).items[0].message,

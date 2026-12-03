@@ -325,8 +325,9 @@ fn a_notice_heard_from_its_place_after_the_read_leaves_a_post_to_land() {
         "tool_use",
     );
     notified(&world, "n1");
-    let heard = held(chain, thread)
-        .iter()
+    let heard = frames(chain, thread)
+        .into_iter()
+        .chain(held(chain, thread))
         .any(|body| body.text().ends_with("pod n1 failed — exit code 1"));
     assert!(heard, "the notice reached the conversation after its read");
     lands(&world, thread, 3);

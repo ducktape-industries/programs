@@ -80,8 +80,6 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
     block(chain, 6);
     let_call_run(chain, "toolu_p");
     assert!(!result_of(chain, thread, "toolu_p").1);
-    block(chain, 7);
-    model_says(chain, says("Done."), "end_turn");
     block(chain, 8);
     let heard = posts(chain, thread).len();
     assert_eq!(heard, 2, "its own post never comes back");

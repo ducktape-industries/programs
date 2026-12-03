@@ -77,8 +77,6 @@ fn talk(world: &World, choice: Choice) {
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
     chain.at(5, 0);
-    let done = json!([{ "type": "text", "text": "Posted." }]);
-    model_says(chain, done, "end_turn");
     assert!(called(chain).is_empty());
     choose(world, "general", choice);
     world.post(ADA, "general", "p1", PLAIN);
@@ -150,8 +148,6 @@ fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
     chain.at(5, 0);
-    let done = json!([{ "type": "text", "text": "Posted." }]);
-    model_says(chain, done, "end_turn");
     choose(&world, "general", Choice::Default);
     let asked = ::conversations::Query::MessageById {
         message_id: format!("harness-{thread}-toolu_a"),

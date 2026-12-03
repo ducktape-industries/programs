@@ -101,8 +101,6 @@ fn a_post_in_its_place_answers_it_and_one_elsewhere_does_not() {
     let_call_run(chain, "toolu_p");
     let (posted, failed) = result_of(chain, first, "toolu_p");
     assert!(!failed, "{posted}");
-    chain.at(6, 0);
-    ends(chain, "Posted.");
     chain.at(7, 0);
     assert!(called(chain).is_empty());
     let general = posts(chain, first)
@@ -187,7 +185,6 @@ fn what_the_agent_only_listens_to_is_never_carried() {
     chain.at(4, 0);
     let_call_run(chain, "toolu_h");
     chain.at(5, 0);
-    ends(chain, "Said hi.");
     let listen = ::conversations::Op::ChooseForMany {
         accounts: vec![world.agent],
         resource: chat::room("general"),
@@ -228,8 +225,6 @@ fn a_reaction_on_its_message_answers_it() {
     let_call_run(chain, "toolu_r");
     let (reacted, failed) = result_of(chain, first, "toolu_r");
     assert!(!failed, "{reacted}");
-    chain.at(6, 0);
-    ends(chain, "Seen.");
     chain.at(7, 0);
     let general = posts(chain, first)
         .into_iter()
@@ -276,8 +271,6 @@ fn a_reaction_in_its_direct_room_answers_what_was_said_there() {
     let_call_run(chain, "toolu_r");
     let (reacted, failed) = result_of(chain, first, "toolu_r");
     assert!(!failed, "{reacted}");
-    chain.at(6, 0);
-    ends(chain, "Seen.");
     chain.at(7, 0);
     let heard = posts(chain, first);
     assert!(

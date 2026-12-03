@@ -365,7 +365,7 @@ fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
     );
     change(&world, thread, false);
     chain.at(4, 0);
-    super::kept::done(chain);
+    world.mention("m2", "and now?");
     chain.at(5, 0);
     destination_window(chain, WINDOW);
     assert_eq!(

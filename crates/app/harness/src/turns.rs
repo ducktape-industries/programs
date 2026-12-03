@@ -970,21 +970,20 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
     if let Err(error) = driven {
         stall(ctx, id, &error);
     }
-    if let Err(error) = retire(ctx, id) {
-        stall(ctx, id, &error);
-    }
-    if let Err(error) = crate::idle_compaction::arm(ctx, id).await {
-        stall(ctx, id, &error);
-    }
-    let display = THREADS.get(ctx, &id).and_then(|row| match row {
-        Some(row) => crate::public_activity::settled(ctx, &row),
-        None => Ok(()),
-    });
-    if let Err(error) = display {
+    if let Err(error) = rest(ctx, id).await {
         stall(ctx, id, &error);
     }
     if let Ok(row) = thread(ctx, id) {
         resume::book_report(ctx, row.manager).await;
+    }
+}
+
+pub(crate) async fn rest(ctx: &Ctx, id: u64) -> Result<(), Error> {
+    retire(ctx, id)?;
+    crate::idle_compaction::arm(ctx, id).await?;
+    match THREADS.get(ctx, &id)? {
+        Some(row) => crate::public_activity::settled(ctx, &row),
+        None => Ok(()),
     }
 }
 
@@ -1797,6 +1796,12 @@ fn acknowledge(
     Ok(quiet)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Recorded {
+    Settled,
+    Due,
+}
+
 fn record(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -1861,6 +1866,10 @@ fn record(
     tallies::turned(ctx, thread.id, &usage)?;
     let mut calls = Vec::new();
     let turn_frame = thread.frames;
+    let mut recorded = match thread.last_input > upto {
+        true => Recorded::Due,
+        false => Recorded::Settled,
+    };
     for (index, call, tool, input) in asked {
         match LIVE.get(ctx, &(thread.id, index))? {
             Some(Live {
@@ -1881,6 +1890,7 @@ fn record(
                         problem,
                     },
                 )?;
+                recorded = Recorded::Due;
             }
             Some(Live { outcome, .. }) => {
                 let quiet = acknowledge(ctx, thread, &call, &tool, &input)?;
@@ -1892,17 +1902,24 @@ fn record(
                     let settled = quiet && matches!(body, Body::Arrived { failed: false, .. });
                     if !settled {
                         say_with(ctx, thread, body, pictures)?;
+                        recorded = Recorded::Due;
                     }
                 }
             }
             None => match place(ctx, thread, &call, &tool, &input, (turn_frame, index))? {
-                Placed::Refused(body) => append(ctx, thread, body)?,
+                Placed::Refused(body) => {
+                    append(ctx, thread, body)?;
+                    recorded = Recorded::Due;
+                }
                 Placed::Relaying => {
                     acknowledge(ctx, thread, &call, &tool, &input)?;
                     calls.push((index, call));
                 }
             },
         }
+    }
+    if recorded == Recorded::Settled {
+        thread.seen = thread.seen.max(thread.last_input);
     }
     Ok(calls)
 }

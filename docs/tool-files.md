@@ -65,7 +65,8 @@ text = "Merged #$number → $merged.merged.oid"
   naming the reference and what it found there, and none of the steps' bindings.
 - `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
   answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
-  as an input. A result tool's input also offers `detach: true`, which acknowledges that call at
+  as an input. A turn that called only nil tools ends there, and the tool's offered description
+  says so. A result tool's input also offers `detach: true`, which acknowledges that call at
   once instead of waiting for its result.
 
 ## Scoped control

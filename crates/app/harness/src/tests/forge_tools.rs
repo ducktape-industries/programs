@@ -242,6 +242,7 @@ fn a_change_is_opened_commented_on_and_closed_by_its_number() {
     let comment = json!({ "repo": "notes", "number": 1, "body": "Replaced by #2." });
     turn(chain, 9, &[("o2", "forge_change_comment", comment)]);
     super::schedule::quiet(chain, thread, "o2");
+    world.mention("m2", "now close it");
     turn(
         chain,
         11,

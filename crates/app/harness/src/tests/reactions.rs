@@ -85,8 +85,6 @@ fn a_reaction_on_the_agents_message_reaches_no_conversation_that_waits_for_none(
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    chain.at(5, 0);
-    model_says(chain, says("Asked."), "end_turn");
     chain.at(6, 0);
     let seq = own_post(&world);
     react(&world, ADA, seq, true);
@@ -138,7 +136,8 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
     );
     chain.at(4, 0);
     let_call_run(chain, "toolu_a");
-    assert_eq!(called(chain).len(), 1, "the turn goes on");
+    world.mention("m2", "and?");
+    assert_eq!(called(chain).len(), 1, "a turn runs");
     react(&world, ADA, own_post(&world), true);
     assert!(
         light(chain, thread).is_empty(),
@@ -177,8 +176,6 @@ fn a_reaction_ends_a_wait_for_a_message_addressed_to_the_agent_and_wakes_it() {
         "the wait's answer goes back to the model"
     );
     chain.at(5, 0);
-    model_says(chain, says("Waiting."), "end_turn");
-    chain.at(6, 0);
     model_says(chain, says("Waiting."), "end_turn");
     assert!(called(chain).is_empty());
     let seq = own_post(&world);

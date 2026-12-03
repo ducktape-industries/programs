@@ -1125,7 +1125,11 @@ fn streamed_post(input: ScoutInput) {
         );
 
         if matches!(input, ScoutInput::Private) {
-            assert!(activity(&net, "general").await.is_empty());
+            let left = activity(&net, "general").await;
+            assert!(
+                left.iter().all(|a| a.conversation != thread.id),
+                "the private conversation stays out once its post lands: {left:?}"
+            );
         }
 
         let [heard] = net.threads(echo).await.try_into().unwrap();

@@ -557,7 +557,10 @@ under `async` every call is detached already. A nil tool (`post`, `chat_react`,
 `thread_topic`, `files_remove`, `files_move`, `files_set_list`, `forge_change_comment`,
 `forge_change_close`, `schedule_cancel`, `wait_cancel`, or a tool file with
 `answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
-and says nothing more unless it fails; its failure arrives as an input. Input arriving during tool work never
+and says nothing more unless it fails; its failure arrives as an input. A turn whose only new
+inputs are nil tools' answers ends there (it records as settled): the model is asked again only
+when a result, a failure or a message arrives, so a turn that means to go on calls its next
+tool beside the nil one, as each nil tool's description and its answer say. Input arriving during tool work never
 bypasses that wait. Recovery records real terminal outcomes before releasing it; a
 pending call is not silently marked completed. Input that arrives while the loop runs is
 held and follows the results; behind a turn the model paused (`pause_turn`, mid server
