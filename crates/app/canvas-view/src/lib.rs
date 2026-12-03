@@ -6,11 +6,13 @@ mod room;
 mod viewer;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use canvas_files::Previews;
 use files::{BlobId, Change, Content};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
+use view::methods::{FrameAsking, FrameGiven, FrameTell};
 use view::prelude::*;
 use view::{Div, Web};
 
@@ -45,6 +47,12 @@ pub struct Canvas {
     frame: Option<String>,
     #[serde(skip)]
     viewing: bool,
+    #[serde(skip)]
+    in_place: bool,
+    #[serde(skip)]
+    still: Option<Still>,
+    #[serde(skip)]
+    held: Option<String>,
     #[serde(skip)]
     page: WebHandle,
     #[serde(skip)]
@@ -82,6 +90,7 @@ impl View for Canvas {
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
     const OPENS: &'static [&'static str] = &[EXTENSION];
+    const STILLS: bool = true;
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostRoute>((), |view, route, cx| match route {
@@ -89,8 +98,16 @@ impl View for Canvas {
             Err(refusal) => cx.log_refused("the canvases opened here", &refusal),
         })
         .detach();
+        cx.follow::<FrameGiven>((), |view, framed, cx| match framed {
+            Ok(framed) => view.placed(framed, cx),
+            Err(refusal) => cx.log_refused("the frame it is drawn in", &refusal),
+        })
+        .detach();
         cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
-            Ok(_) => view.every_room(|| Input::FilesChanged, cx),
+            Ok(_) => {
+                view.every_room(|| Input::FilesChanged, cx);
+                view.read_still(cx);
+            }
             Err(refusal) => cx.log_refused("the files' changes", &refusal),
         })
         .detach();
@@ -121,6 +138,9 @@ impl Render for Canvas {
             }),
         )
         .size_full();
+        if self.in_place {
+            return self.in_place(viewer, cx);
+        }
         let viewing = self.viewing || window.touch();
         if viewing {
             return self.viewing(viewer, window, cx).into_any_element();
@@ -152,6 +172,21 @@ pub fn room_of(url: &str) -> Option<String> {
 
 pub fn viewed_room_of(url: &str) -> Option<String> {
     url.strip_prefix(VIEWS).and_then(room_named)
+}
+
+pub fn file_and_frame(route: &str) -> (&str, Option<String>) {
+    let file_end = format!(".{EXTENSION}/");
+    match route.find(&file_end) {
+        Some(at) => {
+            let (path, part) = route.split_at(at + file_end.len() - 1);
+            let frame = part.trim_start_matches('/');
+            (
+                path,
+                Some(frame.to_owned()).filter(|frame| !frame.is_empty()),
+            )
+        }
+        None => (route, None),
+    }
 }
 
 fn room_named(tail: &str) -> Option<String> {
@@ -194,13 +229,7 @@ impl Canvas {
     }
 
     fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
-        let (path, frame) = match route.trim().split_once('#') {
-            Some((path, frame)) => (
-                path,
-                Some(frame.to_owned()).filter(|frame| !frame.is_empty()),
-            ),
-            None => (route.trim(), None),
-        };
+        let (path, frame) = file_and_frame(route.trim());
         match room_at(path) {
             Some(room) => {
                 if room != self.room() || !self.viewing {
@@ -210,10 +239,159 @@ impl Canvas {
                 self.frame = frame;
                 self.viewing = true;
                 self.focus(cx);
+                self.hold_still(cx);
+                self.read_still(cx);
                 cx.notify();
             }
             None => cx.host().log(format!("{route} is no canvas file")),
         }
+    }
+
+    fn placed(&mut self, framed: view::methods::Framed, cx: &mut Context<Self>) {
+        self.in_place = framed.hears;
+        let still = framed.hears && view::Given::of(&framed.given).still;
+        match (still, self.still.is_some()) {
+            (true, false) => self.still = Some(Still::default()),
+            (false, _) => self.still = None,
+            (true, true) => {}
+        }
+        self.hold_still(cx);
+        self.read_still(cx);
+        cx.notify();
+    }
+
+    fn hold_still(&mut self, cx: &mut Context<Self>) {
+        let routed = !self.room.is_empty();
+        let held = (routed && self.still.is_some()).then(|| self.room.clone());
+        if held == self.held {
+            return;
+        }
+        if let Some(left) = self.held.take() {
+            self.step(&left, Input::Held(false), cx);
+        }
+        if let Some(room) = &held {
+            self.step(room, Input::Held(true), cx);
+        }
+        self.held = held;
+    }
+
+    fn read_still(&mut self, cx: &mut Context<Self>) {
+        let Some(frame) = self.frame.clone() else {
+            return;
+        };
+        let picture = canvas_files::picture_of(self.room(), &frame);
+        let Some(still) = &mut self.still else {
+            return;
+        };
+        if still.reading.is_some() {
+            still.stale = true;
+            return;
+        }
+        let read = read_picture(cx.host(), picture, still.object);
+        let task = cx.land(read, |view: &mut Canvas, read, cx| {
+            view.still_read(read, cx)
+        });
+        still.reading = Some(task);
+    }
+
+    fn still_read(&mut self, read: Result<Pictured, Error>, cx: &mut Context<Self>) {
+        let Some(still) = &mut self.still else {
+            return;
+        };
+        still.reading = None;
+        match read {
+            Ok(Pictured::Same) => {}
+            Ok(Pictured::Missing) => {
+                still.object = None;
+                still.image = None;
+            }
+            Ok(Pictured::New(object, image)) => {
+                still.object = Some(object);
+                still.image = Some(image);
+            }
+            Err(error) => (cx.host()).log(format!("Canvas: the frame's kept picture: {error:?}")),
+        }
+        let again = std::mem::take(&mut still.stale);
+        if again {
+            self.read_still(cx);
+        }
+        cx.notify();
+    }
+
+    fn still_picture(still: &Still, theme: &Theme) -> AnyElement {
+        let drawn = div()
+            .id("canvas/picture")
+            .absolute()
+            .inset_0()
+            .role(Role::Image)
+            .aria_label("The frame's picture");
+        match &still.image {
+            Some(image) => drawn.child(img(image.clone()).size_full()),
+            None => drawn.p(design::space::MD).child(design::quiet(
+                "No picture of this frame yet: open the canvas once to make one".to_owned(),
+                theme,
+            )),
+        }
+        .into_any_element()
+    }
+
+    fn in_place(&self, viewer: Web, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.global::<Theme>();
+        let document = (self.rooms.get(self.room())).and_then(Room::document);
+        let wanted = self.frame.as_deref();
+        let gone = match (document, wanted) {
+            (Some(document), Some(id)) => !(document.frames().iter()).any(|frame| frame.id == id),
+            _ => false,
+        };
+        if gone {
+            let path = path_of(self.room());
+            let file = path.rsplit('/').next().unwrap_or_default();
+            let said = format!("This frame is no longer in {file}");
+            return div()
+                .id("canvas/gone")
+                .w_full()
+                .p(design::space::MD)
+                .child(design::quiet(said, &theme))
+                .into_any_element();
+        }
+        let ratio = (document.zip(wanted)).and_then(|(document, id)| document.frame_ratio(id));
+        let shown = match &self.still {
+            None => div().absolute().inset_0().child(viewer).into_any_element(),
+            Some(still) => Self::still_picture(still, &theme),
+        };
+        let mut placed = div().id("canvas/in-place").relative().w_full().child(shown);
+        if self.still.is_some() {
+            let open = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.ask_to_open(cx));
+            let press = div()
+                .id("canvas/open")
+                .absolute()
+                .inset_0()
+                .cursor_pointer()
+                .role(Role::Button)
+                .focusable()
+                .aria_label("Open the canvas")
+                .on_click(open);
+            placed = placed.child(press);
+        }
+        match ratio {
+            Some(ratio) => placed.style().aspect_ratio = Some(ratio),
+            None => placed = placed.h_full(),
+        }
+        placed.into_any_element()
+    }
+
+    fn ask_to_open(&mut self, cx: &mut Context<Self>) {
+        let asking = FrameAsking {
+            kind: view::ASK_TO_OPEN.to_owned(),
+            body: Vec::new(),
+        };
+        let told = cx.host().ask::<FrameTell>(asking);
+        cx.land(told, |_, told, cx| {
+            if let Err(refusal) = told {
+                cx.log_refused("asking its embedder to open it", &refusal);
+            }
+        })
+        .detach();
     }
 
     fn forget_pieces(&mut self, cx: &mut Context<Self>) {
@@ -260,6 +438,7 @@ impl Canvas {
             let press = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
                 view.forget_pieces(cx);
                 view.viewing = false;
+                view.hold_still(cx);
                 cx.notify();
             });
             let glyph = design::icon("pencil", ladder.icon);
@@ -486,7 +665,9 @@ impl Canvas {
         let focused =
             (self.frame.as_ref()).and_then(|id| frames.iter().find(|frame| frame.id == *id));
         self.viewer.send(socket, Told::focus(focused).text());
-        self.export(room, document, Asked::Shown, cx);
+        if !self.in_place {
+            self.export(room, document, Asked::Shown, cx);
+        }
     }
 
     fn export(&mut self, room: &str, document: &Document, asked: Asked, cx: &mut Context<Self>) {
@@ -676,6 +857,40 @@ async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Er
         object: Some(object),
         document,
     }))
+}
+
+#[derive(Default)]
+struct Still {
+    object: Option<BlobId>,
+    image: Option<Arc<Image>>,
+    reading: Option<Task<()>>,
+    stale: bool,
+}
+
+enum Pictured {
+    Same,
+    Missing,
+    New(BlobId, Arc<Image>),
+}
+
+async fn read_picture(host: Host, path: String, held: Option<BlobId>) -> Result<Pictured, Error> {
+    let stat = files::ask::Stat {
+        path: path.clone(),
+        at: None,
+    };
+    let (_, entry) = host.query(stat).await?;
+    let Some(files::Node::File { file, .. }) = entry.map(|entry| entry.node) else {
+        return Ok(Pictured::Missing);
+    };
+    if held.as_ref() == Some(&file) {
+        return Ok(Pictured::Same);
+    }
+    let Some((_, object, bytes)) = read_file(&host, &path).await? else {
+        return Ok(Pictured::Missing);
+    };
+    let image = view::picture::picture_format(&bytes)
+        .map(|format| Arc::new(Image::from_bytes(format, bytes)));
+    Ok(image.map_or(Pictured::Missing, |image| Pictured::New(object, image)))
 }
 
 type Kept = (Option<BlobId>, Option<Previews>);

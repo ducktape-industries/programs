@@ -38,7 +38,7 @@ pub use element::{
     AnyElement, Div, Element, Input, IntoElement, Lowering, ParentElement, RenderOnce, Textarea,
     UniformList, UniformListScrollHandle, div, uniform_list,
 };
-pub use embed::{Embed, FrameAsked, embed};
+pub use embed::{ASK_TO_OPEN, Embed, FrameAsked, Given, embed};
 /// What a field tells a software keyboard, in gpui's words
 /// (`Input::autocapitalize`, `Input::input_action`, `Input::virtual_keyboard`).
 pub use gpui::{Autocapitalize, TextInputAction, VirtualKeyboard};
@@ -155,6 +155,7 @@ pub struct Manifested {
     pub opens: &'static [&'static str],
     pub height: Option<Rems>,
     pub order: Option<u32>,
+    pub stills: bool,
 }
 
 impl Manifested {
@@ -172,6 +173,7 @@ impl Manifested {
             opens: V::OPENS,
             height: V::WINDOW_HEIGHT,
             order: V::ORDER,
+            stills: V::STILLS,
         }
     }
 
@@ -189,6 +191,7 @@ impl Manifested {
             opens: &[],
             height: None,
             order: None,
+            stills: false,
         }
     }
 
@@ -233,12 +236,12 @@ impl Manifested {
         if let Some(order) = self.order {
             len += digits(order);
         }
-        len
+        len + 1 + self.stills as usize
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width, hosts, root, group, opens, height, order), at compile time: a window
+    // tint, width, hosts, root, group, opens, height, order, stills), at compile time: a window
     // width under the min width, a window height under 1 px, an icon that is not an asset path
     // ([`wire::manifest::is_icon`]) or a group on more than one line fails
     // the build.
@@ -324,6 +327,10 @@ impl Manifested {
             assert!(order >= 1, "ORDER is at least 1");
             at = put_number(&mut out, at, order);
         }
+        at = put(&mut out, at, b"\n");
+        if self.stills {
+            at = put(&mut out, at, b"1");
+        }
         assert!(at == N);
         out
     }
@@ -334,13 +341,13 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 16);
+const _: () = assert!(wire::manifest::LINES.len() == 17);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
 // [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`], [`View::HOSTS`],
-// [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`].
+// [`View::GROUP`], [`View::OPENS`], [`View::WINDOW_HEIGHT`], [`View::ORDER`], [`View::STILLS`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }

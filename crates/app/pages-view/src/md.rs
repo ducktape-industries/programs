@@ -32,6 +32,9 @@ pub(crate) enum Kind {
     Image { url: String },
     /// Markdown this editor keeps as it is: HTML, front matter, definitions.
     Raw,
+    /// A duck:// link alone on its line in angle brackets, shown as `show` says; markdown keeps
+    /// the link alone, so a read shows it as a card.
+    Embed { link: String, show: pages::Show },
 }
 
 impl Kind {
@@ -54,7 +57,7 @@ impl Kind {
     pub(crate) fn has_inline(&self) -> bool {
         !matches!(
             self,
-            Kind::Code { .. } | Kind::Raw | Kind::Divider | Kind::Table { .. }
+            Kind::Code { .. } | Kind::Raw | Kind::Divider | Kind::Table { .. } | Kind::Embed { .. }
         )
     }
 }
@@ -290,6 +293,13 @@ fn read_block(
                 },
                 inline::parse(alt, names),
             ),
+            at + 1,
+        );
+    }
+    if let Some(link) = embedded(trimmed) {
+        let show = pages::Show::Card;
+        return (
+            Block::new(Kind::Embed { link, show }, Inline::default()),
             at + 1,
         );
     }
@@ -599,6 +609,11 @@ fn image(line: &str) -> Option<(&str, &str)> {
     one_image.then_some((alt, url))
 }
 
+fn embedded(line: &str) -> Option<String> {
+    let link = line.trim_end().strip_prefix('<')?.strip_suffix('>')?;
+    ducklink::Link::parse(link).ok().map(|_| link.to_owned())
+}
+
 fn is_definition(line: &str) -> bool {
     let Some(rest) = line.strip_prefix('[') else {
         return false;
@@ -673,6 +688,7 @@ fn canonical(block: &Block) -> String {
         Kind::Table { aligns } => table_markdown(&block.rows, aligns),
         Kind::Image { url } => format!("![{words}]({url})"),
         Kind::Raw => block.inline.text.clone(),
+        Kind::Embed { link, .. } => format!("<{link}>"),
     }
 }
 
@@ -905,6 +921,13 @@ mod tests {
                         url: "x.png".into(),
                     },
                     "alt",
+                ),
+                block(
+                    Kind::Embed {
+                        link: "duck://dognet-b5b6ea90/files/shared/design/x.grida/frame-1".into(),
+                        show: pages::Show::Card,
+                    },
+                    "",
                 ),
             ],
             ..Page::default()

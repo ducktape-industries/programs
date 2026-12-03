@@ -30,6 +30,10 @@ pub(crate) fn kind_out(kind: &Kind) -> (pages::Kind, bool) {
         },
         Kind::Image { url } => pages::Kind::Image { url: url.clone() },
         Kind::Raw => pages::Kind::Raw,
+        Kind::Embed { link, show } => pages::Kind::Embed {
+            link: link.clone(),
+            show: *show,
+        },
     };
     (out, false)
 }
@@ -57,6 +61,10 @@ pub(crate) fn kind_in(kind: &pages::Kind, checked: bool) -> Kind {
         },
         pages::Kind::Image { url } => Kind::Image { url: url.clone() },
         pages::Kind::Raw => Kind::Raw,
+        pages::Kind::Embed { link, show } => Kind::Embed {
+            link: link.clone(),
+            show: *show,
+        },
         pages::Kind::Paragraph | pages::Kind::Row | pages::Kind::Cell => Kind::Paragraph,
     }
 }
@@ -257,4 +265,18 @@ pub(crate) fn wanted(rows: &mut [Row], next: &mut u64) -> Vec<Want> {
     let mut out = Vec::new();
     want_rows(rows, None, next, &mut out);
     out
+}
+
+pub(crate) fn shows_of(stills: bool) -> Vec<pages::Show> {
+    match stills {
+        true => vec![pages::Show::Card, pages::Show::Picture, pages::Show::Live],
+        false => vec![pages::Show::Card, pages::Show::Live],
+    }
+}
+
+pub(crate) fn first_shown(stills: bool) -> pages::Show {
+    match stills {
+        true => pages::Show::Picture,
+        false => pages::Show::Card,
+    }
 }

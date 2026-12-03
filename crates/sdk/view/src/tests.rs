@@ -739,7 +739,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,\n780\n3\n",
             wire::WIRE_LEVEL
         )
     );
@@ -814,6 +814,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         opens: &[],
         height: None,
         order: None,
+        stills: false,
     }
 }
 

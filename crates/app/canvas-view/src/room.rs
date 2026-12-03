@@ -54,6 +54,8 @@ pub enum Input {
     FilesChanged,
     /// The chain reached a height.
     Head { height: u64 },
+    /// Whether the view draws the room still, with no socket: a held room is read and kept.
+    Held(bool),
 }
 
 /// What the room asks of the view.
@@ -143,12 +145,13 @@ pub struct Room {
     reading: Reading,
     writes: u64,
     unread: bool,
+    held: bool,
 }
 
 impl Room {
     pub fn is_quiet(&self) -> bool {
         let saving = self.writing.is_some() || !self.queued.is_empty();
-        self.sockets.is_empty() && !saving
+        self.sockets.is_empty() && !saving && !self.held
     }
 
     pub fn step(&mut self, input: Input) -> Vec<Command> {
@@ -182,6 +185,12 @@ impl Room {
             Input::Written { write, written } => self.written(write, written, &mut commands),
             Input::FilesChanged => self.read(&mut commands),
             Input::Head { height } => self.headed(height, &mut commands),
+            Input::Held(held) => {
+                self.held = held;
+                if held && self.known.is_none() {
+                    self.read(&mut commands);
+                }
+            }
         }
         commands
     }
@@ -248,6 +257,10 @@ impl Room {
 
     pub fn frames(&self) -> Vec<Frame> {
         (self.known.as_ref()).map_or_else(Vec::new, |known| known.document.frames())
+    }
+
+    pub fn document(&self) -> Option<&Document> {
+        self.known.as_ref().map(|known| &known.document)
     }
 
     fn found(&mut self, found: Found, commands: &mut Vec<Command>) {

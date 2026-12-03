@@ -113,7 +113,10 @@ this one.
   account `a`. The id is the caller's; a taken one is refused.
 - `Edit { page, tag, edits }` — any account on a `Shared` page; on a `Home(a)` page, only `a`. The
   edits apply in order, all or none, each on one block id: `Insert`, `EditText`, `Mark`, `Move`,
-  `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). Answers each edit's block
+  `Remove` (with its children), `SetKind`, `SetChecked` (to-dos). An `Embed { link, show }` block
+  holds one duck:// link and nothing about what it names, and `show` says how it is drawn: `Card`,
+  `Picture` or `Live`, changed with `SetKind`; an `Insert` or `SetKind` whose link does not read
+  as one is refused. Answers each edit's block
   revision after it, and moves the page's runs (History). A run that opens while the page's newest
   run is another's, or while the page has none, leaves one `edit` notice in the page's
   conversation, written as the editor (a conversations `Relay`) and linking `<page>/run/<n>`,

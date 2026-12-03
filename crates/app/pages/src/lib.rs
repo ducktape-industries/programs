@@ -93,6 +93,19 @@ pub enum Kind {
     Image { url: String },
     /// Markdown kept as it is: HTML, front matter, definitions.
     Raw,
+    /// What a duck:// link names, drawn in place as `show` says.
+    Embed { link: String, show: Show },
+}
+
+/// How an embed block draws what its link names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Show {
+    /// A card naming what the link names, with no view running.
+    Card,
+    /// A picture of it that the view that opens it keeps current.
+    Picture,
+    /// The view that opens it, running in the block while the block is on screen.
+    Live,
 }
 
 /// A page: where it lives, the page it is under, who made it, and how many edits it has had.

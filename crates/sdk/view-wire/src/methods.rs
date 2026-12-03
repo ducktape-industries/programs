@@ -1441,6 +1441,13 @@ pub struct SectionAsk {
 pub struct Sectioned {
     pub section: Option<Vec<u8>>,
 }
+/// `link.shows`' answer for a link a view opens: whether that view's manifest says it draws a
+/// still of what it opens when its embedder asks for one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Shows {
+    pub stills: bool,
+}
 // `host.methods`'s answer: the wire level this host reads
 // ([`crate::WIRE_LEVEL`]) and every kind it answers. A host before J-085
 // refuses `host.methods` [`refusal::UNKNOWN_REQUEST`], which a view reads
@@ -2111,6 +2118,9 @@ methods! {
     /// otherwise it opens nothing and answers [`Pressed::Preview`]; `unknown_request` before.
     LinkPress, "link.press", String, Pressed;
     LinkWrite, "link.write", LinkPut, LinkWritten;
+    /// `link.shows`: for each link asked, in order, how the view `link.open` would open it in
+    /// shows it ([`Shows`]), `None` where no view opens it; `unknown_request` before.
+    LinkShows, "link.shows", Vec<String>, Vec<Option<Shows>>;
     /// `voice.lend`: a subscription that IS the lend of this view's room to one voice call that a
     /// view of program `to` joins (`voice.join`); dropping it ends that call. The host publishes
     /// the call's audio as the lent track while it is claimed. `unknown_request` before.

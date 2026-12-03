@@ -745,7 +745,10 @@ px at `design::ROOT`, in decimal, or empty for none (`manifest::height`,
 since level 33); then `ORDER`, the view's place among those the app lists
 with no group, lowest first, in decimal, or empty for none (`manifest::order`,
 since level 34: the views naming none follow in roster order; at least 1, or
-the build fails); the line list is
+the build fails); then `STILLS`, `1` where the view draws a still of what it
+opens when its embedder gives it `Given { still: true }`, or empty for none
+(`manifest::stills`, since level 53: the app answers `link.shows` from it, so
+an embedder offers a picture only where the opening view draws one); the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or

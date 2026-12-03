@@ -26,6 +26,7 @@ struct Marks {
 
 pub(crate) const LANE_ROOM: f32 = 72.;
 const GUTTER: f32 = 12.;
+const EMBED_MAX_H: f64 = 440.;
 
 pub(crate) fn column_w(view: &Pages) -> f32 {
     match view.wide {
@@ -680,6 +681,94 @@ fn kept_words(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     .into_any_element()
 }
 
+fn embedded(view: &Pages, row: u64, link: &str, show: pages::Show, cx: Cx, k: &Kit) -> AnyElement {
+    let theme = k.theme;
+    let shown = match show {
+        pages::Show::Card => card(view, row, link, cx, k),
+        pages::Show::Picture | pages::Show::Live => framed(row, link, show, cx),
+    };
+    let choose =
+        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.show_menu(row, cx));
+    let button = design::icon_button(
+        ElementId::Name(format!("pages-embed-show-{row}").into()),
+        design::icon("eye", k.ladder.icon),
+        words::SHOW,
+        &k.ladder,
+        &theme,
+        choose,
+    );
+    div()
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .child(shown)
+        .child(
+            div()
+                .absolute()
+                .top(space::XS)
+                .right(space::XS)
+                .child(button),
+        )
+        .into_any_element()
+}
+
+fn card(view: &Pages, row: u64, link: &str, cx: Cx, k: &Kit) -> AnyElement {
+    let theme = k.theme;
+    let shown = (view.labels.label(link).map(str::to_owned)).unwrap_or_else(|| link.to_owned());
+    let opened = link.to_owned();
+    let follow =
+        cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| view.follow(opened.clone(), cx));
+    div()
+        .id(ElementId::Name(format!("pages-embed-{row}").into()))
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .px(space::MD)
+        .py(space::SM)
+        .bg(theme.surface_raised)
+        .border_1()
+        .border_color(theme.border)
+        .rounded_md()
+        .cursor_pointer()
+        .role(Role::Button)
+        .focusable()
+        .aria_label(shown.clone())
+        .on_click(follow)
+        .child(design::icon("link", k.ladder.icon_row).text_color(theme.muted))
+        .child(div().flex_1().min_w_0().truncate().child(shown))
+        .into_any_element()
+}
+
+fn show_choice(show: pages::Show) -> (&'static str, &'static str) {
+    let (glyph, word) = match show {
+        pages::Show::Card => ("link", words::CARD),
+        pages::Show::Picture => ("image", words::PICTURE),
+        pages::Show::Live => ("play", words::LIVE),
+    };
+    (glyph, word)
+}
+
+fn framed(row: u64, link: &str, show: pages::Show, cx: Cx) -> AnyElement {
+    let given = match show {
+        pages::Show::Picture => view::Given { still: true }.to_bytes(),
+        pages::Show::Card | pages::Show::Live => Vec::new(),
+    };
+    let opened = link.to_owned();
+    let asked = cx.listener(move |pages: &mut Pages, asked: &view::FrameAsked, _, cx| {
+        let asks_to_open = asked.kind == view::ASK_TO_OPEN;
+        if asks_to_open {
+            pages.follow(opened.clone(), cx);
+        }
+    });
+    let id = ElementId::Name(format!("pages-embed-{row}").into());
+    view::embed(id, link.to_owned())
+        .given(given)
+        .on_ask(asked)
+        .w_full()
+        .max_h(rem(EMBED_MAX_H))
+        .into_any_element()
+}
+
 fn loaded(view: &Pages, url: &str) -> Option<crate::store::Picture> {
     let path = crate::edit::picture_path(url)?;
     (view.pictures.get(&path)).and_then(|loaded| loaded.ready().cloned().flatten())
@@ -696,6 +785,7 @@ fn body(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
             .into_any_element(),
         Kind::Table { .. } => table(row, cx, k),
         Kind::Image { url } => picture(view, row, url, k),
+        Kind::Embed { link, show } => embedded(view, row.id, link, *show, cx, k),
         kind => {
             let area = field(view, row, cx, k);
             let area = match kind_type(kind, &k.ladder) {
@@ -997,6 +1087,7 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         MenuKind::Pages => words::PAGES_TO_LINK,
         MenuKind::People => words::PEOPLE,
         MenuKind::TurnInto => words::TURN_INTO,
+        MenuKind::Show => words::SHOW,
         MenuKind::Blocks => words::BLOCKS,
     };
     let pick = Rc::new(
@@ -1056,6 +1147,11 @@ fn menu_item(
     let (glyph, label, hint, picture): (_, SharedString, _, _) = match choice {
         Choice::Block(label, glyph, _) => (Some(*glyph), (*label).into(), None, None),
         Choice::SubPage => (Some("file-plus"), words::SUB_PAGE.into(), None, None),
+        Choice::Embed(_) => (Some("app-window"), words::EMBED.into(), None, None),
+        Choice::Show(show) => {
+            let (glyph, word) = show_choice(*show);
+            (Some(glyph), word.into(), None, None)
+        }
         Choice::Page(_, title) => (Some("file-text"), title.clone().into(), None, None),
         Choice::Person(person) => (
             None,
@@ -1554,6 +1650,155 @@ mod row_tests {
             block(5, pages::Kind::Paragraph, "the block a menu opens from", 2),
             block(6, pages::Kind::Paragraph, "the block drawn after it", 3),
         ])
+    }
+
+    const FRAME_LINK: &str = "duck://dognet-b5b6ea90/files/shared/design/x.grida/frame-1";
+
+    fn with_blocks(blocks: Vec<(u64, pages::Kind, &str)>) -> (TestAppContext, Entity<Pages>) {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.handle::<view::methods::LinkShows>(|links| {
+            let shows = |link: &String| view::methods::Shows {
+                stills: link == FRAME_LINK,
+            };
+            Ok(links.iter().map(|link| Some(shows(link))).collect())
+        });
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        let mut rows = vec![(pages::TITLE, pages::Kind::Title, "T")];
+        rows.extend(blocks);
+        let rows = (rows.into_iter().enumerate())
+            .map(|(at, (id, kind, text))| pages::PageBlock {
+                id,
+                parent: None,
+                pos: vec![at as u8 + 1],
+                kind,
+                text: text.into(),
+                marks: Vec::new(),
+                checked: false,
+                rev: 1,
+                by: 15,
+            })
+            .collect();
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, Tree::of(rows)), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        (cx, pages)
+    }
+
+    #[test]
+    fn an_embed_block_frames_its_link_and_opens_it_when_its_frame_asks() {
+        let embed = pages::Kind::Embed {
+            link: FRAME_LINK.into(),
+            show: pages::Show::Picture,
+        };
+        let (mut cx, _) = with_blocks(vec![(7, embed, "")]);
+        let Node::Embed {
+            link,
+            given,
+            on_ask,
+            ..
+        } = cx.node("pages-embed-7").clone()
+        else {
+            panic!("the block is an embed");
+        };
+        assert_eq!(link, FRAME_LINK);
+        assert_eq!(
+            given,
+            view::Given { still: true }.to_bytes(),
+            "a picture asks its view for a still"
+        );
+        assert!(on_ask.is_some(), "the page hears its frame");
+        cx.simulate_frame_ask("pages-embed-7", None, "later", Vec::new());
+        cx.run_until_parked();
+        assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+        cx.simulate_frame_ask("pages-embed-7", None, view::ASK_TO_OPEN, Vec::new());
+        cx.run_until_parked();
+        assert_eq!(
+            cx.host().requests::<view::methods::LinkOpen>(),
+            [FRAME_LINK.to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_block_holding_one_duck_link_turns_into_an_embed_of_it() {
+        let link = format!("  {FRAME_LINK} ");
+        let (mut cx, pages) = with_blocks(vec![
+            (5, pages::Kind::Paragraph, &link),
+            (6, pages::Kind::Paragraph, "https://example.com"),
+        ]);
+        let embed_offered = |cx: &mut TestAppContext, row: u64| {
+            cx.update(&pages, |view, _, cx| {
+                view.focus = Some(row);
+                view.turn_into_menu(cx);
+            });
+            cx.run_until_parked();
+            cx.update(&pages, |view, _, _| {
+                (view.menu_choices().into_iter())
+                    .position(|choice| matches!(choice, crate::edit::Choice::Embed(_)))
+            })
+        };
+        cx.host().never::<view::methods::Submit<pages::Pages>>();
+        assert_eq!(embed_offered(&mut cx, 6), None, "a web link is no embed");
+        let at = embed_offered(&mut cx, 5).expect("a block of one duck link offers an embed");
+        cx.update(&pages, |view, window, cx| view.pick(at, window, cx));
+        cx.run_until_parked();
+        let kind = cx.update(&pages, |view, _, _| {
+            let row = view.doc.as_ref().and_then(|doc| doc.row(5)).expect("row 5");
+            (row.block.kind.clone(), row.block.inline.text.clone())
+        });
+        assert_eq!(
+            kind,
+            (
+                crate::md::Kind::Embed {
+                    link: FRAME_LINK.into(),
+                    show: pages::Show::Picture,
+                },
+                String::new()
+            ),
+            "the host says the view that opens it draws a still, so it is first a picture"
+        );
+        let asked: Vec<String> = cx.host().requests::<view::methods::LinkShows>().concat();
+        assert!(asked.iter().any(|link| link == FRAME_LINK), "{asked:?}");
+    }
+
+    #[test]
+    fn an_embed_block_is_shown_as_its_menu_picks() {
+        let task = "duck://dognet-b5b6ea90/@ducktape-industries/task/1175";
+        let card = pages::Kind::Embed {
+            link: task.into(),
+            show: pages::Show::Card,
+        };
+        let (mut cx, pages) = with_blocks(vec![(7, card, "")]);
+        cx.host().never::<view::methods::Submit<pages::Pages>>();
+        let carded = cx.node("pages-embed-7").clone();
+        assert!(!matches!(carded, Node::Embed { .. }), "a card runs no view");
+        cx.update(&pages, |view, _, cx| view.show_menu(7, cx));
+        let offered = cx.update(&pages, |view, _, _| view.menu_choices());
+        let shows: Vec<pages::Show> = (offered.into_iter())
+            .filter_map(|choice| match choice {
+                crate::edit::Choice::Show(show) => Some(show),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shows, [pages::Show::Card, pages::Show::Live]);
+        cx.update(&pages, |view, window, cx| view.pick(1, window, cx));
+        cx.run_until_parked();
+        let Node::Embed { link, given, .. } = cx.node("pages-embed-7").clone() else {
+            panic!("a live embed runs its view");
+        };
+        assert_eq!((link.as_str(), given.is_empty()), (task, true));
+        assert_eq!(
+            crate::blocks::shows_of(true),
+            [pages::Show::Card, pages::Show::Picture, pages::Show::Live]
+        );
+        assert_eq!(crate::blocks::first_shown(false), pages::Show::Card);
     }
 
     #[test]

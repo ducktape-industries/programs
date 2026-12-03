@@ -98,7 +98,10 @@ impl Row {
     }
 
     pub(crate) fn takes_text(&self) -> bool {
-        !matches!(self.block.kind, Kind::Divider | Kind::Table { .. })
+        !matches!(
+            self.block.kind,
+            Kind::Divider | Kind::Table { .. } | Kind::Embed { .. }
+        )
     }
 
     fn reseed(&mut self, inline: Inline) {
@@ -857,9 +860,10 @@ impl Doc {
             return;
         };
         let was_inline = row.block.kind.has_inline();
-        let inline = match (was_inline, kind.has_inline()) {
-            (true, false) => Inline::plain(inline::write(&row.block.inline)),
-            (false, true) => Inline::plain(row.block.inline.text.clone()),
+        let inline = match (was_inline, kind.has_inline(), &kind) {
+            (_, _, Kind::Embed { .. }) => Inline::default(),
+            (true, false, _) => Inline::plain(inline::write(&row.block.inline)),
+            (false, true, _) => Inline::plain(row.block.inline.text.clone()),
             _ => row.block.inline.clone(),
         };
         let table = matches!(kind, Kind::Table { .. }) & row.block.rows.is_empty();

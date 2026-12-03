@@ -57,6 +57,7 @@ link.open None String -> ()
 link.pane None String -> ()
 link.press None String -> Pressed
 link.read None LinkAsk -> LinkContent
+link.shows None Vec<String> -> Vec<Option<Shows>>
 link.window None String -> ()
 link.write None LinkPut -> LinkWritten
 live.publish None LivePublish -> Publishing
@@ -319,6 +320,7 @@ Option<ProgramReply> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "S
 Option<Receipt> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Receipt")] }
 Option<Seat> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Seat")] }
 Option<Sectioned> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Sectioned")] }
+Option<Shows> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Shows")] }
 Option<SlowestCommitStep> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestCommitStep")] }
 Option<SlowestTransaction> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestTransaction")] }
 Option<String> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "String")] }
@@ -386,6 +388,7 @@ SessionItem__Reset = Struct { fields: NamedFields([("tick", "u64"), ("state", "V
 SessionItem__Tick = Struct { fields: NamedFields([("tick", "u64"), ("inputs", "Vec<SessionInput>"), ("writes", "Vec<SessionWrite>"), ("at_micros", "u64")]) }
 SessionSend = Struct { fields: NamedFields([("room", "String"), ("body", "Vec<u8>")]) }
 SessionWrite = Struct { fields: NamedFields([("key", "Vec<u8>"), ("value", "Option<Vec<u8>>")]) }
+Shows = Struct { fields: NamedFields([("stills", "bool")]) }
 Signing = Struct { fields: NamedFields([("purpose", "String"), ("message", "Vec<u8>")]) }
 SlotFindable = Struct { fields: NamedFields([("rows", "Vec<Findable>")]) }
 SlotItem = Struct { fields: NamedFields([("program", "String"), ("item", "String")]) }
@@ -474,6 +477,7 @@ Vec<Need> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: 
 Vec<NewBlob> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NewBlob" }
 Vec<NoticeAnswer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeAnswer" }
 Vec<Offered> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Offered" }
+Vec<Option<Shows>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Option<Shows>" }
 Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Peer" }
 Vec<PeerObservation> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerObservation" }
 Vec<PeerPath> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerPath" }
@@ -2189,3 +2193,4 @@ group
 opens
 height
 order
+stills

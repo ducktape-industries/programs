@@ -1217,6 +1217,11 @@
               15,
               "Raw",
               "Kind__Raw"
+            ],
+            [
+              16,
+              "Embed",
+              "Kind__Embed"
             ]
           ]
         }
@@ -1277,6 +1282,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Kind__Embed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "String"
+              ],
+              [
+                "show",
+                "Show"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4593,6 +4617,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Show",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Card",
+              "Show__Card"
+            ],
+            [
+              1,
+              "Picture",
+              "Show__Picture"
+            ],
+            [
+              2,
+              "Live",
+              "Show__Live"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Show__Card",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Show__Live",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Show__Picture",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

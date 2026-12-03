@@ -71,6 +71,7 @@ pub(crate) enum MenuKind {
     Pages,
     People,
     TurnInto,
+    Show,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,6 +180,8 @@ pub struct Pages {
     pub(crate) showing: Option<(String, String)>,
     #[serde(skip)]
     pub(crate) labels: view::labels::Labels,
+    #[serde(skip)]
+    pub(crate) stills: std::collections::BTreeMap<String, Option<bool>>,
 }
 
 impl Default for Pages {
@@ -229,6 +232,7 @@ impl Default for Pages {
             touch: false,
             showing: None,
             labels: view::labels::Labels::default(),
+            stills: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -269,6 +273,7 @@ impl Render for Pages {
         self.settle_pictures(cx);
         self.settle_showing(cx);
         self.settle_labels(cx);
+        self.settle_stills(cx);
         for command in std::mem::take(&mut self.pending) {
             window.dispatch(command);
         }

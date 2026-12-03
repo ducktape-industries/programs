@@ -413,6 +413,13 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             None,
         ),
+        exchange::<methods::LinkShows>(
+            vec![
+                "duck://a/files/shared/plan.grida/f1".into(),
+                "duck://a/chat/c".into(),
+            ],
+            vec![Some(methods::Shows { stills: true }), None],
+        ),
         exchange::<BlobManifest>(
             "sha256:01".into(),
             Some(Manifested {

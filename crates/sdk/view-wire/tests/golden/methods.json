@@ -1015,6 +1015,19 @@
     }
   },
   {
+    "kind": "link.shows",
+    "reply": [
+      {
+        "stills": true
+      },
+      null
+    ],
+    "request": [
+      "duck://a/files/shared/plan.grida/f1",
+      "duck://a/chat/c"
+    ]
+  },
+  {
     "kind": "blob.manifest",
     "reply": {
       "size": 512,

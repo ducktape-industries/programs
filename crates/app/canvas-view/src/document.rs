@@ -196,6 +196,15 @@ struct Named {
     name: Value,
 }
 
+/// A node's size, as Grida lays it out.
+#[derive(Default, Deserialize)]
+struct LaidOut {
+    #[serde(default)]
+    layout_target_width: Option<f32>,
+    #[serde(default)]
+    layout_target_height: Option<f32>,
+}
+
 /// The document as a Grida file, written from its nodes' texts.
 #[derive(Debug, PartialEq)]
 pub struct Grida1<'a>(&'a Document);
@@ -223,6 +232,12 @@ impl Document {
             }
         }
         frames
+    }
+
+    pub fn frame_ratio(&self, id: &str) -> Option<f32> {
+        let laid: LaidOut = self.nodes.get(id)?.read();
+        let ratio = laid.layout_target_width? / laid.layout_target_height?;
+        (ratio.is_finite() & (ratio > 0.)).then_some(ratio)
     }
 
     fn stamp(&self, id: &str, links: &Map<String, Value>) -> String {

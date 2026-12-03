@@ -266,7 +266,7 @@ impl Pages {
         let skip = match menu.kind {
             MenuKind::Blocks | MenuKind::People => 1,
             MenuKind::Pages => 2,
-            MenuKind::TurnInto => 0,
+            MenuKind::TurnInto | MenuKind::Show => 0,
         };
         let query = text
             .get((menu.from + skip).min(caret)..caret)
@@ -284,8 +284,19 @@ impl Pages {
                 if sub_page {
                     kinds.push(Choice::SubPage);
                 }
+                let before = text.get(..menu.from.min(caret)).unwrap_or_default();
+                let after = text.get(caret..).unwrap_or_default();
+                let embedded = embed_link(&format!("{before}{after}"));
+                kinds.extend(embedded.filter(|_| hit(words::EMBED)).map(Choice::Embed));
                 kinds
             }
+            MenuKind::Show => match &row.block.kind {
+                Kind::Embed { link, .. } => (crate::blocks::shows_of(self.draws_stills(link)))
+                    .into_iter()
+                    .map(Choice::Show)
+                    .collect(),
+                _ => Vec::new(),
+            },
             MenuKind::Pages => self
                 .found()
                 .into_iter()
@@ -305,6 +316,10 @@ impl Pages {
 
     pub(crate) fn pick(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let choice = self.menu_choices().into_iter().nth(index);
+        let stills = match &choice {
+            Some(Choice::Embed(link)) => self.draws_stills(link),
+            _ => false,
+        };
         let Some(menu) = self.menu.take() else { return };
         let Some(choice) = choice else {
             return cx.notify();
@@ -353,6 +368,19 @@ impl Pages {
                         doc.turn_into(menu.row, kind);
                         self.land(Caret { row: menu.row, at }, commands, window);
                     }
+                }
+            }
+            Choice::Embed(link) => {
+                let show = crate::blocks::first_shown(stills);
+                doc.turn_into(menu.row, Kind::Embed { link, show });
+                let landing = doc.add_after(menu.row, Kind::Paragraph);
+                let row = landing.unwrap_or(menu.row);
+                self.land(Caret { row, at: 0 }, Vec::new(), window);
+            }
+            Choice::Show(show) => {
+                let kind = doc.row(menu.row).map(|row| row.block.kind.clone());
+                if let Some(Kind::Embed { link, .. }) = kind {
+                    doc.turn_into(menu.row, Kind::Embed { link, show });
                 }
             }
             Choice::Page(page, name) => {
@@ -575,9 +603,21 @@ impl Pages {
 
     pub(crate) fn turn_into_menu(&mut self, cx: &mut Context<Self>) {
         let Some(row) = self.focus else { return };
+        let caret = (self.doc.as_ref().and_then(|doc| doc.row(row)))
+            .map_or(0, |row| row.field.selection().start);
         self.menu = Some(Menu {
             row,
             kind: MenuKind::TurnInto,
+            from: caret,
+            highlight: Default::default(),
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn show_menu(&mut self, row: u64, cx: &mut Context<Self>) {
+        self.menu = Some(Menu {
+            row,
+            kind: MenuKind::Show,
             from: 0,
             highlight: Default::default(),
         });
@@ -699,8 +739,28 @@ impl Target {
 pub(crate) enum Choice {
     Block(&'static str, &'static str, Kind),
     SubPage,
+    Embed(String),
+    Show(pages::Show),
     Page(pages::PageId, String),
     Person(mention_view::MentionChoice),
+}
+
+impl Pages {
+    pub(crate) fn embed_offered(&self) -> Option<String> {
+        let menu = self.menu.as_ref()?;
+        if !matches!(menu.kind, MenuKind::Blocks | MenuKind::TurnInto) {
+            return None;
+        }
+        (self.menu_choices().into_iter()).find_map(|choice| match choice {
+            Choice::Embed(link) => Some(link),
+            _ => None,
+        })
+    }
+}
+
+fn embed_link(text: &str) -> Option<String> {
+    let link = text.trim();
+    ducklink::Link::parse(link).ok().map(|_| link.to_owned())
 }
 
 fn link_under(change: &TextChange) -> Option<String> {

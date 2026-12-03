@@ -145,6 +145,53 @@ fn a_stale_delete_keeps_what_was_typed_inside_it_since() {
 }
 
 #[test]
+fn an_embed_holds_a_duck_link_and_nothing_else() {
+    let host = MockHost::default();
+    shared_page(&host);
+    let frame = "duck://dognet-b5b6ea90/files/shared/design/x.grida/frame-1";
+    let embed = |link: &str| Kind::Embed {
+        link: link.into(),
+        show: Show::Picture,
+    };
+    let inserted = BlockEdit::Insert {
+        block: 1,
+        parent: None,
+        after: None,
+        kind: embed(frame),
+        text: String::new(),
+        marks: Vec::new(),
+    };
+    run(&host, ADA, 2, edit(vec![inserted])).unwrap();
+    assert_eq!(block(&host, 1).kind, embed(frame));
+    run(&host, ADA, 3, edit(vec![paragraph(2, Some(1), "")])).unwrap();
+    for link in ["https://example.com/x", "duck://", "/shared/design/x.grida"] {
+        let turned = BlockEdit::SetKind {
+            block: 2,
+            kind: embed(link),
+        };
+        let refusal = host.refused(|| run(&host, ADA, 4, edit(vec![turned])));
+        assert_eq!(refusal.code, code::INVALID_INPUT, "{link}");
+    }
+    let task = "duck://dognet-b5b6ea90/@ducktape-industries/task/1175";
+    let turned = BlockEdit::SetKind {
+        block: 2,
+        kind: embed(task),
+    };
+    run(&host, ADA, 4, edit(vec![turned])).unwrap();
+    assert_eq!(block(&host, 2).kind, embed(task));
+    let carded = Kind::Embed {
+        link: task.into(),
+        show: Show::Card,
+    };
+    let shown = BlockEdit::SetKind {
+        block: 2,
+        kind: carded.clone(),
+    };
+    run(&host, ADA, 5, edit(vec![shown])).unwrap();
+    assert_eq!(block(&host, 2).kind, carded);
+}
+
+#[test]
 fn an_offset_inside_a_character_is_refused() {
     let host = MockHost::default();
     shared_page(&host);

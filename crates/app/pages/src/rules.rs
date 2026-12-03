@@ -31,6 +31,16 @@ pub(crate) fn may_edit(sender: AccountNumber, place: &Place) -> Result<(), Error
     }
 }
 
+fn placeable(kind: &Kind) -> Result<(), Error> {
+    match kind {
+        Kind::Title => Err(invalid("a page has one title, its block 0")),
+        Kind::Embed { link, .. } => ducklink::Link::parse(link)
+            .map(|_| ())
+            .map_err(|refused| invalid(format!("an embed holds a duck:// link: {refused}"))),
+        _ => Ok(()),
+    }
+}
+
 fn expired(landed_at: u64, height: u64) -> bool {
     landed_at + KEPT_FOR_THE_FRAME_ANCHOR_WINDOW < height
 }
@@ -297,9 +307,7 @@ impl Editing<'_> {
         marks: Vec<Marked>,
     ) -> Result<(Change, u64), Error> {
         self.not_the_title(block)?;
-        if kind == Kind::Title {
-            return Err(invalid("a page has one title, its block 0"));
-        }
+        placeable(&kind)?;
         if BLOCKS.has(self.ctx, &(self.page, block)) {
             return Err(already_exists(format!(
                 "page {} already has a block {block}",
@@ -491,9 +499,7 @@ impl Editing<'_> {
 
     fn set_kind(&self, block: BlockId, kind: Kind) -> Result<(Change, u64), Error> {
         self.not_the_title(block)?;
-        if kind == Kind::Title {
-            return Err(invalid("a page has one title, its block 0"));
-        }
+        placeable(&kind)?;
         let mut row = self.block(block)?;
         row.kind = kind.clone();
         let rev = self.logged(&mut row, Vec::new())?;

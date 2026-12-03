@@ -13,6 +13,24 @@ pub struct FrameAsked {
     pub body: Vec<u8>,
 }
 
+pub const ASK_TO_OPEN: &str = "open";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Given {
+    #[serde(default)]
+    pub still: bool,
+}
+
+impl Given {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        crate::wire::encode(self)
+    }
+
+    pub fn of(given: &[u8]) -> Self {
+        crate::wire::decode(given).unwrap_or_default()
+    }
+}
+
 pub struct Embed {
     id: ElementId,
     link: String,
@@ -107,6 +125,28 @@ mod tests {
     use std::cell::RefCell;
 
     const LINK: &str = "duck://dognet-b5b6ea90/@ducktape-industries/pages/7";
+
+    #[test]
+    fn a_given_reads_its_still_whatever_fields_come_after_it() {
+        use super::Given;
+        #[derive(serde::Serialize)]
+        struct Later {
+            still: bool,
+            more: u32,
+        }
+        let later = crate::wire::encode(&Later {
+            still: true,
+            more: 7,
+        });
+        assert!(Given::of(&later).still, "a field appended later is skipped");
+        let still = Given { still: true };
+        assert_eq!(Given::of(&still.to_bytes()), still);
+        assert_eq!(
+            Given::of(b"room"),
+            Given::default(),
+            "any other given is no still"
+        );
+    }
 
     thread_local! {
         static ASKED: RefCell<Vec<(Option<u64>, String, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
