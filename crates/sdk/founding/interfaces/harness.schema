@@ -2837,6 +2837,121 @@
       }
     ],
     [
+      "KeptStreamed",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Egress",
+              "KeptStreamed__Egress"
+            ],
+            [
+              1,
+              "Workspace",
+              "KeptStreamed__Workspace"
+            ],
+            [
+              2,
+              "Compute",
+              "KeptStreamed__Compute"
+            ],
+            [
+              3,
+              "Labelled",
+              "KeptStreamed__Labelled"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "KeptStreamed__Compute",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "body",
+                "Vec<u8>"
+              ],
+              [
+                "want",
+                "OwnersWant"
+              ],
+              [
+                "keep",
+                "String"
+              ],
+              [
+                "every",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptStreamed__Egress",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Request"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptStreamed__Labelled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "body",
+                "Vec<u8>"
+              ],
+              [
+                "want",
+                "Want"
+              ],
+              [
+                "keep",
+                "String"
+              ],
+              [
+                "every",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptStreamed__Workspace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "call",
+                "Call"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeptSystem",
       {
         "struct": {
@@ -2853,6 +2968,41 @@
               [
                 "told",
                 "Option<Vec<String>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptWatching",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "about",
+                "String"
+              ],
+              [
+                "request",
+                "KeptStreamed"
               ]
             ]
           }
@@ -5306,6 +5456,25 @@
           "fields": {
             "unnamed_fields": [
               "Error"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OwnersWant",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "owners",
+                "Option<u64>"
+              ]
             ]
           }
         }
@@ -10230,89 +10399,6 @@
       }
     ],
     [
-      "Streamed",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Egress",
-              "Streamed__Egress"
-            ],
-            [
-              1,
-              "Workspace",
-              "Streamed__Workspace"
-            ],
-            [
-              2,
-              "Compute",
-              "Streamed__Compute"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Streamed__Compute",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "body",
-                "Vec<u8>"
-              ],
-              [
-                "want",
-                "Want"
-              ],
-              [
-                "keep",
-                "String"
-              ],
-              [
-                "every",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Streamed__Egress",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Request"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Streamed__Workspace",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "node",
-                "Vec<u8>"
-              ],
-              [
-                "call",
-                "Call"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "String",
       {
         "sequence": {
@@ -10723,7 +10809,7 @@
               ],
               [
                 "watched/",
-                "Watching"
+                "KeptWatching"
               ],
               [
                 "watch/",
@@ -13869,41 +13955,6 @@
               [
                 "about",
                 "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Watching",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "agent",
-                "u64"
-              ],
-              [
-                "call",
-                "String"
-              ],
-              [
-                "tool",
-                "String"
-              ],
-              [
-                "about",
-                "String"
-              ],
-              [
-                "request",
-                "Streamed"
               ]
             ]
           }

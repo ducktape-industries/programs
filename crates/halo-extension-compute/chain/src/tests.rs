@@ -326,6 +326,38 @@ fn only_the_nodes_owner_offers_its_runs() {
 }
 
 #[test]
+fn an_offer_withdrawn_before_migrate_stays_withdrawn() {
+    let World { chain, .. } = world();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let owner = halo_queue::owner_of(&ctx, &NODE).unwrap();
+    let kept = migrate::LabeledOwnersOffer {
+        owner,
+        offer: migrate::LabeledOffer {
+            labels: vec!["host=a".into()],
+            reserved: false,
+            read: vec!["/usr".into()],
+            toolchains: Vec::new(),
+            connect: None,
+            cache_bound: None,
+        },
+    };
+    migrate::OFFERED.put(&ctx, &NODE.to_vec(), &kept);
+    offered(&chain, OWNER_KEY, NODE, None).unwrap();
+    let migrate = Op::Migrate {
+        rows: Migrating::Offers { after: None },
+        limit: 10,
+    };
+    chain
+        .submit(Origin::Signed(OWNER_KEY.to_vec()), PROGRAM, &migrate)
+        .unwrap();
+    let query = Query::Offer {
+        node: NODE.to_vec(),
+    };
+    let read: Reply = chain.query(PROGRAM, &query).unwrap();
+    assert_eq!(read, Reply::Offer(None));
+}
+
+#[test]
 fn a_run_waits_until_a_covering_node_claims_it_whatever_it_holds_and_its_beats_and_end_reach_the_caller()
  {
     let World { chain, agent } = world();

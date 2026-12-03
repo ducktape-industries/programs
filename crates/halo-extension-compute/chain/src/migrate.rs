@@ -1,27 +1,27 @@
-//! Recodes what compute kept before a want named labels alone and an offer the machine's facts
-//! alone; deleted once the networks it runs on have run it.
+//! Moves the offers compute kept in `offered/` while a want also named owners into `offers/`, and
+//! recodes such runs to name labels alone; deleted with `offered/` once no row is left.
 use ::program::kernel::error_from;
 use ::program::{Error, ExecCtx, Range};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use store::{Map, Shrunk};
+use store::Map;
 
 use crate::{Migrating, OFFERS, Offer, OwnersOffer, Run, Want};
 
-#[derive(BorshSerialize, BorshDeserialize)]
-struct OldOffer {
-    labels: Vec<String>,
-    reserved: bool,
-    read: Vec<String>,
-    toolchains: Vec<(String, String)>,
-    connect: Option<Vec<u16>>,
-    cache_bound: Option<u64>,
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct LabeledOffer {
+    pub labels: Vec<String>,
+    pub reserved: bool,
+    pub read: Vec<String>,
+    pub toolchains: Vec<(String, String)>,
+    pub connect: Option<Vec<u16>>,
+    pub cache_bound: Option<u64>,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
-struct OldOwnersOffer {
-    owner: AccountNumber,
-    offer: OldOffer,
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct LabeledOwnersOffer {
+    pub owner: AccountNumber,
+    pub offer: LabeledOffer,
 }
 
 #[derive(BorshSerialize, BorshDeserialize)]
@@ -39,8 +39,7 @@ struct OldRun {
     keep: String,
 }
 
-const OLD_OFFERS: Map<Vec<u8>, OldOwnersOffer> = Map::new("offered/");
-const OFFERED_NODES: Map<Vec<u8>, Shrunk<AccountNumber>> = Map::new("offered/");
+pub(crate) const OFFERED: Map<Vec<u8>, LabeledOwnersOffer> = Map::new("offered/");
 
 pub(crate) fn migrate(
     ctx: &ExecCtx,
@@ -59,28 +58,25 @@ pub(crate) fn migrate(
 
 fn offers(ctx: &ExecCtx, after: Option<Vec<u8>>, limit: u32) -> Result<Option<Migrating>, Error> {
     let size = u64::from(limit.max(1));
-    let mut range = Range::prefix(OFFERED_NODES.prefix());
+    let mut range = Range::prefix(OFFERED.prefix());
     if let Some(after) = &after {
-        range = range.after(OFFERED_NODES.key(after));
+        range = range.after(OFFERED.key(after));
     }
-    let nodes = OFFERED_NODES.scan(ctx, range.limit(size))?;
-    let every_offer_read = (nodes.len() as u64) < size;
-    let last = nodes.last().map(|(node, _)| node.clone());
-    for (node, _) in nodes {
-        if OFFERS.get(ctx, &node).is_ok() {
-            continue;
+    let rows = OFFERED.scan(ctx, range.limit(size))?;
+    let every_offer_read = (rows.len() as u64) < size;
+    let last = rows.last().map(|(node, _)| node.clone());
+    for (node, old) in rows {
+        if OFFERS.get(ctx, &node)?.is_none() {
+            let offer = Offer {
+                read: old.offer.read,
+                toolchains: old.offer.toolchains,
+                connect: old.offer.connect,
+                cache_bound: old.offer.cache_bound,
+            };
+            let owner = old.owner;
+            OFFERS.put(ctx, &node, &OwnersOffer { owner, offer });
         }
-        let Some(old) = OLD_OFFERS.get(ctx, &node)? else {
-            continue;
-        };
-        let offer = Offer {
-            read: old.offer.read,
-            toolchains: old.offer.toolchains,
-            connect: old.offer.connect,
-            cache_bound: old.offer.cache_bound,
-        };
-        let owner = old.owner;
-        OFFERS.put(ctx, &node, &OwnersOffer { owner, offer });
+        OFFERED.remove(ctx, &node);
     }
     let next = match (every_offer_read, last) {
         (false, Some(after)) => Migrating::Offers { after: Some(after) },

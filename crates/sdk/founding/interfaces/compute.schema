@@ -279,6 +279,60 @@
       }
     ],
     [
+      "LabeledOffer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "labels",
+                "Vec<String>"
+              ],
+              [
+                "reserved",
+                "bool"
+              ],
+              [
+                "read",
+                "Vec<String>"
+              ],
+              [
+                "toolchains",
+                "Vec<(String, String)>"
+              ],
+              [
+                "connect",
+                "Option<Vec<u16>>"
+              ],
+              [
+                "cache_bound",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LabeledOwnersOffer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "offer",
+                "LabeledOffer"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Migrating",
       {
         "enum": {
@@ -1031,13 +1085,13 @@
             ],
             [
               5,
-              "Terms",
-              "Query__Terms"
+              "Queued",
+              "Query__Queued"
             ],
             [
               6,
-              "Queued",
-              "Query__Queued"
+              "Terms",
+              "Query__Terms"
             ]
           ]
         }
@@ -1472,7 +1526,7 @@
           "fields": {
             "named_fields": [
               [
-                "offered/",
+                "offers/",
                 "OwnersOffer"
               ],
               [
@@ -1482,6 +1536,10 @@
               [
                 "evicted/",
                 "u64"
+              ],
+              [
+                "offered/",
+                "LabeledOwnersOffer"
               ]
             ]
           }

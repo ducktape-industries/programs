@@ -1,21 +1,20 @@
-//! The watches kept while a compute run's want also named owners, recoded so they read again:
-//! RecodeComputeWatches recodes a bounded page a call; deleted once the networks it runs on have
-//! run it.
-use ::program::{Error, ExecCtx, Range};
-use borsh::{BorshDeserialize, BorshSerialize};
+//! The watches harness keeps in `watched/`: a compute row kept while a run's want also named owners
+//! reads as today's; RecodeComputeWatches rewrites a bounded page a call, deleted once none is left.
+use ::program::{Error, ExecCtx, QueryCtx, Range};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use identity_contract::AccountNumber;
-use store::{Map, Shrunk};
+use store::Map;
 
-use crate::state::{Streamed, WATCHES, Watching};
+use crate::state::{Streamed, Watching};
 
-#[derive(BorshSerialize, BorshDeserialize)]
-struct OldWant {
-    labels: Vec<String>,
-    owners: Option<u64>,
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct OwnersWant {
+    pub labels: Vec<String>,
+    pub owners: Option<u64>,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
-enum OldStreamed {
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) enum KeptStreamed {
     Egress(egress_contract::Request),
     Workspace {
         node: Vec<u8>,
@@ -23,67 +22,82 @@ enum OldStreamed {
     },
     Compute {
         body: Vec<u8>,
-        want: OldWant,
+        want: OwnersWant,
+        keep: String,
+        every: Option<u64>,
+    },
+    Labelled {
+        body: Vec<u8>,
+        want: compute::Want,
         keep: String,
         every: Option<u64>,
     },
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
-struct OldWatching {
-    thread: u64,
-    agent: AccountNumber,
-    call: String,
-    tool: String,
-    about: String,
-    request: OldStreamed,
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct KeptWatching {
+    pub thread: u64,
+    pub agent: AccountNumber,
+    pub call: String,
+    pub tool: String,
+    pub about: String,
+    pub request: KeptStreamed,
 }
 
-const OLD_WATCHES: Map<u64, OldWatching> = Map::new("watched/");
-const WATCH_THREADS: Map<u64, Shrunk<u64>> = Map::new("watched/");
+pub struct Watches(Map<u64, KeptWatching>);
+
+impl Watches {
+    pub const fn new(prefix: &'static str) -> Self {
+        Watches(Map::new(prefix))
+    }
+
+    pub const fn table(&self) -> ::program::schema::Table {
+        self.0.table()
+    }
+
+    pub fn key(&self, watch: &u64) -> Vec<u8> {
+        self.0.key(watch)
+    }
+
+    pub fn get(&self, ctx: &QueryCtx, watch: &u64) -> Result<Option<Watching>, Error> {
+        Ok(self.0.get(ctx, watch)?.map(watching))
+    }
+
+    pub fn has(&self, ctx: &QueryCtx, watch: &u64) -> bool {
+        self.0.has(ctx, watch)
+    }
+
+    pub fn scan(&self, ctx: &QueryCtx, range: Range) -> Result<Vec<(u64, Watching)>, Error> {
+        let rows = self.0.scan(ctx, range)?;
+        Ok(rows
+            .into_iter()
+            .map(|(watch, row)| (watch, watching(row)))
+            .collect())
+    }
+
+    pub fn put(&self, ctx: &ExecCtx, watch: &u64, row: &Watching) {
+        self.0.put(ctx, watch, &kept(row.clone()));
+    }
+
+    pub fn remove(&self, ctx: &ExecCtx, watch: &u64) {
+        self.0.remove(ctx, watch);
+    }
+}
 
 pub(crate) fn recode(ctx: &ExecCtx, after: Option<u64>, limit: u64) -> Result<(), Error> {
+    let watches = &crate::state::WATCHES.0;
     let size = limit.max(1);
-    let mut range = Range::prefix(WATCH_THREADS.prefix());
+    let mut range = Range::prefix(watches.prefix());
     if let Some(after) = &after {
-        range = range.after(WATCH_THREADS.key(after));
+        range = range.after(watches.key(after));
     }
-    let watches = WATCH_THREADS.scan(ctx, range.limit(size))?;
-    let every_watch_read = (watches.len() as u64) < size;
-    let last = watches.last().map(|(watch, _)| *watch);
-    for (watch, _) in watches {
-        if WATCHES.get(ctx, &watch).is_ok() {
-            continue;
+    let rows = watches.scan(ctx, range.limit(size))?;
+    let every_watch_read = (rows.len() as u64) < size;
+    let last = rows.last().map(|(watch, _)| *watch);
+    for (watch, row) in rows {
+        if matches!(row.request, KeptStreamed::Compute { .. }) {
+            watches.put(ctx, &watch, &kept(watching(row)));
         }
-        let Some(old) = OLD_WATCHES.get(ctx, &watch)? else {
-            continue;
-        };
-        let request = match old.request {
-            OldStreamed::Egress(request) => Streamed::Egress(request),
-            OldStreamed::Workspace { node, call } => Streamed::Workspace { node, call },
-            OldStreamed::Compute {
-                body,
-                want,
-                keep,
-                every,
-            } => Streamed::Compute {
-                body,
-                want: compute::Want {
-                    labels: want.labels,
-                },
-                keep,
-                every,
-            },
-        };
-        let watching = Watching {
-            thread: old.thread,
-            agent: old.agent,
-            call: old.call,
-            tool: old.tool,
-            about: old.about,
-            request,
-        };
-        WATCHES.put(ctx, &watch, &watching);
     }
     let next = match every_watch_read {
         true => None,
@@ -91,4 +105,69 @@ pub(crate) fn recode(ctx: &ExecCtx, after: Option<u64>, limit: u64) -> Result<()
     };
     ctx.set_return_data(abi::encode(&next));
     Ok(())
+}
+
+fn watching(row: KeptWatching) -> Watching {
+    let request = match row.request {
+        KeptStreamed::Egress(request) => Streamed::Egress(request),
+        KeptStreamed::Workspace { node, call } => Streamed::Workspace { node, call },
+        KeptStreamed::Compute {
+            body,
+            want,
+            keep,
+            every,
+        } => Streamed::Compute {
+            body,
+            want: compute::Want {
+                labels: want.labels,
+            },
+            keep,
+            every,
+        },
+        KeptStreamed::Labelled {
+            body,
+            want,
+            keep,
+            every,
+        } => Streamed::Compute {
+            body,
+            want,
+            keep,
+            every,
+        },
+    };
+    Watching {
+        thread: row.thread,
+        agent: row.agent,
+        call: row.call,
+        tool: row.tool,
+        about: row.about,
+        request,
+    }
+}
+
+fn kept(row: Watching) -> KeptWatching {
+    let request = match row.request {
+        Streamed::Egress(request) => KeptStreamed::Egress(request),
+        Streamed::Workspace { node, call } => KeptStreamed::Workspace { node, call },
+        Streamed::Compute {
+            body,
+            want,
+            keep,
+            every,
+        } => KeptStreamed::Labelled {
+            body,
+            want,
+            keep,
+            every,
+        },
+    };
+    KeptWatching {
+        thread: row.thread,
+        agent: row.agent,
+        call: row.call,
+        tool: row.tool,
+        about: row.about,
+        request,
+    }
 }

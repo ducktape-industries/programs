@@ -57,12 +57,12 @@ pub enum Query {
     #[ask(Reply::Run(Option<State>))]
     #[tool_query(description = "A run still open: queued, or claimed with its node and whether it is stopping; null once it ended.", example = crate::examples::run)]
     Run { id: u64 },
-    #[ask(Reply::Terms(crate::Terms))]
-    #[tool_query(description = "The terms the placement ACL or the vote rules on a node's compute slot: the labels a want names it by, whether it takes only a want naming one of them, and the accounts that may call it; none ruled reads as no labels, open to anyone.", example = crate::examples::terms)]
-    Terms { node: Vec<u8> },
     #[ask(Reply::Queued(PageResponse<crate::Queued>))]
     #[tool_query(description = "The runs no node has claimed yet, oldest first, a page at a time.", example = crate::examples::queued)]
     Queued { page: PageRequest },
+    #[ask(Reply::Terms(crate::Terms))]
+    #[tool_query(description = "The terms the placement ACL or the vote rules on a node's compute slot: the labels a want names it by, whether it takes only a want naming one of them, and the accounts that may call it; none ruled reads as no labels, open to anyone.", example = crate::examples::terms)]
+    Terms { node: Vec<u8> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -82,7 +82,7 @@ pub struct OwnersOffer {
     pub offer: Offer,
 }
 
-pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offered/");
+pub const OFFERS: Map<Vec<u8>, OwnersOffer> = Map::new("offers/");
 pub const STOPPING: Set<u64> = Set::new("stopping/");
 pub const EVICTED: Map<u64, u64> = Map::new("evicted/");
 
@@ -94,8 +94,12 @@ impl Program for Compute {
     type Query = Query;
     type Reply = Reply;
 
-    const TABLES: &'static [::program::schema::Table] =
-        &[OFFERS.table(), STOPPING.table(), EVICTED.table()];
+    const TABLES: &'static [::program::schema::Table] = &[
+        OFFERS.table(),
+        STOPPING.table(),
+        EVICTED.table(),
+        migrate::OFFERED.table(),
+    ];
 
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
@@ -232,6 +236,7 @@ fn offered(ctx: &ExecCtx, node: Vec<u8>, offer: Option<Offer>) -> Result<(), Err
             abi::hex(&node)
         )));
     }
+    migrate::OFFERED.remove(ctx, &node);
     let Some(offer) = offer else {
         OFFERS.remove(ctx, &node);
         return Ok(());

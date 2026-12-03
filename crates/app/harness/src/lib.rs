@@ -318,7 +318,7 @@ mod op {
         CloseBound { resource: ::conversations::Resource },
         #[tool_op(description = "Let go of the provider routes, pool switches, preferred services and passed-over services kept before the one network pool: removes at most limit of their rows. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::retire_routes)]
         RetireRoutes { limit: u64 },
-        #[tool_op(description = "Recode at most limit watches after a watch id kept while a compute run's want also named owners, so they read again. Anyone may. Returns the last watch read, or null when none is left.", returns = Option<u64>, example = examples::recode_compute_watches)]
+        #[tool_op(description = "Move at most limit watches after a watch id, kept while a compute run's want also named owners, into the watches harness reads. Anyone may. Returns the last watch read, or null when none is left.", returns = Option<u64>, example = examples::recode_compute_watches)]
         RecodeComputeWatches { after: Option<u64>, limit: u64 },
     }
 }
