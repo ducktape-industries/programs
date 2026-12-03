@@ -9,7 +9,6 @@ push = ["j-*"]
 [[jobs]]
 id = "schema"
 runs-on = ["pods"]
-timeout-minutes = 15
 image = "rust-1.96.1"
 steps = ["""
 if git fetch --quiet --no-tags --depth=1 origin dev; then
