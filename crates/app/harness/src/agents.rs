@@ -10,6 +10,7 @@ use identity_contract::{AccountNumber, Category, Kind, Profile, Standing};
 
 use crate::config::Pin;
 use crate::conversations::{binding, conversation, current, route};
+use crate::heard_text::heard_text;
 use crate::hearing::{Heard, Wake};
 use crate::listening::chosen;
 use crate::pictures::{self, Picture};
@@ -718,7 +719,8 @@ fn reacted(
         Some(root) => format!(", in the thread of message {root} (reply_to {root})"),
         None => String::new(),
     };
-    let quoted = row.text.lines().next().unwrap_or_default();
+    let heard = heard_text(&row.blocks);
+    let quoted = heard.lines().next().unwrap_or_default();
     let text = format!(
         "{who} reacted {emoji} to your message {seq} in {place}{in_thread}:\n{quoted}",
         seq = row.seq,
@@ -824,7 +826,7 @@ fn said_in(
         "{who}{from} {verb} in {place}{listened}, message {seq}{in_thread}:\n{body}",
         place = said_where(ctx, &row)?,
         seq = row.seq,
-        body = row.text,
+        body = heard_text(&row.blocks),
     );
     let places = places_of(&crate::rooms::room(&row), row.thread)?;
     Ok(Designation {
@@ -1226,7 +1228,7 @@ fn dropped(
             agent.number,
             crate::rooms::room(&row),
             row.seq,
-            row.text
+            heard_text(&row.blocks)
         );
         resume::dropped(ctx, agent.manager, agent.number, change.seq, line);
         let manager = agent.manager;

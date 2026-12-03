@@ -329,7 +329,9 @@ fn brief(
     };
     format!(
         "Rewrite the prompt file {path} whole, by the rule in your instructions, for the reason below. You see none of the conversation that asked for it: the source message is quoted as it was written. Write it again from the top: fold what is new into the section it belongs to, and take out what it makes stale or repeats. Answer with the file's whole new text and nothing before it, then a line `{NOTE}`, then one paragraph saying what you changed and why.\n\nReason:\n{reason}\n\nSource message ({}/{} by {author}):\n{}\n\nThe file now:\n{body}",
-        source.channel, source.seq, message.text
+        source.channel,
+        source.seq,
+        crate::heard_text::heard_text(&message.blocks)
     )
 }
 

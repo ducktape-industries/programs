@@ -123,3 +123,25 @@ fn chat_messages_without_a_limit_reads_the_newest_twenty_and_its_cursor_reads_th
     let older = vec!["post 2".to_owned(), "post 1".to_owned()];
     assert_eq!(read(&text), (older, false));
 }
+
+#[test]
+fn chat_thread_reads_a_linked_word_as_markdown() {
+    let world = world();
+    let chain = &world.chain;
+    let said = "read [this](https://www.cisa.gov/joint-statement)";
+    world.post(ADA, "general", "root", said);
+    let thread = world.opened("m1", "read the root", Some(WINDOW));
+    chain.at(3, 0);
+    let call = tool_use(
+        "toolu_root",
+        "chat_thread",
+        json!({ "channel": "general", "root": 1 }),
+    );
+    model_says(chain, json!([call]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_root");
+    let (text, failed) = result_of(chain, thread, "toolu_root");
+    assert!(!failed, "{text}");
+    let answer: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(answer["root"]["text"], said, "{text}");
+}

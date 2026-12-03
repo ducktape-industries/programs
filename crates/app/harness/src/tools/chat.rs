@@ -16,6 +16,7 @@ use super::{
     LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object, page,
     principal, unexpected,
 };
+use crate::heard_text::heard_text;
 
 fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
     crate::reading::chat_for(ctx, seat.agent, &query)
@@ -54,7 +55,7 @@ fn message(ctx: &QueryCtx, row: &MsgRow) -> Value {
         "seq": row.seq,
         "author": principal(ctx, &row.author),
         "time": row.time,
-        "text": row.text,
+        "text": heard_text(&row.blocks),
         "reply_to": row.thread,
         "replies": row.reply_count,
         "reactions": reactions,
@@ -320,14 +321,14 @@ const SEARCH_RESULT_BYTES: usize = 32_768;
 const SEARCH_SNIPPET_BYTES: usize = 4096;
 
 fn hit(ctx: &QueryCtx, row: &MsgRow, terms: &[String], around: Option<usize>) -> Value {
+    let text = heard_text(&row.blocks);
     let mut snippets = match around {
-        Some(bytes) => conversations::around_matches(&row.text, terms, bytes),
-        None => conversations::sentences_holding(&row.text, terms),
+        Some(bytes) => conversations::around_matches(&text, terms, bytes),
+        None => conversations::sentences_holding(&text, terms),
     };
     let snippets_truncated = json!(&snippets).to_string().len() > SEARCH_SNIPPET_BYTES;
     if snippets_truncated {
-        let excerpts =
-            conversations::around_matches(&row.text, terms, around.unwrap_or(180).min(180));
+        let excerpts = conversations::around_matches(&text, terms, around.unwrap_or(180).min(180));
         snippets.clear();
         for excerpt in excerpts {
             snippets.push(excerpt);

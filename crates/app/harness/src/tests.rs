@@ -1063,6 +1063,18 @@ fn a_chat_that_answers_no_clients_still_wakes_the_agent_naming_none() {
 }
 
 #[test]
+fn a_link_in_a_heard_message_reaches_the_model_as_markdown() {
+    let world = world();
+    let chain = &world.chain;
+    let said = "let's talk about [this](https://www.cisa.gov/joint-statement)";
+    world.opened("m1", said, Some(WINDOW));
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request);
+    let text = sent["messages"][0]["content"][0]["text"].as_str().unwrap();
+    assert!(text.ends_with(said), "{text}");
+}
+
+#[test]
 fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let world = world();
     let chain = &world.chain;

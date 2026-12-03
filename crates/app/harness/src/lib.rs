@@ -22,6 +22,7 @@ mod failures;
 mod gate;
 mod gateways;
 mod gather;
+mod heard_text;
 mod hearing;
 mod idle_compaction;
 mod kept;

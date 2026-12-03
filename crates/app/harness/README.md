@@ -309,8 +309,10 @@ when the same author writes again, whom that one answered. An agent's untagged m
 no one, and a reaction only ends a message wait; neither is delivered otherwise. A wake
 continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@link (account N)`) and wherever
-(any channel, direct message or chat thread; the input names its author and its place,
-and the model answers each where it came from), when identity says the agent hears its
+(any channel, direct message or chat thread; the input names its author and its place and
+gives the message's text from its blocks, each link as Markdown `[text](url)`, as the chat read
+tools, search snippets and a repass brief give it too, and the model answers each where it came
+from), when identity says the agent hears its
 author (`identity::Query::Hears`: its manager always, anyone else as its `Answers`
 allows, a user of a linked network included, being an account identity issued them).
 A direct message from an author it doesn't hear reaches none of the agent's conversations:
