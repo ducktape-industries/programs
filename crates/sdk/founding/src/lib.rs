@@ -87,6 +87,7 @@ pub fn runner_labels() -> actions_pods::Config {
     actions_pods::Config {
         labels: vec!["pods".into()],
         wants: Vec::new(),
+        lines: vec!["refs/heads/dev".into(), "refs/heads/main".into()],
     }
 }
 

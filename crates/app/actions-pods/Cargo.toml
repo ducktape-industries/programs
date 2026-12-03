@@ -26,6 +26,8 @@ store = { path = "../../sdk/store" }
 # the checks it claims and reports, and the compute runs it asks for them
 actions = { path = "../actions" }
 compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
+# whether a check's commit is in a ref's history, which picks its cache line
+forge = { path = "../forge" }
 serde_json = { workspace = true }
 # the params it reads from the programs role
 programs = { path = "../../system/programs" }

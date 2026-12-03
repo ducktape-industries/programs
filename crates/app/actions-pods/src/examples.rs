@@ -1,6 +1,6 @@
 //! A working value of each actions-pods op and query, as `#[tool_op]` and `#[tool_query]` name
 //! them: what an agent edits rather than build one from the schema.
-use crate::{Event, Op, Query};
+use crate::{Event, Op, PageRequest, Query};
 
 const CHECK: u64 = 42;
 
@@ -41,7 +41,9 @@ pub(crate) fn run_of() -> Query {
 }
 
 pub(crate) fn pods() -> Query {
-    Query::Pods
+    Query::Pods {
+        page: PageRequest::default(),
+    }
 }
 
 pub(crate) fn progress() -> Query {

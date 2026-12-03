@@ -16,6 +16,7 @@ pub(crate) const OFFERED: Map<u64, u64> = Map::new("o/");
 pub(crate) const RUNS: Map<u64, RunRow> = Map::new("runs/");
 pub(crate) const PODS: Map<u64, PodRow> = Map::new("held/");
 pub(crate) const STARTED: Map<u64, u64> = Map::new("started/");
+pub(crate) const ON_A_MACHINE: Map<u64, u64> = Map::new("on-a-machine/");
 pub(crate) const PROGRESS: Map<u64, Progress> = Map::new("progress/");
 
 struct Ending {
@@ -119,10 +120,11 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
 
 fn asked_run(ctx: &QueryCtx, check: &CheckRow, block_ms: u64) -> Result<Asked, String> {
     let needed = needed(ctx, check.id)?;
-    let body = serde_json::to_vec(&run_body(check, needed)).map_err(|error| error.to_string())?;
-    let want = config(ctx)
-        .map_err(|refused| refused.message)?
-        .want_for(&check.job.runs_on);
+    let config = config(ctx).map_err(|refused| refused.message)?;
+    let cache = line_for(&check.repo, &config.lines, |line| holds(ctx, check, line));
+    let body = run_body(check, needed, cache);
+    let body = serde_json::to_vec(&body).map_err(|error| error.to_string())?;
+    let want = config.want_for(&check.job.runs_on);
     let every = alive_every(block_ms)?;
     let op = compute::Op::Run {
         body,
@@ -242,6 +244,7 @@ async fn finish(ctx: &Ctx, check: u64, ending: Ending) {
 
 fn let_go(ctx: &Ctx, check: u64) {
     PODS.remove(ctx, &check);
+    ON_A_MACHINE.remove(ctx, &check);
     PROGRESS.remove(ctx, &check);
 }
 
@@ -322,7 +325,7 @@ pub(crate) fn alive_every(block_ms: u64) -> Result<u64, String> {
     Ok(lasts / 2 / 1000)
 }
 
-fn run_body(check: &CheckRow, needed: Vec<Value>) -> Value {
+fn run_body(check: &CheckRow, needed: Vec<Value>, cache: Value) -> Value {
     let mut inputs = vec![json!({
         "path": check.repo,
         "forge": {"repo": check.repo, "commit": check.commit, "depth": 1},
@@ -343,7 +346,26 @@ fn run_body(check: &CheckRow, needed: Vec<Value>) -> Value {
         "inputs": inputs,
         "keep": {"outputs": "blobs"},
         "label": label(check),
+        "cache": cache,
     })
+}
+
+pub(crate) fn line_for(repo: &str, lines: &[String], holds: impl Fn(&str) -> bool) -> Value {
+    let holding = lines.iter().find(|line| holds(line.as_str()));
+    let Some(line) = holding.or(lines.first()) else {
+        return Value::Null;
+    };
+    json!({"line": format!("{repo} {line}"), "writes": holding.is_some()})
+}
+
+fn holds(ctx: &QueryCtx, check: &CheckRow, reference: &str) -> bool {
+    let asked = forge::Query::Compare {
+        repo: check.repo.clone(),
+        from: forge::Revision::Oid(check.commit.clone()),
+        into: forge::Revision::Ref(reference.as_bytes().to_vec()),
+    };
+    let compared = ctx.query::<forge::Query, forge::Reply>(forge::PROGRAM, &asked);
+    matches!(compared, Ok(forge::Reply::Compare { comparison, .. }) if comparison.ahead == 0)
 }
 
 fn label(check: &CheckRow) -> String {
@@ -524,6 +546,12 @@ pub(crate) async fn heard(ctx: &Ctx, check: u64, event: Event) -> Result<(), Err
             row.run = Some(event.id);
             RUNS.put(ctx, &check, &row);
         }
+    }
+    let queued_again = data.get("requeued").is_some() || data.get("evicted").is_some();
+    if queued_again {
+        ON_A_MACHINE.remove(ctx, &check);
+    } else if ON_A_MACHINE.get(ctx, &check)?.is_none() {
+        ON_A_MACHINE.put(ctx, &check, &event.id);
     }
     match name.as_str() {
         "ended" => {

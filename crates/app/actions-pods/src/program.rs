@@ -3,8 +3,10 @@
 use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, Reply as Wanted, decoded};
 
-use crate::rules::{PODS, PROGRESS, RUNS, heard, migrate, offered, register, run, sweep};
-use crate::{Config, Op, PROGRAM, Query, Reply};
+use crate::rules::{
+    ON_A_MACHINE, PODS, PROGRESS, RUNS, heard, migrate, offered, register, run, sweep,
+};
+use crate::{Config, Op, PROGRAM, PodView, Query, Reply, RunView};
 
 pub struct ActionsPods;
 
@@ -30,8 +32,19 @@ impl Program for ActionsPods {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
-            Query::Run { check } => Ok(Reply::Run(RUNS.get(ctx, &check)?)),
-            Query::Pods => Ok(Reply::Pods(PODS.all(ctx)?)),
+            Query::Run { check } => {
+                let held = PODS.get(ctx, &check)?.is_some();
+                let on_a_machine = ON_A_MACHINE.get(ctx, &check)?;
+                let row = RUNS.get(ctx, &check)?;
+                Ok(Reply::Run(row.map(|row| RunView::of(row, held, on_a_machine))))
+            }
+            Query::Pods { page } => {
+                let pods = PODS.range(ctx, &page)?.try_map(|(check, row)| {
+                    let on_a_machine = ON_A_MACHINE.get(ctx, &check)?;
+                    Ok((check, PodView::of(row, on_a_machine)))
+                })?;
+                Ok(Reply::Pods(pods))
+            }
             Query::Progress { check } => Ok(Reply::Progress(PROGRESS.get(ctx, &check)?)),
         }
     }

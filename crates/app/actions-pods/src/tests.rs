@@ -389,6 +389,7 @@ fn runner_config() -> Config {
     Config {
         labels: vec!["pods".into()],
         wants: vec![("trusted".into(), trusted())],
+        lines: vec!["refs/heads/dev".into()],
     }
 }
 
@@ -523,7 +524,7 @@ impl Node {
         OUTS.get(&read).unwrap().unwrap_or_default()
     }
 
-    fn run(&self, check: u64) -> Option<RunRow> {
+    fn run(&self, check: u64) -> Option<RunView> {
         let Reply::Run(row) = self.chain.query(PROGRAM, &Query::Run { check }).unwrap() else {
             panic!("run answers Run");
         };
@@ -538,11 +539,22 @@ impl Node {
         read
     }
 
-    fn held(&self) -> Vec<u64> {
-        let Reply::Pods(rows) = self.chain.query(PROGRAM, &Query::Pods).unwrap() else {
+    fn pods(&self) -> Vec<(u64, crate::PodView)> {
+        let page = crate::PageRequest::default();
+        let Reply::Pods(rows) = self.chain.query(PROGRAM, &Query::Pods { page }).unwrap() else {
             panic!("pods answers Pods");
         };
-        rows.into_iter().map(|(check, _)| check).collect()
+        assert!(rows.next.is_none(), "a test holds fewer runs than a page");
+        rows.items
+    }
+
+    fn held(&self) -> Vec<u64> {
+        self.pods().into_iter().map(|(check, _)| check).collect()
+    }
+
+    fn machines(&self) -> Vec<(u64, crate::Machine)> {
+        let pods = self.pods().into_iter();
+        pods.map(|(check, held)| (check, held.machine)).collect()
     }
 }
 
@@ -606,11 +618,26 @@ fn an_offered_check_is_claimed_and_asks_compute_one_run_of_its_job() {
     assert_eq!(body["inputs"][1], given);
     assert_eq!(body["env"], json!({"FEATURE_SETS": "forge:program"}));
     assert_eq!(body["keep"], json!({"outputs": "blobs"}));
+    let unheld = json!({"line": "programs refs/heads/dev", "writes": false});
+    assert_eq!(body["cache"], unheld, "no forge here holds the commit");
     let label = body["label"].as_str().unwrap_or_default();
     assert!(label.starts_with("check ") && label.ends_with(" programs/gates/gates"));
     let script = "set -e\nexport NEEDS=\"$WORK/needs\"\ncd \"$WORK\"/'programs'\n\
                   printf '%s\\n' '$ cargo test --locked'\ncargo test --locked\n";
     assert_eq!(body["command"], json!(["sh", "-c", script]));
+}
+
+#[test]
+fn a_check_writes_the_first_line_whose_ref_holds_its_commit_and_else_reads_the_first() {
+    let lines = ["refs/heads/dev".to_owned(), "refs/heads/main".to_owned()];
+    let on_main = crate::rules::line_for("app", &lines, |line| line == "refs/heads/main");
+    assert_eq!(on_main, json!({"line": "app refs/heads/main", "writes": true}));
+    let on_both = crate::rules::line_for("app", &lines, |_| true);
+    assert_eq!(on_both, json!({"line": "app refs/heads/dev", "writes": true}));
+    let nowhere = crate::rules::line_for("app", &lines, |_| false);
+    assert_eq!(nowhere, json!({"line": "app refs/heads/dev", "writes": false}));
+    let unlined = crate::rules::line_for("app", &[], |_| true);
+    assert_eq!(unlined, serde_json::Value::Null);
 }
 
 #[test]
@@ -637,7 +664,30 @@ fn a_run_that_ends_passed_passes_the_check_with_the_outputs_it_kept() {
     assert_eq!(node.outputs(), [(1, vec![output])]);
     assert!(node.held().is_empty() && node.asked().is_empty());
     let row = node.run(1).unwrap();
-    assert_eq!((row.run, row.block_ms, row.every), (Some(1), 2_000, 64));
+    assert_eq!((row.machine, row.block_ms, row.every), (crate::Machine::LetGo(Some(1)), 2_000, 64));
+}
+
+#[test]
+fn a_held_run_reads_as_queued_for_a_machine_until_a_machine_claims_it() {
+    let mut node = node();
+    node.started(1);
+    let (id, _) = node.ask();
+    let check = node.held()[0];
+    assert_eq!(node.run(check).unwrap().machine, crate::Machine::QueuedForAMachine);
+    assert_eq!(node.machines(), [(check, crate::Machine::QueuedForAMachine)]);
+    node.claim(id);
+    node.beat(id, 0, json!({"bytes": 0, "line": ""}));
+    assert_eq!(node.run(check).unwrap().machine, crate::Machine::Claimed(id));
+    assert_eq!(node.machines(), [(check, crate::Machine::Claimed(id))]);
+    let lost = json!({"run": id, "node": "ada", "why": "its node left"});
+    let line = format!("run {id} was lost by node ada (its node left) and is queued again");
+    node.say(id, 1, "note", json!({"line": line, "requeued": lost}));
+    assert_eq!(node.run(check).unwrap().machine, crate::Machine::QueuedForAMachine);
+    assert_eq!(node.machines(), [(check, crate::Machine::QueuedForAMachine)]);
+    node.claim(id);
+    node.beat(id, 2, json!({"bytes": 9, "line": "compiling"}));
+    assert_eq!(node.run(check).unwrap().machine, crate::Machine::Claimed(id));
+    assert_eq!(node.machines(), [(check, crate::Machine::Claimed(id))]);
 }
 
 #[test]
@@ -685,6 +735,17 @@ fn a_run_its_machine_refuses_errs_the_check_and_leaves_nothing_to_stop() {
     assert_eq!(node.reports(), [(1, State::Errored, why, None)]);
     assert!(node.held().is_empty() && node.asked().is_empty());
     assert!(node.cancelled().is_empty());
+}
+
+#[test]
+fn a_run_compute_refuses_before_any_event_reads_as_let_go_with_no_run() {
+    let mut node = node();
+    node.started(1);
+    let (id, _) = node.ask();
+    node.machine(&compute::Op::Expire { id });
+    assert_eq!(node.reports()[0].1, State::Errored);
+    assert_eq!(node.run(1).unwrap().machine, crate::Machine::LetGo(None));
+    assert!(node.machines().is_empty());
 }
 
 #[test]

@@ -191,7 +191,8 @@ does not.
 `make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
 names the repository: programs-lab's programs, chief-main's board) from their packed bodies in
 that dir; without `PACKED` they are left out of the bundle's catalog. `actions-pods.params`
-holds the runner's labels a founding gives it (`["pods"]`). Its
+holds the runner's labels a founding gives it (`["pods"]`) and the refs whose checks write their
+cache line (`refs/heads/dev`, `refs/heads/main`). Its
 `namespaces` are held by the founder's key from genesis. A network is founded from one built at a commit on forge
 `dev`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network (qa's kit) builds its founding with `make wasm-founding`

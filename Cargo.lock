@@ -82,6 +82,7 @@ dependencies = [
  "awaits-contract",
  "borsh",
  "describe",
+ "forge",
  "halo-extension-compute-contract",
  "identity",
  "program",

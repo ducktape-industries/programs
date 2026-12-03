@@ -9,10 +9,11 @@ mod tests;
 
 pub use compute::Event;
 pub use program::ActionsPods;
+pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::rules::{PODS, PROGRESS, RUNS};
+use crate::rules::{ON_A_MACHINE, PODS, PROGRESS, RUNS};
 
 pub const PROGRAM: &str = "actions-pods";
 
@@ -51,11 +52,13 @@ pub fn heard_as(check: u64) -> Vec<u8> {
 }
 
 // The labels it registers under, and the compute want a check whose runs-on holds a label asks;
-// a check no label of `wants` matches asks the default want.
+// a check no label of `wants` matches asks the default want. A check's run writes the cache line of
+// the first ref of `lines` whose history holds its commit, and otherwise only reads the first's.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub labels: Vec<String>,
     pub wants: Vec<(String, compute::Want)>,
+    pub lines: Vec<String>,
 }
 
 impl Config {
@@ -96,6 +99,55 @@ pub struct PodRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Machine {
+    QueuedForAMachine,
+    Claimed(u64),
+    LetGo(Option<u64>),
+}
+
+impl Machine {
+    pub fn of(run: Option<u64>, held: bool, on_a_machine: Option<u64>) -> Self {
+        match (held, on_a_machine) {
+            (false, _) => Machine::LetGo(run),
+            (true, Some(run)) => Machine::Claimed(run),
+            (true, None) => Machine::QueuedForAMachine,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RunView {
+    pub check: u64,
+    pub machine: Machine,
+    pub block_ms: u64,
+    pub every: u64,
+}
+
+impl RunView {
+    pub fn of(row: RunRow, held: bool, on_a_machine: Option<u64>) -> Self {
+        RunView {
+            check: row.check,
+            machine: Machine::of(row.run, held, on_a_machine),
+            block_ms: row.block_ms,
+            every: row.every,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PodView {
+    pub machine: Machine,
+}
+
+impl PodView {
+    pub fn of(row: PodRow, on_a_machine: Option<u64>) -> Self {
+        PodView {
+            machine: Machine::of(row.run, true, on_a_machine),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Progress {
     pub height: u64,
     pub time: u64,
@@ -123,14 +175,14 @@ pub enum LogRead {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Query {
-    #[ask(Reply::Run(Option<RunRow>))]
-    #[reads(RUNS)]
-    #[tool_query(description = "A check this runner ran: its compute run, the block time between its offer and its run, and the seconds between its run's alive beats; or null.", example = crate::examples::run_of)]
+    #[ask(Reply::Run(Option<RunView>))]
+    #[reads(RUNS, PODS, ON_A_MACHINE)]
+    #[tool_query(description = "A check this runner ran: queued for a machine (again once compute requeues or evicts its run), the compute run a machine has, or let go, with the compute run it had if any; the block time between its offer and its run, and the seconds between its run's alive beats; or null.", example = crate::examples::run_of)]
     Run { check: u64 } = 0,
-    #[ask(Reply::Pods(Vec<(u64, PodRow)>))]
-    #[reads(PODS)]
-    #[tool_query(description = "Every run this runner holds, by check, each with its compute run once an event named it.", example = crate::examples::pods)]
-    Pods = 1,
+    #[ask(Reply::Pods(PageResponse<(u64, PodView)>))]
+    #[reads(PODS, ON_A_MACHINE)]
+    #[tool_query(description = "A page of the runs this runner holds, by check, each queued for a machine (again once compute requeues or evicts it) or with the compute run a machine has.", example = crate::examples::pods)]
+    Pods { page: PageRequest } = 1,
     #[ask(Reply::Progress(Option<Progress>))]
     #[reads(PROGRESS)]
     #[tool_query(description = "How far a running check got, as its run's latest alive beat said: the block height and time the beat was heard, and its log's size in bytes and last line, or why the machine could not read them; null before the first beat that reads the log, and once the check ends.", example = crate::examples::progress)]
@@ -141,8 +193,8 @@ pub enum Query {
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Reply {
-    Run(Option<RunRow>) = 0,
-    Pods(Vec<(u64, PodRow)>) = 1,
+    Run(Option<RunView>) = 0,
+    Pods(PageResponse<(u64, PodView)>) = 1,
     Progress(Option<Progress>) = 4,
 }
 

@@ -31,7 +31,11 @@ keep their meaning across a Set. The query and reply tags are explicit too (`Run
 
 `Run` claims the check, then asks compute for its run with the deliver tag `heard_as(check)`, so
 each event of the run arrives as `Heard` naming its check. The run names its compute id in its
-first event, which `Query::Run` and `Query::Pods` keep. Every event is heard in `Heard` alone,
+first event, which `Query::Run` and `Query::Pods` keep. Until then, and again from a note that
+compute requeued or evicted it until the next machine's first event, both answer the run as
+`QueuedForAMachine`, and otherwise as `Claimed(id)`; once the check is let go, `Query::Run`
+answers `LetGo` with the run it had, if any. Read from the kept row, whether the runner still
+holds the check (`PODS`) and whether a machine has its run now (`ON_A_MACHINE`, set by each event but a requeued or evicted note, which clears it), not kept apart. Every event is heard in `Heard` alone,
 whatever code of this program runs then, so a Set cuts nothing off. A refused or expired run call
 that comes back while its check is still held errs the check.
 
@@ -53,7 +57,10 @@ names none), `sh -c` over the job's steps with `set -e`, the job's env, the repo
 check's commit at `$WORK/<repo>`, each job input, and each output of a job it needs at
 `$WORK/needs/<job>/<path>` (`$NEEDS` names that folder), and a `label`, `check <id>
 <repo>/<workflow>/<job>`. The machine sets `$WORK`, `$OUT`, `$TMPDIR`, `$HOME` and `$CACHE`
-itself. A job's `cpu`, `memory` and `scratch` asks are not the machine's to honor: a run writes
+itself. `$CACHE` is the machine's cache line `<repo> <ref>` for the first ref of the params'
+`lines` whose history holds the check's commit (forge `Compare`, `ahead` 0), which the run writes
+when it passes; a check no such ref holds reads the first ref's line and leaves nothing in it.
+With no `lines`, a run keeps this runner's own line, as every requester's run does. A job's `cpu`, `memory` and `scratch` asks are not the machine's to honor: a run writes
 only its own folders. The repository is the check's commit alone (a forge input of `depth` 1:
 no history and no branch heads), so a job that compares with another commit fetches that commit
 itself, as `interfaces.toml` fetches dev's tip with `git fetch --depth=1 origin dev`.

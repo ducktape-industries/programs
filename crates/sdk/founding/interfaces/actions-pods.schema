@@ -8,12 +8,12 @@
       }
     ],
     [
-      "(u64, PodRow)",
+      "(u64, PodView)",
       {
         "tuple": {
           "elements": [
             "u64",
-            "PodRow"
+            "PodView"
           ]
         }
       }
@@ -116,6 +116,63 @@
               "String"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Machine",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "QueuedForAMachine",
+              "Machine__QueuedForAMachine"
+            ],
+            [
+              1,
+              "Claimed",
+              "Machine__Claimed"
+            ],
+            [
+              2,
+              "LetGo",
+              "Machine__LetGo"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Machine__Claimed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Machine__LetGo",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Machine__QueuedForAMachine",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -272,7 +329,7 @@
       }
     ],
     [
-      "Option<RunRow>",
+      "Option<RunView>",
       {
         "enum": {
           "tag_width": 1,
@@ -285,7 +342,27 @@
             [
               1,
               "Some",
-              "RunRow"
+              "RunView"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
             ]
           ]
         }
@@ -312,14 +389,56 @@
       }
     ],
     [
-      "PodRow",
+      "PageRequest",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "run",
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(u64, PodView)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(u64, PodView)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PodView",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "machine",
+                "Machine"
               ]
             ]
           }
@@ -378,7 +497,14 @@
       "Query__Pods",
       {
         "struct": {
-          "fields": "empty"
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -443,7 +569,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<(u64, PodRow)>"
+              "PageResponse<(u64, PodView)>"
             ]
           }
         }
@@ -467,7 +593,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<RunRow>"
+              "Option<RunView>"
             ]
           }
         }
@@ -484,7 +610,7 @@
       }
     ],
     [
-      "RunRow",
+      "RunView",
       {
         "struct": {
           "fields": {
@@ -494,8 +620,8 @@
                 "u64"
               ],
               [
-                "run",
-                "Option<u64>"
+                "machine",
+                "Machine"
               ],
               [
                 "block_ms",
@@ -524,10 +650,10 @@
       }
     ],
     [
-      "Vec<(u64, PodRow)>",
+      "Vec<(u64, PodView)>",
       {
         "sequence": {
-          "elements": "(u64, PodRow)",
+          "elements": "(u64, PodView)",
           "length_range": {
             "end": 4294967295,
             "start": 0
