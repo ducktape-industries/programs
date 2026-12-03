@@ -78,8 +78,20 @@ pub(crate) struct Workflow {
     updated: bool,
     trigger: bool,
     dispatch: Vec<String>,
-    pub(crate) keeps_started: bool,
+    pub(crate) supersede: Supersede,
     pub(crate) jobs: Vec<Planned>,
+}
+
+// Which of this workflow's earlier runs a newer run on the same line ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Supersede {
+    // every one still going
+    #[default]
+    Every,
+    // only those with no check a runner took
+    Unstarted,
+    // none
+    Never,
 }
 
 // A job as its workflow states it: the check's job, what its pod asks, the jobs it needs and the
@@ -105,11 +117,14 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
             "on.change takes \"opened\" and \"updated\", not {unknown:?}"
         ));
     }
-    let keeps_started = match file.on.supersede.as_deref() {
-        None => false,
-        Some("unstarted") => true,
+    let supersede = match file.on.supersede.as_deref() {
+        None => Supersede::Every,
+        Some("unstarted") => Supersede::Unstarted,
+        Some("never") => Supersede::Never,
         Some(other) => {
-            return Err(format!("on.supersede takes \"unstarted\", not {other:?}"));
+            return Err(format!(
+                "on.supersede takes \"unstarted\" or \"never\", not {other:?}"
+            ));
         }
     };
     let mut ids = BTreeSet::new();
@@ -177,7 +192,7 @@ pub(crate) fn parse(text: &str) -> Result<Workflow, String> {
         updated: names("updated"),
         trigger: file.on.trigger,
         dispatch: file.on.dispatch,
-        keeps_started,
+        supersede,
         push: file.on.push,
         jobs,
     })

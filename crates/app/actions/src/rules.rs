@@ -191,7 +191,7 @@ fn start_matching_workflows(ctx: &ExecCtx, started: &Started) -> Result<(), Erro
                 let named = Named {
                     name: workflow.name,
                     notify: workflow.notify,
-                    keeps_started: workflow.keeps_started,
+                    supersede: workflow.supersede,
                 };
                 let handed = match &started.payload {
                     None => Ok(None),
@@ -290,7 +290,7 @@ fn text_of(ctx: &QueryCtx, repo: &str, oid: &str) -> Result<Result<String, Strin
 struct Named {
     name: Option<String>,
     notify: Option<String>,
-    keeps_started: bool,
+    supersede: workflow::Supersede,
 }
 
 fn stored(
@@ -315,9 +315,10 @@ fn stored(
     };
     RUNS.put(ctx, &id, &run);
     BY_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), id));
-    if let Some(line) = superseding_ref(&run.event) {
+    let never_superseded = named.supersede == workflow::Supersede::Never;
+    if let Some(line) = superseding_ref(&run.event).filter(|_| !never_superseded) {
         LINES.insert(ctx, &(run.repo.clone(), line, id));
-        if named.keeps_started {
+        if named.supersede == workflow::Supersede::Unstarted {
             KEEP_STARTED.insert(ctx, &id);
         }
     }

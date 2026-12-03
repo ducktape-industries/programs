@@ -67,8 +67,8 @@ CI on forge.
 `actions` watches pushes, dispatches and changes opened or moved, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches, where a name ending in `*` takes every branch that starts with what comes before it, `on.change` events, and `on.dispatch` event types).
 Manual `Trigger` reads the named commit.
 Each dispatched job receives its payload as `DISPATCH_PAYLOAD`.
-`on.trigger` (false: `Trigger` passes the file over), `on.supersede` ("unstarted",
-below), `[notify] channel`, `[[jobs]]` with `id`, `runs-on`, `image` (what the job runs in, as
+`on.trigger` (false: `Trigger` passes the file over), `on.supersede` ("unstarted" or
+"never", below), `[notify] channel`, `[[jobs]]` with `id`, `runs-on`, `image` (what the job runs in, as
 its runner reads it: for actions-pods the name of a toolchain the compute machine holds;
 none for a runner that is its own environment), `steps`, `env`, `inputs`,
 `needs`: the jobs of the file that must pass first, where a need that names no job, the
@@ -105,7 +105,8 @@ listed. A check still queued or running ends superseded, posting nothing, when t
 push to its branch or the next dispatch of its event type starts; forge hears it as errored. A workflow with
 `on.supersede = "unstarted"` gives way on its line only while no runner has claimed a
 check of its run: a run a runner took goes on to its end, its waiting and queued jobs
-included. A dispatch starts no jobs in a workflow whose run at the same commit, of the
+included. One with `on.supersede = "never"` never gives way: each of its runs goes on to
+its end, however many newer runs start on its line. A dispatch starts no jobs in a workflow whose run at the same commit, of the
 same event type and payload, still answers it (each job's newest attempt passed, or is
 waiting, queued or running in a run that went on): its run is recorded with `error`
 naming the run that answers it, and nothing is told or reported to forge. `Trigger { repo, commit }` runs every workflow at a commit but those with

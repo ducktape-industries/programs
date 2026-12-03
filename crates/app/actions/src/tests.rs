@@ -1821,6 +1821,40 @@ fn a_keeping_run_whose_build_passed_keeps_its_queued_publish_past_a_newer_push()
 }
 
 #[test]
+fn a_never_superseded_run_keeps_its_unclaimed_checks_past_newer_pushes() {
+    let mut world = world();
+    let never = KEEPING.replace("supersede = \"unstarted\"", "supersede = \"never\"");
+    let files = [("never.toml", never.as_str())];
+    let root = world.commit(&[], &files);
+    world.push(None, root, "main");
+    let next = world.commit(&[root], &files);
+    world.push(Some(root), next, "main");
+    let last = world.commit(&[next], &files);
+    world.push(Some(next), last, "main");
+    for commit in [root, next, last] {
+        assert_eq!(
+            states(&world.checks(commit)),
+            [State::Queued, State::Waiting],
+            "a newer push superseded a run that never gives way"
+        );
+    }
+    end(&world, job_check(&world, root, "build").id, State::Passed);
+    assert_eq!(job_check(&world, root, "publish").state, State::Queued);
+}
+
+#[test]
+fn a_supersede_the_parser_does_not_know_refuses_the_file() {
+    let odd = KEEPING.replace("supersede = \"unstarted\"", "supersede = \"always\"");
+    let error = crate::workflow::parse(&odd)
+        .err()
+        .expect("the file is refused");
+    assert_eq!(
+        error,
+        "on.supersede takes \"unstarted\" or \"never\", not \"always\""
+    );
+}
+
+#[test]
 fn a_keeping_run_gives_way_only_on_its_own_branch() {
     let mut world = world();
     let files = [("keeping.toml", KEEPING)];
