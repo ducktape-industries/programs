@@ -33,6 +33,7 @@ mod meter;
 pub use meter::MeterRow;
 mod model_change;
 mod models;
+mod moved_pictures;
 mod network_context;
 mod network_list;
 mod pairing;
@@ -321,6 +322,8 @@ mod op {
         RetireRoutes { limit: u64 },
         #[tool_op(description = "Move at most limit watches after a watch id, kept while a compute run's want also named owners, into the watches harness reads. Anyone may. Returns the last watch read, or null when none is left.", returns = Option<u64>, example = examples::recode_compute_watches)]
         RecodeComputeWatches { after: Option<u64>, limit: u64 },
+        #[tool_op(description = "Move at most limit rows of the pictures kept before a picture named its source (a files path at a snapshot, or a held blob) to the rows that name it. Anyone may; run it again until it is refused as not_found, with none left.", example = examples::move_pictures)]
+        MovePictures { limit: u64 },
     }
 }
 pub use op::Op;
@@ -2143,6 +2146,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Recode at most {limit} compute watches"),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::MovePictures { limit } => (
+            format!("Move at most {limit} pictures kept before they named their source"),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::OpenWork { thread, place, .. } => (
             format!(
                 "Open a work conversation from conversation {thread}, bound to {}",
@@ -2278,6 +2285,7 @@ fn op_variants_only_append() {
             "CloseBound",
             "RetireRoutes",
             "RecodeComputeWatches",
+            "MovePictures",
         ]
     );
 }

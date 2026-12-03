@@ -135,6 +135,14 @@ impl Described for Ops {
                 "Move at most limit placements kept in the old shape to slots: one whose program's approved code needs no grant it was not given and its computer accepts keeps its id, folder, ports, terms and maker and runs that code; any other is taken away, for the placement ACL or the vote to place again knowingly. Until it moves, a placement reads and is placed, ruled and taken away as a slot running the code it ran. Answers what it did with each (Same, Recoded from the code it ran, or Unplaced and why), empty once none remain. Anyone.",
                 Op::Migrate { limit: 100 },
             ),
+            op(
+                "Optional",
+                "Name the grants a program's halo code is handed beyond the ones its Code needs, on each node whose computer accepts them, or none to clear them: the validators' vote only. A node that accepts none of them still runs the code with its own grants.",
+                Op::Optional {
+                    program: "workspace".into(),
+                    grants: vec![Capability::Screen, Capability::Input],
+                },
+            ),
         ]
     }
 }
@@ -186,7 +194,7 @@ impl Described for Queries {
             ),
             query(
                 "Machine",
-                "The grants a node's computer accepts as it told them, or null: it told none, and accepts every grant.",
+                "The grants a node's computer accepts as it told them, or null: it told none, and accepts every grant but screen and input.",
                 Query::Machine { key: node_key() },
             ),
             answered(
@@ -212,6 +220,13 @@ impl Described for Queries {
                 Query::Codes {
                     after: None,
                     limit: Some(20),
+                },
+            ),
+            query(
+                "Optional",
+                "The grants a program's halo code is handed beyond its own on each node that accepts them, empty when the vote named none.",
+                Query::Optional {
+                    program: "workspace".into(),
                 },
             ),
         ]

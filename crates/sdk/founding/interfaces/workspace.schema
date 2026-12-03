@@ -8,6 +8,36 @@
       }
     ],
     [
+      "(u32, u32)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "u32"
+          ]
+        }
+      }
+    ],
+    [
+      "Allowed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "rights",
+                "Vec<Right>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answer",
       {
         "enum": {
@@ -65,6 +95,55 @@
               "Vec<u8>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Button",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Left",
+              "Button__Left"
+            ],
+            [
+              1,
+              "Right",
+              "Button__Right"
+            ],
+            [
+              2,
+              "Middle",
+              "Button__Middle"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Button__Left",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Button__Middle",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Button__Right",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -269,6 +348,16 @@
               5,
               "Expire",
               "Op__Expire"
+            ],
+            [
+              6,
+              "Migrate",
+              "Op__Migrate"
+            ],
+            [
+              7,
+              "Withdraw",
+              "Op__Withdraw"
             ]
           ]
         }
@@ -286,7 +375,7 @@
               ],
               [
                 "agents",
-                "Vec<u64>"
+                "Vec<Allowed>"
               ]
             ]
           }
@@ -386,6 +475,60 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Migrate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Withdraw",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "node",
+                "Vec<u8>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Button>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Button"
+            ]
+          ]
         }
       }
     ],
@@ -504,6 +647,26 @@
               1,
               "Some",
               "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u8>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u8"
             ]
           ]
         }
@@ -656,7 +819,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<u64>"
+              "Vec<Allowed>"
             ]
           }
         }
@@ -693,6 +856,55 @@
           "fields": {
             "named_fields": []
           }
+        }
+      }
+    ],
+    [
+      "Right",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Shell",
+              "Right__Shell"
+            ],
+            [
+              1,
+              "Screen",
+              "Right__Screen"
+            ],
+            [
+              2,
+              "Input",
+              "Right__Input"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Right__Input",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Right__Screen",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Right__Shell",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -786,6 +998,10 @@
           "fields": {
             "named_fields": [
               [
+                "rights/",
+                "Vec<Allowed>"
+              ],
+              [
                 "allowed/",
                 "Vec<u64>"
               ]
@@ -834,6 +1050,41 @@
               6,
               "Glob",
               "Tool__Glob"
+            ],
+            [
+              7,
+              "Screenshot",
+              "Tool__Screenshot"
+            ],
+            [
+              8,
+              "Move",
+              "Tool__Move"
+            ],
+            [
+              9,
+              "Click",
+              "Tool__Click"
+            ],
+            [
+              10,
+              "Drag",
+              "Tool__Drag"
+            ],
+            [
+              11,
+              "Scroll",
+              "Tool__Scroll"
+            ],
+            [
+              12,
+              "Type",
+              "Tool__Type"
+            ],
+            [
+              13,
+              "Key",
+              "Tool__Key"
             ]
           ]
         }
@@ -852,6 +1103,72 @@
               [
                 "background",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Click",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "x",
+                "u32"
+              ],
+              [
+                "y",
+                "u32"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ],
+              [
+                "button",
+                "Option<Button>"
+              ],
+              [
+                "count",
+                "Option<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Drag",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "(u32, u32)"
+              ],
+              [
+                "to",
+                "(u32, u32)"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ],
+              [
+                "button",
+                "Option<Button>"
               ]
             ]
           }
@@ -952,6 +1269,48 @@
       }
     ],
     [
+      "Tool__Key",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "keys",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Move",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "x",
+                "u32"
+              ],
+              [
+                "y",
+                "u32"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Tool__Read",
       {
         "struct": {
@@ -979,6 +1338,56 @@
       }
     ],
     [
+      "Tool__Screenshot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "longest",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Scroll",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "x",
+                "u32"
+              ],
+              [
+                "y",
+                "u32"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ],
+              [
+                "dx",
+                "i32"
+              ],
+              [
+                "dy",
+                "i32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Tool__Stop",
       {
         "struct": {
@@ -987,6 +1396,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Type",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
               ]
             ]
           }
@@ -1013,6 +1437,19 @@
       }
     ],
     [
+      "Vec<Allowed>",
+      {
+        "sequence": {
+          "elements": "Allowed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Event>",
       {
         "sequence": {
@@ -1026,10 +1463,36 @@
       }
     ],
     [
+      "Vec<Right>",
+      {
+        "sequence": {
+          "elements": "Right",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Row>",
       {
         "sequence": {
           "elements": "Row",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -1068,6 +1531,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "i32",
+      {
+        "primitive": 4
       }
     ],
     [

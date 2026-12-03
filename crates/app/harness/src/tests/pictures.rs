@@ -603,3 +603,59 @@ fn an_image_shown_once_is_kept_as_shown_though_files_lets_it_go_after() {
     assert_eq!(decoded(again), bytes);
     assert!(texts(first).contains(&line.as_str()), "{first:?}");
 }
+
+#[test]
+fn move_pictures_moves_a_bounded_page_of_the_rows_kept_before_a_picture_named_its_source() {
+    use crate::moved_pictures::{
+        CALL_FILE_PICTURES, FILE_PICTURES, FilePicture, HELD_FILE_PICTURES,
+    };
+    use crate::pictures::{Picture, PictureSource};
+    use crate::state::{CALL_PICTURES, HELD_PICTURES, PICTURES};
+    let world = world();
+    let chain = &world.chain;
+    let at = BlobId::Sha256([7; 32]);
+    let kept = |name: &str| FilePicture {
+        name: name.into(),
+        path: format!("/shared/qa/{name}"),
+        snapshot: at,
+    };
+    let named = |name: &str| Picture {
+        name: name.into(),
+        source: PictureSource::File {
+            path: format!("/shared/qa/{name}"),
+            snapshot: at,
+        },
+    };
+    let call = (1, "c1".to_owned());
+    {
+        let ctx = chain.host(&harness()).exec(chain.env(&harness()));
+        FILE_PICTURES.put(&ctx, &(1, 4), &vec![kept("a.png")]);
+        HELD_FILE_PICTURES.put(&ctx, &(1, 0), &vec![kept("b.png")]);
+        CALL_FILE_PICTURES.put(&ctx, &call, &vec![kept("c.png")]);
+        CALL_PICTURES.put(&ctx, &call, &vec![named("d.png")]);
+    }
+    let moved = Op::MovePictures { limit: 2 };
+    chain.submit(signed(ADA), PROGRAM, &moved).unwrap();
+    let ctx = chain.host(&harness()).query(chain.env(&harness()));
+    assert_eq!(
+        PICTURES.get(&ctx, &(1, 4)).unwrap(),
+        Some(vec![named("a.png")])
+    );
+    assert_eq!(
+        HELD_PICTURES.get(&ctx, &(1, 0)).unwrap(),
+        Some(vec![named("b.png")])
+    );
+    assert!(
+        CALL_FILE_PICTURES.get(&ctx, &call).unwrap().is_some(),
+        "two rows a call of two"
+    );
+    chain.submit(signed(ADA), PROGRAM, &moved).unwrap();
+    let ctx = chain.host(&harness()).query(chain.env(&harness()));
+    assert_eq!(
+        CALL_PICTURES.get(&ctx, &call).unwrap(),
+        Some(vec![named("c.png"), named("d.png")]),
+        "a row kept before moves ahead of what the call added since"
+    );
+    let done = chain.submit(signed(ADA), PROGRAM, &moved).unwrap_err();
+    assert_eq!(done.code, code::NOT_FOUND);
+}

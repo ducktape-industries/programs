@@ -76,6 +76,10 @@ pub enum Op {
     Migrate {
         limit: u32,
     } = 12,
+    Optional {
+        program: String,
+        grants: Vec<Capability>,
+    } = 13,
 }
 
 /// What the placement ACL rules for one slot: the labels a want names it by, whether it takes
@@ -160,6 +164,8 @@ pub enum Query {
         after: Option<String>,
         limit: Option<u32>,
     },
+    #[ask(Reply::Optional(Vec<Capability>))]
+    Optional { program: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -186,6 +192,7 @@ pub enum Reply {
         codes: Vec<Approved>,
         next: Option<String>,
     },
+    Optional(Vec<Capability>),
 }
 
 /// One program's approved halo code.

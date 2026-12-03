@@ -1,5 +1,5 @@
-//! The host calls the tools make: the computer's commands (`process`) and files (`workdir`), this
-//! placement (`placement`) and the node's own ops (`submit`), each tool failure a refusal.
+//! The host calls the tools make: the computer's commands (`process`), files (`workdir`), screen and
+//! input, this placement (`placement`) and the node's own ops (`submit`), each failure a refusal.
 use abi::role::halo::{PLACEMENT, PROCESS, Placement, ProcessAsk, SUBMIT, WORKDIR, WorkdirAsk};
 use borsh::BorshDeserialize;
 use contract::Op;
@@ -16,7 +16,7 @@ fn read<T: BorshDeserialize>(shape: &str, bytes: &[u8]) -> Result<T, Refused> {
     })
 }
 
-async fn awaited<T: BorshDeserialize>(
+pub(crate) async fn awaited<T: BorshDeserialize>(
     ctx: &Ctx,
     target: &str,
     ask: Vec<u8>,
@@ -46,6 +46,10 @@ pub(crate) async fn placement(ctx: &Ctx) -> Result<Placement, Error> {
 }
 
 pub(crate) async fn submit(ctx: &Ctx, op: &Op) -> Result<(), Error> {
-    let asked = (contract::PROGRAM.to_owned(), abi::encode(op));
+    submit_to(ctx, contract::PROGRAM, abi::encode(op)).await
+}
+
+pub(crate) async fn submit_to(ctx: &Ctx, program: &str, op: Vec<u8>) -> Result<(), Error> {
+    let asked = (program.to_owned(), op);
     ctx.call_raw(SUBMIT, abi::encode(&asked)).await.map(drop)
 }

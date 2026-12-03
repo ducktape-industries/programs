@@ -297,6 +297,7 @@ impl Awaiting for Harness {
             } => crate::conversations::open_work(&ctx, thread, place, handoff),
             Op::RetireRoutes { limit } => crate::retired::retire(&ctx, limit),
             Op::RecodeComputeWatches { after, limit } => crate::recode::recode(&ctx, after, limit),
+            Op::MovePictures { limit } => crate::moved_pictures::moved(&ctx, limit),
             Op::Book {
                 height,
                 target,

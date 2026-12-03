@@ -111,3 +111,34 @@ fn an_ended_command_says_its_output_and_hex_for_bytes_that_are_not_text() {
         json!({ "id": 3, "exit_code": null, "signal": 9, "stdout": "out", "stderr_hex": "ff" })
     );
 }
+
+#[test]
+fn a_pointer_tool_carries_the_size_its_pixel_was_read_on_and_keys_are_named_ones() {
+    use abi::role::halo::{Button, InputAsk, Key, Pixel, Seen};
+    let click = contract::Tool::Click {
+        x: 3,
+        y: 4,
+        width: 800,
+        height: 600,
+        button: None,
+        count: None,
+    };
+    let clicked = InputAsk::Click {
+        at: Pixel { x: 3, y: 4 },
+        seen: Seen {
+            width: 800,
+            height: 600,
+        },
+        button: Button::Left,
+        count: 1,
+    };
+    assert_eq!(crate::desktop::asked(click).ok(), Some(clicked));
+    let names = ["ctrl", "f5", "c"].map(str::to_owned).to_vec();
+    let chord = crate::desktop::asked(contract::Tool::Key { keys: names }).ok();
+    let keys = vec![Key::Control, Key::Function(5), Key::Char("c".to_owned())];
+    assert_eq!(chord, Some(InputAsk::Key { keys }));
+    for unnamed in ["hyper", "f25", "ab"] {
+        let keys = vec![unnamed.to_owned()];
+        assert!(crate::desktop::asked(contract::Tool::Key { keys }).is_err());
+    }
+}

@@ -1114,8 +1114,9 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                         let response = answered(output).map_err(|error| labelled(&label, error))?;
                         return kept(ctx, walk, index, label, path, response);
                     }
-                    let answer =
-                        served(&service, output).map_err(|error| labelled(&label, error))?;
+                    let answer = answered(output)
+                        .and_then(|response| served(&service, response))
+                        .map_err(|error| labelled(&label, error))?;
                     heard_back(ctx, walk, index, label, answer)
                 };
                 return Ok(Run::Step {
@@ -1127,7 +1128,12 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
             Sends::Workspace { node, stream } => {
                 let tool = step.program.clone();
                 let mut named = Map::new();
-                named.insert(tool.clone(), body.unwrap_or_else(|| json!({})));
+                let mut body = body.unwrap_or_else(|| json!({}));
+                if let ("screenshot", Some(fields)) = (tool.as_str(), body.as_object_mut()) {
+                    let looked_at = crate::wire::longest_image_side_any_wire_looks_at();
+                    fields.entry("longest").or_insert(json!(looked_at));
+                }
+                named.insert(tool.clone(), body);
                 let asked: workspace::Tool = serde_json::from_value(Value::Object(named))
                     .map_err(|fault| invalid(format!("{label}: {fault}")))?;
                 let call = workspace::Call {
@@ -1163,7 +1169,12 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                         let response = answered(output).map_err(|error| labelled(&label, error))?;
                         return kept(ctx, walk, index, label, path, response);
                     }
-                    let answer = served(&about, output).map_err(|error| labelled(&label, error))?;
+                    let answer = answered(output)
+                        .and_then(|response| match screenshot_answered(&response) {
+                            true => screenshot(&response),
+                            false => served(&about, response),
+                        })
+                        .map_err(|error| labelled(&label, error))?;
                     heard_back(ctx, walk, index, label, answer)
                 };
                 return Ok(Run::Step {
@@ -1200,6 +1211,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
 enum Served {
     Said(Value),
     Image(Vec<u8>, Format),
+    Blob(workspace::Screenshot),
 }
 
 fn answered(output: &[u8]) -> Result<http::Response, Error> {
@@ -1209,12 +1221,28 @@ fn answered(output: &[u8]) -> Result<http::Response, Error> {
     })
 }
 
-fn served(service: &str, output: &[u8]) -> Result<Served, Error> {
-    let response = answered(output)?;
-    let media = crate::resume::header(&response, "content-type")
+fn media(response: &http::Response) -> String {
+    crate::resume::header(response, "content-type")
         .map(|value| value.split(';').next().unwrap_or_default().trim())
         .unwrap_or_default()
-        .to_ascii_lowercase();
+        .to_ascii_lowercase()
+}
+
+fn screenshot_answered(response: &http::Response) -> bool {
+    (200..300).contains(&response.status) && media(response) == workspace::SCREENSHOT
+}
+
+fn screenshot(response: &http::Response) -> Result<Served, Error> {
+    abi::decode::<workspace::Screenshot>(&response.body)
+        .map(Served::Blob)
+        .map_err(|fault| {
+            let why = format!("the answer is no screenshot: {}", fault.sentence);
+            Error::new(code::UNEXPECTED_REPLY, why)
+        })
+}
+
+fn served(service: &str, response: http::Response) -> Result<Served, Error> {
+    let media = media(&response);
     let json = serde_json::from_slice::<Value>(&response.body).ok();
     let status = response.status;
     if (200..300).contains(&status) {
@@ -1257,6 +1285,7 @@ fn heard_back(
             bind(&mut walk.bound, name, value);
             return self::walk(ctx, walk);
         }
+        Served::Blob(shot) => return screenshot_shown(ctx, walk, index, name, shot),
         Served::Image(bytes, format) => (bytes, format),
     };
     let profile = crate::agents::profile(ctx, walk.agent)?
@@ -1436,8 +1465,36 @@ fn shown(
     }
     let picture = Picture {
         name: seen.file,
-        path: seen.path,
-        snapshot,
+        source: pictures::PictureSource::File {
+            path: seen.path,
+            snapshot,
+        },
+    };
+    pictures::added(ctx, walk.thread, &walk.call, picture)?;
+    bind(&mut walk.bound, name, said);
+    self::walk(ctx, walk)
+}
+
+fn screenshot_shown(
+    ctx: &ExecCtx,
+    mut walk: Walk,
+    index: usize,
+    name: Option<String>,
+    shot: workspace::Screenshot,
+) -> Result<Run, Error> {
+    let said = json!({
+        "blob": super::blob(&shot.blob),
+        "size": shot.len,
+        "width": shot.width,
+        "height": shot.height,
+        "display": shot.display,
+    });
+    let picture = Picture {
+        name: format!("{}-{}-{} screenshot", walk.thread, walk.call, index + 1),
+        source: pictures::PictureSource::Blob {
+            blob: shot.blob,
+            len: shot.len,
+        },
     };
     pictures::added(ctx, walk.thread, &walk.call, picture)?;
     bind(&mut walk.bound, name, said);

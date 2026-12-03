@@ -110,6 +110,16 @@
               6,
               "Shell",
               "Capability__Shell"
+            ],
+            [
+              8,
+              "Screen",
+              "Capability__Screen"
+            ],
+            [
+              9,
+              "Input",
+              "Capability__Input"
             ]
           ]
         }
@@ -117,6 +127,14 @@
     ],
     [
       "Capability__Http",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Input",
       {
         "struct": {
           "fields": "empty"
@@ -133,6 +151,14 @@
     ],
     [
       "Capability__Process",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Screen",
       {
         "struct": {
           "fields": "empty"
@@ -487,6 +513,11 @@
               12,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              13,
+              "Optional",
+              "Op__Optional"
             ]
           ]
         }
@@ -577,6 +608,25 @@
               [
                 "cap",
                 "Class"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Optional",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "grants",
+                "Vec<Capability>"
               ]
             ]
           }
@@ -1016,6 +1066,11 @@
               10,
               "Codes",
               "Query__Codes"
+            ],
+            [
+              11,
+              "Optional",
+              "Query__Optional"
             ]
           ]
         }
@@ -1151,6 +1206,21 @@
       }
     ],
     [
+      "Query__Optional",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Placement",
       {
         "struct": {
@@ -1258,6 +1328,11 @@
               9,
               "Codes",
               "Reply__Codes"
+            ],
+            [
+              10,
+              "Optional",
+              "Reply__Optional"
             ]
           ]
         }
@@ -1364,6 +1439,18 @@
                 "next",
                 "Option<Vec<u8>>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Optional",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Capability>"
             ]
           }
         }

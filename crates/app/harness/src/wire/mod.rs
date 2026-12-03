@@ -115,6 +115,13 @@ pub(crate) fn longest_image_side_taken(wire: Wire) -> u32 {
     }
 }
 
+pub(crate) fn longest_image_side_any_wire_looks_at() -> u32 {
+    [Wire::AnthropicMessages, Wire::Harness, Wire::Adapted]
+        .into_iter()
+        .map(longest_image_side_looked_at)
+        .fold(0, u32::max)
+}
+
 pub(crate) fn longest_image_side_looked_at(wire: Wire) -> u32 {
     match wire {
         Wire::AnthropicMessages | Wire::Harness | Wire::Adapted => {

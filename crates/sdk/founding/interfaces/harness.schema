@@ -107,6 +107,17 @@
       }
     ],
     [
+      "(u32, u32)",
+      {
+        "tuple": {
+          "elements": [
+            "u32",
+            "u32"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Place)",
       {
         "tuple": {
@@ -1319,6 +1330,55 @@
       }
     ],
     [
+      "Button",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Left",
+              "Button__Left"
+            ],
+            [
+              1,
+              "Right",
+              "Button__Right"
+            ],
+            [
+              2,
+              "Middle",
+              "Button__Middle"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Button__Left",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Button__Middle",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Button__Right",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Call",
       {
         "struct": {
@@ -2297,6 +2357,29 @@
               [
                 "deliver",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FilePicture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "BlobId"
               ]
             ]
           }
@@ -3807,6 +3890,11 @@
               71,
               "RecodeComputeWatches",
               "Op__RecodeComputeWatches"
+            ],
+            [
+              72,
+              "MovePictures",
+              "Op__MovePictures"
             ]
           ]
         }
@@ -4167,6 +4255,21 @@
               [
                 "provider",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__MovePictures",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -4815,6 +4918,26 @@
       }
     ],
     [
+      "Option<Button>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Button"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<CallRow>",
       {
         "enum": {
@@ -5409,6 +5532,26 @@
               1,
               "Some",
               "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u8>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u8"
             ]
           ]
         }
@@ -6293,12 +6436,8 @@
                 "String"
               ],
               [
-                "path",
-                "String"
-              ],
-              [
-                "snapshot",
-                "BlobId"
+                "source",
+                "PictureSource"
               ]
             ]
           }
@@ -6329,6 +6468,64 @@
               ],
               [
                 "part",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PictureSource",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "File",
+              "PictureSource__File"
+            ],
+            [
+              1,
+              "Blob",
+              "PictureSource__Blob"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PictureSource__Blob",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PictureSource__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
                 "BlobId"
               ]
             ]
@@ -10700,16 +10897,28 @@
                 "String"
               ],
               [
-                "picture/",
+                "pictured/",
                 "Vec<Picture>"
+              ],
+              [
+                "held-pictured/",
+                "Vec<Picture>"
+              ],
+              [
+                "call-pictured/",
+                "Vec<Picture>"
+              ],
+              [
+                "picture/",
+                "Vec<FilePicture>"
               ],
               [
                 "held-picture/",
-                "Vec<Picture>"
+                "Vec<FilePicture>"
               ],
               [
                 "call-picture/",
-                "Vec<Picture>"
+                "Vec<FilePicture>"
               ],
               [
                 "picture-part/",
@@ -11488,6 +11697,41 @@
               6,
               "Glob",
               "Tool__Glob"
+            ],
+            [
+              7,
+              "Screenshot",
+              "Tool__Screenshot"
+            ],
+            [
+              8,
+              "Move",
+              "Tool__Move"
+            ],
+            [
+              9,
+              "Click",
+              "Tool__Click"
+            ],
+            [
+              10,
+              "Drag",
+              "Tool__Drag"
+            ],
+            [
+              11,
+              "Scroll",
+              "Tool__Scroll"
+            ],
+            [
+              12,
+              "Type",
+              "Tool__Type"
+            ],
+            [
+              13,
+              "Key",
+              "Tool__Key"
             ]
           ]
         }
@@ -11610,6 +11854,72 @@
       }
     ],
     [
+      "Tool__Click",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "x",
+                "u32"
+              ],
+              [
+                "y",
+                "u32"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ],
+              [
+                "button",
+                "Option<Button>"
+              ],
+              [
+                "count",
+                "Option<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Drag",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "(u32, u32)"
+              ],
+              [
+                "to",
+                "(u32, u32)"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ],
+              [
+                "button",
+                "Option<Button>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Tool__Edit",
       {
         "struct": {
@@ -11703,6 +12013,48 @@
       }
     ],
     [
+      "Tool__Key",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "keys",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Move",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "x",
+                "u32"
+              ],
+              [
+                "y",
+                "u32"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Tool__Read",
       {
         "struct": {
@@ -11730,6 +12082,56 @@
       }
     ],
     [
+      "Tool__Screenshot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "longest",
+                "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Scroll",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "x",
+                "u32"
+              ],
+              [
+                "y",
+                "u32"
+              ],
+              [
+                "width",
+                "u32"
+              ],
+              [
+                "height",
+                "u32"
+              ],
+              [
+                "dx",
+                "i32"
+              ],
+              [
+                "dy",
+                "i32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Tool__Stop",
       {
         "struct": {
@@ -11738,6 +12140,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tool__Type",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
               ]
             ]
           }
@@ -12982,6 +13399,19 @@
       }
     ],
     [
+      "Vec<FilePicture>",
+      {
+        "sequence": {
+          "elements": "FilePicture",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<FinalError>",
       {
         "sequence": {
@@ -14151,6 +14581,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "i32",
+      {
+        "primitive": 4
       }
     ],
     [

@@ -1,6 +1,6 @@
-//! The workspace extension on a MockChain: an agent the node's owner allows there, whoever manages it,
-//! parks a call until the node's placement answers it; any other caller, and an allow not from the
-//! node's owner, is refused.
+//! The workspace extension on a MockChain: an agent the node's owner gave the tool's right there,
+//! whoever manages it, parks a call until the node's placement answers it; any other caller, and an
+//! allow not from the node's owner, is refused.
 use ::program::{
     Awaiting, Ctx, Error, ExecCtx, MockChain, MockHost, Origin, Program, QueryCtx, Scheme, code,
 };
@@ -162,12 +162,33 @@ fn agent(chain: &MockChain, manager: &[u8], name: &str) -> AccountNumber {
     agent
 }
 
-fn allow(chain: &MockChain, key: &[u8], agents: Vec<AccountNumber>) -> Result<Vec<u8>, Error> {
+fn given(agent: AccountNumber, rights: &[Right]) -> Allowed {
+    Allowed {
+        agent,
+        rights: rights.to_vec(),
+    }
+}
+
+fn allow_rights(chain: &MockChain, key: &[u8], agents: Vec<Allowed>) -> Result<Vec<u8>, Error> {
     let allow = Op::Allow {
         node: NODE.to_vec(),
         agents,
     };
     chain.submit(Origin::Signed(key.to_vec()), PROGRAM, &allow)
+}
+
+fn allow(chain: &MockChain, key: &[u8], agents: Vec<AccountNumber>) -> Result<Vec<u8>, Error> {
+    let shell = |agent| given(agent, &[Right::Shell]);
+    allow_rights(chain, key, agents.into_iter().map(shell).collect())
+}
+
+fn on_node(tool: Tool) -> Op {
+    Op::Call {
+        node: NODE.to_vec(),
+        call: Call { tool, every: None },
+        delivery: Delivery::Whole,
+        wait: None,
+    }
 }
 
 fn read() -> Op {
@@ -186,11 +207,15 @@ fn read() -> Op {
 }
 
 fn call_as(chain: &MockChain, agent: AccountNumber) -> Result<Vec<u8>, Error> {
+    call_with(chain, agent, read())
+}
+
+fn call_with(chain: &MockChain, agent: AccountNumber, op: Op) -> Result<Vec<u8>, Error> {
     chain
         .submit(
             Origin::Signed(OTHER_KEY.to_vec()),
             HARNESS,
-            &Fake::CallAs(agent, read()),
+            &Fake::CallAs(agent, op),
         )
         .unwrap();
     let answers: Answers = chain.query(HARNESS, &()).unwrap();
@@ -208,7 +233,7 @@ fn pending(chain: &MockChain) -> Vec<Row> {
     page.items
 }
 
-fn allowed(chain: &MockChain) -> Vec<AccountNumber> {
+fn allowed(chain: &MockChain) -> Vec<Allowed> {
     let query = Query::Allowed {
         node: NODE.to_vec(),
     };
@@ -232,7 +257,8 @@ fn an_allowed_agent_of_the_nodes_owner_parks_a_call_until_its_placement_answers(
         .unwrap();
     let [row] = pending(&chain).try_into().unwrap();
     assert_eq!(row.requester, HARNESS);
-    let asked: Call = abi::decode(&row.ask).unwrap();
+    let Calling { agent, call: asked } = abi::decode(&row.ask).unwrap();
+    assert_eq!(agent, scout);
     let Op::Call { call, .. } = read() else {
         unreachable!()
     };
@@ -290,12 +316,112 @@ fn only_the_nodes_owner_says_who_calls_there() {
     let stranger = allow(&chain, OTHER_KEY, vec![scout]).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
     assert!(allowed(&chain).is_empty());
-    allow(&chain, OWNER_KEY, vec![scout, scout, owner]).unwrap();
-    let mut both = vec![scout, owner];
-    both.sort_unstable();
-    assert_eq!(allowed(&chain), both);
+    let asked = vec![
+        given(scout, &[Right::Input, Right::Shell]),
+        given(scout, &[Right::Screen, Right::Shell]),
+        given(owner, &[]),
+    ];
+    allow_rights(&chain, OWNER_KEY, asked).unwrap();
+    let every = [Right::Shell, Right::Screen, Right::Input];
+    assert_eq!(allowed(&chain), vec![given(scout, &every)]);
     allow(&chain, OWNER_KEY, Vec::new()).unwrap();
     assert!(allowed(&chain).is_empty());
+}
+
+#[test]
+fn a_call_is_parked_only_for_an_agent_given_the_right_its_tool_needs() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, OWNER_KEY, "scout");
+    allow_rights(&chain, OWNER_KEY, vec![given(scout, &[Right::Screen])]).unwrap();
+    let shell = call_as(&chain, scout).unwrap_err();
+    assert_eq!(shell.code, code::UNAUTHORIZED);
+    assert!(shell.message.contains("shell"), "{}", shell.message);
+    let click = Tool::Click {
+        x: 4,
+        y: 9,
+        width: 800,
+        height: 600,
+        button: None,
+        count: None,
+    };
+    let input = call_with(&chain, scout, on_node(click)).unwrap_err();
+    assert_eq!(input.code, code::UNAUTHORIZED);
+    assert!(pending(&chain).is_empty());
+    chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            HARNESS,
+            &Fake::CallAs(scout, on_node(Tool::Screenshot { longest: None })),
+        )
+        .unwrap();
+    let [row] = pending(&chain).try_into().unwrap();
+    let Calling { call: asked, .. } = abi::decode(&row.ask).unwrap();
+    assert_eq!(asked.tool, Tool::Screenshot { longest: None });
+}
+
+#[test]
+fn taking_a_right_away_fails_the_open_calls_that_need_it_and_keeps_the_rest() {
+    let World { chain, .. } = world();
+    let scout = agent(&chain, OWNER_KEY, "scout");
+    let both = vec![given(scout, &[Right::Shell, Right::Input])];
+    allow_rights(&chain, OWNER_KEY, both).unwrap();
+    let typed = on_node(Tool::Type { text: "hi".into() });
+    for op in [read(), typed] {
+        chain
+            .submit(
+                Origin::Signed(OTHER_KEY.to_vec()),
+                HARNESS,
+                &Fake::CallAs(scout, op),
+            )
+            .unwrap();
+    }
+    assert_eq!(pending(&chain).len(), 2);
+    allow_rights(&chain, OWNER_KEY, vec![given(scout, &[Right::Shell])]).unwrap();
+    let [row] = pending(&chain).try_into().unwrap();
+    let Calling { agent, call } = abi::decode(&row.ask).unwrap();
+    assert_eq!((agent, call.tool.right()), (scout, Right::Shell));
+    let answers: Answers = chain.query(HARNESS, &()).unwrap();
+    let [refused] = answers.try_into().unwrap();
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, halo_queue::WITHDRAWN);
+    assert!(
+        refused.message.contains("took input"),
+        "{}",
+        refused.message
+    );
+}
+
+#[test]
+fn migrate_moves_an_allow_list_kept_in_the_old_shape_to_shell_rights() {
+    let World { chain, owner } = world();
+    let scout = agent(&chain, OWNER_KEY, "scout");
+    let store = chain.host(PROGRAM);
+    store
+        .attempt(|| {
+            let ctx = store.exec(MockHost::env(PROGRAM));
+            ALLOWED_AS_WRITTEN.put(&ctx, &NODE.to_vec(), &vec![scout, owner]);
+            Ok::<(), Error>(())
+        })
+        .unwrap();
+    let unmoved = call_as(&chain, scout).unwrap_err();
+    assert_eq!(unmoved.code, code::UNAUTHORIZED);
+    let migrate = Op::Migrate { limit: 10 };
+    chain
+        .submit(Origin::Signed(OTHER_KEY.to_vec()), PROGRAM, &migrate)
+        .unwrap();
+    let mut shell = vec![given(scout, &[Right::Shell]), given(owner, &[Right::Shell])];
+    shell.sort_by_key(|allowed| allowed.agent);
+    let mut moved = allowed(&chain);
+    moved.sort_by_key(|allowed| allowed.agent);
+    assert_eq!(moved, shell);
+    chain
+        .submit(
+            Origin::Signed(OTHER_KEY.to_vec()),
+            HARNESS,
+            &Fake::CallAs(scout, read()),
+        )
+        .unwrap();
+    assert_eq!(pending(&chain).len(), 1);
 }
 
 #[test]

@@ -68,9 +68,9 @@ pub const LIVE: crate::payloads::Payloads<Live> =
 pub const SHOWN: Map<(u64, String), String> = Map::new("shown/");
 // the pictures each frame came with (`pictures.rs`), where files holds each; a held input's
 // until it is appended, a tool call's until its result is; and how far the model refused them
-pub const PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("picture/");
-pub const HELD_PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("held-picture/");
-pub const CALL_PICTURES: Map<(u64, String), Vec<Picture>> = Map::new("call-picture/");
+pub const PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("pictured/");
+pub const HELD_PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("held-pictured/");
+pub const CALL_PICTURES: Map<(u64, String), Vec<Picture>> = Map::new("call-pictured/");
 pub const PICTURE_PARTS: Map<(u64, u64), Vec<PicturePart>> = Map::new("picture-part/");
 pub const PICTURE_WORDS: Map<(u64, u64), Vec<PictureWords>> = Map::new("picture-words/");
 pub const LOOKING: Map<u64, u64> = Map::new("looking/");
@@ -533,6 +533,9 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PICTURES.table(),
     HELD_PICTURES.table(),
     CALL_PICTURES.table(),
+    crate::moved_pictures::FILE_PICTURES.table(),
+    crate::moved_pictures::HELD_FILE_PICTURES.table(),
+    crate::moved_pictures::CALL_FILE_PICTURES.table(),
     PICTURE_PARTS.table(),
     PICTURE_WORDS.table(),
     LOOKING.table(),

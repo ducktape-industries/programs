@@ -888,14 +888,17 @@ use ::workspace;
 
 const WORKSPACE_NODE: [u8; 32] = [5; 32];
 
-fn workspace_tools(node: &str) -> [(&'static str, String); 2] {
+fn workspace_tools(node: &str) -> [(&'static str, String); 3] {
     let read = format!(
         "name = \"read\"\ndescription = \"Read a file on the computer.\"\n\n[input]\npath = {{ type = \"string\", description = \"a path\" }}\noffset = {{ type = \"integer\", description = \"the first line\", optional = true }}\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"read\"\nbody = {{ path = \"$path\", offset = \"$offset\" }}\nas = \"read\"\n"
     );
     let bash = format!(
         "name = \"bash\"\ndescription = \"Run a command on the computer.\"\n\n[input]\ncommand = {{ type = \"string\", description = \"the shell text\" }}\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"bash\"\nbody = {{ command = \"$command\" }}\nstream = true\n"
     );
-    [("read", read), ("bash", bash)]
+    let screenshot = format!(
+        "name = \"screenshot\"\ndescription = \"See the computer's screen.\"\n\n[[step]]\nworkspace = \"{node}\"\ntool = \"screenshot\"\nas = \"shot\"\n"
+    );
+    [("read", read), ("bash", bash), ("screenshot", screenshot)]
 }
 
 fn workspaced(mut world: World) -> World {
@@ -914,7 +917,10 @@ fn workspaced(mut world: World) -> World {
     crate::tests::placed_by_the_vote(chain, &WORKSPACE_NODE, workspace::PROGRAM);
     let allow = workspace::Op::Allow {
         node: WORKSPACE_NODE.to_vec(),
-        agents: vec![world.agent],
+        agents: vec![workspace::Allowed {
+            agent: world.agent,
+            rights: vec![workspace::Right::Shell, workspace::Right::Screen],
+        }],
     };
     chain
         .submit(signed(ADA), workspace::PROGRAM, &allow)
@@ -952,7 +958,7 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
     assert_eq!(row.requester, harness());
     assert_eq!(row.delivery, workspace::Delivery::Whole);
-    let call: workspace::Call = abi::decode(&row.ask).unwrap();
+    let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
     let read = workspace::Tool::Read {
         path: "/etc/hosts".into(),
         offset: None,
@@ -980,6 +986,71 @@ fn a_workspace_step_asks_the_nodes_placement_as_the_agent_and_binds_its_answer()
     );
 }
 
+fn screen_png(width: u32, height: u32) -> Vec<u8> {
+    let screen = ::image::RgbImage::from_pixel(width, height, ::image::Rgb([20, 20, 20]));
+    let mut bytes = Vec::new();
+    ::image::DynamicImage::from(screen)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            ::image::ImageFormat::Png,
+        )
+        .unwrap();
+    bytes
+}
+
+#[test]
+fn a_workspace_screenshot_is_held_for_the_conversation_and_reaches_the_model_with_its_result() {
+    let world = workspaced(world());
+    let chain = &world.chain;
+    let thread = world.opened("m1", "look at the screen", Some(WINDOW));
+    turn(chain, 3, &[("s1", "screenshot", json!({}))]);
+    chain.at(5, 0);
+    let [row]: [workspace::Row; 1] = workspace_rows(chain).try_into().unwrap();
+    let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
+    let longest = Some(crate::wire::longest_image_side_any_wire_looks_at());
+    assert_eq!(call.tool, workspace::Tool::Screenshot { longest });
+    let png = screen_png(64, 40);
+    let blob = chain.put_blob("screenshot", png.clone()).unwrap();
+    let shot = workspace::Screenshot {
+        blob,
+        len: png.len() as u64,
+        width: 64,
+        height: 40,
+        display: "main".to_owned(),
+    };
+    let Answer::Output(output) = raw(200, workspace::SCREENSHOT, &abi::encode(&shot)) else {
+        unreachable!()
+    };
+    let answer = workspace::Op::Answer {
+        id: row.id,
+        answer: workspace::Answer::Output(output),
+    };
+    as_workspace(chain, &answer);
+    let said = json!({
+        "blob": abi::hex(blob.digest()),
+        "size": png.len(),
+        "width": 64,
+        "height": 40,
+        "display": "main",
+    });
+    assert_eq!(
+        json_result(chain, thread, "s1"),
+        json!({ "ok": true, "shot": said })
+    );
+    chain.at(6, 0);
+    let messages = sent_messages(chain);
+    let content = messages.last().unwrap()["content"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let image = content
+        .iter()
+        .flat_map(|block| block["content"].as_array().cloned().unwrap_or_default())
+        .find(|part| part["type"] == "image")
+        .unwrap_or_else(|| panic!("the screenshot reaches the model: {content:?}"));
+    assert_eq!(image["source"]["media_type"], "image/png");
+}
+
 #[test]
 fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_workspace_sends() {
     let world = workspaced(world());
@@ -1002,7 +1073,7 @@ fn a_streamed_workspace_step_is_paced_by_its_every_and_wakes_with_the_end_worksp
             deliver: heard_as(1)
         }
     );
-    let call: workspace::Call = abi::decode(&row.ask).unwrap();
+    let workspace::Calling { call, .. } = abi::decode(&row.ask).unwrap();
     assert_eq!(call.every, Some(32));
     chain.at(8, 4000);
     let said = |seq: u64, data: &str| {

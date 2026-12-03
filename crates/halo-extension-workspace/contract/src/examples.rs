@@ -1,6 +1,6 @@
 //! A working value of each workspace op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{Answer, Call, Delivery, End, Event, Op, PageRequest, Query, Tool};
+use crate::{Allowed, Answer, Call, Delivery, End, Event, Op, PageRequest, Query, Right, Tool};
 
 const NODE: [u8; 32] = [0xab; 32];
 const CALL: u64 = 7;
@@ -23,7 +23,24 @@ pub(crate) fn call() -> Op {
 pub(crate) fn allow() -> Op {
     Op::Allow {
         node: NODE.to_vec(),
-        agents: vec![21],
+        agents: vec![Allowed {
+            agent: 21,
+            rights: vec![Right::Shell, Right::Screen],
+        }],
+    }
+}
+
+pub(crate) fn migrate() -> Op {
+    Op::Migrate { limit: 100 }
+}
+
+pub(crate) fn withdraw() -> Op {
+    Op::Withdraw {
+        node: NODE.to_vec(),
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
     }
 }
 

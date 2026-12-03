@@ -76,6 +76,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 }),
             )],
         ),
+        Op::Optional { program, grants } => (
+            format!("Optional grants · {program}"),
+            vec![field("grants", Value::text(format!("{grants:?}")))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -88,7 +92,7 @@ fn op_variants_only_append() {
         describe::variants::<Op>(),
         [
             "Open", "Set", "Close", "Register", "Leave", "-", "Unplace", "Code", "Claim",
-            "PlaceOn", "Placers", "Terms", "Migrate"
+            "PlaceOn", "Placers", "Terms", "Migrate", "Optional"
         ]
     );
 }

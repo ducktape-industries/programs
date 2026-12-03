@@ -22,6 +22,7 @@ contract = { package = "halo-extension-workspace-contract", path = "../contract"
 describe = { path = "../../sdk/describe" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
+scheduler-contract = { path = "../../system/scheduler/contract" }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]

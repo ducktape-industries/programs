@@ -151,12 +151,14 @@ as = "read"
 A step may name a halo node instead: harness sends program `workspace` a tool call for that
 node as the agent, and the node's workspace placement runs it in the placement's folder on that
 computer. The chain admits it only from harness, for an active agent managed by the node's owner
-and allowed there (`workspace` Allow, the owner's op).
+and given there the right its tool needs (`workspace` Allow, the owner's op): shell for bash, stop,
+read, write, edit, grep and glob, screen for screenshot, input for move, click, drag, scroll, type
+and key.
 
 ```toml
 [[step]]
 workspace = "<node key, hex>"          # the halo node whose workspace placement runs it
-tool = "read"                         # bash, stop, read, write, edit, grep or glob
+tool = "read"                         # a tool the node's workspace placement answers
 body = { path = "$path", offset = "$offset" }   # the tool's arguments
 as = "read"
 ```
@@ -164,6 +166,8 @@ as = "read"
 It answers as a service step does: whole (an HTTP response read the same way, images and `keep`
 included), or with `stream = true` on the last step as a service stream, paced by the call's
 `every` where a service request gets the `every` header, its events taken from `workspace` alone.
+A screenshot answers a blob the node put: harness holds it for the conversation and shows it to the
+model with the result, and `as` holds `{blob, size, width, height}`.
 
 ## A step that runs on a compute machine
 

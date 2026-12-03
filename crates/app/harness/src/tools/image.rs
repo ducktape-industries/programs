@@ -85,8 +85,7 @@ impl Tool for View {
         let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
         let picture = Picture {
             name,
-            path,
-            snapshot: at,
+            source: pictures::PictureSource::File { path, snapshot: at },
         };
         pictures::opened(ctx, seat.thread, seat.call, vec![picture]);
         Ok(Run::Done(answer))

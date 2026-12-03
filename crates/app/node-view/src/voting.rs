@@ -349,6 +349,12 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
             }
             Ok(halo::Op::Terms { id, terms: None }) => format!("Clear the terms of placement {id}"),
             Ok(halo::Op::Migrate { limit }) => format!("Move up to {limit} placements to slots"),
+            Ok(halo::Op::Optional { program, grants }) if grants.is_empty() => {
+                format!("Take away {program}'s optional halo grants")
+            }
+            Ok(halo::Op::Optional { program, grants }) => {
+                format!("Let nodes that accept them grant {program} {grants:?}")
+            }
             Err(_) => "A lane change this screen can't read".into(),
         },
         Motion::Role { role, .. } => format!("An op for the {role} role"),

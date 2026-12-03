@@ -163,6 +163,16 @@
               6,
               "Shell",
               "Capability__Shell"
+            ],
+            [
+              8,
+              "Screen",
+              "Capability__Screen"
+            ],
+            [
+              9,
+              "Input",
+              "Capability__Input"
             ]
           ]
         }
@@ -170,6 +180,14 @@
     ],
     [
       "Capability__Http",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Input",
       {
         "struct": {
           "fields": "empty"
@@ -186,6 +204,14 @@
     ],
     [
       "Capability__Process",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Screen",
       {
         "struct": {
           "fields": "empty"

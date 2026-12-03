@@ -770,6 +770,12 @@ pub async fn requeue(ctx: &Ctx, id: u64, told: Vec<u8>) -> Result<(), Error> {
     Ok(())
 }
 
+pub async fn cut(ctx: &Ctx, id: u64, reason: String) -> Result<(), Error> {
+    let stored = open(ctx, id)?;
+    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
+    close(ctx, stored, Err(Error::new(WITHDRAWN, reason)))
+}
+
 pub fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let env = ctx.env();
     if let Some(waiting) = QUEUED.get(ctx, &id)? {

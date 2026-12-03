@@ -565,7 +565,10 @@ fn a_node_registers_describes_reads_its_running_slots_and_unplaces_through_the_c
         (0, "compute")
     );
     assert_eq!(
-        first[0].slot.clone().running(&first[0].code),
+        first[0]
+            .slot
+            .clone()
+            .running(&first[0].code, first[0].code.granted(&[], &Capability::ALL)),
         placement(&chain, 0).unwrap()
     );
     as_node(&chain, 3, halo::Act::Unplace { id: 0 }).unwrap();
@@ -606,4 +609,54 @@ fn terms_take_a_want_whose_labels_they_carry_a_reserved_one_only_a_want_naming_s
     assert!(!called.takes(&[], None));
     assert!(Terms::default().takes(&[], None));
     assert!(!Terms::default().takes(&labels(&["host=a"]), None));
+}
+
+fn optional(chain: &MockChain, program: &str) -> Vec<Capability> {
+    let asked = Query::Optional {
+        program: program.into(),
+    };
+    match chain.query(PROGRAM, &asked).unwrap() {
+        Reply::Optional(grants) => grants,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_optional_grant_is_handed_only_where_a_computer_names_it_and_dropping_it_keeps_the_slot() {
+    let chain = placed();
+    for node in [20, 21, 22] {
+        registered(&chain, node);
+    }
+    let named = vec![Capability::Http, Capability::Lane, Capability::Screen];
+    describe(&chain, 20, named).unwrap();
+    describe(&chain, 21, vec![Capability::Http, Capability::Lane]).unwrap();
+    let offered = Op::Optional {
+        program: "egress".into(),
+        grants: vec![Capability::Screen, Capability::Input, Capability::Screen],
+    };
+    let stranger = chain
+        .submit(as_key(OUTSIDER), PROGRAM, &offered)
+        .unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    enacted(&chain, &offered).unwrap();
+    assert_eq!(
+        optional(&chain, "egress"),
+        vec![Capability::Screen, Capability::Input]
+    );
+    for node in [20, 21, 22] {
+        place(&chain, DEPLOYER, node, "egress").unwrap();
+    }
+    let own = vec![Capability::Http, Capability::Lane];
+    let with_screen = vec![Capability::Http, Capability::Lane, Capability::Screen];
+    assert_eq!(placement(&chain, 0).unwrap().grants, with_screen);
+    assert_eq!(placement(&chain, 1).unwrap().grants, own);
+    assert_eq!(placement(&chain, 2).unwrap().grants, own);
+    describe(&chain, 20, own.clone()).unwrap();
+    assert_eq!(placement(&chain, 0).unwrap().grants, own);
+    let cleared = Op::Optional {
+        program: "egress".into(),
+        grants: Vec::new(),
+    };
+    enacted(&chain, &cleared).unwrap();
+    assert_eq!(optional(&chain, "egress"), Vec::new());
 }

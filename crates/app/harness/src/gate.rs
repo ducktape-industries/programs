@@ -111,7 +111,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Sweep
         | Op::RunCall { .. }
         | Op::RetireWaits { .. }
-        | Op::RecodeComputeWatches { .. } => Vec::new(),
+        | Op::RecodeComputeWatches { .. }
+        | Op::MovePictures { .. } => Vec::new(),
     })
 }
 

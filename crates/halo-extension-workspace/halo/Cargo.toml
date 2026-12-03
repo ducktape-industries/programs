@@ -14,9 +14,11 @@ program = []
 [dependencies]
 scheduler-contract = { path = "../../system/scheduler/contract" }
 abi = { workspace = true }
+blob = { workspace = true }
 borsh = { workspace = true }
 contract = { package = "halo-extension-workspace-contract", path = "../contract" }
 halo-queue = { path = "../../lib/halo-queue" }
 program = { path = "../../sdk/program" }
+programs-contract = { path = "../../system/programs/contract" }
 regex = "1"
 serde_json = { workspace = true }

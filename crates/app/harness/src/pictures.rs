@@ -1,6 +1,6 @@
-//! What an agent sees: each image a message it hears carries, or `image_view` opens, kept as where
-//! files holds it by the frame it came with, read and scaled once through `$reads` before a request
-//! first shows it, into a part blob later requests splice; or, where the model can't take it, words.
+//! What an agent sees: each image a message carries, `image_view` opens or a workspace answers, kept
+//! as its source (a files snapshot or a blob held for the conversation) by its frame, read and scaled
+//! once through `$reads` into a part blob later requests splice; or, where the model can't, words.
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
@@ -24,14 +24,26 @@ use crate::{Frame, PART, ThreadRow, Wire, wire};
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Picture {
     pub name: String,
-    pub path: String,
-    pub snapshot: BlobId,
+    pub source: PictureSource,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum PictureSource {
+    File { path: String, snapshot: BlobId },
+    Blob { blob: BlobId, len: u64 },
 }
 
 impl Picture {
     fn label(&self) -> String {
-        let at = abi::hex(self.snapshot.digest());
-        format!("{} (files {} at snapshot {at})", self.name, self.path)
+        match &self.source {
+            PictureSource::File { path, snapshot } => {
+                let at = abi::hex(snapshot.digest());
+                format!("{} (files {path} at snapshot {at})", self.name)
+            }
+            PictureSource::Blob { blob, .. } => {
+                format!("{} (blob {})", self.name, abi::hex(blob.digest()))
+            }
+        }
     }
 }
 
@@ -197,8 +209,10 @@ pub(crate) fn of_message(blocks: &[conversations::Block]) -> Vec<Picture> {
             conversations::Block::Attachment(file) if file.content_type.starts_with("image/") => {
                 Some(Picture {
                     name: file.name.clone(),
-                    path: file.path.clone(),
-                    snapshot: BlobId::Sha256(file.snapshot),
+                    source: PictureSource::File {
+                        path: file.path.clone(),
+                        snapshot: BlobId::Sha256(file.snapshot),
+                    },
                 })
             }
             conversations::Block::Attachment(_)
@@ -238,6 +252,7 @@ pub(crate) fn opened(ctx: &ExecCtx, thread: u64, call: &str, pictures: Vec<Pictu
 }
 
 pub(crate) fn added(ctx: &ExecCtx, thread: u64, call: &str, picture: Picture) -> Result<(), Error> {
+    held_from(ctx, thread, std::slice::from_ref(&picture))?;
     let key = (thread, call.to_owned());
     let mut pictures = CALL_PICTURES.get(ctx, &key)?.unwrap_or_default();
     pictures.push(picture);
@@ -259,11 +274,22 @@ pub(crate) fn dropped(ctx: &ExecCtx, thread: u64, call: &str) {
 pub(crate) fn forked(ctx: &ExecCtx, from: u64, to: u64, frames: &[Frame]) -> Result<(), Error> {
     for frame in frames {
         if let Some(pictures) = PICTURES.get(ctx, &(from, frame.seq))? {
+            held_from(ctx, to, &pictures)?;
             PICTURES.put(ctx, &(to, frame.seq), &pictures);
         }
     }
     if let Some(hidden) = HIDDEN.get(ctx, &from)? {
         HIDDEN.put(ctx, &to, &hidden);
+    }
+    Ok(())
+}
+
+fn held_from(ctx: &ExecCtx, thread: u64, pictures: &[Picture]) -> Result<(), Error> {
+    for picture in pictures {
+        if let PictureSource::Blob { blob, .. } = &picture.source {
+            let line = [b"picture-blob/".as_slice(), &abi::encode(blob)].concat();
+            ctx.blob_hold_on(*blob, held_on(thread, &line))?;
+        }
     }
     Ok(())
 }
@@ -678,42 +704,17 @@ enum Shown {
 }
 
 fn image(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Result<Image, String> {
-    let unread = |error: Error| format!("files answered {}", refusal(&error));
-    let agent = match crate::state::THREADS.get(ctx, &thread) {
-        Ok(Some(owner)) => owner.agent,
-        Ok(None) => return Err(format!("conversation {thread} is no longer kept")),
-        Err(error) => return Err(unread(error)),
-    };
-    let pinned = stat(ctx, agent, &picture.path, Some(&picture.snapshot));
-    let read_at_head = matches!(&pinned, Err(pruned) if pruned.code == code::NOT_FOUND);
-    let (at, found) = match read_at_head {
-        false => (Some(picture.snapshot), pinned.map_err(unread)?),
-        true => {
-            let head = resolved(ctx, agent, None).map_err(unread)?;
-            let found = stat(ctx, agent, &picture.path, head.as_ref()).map_err(unread)?;
-            (head, found)
+    let limits = decoding_limits(wire);
+    let (bytes, size, read_at_head) = match &picture.source {
+        PictureSource::File { path, snapshot } => file(ctx, thread, path, snapshot, &limits)?,
+        PictureSource::Blob { blob, len } => {
+            fits(*len, &limits)?;
+            let bytes = ctx
+                .blob_read(*blob, 0, *len)
+                .ok_or("the node no longer holds its blob")?;
+            (bytes, *len, false)
         }
     };
-    let Some(EntryInfo {
-        node: Node::File { size, .. },
-        ..
-    }) = found
-    else {
-        let missing = match read_at_head {
-            true => "it is no longer in files",
-            false => "files holds no file there at that snapshot",
-        };
-        return Err(missing.to_owned());
-    };
-    let limits = decoding_limits(wire);
-    if let Some(most) = limits.max_alloc.filter(|most| size > *most) {
-        return Err(format!(
-            "{}, too large to read: the image decoder allocates at most {}",
-            amount(size),
-            amount(most)
-        ));
-    }
-    let bytes = read_all(ctx, agent, &picture.path, at.as_ref()).map_err(unread)?;
     let format = format(&bytes).ok_or("it is not a png, jpeg, gif or webp image")?;
     if let Some((width, height)) = dimensions(&bytes, format) {
         wire::image_side(wire, width, height)?;
@@ -741,6 +742,56 @@ fn image(ctx: &QueryCtx, thread: u64, wire: Wire, picture: &Picture) -> Result<I
         read_at_head,
         shown,
     })
+}
+
+fn file(
+    ctx: &QueryCtx,
+    thread: u64,
+    path: &str,
+    snapshot: &BlobId,
+    limits: &::image::Limits,
+) -> Result<(Vec<u8>, u64, bool), String> {
+    let unread = |error: Error| format!("files answered {}", refusal(&error));
+    let agent = match crate::state::THREADS.get(ctx, &thread) {
+        Ok(Some(owner)) => owner.agent,
+        Ok(None) => return Err(format!("conversation {thread} is no longer kept")),
+        Err(error) => return Err(unread(error)),
+    };
+    let pinned = stat(ctx, agent, path, Some(snapshot));
+    let read_at_head = matches!(&pinned, Err(pruned) if pruned.code == code::NOT_FOUND);
+    let (at, found) = match read_at_head {
+        false => (Some(*snapshot), pinned.map_err(unread)?),
+        true => {
+            let head = resolved(ctx, agent, None).map_err(unread)?;
+            let found = stat(ctx, agent, path, head.as_ref()).map_err(unread)?;
+            (head, found)
+        }
+    };
+    let Some(EntryInfo {
+        node: Node::File { size, .. },
+        ..
+    }) = found
+    else {
+        let missing = match read_at_head {
+            true => "it is no longer in files",
+            false => "files holds no file there at that snapshot",
+        };
+        return Err(missing.to_owned());
+    };
+    fits(size, limits)?;
+    let bytes = read_all(ctx, agent, path, at.as_ref()).map_err(unread)?;
+    Ok((bytes, size, read_at_head))
+}
+
+fn fits(size: u64, limits: &::image::Limits) -> Result<(), String> {
+    match limits.max_alloc.filter(|most| size > *most) {
+        Some(most) => Err(format!(
+            "{}, too large to read: the image decoder allocates at most {}",
+            amount(size),
+            amount(most)
+        )),
+        None => Ok(()),
+    }
 }
 
 fn decoding_limits(wire: Wire) -> ::image::Limits {

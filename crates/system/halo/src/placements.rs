@@ -22,6 +22,7 @@ const OWNED: Map<(AccountNumber, Vec<u8>), u64> = Map::new("o/");
 pub(crate) const PLACED_AS: Map<(Vec<u8>, String), PlacementId> = Map::new("a/");
 const PLACED_FOR: Map<(String, Vec<u8>), PlacementId> = Map::new("g/");
 const CODES: Map<String, Code> = Map::new(abi::role::halo::CODES);
+const OPTIONAL: Map<String, Vec<Capability>> = Map::new(abi::role::halo::OPTIONAL);
 const ACCEPTS: Map<Vec<u8>, Vec<Capability>> = Map::new("m/");
 pub(crate) const ACCEPTS_AS_WRITTEN: Map<Vec<u8>, Vec<u8>> = Map::new("m/");
 const ACCEPTS_MIGRATED: Item<Vec<u8>> = Item::new("ma");
@@ -82,6 +83,34 @@ pub(crate) fn set_code(ctx: &ExecCtx, program: String, code: Option<Code>) -> Re
     Ok(())
 }
 
+pub(crate) fn set_optional(
+    ctx: &ExecCtx,
+    program: String,
+    mut grants: Vec<Capability>,
+) -> Result<(), Error> {
+    ctx.env().authority().map_err(|_| {
+        unauthorized("a program's optional halo grants are set by the validators' vote")
+    })?;
+    grants.sort();
+    grants.dedup();
+    if grants.is_empty() {
+        OPTIONAL.remove(ctx, &program);
+        return Ok(());
+    }
+    OPTIONAL.put(ctx, &program, &grants);
+    Ok(())
+}
+
+pub(crate) fn optional(ctx: &QueryCtx, program: &str) -> Result<Vec<Capability>, Error> {
+    Ok(OPTIONAL.get(ctx, &program.to_owned())?.unwrap_or_default())
+}
+
+fn granted(ctx: &QueryCtx, slot: Slot, code: &Code) -> Result<Placement, Error> {
+    let offered = optional(ctx, &slot.program)?;
+    let grants = code.granted(&offered, &accepts(ctx, &slot.node)?);
+    Ok(slot.running(code, grants))
+}
+
 pub(crate) fn code(ctx: &QueryCtx, program: &str) -> Result<Option<Code>, Error> {
     CODES.get(ctx, &program.to_owned())
 }
@@ -123,7 +152,7 @@ fn ids(placed: &[(Vec<u8>, PlacementId)]) -> String {
 
 fn accepts(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Capability>, Error> {
     let told = ACCEPTS.get(ctx, &node.to_vec())?;
-    Ok(told.unwrap_or_else(|| Capability::ALL.to_vec()))
+    Ok(told.unwrap_or_else(|| Capability::BY_DEFAULT.to_vec()))
 }
 
 fn missing(needs: &[Capability], accepted: &[Capability]) -> Vec<Capability> {
@@ -224,9 +253,9 @@ pub(crate) fn describe(ctx: &ExecCtx, mut accepted: Vec<Capability>) -> Result<(
     listed_node(ctx, &key)?;
     accepted.sort();
     accepted.dedup();
-    for held in held_on(ctx, &key)? {
-        if !missing(&held.grants, &accepted).is_empty() {
-            remove(ctx, &held.node, held.id, &held.program)?;
+    for (id, program, needs) in needs_on(ctx, &key)? {
+        if !missing(&needs, &accepted).is_empty() {
+            remove(ctx, &key, id, &program)?;
         }
     }
     ACCEPTS.put(ctx, &key, &accepted);
@@ -404,7 +433,7 @@ fn accepts_without_listen(ctx: &ExecCtx, size: u64) -> Result<(), Error> {
             continue;
         }
         let kept: Vec<Capability> = (written.iter())
-            .filter_map(|told| Capability::ALL.get(usize::from(*told)).copied())
+            .filter_map(|told| abi::decode::<Capability>(&[*told]).ok())
             .collect();
         ACCEPTS.put(ctx, &node, &kept);
     }
@@ -544,7 +573,7 @@ pub(crate) fn placements(
     let mut held = Vec::new();
     for (_, slot) in SLOTS.scan(ctx, slots.limit(bound))? {
         let code = approved(ctx, &slot.program)?;
-        held.push(slot.running(&code));
+        held.push(granted(ctx, slot, &code)?);
     }
     let unmoved = PLACED.scan(ctx, old.limit(bound))?;
     held.extend(unmoved.into_iter().map(|(_, placed)| placed));
@@ -563,20 +592,24 @@ fn held(ctx: &QueryCtx, id: PlacementId) -> Result<Option<Placement>, Error> {
     };
     if let Some(slot) = SLOTS.get(ctx, &(node.clone(), id))? {
         let code = approved(ctx, &slot.program)?;
-        return Ok(Some(slot.running(&code)));
+        return Ok(Some(granted(ctx, slot, &code)?));
     }
     PLACED.get(ctx, &(node, id))
 }
 
-fn held_on(ctx: &QueryCtx, node: &[u8]) -> Result<Vec<Placement>, Error> {
-    let mut held = Vec::new();
+fn needs_on(
+    ctx: &QueryCtx,
+    node: &[u8],
+) -> Result<Vec<(PlacementId, String, Vec<Capability>)>, Error> {
+    let mut needs = Vec::new();
     for (_, slot) in SLOTS.scan(ctx, SLOTS.prefix_of(&node.to_vec()))? {
         let code = approved(ctx, &slot.program)?;
-        held.push(slot.running(&code));
+        needs.push((slot.id, slot.program, code.grants));
     }
-    let unmoved = PLACED.scan(ctx, PLACED.prefix_of(&node.to_vec()))?;
-    held.extend(unmoved.into_iter().map(|(_, placed)| placed));
-    Ok(held)
+    for (_, placed) in PLACED.scan(ctx, PLACED.prefix_of(&node.to_vec()))? {
+        needs.push((placed.id, placed.program, placed.grants));
+    }
+    Ok(needs)
 }
 
 fn page_size(limit: Option<u32>) -> u32 {

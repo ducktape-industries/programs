@@ -225,6 +225,9 @@ or a founding picks a model by its id. A configuration that names no provider
 ready account serves asks no model. The routes, pool switches, preferred services and
 passed-over services harness kept before the one pool are let go by `RetireRoutes { limit }`, at
 most limit rows a call, run again until it is refused as not_found.
+The pictures harness kept before each named its source (a files path at a snapshot, or a blob
+held for the conversation, as a workspace screenshot is) move to the rows that name it by
+`MovePictures { limit }`, at most limit rows a call, run again until it is refused as not_found.
 Each model call goes to program `model` as a `Request` for the conversation's provider, naming
 as `prefer` the account that last answered the conversation. model gives the call to the
 provider's first ready account by name, whatever `prefer` names, so calls stay on one account
