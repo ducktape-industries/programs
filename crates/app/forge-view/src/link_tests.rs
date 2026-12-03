@@ -1,5 +1,5 @@
-//! A link's `blob/<ref>/<path>` and `tree/<ref>/<path>`: a ref with `/` in it, a tag, a commit,
-//! a branch that no longer exists, and the Copy link a file on another ref mints.
+//! A link's change, `blob/<ref>/<path>` and `tree/<ref>/<path>`: every form forge's previews read,
+//! a ref with `/` in it, a tag, a commit, a branch that no longer exists, and the Copy link.
 use super::*;
 
 const MANUAL: &str = "0000000000000000000000000000000000000002";
@@ -336,5 +336,58 @@ fn the_route_on_screen_is_the_one_that_opens_it() {
         assert_eq!(forge.blob_route("src/lib.rs"), ["src", "lib.rs"]);
         assert_eq!(forge.blob_route("7")[0], "blob");
         assert_eq!(forge.blob_route("tree/lib.rs")[0], "blob");
+    });
+}
+
+#[test]
+fn every_link_form_forge_previews_opens_the_screen_it_names() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1180., 760.);
+    configure(&mut cx, "default");
+    with_refs(&mut cx);
+    let props = cx.host().stream::<HostSession>();
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    let view = cx.open::<Forge>();
+    cx.run_until_parked();
+    props.send(seat(b"reviewer", Some(2)));
+    cx.run_until_parked();
+    let tail = |route: &str| route.split('/').map(str::to_owned).collect::<Vec<_>>();
+    for change in ["project/1", "project/change/1"] {
+        assert_eq!(
+            forge::change_link(&tail(change)),
+            Some(("project".to_owned(), 1)),
+            "{change} is a form forge previews"
+        );
+        routes.send("project".into());
+        cx.run_until_parked();
+        routes.send(change.into());
+        cx.run_until_parked();
+        view.read(|forge| {
+            assert_eq!(
+                (forge.nav().repo.as_deref(), forge.nav().change),
+                (Some("project"), Some(1)),
+                "{change}"
+            )
+        });
+        assert!(
+            cx.find("forge-change-header").is_some(),
+            "{change} opens the change screen: {:?}",
+            cx.texts()
+        );
+        assert!(!cx.has_text("No change/1 on this ref."), "{change}");
+    }
+    let code = format!("project/blob/{COMMIT}/src/lib.rs/L2-L3");
+    assert!(
+        forge::code_link(&tail(&code)).is_some(),
+        "{code} is a form forge previews"
+    );
+    routes.send(code);
+    cx.run_until_parked();
+    view.read(|forge| {
+        assert_eq!(forge.nav().change, None);
+        assert_eq!(forge.nav().rev.as_deref(), Some(COMMIT.as_bytes()));
+        let open = forge.nav().blob.as_ref().map(|(path, _)| path.clone());
+        assert_eq!(open, Some(b"src/lib.rs".to_vec()));
+        assert_eq!(forge.marked_lines(b"src/lib.rs"), Some((2, 3)));
     });
 }

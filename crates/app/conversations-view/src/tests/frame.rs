@@ -143,3 +143,34 @@ fn a_given_carrying_fields_this_view_does_not_know_still_stands_its_unread_line(
     cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.reads.boundary, 1));
 }
+
+#[test]
+fn a_frame_lands_on_the_message_its_link_names_and_a_link_conversations_refuses_opens_none() {
+    let message = conversations::link::path(&at(), Some(2)).join("/");
+    let unmarked = message.replacen('@', "", 1);
+    let segments: Vec<&str> = unmarked.split('/').collect();
+    let refused = conversations::link::of(&segments);
+    assert!(refused.is_none(), "{unmarked} names no conversation");
+    for (route, opens) in [(message, Some((place(), 2))), (unmarked, None)] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx, &Talk::new());
+        let view = cx.open::<Conversation>();
+        cx.run_until_parked();
+        cx.host().stream::<HostSession>().send(session());
+        cx.host().stream::<HostVisible>().send(true);
+        framed(&mut cx, None, false);
+        cx.host().stream::<HostRoute>().send(route.clone());
+        cx.run_until_parked();
+        view.read(|chat| {
+            let open = chat
+                .room
+                .as_ref()
+                .map(|room| (room.id.clone(), room.target));
+            assert_eq!(open, opens, "{route}");
+        });
+        match opens {
+            Some(_) => assert!(cx.has_text("hi there"), "{route}"),
+            None => assert!(cx.has_text(words::NO_CONVERSATION), "{route}"),
+        }
+    }
+}

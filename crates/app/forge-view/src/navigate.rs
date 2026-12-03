@@ -97,12 +97,14 @@ impl Forge {
     }
 
     pub(crate) fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
+        let segments: Vec<String> = route.split('/').map(str::to_owned).collect();
+        if let Some((name, n)) = forge::change_link(&segments) {
+            self.open_repo(name, cx);
+            self.open_change(Some(n), cx);
+            return;
+        }
         match route.split('/').collect::<Vec<_>>().as_slice() {
             [name] if !name.is_empty() => self.open_repo((*name).to_owned(), cx),
-            [name, n] if !name.is_empty() && ducklink::number(n).is_some() => {
-                self.open_repo((*name).to_owned(), cx);
-                self.open_change(ducklink::number(n), cx);
-            }
             [name, "blob" | "tree", first, rest @ ..] if !name.is_empty() => {
                 self.open_repo((*name).to_owned(), cx);
                 self.nav.tab = RepoTab::Code;
