@@ -2,6 +2,7 @@
 //! field, its lead, its comments' count or card, who wrote, changed and commented on it, who is in
 //! it, a heading's section's editors, its mark when changed since a version, its menu and toolbar.
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use view::design::{self, space};
 use view::prelude::*;
@@ -763,8 +764,7 @@ fn kind_type(kind: &Kind, ladder: &design::Ladder) -> Option<design::Type> {
 
 fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
     let id = row.id;
-    let menu_open = view.menu.as_ref().is_some_and(|menu| menu.row == id);
-    let (anywhere, edges) = crate::keys::claims(&row.block.kind, menu_open);
+    let (anywhere, edges) = crate::keys::claims(&row.block.kind, view.menu_keys(id));
     let label = match row.block.kind {
         Kind::Title => words::TITLE,
         Kind::Heading(_) => words::HEADING,
@@ -985,58 +985,45 @@ fn toolbar(cx: Cx, k: &Kit) -> AnyElement {
 
 fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let choices = view.menu_choices();
-    let active = view.menu.as_ref().map_or(0, |menu| menu.active);
-    let title = match view.menu.as_ref().map(|menu| menu.kind) {
-        Some(MenuKind::Pages) => words::PAGES_TO_LINK,
-        Some(MenuKind::People) => words::PEOPLE,
-        Some(MenuKind::TurnInto) => words::TURN_INTO,
-        _ => words::BLOCKS,
+    let Some(open) = view.menu.as_ref() else {
+        return div().into_any_element();
     };
-    let rows = choices.iter().enumerate().map(|(index, choice)| {
-        let pick = cx.listener(move |view: &mut Pages, _: &ClickEvent, window, cx| {
-            view.pick(index, window, cx)
-        });
-        let (glyph, label) = match choice {
-            Choice::Block(label, glyph, _) => (*glyph, (*label).to_owned()),
-            Choice::SubPage => ("file-plus", words::SUB_PAGE.to_owned()),
-            Choice::Page(_, title) => ("file-text", title.clone()),
-            Choice::Person(person) => {
-                let click: mention_view::Click = Box::new(pick);
-                return mention_view::Item {
-                    id: ElementId::Name(format!("pages-menu-{index}").into()),
-                    label: person.shown().into(),
-                    hint: person.hint.clone().map(Into::into),
-                    picture: person.picture.clone(),
-                    selected: index == active,
-                    on_click: Some(click),
-                }
-                .into_any_element();
-            }
-        };
-        div()
-            .id(ElementId::Name(format!("pages-menu-{index}").into()))
-            .min_h(k.ladder.row)
-            .px(space::MD)
-            .flex()
-            .items_center()
-            .gap(space::MD)
-            .cursor_pointer()
-            .when(index == active, |row| row.bg(theme.accent_soft))
-            .hover(move |style| style.bg(theme.surface))
-            .on_click(pick)
-            .child(design::icon(glyph, k.ladder.icon_row).text_color(theme.muted))
-            .child(div().flex_1().min_w_0().truncate().child(label))
-            .into_any_element()
-    });
+    let choices: Rc<[Choice]> = view.menu_choices().into();
+    let picked = open.highlight.picked(choices.len());
+    let title = match open.kind {
+        MenuKind::Pages => words::PAGES_TO_LINK,
+        MenuKind::People => words::PEOPLE,
+        MenuKind::TurnInto => words::TURN_INTO,
+        MenuKind::Blocks => words::BLOCKS,
+    };
+    let pick = Rc::new(
+        cx.listener(|view: &mut Pages, index: &usize, window, cx| view.pick(*index, window, cx)),
+    );
     let empty = choices.is_empty();
+    let rows = uniform_list("pages-menu-rows", choices.len(), move |range, _, _| {
+        range
+            .map(|index| {
+                let pick = pick.clone();
+                let on_click: mention_view::Click =
+                    Box::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        pick(&index, window, cx)
+                    });
+                menu_item(&choices[index], index, picked == Some(index), on_click)
+            })
+            .collect::<Vec<_>>()
+    })
+    .track_scroll(open.highlight.scroll())
+    .with_sizing_behavior(ListSizingBehavior::Infer)
+    .flex_shrink(1.)
+    .min_h(px(0.));
     let frame = div()
         .id("pages-menu")
         .w(rem(280.))
         .max_h(rem(320.))
-        .overflow_y_scroll()
+        .flex()
+        .flex_col()
         .py(space::XS)
-        .bg(theme.surface_raised)
+        .bg(theme.background)
         .border_1()
         .border_color(theme.border)
         .rounded_md()
@@ -1045,7 +1032,7 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         .role(Role::ListBox)
         .aria_label(title)
         .child(design::eyebrow(title, &k.ladder, &theme).px(space::MD))
-        .children(rows)
+        .child(rows)
         .when(empty, |menu| {
             menu.child(
                 div()
@@ -1055,6 +1042,35 @@ fn menu(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             )
         });
     super::popup(below(), Anchor::TopLeft, frame)
+}
+
+fn menu_item(
+    choice: &Choice,
+    index: usize,
+    selected: bool,
+    on_click: mention_view::Click,
+) -> AnyElement {
+    let (glyph, label, hint, picture): (_, SharedString, _, _) = match choice {
+        Choice::Block(label, glyph, _) => (Some(*glyph), (*label).into(), None, None),
+        Choice::SubPage => (Some("file-plus"), words::SUB_PAGE.into(), None, None),
+        Choice::Page(_, title) => (Some("file-text"), title.clone().into(), None, None),
+        Choice::Person(person) => (
+            None,
+            person.shown().into(),
+            person.hint.clone().map(SharedString::from),
+            person.picture.clone(),
+        ),
+    };
+    mention_view::Item {
+        id: ElementId::Name(format!("pages-menu-{index}").into()),
+        glyph: glyph.map(SharedString::from),
+        label,
+        hint,
+        picture,
+        selected,
+        on_click: Some(on_click),
+    }
+    .into_any_element()
 }
 
 #[cfg(test)]
@@ -1100,8 +1116,10 @@ mod row_tests {
     use view::testing::TestAppContext;
 
     use view::wire::Node;
+    use view::wire::keyboard::{Key, Named};
 
     use crate::doc::Doc;
+    use crate::md::Kind;
     use crate::sync::{Sync, Tree};
     use crate::{Menu, MenuKind, Pages};
 
@@ -1548,7 +1566,7 @@ mod row_tests {
                 row: 5,
                 kind: MenuKind::TurnInto,
                 from: 0,
-                active: 0,
+                highlight: Default::default(),
             });
             cx.notify();
         });
@@ -1556,6 +1574,134 @@ mod row_tests {
         assert_eq!(drawn_deferred(cx.root(), false, "pages-menu"), Some(true));
         assert!(cx.interactivity("pages-menu").occlude);
         assert_eq!(drawn_deferred(cx.root(), false, "pages-row-6"), Some(false));
+    }
+
+    fn opened_on_two_blocks() -> (TestAppContext, Entity<Pages>) {
+        let mut cx = TestAppContext::new();
+        let host = cx.host();
+        host.never::<view::methods::Query<pages::Pages>>();
+        host.never::<view::methods::Query<identity::Identity>>();
+        host.never::<view::methods::Query<chat::Chat>>();
+        host.never::<view::methods::Submit<pages::Pages>>();
+        let pages = cx.open::<Pages>();
+        cx.simulate_resize(1800., 1000.);
+        cx.update(&pages, |view, _, cx| {
+            view.me = Some(15);
+            view.doc = Some(Doc::of(page(), Sync::of(1, 0, two_blocks()), 100));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        (cx, pages)
+    }
+
+    fn picked(cx: &TestAppContext, row: usize) -> Option<bool> {
+        cx.interactivity(&format!("pages-menu-{row}")).aria.selected
+    }
+
+    fn claims_anywhere(cx: &TestAppContext, block: u64, key: Named) -> bool {
+        let Node::Field { claims, .. } = cx.node(&crate::doc::field_id(block)) else {
+            panic!("block {block} is a field");
+        };
+        claims.iter().any(|claim| claim.key == Key::Named(key))
+    }
+
+    #[test]
+    fn the_blocks_menu_is_picked_from_the_keyboard_and_its_picked_row_shows_in_either_theme() {
+        let (mut cx, pages) = opened_on_two_blocks();
+        let field = crate::doc::field_id(5);
+        let words = "the block a menu opens from ";
+        cx.simulate_input(&field, words);
+        cx.run_until_parked();
+        cx.simulate_input(&field, &format!("{words}/"));
+        cx.run_until_parked();
+        assert!(
+            claims_anywhere(&cx, 5, Named::ArrowDown),
+            "the open menu takes the arrows"
+        );
+        assert!(claims_anywhere(&cx, 5, Named::Enter));
+        assert_eq!(picked(&cx, 0), Some(true));
+        for dark in [false, true] {
+            cx.simulate_theme(dark);
+            cx.run_until_parked();
+            assert_ne!(
+                cx.style("pages-menu-0").background,
+                cx.style("pages-menu").background,
+                "the picked row stands off the menu, dark {dark}"
+            );
+        }
+        cx.simulate_field_key(&field, "down");
+        cx.simulate_field_key(&field, "down");
+        cx.run_until_parked();
+        assert_eq!(picked(&cx, 2), Some(true));
+        assert_eq!(picked(&cx, 0), Some(false));
+        cx.simulate_input(&field, &format!("{words}/h"));
+        cx.run_until_parked();
+        assert_eq!(
+            picked(&cx, 0),
+            Some(true),
+            "a narrowed list starts on its first row"
+        );
+        cx.simulate_field_key(&field, "down");
+        cx.simulate_field_key(&field, "enter");
+        cx.run_until_parked();
+        let (menu, kind) = cx.update(&pages, |view, _, _| {
+            let row = view.doc.as_ref().and_then(|doc| doc.row(5));
+            (view.menu.clone(), row.map(|row| row.block.kind.clone()))
+        });
+        assert_eq!(menu, None);
+        assert_eq!(kind, Some(Kind::Heading(2)));
+    }
+
+    #[test]
+    fn the_picked_row_stays_drawn_as_the_arrows_go_past_what_the_menu_shows() {
+        let (mut cx, _pages) = opened_on_two_blocks();
+        let field = crate::doc::field_id(5);
+        cx.simulate_input(&field, "the block a menu opens from ");
+        cx.run_until_parked();
+        cx.simulate_input(&field, "the block a menu opens from /");
+        cx.run_until_parked();
+        let last = crate::keys::KINDS.len();
+        for _ in 0..=last {
+            cx.simulate_field_key(&field, "down");
+        }
+        cx.run_until_parked();
+        assert_eq!(
+            picked(&cx, last),
+            Some(true),
+            "down on the last row stays there"
+        );
+        cx.simulate_field_key(&field, "up");
+        cx.run_until_parked();
+        assert_eq!(picked(&cx, last - 1), Some(true));
+    }
+
+    #[test]
+    fn escape_shuts_the_menu_and_a_menu_with_nothing_to_pick_leaves_the_arrows_to_the_block() {
+        let (mut cx, pages) = opened_on_two_blocks();
+        let field = crate::doc::field_id(6);
+        let words = "the block drawn after it ";
+        cx.simulate_input(&field, words);
+        cx.run_until_parked();
+        cx.simulate_input(&field, &format!("{words}/"));
+        cx.run_until_parked();
+        cx.simulate_input(&field, &format!("{words}/zz"));
+        cx.run_until_parked();
+        assert!(cx.find("pages-menu").is_some());
+        assert!(cx.find("pages-menu-0").is_none());
+        assert!(!claims_anywhere(&cx, 6, Named::ArrowDown));
+        cx.simulate_field_key(&field, "escape");
+        cx.run_until_parked();
+        let (menu, text) = cx.update(&pages, |view, _, _| {
+            let row = view.doc.as_ref().and_then(|doc| doc.row(6));
+            (view.menu.clone(), row.map(|row| row.field.text()))
+        });
+        assert_eq!(menu, None);
+        assert_eq!(
+            text,
+            Some(format!("{words}/zz")),
+            "escape keeps what was typed"
+        );
+        assert!(cx.find("pages-menu").is_none());
     }
 
     #[test]

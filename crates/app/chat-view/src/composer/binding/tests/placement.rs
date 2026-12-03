@@ -120,7 +120,11 @@ fn the_arrows_reach_the_last_match_and_bring_it_into_view() {
     for _ in 0..=last {
         press(&mut draft, "down");
     }
-    assert_eq!(draft.menu_index, last, "past the last, down stays there");
+    assert_eq!(
+        draft.highlight.picked(choices.len()),
+        Some(last),
+        "past the last, down stays there"
+    );
     let selected = |draft: &Draft, index: usize| {
         let (root, _) = lowered_in(draft, &choices, PANE);
         let key = format!("c/mention/<@{index}>");
@@ -135,7 +139,7 @@ fn the_arrows_reach_the_last_match_and_bring_it_into_view() {
     };
     assert_eq!(selected(&draft, last), Some(true));
     press(&mut draft, "up");
-    assert_eq!(draft.menu_index, last - 1);
+    assert_eq!(draft.highlight.picked(choices.len()), Some(last - 1));
     assert_eq!(selected(&draft, last - 1), Some(true));
 }
 

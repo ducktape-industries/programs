@@ -117,6 +117,7 @@ pub type Click = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 #[derive(IntoElement)]
 pub struct Item {
     pub id: ElementId,
+    pub glyph: Option<SharedString>,
     pub label: SharedString,
     pub hint: Option<SharedString>,
     pub picture: Option<String>,
@@ -127,9 +128,12 @@ pub struct Item {
 impl RenderOnce for Item {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let picture = self.picture.as_ref().map(|blob| {
-            let text = design::Type::size(design::text::BODY);
-            picture(&self.label, blob, height(text))
+        let line = height(design::Type::size(design::text::BODY));
+        let picture = (self.picture.as_ref()).map(|blob| picture(&self.label, blob, line));
+        let glyph = (self.glyph.as_ref()).map(|glyph| {
+            design::icon(glyph, line)
+                .flex_none()
+                .text_color(theme.muted)
         });
         let name = match &self.hint {
             Some(hint) => format!("{}, {hint}", self.label).into(),
@@ -170,6 +174,7 @@ impl RenderOnce for Item {
                     .flex()
                     .items_center()
                     .gap_2()
+                    .children(glyph)
                     .children(picture)
                     .child(self.label),
             )
@@ -272,6 +277,7 @@ pub fn menu(
                     });
                     Item {
                         id: ElementId::Name(format!("{menu_key}/mention/{}", choice.token).into()),
+                        glyph: None,
                         label: choice.shown().into(),
                         hint: choice.hint.clone().map(Into::into),
                         picture: choice.picture.clone(),

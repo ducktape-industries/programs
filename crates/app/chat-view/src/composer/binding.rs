@@ -314,8 +314,7 @@ fn mention_menu<V: 'static>(
         .into_iter()
         .cloned()
         .collect();
-    let last = matches.len().checked_sub(1)?;
-    let selected = draft.menu_index.min(last);
+    let selected = draft.highlight.picked(matches.len())?;
     let on_pick = presses(editable, editor, handle, cx).map(|presses| {
         let pick: mention_view::Pick = Rc::new(move |token: &str, window, cx| {
             presses(&format!("mention:{token}"), window, cx)
@@ -328,7 +327,7 @@ fn mention_menu<V: 'static>(
         matches,
         selected,
         on_pick,
-        &draft.menu_scroll.0,
+        draft.highlight.scroll(),
         cx.global::<Theme>(),
     ))
 }

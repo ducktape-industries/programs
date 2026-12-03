@@ -221,7 +221,7 @@ fn mentions(
                 .collect::<Vec<_>>()
         },
     )
-    .track_scroll(&draft.menu_scroll.0);
+    .track_scroll(draft.highlight.scroll());
     Some(mention_popup(key, opening, rows, theme))
 }
 

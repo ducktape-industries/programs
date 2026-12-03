@@ -521,7 +521,7 @@ fn menu_navigation_then_enter_picks_a_stable_identity_and_escape_leaves_enter_to
         Some(draft.act(&tag, "c/editor", &choices))
     };
     press(&mut draft, "down", false).unwrap();
-    assert_eq!(draft.menu_index, 1);
+    assert_eq!(draft.highlight.picked(choices.len()), Some(1));
     let (edits, _) = press(&mut draft, "enter", false).unwrap();
     assert_eq!(
         edits

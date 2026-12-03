@@ -7,9 +7,7 @@ use super::{Attaching, Outcome, Target, Upload, preview};
 use conversations::message::{Attachment, Markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
-use view::{
-    ElementId, Modifiers, ScrollStrategy, TextField, UniformListScrollHandle, Window, wire,
-};
+use view::{ElementId, Modifiers, TextField, Window, wire};
 use wire::keyboard::{Key, Named};
 
 /// The id of the editor [`view`](super::view) draws for the draft `key`.
@@ -45,21 +43,6 @@ pub struct Send {
     pub to_channel: bool,
 }
 
-#[derive(Clone, Default)]
-pub struct MenuScroll(pub(crate) UniformListScrollHandle);
-
-impl MenuScroll {
-    fn reveal(&self, index: usize) {
-        self.0.scroll_to_item(index, ScrollStrategy::Nearest);
-    }
-}
-
-impl std::fmt::Debug for MenuScroll {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("MenuScroll")
-    }
-}
-
 /// A send sealing holds until the room can seal, with sealing's reason, sent
 /// whole, files and message id, once it can.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -89,12 +72,11 @@ pub struct Draft {
     // the note read whole: a tap on the phone's one-line notice
     #[serde(skip)]
     pub note_whole: bool,
-    pub menu_index: usize,
+    #[serde(rename = "menu_index")]
+    pub highlight: mention_view::Highlight,
     pub menu_dismissed: bool,
     #[serde(default)]
     pub placed: Option<Place>,
-    #[serde(skip)]
-    pub menu_scroll: MenuScroll,
     /// Bytes of the field a send asked the host to clear, where they now
     /// lie: spoken for, not the draft's to send again, until the host's word
     /// shows them gone. A replacement view starts with none: the old
@@ -138,7 +120,7 @@ pub struct Drawn {
     sendable: bool,
     words: bool,
     typed: Option<(char, String)>,
-    menu_index: usize,
+    highlight: mention_view::Highlight,
     menu_dismissed: bool,
     looks_restyled: u64,
     selects: bool,
@@ -243,7 +225,7 @@ impl Draft {
         self.field.reset_with_tokens(text, tokens);
         self.restyle();
         self.cleared.clear();
-        self.menu_index = 0;
+        self.highlight.restart();
         self.menu_dismissed = false;
     }
 
@@ -276,7 +258,7 @@ impl Draft {
             sendable: self.can_send(),
             words: !self.body().is_empty(),
             typed: self.typed(),
-            menu_index: self.menu_index,
+            highlight: self.highlight.clone(),
             menu_dismissed: self.menu_dismissed,
             looks_restyled: self.looks_restyled,
             selects: !self.field.selection().is_empty(),
@@ -314,9 +296,8 @@ impl Draft {
         }
         self.restyle();
         if let Some(edit) = change.edit {
-            self.menu_index = 0;
+            self.highlight.restart();
             self.menu_dismissed = false;
-            self.menu_scroll.reveal(0);
             self.cleared = self
                 .cleared
                 .iter()
@@ -368,7 +349,7 @@ impl Draft {
     fn menu<'a>(&self, choices: &'a [MentionChoice]) -> Option<(Vec<&'a MentionChoice>, usize)> {
         let (sigil, partial) = self.typed()?;
         let matches = matching_choices(choices, sigil, &partial);
-        let selected = self.menu_index.min(matches.len().saturating_sub(1));
+        let selected = self.highlight.picked(matches.len()).unwrap_or(0);
         Some((matches, selected))
     }
 
@@ -484,27 +465,19 @@ impl Draft {
             "code" if picks_lines => "code-block",
             tag => tag,
         };
-        let (last, rows) = self.menu(choices).map_or((0, Vec::new()), |(matches, _)| {
-            let groups = matches.iter().map(|choice| choice.group.as_deref());
-            (
-                matches.len().saturating_sub(1),
-                mention_view::menu_rows(groups),
-            )
+        let rows = self.menu(choices).map_or(Vec::new(), |(matches, _)| {
+            mention_view::menu_rows(matches.iter().map(|choice| choice.group.as_deref()))
         });
         let target = ElementId::Name(target.to_owned().into());
         let field = &self.field;
         let len = field.text().len();
         let edits = match tag {
             "menu-next" => {
-                self.menu_index = self.menu_index.saturating_add(1).min(last);
-                self.menu_scroll
-                    .reveal(mention_view::menu_row_of(&rows, self.menu_index));
+                self.highlight.step(mention_view::Step::Next, &rows);
                 Vec::new()
             }
             "menu-previous" => {
-                self.menu_index = self.menu_index.saturating_sub(1);
-                self.menu_scroll
-                    .reveal(mention_view::menu_row_of(&rows, self.menu_index));
+                self.highlight.step(mention_view::Step::Previous, &rows);
                 Vec::new()
             }
             "menu-dismiss" => {
@@ -1389,6 +1362,15 @@ mod tests {
         assert_eq!(restored.body(), "new typing to <@7>");
         assert_eq!(restored.failed_send.as_ref().unwrap().body, "in flight");
         assert!(restored.in_flight.is_empty());
+    }
+
+    #[test]
+    fn a_stored_draft_keeps_its_picked_row_as_the_integer_menu_index() {
+        let mut stored = serde_json::to_value(Draft::default()).unwrap();
+        assert_eq!(stored["menu_index"], serde_json::json!(0));
+        stored["menu_index"] = serde_json::json!(3);
+        let read: Draft = serde_json::from_value(stored).unwrap();
+        assert_eq!(read.highlight.picked(10), Some(3));
     }
 
     #[test]

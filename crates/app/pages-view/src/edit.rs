@@ -64,10 +64,13 @@ impl Pages {
         let caret = change.cursor.start as usize;
         let composing = change.preedit.is_some();
         let text = &change.text;
-        if let Some(menu) = &self.menu {
-            let still = (menu.row == id) & (caret > menu.from);
-            if !still | (menu.from > text.len()) {
-                self.menu = None;
+        if let Some(menu) = &mut self.menu {
+            let still = (menu.row == id) & (caret > menu.from) & (menu.from <= text.len());
+            let query_changed = change.edit.is_some();
+            match (still, query_changed) {
+                (false, _) => self.menu = None,
+                (true, true) => menu.highlight.restart(),
+                (true, false) => {}
             }
             return;
         }
@@ -89,7 +92,7 @@ impl Pages {
                 row: id,
                 kind,
                 from: caret - len,
-                active: 0,
+                highlight: Default::default(),
             });
         }
     }
@@ -109,9 +112,7 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(act) =
-            crate::keys::act(key, self.menu.as_ref().is_some_and(|menu| menu.row == id))
-        else {
+        let Some(act) = crate::keys::act(key, self.menu_keys(id)) else {
             return;
         };
         self.act(id, act, window, cx);
@@ -133,7 +134,6 @@ impl Pages {
         else {
             return;
         };
-        let menu_count = self.menu_choices().len().max(1);
         let Some(doc) = &mut self.doc else { return };
         let landed = match act {
             Act::Split => doc.split(id, selection.start),
@@ -191,18 +191,25 @@ impl Pages {
                 return cx.notify();
             }
             Act::MenuUp | Act::MenuDown => {
-                let count = menu_count;
+                let step = match act {
+                    Act::MenuUp => mention_view::Step::Previous,
+                    _ => mention_view::Step::Next,
+                };
+                let choices = self.menu_choices().len();
+                let rows = mention_view::menu_rows(std::iter::repeat_n(None, choices));
                 if let Some(menu) = &mut self.menu {
-                    menu.active = match act {
-                        Act::MenuUp => (menu.active + count - 1) % count,
-                        _ => (menu.active + 1) % count,
-                    };
+                    menu.highlight.step(step, &rows);
                 }
                 return cx.notify();
             }
             Act::MenuPick => {
-                let active = self.menu.as_ref().map_or(0, |menu| menu.active);
-                return self.pick(active, window, cx);
+                let choices = self.menu_choices().len();
+                let picked = (self.menu.as_ref()).and_then(|menu| menu.highlight.picked(choices));
+                let Some(index) = picked else {
+                    self.menu = None;
+                    return cx.notify();
+                };
+                return self.pick(index, window, cx);
             }
             Act::MenuClose => {
                 self.menu = None;
@@ -233,6 +240,18 @@ impl Pages {
             self.pending_focus = Some(caret.row);
         }
         cx.notify();
+    }
+
+    pub(crate) fn menu_keys(&self, row: u64) -> crate::keys::MenuKeys {
+        use crate::keys::MenuKeys;
+        let open_here = self.menu.as_ref().is_some_and(|menu| menu.row == row);
+        if !open_here {
+            return MenuKeys::Shut;
+        }
+        match self.menu_choices().is_empty() {
+            true => MenuKeys::Empty,
+            false => MenuKeys::Choosing,
+        }
     }
 
     pub(crate) fn menu_choices(&self) -> Vec<Choice> {
@@ -548,7 +567,7 @@ impl Pages {
             row: new,
             kind: MenuKind::TurnInto,
             from: 0,
-            active: 0,
+            highlight: Default::default(),
         });
         self.land(Caret { row: new, at: 0 }, Vec::new(), window);
         cx.notify();
@@ -560,7 +579,7 @@ impl Pages {
             row,
             kind: MenuKind::TurnInto,
             from: 0,
-            active: 0,
+            highlight: Default::default(),
         });
         cx.notify();
     }

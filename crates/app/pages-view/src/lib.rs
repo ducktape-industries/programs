@@ -77,7 +77,7 @@ pub(crate) struct Menu {
     pub(crate) row: u64,
     pub(crate) kind: MenuKind,
     pub(crate) from: usize,
-    pub(crate) active: usize,
+    pub(crate) highlight: mention_view::Highlight,
 }
 
 /// A page asked to be made: its frame settles on the chain's heads before it opens.

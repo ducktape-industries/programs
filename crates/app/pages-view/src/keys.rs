@@ -7,6 +7,17 @@ use view::wire::{Edge, KeyClaim, Mark};
 
 use crate::md::Kind;
 
+/// What a block's open menu takes of its keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuKeys {
+    /// No menu is open on the block: every key is the block's.
+    Shut,
+    /// A menu is open with nothing to pick: Escape is the menu's, the rest the block's.
+    Empty,
+    /// A menu is open with rows to pick: the arrows, Enter and Escape are the menu's.
+    Choosing,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
     Split,
@@ -45,7 +56,7 @@ fn chord(key: &str) -> KeyClaim {
 
 const CHORDS: [&str; 7] = ["b", "i", "e", "k", "s", "v", "c"];
 
-pub(crate) fn claims(kind: &Kind, menu_open: bool) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
+pub(crate) fn claims(kind: &Kind, menu: MenuKeys) -> (Vec<KeyClaim>, Vec<(Edge, KeyClaim)>) {
     let mut anywhere: Vec<KeyClaim> = CHORDS.iter().map(|key| chord(key)).collect();
     anywhere.push(KeyClaim {
         key: Key::Character("m".into()),
@@ -64,12 +75,16 @@ pub(crate) fn claims(kind: &Kind, menu_open: bool) -> (Vec<KeyClaim>, Vec<(Edge,
         (Edge::Start, bare(Named::Backspace)),
         (Edge::End, bare(Named::Delete)),
     ];
-    match menu_open {
-        true => {
-            anywhere.extend([Named::ArrowUp, Named::ArrowDown, Named::Enter].map(bare));
-            anywhere.dedup();
+    match menu {
+        MenuKeys::Choosing => {
+            for claim in [Named::ArrowUp, Named::ArrowDown, Named::Enter].map(bare) {
+                let claimed = anywhere.contains(&claim);
+                if !claimed {
+                    anywhere.push(claim);
+                }
+            }
         }
-        false => edges.extend([
+        MenuKeys::Shut | MenuKeys::Empty => edges.extend([
             (Edge::FirstRow, bare(Named::ArrowUp)),
             (Edge::LastRow, bare(Named::ArrowDown)),
         ]),
@@ -77,7 +92,7 @@ pub(crate) fn claims(kind: &Kind, menu_open: bool) -> (Vec<KeyClaim>, Vec<(Edge,
     (anywhere, edges)
 }
 
-pub(crate) fn act(key: &KeyState, menu_open: bool) -> Option<Act> {
+pub(crate) fn act(key: &KeyState, menu: MenuKeys) -> Option<Act> {
     let command = key.modifiers.control | key.modifiers.platform;
     let plain = !command & !key.modifiers.shift & !key.modifiers.alt;
     if command {
@@ -99,17 +114,17 @@ pub(crate) fn act(key: &KeyState, menu_open: bool) -> Option<Act> {
     let Key::Named(named) = &key.key else {
         return None;
     };
-    match (named, menu_open, plain) {
-        (Named::ArrowUp, true, true) => Some(Act::MenuUp),
-        (Named::ArrowDown, true, true) => Some(Act::MenuDown),
-        (Named::Enter, true, true) => Some(Act::MenuPick),
-        (Named::Escape, true, _) => Some(Act::MenuClose),
-        (Named::Escape, false, _) => Some(Act::Escape),
-        (Named::Enter, false, true) => Some(Act::Split),
+    match (named, menu, plain) {
+        (Named::ArrowUp, MenuKeys::Choosing, true) => Some(Act::MenuUp),
+        (Named::ArrowDown, MenuKeys::Choosing, true) => Some(Act::MenuDown),
+        (Named::Enter, MenuKeys::Choosing, true) => Some(Act::MenuPick),
+        (Named::Escape, MenuKeys::Shut, _) => Some(Act::Escape),
+        (Named::Escape, _, _) => Some(Act::MenuClose),
+        (Named::Enter, _, true) => Some(Act::Split),
         (Named::Backspace, _, true) => Some(Act::JoinBack),
         (Named::Delete, _, true) => Some(Act::JoinForward),
-        (Named::ArrowUp, false, true) => Some(Act::Up),
-        (Named::ArrowDown, false, true) => Some(Act::Down),
+        (Named::ArrowUp, _, true) => Some(Act::Up),
+        (Named::ArrowDown, _, true) => Some(Act::Down),
         _ => None,
     }
 }
@@ -152,18 +167,45 @@ mod tests {
 
     #[test]
     fn the_keys_ask_what_notion_does() {
-        assert_eq!(act(&state("enter"), false), Some(Act::Split));
-        assert_eq!(act(&state("enter"), true), Some(Act::MenuPick));
-        assert_eq!(act(&state("backspace"), false), Some(Act::JoinBack));
-        assert_eq!(act(&state("up"), false), Some(Act::Up));
-        assert_eq!(act(&state("up"), true), Some(Act::MenuUp));
-        assert_eq!(act(&state("cmd-b"), false), Some(Act::Mark(Mark::Strong)));
-        assert_eq!(act(&state("shift-enter"), false), None);
+        use MenuKeys::{Choosing, Shut};
+        assert_eq!(act(&state("enter"), Shut), Some(Act::Split));
+        assert_eq!(act(&state("enter"), Choosing), Some(Act::MenuPick));
+        assert_eq!(act(&state("backspace"), Shut), Some(Act::JoinBack));
+        assert_eq!(act(&state("up"), Shut), Some(Act::Up));
+        assert_eq!(act(&state("up"), Choosing), Some(Act::MenuUp));
+        assert_eq!(act(&state("down"), Choosing), Some(Act::MenuDown));
+        assert_eq!(act(&state("escape"), Choosing), Some(Act::MenuClose));
+        assert_eq!(act(&state("escape"), Shut), Some(Act::Escape));
+        assert_eq!(act(&state("cmd-b"), Shut), Some(Act::Mark(Mark::Strong)));
+        assert_eq!(act(&state("shift-enter"), Shut), None);
+    }
+
+    #[test]
+    fn a_menu_with_nothing_to_pick_keeps_only_escape() {
+        use MenuKeys::{Choosing, Empty};
+        assert_eq!(act(&state("enter"), Empty), Some(Act::Split));
+        assert_eq!(act(&state("up"), Empty), Some(Act::Up));
+        assert_eq!(act(&state("down"), Empty), Some(Act::Down));
+        assert_eq!(act(&state("escape"), Empty), Some(Act::MenuClose));
+        let (anywhere, edges) = claims(&Kind::Paragraph, Empty);
+        assert!(!anywhere.contains(&bare(Named::ArrowDown)));
+        assert!(edges.contains(&(Edge::LastRow, bare(Named::ArrowDown))));
+        let (anywhere, edges) = claims(&Kind::Paragraph, Choosing);
+        let enters = anywhere
+            .iter()
+            .filter(|claim| **claim == bare(Named::Enter));
+        assert_eq!(enters.count(), 1);
+        assert!(anywhere.contains(&bare(Named::ArrowDown)));
+        assert!(
+            !edges
+                .iter()
+                .any(|(_, claim)| *claim == bare(Named::ArrowDown))
+        );
     }
 
     #[test]
     fn the_engine_keeps_its_keys_but_at_the_edges() {
-        let (anywhere, edges) = claims(&Kind::Paragraph, false);
+        let (anywhere, edges) = claims(&Kind::Paragraph, MenuKeys::Shut);
         assert!(anywhere.iter().all(|claim| !claim.engine_owned()));
         let edge_claims: Vec<_> = edges
             .into_iter()
@@ -174,7 +216,7 @@ mod tests {
             &Kind::Code {
                 lang: String::new(),
             },
-            false,
+            MenuKeys::Shut,
         );
         assert!(!code.contains(&bare(Named::Enter)));
     }
